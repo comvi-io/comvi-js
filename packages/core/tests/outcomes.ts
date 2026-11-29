@@ -111,10 +111,14 @@ interface Case {
   /** The codes `onError` received, in order (every `load_failed` cause is the case's reason). */
   reports: string[];
   reason?: unknown;
+  /** The `load_failed` causes in order, where they differ (`"E"` is the loader's `E`). */
+  causes?: unknown[];
   after?: (i: I18n, api: Api) => void;
 }
 
 const EN = { default: { en: { a: "A" } } };
+/** A second loader error, the switch target's own failure (`E` is the entry locale's). */
+const F = new Error("F");
 
 /** A proxy of an `Error`, revoked: `instanceof` (any inspection) of it throws a `TypeError`. */
 const revoked = Proxy.revocable(new Error("revoked"), {});
@@ -364,6 +368,57 @@ export const cases: Case[] = [
     facts: ["extra", false, true],
     reports: [],
   },
+  // A switch to fr aborts the load of `account` for the locale on screen at the call: at the
+  // switch's start (the call came first) or as the switch lands (the call came while it was
+  // pending). The call decides for its entry locale: `undefined` on en (its own pair was aborted,
+  // not failed), on en-GB the failure of en-GB/account (its own pair failed, and no catalog of
+  // its chain is in place), whatever fr has cached and whenever fr/account fails (with `F`).
+  // The aborted request's late answer comes before or after the switch's own loads land.
+  ...(
+    [
+      ["en", [], false, true],
+      ["en", [], false, false],
+      ["en", [], true, false],
+      ["en-GB", [], false, true],
+      ["en-GB", [], false, false],
+      ["en-GB", ["account"], false, true],
+      ["en-GB", ["account"], false, false],
+      ["en-GB", ["default", "account"], false, false],
+      ["en-GB", [], true, false],
+      ["en-GB", ["account"], true, false],
+    ] as const
+  ).map(([entry, cached, pending, lateFirst], j): Case => ({
+    // The id first: a title is cut at 40 characters.
+    name: `load: aborted ${j < 3 ? "a" : "b"}${j < 3 ? j + 1 : j - 2}: on ${entry}, a switch to fr aborts en:account (${pending ? "called while the switch is pending" : "called before the switch"}; fr cached: ${cached.join("+") || "none"}; the aborted request answered ${lateFirst ? "before" : "after"} the switch's loads)`,
+    options: {
+      locale: entry,
+      namespaces: ["default", "account"],
+      catalogs: {
+        default: { [entry]: { a: "A" }, en: { a: "A" }, ...(cached.length > 1 && { fr: {} }) },
+        ...(cached.length > 0 && { account: { fr: { b: "B" } } }),
+      },
+    },
+    call: (i) => {
+      if (pending) void i.setLocale("fr");
+      return i.load("account");
+    },
+    settle: async (c, i) => {
+      if (entry == "en-GB") await c.fail("en-GB:account");
+      if (!pending) {
+        void i.setLocale("fr");
+        await flush();
+      }
+      if (lateFirst) await c.answer("en:account");
+      if (!cached.length) await c.fail("fr:account", F);
+      if (cached.length < 2) await c.answer("fr:default");
+      if (!lateFirst) await c.answer("en:account");
+    },
+    value: { is: entry == "en" ? "undefined" : "E" },
+    locale: "fr",
+    facts: ["account", cached.length > 0, false],
+    reports: [...(entry == "en" ? [] : ["load_failed"]), ...(cached.length ? [] : ["load_failed"])],
+    causes: [...(entry == "en" ? [] : ["E"]), ...(cached.length ? [] : [F])],
+  })),
   {
     name: "load: no loader",
     noLoader: true,
@@ -562,8 +617,11 @@ export const outcomeTable = (build: string, get: () => Promise<Api> | Api) => {
         if (withOnError) {
           expect(errors.map((e) => e.code)).toEqual(c.reports);
           const reason = "reason" in c ? c.reason : ctl.E;
-          for (const e of errors.filter((e) => e.code == "load_failed"))
-            expect(e.cause).toBe(reason);
+          const causes = errors.filter((e) => e.code == "load_failed").map((e) => e.cause);
+          if (c.causes) expect(causes.length).toBe(c.causes.length);
+          causes.forEach((x, j) =>
+            expect(x).toBe(c.causes ? (c.causes[j] == "E" ? ctl.E : c.causes[j]) : reason),
+          );
         }
         c.after?.(i, api);
       },

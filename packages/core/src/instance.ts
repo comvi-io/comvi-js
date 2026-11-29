@@ -741,22 +741,21 @@ export const createI18n = (o: I18nOptions): I18n => {
 
   /**
    * Loads what the current chain lacks of `n` (failed pairs stay failed); with `x` (`load()`)
-   * resolves with the failure by the rule of `load()`. `n` is needed from now on (`handover()` hands it over);
+   * resolves with the failure by the rule of `load()`, for `l`, the locale on screen at the
+   * call (a switch meanwhile changes nothing). `n` is needed from now on (`handover()` hands it over);
    * the first time, in the one publish of `ensure()`. `y`: a consumer's hold, counted BEFORE
    * anything publishes — a subscriber that switches the locale in that publish sees `n` in
    * the active set (Codex review of lot 4c, HIGH).
    */
-  const use = (n: string, x?: unknown, y = 0): Promise<Error | undefined> => {
+  const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
     const g = !(n in cnt);
     cnt[n] = (cnt[n] | 0) + y;
     return dead
       ? R
-      : Promise.all(ensure(S.locale, [n], g)).then(() =>
-          x && lost(n) ? fv(S.locale, n) : undefined,
-        );
+      : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));
   };
 
-  const lost = (n: string, l = S.locale, ch = chain(l)) =>
+  const lost = (n: string, l: string, ch = chain(l)) =>
     bad.has(l + K + n) && !ch.slice(0, ch.o).some((x) => S.c[n]?.[x[0]]);
 
   /**
