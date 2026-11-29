@@ -382,8 +382,9 @@ export const createI18n = (o: I18nOptions): I18n => {
    * What `setLocale()` / `load()` resolves with for the failed pair (l, n): the loader's own
    * error when it is an `Error` (the same object), else an `Error` whose `cause` is the reason
    * (`undefined`, `0`, a string: a falsy one too reads as a failure). Never throws, never
-   * returns a thenable (a promise would adopt it): an `Error` with a `then` method, one from
-   * another realm, a reason whose inspection throws (a revoked proxy) are wrapped too.
+   * returns a thenable (a promise would adopt it): an `Error` with a `then` property (a getter
+   * too, never called: a second read could differ), one from another realm, a reason whose
+   * inspection throws (a revoked proxy) are wrapped too.
    */
   const fv = (
     l: string,
@@ -394,7 +395,7 @@ export const createI18n = (o: I18nOptions): I18n => {
     }),
   ): Error => {
     try {
-      return e instanceof Error && typeof (e as { then?: unknown }).then != "function" ? e : w;
+      return e instanceof Error && !("then" in e) ? e : w;
     } catch {
       return w;
     }

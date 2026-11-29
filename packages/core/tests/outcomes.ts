@@ -124,6 +124,21 @@ const F = new Error("F");
 const revoked = Proxy.revocable(new Error("revoked"), {});
 revoked.revoke();
 
+/**
+ * An `Error` with a `then` getter: its `k`-th read (from 0) throws when `f(k)` is `true`, else
+ * reads `f(k)` (`false` as `undefined`).
+ */
+const thenGetter = (f: (k: number) => unknown) => {
+  let k = 0;
+  return Object.defineProperty(new Error("then getter"), "then", {
+    get() {
+      const v = f(k++);
+      if (v === true) throw new Error("then read");
+      return v || undefined;
+    },
+  });
+};
+
 const reasons: [string, unknown][] = [
   ["a string", "nope"],
   ["undefined", undefined],
@@ -136,6 +151,11 @@ const reasons: [string, unknown][] = [
     Object.assign(new Error("failed"), { then: (y: (v: unknown) => void) => y(undefined) }),
   ],
   ["an Error of another realm (node:vm)", runInNewContext("new Error('other realm')")],
+  // A `then` getter is wrapped without being called: a value read twice (once to inspect, once
+  // by the promise adopting it) could differ. Counted across the tests that share the object.
+  ["an Error whose then getter alternates undefined / throw", thenGetter((k) => k % 2 == 1)],
+  ["an Error whose then getter always throws", thenGetter(() => true)],
+  ["an Error whose then getter returns a function", thenGetter(() => () => {})],
 ];
 
 export const cases: Case[] = [
