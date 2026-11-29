@@ -25,8 +25,9 @@ a missing key for text that is still on its way.
 - `ns` among a call's params only picks the catalog: the exported `<T ns="account">` loads nothing,
   on a server neither. `useI18n("account").T` reads the namespace its `useI18n` declared.
 - `load(ns)` loads `ns` for the current locale's chain, asks its failed pairs again (the explicit
-  retry) and keeps nothing active. It resolves with an `Error` only when the locale's own load of
-  `ns` failed and no catalog of `ns` from the locale's own chain is in place, and with `undefined`
+  retry) and keeps nothing active. It decides for the locale on screen at the call, whatever a
+  switch does meanwhile: it resolves with an `Error` only when that locale's own load of `ns`
+  failed and no catalog of `ns` from that locale's own chain is in place, and with `undefined`
   otherwise; it never rejects for a failed load.
 - A remount after a failed load asks for nothing: the failed pair stays failed until `load(ns)` or
   a switch to its locale.

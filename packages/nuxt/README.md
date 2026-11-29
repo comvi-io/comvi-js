@@ -212,7 +212,7 @@ and the text on screen, and resolves with an `Error`, only when the new locale's
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
 for `de-AT`) in place, a cached one included. The `Error` is the loader's own when the loader
 rejected with an `Error`, else one whose `cause` is the rejection; an `Error` from another realm
-or with a `then` method is wrapped too. Calling `setLocale()` again calls the loader again.
+or with a `then` property is wrapped too. Calling `setLocale()` again calls the loader again.
 
 `setLocale()` and `i18n.load()` do not reject for a failed load: they resolve with the failure or
 with `undefined`. A call that a newer `setLocale()` overtook resolves `undefined` too, and `locale`

@@ -169,10 +169,12 @@ export interface I18n {
    * place (`de-AT`, or its parent `de`); a namespace whose load failed then renders its fallback.
    *
    * Resolves with the failure or with nothing, and does not reject for a failed load or an
-   * invalid tag. It resolves with an `Error`, keeping the old locale, only when EVERY namespace
-   * the latest call waited for has none: the loader's own error when it is an `Error` (the same
-   * object), else an `Error` whose `cause` is what the loader rejected with (an `Error` of another
-   * realm or with a `then` method is wrapped too); an invalid tag resolves with a `RangeError`.
+   * invalid tag. It resolves with an `Error`, keeping the old locale, only when `locale`'s own
+   * load failed in EVERY namespace the latest call waited for and none of them has such a catalog
+   * (a cached one included; with no loader nothing fails, and the call switches): the loader's
+   * own error when it is an `Error` (the same object), else an `Error` whose `cause` is what the
+   * loader rejected with (an `Error` of another realm, or with a `then` property, a getter
+   * included, is wrapped too); an invalid tag resolves with a `RangeError`.
    * Every other call resolves `undefined`: switched, already there, overtaken by a newer call
    * (read `i18n.locale` for what is on screen), or made on a destroyed instance. Failures are
    * reported through `onError` either way.
@@ -184,15 +186,17 @@ export interface I18n {
    * active — a later `setLocale()` loads it only while a component's `useI18n(ns)` holds it
    * (or the `namespaces` option names it); the loaded catalogs stay cached.
    *
-   * Resolves with the failure or with nothing, and does not reject for a failed load. It
-   * resolves with an `Error` when, as its loads settle, the locale's own load of `ns` failed and
-   * no catalog of `ns` from the locale's own chain (`de-AT`, its parent `de`) is in place: the
-   * loader's own error when it is an `Error` (the same object), else an `Error` whose `cause` is
-   * what the loader rejected with (an `Error` of another realm or with a `then` method is wrapped
-   * too). Every other call resolves `undefined`: a parent's or a fallback locale's failure alone,
-   * a load a switch aborted, a call made on a destroyed instance. A call made before `destroy()`
-   * resolves by the rule above as its loads settle or are aborted. A fallback locale's catalog
-   * can make a binding's `isReady` true while this resolves with an `Error`.
+   * Resolves with the failure or with nothing, and does not reject for a failed load. The result
+   * is decided for the locale on screen when the call was made, whatever a switch does meanwhile:
+   * an `Error` when, as its loads settle, that locale's own load of `ns` failed and no catalog of
+   * `ns` from that locale's own chain (`de-AT`, its parent `de`) is in place — the loader's own
+   * error when it is an `Error` (the same object), else an `Error` whose `cause` is what the
+   * loader rejected with (an `Error` of another realm, or with a `then` property, a getter
+   * included, is wrapped too). Every other call resolves `undefined`: a parent's or a fallback
+   * locale's failure alone, a load a switch aborted before that locale's own load of `ns` failed,
+   * a call made on a destroyed instance. A call made before `destroy()` resolves by the rule
+   * above as its loads settle or are aborted. A fallback locale's catalog can make a binding's
+   * `isReady` true while this resolves with an `Error`.
    */
   load(ns: string): Promise<Error | undefined>;
   /** Adds messages to (locale, ns) — by reference into an empty pair, else as a patch layer. */
