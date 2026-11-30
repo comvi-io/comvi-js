@@ -121,8 +121,10 @@ fails, both are put back as they were. It skips the file with a warning when the
 `schema:read` scope or the platform predates the schema route; the catalogs are pulled all the
 same. `--no-schema` never asks for it.
 
-`typegen` writes `outputPath` (or `--out`). The declaration augments `@comvi/core` when
-`package.json` declares it, otherwise the first framework binding it declares (`augment` in
+`typegen` writes `outputPath` (or `--out`). The declaration augments `@comvi/core` when the
+app's `package.json` declares it, otherwise the first framework binding it declares; the app is
+the nearest directory with a `package.json` from where the command runs, not the config's
+directory, so a workspace's shared config or `-c config/ci.json` does not change it (`augment` in
 `.comvirc.json` names another module); every param a message uses is required in `t()`. With
 `--from`, `sourceLocale` (or
 `--source-locale`) picks the locale the types come from. A file whose content would not change

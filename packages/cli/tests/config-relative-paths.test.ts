@@ -141,6 +141,54 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
     },
   );
 
+  it("typegen -c config/ci.json from the app root reads the app's package.json (D15)", async () => {
+    await fs.mkdir(join(root, "config"));
+    await fs.writeFile(
+      join(root, "config", "ci.json"),
+      JSON.stringify({ translationsPath: "../i18n", outputPath: "../types/ci.d.ts" }),
+    );
+    await fs.mkdir(join(root, "locales"));
+    await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify({ a: "A" }));
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    stubFetch({});
+
+    expect(await run(createTypegenCommand(), ["-c", "config/ci.json", "--from", "locales"])).toBe(
+      0,
+    );
+
+    const written = await fs.readFile(join(root, "types", "ci.d.ts"), "utf-8");
+    expect(written).toContain("declare module '@comvi/react'");
+  });
+
+  it("a workspace's shared config: the app the command runs in names the module (D15)", async () => {
+    // The workspace root holds the config; the app declares its own binding.
+    const app = join(root, "apps", "web");
+    await fs.mkdir(join(app, "locales"), { recursive: true });
+    await fs.writeFile(join(root, "package.json"), JSON.stringify({ name: "workspace" }));
+    await fs.writeFile(
+      join(app, "package.json"),
+      JSON.stringify({ name: "web", dependencies: { "@comvi/vue": "^0.8.0" } }),
+    );
+    await fs.writeFile(join(app, "locales", "en.json"), JSON.stringify({ a: "A" }));
+    vi.spyOn(process, "cwd").mockReturnValue(app);
+    stubFetch({});
+
+    expect(
+      await run(createTypegenCommand(), [
+        "-c",
+        "../../.comvirc.json",
+        "--from",
+        "locales",
+        "--out",
+        "comvi.d.ts",
+      ]),
+    ).toBe(0);
+
+    expect(await fs.readFile(join(app, "comvi.d.ts"), "utf-8")).toContain(
+      "declare module '@comvi/vue'",
+    );
+  });
+
   it("check reads translationsPath beside the config", async () => {
     await fs.mkdir(join(root, "i18n"));
     await fs.writeFile(join(root, "i18n", "en.json"), JSON.stringify({ hello: "Hello" }));

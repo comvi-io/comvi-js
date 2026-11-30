@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { generate, watch, type GenerateMessage, type GenerateOptions } from "@comvi/typegen";
@@ -72,16 +73,31 @@ export function createTypegenCommand(): Command {
 
 function generateOptions(config: ComviConfig, flags: TypegenFlags): GenerateOptions {
   return {
-    // Flags and the config's paths (ConfigLoader) are relative to the working directory;
-    // the root is the project's, where its package.json names the module to augment.
+    // Flags and the config's paths (ConfigLoader) are relative to the working directory,
+    // so both arrive absolute; the root only names the app whose package.json says which
+    // module to augment (or `augment` in the config does).
     from: flags.from === undefined ? platformSource(config) : path.resolve(flags.from),
     out: path.resolve(flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH),
-    root: ConfigLoader.dirOf(config),
+    root: appRoot(),
     sourceLocale: flags.sourceLocale ?? config.sourceLocale,
     fileTemplate: config.fileTemplate,
     augment: config.augment,
     onMessage: print,
   };
+}
+
+/**
+ * The app the command runs in: the nearest directory with a package.json, walking up from
+ * the working directory (a subdirectory of the app, or the app beside a workspace's shared
+ * config), else the working directory. Not the config's directory: `-c config/ci.json` or a
+ * workspace root's config does not move the app.
+ */
+function appRoot(): string {
+  const start = path.resolve(process.cwd());
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, "package.json"))) return dir;
+    if (path.dirname(dir) === dir) return start;
+  }
 }
 
 function print({ level, text }: GenerateMessage): void {
