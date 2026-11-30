@@ -707,6 +707,34 @@ describe("comvi pull", () => {
     }
   });
 
+  it.each([
+    ["a locale catalog that is null", { locales: ["en"], namespaces: { default: { en: null } } }],
+    ["a namespace that is not an object", { locales: ["en"], namespaces: { default: [] } }],
+    [
+      "a value that is not a string",
+      { locales: ["en"], namespaces: { default: { en: { a: 1 } } } },
+    ],
+    [
+      "a locale that is not a string",
+      { locales: [1], namespaces: { default: { en: { a: "A" } } } },
+    ],
+  ])(
+    "exits 2 and keeps the local file when the translations answer has %s (C11)",
+    async (_label, body) => {
+      const configPath = await writeConfig({ translationsPath: localesDir });
+      await fs.mkdir(localesDir, { recursive: true });
+      await fs.writeFile(join(localesDir, "en.json"), '{"greeting":"Hello"}\n');
+      http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.translations]: { body } });
+
+      expect(await runPull(["-c", configPath, "--no-schema"])).toBe(2);
+
+      expect(output.stderr).toContain("translations response is not in the expected shape");
+      expect(await fs.readFile(join(localesDir, "en.json"), "utf-8")).toBe(
+        '{"greeting":"Hello"}\n',
+      );
+    },
+  );
+
   it("uses the documented defaults when the config omits apiBaseUrl and translationsPath", async () => {
     const configPath = await writeConfig({ apiBaseUrl: undefined });
     http = stubFetch({

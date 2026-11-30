@@ -490,9 +490,7 @@ export class ApiClient {
           scopeHint: "Reading translations needs an API key with the translations:read scope.",
         },
       );
-      if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) {
-        throw invalidResponse("translations");
-      }
+      if (!isTranslationsResponse(body)) throw invalidResponse("translations");
       return normalizeTranslationsResponse(body);
     } catch (error) {
       if (error instanceof TypegenError) {
@@ -882,6 +880,23 @@ export class ApiClient {
 
     return this.projectInfoPromise;
   }
+}
+
+/**
+ * The whole answer, before anything is planned from it: locale names are strings, every
+ * namespace and locale level is an object, and every value is a string. A `null` catalog
+ * used to become `{}` and a pull wrote it over a good local file.
+ */
+function isTranslationsResponse(body: unknown): body is ApiTranslationsResponse {
+  if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) return false;
+  if (!body.locales.every((locale) => typeof locale === "string")) return false;
+  return Object.values(body.namespaces).every(
+    (locales) =>
+      isRecord(locales) &&
+      Object.values(locales).every(
+        (values) => isRecord(values) && Object.values(values).every((v) => typeof v === "string"),
+      ),
+  );
 }
 
 function normalizeTranslationsResponse(response: ApiTranslationsResponse): TranslationsResponse {
