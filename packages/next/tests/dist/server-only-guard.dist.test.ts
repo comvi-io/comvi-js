@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /**
- * `@comvi/next/server` carries its own `server-only` guard, so apps do not
- * install the marker or import it themselves. The unit tests alias the marker
+ * The root's server build (`dist/index.server.js`, the `react-server` condition
+ * of `@comvi/next`) carries its own `server-only` guard, so apps do not install
+ * the marker or import it themselves. The unit tests alias the marker
  * to its empty module (vitest is not a react-server graph), so the claim
  * "the guard ships" can only be checked on the BUILT entries: rolldown must
  * keep the bare import, external, in both artifact families.
@@ -26,7 +27,9 @@ import { beforeAll, describe, expect, it } from "vitest";
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "../..");
-const entries = ["server.js", "server.dev.js"].map((file) => path.join(packageRoot, "dist", file));
+const entries = ["index.server.js", "index.server.dev.js"].map((file) =>
+  path.join(packageRoot, "dist", file),
+);
 
 beforeAll(() => {
   for (const file of entries) {
@@ -45,12 +48,12 @@ describe.each(entries)("%s", (entry) => {
 describe("package.json", () => {
   it("lists both server entries in `sideEffects`, so no bundler prunes the guard", () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, "package.json"), "utf8"));
-    expect(manifest.sideEffects).toEqual(["./dist/server.js", "./dist/server.dev.js"]);
+    expect(manifest.sideEffects).toEqual(["./dist/index.server.js", "./dist/index.server.dev.js"]);
   });
 });
 
 describe("the other entries", () => {
-  it.each(["client.js", "middleware.js", "proxy.js", "routing.js", "navigation.js"])(
+  it.each(["index.js", "index.dev.js", "middleware.js", "proxy.js"])(
     "%s does not import the guard",
     (file) => {
       const code = fs.readFileSync(path.join(packageRoot, "dist", file), "utf8");

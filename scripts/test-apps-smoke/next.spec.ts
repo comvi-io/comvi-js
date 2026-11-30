@@ -319,7 +319,7 @@ test("10: the client bundle carries no server code and no server secret", async 
     "COMVI_E2E_CATALOGS", // the server-only env name
     "x-comvi-locale", // createGetI18n's request read
     "node:http",
-    "getAlternates: unknown locale", // @comvi/next/routing's getAlternates, server-only by use
+    "getAlternates: unknown locale", // the root's getAlternates, server-only by use
   ])
     expect(client.includes(secret), `${secret} in a client chunk`).toBe(false);
 });
@@ -332,8 +332,8 @@ test("10b: the server provider hands the browser data only: the payload and the 
     let flight = "";
     for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g))
       flight += JSON.parse(m[1]) as string;
-    // Every provider of the page: its `options` are exactly the instance's fallbackLocale.
-    const options = [...flight.matchAll(/"options":(\{[^{}]*\})/g)].map((m) => JSON.parse(m[1]));
+    // Every provider of the page: its `settings` are exactly the instance's fallbackLocale.
+    const options = [...flight.matchAll(/"settings":(\{[^{}]*\})/g)].map((m) => JSON.parse(m[1]));
     expect(options.length, `${path}: providers in the RSC payload`).toBe(path === "/uk" ? 1 : 2);
     for (const o of options) expect(o).toEqual({ fallbackLocale: "en" });
     expect(flight).toContain('"payload":{"locale":"uk"');

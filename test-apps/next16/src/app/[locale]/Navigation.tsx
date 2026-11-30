@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useI18n } from "@comvi/react";
-import { Link, usePathname } from "@comvi/next/navigation";
+import { useI18n, Link, usePathname } from "@comvi/next";
 
 export function Navigation() {
   const { t, locale } = useI18n();

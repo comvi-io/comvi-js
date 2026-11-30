@@ -29,6 +29,11 @@ type Entry = Pick<esbuild.BuildOptions, "entryPoints" | "stdin">;
 interface Graph {
   /** Every module the entry pulls in, as paths relative to the package root. */
   modules: string[];
+  /**
+   * The modules whose code is in the output after tree-shaking — what a production build of
+   * the middleware ships when the entry imports a barrel (the root) for one function.
+   */
+  shipped: string[];
   /** Every specifier left unbundled — where a Node builtin would show up. */
   externals: string[];
 }
@@ -51,11 +56,20 @@ const graphOf = async (entry: Entry): Promise<Graph> => {
     target: "es2022",
     logLevel: "silent",
     external: ["next", "next/*", "react", "react-dom", "react-dom/*"],
+    // What Next's middleware layer resolves with (webpack `reactServerConditionNames`): an
+    // app's routing module imports `@comvi/next`, which the layer resolves to the root's
+    // server build.
+    conditions: ["react-server"],
   });
 
   const inputs = Object.values(metafile.inputs);
   return {
     modules: Object.keys(metafile.inputs).sort(),
+    shipped: Object.values(metafile.outputs)
+      .flatMap((o) => Object.entries(o.inputs))
+      .filter(([, i]) => i.bytesInOutput > 0)
+      .map(([m]) => m)
+      .sort(),
     externals: [
       ...new Set(
         inputs.flatMap((input) => input.imports.filter((i) => i.external).map((i) => i.path)),
@@ -91,17 +105,18 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
   });
 
   /**
-   * The entry split only protects an app that imports its routing object from a
-   * core-free module. The README's `src/i18n/routing.ts` recipe does; a
-   * `middleware.ts` that reaches for the module which calls `createNextI18n`
-   * defeats it, and the entry-only assertions above would not notice.
+   * The entry split only protects an app that imports its routing object from a module that
+   * ships no core. The README's `src/i18n/routing.ts` recipe imports `defineRouting` from the
+   * root, which the middleware layer resolves to its server build (`src/index.server.ts`): a
+   * barrel, so what counts is what a production build keeps of it — the routing helpers, no
+   * core, no server helper, no React provider.
    */
-  it("stays core-free through the documented `defineRouting` wiring", async () => {
-    const { modules } = await graphOf({
+  it("ships no core and no server or client module through the documented `defineRouting` wiring", async () => {
+    const { shipped } = await graphOf({
       stdin: {
         contents: [
           'import { createMiddleware } from "./src/middleware";',
-          'import { defineRouting } from "./src/routing";',
+          'import { defineRouting } from "./src/index.server";',
           'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });',
           "export default createMiddleware(routing);",
         ].join("\n"),
@@ -110,16 +125,18 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
       },
     });
 
-    expect(modules.filter((m) => m.includes("comvi-core"))).toEqual([]);
-    expect(modules).not.toContain("src/server/getI18n.ts");
+    expect(shipped.filter((m) => m.includes("comvi-core") || m.includes("comvi-react"))).toEqual(
+      [],
+    );
+    expect(shipped.filter((m) => /^src\/(server|client)\//.test(m))).toEqual([]);
   });
 
-  it("control: the same probe reports core when the middleware imports the server helper", async () => {
-    const { modules } = await graphOf({
+  it("control: the same probe ships core when the middleware uses the server helper", async () => {
+    const { shipped } = await graphOf({
       stdin: {
         contents: [
           'import { createMiddleware } from "./src/middleware";',
-          'import { createGetI18n } from "./src/server";',
+          'import { createGetI18n } from "./src/index.server";',
           'export const getI18n = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" });',
           'export default createMiddleware({ locales: ["en", "de"], defaultLocale: "en" });',
         ].join("\n"),
@@ -128,8 +145,8 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
       },
     });
 
-    expect(modules).toContain("src/server/getI18n.ts");
-    expect(modules.filter((m) => m.includes("comvi-core")).length).toBeGreaterThan(0);
+    expect(shipped).toContain("src/server/getI18n.ts");
+    expect(shipped.filter((m) => m.includes("comvi-core")).length).toBeGreaterThan(0);
   });
 
   // Next 16 names the file `proxy.ts` (Node runtime by default); `@comvi/next/proxy`
@@ -142,8 +159,8 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
     expect(proxy.externals.filter((specifier) => NODE_BUILTIN.test(specifier))).toEqual([]);
   });
 
-  it("control: the same probe reports src/server modules for the server entry", async () => {
-    const { modules } = await graphOf({ entryPoints: ["src/server.ts"] });
+  it("control: the same probe reports src/server modules for the root's server build", async () => {
+    const { modules } = await graphOf({ entryPoints: ["src/index.server.ts"] });
 
     expect(modules).toContain("src/server/getI18n.ts");
   });

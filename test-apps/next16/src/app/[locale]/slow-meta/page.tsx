@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { Metadata } from "next";
-import { getAlternates } from "@comvi/next/routing";
+import { getAlternates } from "@comvi/next";
 import { routing } from "@/i18n/routing";
 
 // Dynamic, and its metadata resolves only after the page shell: generateMetadata waits on a

@@ -1072,7 +1072,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
   });
 
   it("the canonical getAlternates returns for a slugged locale answers 200 in that locale to a client with no preference", async () => {
-    const { getAlternates, defineRouting } = await import("../src/routing");
+    const { getAlternates, defineRouting } = await import("../src/index");
     const routing = defineRouting({
       locales: ["en", "uk", "de"],
       defaultLocale: "en",

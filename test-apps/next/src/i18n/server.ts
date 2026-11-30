@@ -1,7 +1,6 @@
 import "server-only";
 import http from "node:http";
-import { createGetI18n } from "@comvi/next/server";
-import type { Catalog } from "@comvi/core";
+import { createGetI18n, type Catalog } from "@comvi/next";
 import { options, routing } from "./routing";
 
 /**

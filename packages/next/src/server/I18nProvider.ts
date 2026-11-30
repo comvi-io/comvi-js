@@ -1,26 +1,18 @@
-import { createElement, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { I18n } from "@comvi/core";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { handover } from "@comvi/core/ssr";
 import { core } from "@comvi/core/internal";
-import {
-  I18nProvider as ClientProvider,
-  type ClientOptions,
-  type I18nProviderProps as ClientProviderProps,
-} from "../client/I18nProvider";
+import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nProvider";
 import type { RoutingConfig } from "../routing/types";
+import type { ServerInstance } from "./getI18n";
 
 /**
- * The settings of the request's instance that the browser instance must share, handed over as
- * data: `fallbackLocale` and `formats`. Nothing else crosses: not the loader, credentials,
- * `onError`, `missing`, `plugins`, `namespaces` (the server's pins), `now`; the locale, the time
- * zone, the clock and the catalogs travel in the payload (`handover()`). Translation params are
- * passed to `t()`; server data reaches Client Components as ordinary props.
+ * What the browser instance must share with the request's instance, handed over as data:
+ * `fallbackLocale` and `formats`. Nothing else crosses: not the loader, credentials,
+ * `onError`, `missing`, `plugins`, `namespaces` (the server's pins), `now`; the locale, the
+ * time zone, the clock and the catalogs travel in the payload (`handover()`).
  */
-export type ClientSettings = Pick<ClientOptions, "fallbackLocale" | "formats">;
-
-const settings = (i18n: I18n): ClientSettings => {
-  const c = core(i18n);
-  const { fallbackLocale, formats } = c.o;
+const settings = (i18n: ServerInstance): ServerSettings => {
+  const { fallbackLocale, formats } = core(i18n).o;
   return {
     ...(fallbackLocale !== undefined && { fallbackLocale }),
     ...(formats !== undefined && { formats }),
@@ -29,27 +21,26 @@ const settings = (i18n: I18n): ClientSettings => {
 
 export interface ServerI18nProviderProps {
   /** The request's instance: `getI18n({ locale, ns? })`'s `i18n`. It stays on the server. */
-  i18n: I18n;
-  /** The routing of `defineRouting()`, for `@comvi/next/navigation`. */
+  i18n: ServerInstance;
+  /** The routing of `defineRouting()`, for `<Link>` and the navigation hooks. */
   routing?: RoutingConfig;
-  /** `<I18nProvider loading>` of `@comvi/react`: a client render's first paint only. */
-  loading?: ReactNode;
-  /** `<I18nProvider suspense>` of `@comvi/react`. */
-  suspense?: boolean;
   /**
-   * The client component to render instead of `@comvi/next/client`'s `<I18nProvider>`: an
-   * app's own `"use client"` component that adds what only the browser may have (a client
-   * `loader`, `onError`, `plugins`) to the `options` it receives and renders that provider.
+   * `<I18nProvider loading>` of `@comvi/react`: a client render's first paint only. A nested
+   * provider of the locale an ancestor renders joins that ancestor's instance and ignores it.
    */
-  client?: ComponentType<ClientProviderProps>;
+  loading?: ReactNode;
+  /** `<I18nProvider suspense>` of `@comvi/react`; ignored by a nested provider that joins. */
+  suspense?: boolean;
   children?: ReactNode;
 }
 
 /**
- * The provider of a server boundary (a layout, a page): renders the browser's provider with
- * this request's payload, `handover(i18n)`, and its shared settings (`ClientSettings`). Only
- * data crosses to the browser. A later render of the same boundary (`router.refresh()`) hands
- * a new payload over with the same meaning; nothing remounts.
+ * The provider of a server boundary (a layout, a page): the browser's provider with this
+ * request's payload, `handover(i18n)`, and its shared settings. Only data crosses to the
+ * browser; the browser instance's own options come from an `<I18nClientOptions>` above. A
+ * nested provider of the same locale hands its catalogs to the ancestor's instance; one of
+ * another locale gets an instance of its own. A later render of the same boundary
+ * (`router.refresh()`) hands a new payload over; nothing remounts.
  *
  * @example
  * ```tsx
@@ -62,14 +53,13 @@ export function I18nProvider({
   routing,
   loading,
   suspense,
-  client = ClientProvider,
   children,
 }: ServerI18nProviderProps): ReactElement {
   return createElement(
-    client,
+    Boundary,
     {
       payload: handover(i18n),
-      options: settings(i18n),
+      settings: settings(i18n),
       ...(routing !== undefined && { routing }),
       ...(loading !== undefined && { loading }),
       ...(suspense !== undefined && { suspense }),

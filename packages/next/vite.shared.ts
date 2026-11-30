@@ -27,14 +27,14 @@ const isWatchMode = process.argv.includes("--watch");
 /**
  * Files that need the "use client" directive, as emitted-name suffixes.
  *
- * `routing.js` and `routing/defineRouting.js` are deliberately absent:
- * `defineRouting` runs in middleware (server-side). The navigation components
- * live in `navigation.js`.
+ * `routing/defineRouting.js` is deliberately absent: `defineRouting` runs in
+ * middleware (server-side). The roots `index.js` / `index.server.js` carry no
+ * directive: they re-export, and the server one must stay a server module.
  */
 const CLIENT_MODULES = [
-  "client",
   "client/I18nProvider",
-  "navigation",
+  "client/I18nClientOptions",
+  "client/context",
   "routing/Link",
   "routing/hooks",
 ];
@@ -66,12 +66,11 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
   emptyOutDir: suffix === "" && !isWatchMode,
   lib: {
     entry: {
-      server: resolve(dir, "src/server.ts"),
-      client: resolve(dir, "src/client.ts"),
+      // The root's two builds, one per export condition (`react-server` / default).
+      index: resolve(dir, "src/index.ts"),
+      "index.server": resolve(dir, "src/index.server.ts"),
       middleware: resolve(dir, "src/middleware.ts"),
       proxy: resolve(dir, "src/proxy.ts"),
-      routing: resolve(dir, "src/routing.ts"),
-      navigation: resolve(dir, "src/navigation.ts"),
       // Prod family only: neither has a "development" export condition, so a
       // `.dev.js` twin would ship unreachable.
       ...(suffix === ""
@@ -94,8 +93,8 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "next/headers",
       "next/navigation",
       "next/link",
-      // The bare side-effect import at the top of `src/server.ts`. External so
-      // the emitted `dist/server.js` keeps it verbatim for the APP's bundler to
+      // The bare side-effect import at the top of `src/index.server.ts`. External so
+      // the emitted `dist/index.server.js` keeps it verbatim for the APP's bundler to
       // resolve per condition; inlined, it would be either a throw or nothing.
       "server-only",
       // `dist/plugin.js` runs in Node, from next.config: `withComvi({ types })`
@@ -105,14 +104,14 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "node:fs",
       "node:os",
       "node:path",
-      "@comvi/core",
-      "@comvi/core/internal",
-      "@comvi/core/ssr",
+      // Every `@comvi/core` and `@comvi/react` specifier: dependencies of this package,
+      // never inlined (one copy of each in an app).
+      /^@comvi\/core($|\/)/,
       // `@comvi/locale-routing` is deliberately ABSENT: it is a workspace-private
       // package, so rolldown must INLINE it. `preserveModules` keeps it a single
       // emitted module shared by the entries that import it (routing, middleware,
       // navigation, root), not a copy per entry.
-      "@comvi/react",
+      /^@comvi\/react($|\/)/,
     ],
     output: {
       globals: {

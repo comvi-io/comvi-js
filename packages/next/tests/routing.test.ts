@@ -385,7 +385,7 @@ describe("getSlugLocale: the locale an unprefixed localized slug names", () => {
 
 describe("getAlternates: canonical and hreflang for generateMetadata", () => {
   // Imported from the public entry, so the export itself is under test.
-  const load = () => import("../src/routing");
+  const load = () => import("../src/index");
 
   const config = (localePrefix: "as-needed" | "always" | "never") =>
     defineRouting({

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 
 function AdminWidget() {
   const { t, isFetching } = useI18n("admin");

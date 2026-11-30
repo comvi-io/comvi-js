@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { formatDate, formatNumber } from "@comvi/core/format";
-import { getAlternates } from "@comvi/next/routing";
+import { formatDate, formatNumber, getAlternates } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
 import { ClientCard } from "./ClientCard";
 import { WHEN } from "./when";

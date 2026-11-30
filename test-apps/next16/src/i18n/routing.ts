@@ -1,4 +1,4 @@
-import { defineRouting } from "@comvi/next/routing";
+import { defineRouting } from "@comvi/next";
 
 /**
  * Plain data shared by the middleware (Edge), the server helper and the browser: the URL rules

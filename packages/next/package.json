@@ -2,7 +2,7 @@
   "name": "@comvi/next",
   "version": "0.7.1",
   "type": "module",
-  "description": "Next.js App Router integration for Comvi — request-scoped server helper, RSC handover, middleware and locale routing",
+  "description": "Next.js App Router integration for Comvi — one package: request-scoped server helper, RSC handover, providers, hooks, middleware and locale routing",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {
@@ -35,15 +35,14 @@
     "LICENSE"
   ],
   "exports": {
-    "./server": {
-      "types": "./dist/server.d.ts",
-      "development": "./dist/server.dev.js",
-      "default": "./dist/server.js"
-    },
-    "./client": {
-      "types": "./dist/client.d.ts",
-      "development": "./dist/client.dev.js",
-      "default": "./dist/client.js"
+    ".": {
+      "types": "./dist/root.d.ts",
+      "react-server": {
+        "development": "./dist/index.server.dev.js",
+        "default": "./dist/index.server.js"
+      },
+      "development": "./dist/index.dev.js",
+      "default": "./dist/index.js"
     },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
@@ -54,16 +53,6 @@
       "types": "./dist/proxy.d.ts",
       "development": "./dist/proxy.dev.js",
       "default": "./dist/proxy.js"
-    },
-    "./routing": {
-      "types": "./dist/routing.d.ts",
-      "development": "./dist/routing.dev.js",
-      "default": "./dist/routing.js"
-    },
-    "./navigation": {
-      "types": "./dist/navigation.d.ts",
-      "development": "./dist/navigation.dev.js",
-      "default": "./dist/navigation.js"
     },
     "./plugin": {
       "types": "./dist/plugin.d.ts",
@@ -78,8 +67,8 @@
     "access": "public"
   },
   "sideEffects": [
-    "./dist/server.js",
-    "./dist/server.dev.js"
+    "./dist/index.server.js",
+    "./dist/index.server.dev.js"
   ],
   "scripts": {
     "dev": "vite build --watch",
@@ -94,18 +83,16 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
+    "@comvi/core": "workspace:*",
+    "@comvi/react": "workspace:*",
     "server-only": "^0.0.1"
   },
   "peerDependencies": {
-    "@comvi/core": "0.7.1",
-    "@comvi/react": "0.7.1",
     "next": "^15.5.29 || ^16.4.5",
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@comvi/core": "workspace:*",
     "@comvi/locale-routing": "workspace:*",
-    "@comvi/react": "workspace:*",
     "@comvi/test-utils": "workspace:*",
     "@comvi/typegen": "workspace:*",
     "@testing-library/react": "^16.3.3",

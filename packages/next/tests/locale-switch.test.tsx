@@ -24,7 +24,7 @@ import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
-import { Link, useLocalizedRouter } from "../src/navigation";
+import { Link, useLocalizedRouter } from "../src/index";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import type { RoutingConfig } from "../src/routing/types";

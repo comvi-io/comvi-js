@@ -12,7 +12,7 @@ import { render, screen, act } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
-import { Link } from "../src/navigation";
+import { Link } from "../src/index";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

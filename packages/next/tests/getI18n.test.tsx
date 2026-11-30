@@ -43,7 +43,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { createGetI18n } = await import("../src/server");
+const { createGetI18n } = await import("../src/index.server");
 
 const CATALOGS: Record<string, Record<string, string>> = {
   "en:default": { hi: "Hello, {name}!", terms: "Read <link><b>the terms</b></link>." },

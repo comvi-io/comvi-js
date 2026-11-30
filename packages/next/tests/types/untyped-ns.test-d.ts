@@ -1,6 +1,6 @@
 // Without generated catalogs `getI18n({ ns })` takes any namespace name, in the single and the
 // array form, a `string` variable too: names are checked only against a declared schema (B21).
-import type { GetI18n } from "../../src/server";
+import type { GetI18n } from "@comvi/next";
 
 declare const getI18n: GetI18n;
 declare const name: string;
