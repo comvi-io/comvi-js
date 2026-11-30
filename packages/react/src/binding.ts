@@ -95,15 +95,15 @@ const C = createContext<Ctx>(0 as never);
 const L = createContext("");
 
 /**
- * Development: the context of every copy of this module loaded in the page. Two copies of
- * `@comvi/react` (two versions installed side by side) have two contexts: a hook of one copy
- * under the provider of the other sees none above it. The list tells that from a missing
- * provider.
+ * Development: ONE context shared by every copy of this module loaded in the page, which every
+ * copy's provider sets. Two copies of `@comvi/react` (two versions installed side by side)
+ * have two contexts: a hook of one copy under the provider of the other sees none of its own
+ * above it, but sees this one, which tells that from a missing provider. One context, not a
+ * list of every copy's: a module evaluated again (HMR) adds nothing.
  */
-const copies: Context<Ctx>[] = __DEV__
-  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= [])
-  : [];
-if (__DEV__) copies.push(C);
+const anyCopy: Context<boolean> = __DEV__
+  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= createContext(false))
+  : (0 as never);
 
 /**
  * Development: a hook with no provider of its own copy above — no `<I18nProvider>`, or two
@@ -113,7 +113,7 @@ if (__DEV__) copies.push(C);
 const none = (): never => {
   throw Error(
     // Read only on the way to the throw: a render that throws keeps no hook state.
-    copies.some((o) => o !== C && useContext(o))
+    useContext(anyCopy)
       ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
       : "[@comvi/react] no <I18nProvider> above this component",
   );
@@ -125,12 +125,14 @@ const none = (): never => {
  */
 const node = (r: any): any => (r.map ? createElement(Fragment, null, ...(r as ReactNode[])) : r);
 
-export const provide = (v: Ctx, children: ReactNode) =>
-  createElement(
+export const provide = (v: Ctx, children: ReactNode) => {
+  const tree = createElement(
     C.Provider,
     { value: v },
     createElement(L.Provider, { value: v[1].locale }, children),
   );
+  return __DEV__ ? createElement(anyCopy.Provider, { value: true }, tree) : tree;
+};
 
 /** The context of the nearest provider (`<I18nHandover>` reads it). */
 export const useCtx = (): Ctx => {

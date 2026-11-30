@@ -14,6 +14,15 @@ import { createI18n, I18nProvider, T, useI18n } from "../src";
 const copy = (): Promise<typeof import("../src/binding")> =>
   import("../src/binding.ts?copy" as string);
 
+/** The same module evaluated again, as an HMR update does (each query is a new evaluation). */
+const reevaluations = [
+  () => import("../src/binding.ts?hmr0" as string),
+  () => import("../src/binding.ts?hmr1" as string),
+  () => import("../src/binding.ts?hmr2" as string),
+  () => import("../src/binding.ts?hmr3" as string),
+  () => import("../src/binding.ts?hmr4" as string),
+] as (() => Promise<typeof import("../src/binding")>)[];
+
 const thrown = (node: ReactNode): string => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   try {
@@ -46,6 +55,29 @@ describe("two copies of the binding", () => {
       </other.I18nProvider>,
     );
     expect(message).toMatch(/^\[@comvi\/react\] two copies of @comvi\/react/);
+  });
+
+  it("evaluating the module again (HMR) does not grow the page-wide registry", async () => {
+    const key = Symbol.for("@comvi/react");
+    const size = () => {
+      const r = (globalThis as Record<symbol, unknown>)[key];
+      return Array.isArray(r) ? r.length : r ? 1 : 0;
+    };
+    await copy();
+    const before = size();
+    let last = await copy();
+    for (const evaluate of reevaluations) last = await evaluate();
+    expect(size()).toBe(before);
+    // And the last evaluation still tells two copies from a missing provider.
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+    const Probe = () => <p>{useI18n().locale}</p>;
+    expect(
+      thrown(
+        <last.I18nProvider i18n={i18n}>
+          <Probe />
+        </last.I18nProvider>,
+      ),
+    ).toMatch(/^\[@comvi\/react\] two copies of @comvi\/react/);
   });
 
   it("with no provider of either copy above, the hook says there is no provider", async () => {
