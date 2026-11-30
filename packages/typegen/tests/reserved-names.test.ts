@@ -66,7 +66,9 @@ function namesOf(): Record<string, string[]> {
 describe("reserved parameter names (COM-214)", () => {
   it("every option of t() and every own prop of <T> is reserved", () => {
     const names = namesOf();
-    // The gate means something only if it saw the names: t() has options, <T> props.
+    // The gate means something only if it saw the names: every type it reads has some.
+    expect(Object.keys(names).sort()).toEqual(["Bound2", "Options", "Props0", "Props1", "Props2"]);
+    for (const [type, list] of Object.entries(names)) expect(list, type).not.toEqual([]);
     expect(names.Options).toContain("ns");
     expect(names.Props2).toContain("i18nKey");
     for (const [type, list] of Object.entries(names))
