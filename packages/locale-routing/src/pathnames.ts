@@ -61,24 +61,22 @@ export function parseTemplate(
   let t: Tail = 0;
   let n = "";
   for (const segment of path.split("/").slice(1)) {
-    if (t) return ["optional_not_last", ` ("${segment}" follows the variable-length segment)`];
+    if (t) return ["optional_not_last", ` ("${segment}" follows it)`];
     if (!/[[\]]/.test(segment)) {
       f.push(encodeSegment(segment));
       continue;
     }
     const m = /^\[(\[)?(\.{3})?(\w+)\](\])?$/.exec(segment);
-    const bad = !m
-      ? "a parameter is a whole segment: `[name]`, `[...name]`, " +
-        (emptyRest ? "`[[name]]`" : "`[[...name]]`")
-      : !m[1] !== !m[4]
-        ? "unbalanced brackets"
-        : names.includes(m[3]!)
-          ? "a parameter name is used twice"
-          : m[1] && (m[2] ? emptyRest : !emptyRest)
-            ? (m[2] ? "`[[...name]]` is Next's" : "`[[name]]` is Nuxt's") +
-              " grammar; this adapter does not have it"
-            : "";
-    if (bad) return ["segment", ` ("${segment}": ${bad})`];
+    // Not a whole-segment parameter, unbalanced, a name used twice, or the other adapter's
+    // optional form (`[[name]]` is Nuxt's, `[[...name]]` Next's).
+    if (
+      !m ||
+      !m[1] !== !m[4] ||
+      names.includes(m[3]!) ||
+      (m[1] && (m[2] ? emptyRest : !emptyRest))
+    ) {
+      return ["segment", ` ("${segment}")`];
+    }
     names.push(m![3]!);
     if (!m![1] && !m![2]) f.push({ n: m![3]! });
     else {
@@ -132,9 +130,9 @@ export type Resolved =
   | { readonly t: 2; readonly key: string }
   | undefined;
 
+/** A pattern record in a ranked list: the page's key, the template, its sort key. */
 interface Pattern {
-  /** the page's key */
-  k: string;
+  key: string;
   p: Template;
   r: number[];
 }
@@ -144,18 +142,20 @@ interface Page {
   /** locale → the value's template */
   v: Map<string, Template>;
 }
+/** One-letter fields: they are not mangled, and this ships to the Edge. */
 interface Compiled {
-  pages: Map<string, Page>;
+  /** key → page */
+  p: Map<string, Page>;
   /** encoded literal key → key */
-  keys: Map<string, string>;
+  k: Map<string, string>;
   /** locale → encoded literal value → key */
-  lit: Map<string, Map<string, string>>;
+  l: Map<string, Map<string, string>>;
   /** encoded literal value → the keys of the pages that have it, in any locale */
-  owners: Map<string, Set<string>>;
+  o: Map<string, Set<string>>;
   /** encoded literal value → the locales that have it */
-  locs: Map<string, Set<string>>;
+  s: Map<string, Set<string>>;
   /** the pattern lists, ranked: `""` for the keys, else a locale's records; built on first use */
-  pats: Map<string, Pattern[]> | undefined;
+  x: Map<string, Pattern[]> | undefined;
   /** the hop bound of the fixed point: pattern pages + 1 */
   b: number;
 }
@@ -185,21 +185,13 @@ export function compilePathnames(
   const keys = Object.keys(p);
   if (!keys.length) return undefined;
   routingWork.compile++;
-  c = {
-    pages: new Map(),
-    keys: new Map(),
-    lit: new Map(),
-    owners: new Map(),
-    locs: new Map(),
-    pats: undefined,
-    b: 1,
-  };
+  c = { p: new Map(), k: new Map(), l: new Map(), o: new Map(), s: new Map(), x: undefined, b: 1 };
   let patterns = false;
   for (const key of keys) {
     const page: Page = { k: parseTemplate(key, emptyRest) as Template, v: new Map() };
-    c.pages.set(key, page);
+    c.p.set(key, page);
     const literal = isLiteral(page.k);
-    if (literal) c.keys.set(encodePath(key), key);
+    if (literal) c.k.set(encodePath(key), key);
     else {
       patterns = true;
       c.b++;
@@ -211,14 +203,14 @@ export function compilePathnames(
       page.v.set(locale, parseTemplate(value, emptyRest) as Template);
       if (!literal) continue;
       const encoded = encodePath(value);
-      let byValue = c.lit.get(locale);
-      if (!byValue) c.lit.set(locale, (byValue = new Map()));
+      let byValue = c.l.get(locale);
+      if (!byValue) c.l.set(locale, (byValue = new Map()));
       byValue.set(encoded, key);
-      add(c.owners, encoded, key);
-      add(c.locs, encoded, locale);
+      add(c.o, encoded, key);
+      add(c.s, encoded, locale);
     }
   }
-  if (patterns) c.pats = new Map();
+  if (patterns) c.x = new Map();
   if (!entry) cache.set(p, (entry = []));
   entry[+emptyRest] = c;
   return c as never;
@@ -232,10 +224,12 @@ function add(map: Map<string, Set<string>>, key: string, value: string) {
 
 /** A path as the matcher reads it: segments as written (wire bytes), and encoded. */
 interface Split {
-  raw: string[];
-  enc: string[];
+  /** the segments as written */
+  r: string[];
+  /** the segments encoded */
+  e: string[];
   /** the encoded path, the literal tables' key */
-  key: string;
+  k: string;
 }
 
 /** Leading slash required; duplicate slashes collapsed; one trailing slash ignored; root → undefined. */
@@ -244,25 +238,25 @@ function split(path: string): Split | undefined {
   const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
   const body = collapsed.slice(1, collapsed.length > 1 && collapsed.endsWith("/") ? -1 : undefined);
   if (!body) return undefined;
-  const raw = body.split("/");
-  const enc = raw.map(encodeSegment);
-  return { raw, enc, key: "/" + enc.join("/") };
+  const r = body.split("/");
+  const e = r.map(encodeSegment);
+  return { r, e, k: "/" + e.join("/") };
 }
 
 /** The captures of a URL against a template, or `undefined`. */
 function match(t: Template, s: Split): Record<string, string | string[]> | undefined {
   routingWork.tests++;
   const k = t.f.length;
-  const len = s.raw.length;
+  const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
   const captures: Record<string, string | string[]> = {};
   for (let i = 0; i < k; i++) {
     const seg = t.f[i]!;
     if (typeof seg === "string") {
-      if (seg !== s.enc[i]) return;
-    } else captures[seg.n] = s.raw[i]!;
+      if (seg !== s.e[i]) return;
+    } else captures[seg.n] = s.r[i]!;
   }
-  if (len > k) captures[t.n] = t.t === 1 ? s.raw[k]! : s.raw.slice(k);
+  if (len > k) captures[t.n] = t.t === 1 ? s.r[k]! : s.r.slice(k);
   return captures;
 }
 
@@ -271,15 +265,15 @@ const recordOf = (page: Page, locale: string): Template => page.v.get(locale) ||
 
 /** The ranked pattern list of a namespace (`""` the keys), built once. */
 function patternsOf(c: Compiled, ns: string): Pattern[] {
-  let list = c.pats!.get(ns);
+  let list = c.x!.get(ns);
   if (!list) {
     list = [];
-    for (const [k, page] of c.pages) {
+    for (const [k, page] of c.p) {
       const p = ns ? recordOf(page, ns) : page.k;
-      if (!isLiteral(p)) list.push({ k, p, r: rankOf(p) });
+      if (!isLiteral(p)) list.push({ key: k, p, r: rankOf(p) });
     }
     list.sort((a, b) => compareRank(a.r, b.r));
-    c.pats!.set(ns, list);
+    c.x!.set(ns, list);
   }
   return list;
 }
@@ -298,15 +292,15 @@ interface Hit {
 function winner(c: Compiled, ns: string, s: Split): Hit | undefined {
   let key: string | undefined;
   if (ns) {
-    key = c.lit.get(ns)?.get(s.key);
-    const k = key === undefined ? c.keys.get(s.key) : undefined;
-    if (k !== undefined && !c.pages.get(k)!.v.has(ns)) key = k;
-  } else key = c.keys.get(s.key);
+    key = c.l.get(ns)?.get(s.k);
+    const k = key === undefined ? c.k.get(s.k) : undefined;
+    if (k !== undefined && !c.p.get(k)!.v.has(ns)) key = k;
+  } else key = c.k.get(s.k);
   if (key !== undefined) return { key, captures: {} };
-  if (c.pats) {
-    for (const { k, p, r } of patternsOf(c, ns)) {
+  if (c.x) {
+    for (const { key, p, r } of patternsOf(c, ns)) {
       const captures = match(p, s);
-      if (captures) return { key: k, captures, r };
+      if (captures) return { key, captures, r };
     }
   }
 }
@@ -321,12 +315,12 @@ function fill(t: Template, captures: Captures): string {
 
 /** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (C1). */
 export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
-  return fill(recordOf((c as never as Compiled).pages.get(ref.key)!, locale), ref.captures);
+  return fill(recordOf((c as never as Compiled).p.get(ref.key)!, locale), ref.captures);
 }
 
 /** The canonical concrete pathname: the key with captures filled in. */
 export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
-  return fill((c as never as Compiled).pages.get(ref.key)!.k, ref.captures);
+  return fill((c as never as Compiled).p.get(ref.key)!.k, ref.captures);
 }
 
 /** C1: is the page enabled in `locale` (used by reselection). Lot B: always. */
@@ -363,7 +357,7 @@ export function resolvePath(
   }
   // 5: another locale's literal value, of exactly one page.
   if (!hit) {
-    const owners = c.owners.get(s.key);
+    const owners = c.o.get(s.k);
     if (!owners || owners.size !== 1) return;
     hit = { key: [...owners][0]!, captures: {} };
     via = 3;
@@ -372,7 +366,7 @@ export function resolvePath(
   // among the locale's records, until neither changes. A literal page is its own.
   let known = via === 1;
   for (let n = c.b; ;) {
-    if (isLiteral(c.pages.get(hit.key)!.k)) break;
+    if (isLiteral(c.p.get(hit.key)!.k)) break;
     if (n-- === 0) {
       routingWork.capped++;
       break;
@@ -403,7 +397,7 @@ export function resolveHref(cp: CompiledPathnames, path: string): PageRef | unde
   if (!s) return;
   const hit = winner(c, "", s);
   if (hit) return { key: hit.key, captures: hit.captures };
-  const owners = c.owners.get(s.key);
+  const owners = c.o.get(s.k);
   return owners && owners.size === 1 ? { key: [...owners][0]!, captures: {} } : undefined;
 }
 
@@ -415,9 +409,9 @@ export function slugLocale(cp: CompiledPathnames, path: string): string | undefi
   const c = cp as never as Compiled;
   const s = split(path);
   if (!s || winner(c, "", s)) return;
-  const found = new Set(c.locs.get(s.key));
-  if (c.pats) {
-    for (const page of c.pages.values())
+  const found = new Set(c.s.get(s.k));
+  if (c.x) {
+    for (const page of c.p.values())
       for (const l of page.v.keys()) if (!found.has(l) && winner(c, l, s)) found.add(l);
   }
   return found.size === 1 ? [...found][0] : undefined;

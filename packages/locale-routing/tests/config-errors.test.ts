@@ -235,27 +235,27 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "a parameter that is not a whole segment",
       run: () => check({ "/users-[group]": {} }),
       message:
-        /pathnames\["\/users-\[group\]"\]` has a segment outside the grammar \("users-\[group\]": a parameter is a whole segment/,
+        /^\[@comvi\/next\] `pathnames\["\/users-\[group\]"\]` has a segment outside the grammar \("users-\[group\]"\): a parameter is a whole segment, `\[name\]` or `\[\.\.\.name\]`, plus `\[\[\.\.\.name\]\]` in Next or `\[\[name\]\]` in Nuxt, each name used once\.$/,
     },
     {
       why: "unbalanced brackets",
       run: () => check({ "/a/[[x]": {} }, NUXT),
-      message: /\("\[\[x\]": unbalanced brackets\)/,
+      message: /has a segment outside the grammar \("\[\[x\]"\)/,
     },
     {
       why: "a parameter name used twice",
       run: () => check({ "/a/[x]/[x]": {} }),
-      message: /\("\[x\]": a parameter name is used twice\)/,
+      message: /has a segment outside the grammar \("\[x\]"\)/,
     },
     {
       why: "Nuxt's [[name]] under Next's grammar",
       run: () => check({ "/a/[[x]]": {} }, NEXT),
-      message: /`\[\[name\]\]` is Nuxt's grammar; this adapter does not have it/,
+      message: /has a segment outside the grammar \("\[\[x\]\]"\)/,
     },
     {
       why: "Next's [[...name]] under Nuxt's grammar",
       run: () => check({ "/a/[[...x]]": {} }, NUXT),
-      message: /`\[\[\.\.\.name\]\]` is Next's grammar/,
+      message: /has a segment outside the grammar \("\[\[\.\.\.x\]\]"\)/,
     },
   ],
   optional_not_last: [

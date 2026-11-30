@@ -37,6 +37,20 @@ export const ROUTING_ERRORS = {
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
 
+/**
+ * What to change, after the entries a message names: development text only, dropped from
+ * Next's production build with {@link ROUTING_ERRORS}.
+ */
+const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
+  segment:
+    ": a parameter is a whole segment, `[name]` or `[...name]`, plus `[[...name]]` in Next or `[[name]]` in Nuxt, each name used once",
+  shape: ". A translation may only rename literal segments",
+  overlap: ": change a literal segment of one of them so that one URL belongs to one page",
+  optional_shadow: ": drop the optional segment or give the two pages different literal segments",
+  unprefixed_overlap:
+    ": give the two pages paths that do not overlap, or the same path in both locales for the page that wins",
+};
+
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
 declare const __DEV__: boolean | undefined;
 
@@ -53,8 +67,10 @@ export function routingError(
   // The full sentence where `__DEV__` is unset (Nuxt's module, tests) or true (Next's
   // development build); the code alone in Next's production build (routing contract 5.12),
   // where this table would otherwise ship to the Edge.
-  const text = typeof __DEV__ === "undefined" || __DEV__ ? ROUTING_ERRORS[code] : "(" + code + ")";
-  const error = new Error("[" + pkg + "] " + where + " " + text + detail + ".") as Error & {
+  const dev = typeof __DEV__ === "undefined" || __DEV__;
+  const text = dev ? ROUTING_ERRORS[code] : "(" + code + ")";
+  const fix = dev ? ROUTING_FIXES[code] || "" : "";
+  const error = new Error("[" + pkg + "] " + where + " " + text + detail + fix + ".") as Error & {
     code: RoutingErrorCode;
   };
   error.code = code;
@@ -163,7 +179,7 @@ export function validatePathnames(
               pkg,
               "shape",
               `${at(key, locale)} ("${value}")`,
-              `: segment ${i} is ${q(k[i])} in the key and ${q(v[i])} here. A translation may only rename literal segments`,
+              `: segment ${i} is ${q(k[i])} in the key and ${q(v[i])} here`,
             );
           }
         }
@@ -225,7 +241,7 @@ export function validatePathnames(
               pkg,
               "unprefixed_overlap",
               `${keyAt(k1)} in "${l1}" ("${recordOf(k1, l1)}")`,
-              ` (${keyAt(k2)} in "${l2}", "${recordOf(k2, l2)}"): give the two pages paths that do not overlap, or the same path in both locales for the page that wins`,
+              ` (${keyAt(k2)} in "${l2}", "${recordOf(k2, l2)}")`,
             );
           }
         }
@@ -241,12 +257,7 @@ export function validatePathnames(
     const rb = rankOf(b);
     const order = compareRank(ra, rb);
     if (order === 0) {
-      throw routingError(
-        pkg,
-        "overlap",
-        where,
-        ` (${other}): change a literal segment of one of them so that one URL belongs to one page`,
-      );
+      throw routingError(pkg, "overlap", where, ` (${other})`);
     }
     // The first difference is the end of one and a final `[[name]]` of the other: the
     // longer one wins at every URL of the shorter, so the shorter could never render.
@@ -254,12 +265,7 @@ export function validatePathnames(
     while (ra[i] === rb[i]) i++;
     if (ra[i]! * rb[i]! === 2) {
       const [loser, winner] = ra[i] === 1 ? [where, other] : [other, where];
-      throw routingError(
-        pkg,
-        "optional_shadow",
-        loser,
-        ` (${winner}): drop the optional segment or give the two pages different literal segments`,
-      );
+      throw routingError(pkg, "optional_shadow", loser, ` (${winner})`);
     }
   }
 }
