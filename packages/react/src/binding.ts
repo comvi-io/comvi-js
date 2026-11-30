@@ -337,10 +337,7 @@ export const useI18n: <NS extends string = "default">(...ns: NsArgs<NS>) => UseI
       // renders nested tags without React's missing-key warning.
       t: ((k: string, p?: Record<string, unknown>) =>
         node(x.tr(s, k, p, n, node))) as UseI18n<NS>["t"],
-      // An `ns` prop re-targets only the `<T>` of `useI18n()`: a project with no `default`
-      // namespace names one there (N1); a bound namespace wins over it.
-      T: (Ts[n] ||= (q: { ns?: string }) =>
-        read({ ...q, ns: (n == "default" && q.ns) || n } as never)) as BoundT<NS>,
+      T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)) as BoundT<NS>,
     };
   }, [c, ns]);
 };

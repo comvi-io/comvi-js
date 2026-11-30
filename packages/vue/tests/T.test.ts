@@ -503,26 +503,26 @@ describe("<T> ≡ t() on generated messages (0.7 T-message-fuzz)", () => {
   });
 });
 
-describe("the bound <T> of useI18n() with an `ns` attribute (N1)", () => {
-  it("reads the namespace of its `ns` attribute; a bound <T> of useI18n(ns) keeps its namespace", () => {
-    // A project whose catalogs declare no `default` namespace: its typed `useI18n().T` takes `ns`.
+describe("a bound <T> never re-targets (lot K2 review)", () => {
+  it('useI18n().T, useI18n("default").T and useI18n("shop").T read their own namespace whatever `ns` says', () => {
     const i18n = createI18n({
       locale: "en",
       catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
     });
     const App = defineComponent({
       setup() {
-        const { T: BT } = useI18n();
+        const { T: Bare } = useI18n();
+        const { T: Def } = useI18n("default");
         const { T: ShopT } = useI18n("shop");
         return () => [
-          h(BT as never, { i18nKey: "title", ns: "shop" }),
+          h(Bare as never, { i18nKey: "title", ns: "shop" }),
           "|",
-          h(BT as never, { i18nKey: "title" }),
+          h(Def as never, { i18nKey: "title", ns: "shop" }),
           "|",
-          h(ShopT as never, { i18nKey: "title", ns: undefined }),
+          h(ShopT as never, { i18nKey: "title", ns: "default" }),
         ];
       },
     });
-    expect(mountWith(i18n, App).text()).toBe("Shop|Default|Shop");
+    expect(mountWith(i18n, App).text()).toBe("Default|Default|Shop");
   });
 });

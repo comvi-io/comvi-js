@@ -298,9 +298,7 @@ export const useI18n: <NS extends string = "default">(...ns: NsArgs<NS>) => UseI
     T: (Ts[n] ||= ((a: unknown, p: Record<string | symbol, unknown>) =>
       (TComponentImpl as (a: unknown, p: object) => void)(
         a,
-        // An `ns` prop re-targets only the `<T>` of `useI18n()`: a project with no `default`
-        // namespace names one there (N1); a bound namespace wins over it.
-        new Proxy(p, { get: (o, k) => (k == "ns" ? (n == "default" && o[k]) || n : o[k]) }),
+        new Proxy(p, { get: (o, k) => (k == "ns" ? n : o[k]) }),
       )) as never) as BoundT<NS>,
     get locale() {
       return c.s.locale;

@@ -339,9 +339,7 @@ export const useI18n: <NS extends string = "default">(...ns: NsArgs<NS>) => UseI
     });
   return {
     t: ((k: string, p?: Record<string, unknown>) => x.tr(s(), k, p, n)) as UseI18n<NS>["t"],
-    // An `ns` prop re-targets only the `<T>` of `useI18n()`, read as the exported one: a project
-    // with no `default` namespace names one there (N1); a bound namespace wins over it.
-    T: (Ts[n] ||= (q) => read(q, n == "default" ? undefined : n)) as BoundT<NS>,
+    T: (Ts[n] ||= (q) => read(q, n)) as BoundT<NS>,
     locale,
     dir,
     isReady,

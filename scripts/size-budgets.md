@@ -2020,34 +2020,3 @@ additive, so the parts do not sum to the total):
 
 The development-only parts (the unknown-option, `detect()` and `setLocale()` warnings, the
 server provider's `loading` / `suspense` error) cost no production bytes.
-
-## 2026-12-01: lot K2 (the type surface), Node v24.22.1
-
-Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured against
-`0e45e9e6` (`release/0.8-base`). The lot is types, but for one runtime element: the `<T>` of
-`useI18n()` reads its `ns` prop (N1: a project whose catalogs declare no `default` namespace
-names one there), while a bound namespace still wins over the prop. That element alone moves
-these rows (the type changes cost no bytes; C3's signature is an annotation, not a cast, which
-kept a parenthesised arrow and cost +3 B a row):
-
-| Row                      | Before |  After | Where the bytes are                                                        |
-| ------------------------ | -----: | -----: | -------------------------------------------------------------------------- |
-| react-icu-cdn            |  6,240 |  6,247 | React bound `<T>`: `ns: (n == "default" && q.ns) \|\| n`                   |
-| fw-react-default         |  5,752 |  5,761 | the same                                                                   |
-| fw-react-full-composite  |  8,818 |  8,826 | the same                                                                   |
-| fw-next-client-default   |  7,114 |  7,122 | the same (React's binding); row rebaselined, below                         |
-| solid-icu-cdn            |  6,494 |  6,502 | Solid bound `<T>`: `read(q, n == "default" ? void 0 : n)`                  |
-| fw-solid-default         |  6,015 |  6,023 | the same                                                                   |
-| fw-solid-full-composite  |  8,639 |  8,647 | the same                                                                   |
-| svelte-icu-cdn           |  6,982 |  6,991 | Svelte bound `<T>`'s proxy: `(n == "default" && o[k]) \|\| n`              |
-| fw-svelte-default        |  6,500 |  6,510 | the same                                                                   |
-| fw-svelte-full-composite |  9,069 |  9,078 | the same                                                                   |
-| vue-icu-cdn              |  6,404 |  6,418 | Vue `render()`: `q.ns = (ns == "default" && q.ns) \|\| ns`, read by `q.ns` |
-| fw-vue-default           |  5,926 |  5,937 | the same                                                                   |
-| fw-vue-full-composite    |  8,606 |  8,618 | the same                                                                   |
-| fw-nuxt-client           | 10,798 | 10,811 | the same (Vue's binding)                                                   |
-| fw-nuxt-server           | 11,253 | 11,265 | the same (Vue's binding)                                                   |
-
-Every other row, `core-*` included: unchanged. One row went over its budget and is rebaselined:
-`fw-next-client-default` baseline 6,910 → 7,122 B, budget = ceiling 7,116 → 7,479 =
-ceil(7,122 × 1.05).

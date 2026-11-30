@@ -1,9 +1,13 @@
 <script lang="ts">
   import { useI18n } from "../../src";
 
-  // A project with no `default` namespace (N1): the bound <T> of useI18n() takes `ns`.
-  const T = useI18n().T as any;
+  // A bound <T> never re-targets: each reads its own namespace whatever `ns` says.
+  const Bare = useI18n().T as any;
+  const Def = useI18n("default").T as any;
   const ShopT = useI18n("shop").T as any;
 </script>
 
-<p><T i18nKey="title" ns="shop" />|<ShopT i18nKey="title" ns={undefined} /></p>
+<p><Bare i18nKey="title" ns="shop" />|<Def i18nKey="title" ns="shop" />|<ShopT
+    i18nKey="title"
+    ns="default"
+  /></p>

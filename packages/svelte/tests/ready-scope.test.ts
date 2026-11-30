@@ -217,13 +217,12 @@ describe("10: reading the flags requests, holds and publishes nothing", () => {
   });
 });
 
-describe("the bound <T> of useI18n() with an `ns` prop (N1)", () => {
-  it("reads the namespace of its `ns` prop; a bound <T> of useI18n(ns) keeps its namespace", () => {
-    // A project whose catalogs declare no `default` namespace: its typed `useI18n().T` takes `ns`.
+describe("a bound <T> never re-targets (lot K2 review)", () => {
+  it('useI18n().T, useI18n("default").T and useI18n("shop").T read their own namespace whatever `ns` says', () => {
     const { i18n } = make({
       locale: "en",
       catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
     });
-    expect(mountWith(i18n, BoundNs).text()).toBe("Shop|Shop");
+    expect(mountWith(i18n, BoundNs).text()).toBe("Default|Default|Shop");
   });
 });
