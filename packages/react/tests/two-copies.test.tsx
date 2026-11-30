@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { createI18n, I18nProvider, T, useI18n } from "../src";
+import { createI18n, I18nProvider, T, useI18n, useLocale } from "../src";
 
 /** A second instance of the binding module: what a second installed copy of the package is. */
 const copy = (): Promise<typeof import("../src/binding")> =>
@@ -57,6 +57,24 @@ describe("two copies of the binding", () => {
     expect(message).toMatch(/^\[@comvi\/react\] two copies of @comvi\/react/);
   });
 
+  it("useLocale() of one copy under the provider of the other names the two copies", async () => {
+    const other = await copy();
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+    const Probe = () => <p>{useLocale()}</p>;
+    const message = thrown(
+      <other.I18nProvider i18n={i18n}>
+        <Probe />
+      </other.I18nProvider>,
+    );
+    expect(message).toMatch(/^\[@comvi\/react\] two copies of @comvi\/react/);
+  });
+
+  it("useLocale() with no provider of either copy above stays the empty locale", async () => {
+    await copy();
+    const Probe = () => <p>{useLocale() || "none"}</p>;
+    expect(renderToStaticMarkup(<Probe />)).toBe("<p>none</p>");
+  });
+
   it("evaluating the module again (HMR) does not grow the page-wide registry", async () => {
     const key = Symbol.for("@comvi/react");
     const size = () => {
@@ -70,7 +88,7 @@ describe("two copies of the binding", () => {
     expect(size()).toBe(before);
     // And the last evaluation still tells two copies from a missing provider.
     const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
-    const Probe = () => <p>{useI18n().locale}</p>;
+    const Probe = () => <p>{useLocale()}</p>;
     expect(
       thrown(
         <last.I18nProvider i18n={i18n}>

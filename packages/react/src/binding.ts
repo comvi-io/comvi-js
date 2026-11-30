@@ -341,7 +341,15 @@ export type TagComponent =
   | { component: string | ComponentType<any>; props?: Readonly<Record<string, unknown>> };
 
 /** The locale this render shows. Re-renders on a locale change only, not on a namespace load. */
-export const useLocale = (): string => useContext(L);
+export const useLocale = (): string => {
+  const l = useContext(L);
+  // `""` is no provider of this copy above (a provider always has a locale). With none of any
+  // copy it stays `""` (outside a provider is the empty locale); under another copy's provider
+  // development names the two copies. `anyCopy` is read only then: a valid tree subscribes to
+  // the locale alone.
+  if (__DEV__ && !l && useContext(anyCopy)) none();
+  return l;
+};
 
 /**
  * `<T i18nKey ns? locale? markers? components? {...params}>`: typed by the generated
