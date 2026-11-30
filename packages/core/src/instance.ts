@@ -169,10 +169,12 @@ export interface I18n {
    * place (`de-AT`, or its parent `de`); a namespace whose load failed then renders its fallback.
    *
    * Resolves with the failure or with nothing, and does not reject for a failed load or an
-   * invalid tag. It resolves with an `Error`, keeping the old locale, only when EVERY namespace
-   * the latest call waited for has none: the loader's own error when it is an `Error` (the same
-   * object), else an `Error` whose `cause` is what the loader rejected with (an `Error` of another
-   * realm or with a `then` method is wrapped too); an invalid tag resolves with a `RangeError`.
+   * invalid tag. It resolves with an `Error`, keeping the old locale, only when `locale`'s own
+   * load failed in EVERY namespace the latest call waited for and none of them has such a catalog
+   * (a cached one included; with no loader nothing fails, and the call switches): the loader's
+   * own error when it is an `Error` (the same object), else an `Error` whose `cause` is what the
+   * loader rejected with (an `Error` of another realm, or with a `then` property, a getter
+   * included, is wrapped too); an invalid tag resolves with a `RangeError`.
    * Every other call resolves `undefined`: switched, already there, overtaken by a newer call
    * (read `i18n.locale` for what is on screen), or made on a destroyed instance. Failures are
    * reported through `onError` either way.
@@ -184,15 +186,17 @@ export interface I18n {
    * active — a later `setLocale()` loads it only while a component's `useI18n(ns)` holds it
    * (or the `namespaces` option names it); the loaded catalogs stay cached.
    *
-   * Resolves with the failure or with nothing, and does not reject for a failed load. It
-   * resolves with an `Error` when, as its loads settle, the locale's own load of `ns` failed and
-   * no catalog of `ns` from the locale's own chain (`de-AT`, its parent `de`) is in place: the
-   * loader's own error when it is an `Error` (the same object), else an `Error` whose `cause` is
-   * what the loader rejected with (an `Error` of another realm or with a `then` method is wrapped
-   * too). Every other call resolves `undefined`: a parent's or a fallback locale's failure alone,
-   * a load a switch aborted, a call made on a destroyed instance. A call made before `destroy()`
-   * resolves by the rule above as its loads settle or are aborted. A fallback locale's catalog
-   * can make a binding's `isReady` true while this resolves with an `Error`.
+   * Resolves with the failure or with nothing, and does not reject for a failed load. The result
+   * is decided for the locale on screen when the call was made, whatever a switch does meanwhile:
+   * an `Error` when, as its loads settle, that locale's own load of `ns` failed and no catalog of
+   * `ns` from that locale's own chain (`de-AT`, its parent `de`) is in place — the loader's own
+   * error when it is an `Error` (the same object), else an `Error` whose `cause` is what the
+   * loader rejected with (an `Error` of another realm, or with a `then` property, a getter
+   * included, is wrapped too). Every other call resolves `undefined`: a parent's or a fallback
+   * locale's failure alone, a load a switch aborted before that locale's own load of `ns` failed,
+   * a call made on a destroyed instance. A call made before `destroy()` resolves by the rule
+   * above as its loads settle or are aborted. A fallback locale's catalog can make a binding's
+   * `isReady` true while this resolves with an `Error`.
    */
   load(ns: string): Promise<Error | undefined>;
   /** Adds messages to (locale, ns) — by reference into an empty pair, else as a patch layer. */
@@ -382,8 +386,9 @@ export const createI18n = (o: I18nOptions): I18n => {
    * What `setLocale()` / `load()` resolves with for the failed pair (l, n): the loader's own
    * error when it is an `Error` (the same object), else an `Error` whose `cause` is the reason
    * (`undefined`, `0`, a string: a falsy one too reads as a failure). Never throws, never
-   * returns a thenable (a promise would adopt it): an `Error` with a `then` method, one from
-   * another realm, a reason whose inspection throws (a revoked proxy) are wrapped too.
+   * returns a thenable (a promise would adopt it): an `Error` with a `then` property (a getter
+   * too, never called: a second read could differ), one from another realm, a reason whose
+   * inspection throws (a revoked proxy) are wrapped too.
    */
   const fv = (
     l: string,
@@ -394,7 +399,7 @@ export const createI18n = (o: I18nOptions): I18n => {
     }),
   ): Error => {
     try {
-      return e instanceof Error && typeof (e as { then?: unknown }).then != "function" ? e : w;
+      return e instanceof Error && !("then" in e) ? e : w;
     } catch {
       return w;
     }
@@ -741,22 +746,21 @@ export const createI18n = (o: I18nOptions): I18n => {
 
   /**
    * Loads what the current chain lacks of `n` (failed pairs stay failed); with `x` (`load()`)
-   * resolves with the failure by the rule of `load()`. `n` is needed from now on (`handover()` hands it over);
+   * resolves with the failure by the rule of `load()`, for `l`, the locale on screen at the
+   * call (a switch meanwhile changes nothing). `n` is needed from now on (`handover()` hands it over);
    * the first time, in the one publish of `ensure()`. `y`: a consumer's hold, counted BEFORE
    * anything publishes — a subscriber that switches the locale in that publish sees `n` in
    * the active set (Codex review of lot 4c, HIGH).
    */
-  const use = (n: string, x?: unknown, y = 0): Promise<Error | undefined> => {
+  const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
     const g = !(n in cnt);
     cnt[n] = (cnt[n] | 0) + y;
     return dead
       ? R
-      : Promise.all(ensure(S.locale, [n], g)).then(() =>
-          x && lost(n) ? fv(S.locale, n) : undefined,
-        );
+      : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));
   };
 
-  const lost = (n: string, l = S.locale, ch = chain(l)) =>
+  const lost = (n: string, l: string, ch = chain(l)) =>
     bad.has(l + K + n) && !ch.slice(0, ch.o).some((x) => S.c[n]?.[x[0]]);
 
   /**

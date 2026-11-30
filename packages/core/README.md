@@ -155,7 +155,7 @@ resolves with an `Error` only when the locale's own catalog failed and no parent
 
 `setLocale()` and `load()` do not reject for a failed load. They resolve with the failure, an
 `Error` (the loader's own when it rejected with an `Error`, else one whose `cause` is the
-rejection, as for an `Error` from another realm or with a `then` method; a `RangeError` for an
+rejection, as for an `Error` from another realm or with a `then` property; a `RangeError` for an
 invalid tag), or with `undefined`. Write `const failure = await i18n.load(ns)` and test
 `failure !== undefined`; a call you do not await raises no `unhandledrejection`.
 
@@ -166,12 +166,16 @@ const failure = await i18n.load("billing"); // after a failure, a new call asks 
 if (failure !== undefined) throw failure;
 i18n.has("invoice.title", { ns: "billing" }); // true
 
-await i18n.setLocale("uk");
-await i18n.load("billing"); // load() does not follow a switch: ask again for the new locale
+const switchFailure = await i18n.setLocale("uk");
+if (switchFailure === undefined && i18n.locale === "uk") {
+  await i18n.load("billing"); // load() does not follow a switch: ask again for the new locale
+}
 ```
 
 `setLocale()` reloads only the namespaces of the `namespaces` option, so await the switch first
-and `load()` second ([the limit](https://comvi.io/docs/i18n/limitations#vanilla-load-and-switch)).
+and `load()` second ([the limit](https://comvi.io/docs/i18n/limitations#vanilla-load-and-switch)),
+once `uk` is on screen: a refused switch resolves with an `Error`. An overtaken call resolves
+`undefined`. Read `i18n.locale` to see which locale is on screen.
 `t()` and `has()` only read: they never start a request.
 
 ## Load from Comvi

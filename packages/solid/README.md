@@ -165,7 +165,7 @@ With a `loader`, `setLocale()` loads the catalogs of the new locale and its pare
 `Error`, only when the new locale's own load failed in every namespace it waited for and none of
 them has a catalog of the new locale or its parents in place, a cached one included. The `Error` is
 the loader's own when the loader rejected with an `Error`, else one whose `cause` is the rejection;
-an `Error` from another realm or with a `then` method is wrapped too. Calling `setLocale()` again
+an `Error` from another realm or with a `then` property is wrapped too. Calling `setLocale()` again
 calls the loader again.
 
 `setLocale()` and `i18n.load()` do not reject for a failed load: they resolve with the failure or

@@ -1898,3 +1898,24 @@ Other rows the change touches (information; each within its ceiling, cap and bud
 Every core row is byte-identical before and after (`core-icu-cdn` 5,628 B). A version with the two
 expressions written twice in each binding was measured on a prototype and not shipped: it fits the
 React and Svelte caps, the Solid one still needs a raise, and the code reads worse.
+
+## 2026-11-29: the E4 fix — owner accepts the growth (one increment cap)
+
+Owner decision of 2026-11-29, inside the approved exception E4 (`setLocale()` / `load()` return
+`Promise<Error | undefined>`): two fixes the owner reproduced on the built SDK. `load(ns)` decides its
+result for the locale on screen when the call was made (it read the locale at settlement), and the
+failure wrapper wraps a reason with any `then` property, a getter included (promise resolution read a
+`then` getter a second time). The `vue-icu-cdn` increment over `core-icu-cdn` goes over its cap by
+1 B; the owner raised it by the rule for owner-accepted growth, `ceil(increment × 1.02)`, from the
+final measurement. No ceiling, budget or baseline moves. Measured after `pnpm build`,
+`node --version` v24.22.1; "before" is `integration/stage-d` @ b1b46a85, "after" is
+`fix/e4-entry-locale-and-thenable` with both fixes.
+
+| row         | before (min+gz) | after (min / min+gz) | increment (before → after) | cap (old → new)              |
+| ----------- | --------------- | -------------------- | -------------------------- | ---------------------------- |
+| vue-icu-cdn | 6,404           | 13,180 / 6,407       | +788 → +790                | 789 → 806 = ceil(790 × 1.02) |
+
+The entry-locale fix alone measures +786; the `then` check adds the rest. Every other row and cap is
+inside its limit (`core-icu-cdn` 5,616 → 5,617, `react-icu-cdn` +621 → +629 of +635,
+`solid-icu-cdn` +875 → +876 of +899, `svelte-icu-cdn` +1,355 → +1,358 of +1,387,
+`fw-next-client-default` 6,836 → 6,842 of 6,860).
