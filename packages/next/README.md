@@ -252,8 +252,11 @@ export const loader = cdn("https://cdn.comvi.io/<project-token>", {
 
 The URL is the locale. Switch by navigating (`<Link locale="uk">` or `useLocalizedRouter()`), not
 with `setLocale()`: a catalog that fails for the new page is a
-failed load on the server. The middleware redirects to the locale prefix and remembers the locale in
-a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`):
+failed load on the server. The middleware redirects (307) to the locale prefix and remembers the
+locale in a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`).
+Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
+`localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
+next-intl does. An unknown option is an error:
 
 ```ts title="src/middleware.ts" check=group=next-1
 import { createMiddleware } from "@comvi/next/middleware";
