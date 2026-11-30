@@ -136,11 +136,12 @@ export class PlatformSource {
       const info = (await this.json("/v1/project", "project of the API key", "project")) as {
         id?: unknown;
       };
-      if (typeof info?.id !== "number")
+      // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
+      if (!Number.isSafeInteger(info?.id) || (info.id as number) <= 0)
         throw new PlatformError(
-          `The project of the API key from ${this.baseUrl} has no numeric id`,
+          `The project of the API key from ${this.baseUrl} has no valid id (a positive integer)`,
         );
-      return info.id;
+      return info.id as number;
     })();
     asked.catch(() => {
       if (this.projectId === asked) this.projectId = undefined;

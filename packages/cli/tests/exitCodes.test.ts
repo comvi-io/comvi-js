@@ -436,13 +436,15 @@ describe("typegen", () => {
   });
 
   it.each([
-    ["generate", []],
-    ["--check", ["--check"]],
+    ["generate", [], { name: "Acme" }],
+    ["--check", ["--check"], { name: "Acme" }],
+    ["generate, id 0", [], { id: 0, name: "Acme" }],
+    ["generate, id -1", [], { id: -1, name: "Acme" }],
   ])(
-    "%s exits 2, not 4, when the project lookup answers without a project id",
-    async (_label, args) => {
-      // A bad response from the platform, not a local configuration error (C9).
-      http = stubFetch({ ...BASE, [PATHS.project]: { body: { name: "Acme" } } });
+    "%s exits 2, not 4, when the project lookup answers without a valid project id",
+    async (_label, args, project) => {
+      // A bad response from the platform, not a local configuration error (C9, C13).
+      http = stubFetch({ ...BASE, [PATHS.project]: { body: project } });
 
       expect(await run(createTypegenCommand(), args)).toBe(2);
     },

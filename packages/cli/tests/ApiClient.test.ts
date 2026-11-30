@@ -232,6 +232,20 @@ describe("ApiClient", () => {
       );
     });
 
+    it.each([0, -1, 1.5, 2 ** 53])(
+      "refuses a project id of %s as a response not in the expected shape (C13)",
+      async (id) => {
+        fetchMock.mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ ...mockProjectInfo, id }),
+        } as Response);
+
+        await expect(apiClient.validateApiKey()).rejects.toMatchObject({
+          code: ErrorCodes.API_INVALID_RESPONSE,
+        });
+      },
+    );
+
     it("should throw error for invalid API key", async () => {
       fetchMock.mockResolvedValueOnce({
         ok: false,

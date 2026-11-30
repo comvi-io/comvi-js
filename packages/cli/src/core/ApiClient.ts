@@ -443,7 +443,8 @@ export class ApiClient {
         { method: "GET", headers: this.authHeaders() },
         { failure: "Failed to validate API key" },
       );
-      if (!isRecord(projectInfo) || typeof projectInfo.id !== "number") {
+      // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
+      if (!isRecord(projectInfo) || !isProjectId(projectInfo.id)) {
         throw invalidResponse("project");
       }
       this.projectInfo = projectInfo;
@@ -989,6 +990,10 @@ function toImportConflictResolution(
     case "abort":
       return "fail";
   }
+}
+
+function isProjectId(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -383,7 +383,7 @@ describe("PlatformSource errors", () => {
       "The project of the API key from https://tms.test is not JSON",
     );
     const noId = (async () => Response.json({ name: "x" })) as unknown as typeof fetch;
-    await expect(source(noId).schema()).rejects.toThrow("has no numeric id");
+    await expect(source(noId).schema()).rejects.toThrow("has no valid id (a positive integer)");
   });
 
   it("refuses a base URL that is not http(s)", () => {
