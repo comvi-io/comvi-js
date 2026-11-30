@@ -7,6 +7,7 @@ import {
   useRouter,
 } from "#app";
 import {
+  extractLocaleFromPath,
   splitPathAndSuffix,
   stripLocalePrefix,
   buildLocalizedPath,
@@ -18,6 +19,8 @@ import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 
 type Navigating = {
+  _comviShown?: string;
+  _comviCookie?: { ref: { value: string | null | undefined }; value: string };
   _comviNavigating?: number;
   _comviNavigation?: number;
   _processingMiddleware?: unknown;
@@ -50,13 +53,18 @@ export default defineNuxtRouteMiddleware(async (to) => {
     {
       pathname,
       query: to.query,
-      cookie: cookie?.value,
+      // A redirect of this navigation (a transit URL's 307 to its public path) reads the
+      // choice its first run made, which is written only when the navigation commits.
+      cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
       header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
     },
     resolveAcceptLanguage,
   );
 
   const state = nuxtApp as unknown as Navigating;
+  // The locale of the page on screen when this navigation started (kept across its own
+  // redirects, which land as one navigation): a client write needs it to have changed.
+  const shown = (state._comviShown ??= i18n.locale);
   // A switch to another locale, or ANY navigation while a switch is still loading: every
   // newer navigation supersedes pending work. The router cancels the older navigation,
   // and the last `setLocale()` wins in the core (one to the locale on screen ends the
@@ -86,16 +94,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const rendered = i18n.locale;
-  // The cookie records the locale on screen, except for the default locale an unprefixed
-  // path names: an opened link is not a choice of language (routing contract 2.4).
-  // On the server only a document load records it; in the browser, the navigation.
-  if (
+  // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
+  // records the locale it shows, except the default locale an unprefixed path names (an
+  // opened link is not a choice of language). In the browser a navigation records it only
+  // when it lands on another locale's prefixed URL (a named switch goes to one), and only
+  // once the navigation commits: a later guard may still abort it (`utils/target.ts`).
+  if (import.meta.server) {
+    if (cookie && !detected.implied && cookie.value !== rendered && isDocumentRequest())
+      cookie.value = rendered;
+  } else if (
     cookie &&
-    !detected.implied &&
+    rendered !== shown &&
     cookie.value !== rendered &&
-    (!import.meta.server || isDocumentRequest())
-  )
-    cookie.value = rendered;
+    extractLocaleFromPath(pathname, locales) === rendered
+  ) {
+    state._comviCookie = { ref: cookie, value: rendered };
+  }
 
   // Prefix modes are applied against the locale that actually rendered.
   // A leading run of `/` and `\` left by the prefix (`/en//evil.com`) would be another

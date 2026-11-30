@@ -12,6 +12,7 @@ import {
   setLocaleOptions,
   fakeInstance,
   deferredInstance,
+  endNavigation,
 } from "./mocks/nuxt-app";
 import { setCustomResolveAcceptLanguage } from "./mocks/comvi-detection";
 import { useCookie, useNuxtApp } from "#app";
@@ -35,7 +36,13 @@ interface RouteStub {
 
 // `params` is what makes the stub a real route shape; the middleware never
 // reads it.
-const runMiddleware = (route: RouteStub) => middleware({ params: {}, ...route });
+/** The middleware, then the navigation's commit (the router's afterEach, in the browser). */
+const runMiddleware = async (route: RouteStub) => {
+  const result = await middleware({ params: {}, ...route });
+  // A redirect is not a commit: vue-router runs afterEach for the navigation that lands.
+  if (result === undefined) endNavigation();
+  return result;
+};
 
 describe("i18n middleware", () => {
   beforeEach(() => {
@@ -360,8 +367,9 @@ describe("i18n middleware", () => {
 
     const localeState = rendered();
     expect(localeState.value).toBe("en");
+    // Nothing changed on screen and `/` names no locale: the stored preference stays.
     const localeCookie = useCookie("comvi_locale");
-    expect(localeCookie.value).toBe("en");
+    expect(localeCookie.value).toBe("de");
   });
 
   it("redirects away from locale-prefixed URLs when that locale failed to render", async () => {
@@ -383,8 +391,10 @@ describe("i18n middleware", () => {
     expect(warnSpy).not.toHaveBeenCalled();
     const localeState = rendered();
     expect(localeState.value).toBe("en");
+    // The page on screen stays en and the redirect lands on its unprefixed URL: nothing
+    // to record.
     const localeCookie = useCookie("comvi_locale");
-    expect(localeCookie.value).toBe("en");
+    expect(localeCookie.value).toBeUndefined();
   });
 
   it("handles trailing slashes in paths", async () => {
@@ -812,6 +822,12 @@ describe("i18n middleware", () => {
       });
 
       expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
+      // Recorded when the navigation lands on de's prefixed URL, the redirect followed.
+      await runMiddleware({
+        path: "/de/about",
+        fullPath: "/de/about?lang=de",
+        query: { lang: "de" },
+      });
       expect(useCookie("comvi_locale").value).toBe("de");
     });
 
@@ -1066,5 +1082,50 @@ describe("a generated internal target stays same-origin (review item 2)", () => 
     });
 
     expect(result).toEqual({ path: "/a%2Fb", redirectCode: 307 });
+  });
+});
+
+describe("the browser records a navigation's locale when it commits (review item 5)", () => {
+  beforeEach(() => {
+    resetMocks();
+    setMockI18n(fakeInstance("en"));
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    setMockCookie("comvi_locale", "en");
+  });
+
+  it("a later guard aborts the navigation to /de/about: nothing is written", async () => {
+    await middleware({ params: {}, path: "/de/about", fullPath: "/de/about", query: {} });
+    endNavigation({ type: 4 });
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+  });
+
+  it("the same navigation lands: de is written once", async () => {
+    await middleware({ params: {}, path: "/de/about", fullPath: "/de/about", query: {} });
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+    endNavigation();
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en", "de"]);
+  });
+
+  it("a plain link to /about?lang=de shows de and records nothing; its redirect to /de/about?lang=de records de", async () => {
+    setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+    const result = await middleware({
+      params: {},
+      path: "/about",
+      fullPath: "/about?lang=de",
+      query: { lang: "de" },
+    });
+    expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+    await middleware({
+      params: {},
+      path: "/de/about",
+      fullPath: "/de/about?lang=de",
+      query: { lang: "de" },
+    });
+    endNavigation();
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en", "de"]);
   });
 });

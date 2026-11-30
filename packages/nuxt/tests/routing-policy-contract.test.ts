@@ -20,6 +20,7 @@ import {
 } from "@comvi/test-utils/routingPolicyContract";
 import { ACCEPT_LANGUAGE_CASES } from "@comvi/test-utils/acceptLanguageTable";
 import {
+  endNavigation,
   fakeInstance,
   getMockCookieOptions,
   getMockCookieWrites,
@@ -91,8 +92,14 @@ const runMiddleware = async (
     fullPath: `${request.path}${search(request.query)}`,
     query: request.query ?? {},
   })) as { path: string; redirectCode: number } | undefined;
+  // In the browser the navigation commits (the router's afterEach) when it lands, and what
+  // its guard decided to record is written then; a redirect is not a commit.
+  if (result === undefined) endNavigation();
 
   const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
+  // In the browser a redirect's choice is written when the redirected navigation lands:
+  // it is this navigation's record all the same.
+  const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
   const writes = name ? getMockCookieWrites(name).slice(setupWrites[name] ?? 0) : [];
   const options = name ? getMockCookieOptions(name) : undefined;
   const written =
@@ -107,7 +114,13 @@ const runMiddleware = async (
         }
       : null;
 
-  return { locale: (useNuxtApp().$i18n as { locale: string }).locale, written, result };
+  return {
+    locale: (useNuxtApp().$i18n as { locale: string }).locale,
+    // In the browser a redirect's choice is written when the redirected navigation lands:
+    // it is this navigation's record all the same.
+    written: written ?? (name && result && pending ? { value: pending.value } : null),
+    result,
+  };
 };
 
 /** `useTranslation(event)` on an event carrying the same request. */

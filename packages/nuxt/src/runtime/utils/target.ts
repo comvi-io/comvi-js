@@ -1,10 +1,16 @@
 /**
  * The app's one router hook for locale switches, registered by the first switch (the route
- * middleware). It handles a duplicate navigation, one to the URL on screen, for which the
- * router runs no guard: while a switch still loads, a duplicate supersedes it, as a newer
- * navigation does in the middleware, and the locale on screen stays.
+ * middleware). It ends each navigation's Comvi work:
+ *
+ * - the cookie a navigation's guard decided on is written once the navigation commits; an
+ *   aborted, cancelled or duplicated navigation writes nothing (a later guard may abort);
+ * - a duplicate navigation, one to the URL on screen, for which the router runs no guard,
+ *   supersedes a switch that still loads, as a newer navigation does in the middleware: the
+ *   locale on screen stays.
  */
 type State = {
+  _comviShown?: string;
+  _comviCookie?: { ref: { value: string | null | undefined }; value: string };
   _comviTargetEnds?: true;
   _comviNavigating?: number;
   _comviNavigation?: number;
@@ -20,6 +26,13 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
   state._comviTargetEnds = true;
   // Failure type `16` (vue-router 4 and 5): duplicated, the user asked for the URL on screen.
   router.afterEach((_to, _from, failure) => {
+    // Written when the navigation lands, also when its redirect lands on the URL on screen
+    // (16, duplicated); not when it was aborted (4) or cancelled by a newer one (8).
+    const pending = state._comviCookie;
+    delete state._comviCookie;
+    if (pending && (!failure || failure.type === 16)) pending.ref.value = pending.value;
+    // The locale of the page now on screen: where the next navigation starts from.
+    if (failure?.type !== 8) state._comviShown = state.$i18n.locale;
     // No navigation on a server reaches here: this stays out of the server graph.
     if (!import.meta.server && failure?.type === 16 && state._comviNavigating) {
       state._comviNavigation = (state._comviNavigation ?? 0) + 1;

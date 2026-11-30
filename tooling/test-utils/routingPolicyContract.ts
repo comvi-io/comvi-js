@@ -594,6 +594,15 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     all: page("de", "de"),
   }),
   ...underEach({
+    why: "a plain link from /de/about to /about?lang=en with a de cookie: shown, not recorded",
+    kind: "client",
+    from: "/de/about",
+    settings: { ...AS_NEEDED, localeDetection: { queryParam: "lang" } },
+    request: { path: "/about", query: { lang: "en" }, cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: page("en"),
+    all: page("en"),
+  }),
+  ...underEach({
     why: "a named switch to en from /de/about: the request /en/about with a de cookie",
     kind: "switch",
     from: "/de/about",
