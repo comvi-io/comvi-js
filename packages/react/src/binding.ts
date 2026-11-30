@@ -174,7 +174,10 @@ export const I18nProvider = ({
   // snapshot there, which marks `open` (with the state itself: any truthy value does).
   let open: unknown = painted.has(i);
   const s = useSyncExternalStore(i.on, get, () => (open = get()));
-  const v = useMemo((): Ctx => [i, s], [i, s]);
+  // A provider of the instance already provided above is no ownership boundary: the outer
+  // view and handover chain go on through it (the inner handover's payload still wins).
+  const o = useContext(C);
+  const v = useMemo((): Ctx => (o && o[0] == i ? o : [i, s]), [i, s, o]);
   // The first paint waits while a load is in flight for a namespace that is not ready —
   // the core's `isReady`: no catalog of the locale on screen, a parent or a fallback locale
   // (one of another locale shows no text of this one) — but never on a server or in a

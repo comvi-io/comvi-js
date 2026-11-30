@@ -47,6 +47,50 @@ describe("nested handovers", () => {
     expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["outer3", "outer3", "outer3"]);
   });
 
+  it("an <I18nProvider> of the SAME instance between two handovers keeps the chain: the inner wins (lot 0e item 9)", async () => {
+    const i = createI18n({ locale: "en" });
+    const tree = (outer: HandoverCatalogs, inner: HandoverCatalogs) => (
+      <I18nProvider i18n={i}>
+        <I18nHandover catalogs={outer}>
+          <Probe id="outer" />
+          <I18nProvider i18n={i}>
+            <I18nHandover catalogs={inner}>
+              <Probe id="inner" />
+            </I18nHandover>
+          </I18nProvider>
+        </I18nHandover>
+      </I18nProvider>
+    );
+    const { rerender } = render(
+      tree({ default: { en: { hi: "outer" } } }, { default: { en: { hi: "inner" } } }),
+    );
+    await act(async () => {});
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["inner", "inner", "inner"]);
+    await act(async () =>
+      rerender(tree({ default: { en: { hi: "outer2" } } }, { default: { en: { hi: "inner2" } } })),
+    );
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["inner2", "inner2", "inner2"]);
+  });
+
+  it("an <I18nProvider> of ANOTHER instance is an ownership boundary: the chain starts again", async () => {
+    const a = createI18n({ locale: "en" });
+    const b = createI18n({ locale: "en" });
+    render(
+      <I18nProvider i18n={a}>
+        <I18nHandover catalogs={{ default: { en: { hi: "a" } } }}>
+          <Probe id="outer" />
+          <I18nProvider i18n={b}>
+            <I18nHandover catalogs={{ default: { en: { hi: "b" } } }}>
+              <Probe id="inner" />
+            </I18nHandover>
+          </I18nProvider>
+        </I18nHandover>
+      </I18nProvider>,
+    );
+    await act(async () => {});
+    expect([text("outer"), text("inner"), a.t("hi"), b.t("hi")]).toEqual(["a", "b", "a", "b"]);
+  });
+
   it("a nested `null` over a catalog in place keeps it (server render, client render, commit)", async () => {
     const codes: string[] = [];
     const make = () =>
