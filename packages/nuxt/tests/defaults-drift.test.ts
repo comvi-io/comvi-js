@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { resolve, join, relative, sep } from "node:path";
 import { describe, it, expect } from "vitest";
 
 const SRC_DIR = resolve(__dirname, "../src");
@@ -10,8 +10,9 @@ function collectTsFiles(dir: string, exclude: string[] = []): string[] {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...collectTsFiles(fullPath, exclude));
-    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
-      if (!exclude.some((ex) => fullPath.includes(ex))) {
+    } else if (entry.isFile() && /\.(ts|vue)$/.test(entry.name)) {
+      // Excluded by exact path from src, never by a part of a name.
+      if (!exclude.includes(relative(SRC_DIR, fullPath).split(sep).join("/"))) {
         results.push(fullPath);
       }
     }
@@ -20,8 +21,9 @@ function collectTsFiles(dir: string, exclude: string[] = []): string[] {
 }
 
 describe("defaults drift guard", () => {
-  // The vendored locale-routing copy is where the routing defaults live.
-  const files = collectTsFiles(SRC_DIR, ["_vendor", "types.ts"]);
+  // The vendored locale-routing copy is where the routing defaults live; the module's option
+  // types document them. Those two files only.
+  const files = collectTsFiles(SRC_DIR, ["runtime/_vendor/locale-routing.ts", "types.ts"]);
 
   it("no source file (except the vendored locale-routing) hardcodes the cookie name comvi_locale, in any quoting", () => {
     // Double, single or backtick quotes, or inside a template literal.

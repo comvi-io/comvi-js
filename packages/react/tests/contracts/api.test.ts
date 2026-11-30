@@ -211,7 +211,11 @@ describe("error messages (0.7 error-stems)", () => {
    * of `__DEV__ ? … : …` only — with `null` for a leaf that is no string literal.
    */
   const messages: { at: string; text: string | null }[] = [];
-  for (const f of fs.readdirSync(path.join(ROOT, "src")).filter((f) => /\.tsx?$/.test(f))) {
+  // Every production source, in subdirectories too: a new folder is scanned the day it is added.
+  const sources = (fs.readdirSync(path.join(ROOT, "src"), { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !/\.d\.ts$/.test(f))
+    .sort();
+  for (const f of sources) {
     const file = path.join(ROOT, "src", f);
     const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
     const leaves = (e: import("typescript").Expression): (string | null)[] => {
