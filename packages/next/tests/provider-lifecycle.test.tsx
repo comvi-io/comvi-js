@@ -124,7 +124,7 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     expect(writes).toHaveBeenCalledTimes(0);
   });
 
-  it("D2: a nested provider de→en joins the layout's instance; one plugin registration lives", async () => {
+  it("D2: a nested provider de→en joins the layout's instance; one plugin registration lives (the outermost provider's)", async () => {
     const { plugin, live } = counting();
     const tree = (child: string) => (
       <I18nClientOptions plugins={[plugin]}>
@@ -138,7 +138,10 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     );
     const { rerender } = render(tree("de"));
     await act(async () => {});
-    expect(live()).toBe(2);
+    // The isolated nested owner gets no plugin (lot 0e item 4).
+    expect(live()).toBe(1);
+    const isolated = seen.get("child")![0];
+    expect(isolated).not.toBe(seen.get("layout")![0]);
     await act(async () => rerender(tree("en")));
     await act(async () => {});
     expect(text("child")).toBe("en|Hi");
@@ -146,7 +149,7 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     expect(live()).toBe(1);
   });
 
-  it("D3: the root en→de while a nested provider stays en: two live instances, the nested one renders English", async () => {
+  it("D3: the root en→de while a nested provider stays en: two instances, the nested one renders English; plugins only on the root's", async () => {
     const { plugin, live } = counting();
     const child = { default: { en: { hi: "Hi" } } };
     const tree = (root: string) => (
@@ -163,7 +166,7 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     await act(async () => {});
     await act(async () => rerender(tree("de")));
     await act(async () => {});
-    expect(live()).toBe(2);
+    expect(live()).toBe(1);
     expect(text("layout")).toBe("de|Hallo");
     expect(text("child")).toBe("en|Hi");
     expect(seen.get("child")![0]).not.toBe(seen.get("layout")![0]);

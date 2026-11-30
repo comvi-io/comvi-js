@@ -45,13 +45,17 @@ const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
 
 /**
  * A provider with an instance of its own: created in render from data only (no plugin, no
- * pinned namespace, so a render React discards starts nothing), its plugins set up after the
- * commit and torn down when React disconnects the effect (Strict Mode and `<Activity>` set
- * them up again). The instance is never destroyed: once unmounted, nothing references it.
+ * pinned namespace, so a render React discards starts nothing), its plugins set up in the
+ * commit, before any passive effect below (a descendant's load, a child's switch), and torn
+ * down when React disconnects the effect (Strict Mode and `<Activity>` set them up again).
+ * Plugins are the OUTERMOST provider's: a nested one isolated on another locale (a preview)
+ * gets none, so its `persist()` never writes the app's cookie. The instance is never
+ * destroyed: once unmounted, nothing references it.
  */
 const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
   // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
   const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
+  const top = !useOuterI18n();
   const [[own, use]] = useState(() => {
     const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
     if (__DEV__) {
@@ -66,7 +70,7 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
         return set(l);
       };
     }
-    return [i, plugins || []] as const;
+    return [i, (top && plugins) || []] as const;
   });
   useEffect(() => {
     const downs: (void | (() => void))[] = [];
