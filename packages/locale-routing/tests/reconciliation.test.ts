@@ -224,9 +224,12 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
       expect(buildLocalizedPath("//about//", "de", { ...base, pathnames })).toBe("/de/ueber-uns/");
     });
 
-    it("leaves the slashes alone when the normalized key is absent from the map too", () => {
+    it("keeps an unmapped path's trailing slash and collapses a leading run (design note A.3)", () => {
       expect(buildLocalizedPath("/contact/", "de", { ...base, pathnames })).toBe("/de/contact/");
-      expect(buildLocalizedPath("//contact", "de", { ...base, pathnames })).toBe("/de//contact");
+      expect(buildLocalizedPath("//contact", "de", { ...base, pathnames })).toBe("/de/contact");
+      expect(buildLocalizedPath("//contact//x", "de", { ...base, pathnames })).toBe(
+        "/de/contact//x",
+      );
     });
 
     // A key or value that itself ends in a slash is a configuration error now

@@ -23,6 +23,7 @@ import type { PathnamesMap } from "./pathnames";
 export * from "./pathnames";
 export * from "./validate";
 export * from "./url";
+export * from "./alternates";
 
 /**
  * Match an `Accept-Language` header against the configured locales.
@@ -162,63 +163,6 @@ export function splitLocalePrefix(
     return { rest: normalized };
   }
   return { locale: first, rest: normalized.slice(first.length + 1) || "/" };
-}
-
-/**
- * Split a full path into pathname and query/hash suffix (split at the first
- * `?` or `#`).
- */
-export function splitPathAndSuffix(path: string): { pathname: string; suffix: string } {
-  const match = path.match(/[?#]/);
-  if (!match || match.index === undefined) {
-    return { pathname: path, suffix: "" };
-  }
-  return { pathname: path.slice(0, match.index), suffix: path.slice(match.index) };
-}
-
-/**
- * Set one query parameter while preserving unrelated query segments and the
- * hash. Duplicate occurrences of the target parameter are collapsed to one
- * value; malformed unrelated segments are preserved verbatim.
- */
-export function setQueryParamInSuffix(suffix: string, key: string, value: string): string {
-  const hashIndex = suffix.indexOf("#");
-  const hash = hashIndex >= 0 ? suffix.slice(hashIndex) : "";
-  const queryWithPrefix = hashIndex >= 0 ? suffix.slice(0, hashIndex) : suffix;
-  const rawQuery = queryWithPrefix.startsWith("?") ? queryWithPrefix.slice(1) : "";
-  const encodedKey = encodeURIComponent(key);
-  const encodedValue = encodeURIComponent(value);
-  const segments = rawQuery ? rawQuery.split("&") : [];
-  const updatedSegments: string[] = [];
-  let replaced = false;
-
-  for (const segment of segments) {
-    const separatorIndex = segment.indexOf("=");
-    const rawKey = separatorIndex >= 0 ? segment.slice(0, separatorIndex) : segment;
-    let decodedKey: string | undefined;
-
-    try {
-      decodedKey = decodeURIComponent(rawKey.replace(/\+/g, " "));
-    } catch {
-      // Preserve malformed unrelated query segments verbatim.
-    }
-
-    if (decodedKey === key) {
-      if (!replaced) {
-        updatedSegments.push(`${encodedKey}=${encodedValue}`);
-        replaced = true;
-      }
-      continue;
-    }
-
-    updatedSegments.push(segment);
-  }
-
-  if (!replaced) {
-    updatedSegments.push(`${encodedKey}=${encodedValue}`);
-  }
-
-  return `?${updatedSegments.join("&")}${hash}`;
 }
 
 /** `defineRouting` (seen by the client too): the keys of routing contract 2.1. */
