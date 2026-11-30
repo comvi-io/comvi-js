@@ -144,7 +144,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             // 2: 0.8 reads messages with core's own scanner; `unbalancedTags` (a warning)
             // became `syntax` (an error: core renders the key of a message it refuses).
             // `unclosedTag` (a warning, B12) was added to version 2: core renders a
-            // never-closed opening tag as text.
+            // never-closed opening tag as text; and `source.reserved` (an error, COM-214):
+            // a param or tag name t() or <T> keeps for itself.
             version: 2,
             source: report.source,
             translationsPath,
@@ -222,6 +223,7 @@ const RULE_LABELS: Record<Rule, string> = {
   syntax: "syntax",
   unclosedTag: "unclosed tag",
   unsupportedIcu: "unsupported ICU",
+  reserved: "reserved name",
   identical: "identical",
 };
 
@@ -251,7 +253,8 @@ function formatText(
     rule === "plural" ||
     rule === "syntax" ||
     rule === "unclosedTag" ||
-    rule === "unsupportedIcu"
+    rule === "unsupportedIcu" ||
+    rule === "reserved"
       ? source[rule].length
       : 0,
   );
@@ -275,10 +278,17 @@ function formatText(
   for (const f of source.unsupportedIcu) {
     details.push(`unsupported ICU  ${source.locale}:${f.key}  ${f.argumentType}`);
   }
+  for (const f of source.reserved) {
+    details.push(
+      `reserved name  ${source.locale}:${f.key}  ${f.names.join(", ")}: used by t() or <T>, never a message param — rename it`,
+    );
+  }
 
   for (const locale of targets) {
     const entry = report.locales[locale];
-    const line = counts((rule) => (rule === "emptySource" ? 0 : entry[rule].length));
+    const line = counts((rule) =>
+      rule === "emptySource" || rule === "reserved" ? 0 : entry[rule].length,
+    );
     const unknown = entry.localeUnknown ? " (no Intl plural rules: only `other` checked)" : "";
     lines.push(`${locale.padEnd(width)}${line || "ok"}${unknown}`);
 

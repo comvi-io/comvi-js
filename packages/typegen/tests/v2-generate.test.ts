@@ -153,7 +153,7 @@ describe("generate()", () => {
     write(root, "en.json", { hello: "Hi {locale}" });
     await expect(
       generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
-    ).rejects.toThrow(/\{locale\}, but `locale` is a per-call option/);
+    ).rejects.toThrow(/the parameter \{locale\} has a reserved name/);
     expect(out(root)).toBe(before);
   });
 

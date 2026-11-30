@@ -1,4 +1,4 @@
-import { readMessage } from "@comvi/typegen";
+import { readMessage, reservedReason } from "@comvi/typegen";
 import { DEFAULT_NAMESPACE } from "../defaults";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
 import type { TranslationData } from "../types";
@@ -71,6 +71,12 @@ export interface CatalogCheckUnclosedTagFinding {
   tags: string[];
 }
 
+export interface CatalogCheckReservedFinding {
+  key: string;
+  /** Each param or tag name of the message that is reserved, once, sorted. */
+  names: string[];
+}
+
 export interface CatalogCheckUnsupportedIcuFinding {
   key: string;
   argumentType: string;
@@ -95,6 +101,12 @@ export interface CatalogCheckSourceReport {
   unclosedTag: CatalogCheckUnclosedTagFinding[];
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
+  /**
+   * Error: a param or tag with a name `t()` or `<T>` keeps for itself (`ns`, `locale`,
+   * `i18nKey`, `key`, …: the list the type generator refuses, COM-214). It never receives a
+   * value, and the types cannot be generated.
+   */
+  reserved: CatalogCheckReservedFinding[];
   /** `Intl` does not know the source locale: only `other` was checked. */
   localeUnknown: boolean;
 }
@@ -138,6 +150,7 @@ export interface CatalogCheckSummary {
   syntax: number;
   unclosedTag: number;
   unsupportedIcu: number;
+  reserved: number;
   identical: number;
 }
 
@@ -274,6 +287,7 @@ export class CatalogCheck {
       syntax: [],
       unclosedTag: [],
       unsupportedIcu: [],
+      reserved: [],
       localeUnknown: pluralCategories(source, "cardinal") === undefined,
     };
     const sourceShapes = new Map<string, Shape>();
@@ -302,6 +316,8 @@ export class CatalogCheck {
         if (shape.unclosed.length > 0) {
           sourceReport.unclosedTag.push({ key: id, tags: shape.unclosed });
         }
+        const reserved = sorted([...shape.params, ...shape.tags].filter(reservedReason));
+        if (reserved.length > 0) sourceReport.reserved.push({ key: id, names: reserved });
       }
     }
 
@@ -316,12 +332,14 @@ export class CatalogCheck {
       syntax: sourceReport.syntax.length,
       unclosedTag: sourceReport.unclosedTag.length,
       unsupportedIcu: sourceReport.unsupportedIcu.length,
+      reserved: sourceReport.reserved.length,
       identical: 0,
     };
     let errors =
       sourceReport.emptySource.length +
       sourceReport.unsupportedIcu.length +
-      sourceReport.syntax.length;
+      sourceReport.syntax.length +
+      sourceReport.reserved.length;
     let warnings = sourceReport.unclosedTag.length;
     for (const plural of sourceReport.plural) {
       if (plural.problem === "missing-category") warnings++;
