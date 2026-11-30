@@ -2,10 +2,10 @@
  * Public-surface contracts of @comvi/react (synthesis §4.4/§4.5), on the BUILT dist:
  * - each entry's runtime exports == the value exports its .d.ts promises, and package.json
  *   `exports` lists exactly the build entries (types, development, default);
- * - at most 60 runtime exports across the core AND react entries: a re-export of core's
- *   own function from a react entry (so an app imports one package) is counted once, in its
- *   core entry (48 before lot 0a; 49 since 2026-11-30: +`useOuterI18n` of `/internal`, while
- *   the 16 root re-exports of core add none);
+ * - at most 60 runtime implementations across the core AND react entries: a re-export of
+ *   core's own function from a react entry (so an app imports one package) is the same value,
+ *   counted once; the (entry, export name) count is reported beside it (lot 0c: 65 pairs,
+ *   47 implementations);
  * - `createI18n` and every other core function the root re-exports is core's own binding,
  *   not a copy (one CORE seam per app);
  * - every chunk starts with "use client"; the production build carries no diagnostics;
@@ -15,6 +15,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { entries as reactEntries } from "../../vite.entries";
 import { entries as coreEntries } from "../../../core/vite.entries";
@@ -61,6 +63,31 @@ const declared = (pkg: "react" | "core", names: string[]) => {
 
 const REACT = Object.keys(reactEntries(ROOT));
 const CORES = Object.keys(coreEntries(CORE));
+
+/**
+ * The runtime exports of every core and react entry, counted two ways: `raw`, each
+ * (entry, export name) pair; `unique`, each implementation once (the exported values by
+ * identity). Read in a plain Node process from the BUILT files, where a react entry's
+ * `@comvi/core` is the same module as the core entry (the tests alias it to source), so a
+ * re-export is the very same value: nothing depends on how the build writes its imports.
+ */
+const counts = ((): { raw: number; unique: number } => {
+  const files = [...CORES.map((n) => js("core", n)), ...REACT.map((n) => js("react", n))];
+  const script = [
+    "const values = []; let raw = 0;",
+    `for (const f of ${JSON.stringify(files.map((f) => pathToFileURL(f).href))}) {`,
+    "  const m = await import(f);",
+    "  for (const k of Object.keys(m)) { raw++; values.push(m[k]); }",
+    "}",
+    "console.log(JSON.stringify({ raw, unique: new Set(values).size }));",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`counting the runtime exports failed:\n${r.stderr}`);
+  return JSON.parse(r.stdout);
+})();
 
 describe("exports", () => {
   const react = declared("react", REACT);
@@ -118,22 +145,15 @@ describe("exports", () => {
     }
   });
 
-  it("at most 60 runtime exports across the core and react entries, a re-export counted once", async () => {
-    let total = 0;
-    for (const n of CORES) total += Object.keys(await import(js("core", n))).length;
-    for (const n of REACT) {
-      // What a react entry imports from a core entry is that entry's export, counted there.
-      const fromCore = new Set(
-        [
-          ...fs
-            .readFileSync(js("react", n), "utf8")
-            .matchAll(/import \{([^}]*)\} from "@comvi\/core[^"]*";/g),
-        ].flatMap((m) => m[1].split(",").map((x) => x.trim())),
-      );
-      total += Object.keys(await import(js("react", n))).filter((k) => !fromCore.has(k)).length;
-    }
-    expect(total).toBeGreaterThan(40);
-    expect(total).toBeLessThanOrEqual(60);
+  it(`at most 60 runtime implementations across the core and react entries: ${counts.raw} (entry, name) exports, ${counts.unique} unique`, () => {
+    // Reported, not capped: the (entry, name) count. Capped (the owner's figure): the
+    // implementations, a re-export of core's function from a react entry counted once.
+    console.info(
+      `@comvi/core + @comvi/react: ${counts.raw} (entry, name) runtime exports, ${counts.unique} unique implementations`,
+    );
+    expect(counts.unique).toBeGreaterThan(40);
+    expect(counts.unique).toBeLessThanOrEqual(60);
+    expect(counts.raw).toBeGreaterThanOrEqual(counts.unique);
   });
 
   it("re-exports core's own functions (one instance seam), never a copy", () => {

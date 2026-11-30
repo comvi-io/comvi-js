@@ -2,9 +2,10 @@
  * Public-surface contracts of @comvi/vue (synthesis §4.4/§4.5), on the BUILT dist:
  * - each entry's runtime exports == the value exports its .d.ts promises, and package.json
  *   `exports` lists exactly the build entries (types, development, default);
- * - at most 60 runtime exports across the core AND vue entries (the same budget as core +
- *   react): a re-export of core's own function from the vue root (so an app imports one
- *   package) is counted once, in its core entry (lot 0a, 2026-11-30);
+ * - at most 60 runtime implementations across the core AND vue entries (the same budget as
+ *   core + react): a re-export of core's own function from the vue root (so an app imports
+ *   one package) is the same value, counted once; the (entry, export name) count is reported
+ *   beside it (lot 0c: 61 pairs, 44 implementations);
  * - `createI18n` wraps core's own constructor (one CORE seam per app), `handover` is core's;
  * - the production build carries no diagnostics; no class, no #private;
  * - every thrown message opens with [@comvi/vue] (0.7 error-stems).
@@ -14,6 +15,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { entries as vueEntries } from "../../vite.entries";
 import { entries as coreEntries } from "../../../core/vite.entries";
@@ -60,6 +63,31 @@ const declared = (pkg: "vue" | "core", names: string[]) => {
 
 const VUE = Object.keys(vueEntries(ROOT));
 const CORES = Object.keys(coreEntries(CORE));
+
+/**
+ * The runtime exports of every core and vue entry, counted two ways: `raw`, each
+ * (entry, export name) pair; `unique`, each implementation once (the exported values by
+ * identity). Read in a plain Node process from the BUILT files, where a vue entry's
+ * `@comvi/core` is the same module as the core entry (the tests alias it to source), so a
+ * re-export is the very same value: nothing depends on how the build writes its imports.
+ */
+const counts = ((): { raw: number; unique: number } => {
+  const files = [...CORES.map((n) => js("core", n)), ...VUE.map((n) => js("vue", n))];
+  const script = [
+    "const values = []; let raw = 0;",
+    `for (const f of ${JSON.stringify(files.map((f) => pathToFileURL(f).href))}) {`,
+    "  const m = await import(f);",
+    "  for (const k of Object.keys(m)) { raw++; values.push(m[k]); }",
+    "}",
+    "console.log(JSON.stringify({ raw, unique: new Set(values).size }));",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`counting the runtime exports failed:\n${r.stderr}`);
+  return JSON.parse(r.stdout);
+})();
 
 describe("exports", () => {
   const vue = declared("vue", VUE);
@@ -113,22 +141,15 @@ describe("exports", () => {
     }
   });
 
-  it("at most 60 runtime exports across the core and vue entries, a re-export counted once", async () => {
-    let total = 0;
-    for (const n of CORES) total += Object.keys(await import(js("core", n))).length;
-    for (const n of VUE) {
-      // What a vue entry imports from a core entry is that entry's export, counted there.
-      const fromCore = new Set(
-        [
-          ...fs
-            .readFileSync(js("vue", n), "utf8")
-            .matchAll(/import \{([^}]*)\} from "@comvi\/core[^"]*";/g),
-        ].flatMap((m) => m[1].split(",").map((x) => x.trim())),
-      );
-      total += Object.keys(await import(js("vue", n))).filter((k) => !fromCore.has(k)).length;
-    }
-    expect(total).toBeGreaterThan(40);
-    expect(total).toBeLessThanOrEqual(60);
+  it(`at most 60 runtime implementations across the core and vue entries: ${counts.raw} (entry, name) exports, ${counts.unique} unique`, () => {
+    // Reported, not capped: the (entry, name) count. Capped (the owner's figure): the
+    // implementations, a re-export of core's function from a vue entry counted once.
+    console.info(
+      `@comvi/core + @comvi/vue: ${counts.raw} (entry, name) runtime exports, ${counts.unique} unique implementations`,
+    );
+    expect(counts.unique).toBeGreaterThan(40);
+    expect(counts.unique).toBeLessThanOrEqual(60);
+    expect(counts.raw).toBeGreaterThanOrEqual(counts.unique);
   });
 
   it("wraps core's own createI18n and re-exports core's handover, never a copy", () => {
