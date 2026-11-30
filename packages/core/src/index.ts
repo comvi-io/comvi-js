@@ -20,6 +20,8 @@ export type {
   NsArg,
   NsName,
   NsOf,
+  NsTComponentFor,
+  NsTranslateFn,
   OutOf,
   ParamsFor,
   RichParts,

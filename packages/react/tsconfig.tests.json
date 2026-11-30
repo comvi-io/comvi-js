@@ -14,5 +14,11 @@
     "allowImportingTsExtensions": true
   },
   "include": ["src/**/*", "tests/**/*.ts", "tests/**/*.tsx", "vite.entries.ts"],
-  "exclude": ["node_modules", "dist", "tests/types/**", "tests/types-untyped/**"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/types/**",
+    "tests/types-untyped/**",
+    "tests/types-nodefault/**"
+  ]
 }

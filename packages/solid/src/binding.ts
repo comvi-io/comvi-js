@@ -30,7 +30,16 @@ import {
   type JSX,
 } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
-import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
+import type {
+  BoundTFor,
+  I18n,
+  NsArg,
+  NsOf,
+  NsTComponentFor,
+  TComponentFor,
+  TFor,
+  UntypedT,
+} from "@comvi/core";
 import { core, loading, N, type State } from "@comvi/core/internal";
 
 declare const __DEV__: boolean;
@@ -173,7 +182,9 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
     ) => JSX.Element
   : NS extends NsOf
     ? BoundTFor<NS, JSX.Element, 2, Readonly<Record<string, TagComponent>>>
-    : never;
+    : NS extends "default"
+      ? NsTComponentFor<JSX.Element, 2, Readonly<Record<string, TagComponent>>>
+      : never;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -323,7 +334,9 @@ export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<
     });
   return {
     t: ((k: string, p?: Record<string, unknown>) => x.tr(s(), k, p, n)) as UseI18n<NS>["t"],
-    T: (Ts[n] ||= (q) => read(q, n)) as BoundT<NS>,
+    // An `ns` prop re-targets only the `<T>` of `useI18n()`, read as the exported one: a project
+    // with no `default` namespace names one there (N1); a bound namespace wins over it.
+    T: (Ts[n] ||= (q) => read(q, n == "default" ? undefined : n)) as BoundT<NS>,
     locale,
     dir,
     isReady,

@@ -13,5 +13,11 @@
     "types": ["svelte", "vitest/globals", "node"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"],
-  "exclude": ["node_modules", "dist", "tests/types/**", "tests/types-untyped/**"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/types/**",
+    "tests/types-untyped/**",
+    "tests/types-nodefault/**"
+  ]
 }

@@ -502,3 +502,27 @@ describe("<T> ≡ t() on generated messages (0.7 T-message-fuzz)", () => {
     }
   });
 });
+
+describe("the bound <T> of useI18n() with an `ns` attribute (N1)", () => {
+  it("reads the namespace of its `ns` attribute; a bound <T> of useI18n(ns) keeps its namespace", () => {
+    // A project whose catalogs declare no `default` namespace: its typed `useI18n().T` takes `ns`.
+    const i18n = createI18n({
+      locale: "en",
+      catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
+    });
+    const App = defineComponent({
+      setup() {
+        const { T: BT } = useI18n();
+        const { T: ShopT } = useI18n("shop");
+        return () => [
+          h(BT as never, { i18nKey: "title", ns: "shop" }),
+          "|",
+          h(BT as never, { i18nKey: "title" }),
+          "|",
+          h(ShopT as never, { i18nKey: "title", ns: undefined }),
+        ];
+      },
+    });
+    expect(mountWith(i18n, App).text()).toBe("Shop|Default|Shop");
+  });
+});

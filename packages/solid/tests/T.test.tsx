@@ -283,3 +283,25 @@ describe("a never-closed tag (B12)", () => {
     ]);
   });
 });
+
+describe("the bound <T> of useI18n() with an `ns` prop (N1)", () => {
+  it("reads the namespace of its `ns` prop; a bound <T> of useI18n(ns) keeps its namespace", () => {
+    // A project whose catalogs declare no `default` namespace: its typed `useI18n().T` takes `ns`.
+    const { i18n } = make({
+      locale: "en",
+      catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
+    });
+    type Loose = (p: { i18nKey: string; ns?: string }) => JSX.Element;
+    const App = () => {
+      const T = useI18n().T as unknown as Loose;
+      const ShopT = useI18n("shop").T as unknown as Loose;
+      return (
+        <>
+          <T i18nKey="title" ns="shop" />|<T i18nKey="title" />|
+          <ShopT i18nKey="title" ns={undefined} />
+        </>
+      );
+    };
+    expect(html(i18n, () => <App />)).toBe("Shop|Default|Shop");
+  });
+});

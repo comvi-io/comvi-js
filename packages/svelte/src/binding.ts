@@ -128,6 +128,24 @@ type TextT<NS extends NsOf> = <K extends TextKeysOf[N] | NotAKey, N extends NsOf
 ) => string;
 
 /**
+ * `t()` of a project whose catalogs declare no `default` namespace (N1), as the core's
+ * `NsTranslateFn` without rich keys: a call names its namespace, `t("title", { ns: "shop" })`;
+ * with no `ns` the key errs, its parameter type saying what to do.
+ */
+type NsTextT = <
+  K extends
+    | TextKeysOf[N]
+    | NotAKey
+    | ([N] extends [never]
+        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+        : never),
+  N extends NsOf = never,
+>(
+  key: K,
+  ...args: Args<N, ParamsFor<N, [K] extends [Key<N>] ? K : NotAKey>>
+) => string;
+
+/**
  * `<T i18nKey ns? locale? markers? components? {...params}>`: typed by the generated catalogs
  * when declared, in a template by svelte-check: the key, the namespace and the key's params. Typed
  * as svelte-package types a generic `.svelte` component: svelte-check reads the construct
@@ -176,7 +194,10 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
           props: PropsOf<K, NS> & { ns?: never },
         ): {};
       }
-    : never;
+    : NS extends "default"
+      ? // No `default` namespace (N1): `<T i18nKey ns>`, as the exported `<T>`.
+        TComponent
+      : never;
 
 /** What `useI18n(ns)` returns. Read the state members through the object: they are getters. */
 export interface UseI18n<NS extends string = "default"> {
@@ -185,7 +206,13 @@ export interface UseI18n<NS extends string = "default"> {
    * new state. Always a string. Rich text is `<T>`'s: with generated catalogs a key whose
    * message has tags is a type error here; without them a tag handler's output joins into it.
    */
-  t: [NsOf] extends [never] ? UntypedT<never, UntypedParams> : NS extends NsOf ? TextT<NS> : never;
+  t: [NsOf] extends [never]
+    ? UntypedT<never, UntypedParams>
+    : NS extends NsOf
+      ? TextT<NS>
+      : NS extends "default"
+        ? NsTextT
+        : never;
   /** `<T>` bound to this namespace; the same component for every caller. */
   T: BoundT<NS>;
   /** The locale on screen. */
@@ -266,7 +293,9 @@ export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<
     T: (Ts[n] ||= ((a: unknown, p: Record<string | symbol, unknown>) =>
       (TComponentImpl as (a: unknown, p: object) => void)(
         a,
-        new Proxy(p, { get: (o, k) => (k == "ns" ? n : o[k]) }),
+        // An `ns` prop re-targets only the `<T>` of `useI18n()`: a project with no `default`
+        // namespace names one there (N1); a bound namespace wins over it.
+        new Proxy(p, { get: (o, k) => (k == "ns" ? (n == "default" && o[k]) || n : o[k]) }),
       )) as never) as BoundT<NS>,
     get locale() {
       return c.s.locale;

@@ -49,6 +49,7 @@ import {
   type NsArg,
   type NsName,
   type NsOf,
+  type NsTComponentFor,
   type TComponentFor,
   type TFor,
   type UntypedT,
@@ -249,7 +250,9 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
     ) => VNodeChild
   : NS extends NsOf
     ? BoundTFor<NS, VNodeChild, 1, Readonly<Record<string, TagComponent>>>
-    : never;
+    : NS extends "default"
+      ? NsTComponentFor<VNodeChild, 1, Readonly<Record<string, TagComponent>>>
+      : never;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -363,10 +366,11 @@ export const render = (
   }
   for (const k in attrs) if (attrs[k] !== undefined) q[camelize(k)] = attrs[k];
   // `ns`, `locale` and `markers` are attributes too: the core reads them off the params as
-  // per-call options. The caller's namespace is set last: a bound `<T>`'s wins over an
-  // `ns` attribute (one an untyped project can pass).
-  q.ns = ns;
-  return tr(i, ns as string)(q.i18nKey, q);
+  // per-call options. The caller's namespace is set last: a bound `<T>`'s wins over an `ns`
+  // attribute (one an untyped project can pass), but for the `<T>` of `useI18n()`, which takes
+  // one in a project with no `default` namespace (N1).
+  q.ns = (ns == "default" && q.ns) || ns;
+  return tr(i, q.ns)(q.i18nKey, q);
 };
 
 /**

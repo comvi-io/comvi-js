@@ -38,6 +38,7 @@ import type {
   I18n,
   NsArg,
   NsOf,
+  NsTComponentFor,
   TComponentFor,
   TFor,
   UntypedT,
@@ -220,7 +221,9 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
     ) => ReactNode
   : NS extends NsOf
     ? BoundTFor<NS, ReactNode, 2, Readonly<Record<string, TagComponent>>>
-    : never;
+    : NS extends "default"
+      ? NsTComponentFor<ReactNode, 2, Readonly<Record<string, TagComponent>>>
+      : never;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -329,7 +332,10 @@ export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<
       // renders nested tags without React's missing-key warning.
       t: ((k: string, p?: Record<string, unknown>) =>
         node(x.tr(s, k, p, n, node))) as UseI18n<NS>["t"],
-      T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)) as BoundT<NS>,
+      // An `ns` prop re-targets only the `<T>` of `useI18n()`: a project with no `default`
+      // namespace names one there (N1); a bound namespace wins over it.
+      T: (Ts[n] ||= (q: { ns?: string }) =>
+        read({ ...q, ns: (n == "default" && q.ns) || n } as never)) as BoundT<NS>,
     };
   }, [c, ns]);
 };

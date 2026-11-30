@@ -19,5 +19,12 @@
     }
   },
   "include": ["src/**/*", "tests/**/*.ts", "e2e/**/*.ts", "vite.entries.ts"],
-  "exclude": ["node_modules", "dist", "e2e/dist", "tests/types/**", "tests/types-untyped/**"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "e2e/dist",
+    "tests/types/**",
+    "tests/types-untyped/**",
+    "tests/types-nodefault/**"
+  ]
 }

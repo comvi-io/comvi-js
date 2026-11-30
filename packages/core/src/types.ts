@@ -171,6 +171,29 @@ export type TranslateFn<NS extends NsOf, Rich = string> = <
   ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
 ) => OutOf<ParamsFor<N, K>, Rich>;
 
+/** K as {@link ParamsFor} takes it: a key of N, else (no namespace named) the typo marker. */
+type KeyIn<N extends NsOf, K> = [K] extends [KeysOf[N] | NotAKey] ? K : NotAKey;
+
+/**
+ * `t()` of a project whose catalogs declare no `default` namespace (N1): no namespace is what a
+ * bare key means, so a call names one, `t("title", { ns: "shop" })`, and is checked against that
+ * namespace's keys. With no `ns`, `N` infers nothing (`never`) and the key errs: its
+ * parameter type then names what to do (`… not assignable to parameter of type 'NotAKey |
+ * { "no default namespace: pass { ns } to t(), or ns to <T>": never; }'`).
+ */
+export type NsTranslateFn<Rich = RichParts> = <
+  K extends
+    | KeysOf[N]
+    | NotAKey
+    | ([N] extends [never]
+        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+        : never),
+  N extends NsOf = never,
+>(
+  key: K,
+  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
+) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
+
 /**
  * A message's params as component props: none → `{}`, a key typo (`NotAKey`) → loose, so
  * only `i18nKey` errs. `never` is tested first: it extends `NotAKey` too. With `S` (a
@@ -233,6 +256,27 @@ export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysO
   >,
 ) => Out;
 
+/**
+ * The `<T>` of `useI18n()` in a project whose catalogs declare no `default` namespace (N1):
+ * `<T i18nKey="title" ns="shop" />`, checked against that namespace's keys; with no `ns` the
+ * key errs, saying so (as {@link NsTranslateFn}). `S` and `C` as in {@link TComponentFor}.
+ */
+export type NsTComponentFor<Out, S = 0, C = never> = <
+  K extends
+    | KeysOf[N]
+    | NotAKey
+    | ([N] extends [never]
+        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+        : never),
+  N extends NsOf = never,
+>(
+  props: { i18nKey: K; ns?: N; locale?: string; markers?: boolean } & ComponentProps<
+    ParamsFor<N, KeyIn<N, K>>,
+    S,
+    C
+  >,
+) => Out;
+
 /** A param value a plain `{x}` prints as text (`String(value)`), or a list of them. */
 type Printed = string | number | bigint | boolean | Date | null | undefined;
 
@@ -265,9 +309,14 @@ export interface UntypedT<Rich = RichParts, P = Readonly<CoreUntypedParams>> {
   (key: string, params?: P): string | Rich;
 }
 
-/** The `t()` a binding hands out for namespace NS: typed when catalogs are declared. */
+/**
+ * The `t()` a binding hands out for namespace NS: typed when catalogs are declared. `default`
+ * in a project that declares no `default` namespace: a call names its namespace (N1).
+ */
 export type TFor<NS extends string = "default", Rich = RichParts> = [NsOf] extends [never]
   ? UntypedT<Rich>
   : NS extends NsOf
     ? TranslateFn<NS, Rich>
-    : never;
+    : NS extends "default"
+      ? NsTranslateFn<Rich>
+      : never;
