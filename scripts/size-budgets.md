@@ -2034,3 +2034,44 @@ What cost the bytes:
 - **C7 (`has()` with an invalid locale): +4 B.** One shared `loc()` for `t()` and `has()`.
 - **Store opaque: 0 B** (types only).
 - **devtools default version: −2 B** (`VERSION` is already in the module; `"latest"` leaves).
+
+## 2026-12-01: lot K1 review fixes, Node v24.22.1
+
+**Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.** Against
+`9ca59181` (the end of lot K1), min+gz bytes:
+
+| Row               | Before | Items 1, 2, 3, 8, 9 | Item 5 | Item 6 | Item 4 | After |    Δ |
+| ----------------- | -----: | ------------------: | -----: | -----: | -----: | ----: | ---: |
+| core-icu          |  5,255 |               5,347 |  5,353 |  5,357 |      — | 5,357 | +102 |
+| core-icu-cdn      |  5,712 |               5,803 |  5,809 |  5,814 |      — | 5,814 | +102 |
+| core-icu-api      |  6,276 |               6,377 |  6,384 |  6,391 |  6,392 | 6,392 | +116 |
+| core-icu-devtools |  5,691 |               5,786 |  5,792 |  5,797 |      — | 5,797 | +106 |
+| core-plugins      |  5,835 |               5,926 |  5,933 |  5,939 |      — | 5,939 | +104 |
+| react-icu-cdn     |  6,333 |               6,427 |  6,437 |  6,444 |      — | 6,444 | +111 |
+
+Every other row that holds the core moved by the same +89…+116 B. Rebaselined (budget =
+ceil(measured × 1.05), a ceiling with it): `core-icu-cdn-store` (budget 5,906 → 6,292),
+`core-icu-api` (6,276 → 6,712), `fw-solid-full-composite` (8,827 → 9,293),
+`fw-next-client-default` (7,116 → 7,499), `fw-nuxt-client` (10,950 → 11,537), `fw-nuxt-server`
+(11,400 → 12,033). Two increment caps moved by gzip framing alone (no binding code changed):
+`vue-icu-cdn` +806 → +808 over `core-icu-cdn`, `fw-svelte-root-create-only` +0 → +1 over
+`core-icu` (its siblings measure +0 and −1).
+
+What cost the bytes (on core-icu; the per-item figures are measured by reverting only that item
+from the commit that holds it, so they do not add up exactly):
+
+- **Item 1, re-arm only on a real change of what a report depends on: +44 B** over the wide rule
+  (forget the namespace on any `add()`/load/handover): each id keeps what it depends on (the read
+  locale's chain or the answering slot), `arm()` walks the namespace's ids, `ing()`/`Core.f`
+  re-arm only when the slot changed.
+- **Item 2, production without `onError` records nothing: +1 B** (the no-op sink chosen before
+  the dedupe). Making the two maps on first use instead of with the instance measured a further
+  **+17 B** and is not shipped.
+- **Item 3, ingestion reports outside the read dedupe** and the split of the reporter: the rest
+  of the commit's +92 B with items 1, 2, 8 and 9 (not measured on its own).
+- **Item 8, ids as JSON tuples: +11 B** over the comma join.
+- **Item 9, one env per namespace kept while the joiner is the same: −5 B.**
+- **Item 5, a view's failed pair is settled: +6 B. Item 6, `has()` reads own options: +4 B.**
+- **Item 4, `api()` without Web Crypto bypasses the store: +1 B** on core-icu-api, 0 elsewhere.
+- **Item 7, a non-compiling `has()`: not shipped.** Its smallest form (a finder passed to
+  `look()`) measured **+33 B** (5,390 B), a separate loop +36 B, over the ~20 B the review allowed.

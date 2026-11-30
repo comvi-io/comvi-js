@@ -68,25 +68,25 @@
       "name": "core-icu-cdn-store",
       "entry": ["@comvi/core", "@comvi/core/cdn"],
       "fixture": "core-icu-cdn-store.ts",
-      "gzipBudgetBytes": 5906,
+      "gzipBudgetBytes": 6292,
       "baseline": {
-        "minBytes": 11685,
-        "gzipBytes": 5624,
-        "measuredAt": "2026-11-10"
+        "minBytes": 12308,
+        "gzipBytes": 5992,
+        "measuredAt": "2026-12-01"
       },
-      "note": "core-icu-cdn with cdn({ store: createCatalogStore() }): the SSR server path (one store per process, an instance per request). Added in the lot 2c review fix pass (2026-10-28, review B MEDIUM 12): the store was in no row. No ceiling: a server row, not a browser one; budget = ceil(measured × 1.05). size-budgets.md 2026-10-28 lot 2c review fix pass. Lot 4b (2026-10-29): baseline 5055 → 5090 budget 5308 → 5345 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5090 → 5093 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5093 → 5091 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5091 → 5093 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5093 → 5160 B, budget 5348 → 5418, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5160 → 5185 B, budget 5418 → 5445, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5185 → 5396 B, budget 5445 → 5666, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5396 → 5282 B, budget 5666 → 5547, size-budgets.md 2026-10-31 final."
+      "note": "core-icu-cdn with cdn({ store: createCatalogStore() }): the SSR server path (one store per process, an instance per request). Added in the lot 2c review fix pass (2026-10-28, review B MEDIUM 12): the store was in no row. No ceiling: a server row, not a browser one; budget = ceil(measured × 1.05). size-budgets.md 2026-10-28 lot 2c review fix pass. Lot 4b (2026-10-29): baseline 5055 → 5090 budget 5308 → 5345 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5090 → 5093 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5093 → 5091 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5091 → 5093 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5093 → 5160 B, budget 5348 → 5418, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5160 → 5185 B, budget 5418 → 5445, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5185 → 5396 B, budget 5445 → 5666, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5396 → 5282 B, budget 5666 → 5547, size-budgets.md 2026-10-31 final. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 5624 → 5992 B, budget 5906 → 6292, size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "core-icu-api",
       "entry": ["@comvi/core", "@comvi/core/cdn"],
       "fixture": "core-icu-api.ts",
-      "gzipBudgetBytes": 6276,
+      "gzipBudgetBytes": 6712,
       "baseline": {
-        "minBytes": 12448,
-        "gzipBytes": 5977,
-        "measuredAt": "2026-11-10"
+        "minBytes": 13162,
+        "gzipBytes": 6392,
+        "measuredAt": "2026-12-01"
       },
-      "note": "core + ICU + api(base, { key, store }): a server or script reading the platform API. Added in the lot 2c review fix pass (2026-10-28, review B MEDIUM 12): api() was in no row. No ceiling: never a browser row; budget = ceil(measured × 1.05). size-budgets.md 2026-10-28 lot 2c review fix pass. Lot 4b (2026-10-29): baseline 5413 → 5443 budget 5684 → 5716 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5443 → 5444 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5444 → 5440 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5440 → 5439 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5439 → 5513 B, budget 5711 → 5789, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5513 → 5536 B, budget 5789 → 5813, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5536 → 5750 B, budget 5813 → 6038, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5750 → 5638 B, budget 6038 → 5920, size-budgets.md 2026-10-31 final."
+      "note": "core + ICU + api(base, { key, store }): a server or script reading the platform API. Added in the lot 2c review fix pass (2026-10-28, review B MEDIUM 12): api() was in no row. No ceiling: never a browser row; budget = ceil(measured × 1.05). size-budgets.md 2026-10-28 lot 2c review fix pass. Lot 4b (2026-10-29): baseline 5413 → 5443 budget 5684 → 5716 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5443 → 5444 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5444 → 5440 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5440 → 5439 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5439 → 5513 B, budget 5711 → 5789, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5513 → 5536 B, budget 5789 → 5813, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5536 → 5750 B, budget 5813 → 6038, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5750 → 5638 B, budget 6038 → 5920, size-budgets.md 2026-10-31 final. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 5977 → 6392 B, budget 6276 → 6712, size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "core-icu-devtools",
@@ -234,14 +234,14 @@
       "gzipBudgetBytes": 5422,
       "increment": {
         "over": "core-icu",
-        "maxBytes": 0
+        "maxBytes": 1
       },
       "baseline": {
-        "minBytes": 10561,
-        "gzipBytes": 5163,
-        "measuredAt": "2026-11-30"
+        "minBytes": 10969,
+        "gzipBytes": 5358,
+        "measuredAt": "2026-12-01"
       },
-      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/svelte` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,163 × 1.05) = 5,422 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c."
+      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/svelte` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,163 × 1.05) = 5,422 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 5163 → 5358 B, increment cap +0 → +1 (measured; gzip framing, no binding code changed), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "vue-icu-cdn",
@@ -252,14 +252,14 @@
       "ceilingBytes": 6836,
       "increment": {
         "over": "core-icu-cdn",
-        "maxBytes": 806
+        "maxBytes": 808
       },
       "baseline": {
-        "minBytes": 13371,
-        "gzipBytes": 6510,
-        "measuredAt": "2026-11-30"
+        "minBytes": 13590,
+        "gzipBytes": 6622,
+        "measuredAt": "2026-12-01"
       },
-      "note": "core-icu-cdn's graph on Vue: createI18n + cdn() + app.use(i18n) + useI18n() + t({name}) + plural. Ceiling = core-icu-cdn's 4,910 + the R3-10 binding cap 500 (budget = the ceiling, below measured ×1.05); the increment over core-icu-cdn is HARD-capped at +500 B (lot 4: +490). Itemized accounting in size-budgets.md 2026-10-28 lot 4 and its final pass. Lot 4 N-1 fix (2026-10-28): ceiling 5,395 → 5,410 with core-icu-cdn's; 5380 → 5390 (+490 B), size-budgets.md 2026-10-28 lot 4 N-1 fix. Lot 4b (2026-10-29): ceiling 5,410 → 5,560 B and the increment cap +500 → +600 B (R3-25); 5390 → 5494 (+573 B over core-icu-cdn), budget = the ceiling, size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5494 → 5520 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5520 → 5516 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5516 → 5520 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c owner decision (2026-10-30): the owner accepts the growth for 4c functionality; increment cap 600 → +714 B (ceil(700 × 1.02)), ceiling 5,560 → 5,833 B (ceil(5718 × 1.02)), baseline → 5718 B, budget 5833; no byte golfing, size-budgets.md 2026-10-30 lot 4c owner-accepted growth. Lot 4c owner decision (2026-10-30, ×1.02 policy): increment cap +714 → +753 B for the released-consumer fix and the settled-chain missing_key rule; baseline 5718 → 5761 B (+703 over core-icu-cdn); budget = min(ceiling 5,833, ceil(5761 × 1.05) = 6050) = 5,833; size-budgets.md 2026-10-30 lot 4c owner-approved ceilings. Lot 4d (2026-10-31): 5761 → 5932 B, budget 5833 → 6051, ceiling 5833 → 6051 (owner decision 31.10, ×1.02), size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5932 → 5830 B, budget 6051 → 5947, ceiling 6051 → 5947, cap +753 → +731 (owner: ceilings count from the final result, ×1.02), size-budgets.md 2026-10-31 final. Lot 6a D1, nested catalogs (owner decision 2026-11-10, option 1): 5965 B, ceiling 5947 → 6085 = ceil(5965 × 1.02), budget = the ceiling, size-budgets.md 2026-11-10 lot 6a D1. Lot 6a audit fixes of the repeated payload (owner decision 2026-11-10): 5965 → 6069 B, ceiling 6085 → 6191 = ceil(6069 × 1.02), size-budgets.md 2026-11-10. Increment cap +731 → +747 = ceil(732 × 1.02) (owner decision 2026-11-11: the Vue 3.5.0 native rich tag fix and the useI18n() readiness scope together), size-budgets.md 2026-11-11. P6 (2026-11-24, owner): measured 6,328; ceiling 6,191 → 6,455 = ceil(6,328 × 1.02), budget = ceiling; increment cap 747 → 789 = ceil(773 × 1.02); size-budgets.md 2026-11-24. E4 fix (owner decision 2026-11-29): increment cap +789 → +806 = ceil(790 × 1.02); no ceiling, budget or baseline moves; size-budgets.md 2026-11-29. Lot K1 (2026-11-30, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 6328 → 6510 B, budget 6455 → 6836, ceiling 6455 → 6836, size-budgets.md 2026-11-30 lot K1."
+      "note": "core-icu-cdn's graph on Vue: createI18n + cdn() + app.use(i18n) + useI18n() + t({name}) + plural. Ceiling = core-icu-cdn's 4,910 + the R3-10 binding cap 500 (budget = the ceiling, below measured ×1.05); the increment over core-icu-cdn is HARD-capped at +500 B (lot 4: +490). Itemized accounting in size-budgets.md 2026-10-28 lot 4 and its final pass. Lot 4 N-1 fix (2026-10-28): ceiling 5,395 → 5,410 with core-icu-cdn's; 5380 → 5390 (+490 B), size-budgets.md 2026-10-28 lot 4 N-1 fix. Lot 4b (2026-10-29): ceiling 5,410 → 5,560 B and the increment cap +500 → +600 B (R3-25); 5390 → 5494 (+573 B over core-icu-cdn), budget = the ceiling, size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 5494 → 5520 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5520 → 5516 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5516 → 5520 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c owner decision (2026-10-30): the owner accepts the growth for 4c functionality; increment cap 600 → +714 B (ceil(700 × 1.02)), ceiling 5,560 → 5,833 B (ceil(5718 × 1.02)), baseline → 5718 B, budget 5833; no byte golfing, size-budgets.md 2026-10-30 lot 4c owner-accepted growth. Lot 4c owner decision (2026-10-30, ×1.02 policy): increment cap +714 → +753 B for the released-consumer fix and the settled-chain missing_key rule; baseline 5718 → 5761 B (+703 over core-icu-cdn); budget = min(ceiling 5,833, ceil(5761 × 1.05) = 6050) = 5,833; size-budgets.md 2026-10-30 lot 4c owner-approved ceilings. Lot 4d (2026-10-31): 5761 → 5932 B, budget 5833 → 6051, ceiling 5833 → 6051 (owner decision 31.10, ×1.02), size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5932 → 5830 B, budget 6051 → 5947, ceiling 6051 → 5947, cap +753 → +731 (owner: ceilings count from the final result, ×1.02), size-budgets.md 2026-10-31 final. Lot 6a D1, nested catalogs (owner decision 2026-11-10, option 1): 5965 B, ceiling 5947 → 6085 = ceil(5965 × 1.02), budget = the ceiling, size-budgets.md 2026-11-10 lot 6a D1. Lot 6a audit fixes of the repeated payload (owner decision 2026-11-10): 5965 → 6069 B, ceiling 6085 → 6191 = ceil(6069 × 1.02), size-budgets.md 2026-11-10. Increment cap +731 → +747 = ceil(732 × 1.02) (owner decision 2026-11-11: the Vue 3.5.0 native rich tag fix and the useI18n() readiness scope together), size-budgets.md 2026-11-11. P6 (2026-11-24, owner): measured 6,328; ceiling 6,191 → 6,455 = ceil(6,328 × 1.02), budget = ceiling; increment cap 747 → 789 = ceil(773 × 1.02); size-budgets.md 2026-11-24. E4 fix (owner decision 2026-11-29): increment cap +789 → +806 = ceil(790 × 1.02); no ceiling, budget or baseline moves; size-budgets.md 2026-11-29. Lot K1 (2026-11-30, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 6328 → 6510 B, budget 6455 → 6836, ceiling 6455 → 6836, size-budgets.md 2026-11-30 lot K1. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 6510 → 6622 B, increment cap +806 → +808 (measured; gzip framing, no binding code changed), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "solid-icu-cdn",
@@ -321,13 +321,13 @@
       ],
       "fixture": "framework/solid-full-composite.ts",
       "external": ["solid-js", "solid-js/*"],
-      "gzipBudgetBytes": 8827,
+      "gzipBudgetBytes": 9293,
       "baseline": {
-        "minBytes": 18134,
-        "gzipBytes": 8406,
-        "measuredAt": "2026-11-10"
+        "minBytes": 18851,
+        "gzipBytes": 8850,
+        "measuredAt": "2026-12-01"
       },
-      "note": "Gated Solid ceiling: every export of @comvi/solid and /format (<T>, the bound <T>, handover, useFormat) with cdn(), detect(), persist() and devtools() on one instance. Re-baselined in lot 5 on the 0.8 binding (0.7: 12,914 B); size-budgets.md 2026-10-31 lot 5 and 2026-11-06."
+      "note": "Gated Solid ceiling: every export of @comvi/solid and /format (<T>, the bound <T>, handover, useFormat) with cdn(), detect(), persist() and devtools() on one instance. Re-baselined in lot 5 on the 0.8 binding (0.7: 12,914 B); size-budgets.md 2026-10-31 lot 5 and 2026-11-06. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 8406 → 8850 B, budget 8827 → 9293, size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "fw-svelte-default",
@@ -426,14 +426,14 @@
       "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "gzipBudgetBytes": 7116,
-      "ceilingBytes": 7116,
+      "gzipBudgetBytes": 7499,
+      "ceilingBytes": 7499,
       "baseline": {
-        "minBytes": 14503,
-        "gzipBytes": 6910,
-        "measuredAt": "2026-11-30"
+        "minBytes": 15048,
+        "gzipBytes": 7141,
+        "measuredAt": "2026-12-01"
       },
-      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30. Lot 0c (2026-11-30): the fixture renders the README's `<I18nClientOptions>` above the boundary, whose file the size gate now checks a server module imports: 6,902 → 6,945 B, budget unchanged; size-budgets.md 2026-11-30 lot 0c."
+      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30. Lot 0c (2026-11-30): the fixture renders the README's `<I18nClientOptions>` above the boundary, whose file the size gate now checks a server module imports: 6,902 → 6,945 B, budget unchanged; size-budgets.md 2026-11-30 lot 0c. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 6910 → 7141 B, budget 7116 → 7499 (ceiling too), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "fw-next-plugin-node",
@@ -481,14 +481,14 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 10950,
-      "ceilingBytes": 10950,
+      "gzipBudgetBytes": 11537,
+      "ceilingBytes": 11537,
       "baseline": {
-        "minBytes": 24229,
-        "gzipBytes": 10735,
-        "measuredAt": "2026-11-24"
+        "minBytes": 24784,
+        "gzipBytes": 10987,
+        "measuredAt": "2026-12-01"
       },
-      "note": "Gated Nuxt client graph (lot 7): the FULL graph — core + @comvi/vue + the Nuxt runtime (plugin, route middleware), routing composables, useFormat formatters and the SEO helper useLocaleHead, <T>, <NuxtLinkLocale> — with Nuxt's client-build flags; not the minimal weight of an app that calls only t(). Owner ceiling 10,436 (2026-11-11), raised to 10,701 = ceil(10,491 × 1.02) (owner, 2026-11-12: the link-records-no-cookie change and its review fixes); budget = min(ceiling, ceil(10,456 × 1.05)) = 10,701; size-budgets.md 2026-11-12 lot 7. P6 (2026-11-24, owner): measured 10,735; ceiling 10,701 → 10,950 = ceil(10,735 × 1.02), budget = ceiling; size-budgets.md 2026-11-24."
+      "note": "Gated Nuxt client graph (lot 7): the FULL graph — core + @comvi/vue + the Nuxt runtime (plugin, route middleware), routing composables, useFormat formatters and the SEO helper useLocaleHead, <T>, <NuxtLinkLocale> — with Nuxt's client-build flags; not the minimal weight of an app that calls only t(). Owner ceiling 10,436 (2026-11-11), raised to 10,701 = ceil(10,491 × 1.02) (owner, 2026-11-12: the link-records-no-cookie change and its review fixes); budget = min(ceiling, ceil(10,456 × 1.05)) = 10,701; size-budgets.md 2026-11-12 lot 7. P6 (2026-11-24, owner): measured 10,735; ceiling 10,701 → 10,950 = ceil(10,735 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 10735 → 10987 B, budget 10950 → 11537 (ceiling too), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "fw-nuxt-server",
@@ -512,14 +512,14 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 11400,
-      "ceilingBytes": 11400,
+      "gzipBudgetBytes": 12033,
+      "ceilingBytes": 12033,
       "baseline": {
-        "minBytes": 25158,
-        "gzipBytes": 11176,
-        "measuredAt": "2026-11-24"
+        "minBytes": 25715,
+        "gzipBytes": 11460,
+        "measuredAt": "2026-12-01"
       },
-      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24."
+      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 11176 → 11460 B, budget 11400 → 12033 (ceiling too), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "fw-nuxt-module",
