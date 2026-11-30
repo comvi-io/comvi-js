@@ -214,10 +214,23 @@ describe("the 0.7 option names are rejected (0.8 renamed them, no aliases)", () 
   });
 
   it("are type errors", () => {
+    // Each call is complete but for the old key: the error is the old key alone.
     // @ts-expect-error `supported` is now `locales`
-    expect(() => detect({ supported: ["en"] })).toThrow(TypeError);
+    expect(() => detect({ locales: ["en"], supported: ["en"] })).toThrow(TypeError);
     // @ts-expect-error `query` is now `queryParam`
     expect(() => detect({ locales: ["en"], query: "hl" })).toThrow(TypeError);
+  });
+
+  it("are not keys of DetectOptions (Pick<DetectOptions, 'supported'> is an error)", () => {
+    const retired: [Extract<keyof DetectOptions, "supported" | "query">] extends [never]
+      ? true
+      : false = true;
+    expect(retired).toBe(true);
+  });
+
+  it("an undefined value under an old name (a spread) is not a rename", () => {
+    const rest = { supported: undefined, query: undefined };
+    expect(detect({ locales: ["en"], ...rest }).name).toBe("detect");
   });
 });
 

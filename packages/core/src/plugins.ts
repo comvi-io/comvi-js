@@ -40,10 +40,6 @@ export interface DetectOptions {
   queryParam?: string;
   /** The cookie and localStorage key. Default `"comvi_locale"`. */
   key?: string;
-  /** Renamed to `locales` in 0.8. */
-  supported?: never;
-  /** Renamed to `queryParam` in 0.8. */
-  query?: never;
 }
 
 const readCookie = (name: string): string | undefined => {
@@ -78,12 +74,14 @@ const read = (source: DetectSource, query: string, key: string): readonly string
  * which is then loaded; a detected switch that a newer `setLocale()` overtakes changes nothing.
  */
 export const detect = (o: DetectOptions): Plugin => {
+  // The 0.7 names (`supported`, `query`) are not in the type; in development they throw.
   if (__DEV__)
     for (const [old, renamed] of [
       ["supported", "locales"],
       ["query", "queryParam"],
     ])
-      if (old in o)
+      // A key from a spread with nothing under it is not a rename.
+      if ((o as unknown as Record<string, unknown>)[old] !== undefined)
         throw new TypeError(`[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``);
   const {
     locales,

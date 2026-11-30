@@ -15,8 +15,6 @@ export interface LocaleObject {
    * default: the code
    */
   language?: string;
-  /** Renamed to `language` in 0.8. */
-  iso?: never;
 }
 
 // The routing options are ONE schema, shared with `@comvi/next` through the
