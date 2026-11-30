@@ -436,6 +436,19 @@ describe("typegen", () => {
     expect(await run(createTypegenCommand(), [])).toBe(4);
   });
 
+  it.each([
+    ["generate", []],
+    ["--check", ["--check"]],
+  ])(
+    "%s exits 2, not 4, when the project lookup answers without a project id",
+    async (_label, args) => {
+      // A bad response from the platform, not a local configuration error (C9).
+      http = stubFetch({ ...BASE, [PATHS.project]: { body: { name: "Acme" } } });
+
+      expect(await run(createTypegenCommand(), args)).toBe(2);
+    },
+  );
+
   it("generate exits 2 when the schema is not a schema", async () => {
     http = stubFetch({ ...BASE, [PATHS.schema]: { body: "<html>maintenance</html>" } });
 

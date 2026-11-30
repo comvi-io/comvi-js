@@ -19,13 +19,20 @@ export interface PlatformSourceOptions {
 }
 
 export class PlatformError extends Error {
+  /**
+   * The source's own options are wrong (no API key, a base URL that is not one): fixed
+   * locally. Every other `PlatformError` is the platform's: unreachable, or an answer
+   * that is an HTTP error (`status`) or not what the route promises.
+   */
+  readonly config: boolean;
   constructor(
     message: string,
     readonly status?: number,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; config?: boolean },
   ) {
     super(message, options);
     this.name = "PlatformError";
+    this.config = options?.config === true;
   }
 }
 
@@ -40,6 +47,8 @@ export class PlatformSource {
     if (!key)
       throw new PlatformError(
         "An API key is required to generate types from the Comvi platform: set COMVI_API_KEY (never commit it)",
+        undefined,
+        { config: true },
       );
     this.key = key;
     const base = options.apiBaseUrl ?? process.env.COMVI_API_BASE_URL ?? "https://api.comvi.io";
@@ -49,11 +58,15 @@ export class PlatformSource {
     } catch {
       throw new PlatformError(
         `apiBaseUrl must be an http(s) URL, received ${JSON.stringify(base)}`,
+        undefined,
+        { config: true },
       );
     }
     if (url.protocol !== "http:" && url.protocol !== "https:")
       throw new PlatformError(
         `apiBaseUrl must be an http(s) URL, received ${JSON.stringify(base)}`,
+        undefined,
+        { config: true },
       );
     this.baseUrl = base.replace(/\/+$/, "");
     this.doFetch = options.fetch ?? globalThis.fetch;

@@ -91,12 +91,13 @@ export function toCliError(error: unknown): unknown {
     // The CLI's own timeout, raised inside fetch.
     const cause = (error as { cause?: unknown }).cause;
     if (cause instanceof TypegenError) return cause;
-    if (/ is not JSON$/.test(error.message))
-      return new TypegenError(error.message, ErrorCodes.API_INVALID_RESPONSE, error);
+    // The key is missing or the base URL is not a URL: the configuration.
+    if (error.config) return new TypegenError(error.message, ErrorCodes.CONFIG_INVALID, error);
     if (/^Cannot reach /.test(error.message))
       return new TypegenError(error.message, ErrorCodes.API_CONNECTION_FAILED, error);
-    // The key is missing or the base URL is not a URL: the configuration.
-    return new TypegenError(error.message, ErrorCodes.CONFIG_INVALID, error);
+    // Anything else is an answer that is not what the route promises (not JSON, a project
+    // without an id): the platform's (2), never the user's configuration.
+    return new TypegenError(error.message, ErrorCodes.API_INVALID_RESPONSE, error);
   }
   if (/^Invalid typegen schema v2 /.test(error.message))
     return new TypegenError(
