@@ -174,8 +174,8 @@ if (switchFailure === undefined && i18n.locale === "uk") {
 
 `setLocale()` reloads only the namespaces of the `namespaces` option, so await the switch first
 and `load()` second ([the limit](https://comvi.io/docs/i18n/limitations#vanilla-load-and-switch)),
-once `uk` is on screen: a refused switch resolves with an `Error`, and one a newer call overtook
-resolves `undefined` with the newer locale on screen.
+once `uk` is on screen: a refused switch resolves with an `Error`. An overtaken call resolves
+`undefined`. Read `i18n.locale` to see which locale is on screen.
 `t()` and `has()` only read: they never start a request.
 
 ## Load from Comvi
