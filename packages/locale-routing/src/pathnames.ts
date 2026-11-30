@@ -377,14 +377,17 @@ export function resolvePath(
       routingWork.capped++;
       break;
     }
-    const owner = winner(c, "", split(canonicalOf(cp, hit))!);
+    // (A root canonical or public path cannot come from a validated map; it ends the walk.)
+    const canonical = split(canonicalOf(cp, hit));
+    const owner = canonical && winner(c, "", canonical);
     if (owner && owner.key !== hit.key) {
       hit = owner;
       via = 2;
       known = false;
     }
     if (known) break;
-    const pub = winner(c, locale, split(pathOf(cp, hit, locale)!)!);
+    const localized = split(pathOf(cp, hit, locale)!);
+    const pub = localized && winner(c, locale, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;
