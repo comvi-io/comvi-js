@@ -2020,3 +2020,88 @@ additive, so the parts do not sum to the total):
 
 The development-only parts (the unknown-option, `detect()` and `setLocale()` warnings, the
 server provider's `loading` / `suspense` error) cost no production bytes.
+
+## 2026-11-30: lot K1 (core runtime contracts, COM-219), Node v24.22.1
+
+**Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.** Eleven rows
+rebaselined (budget = ceil(measured × 1.05); a row with a ceiling gets the same number as its
+ceiling); no increment cap moved. Measured per commit against `ee1dd24a`, min+gz bytes:
+
+| Row                | Before | F1–F6 | D1–D7 |    C7 | Store | devtools | After |    Δ |
+| ------------------ | -----: | ----: | ----: | ----: | ----: | -------: | ----: | ---: |
+| core-compile       |  1,942 |     — | 1,953 |     — |     — |        — | 1,953 |  +11 |
+| core-icu           |  5,163 | 5,142 | 5,251 | 5,255 |     — |        — | 5,255 |  +92 |
+| core-icu-cdn       |  5,617 | 5,596 | 5,703 | 5,712 |     — |        — | 5,712 |  +95 |
+| core-icu-cdn-store |  5,786 | 5,767 | 5,875 | 5,885 |     — |        — | 5,885 |  +99 |
+| core-icu-api       |  6,183 | 6,162 | 6,268 | 6,276 |     — |        — | 6,276 |  +93 |
+| core-icu-devtools  |  5,597 | 5,579 | 5,685 | 5,693 |     — |    5,691 | 5,691 |  +94 |
+| core-devtools      |    639 |   639 |   639 |   639 |     — |      637 |   637 |   −2 |
+| core-format        |  5,849 | 5,832 | 5,946 | 5,960 |     — |        — | 5,960 | +111 |
+| core-plugins       |  5,739 | 5,723 | 5,829 | 5,835 |     — |        — | 5,835 |  +96 |
+| react-icu-cdn      |  6,240 | 6,219 | 6,321 | 6,333 |     — |        — | 6,333 |  +93 |
+| vue-icu-cdn        |  6,404 | 6,393 | 6,505 | 6,510 |     — |        — | 6,510 | +106 |
+| solid-icu-cdn      |  6,494 | 6,477 | 6,583 | 6,595 |     — |        — | 6,595 | +101 |
+| svelte-icu-cdn     |  6,982 | 6,964 | 7,064 | 7,072 |     — |        — | 7,072 |  +90 |
+| fw-svelte-default  |  6,500 |     ? | 6,585 | 6,594 |     — |        — | 6,594 |  +94 |
+| fw-svelte-format   |  6,230 |     ? | 6,317 | 6,328 |     — |        — | 6,328 |  +98 |
+
+"—": unchanged by that commit; "?": not recorded at that commit. Every other `fw-*` row moved by
+the same +85…+100 B (the core is in each) and stays under its budget, except two that shrank:
+`fw-next-plugin-node` 11,926 → 11,899 and `fw-nuxt-module` 14,796 → 14,774 (D: the development
+default reporter no longer keeps a module-wide set, and the type generator they carry reaches it
+through the scanner).
+
+What cost the bytes:
+
+- **F1–F6 (a fallback is not an error): −21 B.** `fallback_used` and its report call leave the
+  production graph; the development warning folds out (`__DEV__`).
+- **D1–D7 (read diagnostics once per instance): +109 B on core-icu.** The per-namespace memory and
+  the identity check in the reporter, and the re-arm in `ing`/`Core.f`, ≈ +86 B; an env per
+  namespace so the renderer's `missing_param`/`syntax` carry `ns` (D5), +23 B (measured by
+  reverting only that part: 5,228 B); `ns: x?.n` in `scanner.ts`/`cache.ts`, +11 B on
+  core-compile. Measured and dropped: a `Set` per namespace with the two event codes tested by
+  name (instead of an object and "a report with no key is an event"), +22 B together (5,273 B).
+- **C7 (`has()` with an invalid locale): +4 B.** One shared `loc()` for `t()` and `has()`.
+- **Store opaque: 0 B** (types only).
+- **devtools default version: −2 B** (`VERSION` is already in the module; `"latest"` leaves).
+
+## 2026-12-01: lot K1 review fixes, Node v24.22.1
+
+**Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.** Against
+`9ca59181` (the end of lot K1), min+gz bytes:
+
+| Row               | Before | Items 1, 2, 3, 8, 9 | Item 5 | Item 6 | Item 4 | After |    Δ |
+| ----------------- | -----: | ------------------: | -----: | -----: | -----: | ----: | ---: |
+| core-icu          |  5,255 |               5,347 |  5,353 |  5,357 |      — | 5,357 | +102 |
+| core-icu-cdn      |  5,712 |               5,803 |  5,809 |  5,814 |      — | 5,814 | +102 |
+| core-icu-api      |  6,276 |               6,377 |  6,384 |  6,391 |  6,392 | 6,392 | +116 |
+| core-icu-devtools |  5,691 |               5,786 |  5,792 |  5,797 |      — | 5,797 | +106 |
+| core-plugins      |  5,835 |               5,926 |  5,933 |  5,939 |      — | 5,939 | +104 |
+| react-icu-cdn     |  6,333 |               6,427 |  6,437 |  6,444 |      — | 6,444 | +111 |
+
+Every other row that holds the core moved by the same +89…+116 B. Rebaselined (budget =
+ceil(measured × 1.05), a ceiling with it): `core-icu-cdn-store` (budget 5,906 → 6,292),
+`core-icu-api` (6,276 → 6,712), `fw-solid-full-composite` (8,827 → 9,293),
+`fw-next-client-default` (7,116 → 7,499), `fw-nuxt-client` (10,950 → 11,537), `fw-nuxt-server`
+(11,400 → 12,033). Two increment caps moved by gzip framing alone (no binding code changed):
+`vue-icu-cdn` +806 → +808 over `core-icu-cdn`, `fw-svelte-root-create-only` +0 → +1 over
+`core-icu` (its siblings measure +0 and −1); its budget follows its new baseline by the rule (5,422 → 5,626).
+
+What cost the bytes (on core-icu; the per-item figures are measured by reverting only that item
+from the commit that holds it, so they do not add up exactly):
+
+- **Item 1, re-arm only on a real change of what a report depends on: +44 B** over the wide rule
+  (forget the namespace on any `add()`/load/handover): each id keeps what it depends on (the read
+  locale's chain or the answering slot), `arm()` walks the namespace's ids, `ing()`/`Core.f`
+  re-arm only when the slot changed.
+- **Item 2, production without `onError` records nothing: +1 B** (the no-op sink chosen before
+  the dedupe). Making the two maps on first use instead of with the instance measured a further
+  **+17 B** and is not shipped.
+- **Item 3, ingestion reports outside the read dedupe** and the split of the reporter: the rest
+  of the commit's +92 B with items 1, 2, 8 and 9 (not measured on its own).
+- **Item 8, ids as JSON tuples: +11 B** over the comma join.
+- **Item 9, one env per namespace kept while the joiner is the same: −5 B.**
+- **Item 5, a view's failed pair is settled: +6 B. Item 6, `has()` reads own options: +4 B.**
+- **Item 4, `api()` without Web Crypto bypasses the store: +1 B** on core-icu-api, 0 elsewhere.
+- **Item 7, a non-compiling `has()`: not shipped.** Its smallest form (a finder passed to
+  `look()`) measured **+33 B** (5,390 B), a separate loop +36 B, over the ~20 B the review allowed.

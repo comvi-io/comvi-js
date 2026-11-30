@@ -1,6 +1,6 @@
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
-import { _resetDiagnostics } from "../../core/src/errors";
+import { _resetDevWarnings } from "../../core/src/errors";
 import { _resetIntlCache } from "../../core/src/compile/fmt";
 import { _resetLocaleCache } from "../../core/src/locale";
 
@@ -8,7 +8,7 @@ import { _resetLocaleCache } from "../../core/src/locale";
 // core's module-level caches (dev dedupe, Intl, likely subtags) outlive a test too.
 afterEach(() => {
   cleanup();
-  _resetDiagnostics();
+  _resetDevWarnings();
   _resetIntlCache();
   _resetLocaleCache();
 });

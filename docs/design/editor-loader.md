@@ -49,7 +49,9 @@ to every visitor of a site that composes it, the editor only to the translator w
   call and `markers={false}` on a binding's `<T>` are checked before it. An instance without
   `devtools()` has no handle and is never marked; without a session `t()` keeps its fast path.
 - **`x.load(version?)` resolves when the editor's global is on the page.** `version` is an exact
-  SemVer version without build metadata or `latest` (the default), never a URL; core inserts one `<script>` from
+  SemVer version without build metadata or `latest`, never a URL; without one it is the core's own
+  version (lot K1, 30.11.2026; it was `latest`: a moving tag could put an editor newer than the
+  page's core on it, and core and editor are released as one version); core inserts one `<script>` from
   `https://cdn.jsdelivr.net/npm/@comvi/editor@<version>/dist/standalone.iife.js` — host and path
   are core constants. Anything else rejects, and nothing throws synchronously (a Trusted Types
   refusal of the `src` is a rejection). The contract is "the global is available", not "a

@@ -50,8 +50,10 @@ export interface ComviHandle {
   mark(fn: Mark | null): void;
   /**
    * Puts the editor on the page and resolves with its global (`window.ComviInContextEditor`)
-   * once it is available. `version` is an exact version (`1.2.3`, `1.2.3-rc.1`) or `latest`
-   * (the default) — never a URL: where the editor comes from is the core's business.
+   * once it is available. `version` is an exact version (`1.2.3`, `1.2.3-rc.1`) or `latest`;
+   * the default is this core's own version ({@link VERSION}: core and editor are released as
+   * one version), so a page never gets an editor newer than its core. Never a URL: where the
+   * editor comes from is the core's business.
    * Rejects — it never throws — for anything else, when the script fails, or when it ran
    * and left no editor. Nothing is cached or retried here; a second call loads again.
    */
@@ -128,7 +130,7 @@ export const devtools = (): Plugin => ({
         },
         state: () => ({ ...c.s(), ns: Object.keys(c.k) }),
         mark: (f) => d || m(typeof f == "function" ? f : null),
-        load: (v = "latest") =>
+        load: (v = VERSION) =>
           // Everything runs inside the executor: what throws here — a version that is not
           // one, no document, a Trusted Types policy refusing the `src` — rejects.
           new Promise((y, n) => {

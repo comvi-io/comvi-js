@@ -45,12 +45,12 @@ describe("a template that does not compile", () => {
     expect(render(compile("{oops"), {}, "en", sink())).toBe("{oops");
   });
 
-  it("without an env, prints once per (code, key) in development", () => {
+  it("without an env (no instance), the default reporter prints each render: the once-per-instance memory is the instance's (lot K1 D4)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const c = compile("{n", "a.key");
     render(c, {}, "en");
     render(c, {}, "en");
-    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(2);
     expect(error.mock.calls[0][0]).toBe('[@comvi/core] syntax "a.key" (en): unclosed `{`');
   });
 

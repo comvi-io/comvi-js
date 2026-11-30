@@ -205,14 +205,32 @@ describe("the reporter is isolated", () => {
     }
   });
 
-  it("an onError that calls has()/t() does not change what the outer t() renders", () => {
-    let inner = false;
+  it("a console.warn hook that looks up another key during the fallback warning does not change what the outer t() renders", () => {
     const { i18n } = make({
       locale: "de",
       fallbackLocale: "en",
-      messages: { en: { a: "A", b: "B" }, de: {} },
+      messages: { en: { a: "A-en", b: "B-en" }, de: { c: "C-de" } },
+    });
+    let inner = 0;
+    vi.spyOn(console, "warn").mockImplementation(() => {
+      inner++;
+      expect(i18n.t("c")).toBe("C-de");
+      expect(i18n.has("b")).toBe(true);
+    });
+    expect(i18n.t("a")).toBe("A-en");
+    expect(inner).toBe(1);
+  });
+
+  it("an onError that calls has()/t() does not change what the outer t() renders", () => {
+    let inner = false;
+    let calls = 0;
+    const { i18n } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { en: { a: "A{x}", b: "B" }, de: {} },
       onError: (e) => {
-        if (e.code === "fallback_used" && !inner) {
+        if (e.code === "missing_param" && !inner) {
+          calls++;
           inner = true;
           i18n.has("b");
           i18n.t("b");
@@ -220,7 +238,8 @@ describe("the reporter is isolated", () => {
         }
       },
     });
-    expect(i18n.t("a")).toBe("A");
+    expect(i18n.t("a")).toBe("A{x}");
+    expect(calls).toBe(1);
   });
 });
 
@@ -245,9 +264,46 @@ describe("fallbackLocale is read as given", () => {
     );
   });
 
-  it("has() with an invalid locale reports invalid_locale", () => {
+  it("has() reads its options from OWN properties, as t() does (lot K1 review item 6)", () => {
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "de",
+      messages: { en: {}, de: { k: "K" } },
+      catalogs: { shop: { en: { s: "S" } } },
+    });
+    const inherited = <T extends object>(o: T) => Object.create(o) as T;
+    expect(i18n.has("k", inherited({ locale: "de", fallback: false }))).toBe(true);
+    expect(i18n.has("s", inherited({ ns: "shop" }))).toBe(false);
+    expect(i18n.t("s", inherited({ ns: "shop" }) as never)).toBe("s");
+    expect(i18n.has("k", { fallback: false })).toBe(false);
+  });
+
+  it("has() called FIRST on a fresh instance with an invalid locale reports invalid_locale itself", () => {
     const { i18n, errors } = make({ locale: "en", messages: { en: { a: "A" } } });
-    expect(i18n.has("a", { locale: "x_y_!!" })).toBe(false);
+    expect(i18n.has("a", { locale: "x_y_!!" })).toBe(true);
+    expect(errors.map((e: I18nError) => [e.code, e.locale])).toEqual([
+      ["invalid_locale", "x_y_!!"],
+    ]);
+  });
+
+  it("has() with an invalid locale reports invalid_locale and answers for the locale t() renders in (lot K1 C7)", () => {
+    const { i18n, errors } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { de: { a: "A" }, en: { b: "B" } },
+    });
+    expect([i18n.t("a", { locale: "x_y_!!" }), i18n.has("a", { locale: "x_y_!!" })]).toEqual([
+      "A",
+      true,
+    ]);
+    expect([i18n.t("b", { locale: "x_y_!!" }), i18n.has("b", { locale: "x_y_!!" })]).toEqual([
+      "B",
+      true,
+    ]);
+    // fallback: false looks in the locale t() would use, alone.
+    expect(i18n.has("a", { locale: "x_y_!!", fallback: false })).toBe(true);
+    expect(i18n.has("b", { locale: "x_y_!!", fallback: false })).toBe(false);
+    expect(i18n.has("zzz", { locale: "x_y_!!" })).toBe(false);
     expect(errors.map((e: I18nError) => e.code)).toContain("invalid_locale");
   });
 });

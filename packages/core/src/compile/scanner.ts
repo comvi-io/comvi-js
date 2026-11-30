@@ -55,6 +55,8 @@ export type Params = Readonly<Record<string, unknown>>;
 export interface Env {
   /** Error sink; `defaultOnError` when absent. */
   r?: OnError;
+  /** The namespace of the message rendered: the `ns` of its reports (lot K1 D5). */
+  n?: string;
   /**
    * Joiner: what a tag handler receives as its children, from their parts. A
    * binding passes one that makes ONE node of them (React: a Fragment with the parts as
@@ -153,6 +155,7 @@ export const missing = (
     code: "missing_param",
     key: P.k,
     locale,
+    ns: x?.n,
     param: name,
     message: message || undefined,
   });

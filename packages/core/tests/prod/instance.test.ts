@@ -26,11 +26,10 @@ describe("production instance", () => {
       "1,234 x", // a fallback message formats for the locale it was written in
     ]);
     await expect(i18n.setLocale("!!")).resolves.toBeInstanceOf(RangeError);
+    // A fallback locale answering (`a`, `n`) is no report (lot K1 F1).
     expect(errors.map((e) => [e.code, e.message])).toEqual([
-      ["fallback_used", undefined],
       ["missing_param", undefined],
       ["missing_key", undefined],
-      ["fallback_used", undefined],
       ["invalid_locale", undefined],
     ]);
   });
@@ -71,6 +70,23 @@ describe("production instance", () => {
     expect([some.mock.calls.length, ends.mock.calls.length]).toEqual([0, 0]);
     some.mockRestore();
     ends.mockRestore();
+  });
+});
+
+describe("production without onError keeps no diagnostic memory (lot K1 review item 2)", () => {
+  it("many distinct broken reads build no id and keep nothing", () => {
+    const messages: Record<string, string> = {};
+    for (let k = 0; k < 20; k++) messages["p" + k] = `{x${k}}`;
+    for (let k = 0; k < 20; k++) messages["s" + k] = "{oops";
+    const i18n = createI18n({ locale: "en", messages: { en: messages } });
+    const join = vi.spyOn(Array.prototype, "join");
+    const json = vi.spyOn(JSON, "stringify");
+    for (let k = 0; k < 20; k++) {
+      i18n.t("p" + k);
+      i18n.t("s" + k);
+      i18n.t("gone" + k);
+    }
+    expect([join.mock.calls.length, json.mock.calls.length]).toEqual([0, 0]);
   });
 });
 
