@@ -61,11 +61,8 @@ describe("the other entries", () => {
     "index.server.dev.js",
     "middleware.js",
     "proxy.js",
-  ])(
-    "%s does not import the guard",
-    (file) => {
-      const code = fs.readFileSync(path.join(packageRoot, "dist", file), "utf8");
-      expect(code).not.toMatch(/^import "server-only";$/m);
-    },
-  );
+  ])("%s does not import the guard", (file) => {
+    const code = fs.readFileSync(path.join(packageRoot, "dist", file), "utf8");
+    expect(code).not.toMatch(/^import "server-only";$/m);
+  });
 });

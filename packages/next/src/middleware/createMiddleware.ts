@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  encodePath,
   extractLocaleFromPath,
   normalizeRoutingOptions,
   resolveAcceptLanguage,
@@ -156,7 +157,11 @@ export function createMiddleware(config: MiddlewareConfig) {
     // made `/de/` redirect to ITSELF forever: the public path is `/de`, but
     // `nextUrl.clone()` re-serializes it with the slash the request carried,
     // so the two strings never converged.
-    const isRedirect = withoutTrailingSlash(pathname) !== withoutTrailingSlash(publicPathname);
+    // Both sides in the one encoded form of routing contract 2.3: `%c3%bc` and
+    // `%C3%BC` are the same path, and so are `a&b` and `a%26b`.
+    const isRedirect =
+      withoutTrailingSlash(encodePath(pathname)) !==
+      withoutTrailingSlash(encodePath(publicPathname));
     if (isRedirect) {
       const url = request.nextUrl.clone();
       url.pathname = publicPathname;
