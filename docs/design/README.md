@@ -21,7 +21,7 @@ The instance is what `createI18n()` returns; everything it has is passed to `cre
 | [rich-text.md](rich-text.md)               | tags are part of the syntax; markup comes only from handlers and mapped components        |
 | [formatting.md](formatting.md)             | formatters are functions of the instance; `useFormat()` follows the locale on screen      |
 | [namespaces.md](namespaces.md)             | who loads a namespace, what the three readiness flags say, when `missing_key` is reported |
-| [diagnostics.md](diagnostics.md)           | a successful fallback is no error: development warns once, `onError` never hears of it    |
+| [diagnostics.md](diagnostics.md)           | read diagnostics once per instance; a successful fallback is no error, development warns  |
 | [reentrancy.md](reentrancy.md)             | what may call `setLocale()`, and what the instance guarantees when it does                |
 | [ssr.md](ssr.md)                           | an instance per request; the browser starts from the server's snapshot                    |
 | [catalog-store.md](catalog-store.md)       | one catalog store per server process, and none by default                                 |

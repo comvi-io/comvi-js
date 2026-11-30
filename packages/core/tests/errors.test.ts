@@ -6,45 +6,22 @@ import { describe, expect, it, vi } from "vitest";
 import { _resetDiagnostics, defaultOnError, devWarn } from "../src/errors";
 
 describe("defaultOnError in development", () => {
-  it("prints each (code, key, param) once — a second parameter of the same key prints too", () => {
+  it("prints every report it receives: the once-per-instance memory is the instance's (lot K1 D4)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     defaultOnError({ code: "missing_param", key: "k", param: "a", message: "no value for {a}" });
-    defaultOnError({ code: "missing_param", key: "k", param: "a", message: "other text" });
-    defaultOnError({ code: "missing_param", key: "k", param: "b", message: "no value for {b}" });
+    defaultOnError({ code: "missing_param", key: "k", param: "a", message: "no value for {a}" });
+    defaultOnError({ code: "load_failed", locale: "de", ns: "shop", cause: new Error("404") });
+    defaultOnError({ code: "missing_key", key: "a", locale: "en" });
+    defaultOnError({ code: "missing_key", key: "b", message: "why" });
+    defaultOnError({ code: "invalid_locale", locale: "!!" });
     expect(error.mock.calls.map((c) => c[0])).toEqual([
       '[@comvi/core] missing_param "k": no value for {a}',
-      '[@comvi/core] missing_param "k": no value for {b}',
-    ]);
-  });
-
-  it("prints a keyless report once per (locale, ns)", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    defaultOnError({ code: "load_failed", locale: "de", ns: "shop" });
-    defaultOnError({ code: "load_failed", locale: "de", ns: "shop" });
-    defaultOnError({ code: "load_failed", locale: "fr", ns: "shop" });
-    defaultOnError({ code: "load_failed", locale: "de", ns: "default" });
-    expect(error).toHaveBeenCalledTimes(3);
-  });
-
-  it("prints each (code, key) once", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    defaultOnError({ code: "missing_key", key: "a", locale: "en" });
-    defaultOnError({ code: "missing_key", key: "a", locale: "de" });
-    defaultOnError({ code: "missing_param", key: "a" });
-    defaultOnError({ code: "missing_key", key: "b", message: "why" });
-    expect(error.mock.calls.map((c) => c[0])).toEqual([
+      '[@comvi/core] missing_param "k": no value for {a}',
+      '[@comvi/core] load_failed (de, namespace "shop"): 404',
       '[@comvi/core] missing_key "a" (en)',
-      '[@comvi/core] missing_param "a"',
       '[@comvi/core] missing_key "b": why',
+      "[@comvi/core] invalid_locale (!!)",
     ]);
-  });
-
-  it("prints again after the dedupe set is reset", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    defaultOnError({ code: "syntax", key: "a" });
-    _resetDiagnostics();
-    defaultOnError({ code: "syntax", key: "a" });
-    expect(error).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -55,6 +32,14 @@ describe("devWarn", () => {
     devWarn("x", "two");
     devWarn("y", "three");
     expect(warn.mock.calls.map((c) => c[0])).toEqual(["[@comvi/core] one", "[@comvi/core] three"]);
+  });
+
+  it("prints again after the dedupe set is reset", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    devWarn("x", "one");
+    _resetDiagnostics();
+    devWarn("x", "one");
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 

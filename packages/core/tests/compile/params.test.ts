@@ -161,16 +161,16 @@ describe("a missing parameter", () => {
     ]);
   });
 
-  it("prints once per (code, key, parameter) in development without an env", () => {
+  it("without an env (no instance), each missing parameter of each render is printed: the once-per-instance memory is the instance's (lot K1 D4)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     fmt("{x}", {}, "en", undefined, "a");
     fmt("{x}", {}, "en", undefined, "a");
-    fmt("{x}", {}, "en", undefined, "b");
-    // a second missing parameter of the same key is printed too (0.7: once per template × param)
     fmt("{x} {y}", {}, "en", undefined, "c");
-    fmt("{x} {y}", {}, "en", undefined, "c");
-    expect(error).toHaveBeenCalledTimes(4);
-    expect(error.mock.calls[0][0]).toBe('[@comvi/core] missing_param "a" (en): no value for {x}');
-    expect(error.mock.calls[3][0]).toBe('[@comvi/core] missing_param "c" (en): no value for {y}');
+    expect(error.mock.calls.map((c) => c[0])).toEqual([
+      '[@comvi/core] missing_param "a" (en): no value for {x}',
+      '[@comvi/core] missing_param "a" (en): no value for {x}',
+      '[@comvi/core] missing_param "c" (en): no value for {x}',
+      '[@comvi/core] missing_param "c" (en): no value for {y}',
+    ]);
   });
 });

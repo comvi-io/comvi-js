@@ -119,7 +119,10 @@ export interface I18nOptions {
    * pair unknown again); with a loader a pair never requested or still loading keeps it
    * unknown (no report), without one the catalogs in place are complete. Reported at the
    * read. `load_failed`: a load failed. A namespace with no catalog of the read's chain (a
-   * typo) is no report; development warns.
+   * typo) is no report; development warns. A read diagnostic (`missing_key`, `missing_param`,
+   * `syntax`) reaches it once per instance and (code, locale, ns, key, param) — until a
+   * catalog of that namespace is added, loaded or handed over; `load_failed` and
+   * `invalid_locale` are reported per event. A key a fallback locale answers is no report.
    */
   onError?: OnError;
   /**
@@ -373,9 +376,29 @@ export const createI18n = (o: I18nOptions): I18n => {
   // supported. Read as given, never written.
   const fb = o.fallbackLocale || 0;
   const h = o.onError || defaultOnError;
-  /** Reports; what the reporter throws is rethrown outside the render or the load. */
-  const report: OnError = (e) => safe(() => h(e));
-  const env: Env = { r: report };
+  /**
+   * The read diagnostics reported, by namespace (lot K1 D1–D7): `code,locale,key,param` (only
+   * the key may hold a comma, and it sits between parts that hold none, so ids never collide),
+   * and in development `K + locale + K + key` for a fallback warning. Kept by the
+   * instance, never the module: a server's next request reports its own. Uncapped: it grows
+   * with distinct problems, not with reads. A catalog of the namespace added, loaded or
+   * handed over forgets the namespace's entries (`ing`, `Core.f`), whatever it holds.
+   */
+  const dg: Record<string, Record<string, 1>> = N();
+  /** True the first time `id` is seen in namespace `n` (an id never names an Object member). */
+  const once = (n: string, id: string, m = (dg[n] ||= {})) => !m[id] && (m[id] = 1);
+  /**
+   * Reports; what the reporter throws is rethrown outside the render or the load. A read
+   * diagnostic (`missing_key`, `missing_param`, `syntax`: the reports with a key) reaches it
+   * once per (code, locale, ns, key, param) — counted before the call, so one that threw counts
+   * too; a report with no key (a load failure, an invalid locale) is an event, each reported.
+   */
+  const report: OnError = (e) =>
+    (e.key === undefined || once(e.ns!, [e.code, e.locale, e.key, e.param] + "")) &&
+    safe(() => h(e));
+  /** The render env of the `default` namespace (the fast path's); `ev` holds the others. */
+  const env: Env = { r: report, n: D };
+  const ev: Record<string, Env> = N();
   const load = o.loader;
   const subs = new Set<() => void>();
   /** Loads in flight, by `locale + "\0" + ns`. */
@@ -413,9 +436,8 @@ export const createI18n = (o: I18nOptions): I18n => {
   for (const n of o.namespaces || [D]) cnt[n] = 1;
   const act = () => Object.keys(cnt).filter((n) => cnt[n]);
   /**
-   * Development: namespaces whose idle read was warned about (once each, per instance); as
-   * `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet; and, as
-   * `K + K + locale + K + ns + K + key`, the fallback warnings printed (lot K1 F2).
+   * Development: namespaces whose idle read was warned about (once each, per instance); and,
+   * as `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet.
    */
   const idle = new Set<string>();
   const downs: (void | (() => void))[] = [];
@@ -524,8 +546,9 @@ export const createI18n = (o: I18nOptions): I18n => {
    */
   const sf = (l: string, n: string) =>
     Error(__DEV__ ? `[@comvi/core] the server could not load "${n}" in "${l}"` : l + K + n);
+  /** Also re-arms the diagnostics of `n` (lot K1 D2), before the flattening reports. */
   const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown): Store =>
-    valid(l) ? put(c, n, l, fm(l, m, n), u) : c;
+    valid(l) ? (delete dg[n], put(c, n, l, fm(l, m, n), u)) : c;
 
   let c0: Store = N();
   const cats: Record<string, Readonly<Record<string, CatalogInput | null>>> = N(o.catalogs);
@@ -590,7 +613,7 @@ export const createI18n = (o: I18nOptions): I18n => {
     return -1;
   };
 
-  /** The env with a binding's joiner: one per instance, rebuilt only for another joiner. */
+  /** The env with a binding's joiner: one per instance, rebuilt only for another joiner or namespace. */
   let ej: Env = env;
   const tr = (s: State, key: string, p?: Params, n = D, j?: Env["j"]): Rendered => {
     let l = s.locale;
@@ -614,17 +637,22 @@ export const createI18n = (o: I18nOptions): I18n => {
       // failed or untranslated on purpose prints nothing. `hit` is read first: nothing here
       // calls back into the instance before the render.
       const m = hit;
-      if (
-        __DEV__ &&
-        i >= ch.o &&
-        known(s, n, ch.slice(0, ch.o)) &&
-        !idle.has(K + K + l + K + n + K + key) &&
-        idle.add(K + K + l + K + n + K + key)
-      )
+      if (__DEV__ && i >= ch.o && known(s, n, ch.slice(0, ch.o)) && once(n, K + l + K + key))
         console.warn(
           `[@comvi/core] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
         );
-      r = render(m, p, ch[i][1], j ? (ej.j == j ? ej : (ej = { ...env, j })) : env);
+      // The env names the namespace (lot K1 D5): a nested t() of another namespace renders
+      // with its own, so the outer message's reports keep theirs.
+      r = render(
+        m,
+        p,
+        ch[i][1],
+        j
+          ? ej.j == j && ej.n == n
+            ? ej
+            : (ej = { r: report, j, n })
+          : ev[n] || (ev[n] = { r: report, n }),
+      );
     } else {
       // Development (lot 4c, brief §6): a read of a namespace with no catalog in the chain —
       // with a loader: no consumer, no load in flight and no failed load (a known result), so
@@ -936,6 +964,7 @@ export const createI18n = (o: I18nOptions): I18n => {
     r: usable,
     f: (l, n, m, k = l + K + n) => {
       if (dead || !valid(l)) return;
+      delete dg[n];
       // A load of the pair in flight: the server's state wins, its late answer is aborted.
       const g = fl.get(k);
       if (g) drop(k, g, undefined, g[1]);

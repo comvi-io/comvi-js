@@ -56,7 +56,7 @@ export const compile = (template: string, key?: string): Compiled => {
     const text = SYNTAX.m;
     const fallback = key ?? template;
     return (_p, l, x) => {
-      report(x, { code: "syntax", key, locale: l, message: text });
+      report(x, { code: "syntax", key, locale: l, ns: x?.n, message: text });
       return fallback;
     };
   }

@@ -23,7 +23,10 @@ describe("contracts/icu-grammar.json in @comvi/core (production)", () => {
     expect({ out, errors }).toEqual(
       c.error === null
         ? { out: c.render, errors: [] }
-        : { out: "k", errors: [{ code: c.error, key: "k", locale: "en", message: undefined }] },
+        : {
+            out: "k",
+            errors: [{ code: c.error, key: "k", locale: "en", ns: "default", message: undefined }],
+          },
     );
     expect(warn).not.toHaveBeenCalled();
   });
