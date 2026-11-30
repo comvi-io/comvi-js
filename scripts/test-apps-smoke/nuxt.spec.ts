@@ -165,6 +165,22 @@ test("1: the recipe on the first render: text, $t, param, plural, nested rich te
   expect(asked).toEqual([]);
 });
 
+test("1b: relative time hydrates on the server's clock, then moves to the browser's at the mount (C8)", async ({
+  page,
+  request,
+}) => {
+  const html = await (await get(request, "/uk")).text();
+  // The browser's clock is decades after the server's: one Date.now for the whole page.
+  await page.clock.setFixedTime(Date.UTC(2099, 0, 1));
+  await page.goto("/uk");
+  await hydrated(page);
+  // 2026-01-01 23:30 UTC seen from 2099-01-01: 73 years. The hydration matched the server's
+  // text (a mismatch fails the test on its console report); the mount moved it to this clock.
+  const live = new Intl.RelativeTimeFormat("uk", { numeric: "always" }).format(-73, "year");
+  expect(testText(html, "relative")).not.toBe(live);
+  await expect(id(page, "relative")).toHaveText(live);
+});
+
 test("2: the snapshot is a fallback chain: a server null with and without a fallback, a regional locale, an empty catalog — hydration asks for nothing and shows the server's branch", async ({
   page,
   request,
