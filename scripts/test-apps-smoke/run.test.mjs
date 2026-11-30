@@ -294,6 +294,68 @@ test("middleware chunk: a marker the server build does not have fails the contro
   for (const p of problems) assert.match(p, /^control: .* is nowhere in the server build/);
 });
 
+/** A Node middleware (`server/middleware.js`, Turbopack) whose chunks load each other. */
+function builtNodeMiddleware({ stub, chunks, nft }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
+  fs.mkdirSync(path.join(dir, "server/chunks"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "server/middleware-manifest.json"), '{"middleware":{}}');
+  fs.writeFileSync(path.join(dir, "server/middleware.js"), stub);
+  fs.writeFileSync(path.join(dir, "server/chunks/rt.js"), "module.exports = () => ({});");
+  for (const [name, text] of Object.entries(chunks))
+    fs.writeFileSync(path.join(dir, "server/chunks", name), text);
+  if (nft)
+    fs.writeFileSync(
+      path.join(dir, "server/middleware.js.nft.json"),
+      JSON.stringify({ files: nft }),
+    );
+  fs.writeFileSync(path.join(dir, "server/chunks/page.js"), SERVER);
+  return dir;
+}
+const STUB = (...chunks) =>
+  'var R=require("./chunks/rt.js")("server/middleware.js")\n' +
+  chunks.map((c) => `R.c("server/chunks/${c}")\n`).join("");
+
+test("middleware chunk: a contaminated chunk two hops from the entry is found (lot 0e)", () => {
+  const dir = builtNodeMiddleware({
+    stub: STUB("a.js"),
+    chunks: { "a.js": 'R.c("server/chunks/b.js");export const r = 1;', "b.js": SERVER },
+  });
+  const problems = middlewareChunkProblems(dir);
+  assert.equal(problems.length, 2, problems.join("\n"));
+  assert.match(
+    problems[0],
+    /core's instance code is in the middleware chunk: server\/chunks\/b\.js/,
+  );
+});
+
+test("middleware chunk: a contaminated chunk only the trace lists (middleware.js.nft.json) is found", () => {
+  const dir = builtNodeMiddleware({
+    stub: STUB("a.js"),
+    chunks: { "a.js": "export const r = 1;", "c.js": SERVER },
+    nft: ["chunks/a.js", "chunks/c.js", "chunks/rt.js", "../../node_modules/next/dist/x.js"],
+  });
+  const problems = middlewareChunkProblems(dir);
+  assert.equal(problems.length, 2, problems.join("\n"));
+  assert.match(problems[1], /next\/headers is in the middleware chunk: server\/chunks\/c\.js/);
+});
+
+test("middleware chunk: a stub that loads no chunk is an unrecognised layout, not a pass", () => {
+  const dir = builtNodeMiddleware({
+    stub: 'var R=require("./chunks/rt.js")("server/middleware.js")\nmodule.exports=R.m(1)\n',
+    chunks: {},
+  });
+  assert.match(middlewareChunkProblems(dir).join("\n"), /unrecognised middleware layout/);
+});
+
+test("middleware chunk: a trace with the runtime only is no real chunk", () => {
+  const dir = builtNodeMiddleware({
+    stub: 'var R=require("./chunks/rt.js")("server/middleware.js")\n',
+    chunks: {},
+    nft: ["chunks/rt.js"],
+  });
+  assert.match(middlewareChunkProblems(dir).join("\n"), /unrecognised middleware layout/);
+});
+
 test("middleware chunk: no middleware file is a problem", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
   fs.mkdirSync(path.join(dir, "server"));
