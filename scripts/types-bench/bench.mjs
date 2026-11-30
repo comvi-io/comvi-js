@@ -90,13 +90,10 @@ const REDS = {
     gates: ["jsx:inst", "jsx:nest", "jsxTypo:inst", "jsxTypo:nest"],
     edits: [
       [
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N] | NotAKey,\n  N extends NsOf",
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N],\n  N extends NsOf",
+        '  ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(',
+        '  ? <K extends KeysOf[N], N extends NsOf = "default" & NsOf>(',
       ],
-      [
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS] | NotAKey>(",
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS]>(",
-      ],
+      ["    ? <K extends KeysOf[NS & NsOf] | NotAKey>(", "    ? <K extends KeysOf[NS & NsOf]>("],
     ],
   },
   // The same unguarded signatures, seen from a .vue file through vue-tsc (lot 4): `<T>`
@@ -114,13 +111,10 @@ const REDS = {
     ],
     edits: [
       [
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N] | NotAKey,\n  N extends NsOf",
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N],\n  N extends NsOf",
+        '  ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(',
+        '  ? <K extends KeysOf[N], N extends NsOf = "default" & NsOf>(',
       ],
-      [
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS] | NotAKey>(",
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS]>(",
-      ],
+      ["    ? <K extends KeysOf[NS & NsOf] | NotAKey>(", "    ? <K extends KeysOf[NS & NsOf]>("],
     ],
   },
   // A per-call walk over a namespace's key union inside the mapped branch of `ParamsOut`
@@ -165,6 +159,8 @@ if (red) {
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-types-bench-"));
+const NO_DEFAULT = ["shop", "admin"];
+const MANY = ["default", ...Array.from({ length: 19 }, (_, i) => `ns${i}`)];
 const probes = {
   app5k: generateProbe(path.join(tmp, "app5k"), { keys: 5000, kind: "app300", typesSource }).dir,
   app20k: generateProbe(path.join(tmp, "app20k"), { keys: 20000, kind: "app300", typesSource }).dir,
@@ -190,6 +186,32 @@ const probes = {
     keys: 20000,
     kind: "jsxTypo",
     typesSource,
+  }).dir,
+  // A catalog with no `default` (K2 review): every call names its namespace, `ns` required.
+  nodefault20k: generateProbe(path.join(tmp, "nodefault20k"), {
+    keys: 20000,
+    kind: "app300",
+    typesSource,
+    namespaces: NO_DEFAULT,
+  }).dir,
+  nodefaultBase20k: generateProbe(path.join(tmp, "nodefaultBase20k"), {
+    keys: 20000,
+    kind: "app2",
+    typesSource,
+    namespaces: NO_DEFAULT,
+  }).dir,
+  // Twenty namespaces of 5k keys each (the namespace count apart from the key count).
+  many5k: generateProbe(path.join(tmp, "many5k"), {
+    keys: 5000,
+    kind: "app300",
+    typesSource,
+    namespaces: MANY,
+  }).dir,
+  manyBase5k: generateProbe(path.join(tmp, "manyBase5k"), {
+    keys: 5000,
+    kind: "app2",
+    typesSource,
+    namespaces: MANY,
   }).dir,
   ...Object.fromEntries(
     ["vue", "vueTypo", "vueBase"].flatMap((kind) =>
@@ -360,6 +382,22 @@ const results = [
       ];
     }),
   ),
+  // K2 review: what a call costs in a catalog with no `default` (every call with `ns`) and in
+  // one of twenty namespaces — gated as the two-namespace program is.
+  [
+    "nodefault",
+    "instantiations, 298 more calls @20k, no default namespace",
+    m.nodefault20k.inst - m.nodefaultBase20k.inst,
+    GATES.perCallInst,
+    "",
+  ],
+  [
+    "many",
+    "instantiations, 298 more calls @5k × 20 namespaces",
+    m.many5k.inst - m.manyBase5k.inst,
+    GATES.perCallInst,
+    "",
+  ],
   ["mem", "memory @20k", m.app20k.mem, GATES.memMB, "MB"],
 ];
 // INFORMATIONAL: seconds depend on the runner; printed, never failing.
@@ -392,12 +430,16 @@ const unexpected =
   m.base5k.errors +
   m.bound20k.errors +
   m.boundBase20k.errors +
+  m.nodefault20k.errors +
+  m.nodefaultBase20k.errors +
+  m.many5k.errors +
+  m.manyBase5k.errors +
   (m.typo20k.errors === 2 ? 0 : 1);
 if (unexpected) {
   failed++;
   failedIds.push("errors");
   console.log(
-    `x probes report unexpected errors (app5k ${m.app5k.errors}, app20k ${m.app20k.errors}, file20k ${m.file20k.errors}, bound20k ${m.bound20k.errors}, boundBase20k ${m.boundBase20k.errors}, typo20k ${m.typo20k.errors} ≠ 2)`,
+    `x probes report unexpected errors (app5k ${m.app5k.errors}, app20k ${m.app20k.errors}, file20k ${m.file20k.errors}, bound20k ${m.bound20k.errors}, boundBase20k ${m.boundBase20k.errors}, nodefault20k ${m.nodefault20k.errors}, many5k ${m.many5k.errors}, typo20k ${m.typo20k.errors} ≠ 2)`,
   );
 }
 // The JSX probes: valid elements compile, each of the five error elements (three key

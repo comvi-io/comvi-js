@@ -35,7 +35,7 @@ export { canonicalize, parents, dir, negotiate } from "./locale";
 export { defaultOnError } from "./errors";
 export type { Chain, Core } from "./instance";
 /** The hooks' namespace argument (bindings, `@comvi/next`, `@comvi/nuxt`): types.ts. */
-export type { BareCall, HookArg, HookNs } from "./types";
+export type { BareCall, HookArg, HookNs, NotAKey } from "./types";
 export type { Mark, Slot, State, Store } from "./state";
 
 /**

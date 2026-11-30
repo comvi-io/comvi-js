@@ -112,7 +112,7 @@ declare const notAKey: unique symbol;
  * Its name shows in the key diagnostic (`… not assignable to parameter of type 'NotAKey |
  * "a" | "b"'`), so it is named for the reader of that line.
  */
-type NotAKey = { [notAKey]: true };
+export type NotAKey = { [notAKey]: true };
 
 type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
 
@@ -147,40 +147,33 @@ export type ParamsFor<N extends NsOf, K extends KeysOf[N] | NotAKey> = [NotAKey]
  * and never an internal name. `markers: false` keeps an in-context editor session from
  * marking the call's output; `ns`, `locale` and `markers` are reserved names.
  */
-export type Args<N, P, K = never> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
-  ? [params?: { ns?: NsFor<N, K>; locale?: string; markers?: boolean }]
+export type Args<N, P> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
+  ? [params?: { ns?: OneNs<N>; locale?: string; markers?: boolean }]
   : [P] extends [NotAKey]
     ? [params?: { ns?: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
     : {} extends P // every param is optional (a hand-written augmentation)
-      ? [params?: P & { ns?: NsFor<N, K>; locale?: string; markers?: boolean }]
-      : [params: P & { ns?: NsFor<N, K>; locale?: string; markers?: boolean }];
+      ? [params?: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }]
+      : [params: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }];
 
 /**
  * {@link Args} with `ns` required (a project whose catalogs declare no `default`): a call that
  * names its namespace by a type argument or an optional property still passes one at run time.
  */
-type ArgsWithNs<N, P, K> = [P] extends [never]
-  ? [params: { ns: NsFor<N, K>; locale?: string; markers?: boolean }]
+type ArgsWithNs<N, P> = [P] extends [never]
+  ? [params: { ns: OneNs<N>; locale?: string; markers?: boolean }]
   : [P] extends [NotAKey]
     ? [params: { ns: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
-    : [params: P & { ns: NsFor<N, K>; locale?: string; markers?: boolean }];
-
-/** The members of namespace union N that lack key K. */
-type MissingIn<N, K> = N extends NsOf ? ([K] extends [KeysOf[N]] ? never : N) : never;
+    : [params: P & { ns: OneNs<N>; locale?: string; markers?: boolean }];
 
 /**
- * The type of `ns` in a call of key K: N — unless N is a union (`ns: "shop" | "admin"` from a
- * variable) and a member lacks K, which errs on `ns`, naming the members that have it and those
- * that lack it: a key must be one of
- * every namespace the value can be, and its params (the intersection over N) suffice for each.
- * A property type, so it is resolved only for a call that passes `ns`.
+ * The type of `ns` in a call: N, one namespace. A union (`ns: "shop" | "admin"` from a variable)
+ * errs on `ns`: the key and the params are checked against one catalog, and which one the call
+ * reads is not known. (Checking a key against every member instead costs every call that passes
+ * `ns` a per-key instantiation — measured +21 % per call in `check:types-bench`, K2 review item
+ * 3 — so the union is refused; that can be loosened later without breaking code.) A property
+ * type, resolved only for a call that passes `ns`, once per namespace.
  */
-type NsFor<N, K> = [NotAKey] extends [K]
-  ? N
-  : [MissingIn<N, K>] extends [never]
-    ? N
-    : | Exclude<N, MissingIn<N, K>>
-      | { "a namespace this ns can be has no such key": MissingIn<N, K> };
+type OneNs<N> = [N] extends [U2I<N>] ? N : N & { "ns must be one namespace, not a union": never };
 
 /**
  * A key with a Tag-typed param MAY render rich parts: `string | Rich`, because a handler
@@ -231,7 +224,7 @@ export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   N extends NsOf = NS,
 >(
   key: K,
-  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>, K>
+  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
 ) => OutOf<ParamsFor<N, K>, Rich>;
 
 /** K as {@link ParamsFor} takes it: a key of N, else (no namespace named) the typo marker. */
@@ -256,7 +249,7 @@ type NoDefaultT<Rich> = <
   key: K,
   ...args: [N] extends [never]
     ? [params?: Record<string, unknown>]
-    : ArgsWithNs<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>, K>
+    : ArgsWithNs<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
 ) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
 
 /**
@@ -277,7 +270,7 @@ type KeysIn<NS> = (NS extends NsOf ? (x: { k: KeysOf[NS] }) => void : never) ext
  */
 type CommonT<NS extends NsOf, Rich> = <K extends KeysIn<N> | NotAKey, N extends NsOf = NS>(
   key: K,
-  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>, K>
+  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
 ) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
 
 /**
@@ -321,11 +314,13 @@ type ComponentProps<P, S, C> = [S] extends [2]
  */
 export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
   ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(
-      props: { i18nKey: K; ns?: NsFor<N, K>; locale?: string; markers?: boolean } & ComponentProps<
-        ParamsFor<N, K>,
-        S,
-        C
-      >,
+      props: {
+        // A union-valued `ns` errs here, on the key (cheaper in a template than on `ns`).
+        i18nKey: [N] extends [U2I<N>] ? K : { "ns must be one namespace, not a union": never };
+        ns?: N;
+        locale?: string;
+        markers?: boolean;
+      } & ComponentProps<ParamsFor<N, K>, S, C>,
     ) => Out
   : // No `default` declared: `ns` is required, and a bare `<T i18nKey>` errs naming what to do.
     <
@@ -337,7 +332,7 @@ export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
             : never),
       N extends NsOf = never,
     >(
-      props: { i18nKey: K; ns: NsFor<N, K>; locale?: string; markers?: boolean } & ComponentProps<
+      props: { i18nKey: K; ns: OneNs<N>; locale?: string; markers?: boolean } & ComponentProps<
         ParamsFor<N, KeyIn<N, K>>,
         S,
         C

@@ -250,8 +250,8 @@ const REDS = {
   // (4) `never` params tested after the typo marker: a key without params took any params.
   "never after NotAKey": plant("never after NotAKey", [
     [
-      "export type Args<N, P, K = never> = [P] extends [never]",
-      "export type Args<N, P, K = never> = [P] extends [NotAKey]\n  ? [params?: { ns?: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]\n  : [P] extends [never]",
+      "export type Args<N, P> = [P] extends [never]",
+      "export type Args<N, P> = [P] extends [NotAKey]\n  ? [params?: { ns?: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]\n  : [P] extends [never]",
     ],
   ]),
   // (5) Lot 4d: a rich key typed as parts only, though a handler may return a string.

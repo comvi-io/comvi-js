@@ -96,15 +96,25 @@ export const afterTypo: string = typo("shared", { m: "x", n: 1 });
 // @ts-expect-error a key one namespace lacks
 typo("title");
 
-// A union-valued `ns` (item 3): a key of every namespace the value can be, the params of each.
+// A union-valued `ns` (item 3) is refused: the key and the params are checked against ONE catalog,
+// and which one the call reads is not known. (Checking every member instead measured +21 %
+// instantiations per call; the refusal can be loosened later.) Per namespace, name it.
 declare const either: "default" | "shop";
-export const both: string = i18n.t("shared", { ns: either, m: "x", n: 1 });
-// @ts-expect-error the params of one namespace only
-i18n.t("shared", { ns: either, m: "x" });
-// @ts-expect-error a key `shop` lacks
+// @ts-expect-error a union-valued ns, even for a key both namespaces have
+i18n.t("shared", { ns: either, m: "x", n: 1 });
+// @ts-expect-error a union-valued ns and a key one of them lacks
 i18n.t("title", { ns: either });
-// @ts-expect-error a key `default` lacks
-i18n.t("only", { ns: either });
+export const perNs: string =
+  either === "shop"
+    ? i18n.t("shared", { ns: either, n: 1 })
+    : i18n.t("shared", { ns: either, m: "x" });
 // A single namespace: as ever.
 export const one: string = i18n.t("only", { ns: "shop" });
 export const parts: string | RichParts = i18n.t("terms", { link: (c) => c.join("") });
+
+// The exported `<T>`'s props (TComponentFor): a union-valued `ns` errs on the key.
+import type { TComponentFor } from "@comvi/core";
+declare const TT: TComponentFor<string>;
+export const one2 = TT({ i18nKey: "only", ns: "shop" });
+// @ts-expect-error a union-valued ns on <T>
+TT({ i18nKey: "shared", ns: either, m: "x", n: 1 });

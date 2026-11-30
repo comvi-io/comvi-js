@@ -32,7 +32,14 @@ import type {
   TComponentFor,
   UntypedT,
 } from "@comvi/core";
-import { core, N, type BareCall, type HookArg, type HookNs } from "@comvi/core/internal";
+import {
+  core,
+  N,
+  type BareCall,
+  type HookArg,
+  type HookNs,
+  type NotAKey,
+} from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";
 
@@ -93,8 +100,7 @@ type TParams = Record<string, Text | readonly Text[] | TagSnippet | TagMap>;
 
 /** The core's typed `<T>` signature: only its props are taken from it, never its call. */
 declare const _typed: TComponentFor<void, 1, TagMap>;
-/** The key guard of the core's signatures: what a key that is not one infers. */
-type NotAKey = Exclude<Parameters<typeof _typed>[0]["i18nKey"], PropertyKey>;
+
 type Key<N extends NsOf> = KeysOf[N] | NotAKey;
 /**
  * The props of key K of namespace N, as the core types them for `<T>` (`i18nKey` and `ns` outside
@@ -158,7 +164,7 @@ type TextKeysOf = {
  */
 type TextT<NS extends NsOf> = <K extends TextKeysOf[N] | NotAKey, N extends NsOf = NS>(
   key: K,
-  ...args: Args<N, ParamsFor<N, K>, K>
+  ...args: Args<N, ParamsFor<N, K>>
 ) => string;
 
 /**
@@ -170,7 +176,7 @@ type CommonTextT<NS extends NsOf> = <
   N extends NsOf = NS,
 >(
   key: K,
-  ...args: Args<N, ParamsFor<N, KeyIn<K, N>>, K>
+  ...args: Args<N, ParamsFor<N, KeyIn<K, N>>>
 ) => string;
 
 /**
