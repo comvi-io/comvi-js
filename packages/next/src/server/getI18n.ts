@@ -1,3 +1,9 @@
+// The guard of the server helper, here and not in the root's barrel: a guard there made the
+// barrel side-effectful (in `sideEffects`), and Turbopack then put every module it re-exports,
+// this one and `next/headers` included, into a Next 16 `proxy.ts` that imports only
+// `defineRouting`. This module is side-effect-free like the rest: a bundler drops it where
+// `createGetI18n` is not used and keeps this import, external, where it is.
+import "server-only";
 import { cache, createElement, Fragment } from "react";
 import { headers } from "next/headers.js";
 import { notFound } from "next/navigation.js";

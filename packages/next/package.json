@@ -2,7 +2,7 @@
   "name": "@comvi/next",
   "version": "0.7.1",
   "type": "module",
-  "description": "Next.js App Router integration for Comvi — one package: request-scoped server helper, RSC handover, providers, hooks, middleware and locale routing",
+  "description": "Next.js App Router integration for Comvi \u2014 one package: request-scoped server helper, RSC handover, providers, hooks, middleware and locale routing",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {
@@ -66,10 +66,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "sideEffects": [
-    "./dist/index.server.js",
-    "./dist/index.server.dev.js"
-  ],
+  "sideEffects": false,
   "scripts": {
     "dev": "vite build --watch",
     "build": "node ../../tooling/clean-dist.mjs && tsc && vite build && vite build --config vite.config.dev.ts && node ../../tooling/qualify-dts-specifiers.mjs dist && esbuild src/plugin.ts --bundle --platform=node --format=cjs --target=node18 --external:next --log-level=warning --outfile=dist/plugin.cjs",

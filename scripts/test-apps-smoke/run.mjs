@@ -467,6 +467,64 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
   return problems;
 }
 
+/**
+ * What must not reach a Next app's middleware (or Node `proxy.ts`) chunk, by a text the
+ * production build keeps (names are minified): the core's instance code and `next/headers`.
+ * The documented wiring imports only `defineRouting` from the root there.
+ */
+export const MIDDLEWARE_FORBIDDEN = [
+  // The core's instance check (`core()`), which `createGetI18n` reaches through `createI18n`.
+  { what: "the core's instance code", text: /two copies of @comvi\/core/ },
+  // `next/headers`' own label for `headers()` (`'\`headers()\`'`, Next 15 and 16), in either
+  // quote. Not the template-literal form: Next's own `"use cache"` messages, which a Next 16
+  // proxy runtime carries, have that.
+  { what: "next/headers", text: /["']`headers\(\)`["']/ },
+];
+
+/**
+ * The files of a built Next app's middleware: the Edge middleware's `files` of
+ * `.next/server/middleware-manifest.json` (Next 15, webpack), or `.next/server/middleware.js`
+ * and the chunks it loads (`R.c("…")`, Next 16's Node `proxy.ts`, Turbopack). Paths are
+ * relative to `.next`.
+ */
+export function middlewareFiles(nextDir) {
+  const files = new Set();
+  const manifest = path.join(nextDir, "server/middleware-manifest.json");
+  if (fs.existsSync(manifest))
+    for (const m of Object.values(JSON.parse(fs.readFileSync(manifest, "utf8")).middleware ?? {}))
+      for (const f of m.files ?? []) files.add(f);
+  const node = path.join(nextDir, "server/middleware.js");
+  if (fs.existsSync(node)) {
+    files.add("server/middleware.js");
+    for (const [, chunk] of fs.readFileSync(node, "utf8").matchAll(/R\.c\("([^"]+)"\)/g))
+      files.add(chunk);
+  }
+  return [...files];
+}
+
+/**
+ * Problems with a built Next app's middleware chunk: a forbidden text in it, or no middleware
+ * file found. Control: each forbidden text is somewhere in the server build (the app uses the
+ * server helper), so a text that stops matching the build is a problem, not a pass.
+ */
+export function middlewareChunkProblems(nextDir) {
+  const files = middlewareFiles(nextDir);
+  if (files.length === 0) return [`no middleware chunk under ${nextDir}`];
+  const problems = [];
+  const read = (f) => fs.readFileSync(path.join(nextDir, f), "utf8");
+  for (const { what, text } of MIDDLEWARE_FORBIDDEN) {
+    const hits = files.filter((f) => text.test(read(f)));
+    if (hits.length) problems.push(`${what} is in the middleware chunk: ${hits.join(", ")}`);
+    const server = fs
+      .readdirSync(path.join(nextDir, "server"), { recursive: true })
+      .map((f) => path.join("server", String(f)))
+      .filter((f) => f.endsWith(".js") && !files.includes(f));
+    if (!server.some((f) => text.test(read(f))))
+      problems.push(`control: ${text} (${what}) is nowhere in the server build`);
+  }
+  return problems;
+}
+
 /** The version of `dep` installed at the top of `dir`'s node_modules, or `undefined`. */
 function installedVersion(dir, dep) {
   const manifest = path.join(dir, "node_modules", dep, "package.json");
@@ -660,6 +718,11 @@ async function smoke(name) {
   const results = [];
   const pre = preflight(name, app, dir);
   if (pre.length > 0) return [{ name: "preflight", problems: pre }];
+  if (app.kind === "next")
+    results.push({
+      name: "the middleware chunk has no core instance code and no next/headers",
+      problems: middlewareChunkProblems(path.join(dir, ".next")),
+    });
 
   let server;
   try {

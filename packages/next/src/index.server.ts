@@ -6,8 +6,6 @@
  * The neutral functions come from `@comvi/core` directly, never through a `"use client"`
  * module (that would make them client references).
  */
-import "server-only";
-
 export { createGetI18n } from "./server/getI18n";
 export { I18nProvider } from "./server/I18nProvider";
 export { I18nClientOptions } from "./client/I18nClientOptions";

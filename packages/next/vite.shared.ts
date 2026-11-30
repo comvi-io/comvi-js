@@ -95,8 +95,8 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "next/headers.js",
       "next/navigation.js",
       "next/link.js",
-      // The bare side-effect import at the top of `src/index.server.ts`. External so
-      // the emitted `dist/index.server.js` keeps it verbatim for the APP's bundler to
+      // The bare side-effect import at the top of `src/server/getI18n.ts`. External so
+      // the emitted `dist/server/getI18n.js` keeps it verbatim for the APP's bundler to
       // resolve per condition; inlined, it would be either a throw or nothing.
       "server-only",
       // `dist/plugin.js` runs in Node, from next.config: `withComvi({ types })`

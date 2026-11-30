@@ -11,14 +11,30 @@
  * A graph is the only honest way to assert it. Reading the entry file would
  * miss an import three modules deep, which is exactly the import that would
  * break an app in production and not in any unit test.
+ *
+ * The graph is of the BUILT package, imported by its public names (`@comvi/next`,
+ * `@comvi/next/middleware`, `@comvi/next/proxy`) through its published `exports` and
+ * `sideEffects`, from an app directory outside the package: what an app's bundler sees. A
+ * real `next build` of each test app is checked too (`scripts/test-apps-smoke/run.mjs`:
+ * the middleware chunk has no core instance code and no `next/headers`).
  */
 
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import { describe, it, expect } from "vitest";
+import { afterAll, describe, it, expect } from "vitest";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+if (!fs.existsSync(path.join(packageRoot, "dist/middleware.js")))
+  throw new Error("@comvi/next has no build output: run `pnpm build` first");
+
+/** An app directory whose `node_modules/@comvi/next` is this package. */
+const appRoot = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-edge-graph-"));
+fs.mkdirSync(path.join(appRoot, "node_modules/@comvi"), { recursive: true });
+fs.symlinkSync(packageRoot, path.join(appRoot, "node_modules/@comvi/next"), "dir");
+afterAll(() => fs.rmSync(appRoot, { recursive: true, force: true }));
 
 /** `node:`-prefixed and bare forms of the builtins the Edge runtime does not have. */
 const NODE_BUILTIN =
@@ -48,6 +64,8 @@ const graphOf = async (entry: Entry): Promise<Graph> => {
   const { metafile } = await esbuild.build({
     ...entry,
     absWorkingDir: packageRoot,
+    // `minify` so `shipped` is what a production build keeps (unused imports dropped).
+    minify: true,
     bundle: true,
     write: false,
     metafile: true,
@@ -78,24 +96,34 @@ const graphOf = async (entry: Entry): Promise<Graph> => {
   };
 };
 
-const MIDDLEWARE: Entry = { entryPoints: ["src/middleware.ts"] };
+/** An entry that imports `lines` from the app directory, by the package's public names. */
+const app = (...lines: string[]): Entry => ({
+  stdin: { contents: lines.join("\n"), resolveDir: appRoot, loader: "js" },
+});
+
+/** What `@comvi/next/middleware` pulls in: its entry, the middleware and the routing helpers. */
+const MIDDLEWARE_MODULES = [
+  "dist/locale-routing/dist/index.js",
+  "dist/middleware.js",
+  "dist/middleware/createMiddleware.js",
+  "dist/routing/defineRouting.js",
+  "dist/routing/utils.js",
+];
+
+const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');
+const PROXY = app('export { createMiddleware } from "@comvi/next/proxy";');
 
 describe("@comvi/next/middleware stays an Edge-safe entry", () => {
-  it("pulls in no module under src/server/", async () => {
+  it("pulls in no module under dist/server/", async () => {
     const { modules } = await graphOf(MIDDLEWARE);
 
-    expect(modules.filter((m) => m.startsWith("src/server/"))).toEqual([]);
+    expect(modules.filter((m) => m.startsWith("dist/server/"))).toEqual([]);
   });
 
   it("pulls in exactly the middleware and routing modules, and no others", async () => {
     const { modules } = await graphOf(MIDDLEWARE);
 
-    expect(modules.filter((m) => m.startsWith("src/"))).toEqual([
-      "src/middleware.ts",
-      "src/middleware/createMiddleware.ts",
-      "src/routing/defineRouting.ts",
-      "src/routing/utils.ts",
-    ]);
+    expect(modules.filter((m) => !m.startsWith("<"))).toEqual(MIDDLEWARE_MODULES);
   });
 
   it("pulls in no Node builtin, at any depth", async () => {
@@ -107,70 +135,63 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
   /**
    * The entry split only protects an app that imports its routing object from a module that
    * ships no core. The README's `src/i18n/routing.ts` recipe imports `defineRouting` from the
-   * root, which the middleware layer resolves to its server build (`src/index.server.ts`): a
+   * root, which the middleware layer resolves to its server build (`dist/index.server.js`): a
    * barrel, so what counts is what a production build keeps of it — the routing helpers, no
    * core, no server helper, no React provider.
    */
   it("ships no core and no server or client module through the documented `defineRouting` wiring", async () => {
-    const { shipped } = await graphOf({
-      stdin: {
-        contents: [
-          'import { createMiddleware } from "./src/middleware";',
-          'import { defineRouting } from "./src/index.server";',
-          'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });',
-          "export default createMiddleware(routing);",
-        ].join("\n"),
-        resolveDir: packageRoot,
-        loader: "ts",
-      },
-    });
+    const { shipped } = await graphOf(
+      app(
+        'import { createMiddleware } from "@comvi/next/middleware";',
+        'import { defineRouting } from "@comvi/next";',
+        'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });',
+        "export default createMiddleware(routing);",
+      ),
+    );
 
     expect(shipped.filter((m) => m.includes("comvi-core") || m.includes("comvi-react"))).toEqual(
       [],
     );
-    expect(shipped.filter((m) => /^src\/(server|client)\//.test(m))).toEqual([]);
+    expect(shipped.filter((m) => /^dist\/(server|client)\//.test(m))).toEqual([]);
   });
 
   it("control: the same probe ships core when the middleware uses the server helper", async () => {
-    const { shipped } = await graphOf({
-      stdin: {
-        contents: [
-          'import { createMiddleware } from "./src/middleware";',
-          'import { createGetI18n } from "./src/index.server";',
-          'export const getI18n = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" });',
-          'export default createMiddleware({ locales: ["en", "de"], defaultLocale: "en" });',
-        ].join("\n"),
-        resolveDir: packageRoot,
-        loader: "ts",
-      },
-    });
+    const { shipped } = await graphOf(
+      app(
+        'import { createMiddleware } from "@comvi/next/middleware";',
+        'import { createGetI18n } from "@comvi/next";',
+        'export const getI18n = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" });',
+        'export default createMiddleware({ locales: ["en", "de"], defaultLocale: "en" });',
+      ),
+    );
 
-    expect(shipped).toContain("src/server/getI18n.ts");
+    expect(shipped).toContain("dist/server/getI18n.js");
     expect(shipped.filter((m) => m.includes("comvi-core")).length).toBeGreaterThan(0);
   });
 
   // Next 16 names the file `proxy.ts` (Node runtime by default); `@comvi/next/proxy`
   // is the same graph plus its one-line re-export, so it stays as portable.
-  it("@comvi/next/proxy → the middleware graph plus src/proxy.ts, and no Node builtin", async () => {
-    const proxy = await graphOf({ entryPoints: ["src/proxy.ts"] });
-    const middleware = await graphOf(MIDDLEWARE);
+  it("@comvi/next/proxy → the middleware graph with dist/proxy.js for dist/middleware.js, and no Node builtin", async () => {
+    const proxy = await graphOf(PROXY);
 
-    expect(proxy.modules).toEqual([...middleware.modules, "src/proxy.ts"].sort());
+    expect(proxy.modules.filter((m) => !m.startsWith("<"))).toEqual(
+      MIDDLEWARE_MODULES.map((m) => (m == "dist/middleware.js" ? "dist/proxy.js" : m)).sort(),
+    );
     expect(proxy.externals.filter((specifier) => NODE_BUILTIN.test(specifier))).toEqual([]);
   });
 
-  it("control: the same probe reports src/server modules for the root's server build", async () => {
-    const { modules } = await graphOf({ entryPoints: ["src/index.server.ts"] });
+  it("control: the same probe reports dist/server modules for the root's server build", async () => {
+    const { modules } = await graphOf(app('export * from "@comvi/next";'));
 
-    expect(modules).toContain("src/server/getI18n.ts");
+    expect(modules).toContain("dist/server/getI18n.js");
   });
 
   it("control: the same probe reports a Node builtin when the graph has one", async () => {
     const { externals } = await graphOf({
       stdin: {
         contents: 'import "node:buffer";\nexport {};',
-        resolveDir: packageRoot,
-        loader: "ts",
+        resolveDir: appRoot,
+        loader: "js",
       },
     });
 
