@@ -62,8 +62,37 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load(configPath);
 
-      expect(result).toEqual(mockConfig);
+      // Read from another directory: its paths resolve from /project (C5).
+      expect(result).toEqual({
+        ...mockConfig,
+        outputPath: resolve("/project/src/types/i18n.d.ts"),
+        translationsPath: resolve("/project/src/locales"),
+      });
+      expect(ConfigLoader.dirOf(result)).toBe(resolve("/project"));
       expect(mockReadFile).toHaveBeenCalledWith(resolve(configPath), "utf-8");
+    });
+
+    it("leaves the paths as written when the working directory is the config's", async () => {
+      vi.spyOn(process, "cwd").mockReturnValue(resolve("/project"));
+      mockAccess.mockResolvedValueOnce(undefined);
+      mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfig));
+
+      const result = await ConfigLoader.load("/project/.comvirc.json");
+
+      expect(result).toEqual(mockConfig);
+      expect(result.translationsPath).toBeUndefined();
+      expect(ConfigLoader.dirOf(result)).toBe(resolve("/project"));
+    });
+
+    it("keeps an absolute path as written, from any directory", async () => {
+      mockAccess.mockResolvedValueOnce(undefined);
+      mockReadFile.mockResolvedValueOnce(
+        JSON.stringify({ ...mockConfig, translationsPath: resolve("/elsewhere/i18n") }),
+      );
+
+      const result = await ConfigLoader.load("/project/.comvirc.json");
+
+      expect(result.translationsPath).toBe(resolve("/elsewhere/i18n"));
     });
 
     it.each([
@@ -131,7 +160,12 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load();
 
-      expect(result).toEqual(mockConfig);
+      // Found one directory up: its paths are that directory's (C5).
+      expect(result).toEqual({
+        ...mockConfig,
+        outputPath: resolve(process.cwd(), "..", "src/types/i18n.d.ts"),
+        translationsPath: resolve(process.cwd(), "..", "src/locales"),
+      });
       expect(mockReadFile).toHaveBeenCalledWith(
         resolve(process.cwd(), "..", ".comvirc.json"),
         "utf-8",
@@ -874,7 +908,11 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load("/project/.comvirc.json", { requireApiKey: false });
 
-      expect(result).toEqual(mockConfigWithoutApiKey);
+      expect(result).toEqual({
+        ...mockConfigWithoutApiKey,
+        outputPath: resolve("/project/src/types/i18n.d.ts"),
+        translationsPath: resolve("/project/src/locales"),
+      });
     });
 
     it("does not read COMVI_API_KEY or COMVI_API_BASE_URL when requireApiKey is false", async () => {

@@ -74,7 +74,9 @@ A filled-in `.comvirc.json`:
 `namespaces`, which means all of them; add a filter by hand. The file is looked up by walking up
 from the working directory and stopping at the first `package.json`, so in a monorepo a command
 run in `apps/web` does not inherit a config at the workspace root; point at it with
-`--config ../../.comvirc.json`.
+`--config ../../.comvirc.json`. Paths in the file (`translationsPath`, `outputPath`) are relative
+to the file's directory, as is `.comvi/schema.json`, wherever the command starts; a path given as
+a flag (`--path`, `--out`, `--from`) is relative to the working directory.
 
 ## Commands
 

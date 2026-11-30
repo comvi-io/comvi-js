@@ -149,7 +149,7 @@ export function createPullCommand(): Command {
 
         // The schema file is written with the catalogs, as one operation: a failure on
         // either side puts both back (never new catalogs beside an old schema).
-        const schemaPath = path.resolve(SCHEMA_FILE);
+        const schemaPath = path.resolve(ConfigLoader.dirOf(config), SCHEMA_FILE);
         const schemaChanged = schema !== undefined && (await readText(schemaPath)) !== schema;
         const alongside = schemaChanged ? [{ filePath: schemaPath, content: schema! }] : [];
 

@@ -1,0 +1,127 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { promises as fs } from "node:fs";
+import { join } from "node:path";
+import type { Command } from "commander";
+import { createTypegenCommand } from "../src/commands/generate-types";
+import { createPullCommand } from "../src/commands/pull";
+import { createCheckCommand } from "../src/commands/check";
+import {
+  assertNoUnexpectedRequests,
+  captureConsole,
+  ExitSignal,
+  makeTempDir,
+  removeTempDirs,
+  stubFetch,
+  stubProcessExit,
+  type ProcessExitCapture,
+} from "./helpers";
+
+/**
+ * C5: `.comvirc.json` is found by walking up from the working directory, so the paths in
+ * it are the project's: they resolve from the config file's directory, wherever in the
+ * project a command starts. A flag's path is the shell's, relative to the working directory.
+ */
+
+const PROJECT_ID = 7;
+const SCHEMA = {
+  v: 2,
+  sourceLocale: "en",
+  namespaces: { default: { hello: { params: { name: { kind: "string" } } } } },
+};
+const ROUTES = {
+  "/v1/project": { body: { id: PROJECT_ID, name: "Acme" } },
+  [`/v1/projects/${PROJECT_ID}/schema/v2`]: { body: SCHEMA },
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
+  "/v1/translations": {
+    body: { locales: ["en"], namespaces: { default: { en: { hello: "Hello {name}" } } } },
+  },
+};
+
+describe("paths in .comvirc.json resolve from its directory (C5)", () => {
+  let root: string;
+  let sub: string;
+  let exits: ProcessExitCapture;
+
+  async function run(command: Command, args: string[]): Promise<number> {
+    try {
+      await command.parseAsync(args, { from: "user" });
+    } catch (error) {
+      if (!(error instanceof ExitSignal)) throw error;
+    }
+    return exits.codes[0];
+  }
+
+  const exists = (file: string) =>
+    fs.access(file).then(
+      () => true,
+      () => false,
+    );
+
+  beforeEach(async () => {
+    root = await fs.realpath(await makeTempDir("comvi-config-root"));
+    sub = join(root, "src", "pages");
+    await fs.mkdir(sub, { recursive: true });
+    await fs.writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: "app", dependencies: { "@comvi/react": "^0.8.0" } }),
+    );
+    await fs.writeFile(
+      join(root, ".comvirc.json"),
+      JSON.stringify({
+        apiBaseUrl: "https://api.test.com",
+        translationsPath: "./i18n",
+        outputPath: "types/comvi.d.ts",
+      }),
+    );
+    // Started from a subdirectory of the project (no package.json of its own).
+    vi.spyOn(process, "cwd").mockReturnValue(sub);
+    vi.stubEnv("COMVI_API_KEY", "test-key");
+    vi.stubEnv("COMVI_API_BASE_URL", undefined);
+    vi.stubEnv("COMVI_NO_ENV", "1");
+    captureConsole();
+    exits = stubProcessExit();
+  });
+
+  afterEach(async () => {
+    await removeTempDirs();
+    assertNoUnexpectedRequests();
+  });
+
+  it("typegen writes outputPath beside the config and augments the project's package", async () => {
+    stubFetch(ROUTES);
+
+    expect(await run(createTypegenCommand(), [])).toBe(0);
+
+    const written = await fs.readFile(join(root, "types", "comvi.d.ts"), "utf-8");
+    expect(written).toContain("declare module '@comvi/react'");
+    expect(await exists(join(sub, "types"))).toBe(false);
+  });
+
+  it("typegen --out is the shell's path: relative to the working directory", async () => {
+    stubFetch(ROUTES);
+
+    expect(await run(createTypegenCommand(), ["--out", "here.d.ts"])).toBe(0);
+
+    expect(await exists(join(sub, "here.d.ts"))).toBe(true);
+  });
+
+  it("pull writes translationsPath and .comvi/schema.json beside the config", async () => {
+    stubFetch(ROUTES);
+
+    expect(await run(createPullCommand(), [])).toBe(0);
+
+    expect(JSON.parse(await fs.readFile(join(root, "i18n", "en.json"), "utf-8"))).toEqual({
+      hello: "Hello {name}",
+    });
+    expect(await exists(join(root, ".comvi", "schema.json"))).toBe(true);
+    expect(await exists(join(sub, "i18n"))).toBe(false);
+    expect(await exists(join(sub, ".comvi"))).toBe(false);
+  });
+
+  it("check reads translationsPath beside the config", async () => {
+    await fs.mkdir(join(root, "i18n"));
+    await fs.writeFile(join(root, "i18n", "en.json"), JSON.stringify({ hello: "Hello" }));
+
+    expect(await run(createCheckCommand(), [])).toBe(0);
+  });
+});

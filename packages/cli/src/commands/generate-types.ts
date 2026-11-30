@@ -72,9 +72,11 @@ export function createTypegenCommand(): Command {
 
 function generateOptions(config: ComviConfig, flags: TypegenFlags): GenerateOptions {
   return {
-    from: flags.from ?? platformSource(config),
-    out: flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH,
-    root: process.cwd(),
+    // Flags and the config's paths (ConfigLoader) are relative to the working directory;
+    // the root is the project's, where its package.json names the module to augment.
+    from: flags.from === undefined ? platformSource(config) : path.resolve(flags.from),
+    out: path.resolve(flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH),
+    root: ConfigLoader.dirOf(config),
     sourceLocale: flags.sourceLocale ?? config.sourceLocale,
     // `.{extension}` is the CLI's spelling of the one format it writes.
     fileTemplate: config.fileTemplate?.replace("{extension}", "json"),
@@ -91,7 +93,7 @@ function print({ level, text }: GenerateMessage): void {
 const shown = (file: string) => path.relative(process.cwd(), path.resolve(file)) || file;
 
 async function runOnce(options: GenerateOptions, check: boolean): Promise<void> {
-  const source = typeof options.from === "string" ? options.from : "the platform";
+  const source = typeof options.from === "string" ? shown(options.from) : "the platform";
   console.log(`🔄 Reading the schema from ${source}...`);
   const result = await generate({ ...options, check });
   const counts = `${result.keys} keys, ${result.namespaces} namespaces`;
@@ -104,7 +106,7 @@ async function runOnce(options: GenerateOptions, check: boolean): Promise<void> 
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
     console.error(
-      `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${options.from}` : ""}' to update.`,
+      `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${shown(options.from)}` : ""}' to update.`,
     );
     process.exit(EXIT_FAILURE);
   }

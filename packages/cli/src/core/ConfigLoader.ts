@@ -78,6 +78,31 @@ const UNKNOWN_FIELD_HINTS: Record<string, string> = {
 export class ConfigLoader {
   private static readonly CONFIG_FILENAME = ".comvirc.json";
 
+  /** The directory of the file each loaded config came from (the working directory without one). */
+  private static readonly dirs = new WeakMap<ComviConfig, string>();
+
+  /**
+   * The project directory of a loaded config: the directory of its `.comvirc.json`, or the
+   * working directory when the command runs on defaults. The schema file and the app's
+   * `package.json` are found there.
+   */
+  static dirOf(config: ComviConfig): string {
+    return this.dirs.get(config) ?? resolve(process.cwd());
+  }
+
+  /**
+   * The config's paths are the project's, so they resolve from the directory of the file
+   * (it is found by walking up: a command may start in a subdirectory, and `-c` may name a
+   * file elsewhere). Every command resolves a path from the working directory, so from
+   * anywhere else they are made absolute; a flag's path is the shell's and stays as typed.
+   * From the config's own directory nothing changes.
+   */
+  private static resolvePaths(config: ComviConfig, dir: string): void {
+    if (dir === resolve(process.cwd())) return;
+    config.translationsPath = resolve(dir, config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH);
+    config.outputPath = resolve(dir, config.outputPath ?? DEFAULT_OUTPUT_PATH);
+  }
+
   /**
    * Find the nearest `.comvirc.json` by walking up from `startDir`.
    *
@@ -182,6 +207,9 @@ export class ConfigLoader {
 
       this.validateConfig(config, requireApiKey);
 
+      const dir = dirname(filePath);
+      this.resolvePaths(config, dir);
+      this.dirs.set(config, dir);
       return config;
     } catch (error) {
       if (error instanceof TypegenError) {
