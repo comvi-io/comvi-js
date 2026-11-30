@@ -44,7 +44,11 @@
       "types": "./dist/runtime/i18n.d.ts",
       "import": "./dist/runtime/i18n.js"
     },
-    "./runtime/*": "./dist/runtime/*"
+    "./runtime/plugin.js": "./dist/runtime/plugin.js",
+    "./runtime/components/*": "./dist/runtime/components/*",
+    "./runtime/composables/*": "./dist/runtime/composables/*",
+    "./runtime/middleware/*": "./dist/runtime/middleware/*",
+    "./runtime/server/*": "./dist/runtime/server/*"
   },
   "engines": {
     "node": ">=22.20.0"
