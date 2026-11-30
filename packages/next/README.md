@@ -256,7 +256,8 @@ failed load on the server. The middleware redirects (307) to the locale prefix a
 locale in a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`).
 Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
 `localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
-next-intl does. An unknown option is an error:
+next-intl does. An unknown option is an error (where it is checked: "Routing configuration
+errors" below):
 
 ```ts title="src/middleware.ts" check=group=next-1
 import { createMiddleware } from "@comvi/next/middleware";

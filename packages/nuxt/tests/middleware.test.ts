@@ -554,7 +554,7 @@ describe("i18n middleware", () => {
       expect(rendered().value).toBe("en");
     });
 
-    it("reads and writes nuxt-i18n's i18n_locale with localeCookie: { name: 'i18n_locale' }", async () => {
+    it("reads and writes an older @comvi/nuxt's i18n_locale with localeCookie: { name: 'i18n_locale' }", async () => {
       setLocaleOptions({ localeCookie: { name: "i18n_locale" } });
       setMockCookie("i18n_locale", "de");
 

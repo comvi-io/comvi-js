@@ -19,7 +19,8 @@ import type { Routing } from "./types";
  *    hold a redirect that an earlier prefetch was answered with.
  * 2. The switch writes the cookie itself, in the browser. Next answers a
  *    navigation it has cached without a request, and the middleware records
- *    only a page the browser loads, never a client-router fetch. Only a
+ *    only a document request, never a client-router fetch (a redirect
+ *    included). Only a
  *    navigation to a page of this app writes (`isAppNavigation`): an external
  *    URL or a bare `#`/`?` target changes no language.
  */

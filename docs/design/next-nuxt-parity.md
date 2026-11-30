@@ -58,7 +58,7 @@ then). A name is not shared when the meaning differs.
   result into runtime config. No input differs between the two: the cookie's default name is
   `comvi_locale` in both, the name `detect()` and `persist()` of `@comvi/core/plugins` read and write.
   `localeCookie` is `false`, a name, or `{ name, maxAge, secure, sameSite, domain }`;
-  `localeDetection` is `false` or `{ order, queryParam, headerName, resolveAcceptLanguage }`. The URL
+  `localeDetection` is `false` or `{ order, redirectOn, queryParam, headerName, resolveAcceptLanguage }`. The URL
   path always comes first, the default order is `query`, `cookie`, `accept-language`.
 - **Error messages** open with the name of the package that writes them (`[@comvi/next]`,
   `[@comvi/nuxt]`); a sentence two packages share keeps its words and changes only the prefix.
@@ -102,9 +102,8 @@ Next's build inlines the source, and Nuxt commits a vendored copy under `runtime
 
 ### The 0.8 routing contract (amended 2026-11-30)
 
-The routing of both packages follows one written contract
-(`.omc/plans/localized-pathnames.md`, section 2, kept as the record of these decisions). The parts
-lot A implements:
+The routing of both packages follows one written contract; this section is the record of its
+decisions as implemented:
 
 - **One option schema** (`RoutingOptions` of the shared source) with `pathnames` in it, and one
   validation: `validatePathnames` throws, naming the key and the locale, for every rule of the
@@ -167,11 +166,50 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
   both. Translated paths in Nuxt (a later 0.8 release) are written into route records encoded.
 - **Pages that are not pages.** Next's middleware skips `/api`; Nuxt's `useTranslation(event)`
   resolves the locale by `order` without the implied default (an API path is not a locale's URL).
-- **Static hosting** (`nuxt generate`, Next `output: "export"`): there is no server middleware, so
-  `redirectOn` has no effect and a locale-prefixed URL of the default locale is handled by the
-  client router only. `nuxt generate` writes `en/about/index.html` as a meta-refresh to `/about`
-  (observed on Nuxt 3.7.0 and 4.6.2), so opening such a link in a new tab lands on `/about` without
-  recording the cookie. A Next app without middleware checks `pathnames` in development only.
+- **Static hosting** (`nuxt generate`, Next `output: "export"`), in two phases:
+  - _the first document_ is a file, with no server middleware: `redirectOn` has no effect, no
+    response writes the cookie, and the page shows the locale its file was generated in. A
+    generated Nuxt page starts from its payload and skips the route middleware at hydration, so
+    opening even `/de/about` leaves a stale cookie as it is. `nuxt generate` writes the default
+    locale's prefixed URL (`en/about/index.html`) as a meta-refresh to `/about` (observed on Nuxt
+    3.7.0 and 4.6.2): a switch link opened in a new tab lands on `/about` without recording.
+  - _later navigations_ in the same tab run in the browser: Nuxt's route middleware (cookie and
+    query only, see the next item) and Next's routing provider record a landed navigation to
+    another locale's prefixed URL as on a server. Without a server, a Next app checks its routing
+    configuration in development only (no `next build` check without a middleware).
+- **`redirectOn: "all"` on a client navigation in Nuxt** reads the cookie and the query only: the
+  route middleware runs in the browser, which cannot read request headers (`Accept-Language`, a
+  custom header). Next's client navigation reaches its middleware, which reads them. The
+  difference shows only when the cookie source is off or names nothing; a document load reads
+  the headers in both. A row of the matrix records it (`differs.nuxt`); no carrier is built.
+- **Who writes the cookie.** On the server, both write it for a document request only
+  (`Sec-Fetch-Dest` absent or `document`; next-intl's rule): a prefetch or a background fetch of a
+  page records nothing. In the browser, both record a navigation that LANDS on another locale's
+  prefixed URL: Next's routing provider (the last committed locale kept outside the `[locale]`
+  segment, which Next remounts on a locale change; the deployment `basePath` taken off first),
+  Nuxt's route middleware once the navigation commits (an aborted navigation writes nothing). A
+  plain `next/link` or `NuxtLink` to `/de/about` is therefore recorded at once; a plain link to an
+  unprefixed URL records nothing, and a plain link to the default locale's prefixed URL under
+  `as-needed` (`/en/about`) lands on `/about`, unprefixed, and records nothing either: only the
+  named switch (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`,
+  `<NuxtLinkLocale locale>`) records the default locale.
+- **`setLocale()` in Nuxt outside a navigation writes the cookie.** An explicit API call is a
+  named switch; Next has no such call (the URL is the locale there).
+- **`never` with `localeCookie: false`.** A switch goes through the prefixed transit URL in both,
+  and nothing carries the choice past its redirect: the public path shows what detection says.
+- **Where a configuration error is reported.** Next: `defineRouting` on the server in every build
+  (a bad option fails `next build`; production messages are codes, listed in the README),
+  `createMiddleware` and the browser in development only. Options only the middleware sees
+  (`localeDetection.*`, `detectLocale`, `use`) and a raw config passed straight to
+  `createMiddleware` are therefore checked in development only. Nuxt: at module build, the
+  `runtimeConfig.public.comvi` overrides included; a value set at runtime through the environment
+  is not seen there.
+- **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in Nuxt (a
+  vue-router location is relative to the current route) and goes to the locale's root in Next
+  (`UrlObject` without `pathname`). Each keeps its framework's meaning.
+- **A custom Accept-Language matcher.** Next calls the function the app passes. Nuxt copies its
+  source into the build (runtime config carries JSON only), so it must be self-contained: a
+  function that closes over an import fails with a reference error at its first request.
 
 ### An explicit locale switch always wins (amended 2026-10-09)
 
@@ -206,45 +244,31 @@ Next 15 app for exactly the cache reason. Pinned by `packages/next/tests/locale-
 `packages/nuxt/tests/locale-switch.test.ts`, both of which run the real middleware.
 
 **The next middleware records a page the browser loads, not a client-router fetch (amended
-2026-10-09).** Next 16 re-prefetches the links of the page being left after a navigation. Those
-requests carry the new cookie to the old locale's URLs, and a middleware that records the locale of
-every request moved the cookie back to the locale just left: observed in a real Next 16.4 build
-after a clicked `<Link locale>` to the default locale. The middleware cannot tell a prefetch from a
-navigation, because Next removes `Next-Router-Prefetch` from the request it hands to middleware.
-What it can see is `Sec-Fetch-Dest`, so the rule is:
-
-| request                                                                  | cookie written by the middleware                         |
-| ------------------------------------------------------------------------ | -------------------------------------------------------- |
-| a document load (`Sec-Fetch-Dest: document`, or no such header at all)   | yes                                                      |
-| a client-router fetch that is redirected away from a locale-prefixed URL | yes: the cookie carries the locale to the unprefixed URL |
-| any other client-router fetch, prefetches included                       | no                                                       |
-
-A client-side switch records itself in the browser instead: `useLocalizedRouter().push/replace`
-with a locale and a clicked `<Link locale>` write the cookie, and without a `routing` prop they
-write the default one (`comvi_locale`, default attributes). **Known consequence:** a client
-navigation through a plain `next/link` or Next's own router to another locale's prefixed URL
-bypasses the library, so it is recorded at the next document load of that locale, not at the click.
-
-The same cache keeps the URL that was asked for when it answers a repeated switch, so the address
-bar read `/en/about` over the right page. The routing provider replaces a prefix the mode does not
-want with the public URL, which is the middleware's own redirect applied in the browser.
-
-Verified in real builds on Next 15.5 and 16.4: three round trips through the router and through
-`<Link locale>` end on the public URL with the cookie on the chosen locale, and a later visit to `/`
-stays there. Pinned by `packages/next/tests/middleware-records-loads.test.ts`,
-`locale-switch.test.tsx` and `canonical-url.test.tsx`.
+2026-10-09, 2026-12-01).** Next 16 re-prefetches the links of the page being left after a
+navigation, and the middleware cannot tell a prefetch from a navigation (Next removes
+`Next-Router-Prefetch` before middleware runs). So the middleware writes the cookie only for a
+request whose `Sec-Fetch-Dest` is absent or `document`; every client-router fetch, a redirect
+included, writes nothing. A named switch records itself in the browser before it navigates, and
+the routing provider records a client navigation that lands on another locale's prefixed URL (see
+"Who writes the cookie" above). The routing provider also replaces a prefix the mode does not want
+with the public URL, which is the middleware's own redirect applied in the browser (Next 16 keeps
+the URL asked for when it answers a repeated switch from its cache). Pinned by
+`packages/next/tests/middleware-records-loads.test.ts`, `locale-switch.test.tsx`,
+`canonical-url.test.tsx` and the smoke scenario 11e (a plain `next/link`, back and forward, on
+Next 15.5.29 and 16.4.5).
 
 ### One cookie name (amended 2026-11-30)
 
-The default cookie was `NEXT_LOCALE` in `@comvi/next` and `i18n_locale` in `@comvi/nuxt`, what an
-app in each ecosystem already had, while `@comvi/core/plugins` used `comvi_locale`. After 0.8 the
+The default cookie was `NEXT_LOCALE` in `@comvi/next` (next-intl's name) and `i18n_locale` in
+`@comvi/nuxt` (Comvi's own older name), while `@comvi/core/plugins` used `comvi_locale`. After 0.8 the
 next version is 1.0, so the owner made it one name now: `comvi_locale` in all three. The default
 lives in `DEFAULT_LOCALE_COOKIE` of the shared routing source, a copy of the core's `LOCALE_KEY`
 rather than an import, because the Edge middleware graph stays core-free
 (`packages/next/tests/middleware-edge-graph.test.ts`); `packages/next/tests/routing.test.ts` and
-`packages/nuxt/tests/module.test.ts` pin the two equal. An app migrating from next-intl or
-nuxt-i18n keeps its visitors' choice with `localeCookie: { name: "NEXT_LOCALE" }` or
-`localeCookie: { name: "i18n_locale" }`, pinned in both packages' `middleware.test.ts`.
+`packages/nuxt/tests/module.test.ts` pin the two equal. An app migrating keeps its visitors' choice
+by naming its old cookie: `localeCookie: { name: "NEXT_LOCALE" }` from next-intl,
+`localeCookie: { name: "i18n_redirected" }` from @nuxtjs/i18n (its default, `src/constants.ts`),
+`localeCookie: { name: "i18n_locale" }` from an older `@comvi/nuxt`.
 
 ## Alternatives rejected
 
