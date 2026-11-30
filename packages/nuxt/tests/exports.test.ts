@@ -1,19 +1,43 @@
 /**
- * Item 8 (COM-219): what an app can import from the PACKED `@comvi/nuxt`. The vendored routing
- * implementation and the internal utils are not resolvable from outside the package; every
- * runtime file the module registers with Nuxt still is (Nuxt registers them by absolute path,
- * the tooling of this repo by these subpaths). Both lists are walked, not named: the packed
- * files under `runtime/_vendor` and `runtime/utils`, and every `resolve("./runtime/…")` of
- * `src/module.ts`.
+ * Item 8 (COM-219): what an app can import from the PACKED `@comvi/nuxt`. Its public entries
+ * are the module (`.`) and the runtime options entry (`./i18n`), nothing else: every file
+ * under `dist/` is unreachable by any other spelling (`runtime/*`, `runtime/_vendor/*`,
+ * `runtime/utils/*`, `runtime/i18n.js`, `dist/*`), and Nuxt still finds every runtime file the
+ * module registers, because it registers them by absolute path. Both lists are walked, not
+ * named: every packed file, and every path the module's setup hands to Nuxt (whatever
+ * expression produced it — the setup runs with a recording `@nuxt/kit`).
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const BASE = "/registered/";
+const calls: unknown[] = [];
+const record =
+  (name: string) =>
+  (...args: unknown[]) => {
+    calls.push([name, args]);
+    return name === "addTemplate" ? { dst: "/build/x" } : undefined;
+  };
+vi.mock("@nuxt/kit", () => ({
+  defineNuxtModule: (definition: unknown) => definition,
+  createResolver: () => ({ resolve: (p: string) => BASE + p }),
+  findPath: async () => null,
+  addPlugin: record("addPlugin"),
+  addTemplate: record("addTemplate"),
+  addImports: record("addImports"),
+  addComponent: record("addComponent"),
+  addServerImports: record("addServerImports"),
+  addServerPlugin: record("addServerPlugin"),
+  addRouteMiddleware: record("addRouteMiddleware"),
+  extendPages: record("extendPages"),
+}));
 
 const pkgDir = join(__dirname, "..");
 let app = "";
+let pkg = "";
 
 /** Every file under `dir`, relative to it. */
 const walk = (dir: string, base = ""): string[] =>
@@ -21,8 +45,16 @@ const walk = (dir: string, base = ""): string[] =>
     e.isDirectory() ? walk(dir, join(base, e.name)) : [join(base, e.name)],
   );
 
-/** Node's own ESM resolution of `specifiers` from the app, each a path or `null`. */
-const resolveAll = (specifiers: string[]): (string | null)[] =>
+/** Every string anywhere in `value`. */
+const strings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(strings)
+      : [];
+
+/** Node's own ESM resolution of each specifier from the app: the URL, or the error's code. */
+const resolveAll = (specifiers: string[]): string[] =>
   JSON.parse(
     execFileSync(
       process.execPath,
@@ -31,7 +63,7 @@ const resolveAll = (specifiers: string[]): (string | null)[] =>
         "-e",
         `const out = [];
          for (const s of ${JSON.stringify(specifiers)}) {
-           try { out.push(import.meta.resolve(s)); } catch { out.push(null); }
+           try { out.push(import.meta.resolve(s)); } catch (e) { out.push(e.code ?? String(e)); }
          }
          process.stdout.write(JSON.stringify(out));`,
       ],
@@ -39,14 +71,22 @@ const resolveAll = (specifiers: string[]): (string | null)[] =>
     ),
   );
 
+const isFile = (file: string) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
 beforeAll(() => {
   app = mkdtempSync(join(tmpdir(), "comvi-nuxt-exports-"));
   const packed = join(app, "packed");
   execFileSync("pnpm", ["pack", "--pack-destination", packed], { cwd: pkgDir, stdio: "pipe" });
   const tarball = join(packed, readdirSync(packed)[0]!);
-  const into = join(app, "node_modules/@comvi/nuxt");
-  execFileSync("mkdir", ["-p", into]);
-  execFileSync("tar", ["-xzf", tarball, "-C", into, "--strip-components=1"]);
+  pkg = join(app, "node_modules/@comvi/nuxt");
+  mkdirSync(pkg, { recursive: true });
+  execFileSync("tar", ["-xzf", tarball, "-C", pkg, "--strip-components=1"]);
 }, 60_000);
 
 afterAll(() => {
@@ -54,25 +94,64 @@ afterAll(() => {
 });
 
 describe("@comvi/nuxt exports, from the packed tarball", () => {
-  it("resolves no file of runtime/_vendor or runtime/utils", () => {
-    const runtime = join(app, "node_modules/@comvi/nuxt/dist/runtime");
-    const internal = walk(runtime).filter((f) => /^(_vendor|utils)\//.test(f));
-    expect(internal.length).toBeGreaterThan(0);
-    const specifiers = internal.map((f) => `@comvi/nuxt/runtime/${f}`);
+  it("publishes the module and ./i18n only, each with its declarations in the tarball", () => {
+    const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+    expect(Object.keys(manifest.exports)).toEqual([".", "./i18n"]);
+    for (const entry of Object.values(manifest.exports) as Record<string, string>[]) {
+      expect(isFile(join(pkg, entry.import!)), entry.import).toBe(true);
+      expect(isFile(join(pkg, entry.types!)), entry.types).toBe(true);
+    }
+    const [root, i18n] = resolveAll(["@comvi/nuxt", "@comvi/nuxt/i18n"]);
+    expect(root).toMatch(/\/dist\/module\.mjs$/);
+    expect(i18n).toMatch(/\/dist\/runtime\/i18n\.js$/);
+  });
+
+  it("refuses every other spelling of every packed file: not exported", () => {
+    const files = walk(join(pkg, "dist"));
+    const runtime = files.filter((f) => f.startsWith("runtime/")).map((f) => f.slice(8));
+    // The withdrawn families are all there to be refused.
+    for (const dir of ["_vendor/", "utils/", "composables/", "components/", "server/"])
+      expect(
+        runtime.some((f) => f.startsWith(dir)),
+        dir,
+      ).toBe(true);
+    expect(runtime).toContain("i18n.js");
+    const specifiers = [
+      ...runtime.flatMap((f) => [
+        `@comvi/nuxt/runtime/${f}`,
+        `@comvi/nuxt/runtime/${f.replace(/\.(d\.ts|js)$/, "")}`,
+      ]),
+      ...files.map((f) => `@comvi/nuxt/dist/${f}`),
+    ];
     const resolved = resolveAll(specifiers);
-    expect(Object.fromEntries(specifiers.map((s, i) => [s, resolved[i]]))).toEqual(
-      Object.fromEntries(specifiers.map((s) => [s, null])),
+    expect(specifiers.filter((_, i) => resolved[i] !== "ERR_PACKAGE_PATH_NOT_EXPORTED")).toEqual(
+      [],
     );
   });
 
-  it("resolves every runtime file the module registers with Nuxt, and the root and ./i18n", () => {
-    const source = readFileSync(join(pkgDir, "src/module.ts"), "utf8");
-    const registered = [...source.matchAll(/resolve\("\.\/runtime\/([^"]+)"\)/g)].map(
-      (m) => `@comvi/nuxt/runtime/${m[1]}.js`,
-    );
-    expect(registered.length).toBeGreaterThan(5);
-    const specifiers = ["@comvi/nuxt", "@comvi/nuxt/i18n", ...new Set(registered)];
-    const resolved = resolveAll(specifiers);
-    expect(specifiers.filter((_, i) => resolved[i] === null)).toEqual([]);
+  it("every runtime file the module registers with Nuxt is a regular file in the tarball", async () => {
+    const definition = (await import("../src/module")).default as unknown as {
+      setup: (options: object, nuxt: object) => Promise<void>;
+    };
+    const nuxt = {
+      hook: record("hook"),
+      options: {
+        runtimeConfig: { public: {} },
+        srcDir: join(app, "absent"),
+        rootDir: join(app, "absent"),
+        build: { transpile: [] as string[] },
+        vite: {},
+      },
+    };
+    await definition.setup({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" }, nuxt);
+    const registered = [...new Set(strings([calls, nuxt.options.build.transpile]))]
+      .filter((s) => s.startsWith(BASE + "./runtime/"))
+      .map((s) => s.slice(BASE.length + 2));
+    // plugin, middleware, 6 composable modules, 2 components, the Nitro utility and plugin.
+    expect(registered.length).toBeGreaterThanOrEqual(12);
+    expect(registered.filter((r) => !isFile(join(pkg, "dist", `${r}.js`)))).toEqual([]);
+    // The directory Nuxt transpiles is there too.
+    expect(nuxt.options.build.transpile).toContain(BASE + "./runtime");
+    expect(statSync(join(pkg, "dist/runtime")).isDirectory()).toBe(true);
   });
 });

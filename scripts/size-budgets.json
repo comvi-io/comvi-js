@@ -464,7 +464,17 @@
     },
     {
       "name": "fw-nuxt-client",
-      "entry": ["@comvi/nuxt/runtime/plugin.js", "@comvi/vue", "@comvi/core"],
+      "entry": ["@comvi/nuxt/dist/runtime/plugin.js", "@comvi/vue", "@comvi/core"],
+      "files": [
+        "@comvi/nuxt/dist/runtime/plugin.js",
+        "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/composables/useI18n.js",
+        "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
+        "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
+        "@comvi/nuxt/dist/runtime/composables/useLocaleHead.js",
+        "@comvi/nuxt/dist/runtime/components/T.js",
+        "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js"
+      ],
       "fixture": "framework/nuxt-client.ts",
       "external": [
         "#app",
@@ -493,8 +503,20 @@
     {
       "name": "fw-nuxt-server",
       "entry": [
-        "@comvi/nuxt/runtime/plugin.js",
-        "@comvi/nuxt/runtime/server/utils/useTranslation.js"
+        "@comvi/nuxt/dist/runtime/plugin.js",
+        "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js"
+      ],
+      "files": [
+        "@comvi/nuxt/dist/runtime/plugin.js",
+        "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/composables/useI18n.js",
+        "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
+        "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
+        "@comvi/nuxt/dist/runtime/composables/useLocaleHead.js",
+        "@comvi/nuxt/dist/runtime/components/T.js",
+        "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js",
+        "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js",
+        "@comvi/nuxt/dist/runtime/server/plugins/comvi.js"
       ],
       "fixture": "framework/nuxt-server.ts",
       "external": [

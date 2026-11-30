@@ -29,13 +29,16 @@ npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22.20 or newer
 ```
 
 `@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
-version. It has two entry points, the split `@nuxtjs/i18n` has too. The package root is the Nuxt
-module: `modules: ["@comvi/nuxt"]` in `nuxt.config.ts`, run at build time in Node. The runtime
-entry is `@comvi/nuxt/i18n`, for the app's `comvi.i18n.ts` (`defineI18nOptions`, `cdn`, `api`,
-`createCatalogStore`, `devtools`, the formatters). In components nothing is imported: `useI18n()`,
-`useFormat()`, the routing composables, `<T>` and `<NuxtLinkLocale>` are auto-imported. The files
-under `@comvi/nuxt/runtime/` are what the module registers with Nuxt; they are not API and are
-outside the compatibility promise, so do not import them.
+version. It has two entry points:
+
+- `@comvi/nuxt`, the Nuxt module: `modules: ["@comvi/nuxt"]` in `nuxt.config.ts`, run at build
+  time in Node;
+- `@comvi/nuxt/i18n`, the runtime entry for the app's `comvi.i18n.ts`: `defineI18nOptions`,
+  `cdn`, `api`, `createCatalogStore`, `devtools` and the formatters.
+
+A component imports nothing: `useI18n()`, `useFormat()`, the routing composables, `<T>` and
+`<NuxtLinkLocale>` are auto-imported. The package exports no other path; the files the module
+registers with Nuxt are internal.
 
 With two copies of the core in one app (two versions, or one version installed twice) nothing fails
 at import: an error that names both versions is thrown when an instance created by one copy

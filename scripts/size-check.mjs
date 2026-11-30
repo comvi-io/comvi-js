@@ -71,11 +71,10 @@ function resolveExportTarget(target, conditions) {
 }
 
 /**
- * Node subpath-pattern lookup ("./runtime/*": "./dist/runtime/*"). Returns the
- * matching target plus the substring captured by `*`, longest prefix winning
- * (Node's PATTERN_KEY_COMPARE). @comvi/nuxt publishes its runtime this way,
- * so the nuxt fixtures reach the real runtime graph through the same
- * published-exports discipline as every other entry.
+ * Node subpath-pattern lookup ("./x/*": "./dist/x/*"). Returns the matching
+ * target plus the substring captured by `*`, longest prefix winning (Node's
+ * PATTERN_KEY_COMPARE). @comvi/nuxt publishes no runtime subpath: its rows reach
+ * the runtime files its module registers by path (`files`, `moduleRegistered`).
  */
 function matchSubpathPattern(exportsField, subpath) {
   let best;
@@ -225,6 +224,28 @@ export function serverImporters(specifier, packageRoots) {
     if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir);
   }
   return importers;
+}
+
+/**
+ * Whether the package's root module (its `.` export) names the file `specifier` names by a
+ * relative path string, extension left off (`resolve("./runtime/plugin")`): a runtime file a
+ * Nuxt module registers with Nuxt by absolute path. Such a file is in every app that installs
+ * the module, yet no `exports` subpath reaches it, so a row reaches it by path.
+ */
+export function moduleRegistered(specifier, packageRoots) {
+  const { packageName, subpath } = parseSpecifier(specifier);
+  const pkgDir = packageRoots[packageName];
+  if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+  const root = resolveFixtureSpecifier(packageName, packageRoots);
+  if (root === undefined || !fs.existsSync(root)) return false;
+  const rel = path
+    .relative(path.dirname(root), path.resolve(pkgDir, subpath))
+    .split(path.sep)
+    .join("/")
+    .replace(/\.m?js$/, "");
+  if (rel.startsWith("../")) return false;
+  const code = fs.readFileSync(root, "utf8");
+  return code.includes(`"./${rel}"`) || code.includes(`'./${rel}'`);
 }
 
 /**
@@ -412,12 +433,16 @@ export async function runSizeCheck({
     // files it reaches by path: a client reference) override the run's.
     const rowConditions = fixture.conditions ?? conditions;
     const files = fixture.files ?? [];
-    // A file reached by path stands for a client reference: a server module of its package
-    // must import it, so the row cannot name an internal file by hand.
+    // A file reached by path stands for a client reference (a server module of its package
+    // imports it) or for a runtime file its package's module registers with Nuxt, so the row
+    // cannot name an internal file by hand.
     for (const specifier of files)
-      if (serverImporters(specifier, packageRoots).length === 0)
+      if (
+        serverImporters(specifier, packageRoots).length === 0 &&
+        !moduleRegistered(specifier, packageRoots)
+      )
         throw new Error(
-          `${fixture.name}: "${specifier}" in \`files\` is imported by no server module of its package; a row reaches by path only the file a server module renders as a client reference`,
+          `${fixture.name}: "${specifier}" in \`files\` is imported by no server module of its package and registered by no module; a row reaches by path only the file a server module renders as a client reference, or a runtime file a Nuxt module registers`,
         );
     const unresolved = specifiers.filter(
       (specifier) =>

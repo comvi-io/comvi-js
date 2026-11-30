@@ -19,27 +19,26 @@
  * the docs that use it, which is the whole point of the gate. The list is the
  * module's list, in the module's order — keep the two in step.
  *
- * The specifiers carry `.js`. `@comvi/nuxt`'s exports map is
- * `"./runtime/*": "./dist/runtime/*"`, a bare target with no `types` condition,
- * and TypeScript only substitutes a declaration file for a target that names
- * one — so the extensionless form (`@comvi/nuxt/runtime/composables/useI18n`)
- * resolves to nothing and TS2307 is what you get. Verified both ways against a
- * linked SDK root.
+ * `@comvi/nuxt` publishes no subpath for these files: its exports are the module (`.`) and
+ * `./i18n`. The module registers them with Nuxt by absolute path, so the shim reaches them by
+ * path too, through the `comvi-nuxt-runtime/*` alias the docs checkers define
+ * (`<sdk root>/node_modules/@comvi/nuxt/dist/runtime/*`, typecheck.mjs and sfc-check.mjs).
+ * The specifiers carry `.js`, the files' own names.
  */
 declare global {
-  const useI18n: typeof import("@comvi/nuxt/runtime/composables/useI18n.js").useI18n;
-  const useFormat: typeof import("@comvi/nuxt/runtime/composables/useI18n.js").useFormat;
-  const useLocaleHead: typeof import("@comvi/nuxt/runtime/composables/useLocaleHead.js").useLocaleHead;
-  const useLocalePath: typeof import("@comvi/nuxt/runtime/composables/useLocalePath.js").useLocalePath;
-  const useLocaleRoute: typeof import("@comvi/nuxt/runtime/composables/useLocaleRoute.js").useLocaleRoute;
-  const useRouteConfig: typeof import("@comvi/nuxt/runtime/composables/useRouteConfig.js").useRouteConfig;
-  const useSwitchLocalePath: typeof import("@comvi/nuxt/runtime/composables/useSwitchLocalePath.js").useSwitchLocalePath;
+  const useI18n: typeof import("comvi-nuxt-runtime/composables/useI18n.js").useI18n;
+  const useFormat: typeof import("comvi-nuxt-runtime/composables/useI18n.js").useFormat;
+  const useLocaleHead: typeof import("comvi-nuxt-runtime/composables/useLocaleHead.js").useLocaleHead;
+  const useLocalePath: typeof import("comvi-nuxt-runtime/composables/useLocalePath.js").useLocalePath;
+  const useLocaleRoute: typeof import("comvi-nuxt-runtime/composables/useLocaleRoute.js").useLocaleRoute;
+  const useRouteConfig: typeof import("comvi-nuxt-runtime/composables/useRouteConfig.js").useRouteConfig;
+  const useSwitchLocalePath: typeof import("comvi-nuxt-runtime/composables/useSwitchLocalePath.js").useSwitchLocalePath;
 
   /**
    * The SERVER utility, registered by `addServerImports`: a global in a Nitro handler.
    * Same status as the composables above and the same reason for being here.
    */
-  const useTranslation: typeof import("@comvi/nuxt/runtime/server/utils/useTranslation.js").useTranslation;
+  const useTranslation: typeof import("comvi-nuxt-runtime/server/utils/useTranslation.js").useTranslation;
 
   /** Nuxt's own auto-imports, the handful the corpus's Nuxt fences reach for. */
   const defineNuxtConfig: typeof import("nuxt/config").defineNuxtConfig;

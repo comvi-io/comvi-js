@@ -97,6 +97,10 @@ export const SYNTHETIC_PACKAGE_JSON = JSON.stringify(
  * root without Node types produced a wall of configuration errors from one half
  * and none from the other.
  */
+/** The alias `nuxt-shims.d.ts` reads Nuxt's auto-imports through, and where it points. */
+export const NUXT_RUNTIME_ALIAS = "comvi-nuxt-runtime/*";
+export const NUXT_RUNTIME_DIR = "node_modules/@comvi/nuxt/dist/runtime";
+
 export function hasNodeTypes(sdkRoot) {
   return fs.existsSync(path.join(sdkRoot, "node_modules", "@types", "node"));
 }
@@ -113,7 +117,7 @@ export function loadTypeScript() {
  * compiles with `strict` off is a docs example that fails in the project of
  * every reader who followed the framework's own scaffold.
  */
-export function compilerOptions(ts, { mode, root, nodeTypes = false }) {
+export function compilerOptions(ts, { mode, root, sdkRoot = root, nodeTypes = false }) {
   const shared = {
     strict: true,
     jsx: ts.JsxEmit.ReactJSX,
@@ -163,6 +167,9 @@ export function compilerOptions(ts, { mode, root, nodeTypes = false }) {
       "~/*": ["./src/*", "./*"],
       "$lib/*": ["./src/lib/*"],
       $lib: ["./src/lib/index.ts", "./src/lib/i18n.ts"],
+      // `nuxt-shims.d.ts` only: the runtime files `@comvi/nuxt` registers with Nuxt by absolute
+      // path. No `exports` subpath reaches them, so the shim names them by path, as Nuxt does.
+      [NUXT_RUNTIME_ALIAS]: [path.join(sdkRoot, NUXT_RUNTIME_DIR, "*")],
     },
   };
 
@@ -221,7 +228,7 @@ export function createHostFactory(ts, { sdkRoot, mode, nodeTypes = false }) {
 
   return function createHost(project) {
     const root = normalize(path.join(vfsRoot, project.pageSlug, project.id));
-    const projectOptions = compilerOptions(ts, { mode, root, nodeTypes });
+    const projectOptions = compilerOptions(ts, { mode, root, sdkRoot, nodeTypes });
     const own = new Map();
     for (const file of project.files.values()) own.set(normalize(path.join(root, file.rel)), file);
 
