@@ -28,7 +28,8 @@ export function createInitCommand(): Command {
       )
       .option("-o, --out <file>", "Declaration file comvi typegen writes", DEFAULT_OUTPUT_PATH)
       // 0.7's spelling: refused with the new name (one flag for the declaration file).
-      .addOption(new Option("--output <path>").hideHelp())
+      // Its value is optional, so `--output` alone gets the same hint, not commander's error.
+      .addOption(new Option("--output [path]").hideHelp())
       .option("--translations-path <path>", "Local translations folder", "./src/locales")
       .option("--file-template <template>", "File template pattern", DEFAULT_FILE_TEMPLATE)
       .option("--force", "Overwrite an existing .comvirc.json")

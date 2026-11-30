@@ -13,6 +13,7 @@ import {
   removeTempDirs,
   stubFetch,
   stubProcessExit,
+  type ConsoleCapture,
   type ProcessExitCapture,
 } from "./helpers";
 
@@ -40,6 +41,7 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
   let root: string;
   let sub: string;
   let exits: ProcessExitCapture;
+  let output: ConsoleCapture;
 
   async function run(command: Command, args: string[]): Promise<number> {
     try {
@@ -77,7 +79,7 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
     vi.stubEnv("COMVI_API_KEY", "test-key");
     vi.stubEnv("COMVI_API_BASE_URL", undefined);
     vi.stubEnv("COMVI_NO_ENV", "1");
-    captureConsole();
+    output = captureConsole();
     exits = stubProcessExit();
   });
 
@@ -187,6 +189,29 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
     expect(await fs.readFile(join(app, "comvi.d.ts"), "utf-8")).toContain(
       "declare module '@comvi/vue'",
     );
+  });
+
+  it("pull names the schema file it wrote by its path from the working directory (D16)", async () => {
+    stubFetch(ROUTES);
+
+    expect(await run(createPullCommand(), [])).toBe(0);
+
+    expect(output.stdout).toContain(
+      `Wrote the typegen schema → ${join("..", "..", ".comvi", "schema.json")}`,
+    );
+  });
+
+  it("check --format json names translationsPath as the config writes it, from anywhere (D16)", async () => {
+    await fs.mkdir(join(root, "i18n"));
+    await fs.writeFile(join(root, "i18n", "en.json"), JSON.stringify({ hello: "Hello" }));
+
+    expect(await run(createCheckCommand(), ["--format", "json"])).toBe(0);
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    exits.codes.length = 0;
+    expect(await run(createCheckCommand(), ["--format", "json"])).toBe(0);
+
+    const reports = output.log.map((text) => JSON.parse(text).translationsPath);
+    expect(reports).toEqual(["./i18n", "./i18n"]);
   });
 
   it("check reads translationsPath beside the config", async () => {

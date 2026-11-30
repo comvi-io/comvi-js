@@ -278,6 +278,16 @@ describe("comvi init", () => {
     });
   });
 
+  it("refuses --output without a value the same way, naming --out (D16)", async () => {
+    await expect(
+      createInitCommand().parseAsync(["--output"], { from: "user" }),
+    ).rejects.toMatchObject({
+      exitCode: 4,
+    });
+
+    expect(output.stderr).toContain("--output was renamed --out");
+  });
+
   it("ships one binary, comvi", async () => {
     const manifest = JSON.parse(
       await nodeFs.readFile(join(__dirname, "..", "package.json"), "utf-8"),

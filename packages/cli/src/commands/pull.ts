@@ -96,7 +96,11 @@ export function createPullCommand(): Command {
         // The whole project's typegen schema v2, read before anything is written: a pull
         // that cannot finish writes nothing. `comvi typegen --from .comvi/schema.json`
         // generates the same declaration from it as from the platform, offline.
-        const schema = options.schema === false ? undefined : await fetchSchema(config);
+        // Beside the config; named by its path from where the command runs.
+        const schemaPath = path.resolve(ConfigLoader.dirOf(config), SCHEMA_FILE);
+        const schemaShown = path.relative(process.cwd(), schemaPath) || schemaPath;
+        const schema =
+          options.schema === false ? undefined : await fetchSchema(config, schemaShown);
 
         // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
         // whichever namespace the project marks as its default (C1).
@@ -155,7 +159,7 @@ export function createPullCommand(): Command {
               console.log(`    … and ${diff.removed.length - LISTED_KEYS} more`);
             }
           }
-          if (schema !== undefined) console.log(`  ${SCHEMA_FILE} (the typegen schema)`);
+          if (schema !== undefined) console.log(`  ${schemaShown} (the typegen schema)`);
           process.exit(0);
         }
 
@@ -168,7 +172,6 @@ export function createPullCommand(): Command {
 
         // The schema file is written with the catalogs, as one operation: a failure on
         // either side puts both back (never new catalogs beside an old schema).
-        const schemaPath = path.resolve(ConfigLoader.dirOf(config), SCHEMA_FILE);
         const schemaChanged = schema !== undefined && (await readText(schemaPath)) !== schema;
         const alongside = schemaChanged ? [{ filePath: schemaPath, content: schema! }] : [];
 
@@ -195,8 +198,8 @@ export function createPullCommand(): Command {
         if (schema !== undefined) {
           console.log(
             schemaChanged
-              ? `📝 Wrote the typegen schema → ${SCHEMA_FILE}`
-              : `✓ The typegen schema is unchanged (${SCHEMA_FILE})`,
+              ? `📝 Wrote the typegen schema → ${schemaShown}`
+              : `✓ The typegen schema is unchanged (${schemaShown})`,
           );
         }
 
@@ -219,7 +222,7 @@ export function createPullCommand(): Command {
  * The project's typegen schema v2, canonically serialized; `undefined` when the key may
  * not read it (scope `schema:read`), which a pull of translations does not need.
  */
-async function fetchSchema(config: ComviConfig): Promise<string | undefined> {
+async function fetchSchema(config: ComviConfig, shown: string): Promise<string | undefined> {
   try {
     const source = new PlatformSource(platformSource(config).platform);
     return serializeWireSchema(await source.schema());
@@ -227,12 +230,12 @@ async function fetchSchema(config: ComviConfig): Promise<string | undefined> {
     const cliError = toCliError(error);
     if (isTypegenError(cliError) && cliError.details?.status === 403) {
       console.error(
-        `⚠  ${SCHEMA_FILE} not written: the API key may not read the schema (scope schema:read)`,
+        `⚠  ${shown} not written: the API key may not read the schema (scope schema:read)`,
       );
       return undefined;
     }
     if (isTypegenError(cliError, ErrorCodes.API_UNSUPPORTED)) {
-      console.error(`⚠  ${SCHEMA_FILE} not written: ${cliError.message}`);
+      console.error(`⚠  ${shown} not written: ${cliError.message}`);
       return undefined;
     }
     throw cliError;

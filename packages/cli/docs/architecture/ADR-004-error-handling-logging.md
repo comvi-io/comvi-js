@@ -257,13 +257,13 @@ it("should log errors", async () => {
 
 ```bash
 # Production (default INFO)
-pnpm comvi-typegen generate
+pnpm comvi typegen
 
 # Debug mode
-COMVI_LOG_LEVEL=debug pnpm comvi-typegen generate
+COMVI_LOG_LEVEL=debug pnpm comvi typegen
 
 # Quiet mode
-COMVI_LOG_LEVEL=error pnpm comvi-typegen generate
+COMVI_LOG_LEVEL=error pnpm comvi typegen
 
 # Tests (automatic SILENT)
 pnpm test
@@ -280,7 +280,7 @@ try {
   if (error instanceof TypegenError) {
     switch (error.code) {
       case ErrorCodes.CONFIG_NOT_FOUND:
-        console.log("Run 'comvi-typegen init' first");
+        console.log("Run 'comvi init' first");
         break;
       case ErrorCodes.API_CONNECTION_FAILED:
         console.log("Check your API key and network connection");

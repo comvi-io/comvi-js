@@ -149,7 +149,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             // name both a param and a tag) in the source and every locale report too.
             version: 2,
             source: report.source,
-            translationsPath,
+            // As the config writes it (or the flag gives it): the same from any directory.
+            translationsPath: options.path ?? ConfigLoader.writtenPath(config, "translationsPath"),
             fileTemplate,
             keys: report.keys,
             locales: report.locales,

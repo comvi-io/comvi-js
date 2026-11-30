@@ -81,6 +81,18 @@ export class ConfigLoader {
   /** The directory of the file each loaded config came from (the working directory without one). */
   private static readonly dirs = new WeakMap<ComviConfig, string>();
 
+  /** The paths as the file writes them, before {@link resolvePaths}. */
+  private static readonly written = new WeakMap<ComviConfig, Partial<ComviConfig>>();
+
+  /**
+   * `key` as the config file writes it (its default when it does not), relative to the
+   * config's directory: the same text from any working directory, for a report to print.
+   */
+  static writtenPath(config: ComviConfig, key: "translationsPath" | "outputPath"): string {
+    const value = (this.written.get(config) ?? config)[key];
+    return value ?? (key === "translationsPath" ? DEFAULT_TRANSLATIONS_PATH : DEFAULT_OUTPUT_PATH);
+  }
+
   /**
    * The project directory of a loaded config: the directory of its `.comvirc.json`, or the
    * working directory when the command runs on defaults. The schema file and the app's
@@ -98,6 +110,10 @@ export class ConfigLoader {
    * From the config's own directory nothing changes.
    */
   private static resolvePaths(config: ComviConfig, dir: string): void {
+    this.written.set(config, {
+      translationsPath: config.translationsPath,
+      outputPath: config.outputPath,
+    });
     if (dir === resolve(process.cwd())) return;
     config.translationsPath = resolve(dir, config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH);
     config.outputPath = resolve(dir, config.outputPath ?? DEFAULT_OUTPUT_PATH);
