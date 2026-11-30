@@ -45,6 +45,11 @@
       "types": "./dist/format.d.ts",
       "development": "./dist/comvi-react-format.dev.js",
       "default": "./dist/comvi-react-format.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "development": "./dist/comvi-react-internal.dev.js",
+      "default": "./dist/comvi-react-internal.js"
     }
   },
   "engines": {

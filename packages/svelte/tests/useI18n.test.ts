@@ -14,7 +14,30 @@ const during = <R>(i18n: api.I18n, f: () => R): R => {
 
 describe("the package", () => {
   it("exports exactly the 0.8 surface", () => {
-    expect(Object.keys(api).sort()).toEqual(["T", "createI18n", "handover", "setI18n", "useI18n"]);
+    expect(Object.keys(api).sort()).toEqual(
+      [
+        "T",
+        "createI18n",
+        "handover",
+        "setI18n",
+        "useI18n",
+        // core's, re-exported: an app imports one package
+        "negotiate",
+        "cdn",
+        "api",
+        "createCatalogStore",
+        "detect",
+        "persist",
+        "devtools",
+        "formatNumber",
+        "formatCurrency",
+        "formatDate",
+        "formatDateRange",
+        "formatRelativeTime",
+        "formatList",
+        "displayName",
+      ].sort(),
+    );
   });
 
   it("useI18n() returns the nine members of every binding; without setI18n it throws", () => {

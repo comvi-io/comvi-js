@@ -2,8 +2,9 @@
  * Public-surface contracts of @comvi/vue (synthesis §4.4/§4.5), on the BUILT dist:
  * - each entry's runtime exports == the value exports its .d.ts promises, and package.json
  *   `exports` lists exactly the build entries (types, development, default);
- * - at most 60 runtime exports across the core AND vue entries (the sum of both, the same
- *   budget as core + react);
+ * - at most 60 runtime exports across the core AND vue entries (the same budget as core +
+ *   react): a re-export of core's own function from the vue root (so an app imports one
+ *   package) is counted once, in its core entry (lot 0a, 2026-11-30);
  * - `createI18n` wraps core's own constructor (one CORE seam per app), `handover` is core's;
  * - the production build carries no diagnostics; no class, no #private;
  * - every thrown message opens with [@comvi/vue] (0.7 error-stems).
@@ -69,8 +70,30 @@ describe("exports", () => {
     expect(Object.keys(mod).sort()).toEqual(vue[n]);
   });
 
-  it("the root exports createI18n, useI18n, <T> and handover; /format exports useFormat", () => {
-    expect(vue.index).toEqual(["T", "createI18n", "handover", "useI18n"]);
+  it("the root exports createI18n, useI18n, <T>, handover and what an app needs of core; /format exports useFormat", () => {
+    expect(vue.index).toEqual(
+      [
+        "T",
+        "createI18n",
+        "handover",
+        "useI18n",
+        // core's, re-exported: an app imports one package
+        "negotiate",
+        "cdn",
+        "api",
+        "createCatalogStore",
+        "detect",
+        "persist",
+        "devtools",
+        "formatNumber",
+        "formatCurrency",
+        "formatDate",
+        "formatDateRange",
+        "formatRelativeTime",
+        "formatList",
+        "displayName",
+      ].sort(),
+    );
     expect(vue.format).toEqual(["useFormat"]);
   });
 
@@ -90,10 +113,20 @@ describe("exports", () => {
     }
   });
 
-  it("at most 60 runtime exports across the core and vue entries", async () => {
+  it("at most 60 runtime exports across the core and vue entries, a re-export counted once", async () => {
     let total = 0;
     for (const n of CORES) total += Object.keys(await import(js("core", n))).length;
-    for (const n of VUE) total += Object.keys(await import(js("vue", n))).length;
+    for (const n of VUE) {
+      // What a vue entry imports from a core entry is that entry's export, counted there.
+      const fromCore = new Set(
+        [
+          ...fs
+            .readFileSync(js("vue", n), "utf8")
+            .matchAll(/import \{([^}]*)\} from "@comvi\/core[^"]*";/g),
+        ].flatMap((m) => m[1].split(",").map((x) => x.trim())),
+      );
+      total += Object.keys(await import(js("vue", n))).filter((k) => !fromCore.has(k)).length;
+    }
     expect(total).toBeGreaterThan(40);
     expect(total).toBeLessThanOrEqual(60);
   });

@@ -28,6 +28,7 @@ import {
   useMemo,
   useSyncExternalStore,
   type ComponentType,
+  type Context,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -89,9 +90,32 @@ export interface I18nProviderProps {
 /** What a provider gives its subtree: the instance and the state its render shows. */
 export type Ctx = readonly [I18n, State];
 
-// No provider: `0` (development checks it; production trusts the setup).
+// No provider: `0`.
 const C = createContext<Ctx>(0 as never);
 const L = createContext("");
+
+/**
+ * The context of every copy of this module loaded in the page. Two copies of `@comvi/react`
+ * (two versions installed side by side) have two contexts: a hook of one copy under the
+ * provider of the other sees none above it. The list tells that from a missing provider.
+ */
+const copies: Context<Ctx>[] = ((globalThis as any)[Symbol.for("@comvi/react")] ||= []);
+copies.push(C);
+
+/** A hook with no provider of its own copy above: throws, naming two copies when that is why. */
+const none = (): never => {
+  // Read only on the way to the throw: a render that throws keeps no hook state.
+  const two = copies.some((o) => o !== C && useContext(o));
+  throw Error(
+    __DEV__
+      ? two
+        ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
+        : "[@comvi/react] no <I18nProvider> above this component"
+      : two
+        ? "E_COMVI_REACT_COPIES"
+        : "E_COMVI_REACT_PROVIDER",
+  );
+};
 
 /**
  * Rich parts → one node: a Fragment with the parts as varargs (no keys, no cloneElement).
@@ -107,10 +131,16 @@ export const provide = (v: Ctx, children: ReactNode) =>
   );
 
 /** The context of the nearest provider (`<I18nHandover>` reads it). */
-export const useCtx = (): Ctx => {
+export const useCtx = (): Ctx => useContext(C) || none();
+
+/**
+ * The nearest provider's instance and the locale its render shows, or `undefined` with no
+ * provider of this copy above. Never throws: `@comvi/next`'s server boundary reads it to join
+ * an ancestor's instance instead of creating one (`@comvi/react/internal`).
+ */
+export const useOuterI18n = (): readonly [I18n, string] | undefined => {
   const c = useContext(C);
-  if (__DEV__ && !c) throw Error("[@comvi/react] no <I18nProvider> above this component");
-  return c!;
+  return c ? [c[0], c[1].locale] : undefined;
 };
 
 /** Instances whose subtree has painted: `loading` / `suspense` gate the first paint only. */
@@ -255,9 +285,8 @@ const Ts = N<(props: object) => ReactNode>();
  * asked again by a remount — `i18n.load(ns)` retries.
  */
 export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
-  const c = useContext(C);
-  if (__DEV__ && !c) throw Error("[@comvi/react] no <I18nProvider> above this component");
-  const [i, s] = c!;
+  const c = useCtx();
+  const [i, s] = c;
   const x = core(i);
   const n = ns || "default";
   // Held at commit, released by the cleanup (unmount, a new `ns`): a render React abandons

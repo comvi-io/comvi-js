@@ -5,9 +5,34 @@
  */
 export { createI18n } from "@comvi/core";
 export { handover } from "@comvi/core/internal";
+// What an app needs beside the binding, so it imports this one package: the loaders, locale
+// detection and persistence, the devtools hook, the formatters. Re-exports of core's own
+// functions (no copy); an app that does not use one carries none of its code.
+export { negotiate } from "@comvi/core";
+export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
+export { detect, persist } from "@comvi/core/plugins";
+export { devtools } from "@comvi/core/devtools";
+export {
+  formatNumber,
+  formatCurrency,
+  formatDate,
+  formatDateRange,
+  formatRelativeTime,
+  formatList,
+  displayName,
+} from "@comvi/core/format";
 export { I18nProvider, useI18n } from "./binding";
 export { T } from "./T";
 export type { Handover } from "@comvi/core/internal";
+export type {
+  ApiOptions,
+  CatalogStore,
+  CatalogStoreOptions,
+  CdnFallback,
+  CdnOptions,
+} from "@comvi/core/cdn";
+export type { DetectOptions, DetectSource, PersistOptions } from "@comvi/core/plugins";
+export type { RelativeTimeOptions } from "@comvi/core/format";
 export type {
   BoundT,
   I18nProviderProps,
@@ -22,7 +47,9 @@ export type {
   I18nError,
   I18nErrorCode,
   I18nOptions,
+  CatalogInput,
   Loader,
+  OnError,
   Plugin,
   // A generated comvi.d.ts that augments @comvi/solid imports Tag from it (typegen v2).
   Catalogs,

@@ -1,6 +1,6 @@
 /**
  * The production arms (`__DEV__` false), at source level: a hook outside a provider still
- * fails (React's own TypeError, no diagnostic text shipped), and the same app renders the
+ * fails (a short code, no diagnostic text shipped), and the same app renders the
  * same markup as in development — diagnostics never change what renders.
  */
 import type { ReactNode } from "react";
@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createI18n, I18nHandover, I18nProvider, T, useI18n } from "../../src";
 
 describe("production", () => {
-  it("a hook outside a provider throws, without the development message", () => {
+  it("a hook outside a provider throws a short code, without the development message", () => {
     const Probe = () => <p>{useI18n().locale}</p>;
     vi.spyOn(console, "error").mockImplementation(() => {});
     let message = "";
@@ -18,8 +18,7 @@ describe("production", () => {
     } catch (e) {
       message = String(e);
     }
-    expect(message).toMatch(/TypeError/);
-    expect(message).not.toContain("[@comvi/react]");
+    expect(message).toBe("Error: E_COMVI_REACT_PROVIDER");
   });
 
   it("renders the development markup: rich text, plural, handover, a tag without handler", () => {
