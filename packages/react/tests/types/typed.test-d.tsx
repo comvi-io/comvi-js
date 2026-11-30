@@ -4,7 +4,7 @@
  * fire, and every other line must compile.
  */
 import type { ReactElement, ReactNode } from "react";
-import type { BoundTFor, TComponentFor } from "@comvi/core";
+import type { BoundTFor, RichParts, TComponentFor, TranslateFn } from "@comvi/core";
 import {
   createI18n,
   I18nProvider,
@@ -123,6 +123,17 @@ export function Component() {
   ];
   return [s, r, n, c, e1, bt, bt2, bt3, bt4, bt5, bt6, bt7, l, d, b, p];
 }
+
+/**
+ * `TranslateFn<NS>` with no second argument is the instance's `i18n.t` (C2), whatever binding
+ * the program registered: a rich key renders `string | RichParts` and its handler gets the parts
+ * (the binding's own `t` is `TranslateFn<NS, ReactElement>`, `TFor<NS, ReactElement>`).
+ */
+declare const coreT: TranslateFn<"default">;
+export const coreRich: string | RichParts = coreT("terms", { link: (c) => c.join("") });
+// @ts-expect-error a rich key may render parts, not only a string
+export const coreText: string = coreT("terms", { link: (c) => c.join("") });
+export const coreAsT: TranslateFn<"default"> = createI18n({ locale: "en" }).t;
 
 /**
  * The binding's `<T>` types ARE the core's guarded ones with the `components` prop (lot 4b):

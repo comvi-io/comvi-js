@@ -174,9 +174,11 @@ type HandlerOut<V> = V extends Tag ? (Tag extends V ? (chunks: RichParts) => unk
 /**
  * `t()` for namespace NS. Per call, `{ ns }` switches the namespace (and the key set),
  * `{ locale }` the locale and `{ markers: false }` opts out of editor marking; all are
- * optional members of the params object.
+ * optional members of the params object. `Rich` is what a rich key renders besides a string:
+ * by default the instance's own (`i18n.t`, `RichParts`, its tag handlers given the parts,
+ * whatever binding the program registered); a binding's `t` passes its node type (C2).
  */
-export type TranslateFn<NS extends NsOf, Rich = string> = <
+export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   K extends KeysOf[N] | NotAKey,
   N extends NsOf = NS,
 >(

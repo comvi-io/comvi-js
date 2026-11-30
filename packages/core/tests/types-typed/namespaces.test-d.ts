@@ -5,11 +5,11 @@
  * route param) is accepted in all of them without a cast. Checked by `pnpm test:types`
  * (tsconfig.test-types.json): every `@ts-expect-error` must fire, every other line compile.
  */
-import { createI18n } from "@comvi/core";
+import { createI18n, type Tag } from "@comvi/core";
 
 declare module "@comvi/core" {
   interface Catalogs {
-    default: { title: never; greeting: { name: string } };
+    default: { title: never; greeting: { name: string }; terms: { link: Tag } };
     shop: { "cart.title": { count: number } };
   }
 }
