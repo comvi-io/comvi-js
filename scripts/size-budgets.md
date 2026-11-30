@@ -1967,3 +1967,26 @@ recomputed as the final measurement × 1.02 (6,910 × 1.02 → 7,049 today).
   `react-icu-cdn` 6,273 B, +656 over `core-icu-cdn` against the cap +635 (+27 B over the
   branch without it). Budgets move only on the owner's word, so production keeps the old
   behaviour (a TypeError on the empty context); development names the two copies.
+
+## 2026-11-30: lot 0c (review fixes of lot 0), Node v24.22.1
+
+No budget moved. Measured against `ef8fa166`:
+
+| Row                              | Before | After | Why                                                            |
+| -------------------------------- | -----: | ----: | -------------------------------------------------------------- |
+| fw-next-server-default-loader    |  5,929 | 5,860 | esbuild now resolves what it reaches itself with the row's     |
+|                                  |        |       | conditions: `server-only` was measured as its throwing default |
+|                                  |        |       | half (−74 B); the lot's own changes +5 B                       |
+| fw-next-client-default           |  6,902 | 6,945 | the fixture renders `<I18nClientOptions>`, as every app does   |
+| fw-solid-root-create-only (new)  |      — | 5,161 | +0 over core-icu (−2), budget ceil(5,161 × 1.05) = 5,420       |
+| fw-svelte-root-create-only (new) |      — | 5,163 | +0 over core-icu, budget ceil(5,163 × 1.05) = 5,422            |
+
+- **A row's `files` entry must be a client reference.** `size-check.mjs` refuses a file that no
+  server module of its package imports by path, so `fw-next-client-default` cannot name an
+  internal file by hand. Seen red with `dist/client/context.js` (imported by client modules
+  only).
+- **No Vue row.** `@comvi/vue`'s `createI18n` is the binding's own (the instance is also the
+  Vue plugin), so an app that imports only it carries binding code: 5,557 B, +394 over
+  `core-icu`. Not added with a cap it fails; the owner decides.
+- Seen red: both new rows with the binding's `sideEffects` set to `true` (Solid +141 B, Svelte
+  +86 B over core-icu).

@@ -191,3 +191,47 @@ test("a full measurement resolves a conditional transitive dependency with the r
   assert.ok(results[0].minBytes < 100, `measured ${results[0].minBytes} B: the throwing half`);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a `files` entry must be imported by a server module of its package (a client reference)", async () => {
+  const { serverImporters } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.mkdirSync(path.join(dir, "dist/client"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "dist/server"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/a.js" } }),
+  );
+  fs.writeFileSync(path.join(dir, "dist/client/boundary.js"), '"use client";\nexport {};\n');
+  fs.writeFileSync(path.join(dir, "dist/client/context.js"), '"use client";\nexport {};\n');
+  fs.writeFileSync(
+    path.join(dir, "dist/client/options.js"),
+    '"use client";\nimport { c } from "./context.js";\nexport {};\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "dist/server/provider.js"),
+    'import { B } from "../client/boundary.js";\nexport {};\n',
+  );
+  const roots = { "@comvi/x": dir };
+  assert.deepEqual(serverImporters("@comvi/x/dist/client/boundary.js", roots), [
+    path.join(dir, "dist/server/provider.js"),
+  ]);
+  // Imported only by a client module: not a client reference.
+  assert.deepEqual(serverImporters("@comvi/x/dist/client/context.js", roots), []);
+  const results = runSizeCheck({
+    budgets: {
+      fixtures: [
+        {
+          ...row({ name: "by-hand" }),
+          entry: ["@comvi/x/dist/client/context.js"],
+          files: ["@comvi/x/dist/client/context.js"],
+        },
+      ],
+    },
+    fixturesDir: dir,
+    packageRoots: roots,
+  });
+  await assert.rejects(results, /imported by no server module/);
+  fs.rmSync(dir, { recursive: true });
+});

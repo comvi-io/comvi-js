@@ -198,6 +198,36 @@ export function publishedFile(specifier, packageRoots, files = []) {
 }
 
 /**
+ * The published modules of `specifier`'s package that are SERVER modules (no `"use client"`)
+ * and import the file `specifier` names by a relative path: what makes that file a client
+ * reference a row may reach by path. Empty when none does.
+ */
+export function serverImporters(specifier, packageRoots) {
+  const { packageName, subpath } = parseSpecifier(specifier);
+  const pkgDir = packageRoots[packageName];
+  if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+  const target = path.resolve(pkgDir, subpath);
+  const importers = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.m?js$/.test(entry.name) && file !== target) {
+        const code = fs.readFileSync(file, "utf8");
+        if (/^\s*["']use client["']/.test(code)) continue;
+        for (const [, rel] of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g))
+          if (path.resolve(path.dirname(file), rel) === target) importers.push(file);
+      }
+    }
+  };
+  for (const entry of readPackageJson(pkgDir).files ?? ["."]) {
+    const dir = path.resolve(pkgDir, entry);
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir);
+  }
+  return importers;
+}
+
+/**
  * Whether the published `sideEffects` field marks `relTarget` as side-effectful.
  *
  * esbuild applies this itself for paths IT resolves, but a PLUGIN-resolved path
@@ -382,6 +412,13 @@ export async function runSizeCheck({
     // files it reaches by path: a client reference) override the run's.
     const rowConditions = fixture.conditions ?? conditions;
     const files = fixture.files ?? [];
+    // A file reached by path stands for a client reference: a server module of its package
+    // must import it, so the row cannot name an internal file by hand.
+    for (const specifier of files)
+      if (serverImporters(specifier, packageRoots).length === 0)
+        throw new Error(
+          `${fixture.name}: "${specifier}" in \`files\` is imported by no server module of its package; a row reaches by path only the file a server module renders as a client reference`,
+        );
     const unresolved = specifiers.filter(
       (specifier) =>
         publishedFile(specifier, packageRoots, files) === undefined &&

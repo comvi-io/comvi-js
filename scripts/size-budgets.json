@@ -210,6 +210,40 @@
       "note": "Gated one-package floor (lot 0a, COM-220): an app that imports ONLY `createI18n` from the `@comvi/react` root, which re-exports the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B: no loader, plugin, format or binding code reaches the bundle. Budget ceil(5,161 × 1.05) = 5,420 by the rule for a new row; size-budgets.md 2026-11-30."
     },
     {
+      "name": "fw-solid-root-create-only",
+      "entry": ["@comvi/solid"],
+      "fixture": "framework/solid-root-create-only.ts",
+      "external": ["solid-js", "solid-js/*"],
+      "gzipBudgetBytes": 5420,
+      "increment": {
+        "over": "core-icu",
+        "maxBytes": 0
+      },
+      "baseline": {
+        "minBytes": 10561,
+        "gzipBytes": 5161,
+        "measuredAt": "2026-11-30"
+      },
+      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/solid` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,161 × 1.05) = 5,420 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c."
+    },
+    {
+      "name": "fw-svelte-root-create-only",
+      "entry": ["@comvi/svelte"],
+      "fixture": "framework/svelte-root-create-only.ts",
+      "external": ["svelte", "svelte/*"],
+      "gzipBudgetBytes": 5422,
+      "increment": {
+        "over": "core-icu",
+        "maxBytes": 0
+      },
+      "baseline": {
+        "minBytes": 10561,
+        "gzipBytes": 5163,
+        "measuredAt": "2026-11-30"
+      },
+      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/svelte` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,163 × 1.05) = 5,422 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c."
+    },
+    {
       "name": "vue-icu-cdn",
       "entry": ["@comvi/vue", "@comvi/core/cdn"],
       "fixture": "framework/vue-icu-cdn.ts",
@@ -399,7 +433,7 @@
         "gzipBytes": 6910,
         "measuredAt": "2026-11-30"
       },
-      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30."
+      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30. Lot 0c (2026-11-30): the fixture renders the README's `<I18nClientOptions>` above the boundary, whose file the size gate now checks a server module imports: 6,902 → 6,945 B, budget unchanged; size-budgets.md 2026-11-30 lot 0c."
     },
     {
       "name": "fw-next-plugin-node",

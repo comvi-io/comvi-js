@@ -3,10 +3,13 @@
 // server module imports, so the row lists it in `files`; the instance created from the
 // server's payload, `<I18nHandover>` for later payloads, the routing context, the join of a
 // nested provider) and a Client Component reading through the `@comvi/next` root: t() with a
-// plain {name} and a plural.
+// plain {name} and a plural. Above it, the app's `<I18nClientOptions>` (every app has one, in
+// its root layout, README), from a `"use client"` module on the root. The boundary's file is
+// the one the BUILT server provider imports: the size gate checks that a row's `files` entry
+// is imported by a server module of its package.
 import { createElement } from "react";
 import { I18nProvider as Boundary } from "@comvi/next/dist/client/I18nProvider.js";
-import { useI18n } from "@comvi/next";
+import { I18nClientOptions, useI18n } from "@comvi/next";
 
 const Cart = () => {
   const { t } = useI18n();
@@ -14,11 +17,15 @@ const Cart = () => {
 };
 
 export const app = createElement(
-  Boundary,
-  {
-    payload: { locale: "en", timeZone: "UTC", serverNow: 0, catalogs: {} },
-    settings: { fallbackLocale: "en" },
-    routing: { locales: ["en", "de"], defaultLocale: "en" },
-  },
-  createElement(Cart),
+  I18nClientOptions,
+  { onError: () => {} },
+  createElement(
+    Boundary,
+    {
+      payload: { locale: "en", timeZone: "UTC", serverNow: 0, catalogs: {} },
+      settings: { fallbackLocale: "en" },
+      routing: { locales: ["en", "de"], defaultLocale: "en" },
+    },
+    createElement(Cart),
+  ),
 );
