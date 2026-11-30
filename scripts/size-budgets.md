@@ -1990,3 +1990,22 @@ No budget moved. Measured against `ef8fa166`:
   `core-icu`. Not added with a cap it fails; the owner decides.
 - Seen red: both new rows with the binding's `sideEffects` set to `true` (Solid +141 B, Svelte
   +86 B over core-icu).
+
+## 2026-11-30: lot K3 (typegen and CLI contracts), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Two Node-tooling
+rows that inline `@comvi/typegen` moved; no browser row moved. Measured on `ee1dd24a` and after
+each typegen commit of the lot:
+
+| Row                 | Before | Reserved names | Tag = param | Bad response | Catalog twice |  After | Budget = ceiling        |
+| ------------------- | -----: | -------------: | ----------: | -----------: | ------------: | -----: | ----------------------- |
+| fw-next-plugin-node | 11,926 |           +184 |         +71 |          +21 |           +60 | 12,262 | 11,955 → 12,876 (×1.05) |
+| fw-nuxt-module      | 14,796 |           +166 |         +79 |          +24 |           +63 | 15,128 | 15,068 → 15,885 (×1.05) |
+
+- **Reserved names** (COM-214): the list of 17 names with the reason each one never reaches a
+  message, and the error that names the param or tag (`emit.ts`).
+- **Tag = param** (C4): the emitter's check that a tag is not also a param of its message.
+- **Bad response** (C9): `PlatformError.config`, which tells a configuration error from a bad
+  platform answer.
+- **Catalog twice** (C1): the directory scan's error for `<locale>.json` beside
+  `default/<locale>.json`.

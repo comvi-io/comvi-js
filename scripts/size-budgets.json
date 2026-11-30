@@ -440,14 +440,14 @@
       "entry": ["@comvi/next/plugin"],
       "fixture": "framework/next-plugin-node.ts",
       "external": ["next", "next/*", "node:*"],
-      "gzipBudgetBytes": 11955,
-      "ceilingBytes": 11955,
+      "gzipBudgetBytes": 12876,
+      "ceilingBytes": 12876,
       "baseline": {
-        "minBytes": 29614,
-        "gzipBytes": 11720,
-        "measuredAt": "2026-11-10"
+        "minBytes": 30841,
+        "gzipBytes": 12262,
+        "measuredAt": "2026-11-30"
       },
-      "note": "Node tooling, not shipped to a browser: `withComvi` from `@comvi/next/plugin` runs from next.config and is never bundled into an app; the graph is the whole plugin with the inlined typegen of `withComvi({ types })`, and the row guards against an accidental core or React import. Lot 6b owner decision (2026-11-10): the weight of a Node tool is accepted, no code splitting for the row; ceiling = ceil(11,720 × 1.02) = 11,955 from the final measurement under Node v24.22.1 (on lot 6a's nested-catalog typegen; 11,557 → ceiling 11,789 before it), budget = min(ceiling, ceil(11,720 × 1.05)) = 11,955; size-budgets.md 2026-11-10 lot 6b."
+      "note": "Node tooling, not shipped to a browser: `withComvi` from `@comvi/next/plugin` runs from next.config and is never bundled into an app; the graph is the whole plugin with the inlined typegen of `withComvi({ types })`, and the row guards against an accidental core or React import. Lot 6b owner decision (2026-11-10): the weight of a Node tool is accepted, no code splitting for the row; ceiling = ceil(11,720 × 1.02) = 11,955 from the final measurement under Node v24.22.1 (on lot 6a's nested-catalog typegen; 11,557 → ceiling 11,789 before it), budget = min(ceiling, ceil(11,720 × 1.05)) = 11,955; size-budgets.md 2026-11-10 lot 6b. Lot K3 (2026-11-30, provisional, owner 30.11.2026): the inlined typegen refuses reserved names, a tag named like a param and a catalog on disk twice, and tells a bad platform answer from a config error: 11,926 → 12,262 B; budget = ceiling = ceil(12,262 × 1.05) = 12,876; size-budgets.md 2026-11-30 lot K3."
     },
     {
       "name": "fw-next-middleware-edge",
@@ -526,14 +526,14 @@
       "entry": ["@comvi/nuxt"],
       "fixture": "framework/nuxt-module.ts",
       "external": ["@nuxt/kit", "@nuxt/schema", "node:*"],
-      "gzipBudgetBytes": 15068,
-      "ceilingBytes": 15068,
+      "gzipBudgetBytes": 15885,
+      "ceilingBytes": 15885,
       "baseline": {
-        "minBytes": 38348,
-        "gzipBytes": 14772,
-        "measuredAt": "2026-11-24"
+        "minBytes": 39333,
+        "gzipBytes": 15128,
+        "measuredAt": "2026-11-30"
       },
-      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24."
+      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot K3 (2026-11-30, provisional, owner 30.11.2026): the same typegen checks as fw-next-plugin-node: 14,796 → 15,128 B; budget = ceiling = ceil(15,128 × 1.05) = 15,885; size-budgets.md 2026-11-30 lot K3."
     },
     {
       "name": "fw-nuxt-i18n",
