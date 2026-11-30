@@ -141,12 +141,15 @@ function link(target, linkPath) {
  * An app that declares `declares` and has exactly those packages linked into
  * its `node_modules` — nothing else is reachable from the app root.
  */
-function makeApp({ declares, node10 = false }) {
+function makeApp({ declares, node10 = false, locales = { "en.json": CATALOG } }) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-strict-consumer-"));
   appRoots.push(app);
 
-  fs.mkdirSync(path.join(app, "locales"), { recursive: true });
-  fs.writeFileSync(path.join(app, "locales", "en.json"), CATALOG, "utf8");
+  // `<locale>.json` is the `default` namespace, `<ns>/<locale>.json` namespace `ns`.
+  for (const [file, json] of Object.entries(locales)) {
+    fs.mkdirSync(path.dirname(path.join(app, "locales", file)), { recursive: true });
+    fs.writeFileSync(path.join(app, "locales", file), json, "utf8");
+  }
 
   for (const specifier of declares) {
     link(packageDir(specifier), path.join(app, "node_modules", ...specifier.split("/")));
@@ -389,6 +392,46 @@ async function nextCase(declares, { augments }) {
   return failures;
 }
 
+/**
+ * An app declaring `declares`, its catalogs `locales`, whose source is `lines`: each line ending
+ * in `// error` must get a type error and every other line none. Two passes, as `nextCase`: with
+ * `@ts-expect-error` above each such line nothing may be reported (so the others compile and each
+ * marked line errs), and without it each marked line must be reported on its own line.
+ */
+async function linesCase({ declares, locales, lines }) {
+  const app = makeApp({ declares, locales });
+  const failures = [];
+  await generate(app);
+  report(fs.readFileSync(path.join(app, "comvi.d.ts"), "utf8").split("\n").slice(0, 2).join("\n"));
+  const write = (expect) =>
+    fs.writeFileSync(
+      path.join(app, "index.ts"),
+      lines
+        .flatMap((line) =>
+          expect && line.endsWith("// error")
+            ? [`${line.match(/^\s*/)[0]}// @ts-expect-error the types must reject this`, line]
+            : [line],
+        )
+        .join("\n"),
+    );
+  write(true);
+  const known = typecheck(app);
+  report(known.output || "(no diagnostics — the valid lines compile, each marked line errs)");
+  if (known.output !== "") failures.push(`unexpected diagnostics:\n${known.output}`);
+  write(false);
+  const marked = typecheck(app);
+  const want = lines.flatMap((line, i) => (line.endsWith("// error") ? [i + 1] : []));
+  const missed = want.filter((n) => !marked.output.includes(`index.ts(${n},`));
+  if (missed.length) failures.push(`no type error on line(s) ${missed.join(", ")} of index.ts`);
+  report(`${want.length - missed.length} of ${want.length} marked lines rejected`);
+  if (/TS2307|TS2882/.test(marked.output)) {
+    failures.push("TypeScript could not resolve a module the app or its declaration names");
+  }
+  return failures;
+}
+
+const SHOP = JSON.stringify({ title: "Shop", "cart.title": "{count} items" });
+
 const cases = [
   {
     name: "A. an app declaring only @comvi/react, with core reachable only through it",
@@ -442,6 +485,60 @@ const cases = [
   {
     name: "G. a Next app declaring @comvi/next and @comvi/react: the binding is augmented",
     run: () => nextCase(["@comvi/next", "@comvi/react"], { augments: "@comvi/react" }),
+  },
+  {
+    // COM-209: the namespace arguments that type nothing else check a literal against the
+    // declared names, and take a name held in a `string` (a URL, a route param) without a cast.
+    name: "H. a React app: a misspelt namespace errs in namespaces, load(), add(), has(); a string passes",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/react"],
+        locales: { "en.json": CATALOG, "shop/en.json": SHOP },
+        lines: [
+          'import { createI18n } from "@comvi/react";',
+          "declare const fromUrl: string;",
+          'const i18n = createI18n({ locale: "en", namespaces: ["default", "shop"] });',
+          'createI18n({ locale: "en", namespaces: [fromUrl] });',
+          'createI18n({ locale: "en", namespaces: ["acount"] }); // error',
+          'void i18n.load("shop");',
+          "void i18n.load(fromUrl);",
+          'void i18n.load("acount"); // error',
+          'i18n.add("en", { hello: "Hi" }, "shop");',
+          'i18n.add("en", { hello: "Hi" }, fromUrl);',
+          'i18n.add("en", { hello: "Hi" }, "acount"); // error',
+          'i18n.has("hello", { ns: "shop" });',
+          'i18n.has("hello", { ns: fromUrl });',
+          'i18n.has("hello", { ns: "acount" }); // error',
+          'i18n.ns("acount"); // error',
+          "",
+        ],
+      }),
+  },
+  {
+    // N1: no `default` namespace — `t` and the `<T>` of `useI18n()` take a key with its `ns`.
+    name: "I. a React app whose catalogs declare no default namespace: t and <T> by their ns",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/react"],
+        locales: { "shop/en.json": SHOP, "admin/en.json": JSON.stringify({ dash: "Dash" }) },
+        lines: [
+          'import { createI18n, useI18n } from "@comvi/react";',
+          'const i18n = createI18n({ locale: "en", namespaces: ["shop", "admin"] });',
+          'i18n.t("title", { ns: "shop" });',
+          'i18n.t("cart.title", { ns: "shop", count: 1 });',
+          'i18n.t("title"); // error',
+          'i18n.t("dash", { ns: "shop" }); // error',
+          "export function C() {",
+          "  const { t, T } = useI18n();",
+          '  t("dash", { ns: "admin" });',
+          '  t("title"); // error',
+          '  T({ i18nKey: "title", ns: "shop" });',
+          '  T({ i18nKey: "title" }); // error',
+          '  useI18n("shop").t("title");',
+          "}",
+          "",
+        ],
+      }),
   },
 ];
 
