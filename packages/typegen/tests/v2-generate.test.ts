@@ -157,6 +157,25 @@ describe("generate()", () => {
     expect(out(root)).toBe(before);
   });
 
+  it("reads the CLI's spellings of the default template the same way (A3)", async () => {
+    for (const fileTemplate of [
+      "{namespace}/{languageTag}.{extension}",
+      "{namespace}\\{languageTag}.json",
+    ]) {
+      const root = app(CATALOGS);
+      const r = await generate({
+        from: "locales",
+        out: "comvi.d.ts",
+        root,
+        sourceLocale: "en",
+        fileTemplate,
+      });
+      const plain = await generate({ from: "locales", out: "b.d.ts", root, sourceLocale: "en" });
+      expect(r.content).toBe(plain.content);
+      expect(r.content).toContain('"default": {');
+    }
+  });
+
   it("<locale>.json and default/<locale>.json are one catalog twice: an error naming both", async () => {
     // The root file IS the `default` namespace (the CDN's layout, core's `cdn()` root):
     // with both on disk one would be dropped silently; `comvi pull`/`push` refuse it too.

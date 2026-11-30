@@ -738,6 +738,27 @@ describe("TranslationSync", () => {
     expect(result.locales).toEqual(["en"]);
     expect(result.namespaces).toEqual(["common"]);
     expect(result.translations.en.common.hello).toBe("Hallo");
+    // The real tree, not one file named `common\en.json` (A3).
+    expect(await fs.readdir(dir)).toEqual(["common"]);
+    expect(await fs.readFile(join(dir, "common", "en.json"), "utf-8")).toContain("Hallo");
+  });
+
+  it("{namespace}/{languageTag}.{extension} is the default layout: <locale>.json is `default` (A3)", async () => {
+    const dir = await makeTempDir("comvi-cli-sync");
+    await fs.mkdir(join(dir, "shop"), { recursive: true });
+    await fs.writeFile(join(dir, "en.json"), '{"title":"Title"}\n');
+    await fs.writeFile(join(dir, "shop", "en.json"), '{"cart":"Cart"}\n');
+    const sync = makeSync(dir, "{namespace}/{languageTag}.{extension}");
+
+    expect((await sync.readTranslations()).translations).toEqual({
+      en: { default: { title: "Title" }, shop: { cart: "Cart" } },
+    });
+    await sync.writeTranslations({
+      locales: ["de"],
+      namespaces: ["default"],
+      translations: { de: { default: { title: "Titel" } } },
+    });
+    expect(await fs.readFile(join(dir, "de.json"), "utf-8")).toContain("Titel");
   });
 
   it("honors the {extension} placeholder and ignores other extensions", async () => {

@@ -105,7 +105,10 @@ export class LocalSource {
 
   constructor(options: LocalSourceOptions) {
     this.dir = path.resolve(options.dir);
-    const template = (options.fileTemplate ?? DEFAULT_FILE_TEMPLATE).replace(/\\/g, "/");
+    // One spelling, as the CLI's: `/` separators, and `.{extension}` is `.json`.
+    const template = (options.fileTemplate ?? DEFAULT_FILE_TEMPLATE)
+      .replace(/\\/g, "/")
+      .replace("{extension}", "json");
     if (template.split("{languageTag}").length !== 2)
       throw new Error(`fileTemplate must contain {languageTag} once, received "${template}"`);
     this.template = templateRegex(template);

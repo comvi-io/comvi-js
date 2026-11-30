@@ -78,8 +78,7 @@ function generateOptions(config: ComviConfig, flags: TypegenFlags): GenerateOpti
     out: path.resolve(flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH),
     root: ConfigLoader.dirOf(config),
     sourceLocale: flags.sourceLocale ?? config.sourceLocale,
-    // `.{extension}` is the CLI's spelling of the one format it writes.
-    fileTemplate: config.fileTemplate?.replace("{extension}", "json"),
+    fileTemplate: config.fileTemplate,
     augment: config.augment,
     onMessage: print,
   };

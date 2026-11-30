@@ -7,7 +7,7 @@ import type {
   PullResult,
   TranslationDiff,
 } from "../types";
-import { DEFAULT_NAMESPACE, isDefaultFileTemplate } from "../defaults";
+import { DEFAULT_NAMESPACE, isDefaultFileTemplate, normalizeFileTemplate } from "../defaults";
 import { flat, type CatalogInput } from "@comvi/typegen";
 import { TypegenError, ErrorCodes, wrapError } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
@@ -83,7 +83,7 @@ export class TranslationSync {
 
   constructor(options: TranslationSyncOptions) {
     this.translationsPath = resolve(options.translationsPath);
-    this.fileTemplate = options.fileTemplate;
+    this.fileTemplate = normalizeFileTemplate(options.fileTemplate);
     this.format = options.format;
   }
 
