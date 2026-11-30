@@ -1,12 +1,21 @@
 "use client";
 
-import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  useContext,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { createI18n, I18nHandover, I18nProvider as Provider, type I18nOptions } from "@comvi/react";
 import { useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
 import { BrowserOptionsContext } from "./context";
+
+declare const __DEV__: boolean;
 
 /**
  * The settings of the request's instance the browser instance must share, handed over as
@@ -20,48 +29,92 @@ export interface BoundaryProps {
   payload: Handover;
   settings?: ServerSettings;
   routing?: RoutingConfig;
-  loading?: ReactNode;
-  suspense?: boolean;
   children?: ReactNode;
 }
 
+/** Development: each Next-specific warning is shown once per page load. */
+let warnedDetect = false;
+let warnedSwitch = false;
+
+/** A provider of the locale the provider above renders: its catalogs go into that instance. */
+const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
+  createElement(I18nHandover, { catalogs: payload.catalogs }, children);
+
+/**
+ * A provider with an instance of its own: created in render from data only (no plugin, no
+ * pinned namespace, so a render React discards starts nothing), its plugins set up after the
+ * commit and torn down when React disconnects the effect (Strict Mode and `<Activity>` set
+ * them up again). The instance is never destroyed: once unmounted, nothing references it.
+ */
+const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
+  // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
+  const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
+  const [[own, use]] = useState(() => {
+    const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
+    if (__DEV__) {
+      const set = i.setLocale;
+      i.setLocale = (l) => {
+        if (!warnedSwitch) {
+          warnedSwitch = true;
+          console.warn(
+            "[@comvi/next] setLocale() on a Next.js instance: in Next.js the locale is the URL's, switched by navigation (<Link locale>, useLocalizedRouter()). It switches this instance only; a nested <I18nProvider> of the old locale gets an instance of its own.",
+          );
+        }
+        return set(l);
+      };
+    }
+    return [i, plugins || []] as const;
+  });
+  useEffect(() => {
+    const downs: (void | (() => void))[] = [];
+    const off = () => {
+      for (const d of downs.reverse())
+        try {
+          if (d) d();
+        } catch (e) {
+          setTimeout(() => {
+            throw e;
+          });
+        }
+    };
+    try {
+      for (const p of use)
+        // The locale is the URL's: Next detects it in middleware, not in the browser.
+        if (p.name != "detect") downs.push(p.setup(own));
+        else if (__DEV__ && !warnedDetect) {
+          warnedDetect = true;
+          console.warn(
+            "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`localeDetection` in defineRouting). persist() and devtools() work as usual.",
+          );
+        }
+    } catch (e) {
+      // What the earlier plugins set up is torn down before the throw.
+      off();
+      throw e;
+    }
+    return off;
+  }, [own]);
+  return createElement(
+    Provider,
+    { i18n: own },
+    createElement(I18nHandover, { catalogs: payload.catalogs, locale: payload.locale }, children),
+  );
+};
+
 /**
  * INTERNAL: the browser side of a server `<I18nProvider>`, a client reference it renders with
- * the request's payload. Order: data → instance → gate → content. Decided once, at mount:
- *
- * - no provider above, or one that renders ANOTHER locale: creates the browser instance from
- *   `{ ...browserOptions, ...settings, ...payload }` (the options of an `<I18nClientOptions>`
- *   above; the server's settings and payload win) and provides it — an instance of its own,
- *   isolated from the ancestor's;
- * - a provider above that renders THIS locale: creates nothing and hands its catalogs into
- *   that instance (`<I18nHandover>`), so it shares the ancestor's options; its own `loading`
- *   and `suspense` do nothing (its catalogs come with it, nothing is loading for them).
- *
- * A later payload of the same mount (`router.refresh()`, a layout rendered again, another
- * locale) reaches the instance through `<I18nHandover>`: its subtree renders with it at once
- * (a slot that failed renders the server's fallback), nothing remounts.
+ * the request's payload. Decided on EVERY render: with a provider above that renders this
+ * locale now, it JOINS that instance (hands its catalogs in, never a locale); otherwise it owns
+ * an instance, isolated, created from `{ onError, missing, loader }` of an `<I18nClientOptions>`
+ * above with the server's settings and payload. The two are different components, so a change
+ * of mode remounts the subtree; `RoutingProvider` stays outside it. A later payload of the
+ * same mode (`router.refresh()`, a whole-app switch) reaches the instance through
+ * `<I18nHandover>`: nothing remounts.
  */
-export function I18nProvider({
-  payload,
-  settings,
-  routing,
-  loading,
-  suspense,
-  children,
-}: BoundaryProps): ReactElement {
+export function I18nProvider(props: BoundaryProps): ReactElement {
+  const { payload, routing } = props;
   const outer = useOuterI18n();
-  const browser = useContext(BrowserOptionsContext);
-  const [own] = useState(() =>
-    outer && outer[1] === payload.locale
-      ? null
-      : createI18n({ ...browser, ...settings, ...payload }),
-  );
-  const handed = createElement(
-    I18nHandover,
-    { catalogs: payload.catalogs, locale: payload.locale },
-    children,
-  );
-  const tree = own ? createElement(Provider, { i18n: own, loading, suspense }, handed) : handed;
+  const tree = createElement(outer && outer[1] === payload.locale ? Joined : Owner, props);
   return routing
     ? createElement(RoutingProvider, { routing, locale: payload.locale, children: tree })
     : tree;

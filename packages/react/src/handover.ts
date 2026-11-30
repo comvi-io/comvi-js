@@ -93,7 +93,8 @@ export const I18nHandover = ({
 }: I18nHandoverProps): ReactElement => {
   if (target !== undefined && !canonicalize(target))
     throw RangeError(__DEV__ ? `[@comvi/react] invalid locale "${target}"` : target);
-  const [i, base] = useCtx();
+  // `up`: the commit of a handover above on the same instance (none below a provider).
+  const [i, base, up] = useCtx();
   // Locale handover as DERIVED state, never a render-time write: render the target while
   // the published locale has not moved since the prop was given (`lrev`), then follow it.
   // [instance, target, locale and `lrev` when the target was given, the payload a failed switch
@@ -108,20 +109,31 @@ export const I18nHandover = ({
   /** The [instance, catalogs] pair published last (written at commit only). */
   const done = useRef<readonly [I18n, HandoverCatalogs]>(undefined);
   const fresh = (d = done.current) => catalogs && !(d && d[0] == i && d[1] == catalogs);
-  const v = useMemo(
-    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc)],
-    [i, base, catalogs, loc],
-  );
-  useCommit(() => {
+  /**
+   * The commit of this payload, outer ones first: when payloads of several handovers arrive in
+   * one commit (a first load, `router.refresh()`), the inner one is written last and wins; an
+   * outer one's own effect, run after, finds its payload written. Alone, the later one wins.
+   */
+  const put = () => {
+    if (up) up();
     if (fresh()) {
       // Own keys only, as view() renders them: an inherited catalog is never committed. Each
       // slot fully replaces the instance's (a key the server no longer has is gone, `{}` is
-      // empty, `null` fails the pair); a slot the payload omits is not changed.
+      // empty, `null` fails the pair); a slot the payload omits is not changed — nor, in a
+      // nested handover, a `null` one over a catalog the instance holds.
       for (const n of Object.keys(catalogs!))
-        for (const l of Object.keys(catalogs![n])) core(i).f(l, n, catalogs![n][l]);
+        for (const l of Object.keys(catalogs![n]))
+          if (!(up && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
+            core(i).f(l, n, catalogs![n][l]);
       done.current = [i, catalogs!];
     }
-  }, [i, catalogs]);
+  };
+  const v = useMemo(
+    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, up), put],
+    // `up` too: a stored `put` must call the current outer commit, never an old payload's.
+    [i, base, catalogs, loc, up],
+  );
+  useCommit(put, [i, catalogs]);
   // The locale is decided when the instance, the target or the payload changes, by the CURRENT
   // payload — while the target is still pursued: a new payload never undoes a setLocale() made
   // since. Runs after the catalogs effect, so the switch finds the handed-over catalogs in place.

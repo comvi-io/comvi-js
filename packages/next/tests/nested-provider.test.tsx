@@ -5,7 +5,7 @@
  * - a nested provider of the locale its ancestor renders creates no instance: it hands its
  *   catalogs to the ancestor's instance and shares its options;
  * - a nested provider of another locale creates an instance of its own, isolated;
- * - the join-or-create decision is made once, at mount;
+ * - the join-or-create decision is made on every render (lot 0d; see provider-lifecycle.test.tsx);
  * - `<I18nClientOptions>` above the outermost provider gives the browser instance `onError`,
  *   `plugins`, `loader`, `missing` — read once, when the instance is created — and a hook may
  *   compute them; the server's `fallbackLocale` and `formats` win;
@@ -95,10 +95,11 @@ describe("a nested provider", () => {
     expect(screen.getByTestId("layout").textContent).toBe("en|Hi");
     expect(screen.getByTestId("mixed").textContent).toBe("de|Hallo");
     expect(seen.get("mixed")![0]).not.toBe(seen.get("layout")![0]);
-    expect(made.map((i) => i.locale)).toEqual(["en", "de"]);
+    // Set up after commit, the nested provider's effect first: the order is not the contract.
+    expect(made.map((i) => i.locale).sort()).toEqual(["de", "en"]);
   });
 
-  it("decides once, at mount: a later payload of another locale switches, it does not re-decide", async () => {
+  it("decides on every render (lot 0d): a later payload of another locale isolates it; the ancestor keeps its locale", async () => {
     const { made, plugin } = counter();
     const tree = (locale: string) => (
       <I18nClientOptions plugins={[plugin]}>
@@ -111,9 +112,11 @@ describe("a nested provider", () => {
     );
     const { rerender } = render(tree("en"));
     await act(async () => rerender(tree("de")));
-    // Joined at mount: no instance appears for the new locale; the handover switches the shared one.
-    expect(made).toHaveLength(1);
+    // Joined at mount, isolated now: an instance of its own for the new locale; the shared one stays.
+    expect(made).toHaveLength(2);
+    expect(made[0].locale).toBe("en");
     expect(screen.getByTestId("page").textContent).toBe("de|de");
+    expect(seen.get("page")![0]).toBe(made[1]);
   });
 });
 

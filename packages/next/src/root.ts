@@ -13,11 +13,23 @@
  * when it is spread (a spread skips the excess-property check, so it would drop `routing`).
  */
 import type { ReactElement } from "react";
+import type { I18n } from "@comvi/core";
 import type { I18nProviderProps as ReactI18nProviderProps } from "@comvi/react";
 import type { ServerI18nProviderProps } from "./server/I18nProvider";
+import type { ServerInstance } from "./server/getI18n";
 
-/** The client provider's props: any instance, no `routing` (that is the server provider's). */
-export type ClientI18nProviderProps = ReactI18nProviderProps & { routing?: never };
+/**
+ * The request's instance's own mark: a browser instance has none. The client arm requires its
+ * absence, so `<I18nProvider i18n={requestInstance} loading>` is the server provider's (which
+ * takes no `loading`), not the client one's.
+ */
+type NotServer = { readonly [K in Exclude<keyof ServerInstance, keyof I18n>]?: never };
+
+/** The client provider's props: a browser instance, no `routing` (that is the server provider's). */
+export type ClientI18nProviderProps = ReactI18nProviderProps & {
+  i18n: NotServer;
+  routing?: never;
+};
 
 /** Either provider's props: type a wrapper of `<I18nProvider>` with this. */
 export type I18nProviderProps = ServerI18nProviderProps | ClientI18nProviderProps;

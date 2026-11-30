@@ -1,0 +1,494 @@
+/**
+ * The lifecycle of the Next client boundary (lot 0d; owner's contract 27–30.11.2026):
+ *
+ * - a nested provider JOINS its ancestor's instance while its locale is the one that ancestor
+ *   renders NOW, on every render; another locale is always isolated (an instance of its own),
+ *   and a change of mode remounts the nested provider's subtree;
+ * - only the provider that created an instance changes its locale; a joined one hands in
+ *   catalogs only;
+ * - plugins are set up after the provider commits and torn down when React disconnects its
+ *   effects (Strict Mode, unmount); a render React discarded sets up nothing and loads nothing;
+ *   the browser instance pins no namespace;
+ * - one slot handed over by several providers: the later payload wins, and the inner one when
+ *   they arrive together; a `null` slot from a joined provider keeps a catalog already in;
+ * - `<I18nClientOptions>` forwards exactly `onError`, `plugins`, `loader`, `missing`;
+ * - `detect()` is not set up in Next; `setLocale()` on a Next instance warns in development.
+ *
+ * Work is counted (setups, teardowns, loader calls, mounts), never timed.
+ */
+import { Component, StrictMode, Suspense, useEffect, useState, type ReactNode } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useI18n, type I18n, type I18nError, type Plugin } from "@comvi/react";
+import { detect, persist } from "@comvi/core/plugins";
+import { devtools } from "@comvi/core/devtools";
+import type { Handover } from "@comvi/core/ssr";
+import { I18nProvider as Boundary } from "../src/client/I18nProvider";
+import { I18nClientOptions } from "../src/client/I18nClientOptions";
+
+const payload = (locale: string, catalogs: Handover["catalogs"]): Handover => ({
+  locale,
+  timeZone: "UTC",
+  serverNow: 0,
+  catalogs,
+});
+
+/** A plugin that counts its setups and teardowns, and the instances it was set up on. */
+const counting = () => {
+  const n = { setups: 0, teardowns: 0, on: [] as I18n[] };
+  const plugin: Plugin = {
+    name: "count",
+    setup: (i) => {
+      n.setups++;
+      n.on.push(i);
+      return () => void n.teardowns++;
+    },
+  };
+  return { n, plugin, live: () => n.setups - n.teardowns };
+};
+
+/** Every component that renders it records the instance and the locale it reads. */
+const seen = new Map<string, [I18n, string]>();
+function Probe({ id, ns = "default", k }: { id: string; ns?: string; k: string }) {
+  const { t, i18n, locale, isReady, isFetching } = useI18n(ns);
+  seen.set(id, [i18n, locale]);
+  return (
+    <p data-testid={id} data-ready={String(isReady)} data-fetching={String(isFetching)}>
+      {`${locale}|${t(k)}`}
+    </p>
+  );
+}
+const text = (id: string) => screen.getByTestId(id).textContent;
+
+/** Writes to `document.cookie` (the accessor lives on a prototype of `document`). */
+const cookieWrites = () => {
+  let p: object | null = document;
+  while (p && !Object.getOwnPropertyDescriptor(p, "cookie")) p = Object.getPrototypeOf(p);
+  return vi.spyOn(p as Document, "cookie", "set");
+};
+
+const warnings = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+const warned = (spy: ReturnType<typeof warnings>, part: string) =>
+  spy.mock.calls.filter((c) => String(c[0]).includes(part));
+
+class Catch extends Component<{ children: ReactNode }, { error?: unknown }> {
+  state: { error?: unknown } = {};
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  render() {
+    return this.state.error ? (
+      <i data-testid="caught">{String(this.state.error)}</i>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+beforeEach(() => {
+  seen.clear();
+  window.__COMVI__ = [];
+  document.cookie = "comvi_locale=; max-age=0; path=/";
+});
+afterEach(() => {
+  window.__COMVI__ = [];
+});
+
+const both = { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } };
+
+describe("a nested provider re-decides on every render (rule 1–3)", () => {
+  it("D1: root en, a nested provider en→de: it isolates; the root's locale, its sibling and the cookie do not change", async () => {
+    const writes = cookieWrites();
+    const tree = (child: string) => (
+      <I18nClientOptions plugins={[persist()]}>
+        <Boundary payload={payload("en", both)}>
+          <Probe id="sibling" k="hi" />
+          <Boundary payload={payload(child, { default: { [child]: both.default[child as "en"] } })}>
+            <Probe id="child" k="hi" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree("en"));
+    await act(async () => {});
+    const root = seen.get("sibling")![0];
+    writes.mockClear();
+    await act(async () => rerender(tree("de")));
+    await act(async () => {});
+    expect(text("child")).toBe("de|Hallo");
+    expect(text("sibling")).toBe("en|Hi");
+    expect(root.locale).toBe("en");
+    expect(seen.get("child")![0]).not.toBe(root);
+    expect(writes).toHaveBeenCalledTimes(0);
+  });
+
+  it("D2: a nested provider de→en joins the layout's instance; one plugin registration lives", async () => {
+    const { plugin, live } = counting();
+    const tree = (child: string) => (
+      <I18nClientOptions plugins={[plugin]}>
+        <Boundary payload={payload("en", both)}>
+          <Probe id="layout" k="hi" />
+          <Boundary payload={payload(child, { default: { [child]: both.default[child as "en"] } })}>
+            <Probe id="child" k="hi" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree("de"));
+    await act(async () => {});
+    expect(live()).toBe(2);
+    await act(async () => rerender(tree("en")));
+    await act(async () => {});
+    expect(text("child")).toBe("en|Hi");
+    expect(seen.get("child")![0]).toBe(seen.get("layout")![0]);
+    expect(live()).toBe(1);
+  });
+
+  it("D3: the root en→de while a nested provider stays en: two live instances, the nested one renders English", async () => {
+    const { plugin, live } = counting();
+    const child = { default: { en: { hi: "Hi" } } };
+    const tree = (root: string) => (
+      <I18nClientOptions plugins={[plugin]}>
+        <Boundary payload={payload(root, both)}>
+          <Probe id="layout" k="hi" />
+          <Boundary payload={payload("en", child)}>
+            <Probe id="child" k="hi" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree("en"));
+    await act(async () => {});
+    await act(async () => rerender(tree("de")));
+    await act(async () => {});
+    expect(live()).toBe(2);
+    expect(text("layout")).toBe("de|Hallo");
+    expect(text("child")).toBe("en|Hi");
+    expect(seen.get("child")![0]).not.toBe(seen.get("layout")![0]);
+  });
+
+  it("D4: a whole-app switch (both payloads en→de in one render) remounts nothing and sets up nothing again", async () => {
+    const { n, plugin } = counting();
+    let mounts = 0;
+    let bump: (v: string) => void = () => {};
+    function Page() {
+      const [v, setV] = useState("initial");
+      bump = setV;
+      useEffect(() => void mounts++, []);
+      return <p data-testid="state">{v}</p>;
+    }
+    const tree = (l: string) => (
+      <I18nClientOptions plugins={[plugin]}>
+        <Boundary payload={payload(l, { default: { [l]: both.default[l as "en"] } })}>
+          <Probe id="layout" k="hi" />
+          <Boundary payload={payload(l, { page: { [l]: { title: l } } })}>
+            <Page />
+            <Probe id="page" ns="page" k="title" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree("en"));
+    await act(async () => {});
+    await act(async () => bump("kept"));
+    await act(async () => rerender(tree("de")));
+    await act(async () => {});
+    expect(text("page")).toBe("de|de");
+    expect(text("layout")).toBe("de|Hallo");
+    expect(text("state")).toBe("kept");
+    expect(mounts).toBe(1);
+    expect(n.setups).toBe(1);
+  });
+});
+
+describe("plugins run between commit and disconnect (rule 5–6)", () => {
+  it("D5: devtools() over N mount/unmount cycles: one queue entry while mounted, none after", async () => {
+    for (let c = 0; c < 3; c++) {
+      const { unmount } = render(
+        <I18nClientOptions plugins={[devtools()]}>
+          <Boundary payload={payload("en", both)}>
+            <Probe id="p" k="hi" />
+          </Boundary>
+        </I18nClientOptions>,
+      );
+      await act(async () => {});
+      expect(window.__COMVI__).toHaveLength(1);
+      unmount();
+      expect(window.__COMVI__).toHaveLength(0);
+    }
+  });
+
+  it("D6: <StrictMode>: one live registration while mounted, none after; one devtools entry", async () => {
+    const { plugin, live } = counting();
+    const { unmount } = render(
+      <StrictMode>
+        <I18nClientOptions plugins={[plugin, devtools()]}>
+          <Boundary payload={payload("en", both)}>
+            <Probe id="p" k="hi" />
+          </Boundary>
+        </I18nClientOptions>
+      </StrictMode>,
+    );
+    await act(async () => {});
+    expect(live()).toBe(1);
+    expect(window.__COMVI__).toHaveLength(1);
+    unmount();
+    expect(live()).toBe(0);
+    expect(window.__COMVI__).toHaveLength(0);
+  });
+
+  it("D7: a render that never commits (a child suspended forever) sets up nothing and loads nothing", async () => {
+    const { n, plugin } = counting();
+    const loader = vi.fn(async () => ({}));
+    const Never = (): never => {
+      throw new Promise(() => {});
+    };
+    render(
+      <Suspense fallback={<i data-testid="fallback">…</i>}>
+        <I18nClientOptions plugins={[plugin, devtools()]} loader={loader}>
+          <Boundary payload={payload("en", { account: { en: {} } })}>
+            <Probe id="p" k="hi" />
+            <Never />
+          </Boundary>
+        </I18nClientOptions>
+      </Suspense>,
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("fallback")).toBeTruthy();
+    expect(n.setups).toBe(0);
+    expect(loader).toHaveBeenCalledTimes(0);
+    expect(window.__COMVI__).toHaveLength(0);
+  });
+
+  it("D8: a loader and a payload without `default`: nothing loads before commit; after it, one call per pair a component holds", async () => {
+    const loader = vi.fn(async () => ({ hi: "loaded" }));
+    const atRender: number[] = [];
+    const Spy = () => (atRender.push(loader.mock.calls.length), null);
+    render(
+      <I18nClientOptions loader={loader}>
+        <Boundary payload={payload("en", { account: { en: { title: "Account" } } })}>
+          <Spy />
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    expect(atRender).toEqual([0]);
+    await act(async () => {});
+    expect(text("p")).toBe("en|loaded");
+    expect(loader.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([["en", "default"]]);
+  });
+
+  it("D17: a plugin that throws in setup as the second: the first one's teardown runs once", async () => {
+    const { n, plugin } = counting();
+    const bad: Plugin = {
+      name: "bad",
+      setup: () => {
+        throw Error("boom");
+      },
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <Catch>
+        <I18nClientOptions plugins={[plugin, bad]}>
+          <Boundary payload={payload("en", both)}>
+            <Probe id="p" k="hi" />
+          </Boundary>
+        </I18nClientOptions>
+      </Catch>,
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("caught").textContent).toContain("boom");
+    expect(n.setups).toBe(1);
+    expect(n.teardowns).toBe(1);
+  });
+});
+
+describe("one slot handed over by several providers (rule 8–10)", () => {
+  it("D9–D11: at mount the inner wins; on a refresh of both the inner wins; a later payload of the root alone wins", async () => {
+    const tree = (root: Handover["catalogs"], child: Handover["catalogs"]) => (
+      <Boundary payload={payload("en", root)}>
+        <Probe id="sibling" k="hi" />
+        <Boundary payload={payload("en", child)}>
+          <Probe id="child" k="hi" />
+        </Boundary>
+      </Boundary>
+    );
+    const r1 = { default: { en: { hi: "old" } } };
+    const c1 = { default: { en: { hi: "new" } } };
+    const { rerender } = render(tree(r1, c1));
+    await act(async () => {});
+    // D9
+    expect([text("sibling"), text("child")]).toEqual(["en|new", "en|new"]);
+    // D10: router.refresh(): both payloads new in one render.
+    const c2 = { default: { en: { hi: "new2" } } };
+    await act(async () => rerender(tree({ default: { en: { hi: "old2" } } }, c2)));
+    await act(async () => {});
+    expect([text("sibling"), text("child")]).toEqual(["en|new2", "en|new2"]);
+    // D11: a new payload for the root only (the child's is the same object).
+    await act(async () => rerender(tree({ default: { en: { hi: "root3" } } }, c2)));
+    await act(async () => {});
+    expect([text("sibling"), text("child")]).toEqual(["en|root3", "en|root3"]);
+  });
+
+  it("D12: `null` from a joined provider over a catalog in place: nothing is dropped, nothing fails", async () => {
+    const codes: string[] = [];
+    const onError = (e: I18nError) => void codes.push(`${e.code}:${e.locale}:${e.ns}`);
+    const tree = (
+      <I18nClientOptions onError={onError}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" } } })}>
+          <Probe id="sibling" k="hi" />
+          <Boundary payload={payload("en", { default: { en: null } })}>
+            <Probe id="child" k="hi" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>
+    );
+    // The server render (and so the hydration) agrees with the commit.
+    expect(renderToString(tree)).not.toContain("|hi<");
+    render(tree);
+    expect([text("sibling"), text("child")]).toEqual(["en|Hi", "en|Hi"]);
+    await act(async () => {});
+    expect([text("sibling"), text("child")]).toEqual(["en|Hi", "en|Hi"]);
+    expect(codes.filter((c) => c.startsWith("load_failed"))).toEqual([]);
+  });
+
+  it("D13: `null` from a joined provider with no catalog: the pair is failed, not loading, not requested", async () => {
+    const loader = vi.fn(async () => ({ title: "x" }));
+    render(
+      <I18nClientOptions loader={loader}>
+        <Boundary payload={payload("en", { default: { en: {} } })}>
+          <Boundary payload={payload("en", { account: { en: null } })}>
+            <Probe id="child" ns="account" k="title" />
+          </Boundary>
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    const el = () => screen.getByTestId("child");
+    expect([el().dataset.ready, el().dataset.fetching]).toEqual(["false", "false"]);
+    await act(async () => {});
+    expect([el().dataset.ready, el().dataset.fetching]).toEqual(["false", "false"]);
+    expect(loader.mock.calls.filter((c) => (c as unknown[])[1] === "account")).toEqual([]);
+  });
+
+  it("D16: unmounting a joined provider keeps the catalogs it handed in", async () => {
+    const tree = (open: boolean) => (
+      <Boundary payload={payload("en", { default: { en: { hi: "Hi" } } })}>
+        <Probe id="layout" k="hi" />
+        {open && (
+          <Boundary payload={payload("en", { account: { en: { title: "Account" } } })}>
+            <Probe id="page" ns="account" k="title" />
+          </Boundary>
+        )}
+      </Boundary>
+    );
+    const { rerender } = render(tree(true));
+    await act(async () => {});
+    const root = seen.get("layout")![0];
+    await act(async () => rerender(tree(false)));
+    await act(async () => {});
+    expect(root.t("title", { ns: "account" } as never)).toBe("Account");
+  });
+});
+
+describe("<I18nClientOptions> forwards exactly onError, plugins, loader, missing (rule 11)", () => {
+  it("D14: `fallbackLocale` is not forwarded; development warns once, naming it", async () => {
+    const warn = warnings();
+    const tree = (
+      <I18nClientOptions {...({ fallbackLocale: "en" } as object)}>
+        <Boundary payload={payload("de", { default: { de: {}, en: { hi: "Hi" } } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree);
+    await act(async () => rerender(tree));
+    expect(text("p")).toBe("de|hi");
+    expect(warned(warn, "fallbackLocale")).toHaveLength(1);
+  });
+
+  it("D15: `namespaces` is not forwarded: nothing loads for it", async () => {
+    const loader = vi.fn(async () => ({}));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <I18nClientOptions loader={loader} {...({ namespaces: ["x"] } as object)}>
+        <Boundary payload={payload("en", { default: { en: {} } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(loader.mock.calls.filter((c) => (c as unknown[])[1] === "x")).toEqual([]);
+  });
+});
+
+describe("a lazy namespace without `loading` / `suspense` (rule 12's safety net)", () => {
+  it("D18: useI18n('checkout') with a client loader: first isLoading, then the text; one load", async () => {
+    let resolve!: (v: object) => void;
+    const loader = vi.fn((_l: string, ns: string) =>
+      ns === "checkout" ? new Promise<object>((r) => (resolve = r)) : Promise.resolve({}),
+    );
+    const states: string[] = [];
+    function Checkout() {
+      const { t, isLoading } = useI18n("checkout");
+      states.push(isLoading ? "loading" : t("pay"));
+      return <p data-testid="checkout">{isLoading ? "…" : t("pay")}</p>;
+    }
+    render(
+      <I18nClientOptions loader={loader}>
+        <Boundary payload={payload("en", { default: { en: {} } })}>
+          <Checkout />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    expect(states[0]).toBe("loading");
+    await act(async () => {});
+    await act(async () => resolve({ pay: "Pay" }));
+    expect(text("checkout")).toBe("Pay");
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(loader.mock.calls[0].slice(0, 2)).toEqual(["en", "checkout"]);
+  });
+});
+
+describe("the locale is Next's (rule 13–14)", () => {
+  it("D19: detect() with a cookie of another locale: the page keeps the server's locale; development warns once", async () => {
+    const warn = warnings();
+    document.cookie = "comvi_locale=de; path=/";
+    const tree = (
+      <I18nClientOptions plugins={[detect({ locales: ["en", "de"] })]}>
+        <Boundary payload={payload("en", both)}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>
+    );
+    const { rerender } = render(tree);
+    await act(async () => {});
+    await act(async () => rerender(tree));
+    await act(async () => {});
+    expect(text("p")).toBe("en|Hi");
+    expect(seen.get("p")![0].locale).toBe("en");
+    expect(warned(warn, "detect()")).toHaveLength(1);
+  });
+
+  it("D20: setLocale() on the owner's instance warns once; a nested provider of the old locale isolates on it", async () => {
+    const warn = warnings();
+    render(
+      <Boundary payload={payload("en", both)}>
+        <Probe id="layout" k="hi" />
+        <Boundary payload={payload("en", { page: { en: { title: "Page" } } })}>
+          <Probe id="page" ns="page" k="title" />
+        </Boundary>
+      </Boundary>,
+    );
+    await act(async () => {});
+    const root = seen.get("layout")![0];
+    await act(async () => void (await root.setLocale("de")));
+    await act(async () => void (await root.setLocale("en")));
+    await act(async () => void (await root.setLocale("de")));
+    await act(async () => {});
+    expect(warned(warn, "setLocale()")).toHaveLength(1);
+    expect(text("layout")).toBe("de|Hallo");
+    expect(text("page")).toBe("en|Page");
+    expect(seen.get("page")![0]).not.toBe(root);
+  });
+});

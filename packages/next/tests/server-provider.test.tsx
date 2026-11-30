@@ -4,7 +4,8 @@
  * 6a, D2/D3, lot 0a): it hands the internal payload boundary the existing `handover()` and a
  * DEFINED set of serializable settings from the request's instance — `fallbackLocale`,
  * `formats` — and nothing else: no loader, no callback, no credential, no other option. It takes
- * no `client` component: the browser options come from `<I18nClientOptions>` above it.
+ * no `client` component: the browser options come from `<I18nClientOptions>` above it; and no
+ * `loading` / `suspense` (lot 0d): its payload renders at once.
  */
 import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -63,21 +64,34 @@ describe("server <I18nProvider i18n routing>", () => {
     expect("routing" in el.props && el.props.routing !== undefined).toBe(false);
   });
 
-  it("hands the boundary exactly payload, settings, routing, loading, suspense and children", () => {
+  it("hands the boundary exactly payload, settings, routing and children", () => {
     const i18n = instance();
     const el = I18nProvider({
       i18n,
       routing,
-      loading: "…",
-      suspense: true,
       children: "x",
       // An option the server provider does not take never reaches the browser.
       ...({ other: () => null } as object),
     }) as ReactElement<Record<string, unknown>>;
     expect(Object.keys(el.props).sort()).toEqual(
-      ["children", "loading", "payload", "routing", "settings", "suspense"].sort(),
+      ["children", "payload", "routing", "settings"].sort(),
     );
   });
+
+  it.each([
+    ["loading", "…"],
+    ["suspense", true],
+  ] as const)(
+    "development: the removed `%s` prop throws, saying why and what shows a lazy namespace",
+    (k, v) => {
+      const i18n = instance();
+      expect(() => I18nProvider({ i18n, children: "x", ...({ [k]: v } as object) })).toThrow(
+        new TypeError(
+          `[@comvi/next] <I18nProvider ${k}> is removed: the server provider renders its payload at once, so there is no first paint to gate. A lazy namespace shows its own placeholder: \`const { isLoading } = useI18n(ns)\``,
+        ),
+      );
+    },
+  );
 
   it("development: the removed `client` prop throws, naming <I18nClientOptions> and where it goes", () => {
     const i18n = instance();
