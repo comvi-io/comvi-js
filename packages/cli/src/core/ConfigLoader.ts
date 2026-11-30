@@ -70,7 +70,7 @@ const FORCE_MODES: readonly string[] = ["override", "keep", "ask", "abort"];
 /** What to write instead, for the fields people are likely to carry over. */
 const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   languages: 'use "locales"',
-  defaultNsName: "the default namespace is read from the TMS, so delete it",
+  defaultNsName: '`<locale>.json` holds the namespace named "default", so delete it',
   strictParams: "generated params are always required: pass them to t()",
   defaultParams: "removed in 0.8, every generated param is required: pass params to t()",
 };

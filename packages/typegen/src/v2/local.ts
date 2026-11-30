@@ -3,7 +3,9 @@
  * route returns for the same catalogs (`build.ts`).
  *
  * Layout (the CDN's, `@comvi/core/cdn`): `<locale>.json` is the `default` namespace,
- * `<ns>/<locale>.json` namespace `ns`. Another `fileTemplate` names the two parts with
+ * `<ns>/<locale>.json` namespace `ns` — the namespace NAMED `default`, whichever namespace
+ * the platform project marks as its default (the CDN publishes the same way); with
+ * `default/<locale>.json` beside `<locale>.json` the directory is refused. Another `fileTemplate` names the two parts with
  * `{languageTag}` and `{namespace}`. A catalog is read by the core's own rule
  * (`packages/core/src/flat.ts`): nested groups are flat keys (`{ "a": { "b": … } }` is the
  * key `a.b`, as `{ "a.b": … }` is); a collision's later leaf and an invalid leaf are warned
@@ -135,6 +137,14 @@ export class LocalSource {
       if (!ref) continue;
       let byLocale = files.get(ref.ns);
       if (!byLocale) files.set(ref.ns, (byLocale = new Map()));
+      // `<locale>.json` and `default/<locale>.json` are both the `default` namespace: reading
+      // one of them would drop the other silently (`comvi pull` and `push` refuse it too).
+      const previous = byLocale.get(ref.locale);
+      if (previous !== undefined)
+        throw new CatalogFileError(
+          path.join(this.dir, rel),
+          `Two catalogs of namespace ${JSON.stringify(ref.ns)}, locale ${JSON.stringify(ref.locale)}: ${previous} and ${rel} — keep one`,
+        );
       byLocale.set(ref.locale, rel);
     }
     this.files = files;

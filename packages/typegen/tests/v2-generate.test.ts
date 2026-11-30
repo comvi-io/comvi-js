@@ -157,6 +157,21 @@ describe("generate()", () => {
     expect(out(root)).toBe(before);
   });
 
+  it("<locale>.json and default/<locale>.json are one catalog twice: an error naming both", async () => {
+    // The root file IS the `default` namespace (the CDN's layout, core's `cdn()` root):
+    // with both on disk one would be dropped silently; `comvi pull`/`push` refuse it too.
+    const root = app(CATALOGS);
+    await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });
+    const before = out(root);
+    write(root, "default/en.json", { other: "Other" });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
+    ).rejects.toThrow(
+      'Two catalogs of namespace "default", locale "en": default/en.json and en.json',
+    );
+    expect(out(root)).toBe(before);
+  });
+
   it("a tag named like a param of its message fails generation and keeps the old file", async () => {
     const root = app(CATALOGS);
     await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });

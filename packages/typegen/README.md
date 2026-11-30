@@ -47,8 +47,14 @@ const result = await generate({ from: "./locales", out: "./comvi.d.ts", sourceLo
 | `check`        | Write nothing; `stale` says whether the file on disk differs (CI: fail on `stale`).                                                                         |
 | `onMessage`    | `({ level, text }) => void` for warnings; by default each distinct line is printed once.                                                                    |
 
-It throws, and leaves the file on disk as it was, for: broken JSON (`CatalogFileError`, naming
-the file), a param named `ns`, `locale` or `markers` (`EmitError`, listing every key), an
+In a directory with the default `fileTemplate`, `<locale>.json` is the namespace NAMED `default`
+and `<ns>/<locale>.json` namespace `ns`, as the Comvi CDN publishes them and `comvi pull` writes
+them, whichever namespace the platform project marks as its default; `default/<locale>.json`
+beside `<locale>.json` is the same catalog twice and an error.
+
+It throws, and leaves the file on disk as it was, for: broken JSON or a catalog on disk twice
+(`CatalogFileError`, naming the file), a param or tag with a reserved name or a tag named like a
+param of its message (`EmitError`, listing every key), an
 unreachable or refusing platform (`PlatformError`, with `status`), a missing directory or
 `sourceLocale`, an app that declares no Comvi package, and a declaration file that exists but
 cannot be read. Writes are atomic (temporary file + rename) and skipped when the content is

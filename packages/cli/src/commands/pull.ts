@@ -11,7 +11,7 @@ import {
   DEFAULT_FILE_TEMPLATE,
   DEFAULT_TRANSLATIONS_PATH,
   SCHEMA_FILE,
-  isDefaultFileTemplate,
+  DEFAULT_NAMESPACE,
 } from "../defaults";
 import type { ComviConfig } from "../types";
 import { ErrorCodes, exitCodeFor, isTypegenError } from "../utils/errors";
@@ -93,9 +93,9 @@ export function createPullCommand(): Command {
         // generates the same declaration from it as from the platform, offline.
         const schema = options.schema === false ? undefined : await fetchSchema(config);
 
-        const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-          ? await apiClient.fetchDefaultNamespace()
-          : undefined;
+        // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+        // whichever namespace the project marks as its default (C1).
+        const defaultNamespace = DEFAULT_NAMESPACE;
 
         // Judge every name and every resolved path before the clear: the clear
         // runs first, so a name the CLI refuses mid-write would delete the

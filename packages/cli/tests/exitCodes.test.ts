@@ -30,7 +30,6 @@ const PROJECT_ID = 7;
 const PATHS = {
   project: "/v1/project",
   projectLocales: "/v1/project/locales",
-  namespaces: `/v1/projects/${PROJECT_ID}/namespaces`,
   translations: "/v1/translations",
   schema: `/v1/projects/${PROJECT_ID}/schema/v2`,
   commit: `/v1/projects/${PROJECT_ID}/import/commit`,
@@ -41,7 +40,6 @@ const BASE: Routes = {
   [PATHS.projectLocales]: {
     body: { sourceLocale: "en", locales: [{ code: "en" }, { code: "pt-BR" }] },
   },
-  [PATHS.namespaces]: { body: [{ namespace: "common", isDefault: true }] },
   [PATHS.schema]: { body: { v: 2, sourceLocale: "en", namespaces: {} } },
 };
 
@@ -62,7 +60,7 @@ const COMMIT_OK = {
 };
 
 const TRANSLATIONS_OK = {
-  body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+  body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
 };
 
 let root: string;
@@ -131,7 +129,7 @@ describe("pull", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en", "pt-BR"], namespaces: { common: { "pt-BR": { hi: "Oi" } } } },
+        body: { locales: ["en", "pt-BR"], namespaces: { default: { "pt-BR": { hi: "Oi" } } } },
       },
     });
 
@@ -157,7 +155,7 @@ describe("push", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
 
@@ -175,7 +173,7 @@ describe("push", () => {
           errors: [
             {
               key: "greeting",
-              namespace: "common",
+              namespace: "default",
               message: "Conflict: local value differs from server value",
             },
           ],
@@ -193,7 +191,7 @@ describe("push", () => {
         body: {
           success: false,
           stats: COMMIT_OK.body.stats,
-          errors: [{ key: "greeting", namespace: "common", message: "exceeds character limit" }],
+          errors: [{ key: "greeting", namespace: "default", message: "exceeds character limit" }],
         },
       },
     });
@@ -205,7 +203,7 @@ describe("push", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
     const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
@@ -266,7 +264,7 @@ describe("push", () => {
         await run(createPushCommand(), ["--force-mode", "override", "--skip-unknown-locales"]),
       ).toBe(0);
       expect(http.jsonBodyFor(PATHS.commit).namespaces).toEqual({
-        common: { en: { greeting: "Hello" } },
+        default: { en: { greeting: "Hello" } },
       });
       expect(output.stderr).toContain("fr");
     });
@@ -277,8 +275,8 @@ describe("push", () => {
     http = stubFetch({ ...BASE, [PATHS.commit]: COMMIT_OK });
 
     expect(await run(createPushCommand(), ["--force-mode", "override"])).toBe(0);
-    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { common: object } };
-    expect(body.namespaces.common).toHaveProperty("pt-BR");
+    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { default: object } };
+    expect(body.namespaces.default).toHaveProperty("pt-BR");
   });
 
   it("selects a local file by --locale in any spelling of its locale", async () => {
@@ -288,8 +286,8 @@ describe("push", () => {
     expect(await run(createPushCommand(), ["--force-mode", "override", "--locale", "pt_br"])).toBe(
       0,
     );
-    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { common: object } };
-    expect(Object.keys(body.namespaces.common)).toEqual(["pt-BR"]);
+    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { default: object } };
+    expect(Object.keys(body.namespaces.default)).toEqual(["pt-BR"]);
   });
 
   it("exits 4 when two files spell the same locale", async () => {
@@ -428,7 +426,7 @@ describe("typegen", () => {
         body: {
           v: 2,
           sourceLocale: "en",
-          namespaces: { common: { a: { params: { locale: { kind: "string" } } } } },
+          namespaces: { default: { a: { params: { locale: { kind: "string" } } } } },
         },
       },
     });

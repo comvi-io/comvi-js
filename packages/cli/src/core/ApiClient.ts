@@ -595,25 +595,6 @@ export class ApiClient {
   }
 
   /**
-   * Fetch the namespace currently marked default by the project.
-   */
-  async fetchDefaultNamespace(): Promise<string> {
-    const namespaces = await this.fetchNamespaces();
-    const defaults = namespaces.filter((ns) => ns.isDefault);
-
-    if (defaults.length !== 1) {
-      throw new TypegenError(
-        defaults.length === 0
-          ? "Project has no default namespace"
-          : "Project has multiple default namespaces",
-        ErrorCodes.API_INVALID_RESPONSE,
-      );
-    }
-
-    return defaults[0].namespace;
-  }
-
-  /**
    * Push translations to TMS
    * POST /v1/projects/:projectId/import/commit
    */

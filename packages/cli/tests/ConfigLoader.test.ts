@@ -104,7 +104,7 @@ describe("ConfigLoader", () => {
       [
         "defaultNsName",
         "common",
-        '".comvirc.json" field "defaultNsName" is not an option: the default namespace is read from the TMS, so delete it.',
+        '".comvirc.json" field "defaultNsName" is not an option: `<locale>.json` holds the namespace named "default", so delete it.',
       ],
       ["outputDir", "src/types", '".comvirc.json" field "outputDir" is not an option.'],
     ])(

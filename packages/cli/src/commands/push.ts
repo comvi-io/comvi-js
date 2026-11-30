@@ -5,11 +5,7 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
 import { TranslationSync } from "../core/TranslationSync";
-import {
-  DEFAULT_FILE_TEMPLATE,
-  isDefaultFileTemplate,
-  DEFAULT_TRANSLATIONS_PATH,
-} from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_NAMESPACE, DEFAULT_TRANSLATIONS_PATH } from "../defaults";
 import type {
   ComviConfig,
   ForceMode,
@@ -156,9 +152,9 @@ export async function runPush(
     );
   }
 
-  const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-    ? await apiClient.fetchDefaultNamespace()
-    : undefined;
+  // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+  // whichever namespace the project marks as its default (C1).
+  const defaultNamespace = DEFAULT_NAMESPACE;
 
   log("🔄 Reading local translation files...");
   const localTranslations = await sync.readTranslations({

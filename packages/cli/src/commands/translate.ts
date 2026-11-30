@@ -11,11 +11,7 @@ import {
   type MtFillResponse,
   type MtJobStatus,
 } from "../core/translateApi";
-import {
-  DEFAULT_FILE_TEMPLATE,
-  DEFAULT_TRANSLATIONS_PATH,
-  isDefaultFileTemplate,
-} from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_TRANSLATIONS_PATH, DEFAULT_NAMESPACE } from "../defaults";
 import type { ForceMode, TranslationData, TranslationsResponse } from "../types";
 import {
   ErrorCodes,
@@ -606,9 +602,9 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
     );
   }
 
-  const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-    ? await api.fetchDefaultNamespace()
-    : undefined;
+  // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+  // whichever namespace the project marks as its default (C1).
+  const defaultNamespace = DEFAULT_NAMESPACE;
 
   // The keys to fill come from the local source catalog; a broken file stops
   // the run here, before any MT.

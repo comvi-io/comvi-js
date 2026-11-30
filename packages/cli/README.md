@@ -99,6 +99,12 @@ npx comvi typegen --check
 npx tsc --noEmit
 ```
 
+With the default `fileTemplate`, `<locale>.json` holds the namespace named `default` and
+`<ns>/<locale>.json` namespace `ns`, as the Comvi CDN publishes them and `typegen --from` reads
+them: a project whose default namespace is called `common` keeps it in `common/<locale>.json`.
+`default/<locale>.json` beside `<locale>.json` is the same catalog twice and an error for every
+command.
+
 `pull` writes flat files with dotted keys, in the existing file's indentation, line endings and
 final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and
 `push` accepts either shape: nested objects are

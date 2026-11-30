@@ -29,7 +29,6 @@ const PROJECT_ID = 123;
 
 const PATHS = {
   project: "/v1/project",
-  namespaces: `/v1/projects/${PROJECT_ID}/namespaces`,
   translations: "/v1/translations",
   schema: `/v1/projects/${PROJECT_ID}/schema/v2`,
 } as const;
@@ -38,16 +37,12 @@ const PATHS = {
 const WIRE_SCHEMA = {
   v: 2,
   sourceLocale: "en",
-  namespaces: { common: { greeting: { params: { name: { kind: "string" } } } } },
+  namespaces: { default: { greeting: { params: { name: { kind: "string" } } } } },
 };
 
-/**
- * Answers the project lookup that resolves the default namespace to "common", and the
- * typegen schema every pull writes to `.comvi/schema.json`.
- */
+/** Answers the project lookup and the typegen schema every pull writes to `.comvi/schema.json`. */
 const DEFAULT_NAMESPACE_ROUTES: Routes = {
   [PATHS.project]: { body: { id: PROJECT_ID } },
-  [PATHS.namespaces]: { body: [{ namespace: "common", isDefault: true }] },
   [PATHS.schema]: { body: WIRE_SCHEMA },
 };
 
@@ -126,7 +121,7 @@ describe("comvi pull", () => {
         body: {
           locales: ["en"],
           namespaces: {
-            common: { en: { greeting: "Hello" } },
+            default: { en: { greeting: "Hello" } },
             admin: { en: { title: "Admin" } },
           },
         },
@@ -143,7 +138,7 @@ describe("comvi pull", () => {
       title: "Admin",
     });
     expect(output.log).toContain("  Locales: en");
-    expect(output.log).toContain("  Namespaces: common, admin");
+    expect(output.log).toContain("  Namespaces: default, admin");
     expect(output.log).toContain("  Files written: 2");
     expect(output.stdout).toContain("Loading configuration");
     expect(output.stdout).toContain("Fetching translations from TMS");
@@ -160,7 +155,7 @@ describe("comvi pull", () => {
       [PATHS.translations]: {
         body: {
           locales: ["en", "de"],
-          namespaces: { common: { en: { greeting: "Hi" }, de: { greeting: "Hallo" } } },
+          namespaces: { default: { en: { greeting: "Hi" }, de: { greeting: "Hallo" } } },
         },
       },
     });
@@ -183,16 +178,16 @@ describe("comvi pull", () => {
       [PATHS.translations]: {
         body: {
           locales: ["en", "uk"],
-          namespaces: { common: { en: { greeting: "Hello" }, uk: { greeting: "Привіт" } } },
+          namespaces: { default: { en: { greeting: "Hello" }, uk: { greeting: "Привіт" } } },
         },
       },
     });
 
-    const exitCode = await runPull(["-c", configPath, "-l", "en,uk", "-n", "common"]);
+    const exitCode = await runPull(["-c", configPath, "-l", "en,uk", "-n", "default"]);
 
     expect(exitCode).toBe(0);
     expect(http.urlFor(PATHS.translations)).toBe(
-      `${API_BASE_URL}/v1/translations?locales=en%2Cuk&namespaces=common`,
+      `${API_BASE_URL}/v1/translations?locales=en%2Cuk&namespaces=default`,
     );
   });
 
@@ -200,7 +195,7 @@ describe("comvi pull", () => {
     const configPath = await writeConfig({
       translationsPath: localesDir,
       locales: ["en", "uk"],
-      namespaces: ["common", "admin"],
+      namespaces: ["default", "admin"],
     });
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
@@ -208,7 +203,7 @@ describe("comvi pull", () => {
         body: {
           locales: ["en", "uk"],
           namespaces: {
-            common: { en: { greeting: "Hello" }, uk: { greeting: "Привіт" } },
+            default: { en: { greeting: "Hello" }, uk: { greeting: "Привіт" } },
             admin: { en: { title: "Admin" }, uk: { title: "Адмін" } },
           },
         },
@@ -219,7 +214,7 @@ describe("comvi pull", () => {
 
     expect(exitCode).toBe(0);
     expect(output.log).toContain("📄 Using locales from .comvirc.json: en, uk");
-    expect(output.log).toContain("📄 Using namespaces from .comvirc.json: common, admin");
+    expect(output.log).toContain("📄 Using namespaces from .comvirc.json: default, admin");
     expect(output.log).toContain("  Locales: en, uk");
   });
 
@@ -228,7 +223,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["uk"], namespaces: { common: { uk: { greeting: "Привіт" } } } },
+        body: { locales: ["uk"], namespaces: { default: { uk: { greeting: "Привіт" } } } },
       },
     });
 
@@ -247,7 +242,7 @@ describe("comvi pull", () => {
         body: {
           locales: ["en"],
           namespaces: {
-            common: { en: { greeting: "Hello" } },
+            default: { en: { greeting: "Hello" } },
             admin: { en: { title: "Admin" } },
           },
         },
@@ -274,7 +269,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -376,7 +371,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -394,7 +389,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -430,11 +425,11 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
-    const exitCode = await runPull(["-c", configPath, "--empty-dir", "-n", "common,typo"]);
+    const exitCode = await runPull(["-c", configPath, "--empty-dir", "-n", "default,typo"]);
 
     expect(exitCode).toBe(4);
     expect(await fs.readFile(join(localesDir, "fr.json"), "utf-8")).toBe("{}");
@@ -485,14 +480,14 @@ describe("comvi pull", () => {
     const response = {
       locales: ["en", "uk"],
       namespaces: {
-        common: { en: { greeting: "New hello" }, uk: { greeting: "New pryvit" } },
+        default: { en: { greeting: "New hello" }, uk: { greeting: "New pryvit" } },
         admin: { en: { title: "New admin" }, uk: { title: "New admin uk" } },
       },
     };
 
     it.each([
       ["a full clear", []],
-      ["a namespace-scoped clear", ["-n", "common,admin"]],
+      ["a namespace-scoped clear", ["-n", "default,admin"]],
       ["a locale-scoped clear", ["-l", "en,uk"]],
     ])("restores the pre-pull catalog after %s", async (_label, filter) => {
       const configPath = await writeConfig({ translationsPath: localesDir });
@@ -513,11 +508,11 @@ describe("comvi pull", () => {
     });
   });
 
-  it("--ns common --empty-dir clears only the namespaces it pulls", async () => {
+  it("--ns default --empty-dir clears only the namespaces it pulls", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     await fs.mkdir(join(localesDir, "admin"), { recursive: true });
     await fs.writeFile(join(localesDir, "en.json"), '{"stale":"x"}', "utf-8");
-    // `common` in `de`: received with no rows this time, so its old file goes.
+    // `default` in `de`: received with no rows this time, so its old file goes.
     await fs.writeFile(join(localesDir, "de.json"), '{"stale":"x"}', "utf-8");
     await fs.writeFile(join(localesDir, "admin", "en.json"), "{}", "utf-8");
     http = stubFetch({
@@ -525,12 +520,12 @@ describe("comvi pull", () => {
       [PATHS.translations]: {
         body: {
           locales: ["en", "de"],
-          namespaces: { common: { en: { greeting: "Hello" }, de: {} } },
+          namespaces: { default: { en: { greeting: "Hello" }, de: {} } },
         },
       },
     });
 
-    const exitCode = await runPull(["-c", configPath, "--empty-dir", "-n", "common"]);
+    const exitCode = await runPull(["-c", configPath, "--empty-dir", "-n", "default"]);
 
     expect(exitCode).toBe(0);
     expect(await fs.readFile(join(localesDir, "admin", "en.json"), "utf-8")).toBe("{}");
@@ -545,15 +540,15 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
-    const exitCode = await runPull(["-c", configPath, "-n", "common,typo"]);
+    const exitCode = await runPull(["-c", configPath, "-n", "default,typo"]);
 
     expect(exitCode).toBe(4);
     expect(output.error[0]).toBe(
-      "✗ Pull failed: Unknown namespaces: typo. Available in project: common.",
+      "✗ Pull failed: Unknown namespaces: typo. Available in project: default.",
     );
     await expect(fs.access(localesDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -589,7 +584,7 @@ describe("comvi pull", () => {
         body: {
           locales: ["en"],
           namespaces: {
-            common: { en: { greeting: "Hello" } },
+            default: { en: { greeting: "Hello" } },
             admin: { en: { title: "Admin" } },
           },
         },
@@ -604,9 +599,9 @@ describe("comvi pull", () => {
       fileTemplate: config.fileTemplate ?? DEFAULT_FILE_TEMPLATE,
       format: config.format ?? "json",
     });
-    const local = await sync.readTranslations({ defaultNamespace: "common" });
+    const local = await sync.readTranslations({ defaultNamespace: "default" });
     expect(local.translations).toEqual({
-      en: { common: { greeting: "Hello" }, admin: { title: "Admin" } },
+      en: { default: { greeting: "Hello" }, admin: { title: "Admin" } },
     });
   });
 
@@ -653,7 +648,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -673,7 +668,7 @@ describe("comvi pull", () => {
     });
     http = stubFetch({
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -681,7 +676,7 @@ describe("comvi pull", () => {
 
     expect(exitCode).toBe(0);
     expect(http.paths()).toEqual([PATHS.translations]);
-    expect(JSON.parse(await fs.readFile(join(localesDir, "en", "common.json"), "utf-8"))).toEqual({
+    expect(JSON.parse(await fs.readFile(join(localesDir, "en", "default.json"), "utf-8"))).toEqual({
       greeting: "Hello",
     });
   });
@@ -715,7 +710,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -732,7 +727,7 @@ describe("comvi pull", () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch({
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -755,7 +750,7 @@ describe("comvi pull", () => {
       http = stubFetch({
         ...DEFAULT_NAMESPACE_ROUTES,
         [PATHS.translations]: {
-          body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
         },
       });
 
@@ -778,7 +773,7 @@ describe("comvi pull", () => {
       http = stubFetch({
         ...DEFAULT_NAMESPACE_ROUTES,
         [PATHS.translations]: {
-          body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
         },
       });
 
@@ -808,7 +803,7 @@ describe("comvi pull", () => {
       http = stubFetch({
         ...DEFAULT_NAMESPACE_ROUTES,
         [PATHS.translations]: {
-          body: { locales, namespaces: { common: { en: { greeting: "Hello" } } } },
+          body: { locales, namespaces: { default: { en: { greeting: "Hello" } } } },
         },
       });
 
@@ -830,7 +825,7 @@ describe("comvi pull", () => {
       http = stubFetch({
         ...DEFAULT_NAMESPACE_ROUTES,
         [PATHS.translations]: {
-          body: { locales: ["en", "de"], namespaces: { common: { en: { greeting: "Hello" } } } },
+          body: { locales: ["en", "de"], namespaces: { default: { en: { greeting: "Hello" } } } },
         },
       });
 
@@ -846,7 +841,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en", "de"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en", "de"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -867,7 +862,7 @@ describe("comvi pull", () => {
       [PATHS.translations]: {
         body: {
           locales: ["en", "de", "uk"],
-          namespaces: { common: { en: { greeting: "Hello" } } },
+          namespaces: { default: { en: { greeting: "Hello" } } },
         },
       },
     });
@@ -876,7 +871,7 @@ describe("comvi pull", () => {
 
     expect(output.log).toContain("  Locales: en");
     expect(output.log).not.toContain("  Locales: en, de, uk");
-    expect(output.log).toContain("  Namespaces: common");
+    expect(output.log).toContain("  Namespaces: default");
   });
 
   it.each([["--locale"], ["--ns"]])(
@@ -900,7 +895,7 @@ describe("comvi pull", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -935,20 +930,22 @@ describe("comvi pull", () => {
       fileTemplate: "{languageTag}/{namespace}.json",
     });
     await fs.mkdir(join(localesDir, "en"), { recursive: true });
-    await fs.writeFile(join(localesDir, "en", "common.json"), '{"keep":"me"}', "utf-8");
+    await fs.writeFile(join(localesDir, "en", "default.json"), '{"keep":"me"}', "utf-8");
     http = stubFetch({
       [PATHS.translations]: { body: { locales: ["en"], namespaces: {} } },
     });
 
     expect(await runPull(["-c", configPath, "--empty-dir", "-l", "en"])).toBe(3);
 
-    expect(await fs.readFile(join(localesDir, "en", "common.json"), "utf-8")).toBe('{"keep":"me"}');
+    expect(await fs.readFile(join(localesDir, "en", "default.json"), "utf-8")).toBe(
+      '{"keep":"me"}',
+    );
   });
 
   describe("the typegen schema (.comvi/schema.json)", () => {
     const TRANSLATIONS: Routes = {
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hi {name}" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hi {name}" } } } },
       },
     };
     const schemaFile = () => join(root, ".comvi", "schema.json");

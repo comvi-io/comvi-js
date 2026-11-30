@@ -31,7 +31,6 @@ const SCHEMA = {
 const ROUTES = {
   "/v1/project": { body: { id: PROJECT_ID, name: "Acme" } },
   [`/v1/projects/${PROJECT_ID}/schema/v2`]: { body: SCHEMA },
-  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
   "/v1/translations": {
     body: { locales: ["en"], namespaces: { default: { en: { hello: "Hello {name}" } } } },
   },
