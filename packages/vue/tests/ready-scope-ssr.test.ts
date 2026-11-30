@@ -4,7 +4,7 @@
  * or one of the `namespaces` option — so the server renders the branch the browser, started from
  * `handover()`, hydrates. Without that wait the server renders the loading branch and the
  * browser, handed the catalog, the content: a hydration mismatch. Contract:
- * `.lot1-pending-tests.md` "Ready/loading scope of `useI18n()`", "Server-render wait".
+ * `docs/design/namespaces.md`, "Scope of a binding's `useI18n()`", "Server-render wait".
  */
 import { createSSRApp, defineComponent, h } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -12,15 +12,15 @@ import { describe, expect, it } from "vitest";
 import { createI18n, handover, useI18n, type I18nOptions } from "../src";
 import { make, manualLoader, settle, vueWarnings } from "./helpers";
 
-/** Every render's `isReady/isLoading` of `useI18n()`, and the branch it shows. */
+/** Every render's `isReady/isFetching` of `useI18n()`, and the branch it shows. */
 const probe = () => {
   const frames: string[] = [];
   const C = defineComponent({
     setup() {
-      const { t, isReady, isLoading } = useI18n();
+      const { t, isReady, isFetching } = useI18n();
       return () => {
-        frames.push(`${isReady.value}/${isLoading.value}`);
-        return h("p", isReady.value ? t("hi") : isLoading.value ? "…" : "unavailable");
+        frames.push(`${isReady.value}/${isFetching.value}`);
+        return h("p", isReady.value ? t("hi") : isFetching.value ? "…" : "unavailable");
       };
     },
   });
