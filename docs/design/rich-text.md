@@ -21,6 +21,18 @@ they cannot order. An HTML string would need a sanitiser in the render path. Up 
   - `<T>`: a handler prop of the tag's name, else its `components` entry (a tag name, a component,
     or `{ component, props }`), else its content as text. Vue also takes a slot of the tag's name;
     Svelte takes `components` and named snippets, no handler.
+  - Precedence for one name, per binding (a prop or entry that is `undefined` passes to the next):
+
+    | Binding      | Order                                                |
+    | ------------ | ---------------------------------------------------- |
+    | React, Solid | handler prop → `components` entry → text             |
+    | Vue          | handler attribute → `components` entry → slot → text |
+    | Svelte       | value prop → `components` entry → snippet → text     |
+
+    A prop whose value is not a function (`count={3}`, `""`, `null`) is a param in every binding:
+    no `components` entry replaces it, and on a tag's name it leaves the tag unhandled (text).
+    Svelte cannot tell a function prop from a snippet at run time, so a snippet there yields to a
+    `components` entry of the same name, where a handler prop wins in the other three.
 - **No HTML sink.** A translation can produce text and the tags the app mapped, nothing else: an
   unmapped tag is its inner text, and text that looks like markup stays text.
 - **A plain `{name}` is always text**, in the core and in every binding: a number, a Date, a list,
