@@ -2265,3 +2265,56 @@ ceilings are set by the owner at release. Before: `bf14d33a`; after: the review'
 
 The edge row (2,561) is now under the owner's working ceiling of 3,000; its JSON budget (3,693)
 was left as lot A set it, for the owner to set at release.
+
+## 2026-12-01: integration re-measure (routing integration: lot A review fixes merged onto lot B1), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured on
+`routing/integration` after the merge and its semantic fixes, with every other gate green. Every
+row that failed is rebaselined to its measured value: budget = ceiling = ceil(measured × 1.05);
+an over-row cap that failed becomes ceil(measured increment × 1.05).
+
+Where the bytes come from: the core, React, Vue, Solid and Svelte rows and `fw-next-plugin-node`
+measure the same on the 0.8 base `cc5d798d` (built fresh in a separate checkout under the same
+Node: core-icu 5,353, react-icu-cdn 6,476, fw-next-plugin-node 12,403, …), so they were already
+red there and this integration adds no byte to them; the packages are unchanged by the routing
+branches. `fw-next-client-default` (+473 over the base's 7,468) and `fw-nuxt-module` (+2,281 over
+the base's 15,617) carry lot A's and lot B1's logged growth (entries above). The edge, Nuxt client
+and Nuxt server rows pass within the budgets lot A and B1 set and are not moved.
+
+| Row                           | Measured |    Budget → new | Cap                                         |
+| ----------------------------- | -------: | --------------: | ------------------------------------------- |
+| core-compile                  |    1,953 |       unchanged | —                                           |
+| core-locale                   |      584 |       unchanged | —                                           |
+| core-negotiate                |      498 |       unchanged | —                                           |
+| core-icu                      |    5,353 |   5,200 → 5,621 | —                                           |
+| core-icu-cdn                  |    5,818 |   5,667 → 6,109 | —                                           |
+| core-icu-cdn-store            |    5,986 |   5,906 → 6,286 | —                                           |
+| core-icu-api                  |    6,385 |   6,276 → 6,705 | —                                           |
+| core-icu-devtools             |    5,820 |   5,650 → 6,111 | increment cap over core-icu +463 → +491     |
+| core-devtools                 |      663 |       644 → 697 | —                                           |
+| core-format                   |    6,048 |   5,910 → 6,351 | —                                           |
+| core-plugins                  |    5,945 |   5,827 → 6,243 | —                                           |
+| react-icu-cdn                 |    6,476 |   6,285 → 6,800 | increment cap over core-icu-cdn +637 → +691 |
+| fw-react-default              |    5,987 |   5,963 → 6,287 | —                                           |
+| fw-react-full-composite       |    9,219 |   9,075 → 9,680 | —                                           |
+| fw-react-root-create-only     |    5,357 |   5,420 → 5,625 | increment cap over core-icu +0 → +5         |
+| fw-solid-root-create-only     |    5,357 |   5,420 → 5,625 | increment cap over core-icu +0 → +5         |
+| fw-svelte-root-create-only    |    5,357 |   5,422 → 5,625 | increment cap over core-icu +0 → +5         |
+| vue-icu-cdn                   |    6,621 |   6,455 → 6,953 | —                                           |
+| solid-icu-cdn                 |    6,704 |   6,542 → 7,040 | —                                           |
+| svelte-icu-cdn                |    7,196 |   7,042 → 7,556 | —                                           |
+| fw-solid-default              |    6,217 |       unchanged | —                                           |
+| fw-solid-full-composite       |    8,873 |   8,827 → 9,317 | —                                           |
+| fw-svelte-default             |    6,707 |   6,542 → 7,043 | —                                           |
+| fw-svelte-full-composite      |    9,323 |       unchanged | —                                           |
+| fw-svelte-format              |    6,426 |   6,244 → 6,748 | —                                           |
+| fw-vue-default                |    6,133 |       unchanged | —                                           |
+| fw-vue-full-composite         |    8,852 |   8,830 → 9,295 | —                                           |
+| fw-next-server-default-loader |    6,063 |       unchanged | —                                           |
+| fw-next-client-default        |    7,941 |   7,659 → 8,339 | —                                           |
+| fw-next-plugin-node           |   12,403 | 11,955 → 13,024 | —                                           |
+| fw-next-middleware-edge       |    3,877 |       unchanged | —                                           |
+| fw-nuxt-client                |   10,926 |       unchanged | —                                           |
+| fw-nuxt-server                |   11,395 |       unchanged | —                                           |
+| fw-nuxt-module                |   17,898 | 17,715 → 18,793 | —                                           |
+| fw-nuxt-i18n                  |      713 |       unchanged | —                                           |
