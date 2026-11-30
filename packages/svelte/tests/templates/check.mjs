@@ -8,7 +8,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 
-const dir = import.meta.dirname;
+// The directory checked: this one, or the one named (tests/templates-nodefault).
+const dir = process.argv[2] ? join(process.cwd(), process.argv[2]) : import.meta.dirname;
 const root = join(dir, "../..");
 const bin = join(
   dirname(createRequire(join(root, "package.json")).resolve("svelte-check/package.json")),

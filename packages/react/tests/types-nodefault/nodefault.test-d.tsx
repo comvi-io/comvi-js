@@ -1,13 +1,14 @@
 /**
- * A project whose generated catalogs declare no `default` namespace (N1): `useI18n()`'s `t` and
- * `<T>` take a key only with its namespace, and check it against that namespace's keys;
- * `useI18n("shop")` is typed as in any project. `pnpm test:types`
+ * A project whose generated catalogs declare no `default` namespace. `pnpm test:types`
  * (tsconfig.test-types-nodefault.json): every `@ts-expect-error` must fire, every other line
  * compile.
+ *
+ * A bare `useI18n()` is a type error: it would hold, load and wait for a `default` that does not
+ * exist. `useI18n("shop")` is the way; its `t` reads another namespace with `{ ns }`. The raw
+ * `i18n.t` and the exported `<T>` take a key only with its namespace, `ns` required.
  */
-import type { ReactElement, ReactNode } from "react";
-import type { BoundTFor, NsTComponentFor } from "@comvi/core";
-import { useI18n, type Tag, type TagComponent, type UseI18n } from "../../src";
+import type { ReactNode } from "react";
+import { createI18n, T, useI18n, type Tag } from "../../src";
 
 declare module "@comvi/core" {
   interface Catalogs {
@@ -17,39 +18,41 @@ declare module "@comvi/core" {
 }
 
 export function Component() {
-  const { t, T } = useI18n();
-  const a: string = t("title", { ns: "shop" });
-  const b: string = t("cart.title", { ns: "shop", count: 1 });
-  const r: string | ReactElement = t("terms", { ns: "shop", link: (c) => <a>{c}</a> });
-  // @ts-expect-error no namespace: there is no default one
-  t("title");
-  // @ts-expect-error no namespace, with params
-  t("cart.title", { count: 1 });
+  // @ts-expect-error a bare hook: no default namespace (TS2684 names what to call)
+  useI18n();
+  // @ts-expect-error `undefined` reads `default`, which does not exist
+  useI18n(undefined);
+  const { t, T: ShopT } = useI18n("shop");
+  const a: string = t("title");
+  const b: string = t("cart.title", { count: 1 });
+  const c: string = t("dash", { ns: "admin" });
   // @ts-expect-error a key of another namespace
-  t("dash", { ns: "shop" });
-  // @ts-expect-error a missing param
-  t("cart.title", { ns: "shop" });
-  const e1: ReactNode = <T i18nKey="title" ns="shop" />;
-  const e2: ReactNode = <T i18nKey="cart.title" ns="shop" count={1} />;
-  const e3: ReactNode = <T i18nKey="terms" ns="shop" components={{ link: "a" }} />;
-  // @ts-expect-error no namespace on the <T> of useI18n()
-  const e4: ReactNode = <T i18nKey="title" />;
-  // @ts-expect-error a key of another namespace
-  const e5: ReactNode = <T i18nKey="dash" ns="shop" />;
-  // @ts-expect-error a missing param
-  const e6: ReactNode = <T i18nKey="cart.title" ns="shop" />;
-  // useI18n(ns) is typed as in any project: its keys, no `ns` prop.
-  const shop = useI18n("shop");
-  const c: string = shop.t("cart.title", { count: 1 });
-  const ShopT = shop.T;
-  const e7: ReactNode = <ShopT i18nKey="title" />;
+  t("dash");
+  const e1: ReactNode = <ShopT i18nKey="title" />;
   // @ts-expect-error a bound <T> takes no `ns`
-  const e8: ReactNode = <ShopT i18nKey="title" ns="shop" />;
-  return [a, b, r, c, e1, e2, e3, e4, e5, e6, e7, e8];
+  const e2: ReactNode = <ShopT i18nKey="title" ns="admin" />;
+  // The exported <T>: `ns` required.
+  const e3: ReactNode = <T i18nKey="title" ns="shop" />;
+  const e4: ReactNode = <T i18nKey="cart.title" ns="shop" count={1} />;
+  // @ts-expect-error no `ns`
+  const e5: ReactNode = <T i18nKey="title" />;
+  // @ts-expect-error a key of another namespace
+  const e6: ReactNode = <T i18nKey="dash" ns="shop" />;
+  const props: { i18nKey: "title"; ns?: "shop" } = { i18nKey: "title" };
+  // @ts-expect-error a spread whose `ns` may be missing
+  const e7: ReactNode = <T {...props} />;
+  return [a, b, c, e1, e2, e3, e4, e5, e6, e7];
 }
 
-type Equal<A, B> =
-  (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
-type C = Readonly<Record<string, TagComponent>>;
-export const sameT: Equal<UseI18n["T"], NsTComponentFor<ReactNode, 2, C>> = true;
-export const sameBound: Equal<UseI18n<"shop">["T"], BoundTFor<"shop", ReactNode, 2, C>> = true;
+// The raw instance: `ns` required.
+const i18n = createI18n({ locale: "en", namespaces: ["shop", "admin"] });
+export const raw: string = i18n.t("title", { ns: "shop" });
+// @ts-expect-error no namespace
+i18n.t("title");
+// @ts-expect-error a type argument names the namespace, but nothing passes it at run time
+i18n.t<"title", "shop">("title");
+declare const bag: { ns?: "shop" };
+// @ts-expect-error an option bag whose `ns` may be missing
+i18n.t("title", bag);
+// @ts-expect-error a typed t is no `(key: string) => string`
+export const f: (key: string) => string = i18n.t;

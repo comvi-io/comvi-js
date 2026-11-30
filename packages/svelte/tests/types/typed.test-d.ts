@@ -9,6 +9,7 @@ import {
   useI18n,
   type BoundT,
   type Children,
+  type NsArg,
   type TagSnippet,
   type TComponent,
   type UseI18n,
@@ -41,18 +42,37 @@ export function setup() {
   shop.isLoading = true;
   // @ts-expect-error isFetching is read-only
   shop.isFetching = true;
-  // A namespace type argument comes with the namespace argument (C3): `useI18n<"shop">()`
-  // would promise `shop` keys while its `t` reads `default`.
+  // @ts-expect-error t is read-only
+  shop.t = useI18n("shop").t;
+  // @ts-expect-error setLocale is read-only
+  shop.setLocale = useI18n("shop").setLocale;
+  // The namespace type argument is the value's own (C3, K2 review item 2): it cannot promise
+  // other keys than those of the namespace read.
   const explicit: string = useI18n<"shop">("shop").t("cart.title", { count: 1 });
   // @ts-expect-error a namespace type argument without the namespace argument
   useI18n<"shop">();
   // @ts-expect-error nor with an `undefined` argument
   useI18n<"shop">(undefined);
+  // @ts-expect-error a type argument that disagrees with the value
+  useI18n<"shop">("default");
+  // @ts-expect-error a type argument with an undeclared member
+  useI18n<"shop" | "typo">("shop");
+  // @ts-expect-error `string` is no declared namespace
+  useI18n<string>();
   void explicit;
   useI18n(undefined);
-  useI18n<"default">();
-  // @ts-expect-error a namespace that may be undefined reads `default` then: not one namespace
-  useI18n(Math.random() ? ("shop" as const) : undefined);
+  // A namespace that may be `undefined` reads `default` or `shop`: its t takes a key of both.
+  const maybe = useI18n(Math.random() ? ("shop" as const) : undefined);
+  const common: string = maybe.t("shared", { m: "x", n: 1 });
+  // @ts-expect-error a key only `shop` has
+  maybe.t("cart.title", { count: 1 });
+  // @ts-expect-error the params of one namespace only
+  maybe.t("shared", { m: "x" });
+  void common;
+  // A wrapper hook forwards a namespace typed `NsArg<string>`.
+  const useFeature = <N extends NsArg<string>>(ns: N) => useI18n(ns);
+  const viaWrapper: string = useFeature("shop").t("cart.title", { count: 1 });
+  void viaWrapper;
   const c: string = shop.t("cart.title", { count: 1 });
   // @ts-expect-error missing param
   t("greeting");

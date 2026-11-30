@@ -1,6 +1,14 @@
 import type { H3Event } from "h3";
 import { getCookie, getHeader, getQuery } from "h3";
-import { createI18n, type I18n, type NsArg, type RichParts, type TFor } from "@comvi/core";
+import {
+  createI18n,
+  type I18n,
+  type NsArg,
+  type NsOf,
+  type RichParts,
+  type TFor,
+} from "@comvi/core";
+import type { BareCall } from "@comvi/core/internal";
 import { useRuntimeConfig } from "#imports";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
@@ -9,12 +17,28 @@ import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
 
-export interface UseTranslationOptions<NS extends string = "default"> {
-  /** The namespace of `t()`; default `default`. With generated catalogs, a declared one. */
-  ns?: NsArg<NS>;
+/**
+ * The options of `useTranslation(event, options)`. `NS` is the namespace of `t()`: with
+ * generated catalogs, a declared one, and `ns` is required unless it is `default` — so
+ * `UseTranslationOptions<"shop">` names `shop` in every value of it.
+ */
+export type UseTranslationOptions<NS extends string = "default"> = {
   /** Overrides detection; must be one of `comvi.locales`. */
   locale?: string;
-}
+} & ([NsOf] extends [never]
+  ? {
+      /** The namespace of `t()`; default `default`. */
+      ns?: NS;
+    }
+  : [NS] extends ["default"]
+    ? {
+        /** The namespace of `t()`; default `default`. A declared one. */
+        ns?: NsArg<NS>;
+      }
+    : {
+        /** The namespace of `t()`, `NS`. A declared one. */
+        ns: NsArg<NS>;
+      });
 
 export interface UseTranslationResult<NS extends string = "default"> {
   /** `t()` of the namespace, in the request's locale. */
@@ -50,19 +74,23 @@ const KEY = "__comviByLocale";
  * });
  * ```
  */
-export async function useTranslation<NS extends string = "default">(
+// With no `ns`, `t` reads `default`: a type error where the generated catalogs declare no
+// `default`. With `ns`, the type argument is the value's own (a declared namespace), so it cannot
+// promise another namespace than the one `t` reads.
+export async function useTranslation(
+  this: BareCall<'no default namespace: call useTranslation(event, { ns: "<namespace>" })'>,
   event: H3Event,
-  // A namespace type argument comes with the `ns` option that names it: optional only while
-  // `NS` is `default` (or any `string`); `NS` is inferred from that form alone (C3).
-  ...options: [NS] extends ["default"]
+  options?: { locale?: string; ns?: undefined },
+): Promise<UseTranslationResult>;
+export async function useTranslation<NS extends NsArg<string>>(
+  event: H3Event,
+  ...options: [NsOf] extends [never]
     ? [options?: UseTranslationOptions<NS>]
-    : string extends NS
-      ? [options?: UseTranslationOptions<NS>]
-      : [options: [UseTranslationOptions<NS> & { ns: NsArg<NS> }][NS extends unknown ? 0 : never]]
+    : [options: UseTranslationOptions<NS>]
 ): Promise<UseTranslationResult<NS>>;
 export async function useTranslation<NS extends string = "default">(
   event: H3Event,
-  { ns, locale }: UseTranslationOptions<NS> = {},
+  { ns, locale }: { ns?: string; locale?: string } = {},
 ): Promise<UseTranslationResult<NS>> {
   const routing = (useRuntimeConfig(event) as { public: NuxtI18nRuntimeConfig }).public.comvi;
   const { locales, localeCookie } = routing;
@@ -95,5 +123,10 @@ export async function useTranslation<NS extends string = "default">(
   const n = (ns || "default") as NS;
   // A failure is reported through `onError`; `t()` renders the fallback chain's text or the key.
   await i18n.load(n);
-  return { t: i18n.ns(n), locale: i18n.locale, dir: i18n.dir, i18n };
+  return {
+    t: i18n.ns(n as never) as UseTranslationResult<NS>["t"],
+    locale: i18n.locale,
+    dir: i18n.dir,
+    i18n,
+  };
 }

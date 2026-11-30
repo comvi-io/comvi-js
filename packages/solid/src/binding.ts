@@ -30,18 +30,16 @@ import {
   type JSX,
 } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
-import type {
-  BoundTFor,
-  I18n,
-  NsArg,
-  NsArgs,
-  NsOf,
-  NsTComponentFor,
-  TComponentFor,
-  TFor,
-  UntypedT,
-} from "@comvi/core";
-import { core, loading, N, type State } from "@comvi/core/internal";
+import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
+import {
+  core,
+  loading,
+  N,
+  type BareCall,
+  type HookArg,
+  type HookNs,
+  type State,
+} from "@comvi/core/internal";
 
 declare const __DEV__: boolean;
 
@@ -181,11 +179,7 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => JSX.Element
-  : NS extends NsOf
-    ? BoundTFor<NS, JSX.Element, 2, Readonly<Record<string, TagComponent>>>
-    : NS extends "default"
-      ? NsTComponentFor<JSX.Element, 2, Readonly<Record<string, TagComponent>>>
-      : never;
+  : BoundTFor<NS, JSX.Element, 2, Readonly<Record<string, TagComponent>>>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -194,12 +188,12 @@ export interface UseI18n<NS extends string = "default"> {
    * A call whose params are all text returns a `string`; a rich message returns its parts (a
    * JSX child), or a string when its handlers returned text or the key is missing.
    */
-  t: [NsOf] extends [never] ? UntypedT<JSX.Element, UntypedParams> : TFor<NS, JSX.Element>;
+  readonly t: [NsOf] extends [never] ? UntypedT<JSX.Element, UntypedParams> : TFor<NS, JSX.Element>;
   /** `<T>` bound to this namespace; the same component for every caller. */
-  T: BoundT<NS>;
+  readonly T: BoundT<NS>;
   /** The locale on screen. Re-runs its readers on a locale change only. */
-  locale: Accessor<string>;
-  dir: Accessor<"ltr" | "rtl">;
+  readonly locale: Accessor<string>;
+  readonly dir: Accessor<"ltr" | "rtl">;
   /**
    * `useI18n(ns)`: a catalog of `ns` is usable for the locale on screen: its own, a parent's (`pt`
    * for `pt-BR`) or an allowed fallback locale's — inline, cached, handed over or loaded; an
@@ -213,14 +207,14 @@ export interface UseI18n<NS extends string = "default"> {
    * too. Both `false` means the text is unavailable and nothing is loading (a failed load, or no
    * loader), not necessarily an error: render the component's fallback content.
    */
-  isReady: Accessor<boolean>;
+  readonly isReady: Accessor<boolean>;
   /**
    * `!isReady() && isFetching()`: no usable catalog yet and one is loading, so render a
    * placeholder (`<Show when={!isLoading()} fallback={<Skeleton />}>`). True at a first load,
    * again at a retry through `i18n.load(ns)`, and during a switch when no usable catalog is on
    * screen; `false` during a switch beside usable text, which stays on screen.
    */
-  isLoading: Accessor<boolean>;
+  readonly isLoading: Accessor<boolean>;
   /**
    * `useI18n(ns)`: a catalog of `ns` is loading, for any locale, or will load when this component
    * holds it at mount. `false` once a load failed with nothing in flight: with no usable
@@ -230,13 +224,13 @@ export interface UseI18n<NS extends string = "default"> {
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option; a namespace outside them changes nothing.
    */
-  isFetching: Accessor<boolean>;
+  readonly isFetching: Accessor<boolean>;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
    */
-  setLocale: (locale: string) => Promise<Error | undefined>;
-  i18n: I18n;
+  readonly setLocale: (locale: string) => Promise<Error | undefined>;
+  readonly i18n: I18n;
 }
 
 /**
@@ -297,11 +291,14 @@ const Ts = N<(p: object) => JSX.Element>();
  * again by a remount — `i18n.load(ns)` retries.
  * On a server it is held for the request, and the nearest `<Suspense>` waits for its load.
  */
-export const useI18n: <NS extends string = "default">(...ns: NsArgs<NS>) => UseI18n<NS> = <
-  NS extends string = "default",
->(
-  ns?: NsArg<NS>,
-): UseI18n<NS> => {
+export const useI18n: {
+  // No namespace: `default`. A bare call errs where the generated catalogs declare no `default`.
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): UseI18n;
+  // A declared namespace (`undefined` reads `default`): the type argument is the value's own, so
+  // it cannot promise another namespace than the one read. A wrapper forwards a namespace typed
+  // `N extends NsArg<string>`.
+  <A extends HookArg>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): UseI18n<HookNs<A>>;
+} = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const [i, s, locale, dir] = useCtx();
   const x = core(i);
   const n = ns || "default";

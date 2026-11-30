@@ -63,27 +63,48 @@ export type NsArg<NS extends string> = [NsOf] extends [never]
     : NsOf & string;
 
 /**
- * The namespace argument of `useI18n(ns)` as a rest tuple: optional only while `NS` is
- * `default` (or any `string`, as without generated catalogs), so a namespace type argument
- * cannot be given without the namespace it names (`useI18n<"shop">()` would promise `shop`
- * keys while `t` reads `default`, C3). `NS` is inferred from the optional form only (the
- * required one is behind a deferred index), so `useI18n(undefined)` still infers `default`.
+ * A namespace argument that types nothing else (`i18n.load(ns)`, `add(…, ns)`,
+ * `has(key, { ns })`, the `namespaces` option): a literal, or a union of literals, is checked as
+ * by {@link NsArg}, so a typo errs on it, while a name of no finite set — a `string` (from a URL
+ * or a route param), an open template (`` `tenant-${string}` ``) or a branded string — passes as
+ * it is.
  */
-export type NsArgs<NS extends string> = [NS] extends ["default"]
-  ? [ns?: NsArg<NS>]
-  : string extends NS
-    ? [ns?: NsArg<NS>]
-    : [ns: [NsArg<NS>][NS extends unknown ? 0 : never]];
-
-/** A namespace name: a declared one with generated catalogs, any string without. */
-export type NsKey = [NsOf] extends [never] ? string : NsOf & string;
+export type NsName<NS extends string> = {} extends Record<NS, unknown> ? string : NsArg<NS>;
 
 /**
- * A namespace argument that types nothing else (`i18n.load(ns)`, `add(…, ns)`,
- * `has(key, { ns })`, the `namespaces` option): a literal is checked as by {@link NsArg}, so a
- * typo errs on it, while a `string` (a name from a URL or a route param) passes as it is.
+ * Whether a call with no namespace reads one that may exist: always without generated
+ * catalogs, else only when they declare `default`.
  */
-export type NsName<NS extends string> = string extends NS ? string : NsArg<NS>;
+type DefaultReadable = [NsOf] extends [never] ? true : "default" extends NsOf ? true : false;
+
+/**
+ * The `this` of a call with no namespace (`useI18n()`, `getI18n()`, `useTranslation(event)`):
+ * anything — unless the generated catalogs declare no `default`, when it is an object whose
+ * one member is `Message`, so the bare call errs naming it (TS2684): `The 'this' context of type
+ * 'void' is not assignable to method's 'this' of type 'BareCall<"no default namespace: …">'`. A bare call
+ * would hold, load and wait for a namespace that does not exist.
+ */
+export type BareCall<Message extends string> = DefaultReadable extends true
+  ? unknown
+  : { [K in Message]: never };
+
+/**
+ * The value of a hook's namespace argument: a declared name (any string without generated
+ * catalogs), or `undefined` — which reads `default` — while a `default` may exist.
+ */
+export type HookArg = NsArg<string> | (DefaultReadable extends true ? undefined : never);
+
+/**
+ * The namespace a hook's argument reads: its name, and `default` when it may be `undefined`
+ * (`useI18n(props.ns)` with `ns?: "shop"` reads `default` or `shop`, and its `t` takes the keys
+ * of both).
+ */
+export type HookNs<A> = undefined extends string
+  ? // `strictNullChecks` off: every type holds `undefined`, so only `undefined` itself reads it.
+    [A] extends [undefined]
+    ? "default"
+    : Exclude<A, undefined>
+  : Exclude<A, undefined> | (undefined extends A ? "default" : never);
 
 declare const notAKey: unique symbol;
 /**
@@ -126,13 +147,40 @@ export type ParamsFor<N extends NsOf, K extends KeysOf[N] | NotAKey> = [NotAKey]
  * and never an internal name. `markers: false` keeps an in-context editor session from
  * marking the call's output; `ns`, `locale` and `markers` are reserved names.
  */
-export type Args<N, P> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
-  ? [params?: { ns?: N; locale?: string; markers?: boolean }]
+export type Args<N, P, K = never> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
+  ? [params?: { ns?: NsFor<N, K>; locale?: string; markers?: boolean }]
   : [P] extends [NotAKey]
     ? [params?: { ns?: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
     : {} extends P // every param is optional (a hand-written augmentation)
-      ? [params?: P & { ns?: N; locale?: string; markers?: boolean }]
-      : [params: P & { ns?: N; locale?: string; markers?: boolean }];
+      ? [params?: P & { ns?: NsFor<N, K>; locale?: string; markers?: boolean }]
+      : [params: P & { ns?: NsFor<N, K>; locale?: string; markers?: boolean }];
+
+/**
+ * {@link Args} with `ns` required (a project whose catalogs declare no `default`): a call that
+ * names its namespace by a type argument or an optional property still passes one at run time.
+ */
+type ArgsWithNs<N, P, K> = [P] extends [never]
+  ? [params: { ns: NsFor<N, K>; locale?: string; markers?: boolean }]
+  : [P] extends [NotAKey]
+    ? [params: { ns: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
+    : [params: P & { ns: NsFor<N, K>; locale?: string; markers?: boolean }];
+
+/** The members of namespace union N that lack key K. */
+type MissingIn<N, K> = N extends NsOf ? ([K] extends [KeysOf[N]] ? never : N) : never;
+
+/**
+ * The type of `ns` in a call of key K: N — unless N is a union (`ns: "shop" | "admin"` from a
+ * variable) and a member lacks K, which errs on `ns`, naming the members that have it and those
+ * that lack it: a key must be one of
+ * every namespace the value can be, and its params (the intersection over N) suffice for each.
+ * A property type, so it is resolved only for a call that passes `ns`.
+ */
+type NsFor<N, K> = [NotAKey] extends [K]
+  ? N
+  : [MissingIn<N, K>] extends [never]
+    ? N
+    : | Exclude<N, MissingIn<N, K>>
+      | { "a namespace this ns can be has no such key": MissingIn<N, K> };
 
 /**
  * A key with a Tag-typed param MAY render rich parts: `string | Rich`, because a handler
@@ -183,20 +231,20 @@ export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   N extends NsOf = NS,
 >(
   key: K,
-  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
+  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>, K>
 ) => OutOf<ParamsFor<N, K>, Rich>;
 
 /** K as {@link ParamsFor} takes it: a key of N, else (no namespace named) the typo marker. */
 type KeyIn<N extends NsOf, K> = [K] extends [KeysOf[N] | NotAKey] ? K : NotAKey;
 
 /**
- * `t()` of a project whose catalogs declare no `default` namespace (N1): no namespace is what a
- * bare key means, so a call names one, `t("title", { ns: "shop" })`, and is checked against that
- * namespace's keys. With no `ns`, `N` infers nothing (`never`) and the key errs: its
- * parameter type then names what to do (`… not assignable to parameter of type 'NotAKey |
- * { "no default namespace: pass { ns } to t(), or ns to <T>": never; }'`).
+ * `t()` of a project whose catalogs declare no `default` namespace: no namespace is what a bare
+ * key means, so a call names one, `t("title", { ns: "shop" })`, checked against that namespace's
+ * keys, `ns` required. With no `ns`, `N` infers nothing (`never`) and the key errs:
+ * `… not assignable to parameter of type 'NotAKey | { "no default namespace: pass { ns } to t(),
+ * or ns to <T>": never; }'`.
  */
-export type NsTranslateFn<Rich = RichParts> = <
+type NoDefaultT<Rich> = <
   K extends
     | KeysOf[N]
     | NotAKey
@@ -206,7 +254,30 @@ export type NsTranslateFn<Rich = RichParts> = <
   N extends NsOf = never,
 >(
   key: K,
-  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
+  ...args: [N] extends [never]
+    ? [params?: Record<string, unknown>]
+    : ArgsWithNs<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>, K>
+) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
+
+/**
+ * The keys every namespace of union NS has (each key set boxed, so the inferred intersection is
+ * of the sets, not of their keys; tsc intersects two unions of literals in linear time).
+ */
+type KeysIn<NS> = (NS extends NsOf ? (x: { k: KeysOf[NS] }) => void : never) extends (
+  x: infer I,
+) => void
+  ? I extends { k: unknown }
+    ? I["k"]
+    : never
+  : never;
+
+/**
+ * `t()` for a union of namespaces (`useI18n(props.ns)` with `ns?: "shop"`, which reads `default`
+ * or `shop`): a key every one of them has, its params the intersection over them.
+ */
+type CommonT<NS extends NsOf, Rich> = <K extends KeysIn<N> | NotAKey, N extends NsOf = NS>(
+  key: K,
+  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>, K>
 ) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
 
 /**
@@ -248,49 +319,54 @@ type ComponentProps<P, S, C> = [S] extends [2]
  * intersect every key's params — minutes of tsc on a 5k catalog, for a typo AND for a valid
  * key. Gated by `check:types-bench` and `check:types-ide` (JSX).
  */
-export type TComponentFor<Out, S = 0, C = never> = <
-  K extends KeysOf[N] | NotAKey,
-  N extends NsOf = "default" & NsOf,
->(
-  props: { i18nKey: K; ns?: N; locale?: string; markers?: boolean } & ComponentProps<
-    ParamsFor<N, K>,
-    S,
-    C
-  >,
-) => Out;
+export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
+  ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(
+      props: { i18nKey: K; ns?: NsFor<N, K>; locale?: string; markers?: boolean } & ComponentProps<
+        ParamsFor<N, K>,
+        S,
+        C
+      >,
+    ) => Out
+  : // No `default` declared: `ns` is required, and a bare `<T i18nKey>` errs naming what to do.
+    <
+      K extends
+        | KeysOf[N]
+        | NotAKey
+        | ([N] extends [never]
+            ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+            : never),
+      N extends NsOf = never,
+    >(
+      props: { i18nKey: K; ns: NsFor<N, K>; locale?: string; markers?: boolean } & ComponentProps<
+        ParamsFor<N, KeyIn<N, K>>,
+        S,
+        C
+      >,
+    ) => Out;
 
 /**
- * `<T>` bound to namespace NS (`useI18n(ns).T`): no `ns` prop, the same typo guard. `S` and
- * `C` as in {@link TComponentFor}.
+ * `<T>` bound to namespace NS (`useI18n(ns).T`): no `ns` prop, the same typo guard. For a union
+ * NS (a hook's argument that may be `undefined`), a key every member has. An NS that is no
+ * declared namespace (after the hook's own error) is `never`. `S` and `C` as in
+ * {@link TComponentFor}.
  */
-export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS] | NotAKey>(
-  props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
-    ParamsFor<NS, K>,
-    S,
-    C
-  >,
-) => Out;
-
-/**
- * The `<T>` of `useI18n()` in a project whose catalogs declare no `default` namespace (N1):
- * `<T i18nKey="title" ns="shop" />`, checked against that namespace's keys; with no `ns` the
- * key errs, saying so (as {@link NsTranslateFn}). `S` and `C` as in {@link TComponentFor}.
- */
-export type NsTComponentFor<Out, S = 0, C = never> = <
-  K extends
-    | KeysOf[N]
-    | NotAKey
-    | ([N] extends [never]
-        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
-        : never),
-  N extends NsOf = never,
->(
-  props: { i18nKey: K; ns?: N; locale?: string; markers?: boolean } & ComponentProps<
-    ParamsFor<N, KeyIn<N, K>>,
-    S,
-    C
-  >,
-) => Out;
+export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [NsOf]
+  ? [NS] extends [U2I<NS>]
+    ? <K extends KeysOf[NS & NsOf] | NotAKey>(
+        props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
+          ParamsFor<NS & NsOf, K>,
+          S,
+          C
+        >,
+      ) => Out
+    : <K extends KeysIn<NS> | NotAKey>(
+        props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
+          ParamsFor<NS & NsOf, KeyIn<NS & NsOf, K>>,
+          S,
+          C
+        >,
+      ) => Out
+  : never;
 
 /** A param value a plain `{x}` prints as text (`String(value)`), or a list of them. */
 type Printed = string | number | bigint | boolean | Date | null | undefined;
@@ -325,13 +401,16 @@ export interface UntypedT<Rich = RichParts, P = Readonly<CoreUntypedParams>> {
 }
 
 /**
- * The `t()` a binding hands out for namespace NS: typed when catalogs are declared. `default`
- * in a project that declares no `default` namespace: a call names its namespace (N1).
+ * The `t()` a binding hands out for namespace NS: typed when catalogs are declared. A union NS
+ * takes a key every member has; `default` in a project that declares none takes a key only with
+ * its `ns`; any other undeclared NS (after the argument's own error) is `never`.
  */
 export type TFor<NS extends string = "default", Rich = RichParts> = [NsOf] extends [never]
   ? UntypedT<Rich>
-  : NS extends NsOf
-    ? TranslateFn<NS, Rich>
-    : NS extends "default"
-      ? NsTranslateFn<Rich>
+  : [NS] extends [NsOf]
+    ? [NS] extends [U2I<NS>]
+      ? TranslateFn<NS & NsOf, Rich>
+      : CommonT<NS & NsOf, Rich>
+    : [NS] extends ["default"]
+      ? NoDefaultT<Rich>
       : never;

@@ -11,6 +11,7 @@ import {
   T,
   useI18n,
   type Tag,
+  type NsArg,
   type TagComponent,
   type UseI18n,
 } from "./lib";
@@ -22,8 +23,9 @@ declare module "@comvi/core" {
       title: never;
       items: { count: number };
       terms: { link: Tag };
+      shared: { m: string };
     };
-    shop: { "cart.title": { count: number } };
+    shop: { "cart.title": { count: number }; shared: { n: number } };
   }
 }
 
@@ -70,18 +72,38 @@ export function Component() {
   t("terms", { link: (c: number) => c });
   const n: string = t("cart.title", { ns: "shop", count: 2 });
   const shop = useI18n("shop");
-  // A namespace type argument comes with the namespace argument (C3): `useI18n<"shop">()`
-  // would promise `shop` keys while its `t` reads `default`.
+  // Every member of the result is read-only (K2 review item 7).
+  // @ts-expect-error locale is read-only: switch with setLocale()
+  shop.locale = "de";
+  // @ts-expect-error t is read-only
+  shop.t = useI18n("shop").t;
+  // The namespace type argument is the value's own (C3, K2 review item 2): it cannot promise
+  // other keys than those of the namespace read.
   const explicit: string = useI18n<"shop">("shop").t("cart.title", { count: 1 });
   // @ts-expect-error a namespace type argument without the namespace argument
   useI18n<"shop">();
   // @ts-expect-error nor with an `undefined` argument
   useI18n<"shop">(undefined);
+  // @ts-expect-error a type argument that disagrees with the value
+  useI18n<"shop">("default");
+  // @ts-expect-error a type argument with an undeclared member
+  useI18n<"shop" | "typo">("shop");
+  // @ts-expect-error `string` is no declared namespace
+  useI18n<string>();
   void explicit;
   useI18n(undefined);
-  useI18n<"default">();
-  // @ts-expect-error a namespace that may be undefined reads `default` then: not one namespace
-  useI18n(Math.random() ? ("shop" as const) : undefined);
+  // A namespace that may be `undefined` reads `default` or `shop`: its t takes a key of both.
+  const maybe = useI18n(Math.random() ? ("shop" as const) : undefined);
+  const common: string = maybe.t("shared", { m: "x", n: 1 });
+  // @ts-expect-error a key only `shop` has
+  maybe.t("cart.title", { count: 1 });
+  // @ts-expect-error the params of one namespace only
+  maybe.t("shared", { m: "x" });
+  void common;
+  // A wrapper hook forwards a namespace typed `NsArg<string>`.
+  const useFeature = <N extends NsArg<string>>(ns: N) => useI18n(ns);
+  const viaWrapper: string = useFeature("shop").t("cart.title", { count: 1 });
+  void viaWrapper;
   const c: string = shop.t("cart.title", { count: 1 });
   // @ts-expect-error missing param
   t("greeting");

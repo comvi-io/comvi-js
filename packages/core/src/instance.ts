@@ -35,7 +35,7 @@ import { defaultOnError, noop, type I18nError, type OnError } from "./errors";
 import { flat, type CatalogInput } from "./flat";
 import { canonicalize, dir as dirOf, parents } from "./locale";
 import { find, mk, N, put, whole, type Mark, type State, type Store } from "./state";
-import type { NsArg, NsKey, NsName, RichParts, TFor } from "./types";
+import type { NsArg, NsName, RichParts, TFor } from "./types";
 
 declare const __DEV__: boolean;
 declare const __VERSION__: string;
@@ -155,7 +155,7 @@ export interface I18n {
    */
   t: TFor<"default", RichParts>;
   /** `t()` bound to namespace `name`. With generated catalogs, a declared namespace. */
-  ns<N extends NsKey>(name: NsArg<N>): TFor<N, RichParts>;
+  ns<N extends NsArg<string>>(name: N): TFor<N, RichParts>;
   /**
    * Loads what `locale` needs for the namespaces active NOW — those of the `namespaces`
    * option and those a component's `useI18n(ns)` holds; one held later loads after the
@@ -366,8 +366,8 @@ const safe = (f: void | (() => void)) => {
 /** A load in flight: its promise, its abort, and whose parent it is now (see `get()`). */
 type Flight = [Promise<unknown>, AbortController, (string | 0 | false)?];
 
-export const createI18n = <NS extends string = string>(
-  o: I18nOptions & { namespaces?: readonly NsName<NS>[] },
+export const createI18n = <const NS extends readonly string[] = readonly string[]>(
+  o: I18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
 ): I18n => {
   // Before anything runs: a failed creation leaves nothing behind.
   // Read once: an option getter cannot hand the state a second answer.
