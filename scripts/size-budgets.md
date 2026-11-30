@@ -1990,3 +1990,44 @@ No budget moved. Measured against `ef8fa166`:
   `core-icu`. Not added with a cap it fails; the owner decides.
 - Seen red: both new rows with the binding's `sideEffects` set to `true` (Solid +141 B, Svelte
   +86 B over core-icu).
+
+## 2026-11-30: lot K1 (core runtime contracts, COM-219), Node v24.22.1
+
+**Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.** Eleven rows
+rebaselined (budget = ceil(measured × 1.05); a row with a ceiling gets the same number as its
+ceiling); no increment cap moved. Measured per commit against `ee1dd24a`, min+gz bytes:
+
+| Row                | Before | F1–F6 | D1–D7 |    C7 | Store | devtools | After |    Δ |
+| ------------------ | -----: | ----: | ----: | ----: | ----: | -------: | ----: | ---: |
+| core-compile       |  1,942 |     — | 1,953 |     — |     — |        — | 1,953 |  +11 |
+| core-icu           |  5,163 | 5,142 | 5,251 | 5,255 |     — |        — | 5,255 |  +92 |
+| core-icu-cdn       |  5,617 | 5,596 | 5,703 | 5,712 |     — |        — | 5,712 |  +95 |
+| core-icu-cdn-store |  5,786 | 5,767 | 5,875 | 5,885 |     — |        — | 5,885 |  +99 |
+| core-icu-api       |  6,183 | 6,162 | 6,268 | 6,276 |     — |        — | 6,276 |  +93 |
+| core-icu-devtools  |  5,597 | 5,579 | 5,685 | 5,693 |     — |    5,691 | 5,691 |  +94 |
+| core-devtools      |    639 |   639 |   639 |   639 |     — |      637 |   637 |   −2 |
+| core-format        |  5,849 | 5,832 | 5,946 | 5,960 |     — |        — | 5,960 | +111 |
+| core-plugins       |  5,739 | 5,723 | 5,829 | 5,835 |     — |        — | 5,835 |  +96 |
+| react-icu-cdn      |  6,240 | 6,219 | 6,321 | 6,333 |     — |        — | 6,333 |  +93 |
+| vue-icu-cdn        |  6,404 | 6,393 | 6,505 | 6,510 |     — |        — | 6,510 | +106 |
+| solid-icu-cdn      |  6,494 | 6,477 | 6,583 | 6,595 |     — |        — | 6,595 | +101 |
+| svelte-icu-cdn     |  6,982 | 6,964 | 7,064 | 7,072 |     — |        — | 7,072 |  +90 |
+| fw-svelte-default  |  6,500 |     ? | 6,585 | 6,594 |     — |        — | 6,594 |  +94 |
+| fw-svelte-format   |  6,230 |     ? | 6,317 | 6,328 |     — |        — | 6,328 |  +98 |
+
+"—": unchanged by that commit; "?": not recorded at that commit. Every other `fw-*` row moved by
+the same +85…+100 B (the core is in each) and stays under its budget.
+
+What cost the bytes:
+
+- **F1–F6 (a fallback is not an error): −21 B.** `fallback_used` and its report call leave the
+  production graph; the development warning folds out (`__DEV__`).
+- **D1–D7 (read diagnostics once per instance): +109 B on core-icu.** The per-namespace memory and
+  the identity check in the reporter, and the re-arm in `ing`/`Core.f`, ≈ +86 B; an env per
+  namespace so the renderer's `missing_param`/`syntax` carry `ns` (D5), +23 B (measured by
+  reverting only that part: 5,228 B); `ns: x?.n` in `scanner.ts`/`cache.ts`, +11 B on
+  core-compile. Measured alternatives kept: a `Set` per namespace instead of an object (+22 B),
+  a code-name test for the event codes instead of "a report with no key is an event" (+8 B).
+- **C7 (`has()` with an invalid locale): +4 B.** One shared `loc()` for `t()` and `has()`.
+- **Store opaque: 0 B** (types only).
+- **devtools default version: −2 B** (`VERSION` is already in the module; `"latest"` leaves).
