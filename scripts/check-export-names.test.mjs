@@ -145,7 +145,7 @@ test("barrel: the allowed Vue createI18n clash passes; without the allowance it 
 });
 
 /** A root with a `react-server` build beside the default one, one `.d.ts` for both. */
-function twoBuilds({ server, client, dts }) {
+function twoBuilds({ server, client, dts, defaultFirst = false }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-export-names-"));
   fs.mkdirSync(path.join(dir, "dist"));
   fs.writeFileSync(
@@ -153,11 +153,17 @@ function twoBuilds({ server, client, dts }) {
     JSON.stringify({
       name: "@fixture/pkg",
       exports: {
-        ".": {
-          types: "./dist/root.d.ts",
-          "react-server": "./dist/index.server.js",
-          default: "./dist/index.js",
-        },
+        ".": defaultFirst
+          ? {
+              types: "./dist/root.d.ts",
+              default: "./dist/index.js",
+              "react-server": "./dist/index.server.js",
+            }
+          : {
+              types: "./dist/root.d.ts",
+              "react-server": "./dist/index.server.js",
+              default: "./dist/index.js",
+            },
       },
     }),
   );
@@ -196,4 +202,20 @@ test("a root with a react-server build: each build's names are declared, and eve
   ]);
   assert.deepEqual(gone.failures.length, 1);
   assert.match(gone.failures[0], /in the \.d\.ts, not in any build: onServer/);
+});
+
+test("conditions resolve in the map's order: a react-server build after `default` is unreachable", async () => {
+  // Node and every bundler take the first matching key, so `react-server` below `default`
+  // never resolves: the server names are in no build an app can reach.
+  const dts = "export declare const both: number;\nexport declare const onServer: number;\n";
+  const { failures } = await checkPackages([
+    twoBuilds({
+      server: "export const both = 1, onServer = 2;\n",
+      client: "export const both = 1;\n",
+      dts,
+      defaultFirst: true,
+    }),
+  ]);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /in the \.d\.ts, not in the dist: onServer/);
 });

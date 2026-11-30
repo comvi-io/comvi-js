@@ -3,7 +3,9 @@
 //
 // A runtime export the `.d.ts` does not declare is a public name nobody can see or is held to
 // (0.7's `@comvi/solid` leaked `t`); a declared value the dist lacks is a crash at the call. For
-// every `exports` entry of every published package, for every JS condition of that entry:
+// every `exports` entry of every published package, for every file the entry resolves to under a
+// real combination of its conditions (first matching key in the map's order, as Node and the
+// bundlers resolve, so a target no combination reaches is not counted):
 //
 //   runtime names (esbuild's view of the file, its own relative chunks followed, nothing
 //   executed: a Svelte entry cannot load in plain Node) == the value exports of the entry's
@@ -26,25 +28,57 @@ import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The `{ subpath, types, targets: [{ condition, file }] }` of one package's `exports` map. */
+/**
+ * The file `node` resolves to with the `active` conditions, the way Node and the bundlers
+ * resolve: the FIRST key in the map's order that is active (a key below a matching `default`
+ * is never reached).
+ */
+const resolveTarget = (node, active) => {
+  if (typeof node === "string") return node;
+  if (!node || typeof node !== "object") return undefined;
+  for (const [condition, next] of Object.entries(node)) {
+    if (!active.has(condition)) continue;
+    const file = resolveTarget(next, active);
+    if (file !== undefined) return file;
+  }
+  return undefined;
+};
+
+/** Conditions every resolver sets on its own; the others are the app's choice. */
+const BASE = ["import", "require", "default", "types"];
+
+/**
+ * The `{ subpath, types, targets: [{ condition, file }] }` of one package's `exports` map.
+ * `targets` are the files the entry resolves to under every real combination of its
+ * conditions (each subset of the optional ones, with `import` or with `require`), in the
+ * map's order; `condition` names the first combination that reaches the file.
+ */
 export function entriesOf(pkgDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
   const entries = [];
   for (const [subpath, value] of Object.entries(manifest.exports ?? {})) {
     if (subpath.includes("*") || subpath === "./package.json") continue;
-    const targets = [];
-    let types;
-    const walk = (node, conditions) => {
-      if (typeof node === "string") {
-        if (conditions.at(-1) === "types") types ??= node;
-        else if (!targets.some((t) => t.file === node))
-          targets.push({ condition: conditions.join(".") || "default", file: node });
-        return;
+    const optional = new Set();
+    const collect = (node) => {
+      if (!node || typeof node !== "object") return;
+      for (const [condition, next] of Object.entries(node)) {
+        if (!BASE.includes(condition)) optional.add(condition);
+        collect(next);
       }
-      for (const [condition, next] of Object.entries(node ?? {}))
-        walk(next, [...conditions, condition]);
     };
-    walk(value, []);
+    collect(value);
+    const types = resolveTarget(value, new Set(["types", "import", "default"]));
+    const names = [...optional];
+    const targets = [];
+    for (let mask = 0; mask < 1 << names.length; mask++) {
+      const chosen = names.filter((_, i) => mask & (1 << i));
+      for (const mode of ["import", "require"]) {
+        const file = resolveTarget(value, new Set([...chosen, mode, "default"]));
+        if (file === undefined || file === types || targets.some((t) => t.file === file)) continue;
+        const label = mode == "require" ? [...chosen, mode] : chosen;
+        targets.push({ condition: label.join(".") || "default", file });
+      }
+    }
     if (types !== undefined) entries.push({ subpath, types, targets });
   }
   return entries;
