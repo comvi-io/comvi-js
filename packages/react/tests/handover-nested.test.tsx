@@ -6,7 +6,8 @@
  */
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
 import { createI18n, I18nHandover, I18nProvider, useI18n, type I18nError } from "../src";
 import type { HandoverCatalogs } from "../src/handover";
 
@@ -141,6 +142,40 @@ describe("nested handovers", () => {
     await act(async () => {});
     expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["Hi", "Hi", "Hi"]);
     expect(codes.filter((c) => c === "load_failed")).toEqual([]);
+  });
+
+  it("hydration: a nested `null` over the OUTER payload's catalog (the instance holds another text) hydrates the outer text; nothing recovers, nothing loads (lot 0e item 13)", async () => {
+    const loader = vi.fn(async () => ({ hi: "Loaded" }));
+    const make = () =>
+      createI18n({
+        locale: "en",
+        catalogs: { default: { en: { hi: "Initial" } } },
+        loader,
+        onError: () => {},
+      });
+    const outer = { default: { en: { hi: "Outer" } } };
+    const inner = { default: { en: null } };
+    const html = renderToString(ui(make(), outer, inner));
+    expect(html).toBe('<p data-testid="outer">Outer</p><p data-testid="inner">Outer</p>');
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const recovered: unknown[] = [];
+    const i = make();
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, ui(i, outer, inner), {
+        onRecoverableError: (e) => void recovered.push(e),
+      });
+    });
+    await act(async () => {});
+    expect(recovered).toEqual([]);
+    expect(container.innerHTML).toBe(html);
+    // Published: the outer payload's catalog, kept under the nested `null`; nothing requested.
+    expect(i.t("hi")).toBe("Outer");
+    expect(loader).toHaveBeenCalledTimes(0);
+    act(() => root.unmount());
+    container.remove();
   });
 
   it("a top-level `null` still fails the pair (unchanged)", async () => {

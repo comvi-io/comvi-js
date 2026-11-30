@@ -16,6 +16,8 @@
  */
 import { Suspense, useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createI18n,
@@ -112,6 +114,48 @@ describe("a joined `null` below a plain client provider (item 1)", () => {
     expect([text("outer"), text("child"), browser.t("hi")]).toEqual(["en|Hi", "en|Hi", "Hi"]);
     expect(seen.get("child")).toBe(browser);
     expect(codes).not.toContain("load_failed");
+  });
+});
+
+describe("a joined `null` below a plain client provider, hydrated (items 1 and 13)", () => {
+  it("hydrates the parent's text from real server HTML; nothing recovers, the slot stays, nothing loads", async () => {
+    const loader = vi.fn(async () => ({ hi: "Loaded" }));
+    const make = () =>
+      createI18n({
+        locale: "en",
+        catalogs: { default: { en: { hi: "Initial" } } },
+        loader,
+        onError: () => {},
+      });
+    const child = payload("en", { default: { en: null } });
+    const ui = (i: I18n) => (
+      <ReactProvider i18n={i}>
+        <Probe id="outer" k="hi" />
+        <Boundary payload={child}>
+          <Probe id="child" k="hi" />
+        </Boundary>
+      </ReactProvider>
+    );
+    const html = renderToString(ui(make()));
+    expect(html.match(/en\|Initial/g)).toHaveLength(2);
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const recovered: unknown[] = [];
+    const browser = make();
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, ui(browser), {
+        onRecoverableError: (e) => void recovered.push(e),
+      });
+    });
+    await act(async () => {});
+    expect(recovered).toEqual([]);
+    expect(container.innerHTML).toBe(html);
+    expect(browser.t("hi")).toBe("Initial");
+    expect(loader).toHaveBeenCalledTimes(0);
+    act(() => root.unmount());
+    container.remove();
   });
 });
 
