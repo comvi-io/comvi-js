@@ -24,7 +24,6 @@ import { useI18n, type I18n, type I18nError, type Plugin } from "@comvi/react";
 import { detect, persist } from "@comvi/core/plugins";
 import { devtools } from "@comvi/core/devtools";
 import type { Handover } from "@comvi/core/ssr";
-import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary } from "../src/client/I18nProvider";
 import { I18nClientOptions } from "../src/client/I18nClientOptions";
 
@@ -98,6 +97,14 @@ afterEach(() => {
 
 const both = { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } };
 
+/** Local state under a provider: set to "kept" by `bump`, back to "initial" after a remount. */
+const local = { bump: (_: string) => {} };
+function Stateful({ id }: { id: string }) {
+  const [v, setV] = useState("initial");
+  local.bump = setV;
+  return <i data-testid={id}>{v}</i>;
+}
+
 describe("a nested provider re-decides on every render (rule 1–3)", () => {
   it("D1: root en, a nested provider en→de: it isolates; the root's locale, its sibling and the cookie do not change", async () => {
     const writes = cookieWrites();
@@ -107,6 +114,7 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
           <Probe id="sibling" k="hi" />
           <Boundary payload={payload(child, { default: { [child]: both.default[child as "en"] } })}>
             <Probe id="child" k="hi" />
+            <Stateful id="state" />
           </Boundary>
         </Boundary>
       </I18nClientOptions>
@@ -115,8 +123,11 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     await act(async () => {});
     const root = seen.get("sibling")![0];
     writes.mockClear();
+    await act(async () => local.bump("kept"));
     await act(async () => rerender(tree("de")));
     await act(async () => {});
+    // join → own: the subtree remounted, its local state reset.
+    expect(text("state")).toBe("initial");
     expect(text("child")).toBe("de|Hallo");
     expect(text("sibling")).toBe("en|Hi");
     expect(root.locale).toBe("en");
@@ -132,6 +143,7 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
           <Probe id="layout" k="hi" />
           <Boundary payload={payload(child, { default: { [child]: both.default[child as "en"] } })}>
             <Probe id="child" k="hi" />
+            <Stateful id="state" />
           </Boundary>
         </Boundary>
       </I18nClientOptions>
@@ -142,8 +154,11 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
     expect(live()).toBe(1);
     const isolated = seen.get("child")![0];
     expect(isolated).not.toBe(seen.get("layout")![0]);
+    await act(async () => local.bump("kept"));
     await act(async () => rerender(tree("en")));
     await act(async () => {});
+    // own → join: the subtree remounted, its local state reset.
+    expect(text("state")).toBe("initial");
     expect(text("child")).toBe("en|Hi");
     expect(seen.get("child")![0]).toBe(seen.get("layout")![0]);
     expect(live()).toBe(1);
@@ -158,14 +173,18 @@ describe("a nested provider re-decides on every render (rule 1–3)", () => {
           <Probe id="layout" k="hi" />
           <Boundary payload={payload("en", child)}>
             <Probe id="child" k="hi" />
+            <Stateful id="state" />
           </Boundary>
         </Boundary>
       </I18nClientOptions>
     );
     const { rerender } = render(tree("en"));
     await act(async () => {});
+    await act(async () => local.bump("kept"));
     await act(async () => rerender(tree("de")));
     await act(async () => {});
+    // The ancestor moved: the nested one isolates (join → own), its subtree remounted.
+    expect(text("state")).toBe("initial");
     expect(live()).toBe(1);
     expect(text("layout")).toBe("de|Hallo");
     expect(text("child")).toBe("en|Hi");
@@ -223,11 +242,16 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
     }
   });
 
-  it("D6: <StrictMode>: one live registration while mounted, none after; one devtools entry", async () => {
-    const { plugin, live } = counting();
+  it("D6: <StrictMode>: one live registration while mounted, none after; one devtools entry; every setup and cleanup on the provider's instance", async () => {
+    const { n, plugin, live } = counting();
+    const cleaned: I18n[] = [];
+    const recording: Plugin = {
+      name: "rec",
+      setup: (i) => () => void cleaned.push(i),
+    };
     const { unmount } = render(
       <StrictMode>
-        <I18nClientOptions plugins={[plugin, devtools()]}>
+        <I18nClientOptions plugins={[plugin, recording, devtools()]}>
           <Boundary payload={payload("en", both)}>
             <Probe id="p" k="hi" />
           </Boundary>
@@ -237,37 +261,17 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
     await act(async () => {});
     expect(live()).toBe(1);
     expect(window.__COMVI__).toHaveLength(1);
+    const own = seen.get("p")![0];
+    // Strict Mode disconnected and reconnected the effects: two setups, one cleanup so far,
+    // all on the instance the subtree renders (no second instance was created for it).
+    expect(n.setups).toBe(2);
+    expect(n.on).toEqual([own, own]);
+    expect(cleaned).toEqual([own]);
+    expect(window.__COMVI__![0].i).toBe(own);
     unmount();
     expect(live()).toBe(0);
+    expect(cleaned).toEqual([own, own]);
     expect(window.__COMVI__).toHaveLength(0);
-  });
-
-  it("D6b: <StrictMode> runs setup → teardown → setup on one instance: persist() writes a switch once, nothing after unmount", async () => {
-    const writes = cookieWrites();
-    const tree = (l: string) => (
-      <StrictMode>
-        <I18nClientOptions plugins={[persist()]}>
-          <Boundary payload={payload(l, both)}>
-            <Probe id="p" k="hi" />
-          </Boundary>
-        </I18nClientOptions>
-      </StrictMode>
-    );
-    const { rerender, unmount } = render(tree("en"));
-    await act(async () => {});
-    const root = seen.get("p")![0];
-    writes.mockClear();
-    // A switch as Next makes it: a payload of another locale.
-    await act(async () => rerender(tree("de")));
-    await act(async () => {});
-    expect(root.locale).toBe("de");
-    expect(writes).toHaveBeenCalledTimes(1);
-    unmount();
-    // Switched after unmount through the core's own switch (setLocale() would spend the
-    // once-per-page-load development warning D20 checks).
-    await core(root).L("en");
-    expect(root.locale).toBe("en");
-    expect(writes).toHaveBeenCalledTimes(1);
   });
 
   it("D7: a render that never commits (a child suspended forever) sets up nothing and loads nothing", async () => {
@@ -434,16 +438,19 @@ describe("one slot handed over by several providers (rule 8–10)", () => {
 describe("<I18nClientOptions> forwards exactly onError, plugins, loader, missing (rule 11)", () => {
   it("D14: `fallbackLocale` is not forwarded; development warns once, naming it", async () => {
     const warn = warnings();
-    const tree = (
+    const tree = (id: string) => (
       <I18nClientOptions {...({ fallbackLocale: "en" } as object)}>
         <Boundary payload={payload("de", { default: { de: {}, en: { hi: "Hi" } } })}>
-          <Probe id="p" k="hi" />
+          <Probe id={id} k="hi" />
         </Boundary>
       </I18nClientOptions>
     );
-    const { rerender } = render(tree);
-    await act(async () => rerender(tree));
+    // Two owners, two option components: the warning is shown once per page load.
+    render(tree("p"));
+    render(tree("q"));
+    await act(async () => {});
     expect(text("p")).toBe("de|hi");
+    expect(text("q")).toBe("de|hi");
     expect(warned(warn, "fallbackLocale")).toHaveLength(1);
   });
 
@@ -494,19 +501,21 @@ describe("the locale is Next's (rule 13–14)", () => {
   it("D19: detect() with a cookie of another locale: the page keeps the server's locale; development warns once", async () => {
     const warn = warnings();
     document.cookie = "comvi_locale=de; path=/";
-    const tree = (
+    const tree = (id: string) => (
       <I18nClientOptions plugins={[detect({ locales: ["en", "de"] })]}>
         <Boundary payload={payload("en", both)}>
-          <Probe id="p" k="hi" />
+          <Probe id={id} k="hi" />
         </Boundary>
       </I18nClientOptions>
     );
-    const { rerender } = render(tree);
-    await act(async () => {});
-    await act(async () => rerender(tree));
+    // Two owners, each with detect(): the warning is shown once per page load.
+    render(tree("p"));
+    render(tree("q"));
     await act(async () => {});
     expect(text("p")).toBe("en|Hi");
     expect(seen.get("p")![0].locale).toBe("en");
+    expect(seen.get("q")![0].locale).toBe("en");
+    expect(seen.get("q")![0]).not.toBe(seen.get("p")![0]);
     expect(warned(warn, "detect()")).toHaveLength(1);
   });
 

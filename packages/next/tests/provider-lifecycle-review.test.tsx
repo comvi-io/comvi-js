@@ -14,7 +14,7 @@
  *
  * Work is counted (loader calls, cookie writes, setups), never timed.
  */
-import { Suspense, useEffect } from "react";
+import { StrictMode, Suspense, useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
@@ -209,6 +209,36 @@ describe("a payload back to the published locale (item 3)", () => {
     expect(i.locale).toBe("en");
     expect(text("p")).toBe("en|X");
     expect(written(writes)).not.toContain("comvi_locale=de");
+  });
+});
+
+describe("plugins survive setup → teardown → setup (D6b, moved here: lot 0e item 13)", () => {
+  it("D6b: <StrictMode> runs setup → teardown → setup on one instance: persist() writes a switch once, nothing after unmount, through the public setLocale()", async () => {
+    const writes = cookieWrites();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const tree = (l: string) => (
+      <StrictMode>
+        <I18nClientOptions plugins={[persist()]}>
+          <Boundary payload={payload(l, { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } })}>
+            <Probe id="p" k="hi" />
+          </Boundary>
+        </I18nClientOptions>
+      </StrictMode>
+    );
+    const { rerender, unmount } = render(tree("en"));
+    await act(async () => {});
+    const root = seen.get("p")!;
+    writes.mockClear();
+    // A switch as Next makes it: a payload of another locale.
+    await act(async () => rerender(tree("de")));
+    await act(async () => {});
+    expect(root.locale).toBe("de");
+    expect(written(writes)).toEqual(["comvi_locale=de"]);
+    unmount();
+    // After unmount the instance lives on (a held reference) with its plugins torn down.
+    await root.setLocale("en");
+    expect(root.locale).toBe("en");
+    expect(written(writes)).toEqual(["comvi_locale=de"]);
   });
 });
 
