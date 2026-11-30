@@ -112,7 +112,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
     const custom = customDetector ? customDetector(request) : undefined;
     const selected = custom
-      ? { locale: locales.includes(custom) ? custom : defaultLocale, implied: false }
+      ? { locale: locales.includes(custom) ? custom : defaultLocale, via: "custom" }
       : selectLocale(
           { locales, defaultLocale, localePrefix, localeDetection: detection },
           pathname,
@@ -184,10 +184,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // redirected request which locale that was.
     const fetchDest = request.headers.get("sec-fetch-dest");
     //
-    // The default locale an unprefixed path names (`selected.implied`) records
+    // The default locale an unprefixed path names (`via: "implied"`) records
     // nothing: an opened link is not a choice of language (routing contract 2.4).
     const recordsChoice =
-      !selected.implied &&
+      selected.via !== "implied" &&
       (fetchDest === null || fetchDest === "document" || (isRedirect && pathLocale !== undefined));
 
     if (cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale) {

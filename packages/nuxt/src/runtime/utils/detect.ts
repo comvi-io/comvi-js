@@ -44,7 +44,7 @@ export function detectLocale(
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const headerName = localeDetection ? localeDetection.headerName : undefined;
 
-  return selectLocale(config, pathname, (source) => {
+  const { locale, via } = selectLocale(config, pathname, (source) => {
     if (source === "query") {
       const raw = queryParam ? query[queryParam] : undefined;
       return accept(Array.isArray(raw) ? raw[0] : raw);
@@ -61,4 +61,5 @@ export function detectLocale(
       ? (customAcceptLanguage ?? builtInAcceptLanguage)(value, locales, defaultLocale)
       : undefined;
   });
+  return { locale, implied: via === "implied" };
 }

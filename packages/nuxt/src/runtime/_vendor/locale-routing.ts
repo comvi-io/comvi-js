@@ -18,29 +18,13 @@
  *   every integration; its rules are written out at the function.
  */
 
-/** Locale prefix strategy shared by all Comvi framework integrations. */
-export type LocalePrefixMode = "always" | "as-needed" | "never";
+import { routingError } from "./validate";
+import type { LocalePrefixMode } from "./url";
+import type { PathnamesMap } from "./pathnames";
 
-/**
- * Locale-specific slug overrides per canonical path,
- * e.g. `{ "/about": { de: "/ueber-uns" } }`.
- */
-export type PathnamesMap = Record<string, Record<string, string | false | undefined> | false>;
-
-/** Options for {@link buildLocalizedPath}. */
-export interface BuildLocalizedPathOptions {
-  /** Default locale code (left unprefixed in `"as-needed"` mode). */
-  defaultLocale: string;
-  localePrefix: LocalePrefixMode;
-  /**
-   * Optional canonical-path → per-locale slug map. Looked up by the exact
-   * `path` argument first; if that misses, by the same path with duplicate
-   * slashes collapsed and a single trailing slash split off, so `"/about/"`
-   * and `"//about"` still find `"/about"`'s slug. A leading slash is never
-   * added for the lookup (`"about"` is not `"/about"`).
-   */
-  pathnames?: PathnamesMap;
-}
+export * from "./pathnames";
+export * from "./validate";
+export * from "./url";
 
 /**
  * Match an `Accept-Language` header against the configured locales.
@@ -155,22 +139,31 @@ export function extractLocaleFromPath(
  * stripLocalePrefix('/ensemble', ['en', 'de'])  // '/ensemble'
  */
 export function stripLocalePrefix(pathname: string, locales: readonly string[]): string {
+  return splitLocalePrefix(pathname, locales).rest;
+}
+
+/**
+ * THE prefix parse (the seam lot B's URL generator and Nuxt's route generation share):
+ * the locale a path's first segment names and the path without it. The rules of
+ * {@link stripLocalePrefix}: segment-based, at the very start only, trailing slash kept,
+ * `rest` normalized to a leading slash.
+ */
+export function splitLocalePrefix(
+  pathname: string,
+  locales: readonly string[],
+): { locale?: string; rest: string } {
   const normalized = pathname === "" || pathname.startsWith("/") ? pathname || "/" : `/${pathname}`;
-  const segments = normalized.split("/").filter(Boolean);
-  const first = segments[0];
-
-  if (first === undefined || !locales.includes(first)) {
-    return normalized;
-  }
-
+  const first = normalized.split("/").filter(Boolean)[0];
   // Segment match must sit at the very start of the path ("/de" or "/de/…");
   // anything else (e.g. "//de/about") is left untouched.
-  if (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`)) {
-    return normalized;
+  if (
+    first === undefined ||
+    !locales.includes(first) ||
+    (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`))
+  ) {
+    return { rest: normalized };
   }
-
-  const rest = normalized.slice(first.length + 1);
-  return rest === "" ? "/" : rest;
+  return { locale: first, rest: normalized.slice(first.length + 1) || "/" };
 }
 
 /**
@@ -228,189 +221,6 @@ export function setQueryParamInSuffix(suffix: string, key: string, value: string
   }
 
   return `?${updatedSegments.join("&")}${hash}`;
-}
-
-// ---------------------------------------------------------------------------
-// `pathnames`: one compiled form per map object (2.2–2.4 of the routing contract).
-//
-// The map is written in readable text (`/über-uns`) and validated by
-// `validatePathnames`. Every comparison runs on ONE encoded form: each segment
-// decoded (when it decodes) and re-encoded with `encodeURIComponent`, so the
-// readable config, the percent-encoded request path and a hand-encoded href all
-// meet. Generated map values are emitted in that encoded form.
-//
-// Compiled once per map object into lookup tables, so a call does no pass over
-// the map: `compileCount` counts compilations for the work-counting tests.
-// ---------------------------------------------------------------------------
-
-/** One segment in the comparison form; a malformed `%` sequence stays as written. */
-const encodeSegment = (segment: string): string => {
-  try {
-    return encodeURIComponent(decodeURIComponent(segment));
-  } catch {
-    return segment;
-  }
-};
-
-/** A path in the one encoded form every `pathnames` comparison uses. */
-export const encodePath = (path: string): string => path.split("/").map(encodeSegment).join("/");
-
-/**
- * A path as the map compares it: duplicate slashes collapsed, a single trailing
- * slash split off (re-attached to the result by the caller), encoded.
- */
-const pathKey = (path: string): { key: string; slash: string } => {
-  const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
-  const slash = collapsed.length > 1 && collapsed.endsWith("/") ? "/" : "";
-  return { key: encodePath(slash ? collapsed.slice(0, -1) : collapsed), slash };
-};
-
-interface CompiledPathnames {
-  /** encoded key → key as written */
-  keys: Map<string, string>;
-  /** locale → encoded value → key */
-  values: Map<string, Map<string, string>>;
-  /** key → locale → encoded value */
-  out: Map<string, Map<string, string>>;
-  /** encoded value → the keys of the pages and the locales that have it */
-  owners: Map<string, { pages: Set<string>; locales: Set<string> }>;
-}
-
-const compiled = new WeakMap<object, CompiledPathnames>();
-/** How many maps have been compiled: work counting, not timing (routing contract §6). */
-export const compileCount = { value: 0 };
-
-function compilePathnames(pathnames: PathnamesMap): CompiledPathnames {
-  let c = compiled.get(pathnames);
-  if (c) return c;
-  compileCount.value++;
-  c = { keys: new Map(), values: new Map(), out: new Map(), owners: new Map() };
-  for (const key in pathnames) {
-    const byLocale = pathnames[key];
-    c.keys.set(pathKey(key).key, key);
-    const out = new Map<string, string>();
-    c.out.set(key, out);
-    if (!byLocale) continue;
-    for (const locale in byLocale) {
-      const value = byLocale[locale];
-      if (typeof value !== "string") continue;
-      const encoded = pathKey(value).key;
-      out.set(locale, encoded);
-      let byValue = c.values.get(locale);
-      if (!byValue) c.values.set(locale, (byValue = new Map()));
-      byValue.set(encoded, key);
-      let owner = c.owners.get(encoded);
-      if (!owner) c.owners.set(encoded, (owner = { pages: new Set(), locales: new Set() }));
-      owner.pages.add(key);
-      owner.locales.add(locale);
-    }
-  }
-  compiled.set(pathnames, c);
-  return c;
-}
-
-/**
- * The canonical path (the page's key) a locale-free path names in `locale`, by the
- * table of routing contract 2.4, in order:
- *
- * 1. `locale`'s own value of a page → that page;
- * 2. a page's key (whether `locale` has another value, or none) → that page;
- * 3. another locale's value of exactly ONE page → that page;
- * 4. nothing → `undefined`: the path is off the map and goes as it is.
- *
- * A trailing slash the input carried is kept on the result. Row 1 before row 2
- * is what fixes the 0.7 bug where `/fr/info` resolved to the page whose `de`
- * value is `/info`.
- */
-export function resolvePathname(
-  path: string,
-  locale: string,
-  pathnames: PathnamesMap,
-): string | undefined {
-  const c = compilePathnames(pathnames);
-  const { key, slash } = pathKey(path);
-  const page =
-    c.values.get(locale)?.get(key) ??
-    c.keys.get(key) ??
-    (c.owners.get(key)?.pages.size === 1 ? [...c.owners.get(key)!.pages][0] : undefined);
-  return page === undefined ? undefined : page === "/" ? page : page + slash;
-}
-
-/**
- * The one locale whose value a locale-free path is under `localePrefix: "never"`:
- * `undefined` for a page's key, a value two locales share, or a path off the map.
- */
-export function slugLocale(path: string, pathnames: PathnamesMap): string | undefined {
-  const c = compilePathnames(pathnames);
-  const { key } = pathKey(path);
-  if (c.keys.has(key)) return undefined;
-  const locales = c.owners.get(key)?.locales;
-  return locales?.size === 1 ? [...locales][0] : undefined;
-}
-
-/**
- * Look up one canonical path in the `pathnames` map: its encoded value for
- * `locale`, or `undefined`. A cosmetic-slash variant (`"/about/"`, `"//about"`)
- * finds `"/about"`'s value, and a trailing slash the input carried survives.
- * The lookup key never gains a LEADING slash — `"about"` is not `"/about"`.
- */
-function lookupPathname(path: string, locale: string, pathnames: PathnamesMap): string | undefined {
-  const c = compilePathnames(pathnames);
-  const { key, slash } = pathKey(path);
-  const page = c.keys.get(key);
-  const mapped = page === undefined ? undefined : c.out.get(page)!.get(locale);
-  return mapped === undefined ? undefined : mapped + slash;
-}
-
-// ---------------------------------------------------------------------------
-// Configuration errors: ONE table of codes, the same texts in both frameworks.
-// `tests/config-errors.test.ts` walks this table and fails for a code that no
-// fixture throws, so a new error cannot land without its test.
-// ---------------------------------------------------------------------------
-
-export const ROUTING_ERRORS = {
-  unknown_key: "is not an option",
-  invalid_value: "must be one of",
-  later: "is not available yet: it arrives in a later 0.8 release",
-  not_absolute: 'must start with "/"',
-  trailing_slash: 'must not end with "/"',
-  root: 'cannot be "/": the root path is not translated',
-  query_or_hash: 'must not contain "?" or "#"',
-  encoded: 'must be readable text, not percent-encoded: it contains "%"',
-  empty_segment: 'must not contain "//"',
-  reserved_char: 'must not contain "(", ")", ":" or "*"',
-  page_not_object: "must be an object of locales",
-  locale_value: "must be a non-empty string",
-  unknown_locale: "names a locale that is not in `locales`",
-  locale_segment: "must not start with a locale code",
-  duplicate: "is the same path as another page in this locale",
-  value_is_key: "is the key of another page",
-} as const;
-
-export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
-
-/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
-declare const __DEV__: boolean | undefined;
-
-/**
- * An `Error` with the table's `code`, opening with the adapter's package name (the
- * repo's message-prefix rule): `where` names the option, `detail` ends the sentence.
- */
-export function routingError(
-  pkg: string,
-  code: RoutingErrorCode,
-  where: string,
-  detail = "",
-): Error {
-  // The full sentence where `__DEV__` is unset (Nuxt's module, tests) or true (Next's
-  // development build); the code alone in Next's production build (routing contract 5.12),
-  // where this table would otherwise ship to the Edge.
-  const text = typeof __DEV__ === "undefined" || __DEV__ ? ROUTING_ERRORS[code] : "(" + code + ")";
-  const error = new Error("[" + pkg + "] " + where + " " + text + detail + ".") as Error & {
-    code: RoutingErrorCode;
-  };
-  error.code = code;
-  return error;
 }
 
 /** `defineRouting` (seen by the client too): the keys of routing contract 2.1. */
@@ -511,124 +321,6 @@ export function checkRoutingOptions(
     const hint = use ? ": use `" + prefix + use + "`" : "";
     throw routingError(pkg, "unknown_key", "`" + prefix + key + "`", hint);
   }
-}
-
-/**
- * Check a `pathnames` map against the grammar of routing contract 2.2 and throw
- * the first violation, naming the key and the locale. Brackets and `false` are
- * accepted by the contract but arrive in a later 0.8 release: until then they
- * throw `later`, never read as literal text.
- */
-export function validatePathnames(
-  pathnames: unknown,
-  locales: readonly string[],
-  pkg: string,
-): void {
-  if (pathnames === undefined) return;
-  if (typeof pathnames !== "object" || pathnames === null || Array.isArray(pathnames)) {
-    throw routingError(pkg, "page_not_object", "`pathnames`");
-  }
-  const map = pathnames as Record<string, unknown>;
-  const checkPath = (path: string, where: string) => {
-    if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
-    if (path === "/") throw routingError(pkg, "root", where);
-    if (path.endsWith("/")) throw routingError(pkg, "trailing_slash", where);
-    if (/[?#]/.test(path)) throw routingError(pkg, "query_or_hash", where);
-    if (path.includes("%")) throw routingError(pkg, "encoded", where);
-    if (path.includes("//")) throw routingError(pkg, "empty_segment", where);
-    if (/[[\]]/.test(path)) {
-      throw routingError(pkg, "later", where, ": `[param]` segments in `pathnames`");
-    }
-    if (/[():*]/.test(path)) throw routingError(pkg, "reserved_char", where);
-    const first = path.split("/")[1]!;
-    if (locales.includes(first)) throw routingError(pkg, "locale_segment", where, ` ("${first}")`);
-  };
-  // The path each page has in each locale: its value, else its key.
-  const seen = new Map<string, string>();
-  for (const key in map) {
-    const where = `\`pathnames["${key}"]\``;
-    checkPath(key, where);
-    const byLocale = map[key];
-    if (byLocale === false)
-      throw routingError(pkg, "later", where, ": `false` (a page outside i18n)");
-    if (typeof byLocale !== "object" || byLocale === null || Array.isArray(byLocale)) {
-      throw routingError(pkg, "page_not_object", where);
-    }
-    for (const locale in byLocale as Record<string, unknown>) {
-      const at = `\`pathnames["${key}"]["${locale}"]\``;
-      if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at);
-      const value = (byLocale as Record<string, unknown>)[locale];
-      if (value === false)
-        throw routingError(pkg, "later", at, ": `false` (a locale switched off)");
-      if (typeof value !== "string" || value === "") throw routingError(pkg, "locale_value", at);
-      checkPath(value, at);
-    }
-  }
-  const keys = new Set(Object.keys(map).map(encodePath));
-  for (const key in map) {
-    for (const [locale, value] of Object.entries(map[key] as Record<string, string>)) {
-      if (encodePath(value) !== encodePath(key) && keys.has(encodePath(value))) {
-        throw routingError(
-          pkg,
-          "value_is_key",
-          `\`pathnames["${key}"]["${locale}"]\` ("${value}")`,
-        );
-      }
-    }
-  }
-  for (const locale of locales) {
-    for (const key in map) {
-      const value = (map[key] as Record<string, string | undefined>)[locale] ?? key;
-      const path = encodePath(value);
-      const other = seen.get(`${locale}\n${path}`);
-      if (other !== undefined) {
-        throw routingError(
-          pkg,
-          "duplicate",
-          `\`pathnames["${key}"]\` in "${locale}" ("${value}")`,
-          ` (\`pathnames["${other}"]\`)`,
-        );
-      }
-      seen.set(`${locale}\n${path}`, key);
-    }
-  }
-}
-
-/**
- * Build a localized path: optional pathnames-map slug lookup, leading-slash
- * normalization, then locale prefixing per {@link LocalePrefixMode}.
- *
- * Trailing slashes are preserved on non-root paths; the prefixed root is
- * always `/{locale}` (no trailing slash).
- *
- * @param path - Clean canonical path (without locale prefix)
- */
-export function buildLocalizedPath(
-  path: string,
-  locale: string,
-  options: BuildLocalizedPathOptions,
-): string {
-  const { defaultLocale, localePrefix, pathnames } = options;
-  const mapped = (pathnames && lookupPathname(path, locale, pathnames)) ?? path;
-  return prefixPath(mapped, locale, defaultLocale, localePrefix);
-}
-
-/**
- * {@link buildLocalizedPath} without a `pathnames` map: leading-slash normalization, then
- * the locale prefix the mode asks for. For an adapter without a map, which then ships
- * none of the map's code.
- */
-export function prefixPath(
-  path: string,
-  locale: string,
-  defaultLocale: string,
-  localePrefix: LocalePrefixMode,
-): string {
-  const normalizedPath = path === "" || path.startsWith("/") ? path || "/" : `/${path}`;
-  const needsPrefix =
-    localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale);
-  if (!needsPrefix) return normalizedPath;
-  return normalizedPath === "/" ? `/${locale}` : `/${locale}${normalizedPath}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -872,14 +564,28 @@ export function findUnknownRoutingOptionKeys(
 /** A configured locale a detection source names, or `undefined` (the caller validates). */
 export type ReadSource = (source: LocaleDetectionSource) => string | undefined;
 
+/**
+ * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
+ * (Next's `detectLocale`). `detected`: a source of `localeDetection.order`, or under
+ * `never` the slug of one locale. `implied`: step 4 of routing contract 2.4, an
+ * unprefixed non-root path under `as-needed` with `redirectOn: "root"` IS the default
+ * locale's URL (such a response writes no cookie). `default`: nothing answered.
+ */
+export type LocaleVia = "path" | "custom" | "detected" | "implied" | "default";
+
 /** The locale a request is in, and how it was chosen. */
 export interface SelectedLocale {
   locale: string;
-  /**
-   * Step 4 of routing contract 2.4 decided: an unprefixed non-root path under `as-needed`
-   * with `redirectOn: "root"` IS the default locale's URL. Such a response writes no cookie.
-   */
-  implied: boolean;
+  via: LocaleVia;
+}
+
+/** What a second, narrower selection may add (design note B.0 H2). */
+export interface SelectOptions {
+  /** A candidate that fails is skipped (C1: the page is disabled in it). The prefix and the
+   * default are not checked: the caller decides what a failing default means. */
+  ok?: (locale: string) => boolean;
+  /** The locales a host serves and its default (D1), in place of the configured ones. */
+  scope?: { defaultLocale: string; locales: readonly string[] };
 }
 
 /**
@@ -907,10 +613,14 @@ export function selectLocale(
   pathname: string | undefined,
   read: ReadSource,
   slug?: string,
+  options?: SelectOptions,
 ): SelectedLocale {
-  const { locales, defaultLocale, localePrefix, localeDetection } = config;
-  const prefixed = pathname === undefined ? undefined : extractLocaleFromPath(pathname, locales);
-  if (prefixed) return { locale: prefixed, implied: false };
+  const { localePrefix, localeDetection } = config;
+  const { locales, defaultLocale } = (options && options.scope) || config;
+  const ok = options && options.ok;
+  const prefixed =
+    pathname === undefined ? undefined : extractLocaleFromPath(pathname, config.locales);
+  if (prefixed) return { locale: prefixed, via: "path" };
   const implied =
     localePrefix === "as-needed" &&
     pathname !== undefined &&
@@ -920,10 +630,13 @@ export function selectLocale(
   let found: string | undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
     if (implied && source !== "query") continue;
-    found = source === "accept-language" && slug ? slug : read(source);
-    if (found) break;
+    const candidate = source === "accept-language" && slug ? slug : read(source);
+    if (candidate && (!ok || ok(candidate))) {
+      found = candidate;
+      break;
+    }
   }
-  if (!found) found = slug;
-  if (found) return { locale: locales.includes(found) ? found : defaultLocale, implied: false };
-  return { locale: defaultLocale, implied };
+  if (!found && slug && (!ok || ok(slug))) found = slug;
+  if (found && locales.includes(found)) return { locale: found, via: "detected" };
+  return { locale: defaultLocale, via: implied && !found ? "implied" : "default" };
 }
