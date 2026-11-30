@@ -34,6 +34,7 @@ import type {
   BoundTFor,
   I18n,
   NsArg,
+  NsArgs,
   NsOf,
   NsTComponentFor,
   TComponentFor,
@@ -296,7 +297,7 @@ const Ts = N<(p: object) => JSX.Element>();
  * again by a remount — `i18n.load(ns)` retries.
  * On a server it is held for the request, and the nearest `<Suspense>` waits for its load.
  */
-export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n = (<NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const [i, s, locale, dir] = useCtx();
   const x = core(i);
   const n = ns || "default";
@@ -345,4 +346,4 @@ export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<
     setLocale: i.setLocale,
     i18n: i,
   };
-};
+}) as <NS extends string = "default">(...ns: NsArgs<NS>) => UseI18n<NS>;

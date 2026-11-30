@@ -81,4 +81,17 @@ describe("useTranslation(event)", () => {
     ];
     expectTypeOf(calls).toBeFunction();
   });
+
+  it("takes a namespace type argument only with the `ns` option (C3: `t` reads that namespace)", () => {
+    const calls = (use: typeof useTranslation, event: H3Event) => [
+      use<"shop">(event, { ns: "shop" }),
+      use(event),
+      use(event, { locale: "en" }),
+      // @ts-expect-error -- `useTranslation<"shop">(event)` would read `default`.
+      use<"shop">(event),
+      // @ts-expect-error -- nor with the locale only.
+      use<"shop">(event, { locale: "en" }),
+    ];
+    expectTypeOf(calls).toBeFunction();
+  });
 });

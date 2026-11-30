@@ -78,8 +78,22 @@ export interface ServerI18n<NS extends string = "default"> {
   i18n: ServerInstance;
 }
 
+/**
+ * `getI18n(options?)`. A namespace type argument comes with the `ns` option that names it
+ * (`getI18n<"shop">()` would promise `shop` keys while `t` reads `default`): `options` is
+ * optional only while `NS` is `default` (or any `string`), and `NS` is inferred from that form
+ * alone (the required one is behind a deferred index).
+ */
 export type GetI18n = <NS extends string = "default">(
-  options?: GetI18nOptions<NS>,
+  ...options: [NS] extends ["default"]
+    ? [options?: GetI18nOptions<NS>]
+    : string extends NS
+      ? [options?: GetI18nOptions<NS>]
+      : [
+          options: [
+            GetI18nOptions<NS> & Required<Pick<GetI18nOptions<NS>, "ns">>,
+          ][NS extends unknown ? 0 : never],
+        ]
 ) => Promise<ServerI18n<NS>>;
 
 /**

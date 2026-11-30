@@ -62,6 +62,19 @@ export type NsArg<NS extends string> = [NsOf] extends [never]
     ? NS
     : NsOf & string;
 
+/**
+ * The namespace argument of `useI18n(ns)` as a rest tuple: optional only while `NS` is
+ * `default` (or any `string`, as without generated catalogs), so a namespace type argument
+ * cannot be given without the namespace it names (`useI18n<"shop">()` would promise `shop`
+ * keys while `t` reads `default`, C3). `NS` is inferred from the optional form only (the
+ * required one is behind a deferred index), so `useI18n(undefined)` still infers `default`.
+ */
+export type NsArgs<NS extends string> = [NS] extends ["default"]
+  ? [ns?: NsArg<NS>]
+  : string extends NS
+    ? [ns?: NsArg<NS>]
+    : [ns: [NsArg<NS>][NS extends unknown ? 0 : never]];
+
 /** A namespace name: a declared one with generated catalogs, any string without. */
 export type NsKey = [NsOf] extends [never] ? string : NsOf & string;
 

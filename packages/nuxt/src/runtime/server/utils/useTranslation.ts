@@ -52,6 +52,16 @@ const KEY = "__comviByLocale";
  */
 export async function useTranslation<NS extends string = "default">(
   event: H3Event,
+  // A namespace type argument comes with the `ns` option that names it: optional only while
+  // `NS` is `default` (or any `string`); `NS` is inferred from that form alone (C3).
+  ...options: [NS] extends ["default"]
+    ? [options?: UseTranslationOptions<NS>]
+    : string extends NS
+      ? [options?: UseTranslationOptions<NS>]
+      : [options: [UseTranslationOptions<NS> & { ns: NsArg<NS> }][NS extends unknown ? 0 : never]]
+): Promise<UseTranslationResult<NS>>;
+export async function useTranslation<NS extends string = "default">(
+  event: H3Event,
   { ns, locale }: UseTranslationOptions<NS> = {},
 ): Promise<UseTranslationResult<NS>> {
   const routing = (useRuntimeConfig(event) as { public: NuxtI18nRuntimeConfig }).public.comvi;

@@ -77,6 +77,18 @@ export function Component() {
   const m: string = t("greeting", { name: "Ann", markers: false });
   void m;
   const shop = useI18n("shop");
+  // A namespace type argument comes with the namespace argument (C3): `useI18n<"shop">()`
+  // would promise `shop` keys while its `t` reads `default`.
+  const explicit: string = useI18n<"shop">("shop").t("cart.title", { count: 1 });
+  // @ts-expect-error a namespace type argument without the namespace argument
+  useI18n<"shop">();
+  // @ts-expect-error nor with an `undefined` argument
+  useI18n<"shop">(undefined);
+  void explicit;
+  useI18n(undefined);
+  useI18n<"default">();
+  // @ts-expect-error a namespace that may be undefined reads `default` then: not one namespace
+  useI18n(Math.random() ? ("shop" as const) : undefined);
   const c: string = shop.t("cart.title", { count: 1 });
   // @ts-expect-error a rich key is an element, not a string
   const e1: string = t("terms", { link: (x) => x });

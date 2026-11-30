@@ -26,6 +26,7 @@ import type {
   I18n,
   KeysOf,
   NsArg,
+  NsArgs,
   NsOf,
   ParamsFor,
   Tag,
@@ -268,7 +269,7 @@ const Ts = N<Component<any>>();
  * switch does not load it. A failed load of it is not asked again by a remount: `i18n.load(ns)`
  * retries.
  */
-export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n = (<NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const c = use();
   const i = c.i;
   const x = core(i);
@@ -317,7 +318,7 @@ export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<
     setLocale: i.setLocale,
     i18n: i,
   };
-};
+}) as <NS extends string = "default">(...ns: NsArgs<NS>) => UseI18n<NS>;
 
 /** The core's joiner for `t`: a tag handler gets its children as text. */
 const text = (r: unknown[]) => r.join("");
