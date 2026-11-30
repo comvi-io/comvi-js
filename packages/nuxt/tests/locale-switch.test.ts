@@ -172,7 +172,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
 
     expect(await middleware(route("/"), route("/de/about"))).toEqual({
       path: "/de",
-      redirectCode: 302,
+      redirectCode: 307,
     });
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
@@ -220,7 +220,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     // The root of this tab still resolves from the cookie.
     expect(await middleware(route("/"), route("/de/about"))).toEqual({
       path: "/de",
-      redirectCode: 302,
+      redirectCode: 307,
     });
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
@@ -234,7 +234,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
 
       expect(await middleware(route("/"), route("/de/about"))).toEqual({
         path: "/de",
-        redirectCode: 302,
+        redirectCode: 307,
       });
       expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
     },
@@ -255,7 +255,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
 
       expect(await middleware(route("/"), route("/de/about"))).toEqual({
         path: "/de",
-        redirectCode: 302,
+        redirectCode: 307,
       });
       expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
     },
@@ -299,7 +299,7 @@ describe("navigations that are not a switch behave as before", () => {
 
     const result = await middleware(route("/"), route("/de/about"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("a direct visit to / with a de cookie → still redirected to /de", async () => {
@@ -307,7 +307,7 @@ describe("navigations that are not a switch behave as before", () => {
 
     const result = await middleware(route("/"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("the first client-side run on /, where the router's start location is also / → the cookie still redirects", async () => {
@@ -315,7 +315,7 @@ describe("navigations that are not a switch behave as before", () => {
 
     const result = await middleware(route("/"), route("/"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("under always, /de/about to /about → redirected by the cookie, as any unprefixed URL is", async () => {
@@ -324,6 +324,6 @@ describe("navigations that are not a switch behave as before", () => {
 
     const result = await middleware(route("/about"), route("/de/about"));
 
-    expect(result).toEqual({ path: "/de/about", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de/about", redirectCode: 307 });
   });
 });

@@ -71,3 +71,11 @@ describe("findUnknownRoutingOptionKeys", () => {
     ).toEqual([]);
   });
 });
+
+describe("normalizeRoutingOptions: repeated locales", () => {
+  it("collapse to one, the first one winning (2.1)", () => {
+    expect(normalizeRoutingOptions({ ...BASE, locales: ["en", "de", "en", "de"] }).locales).toEqual(
+      ["en", "de"],
+    );
+  });
+});

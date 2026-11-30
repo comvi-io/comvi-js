@@ -111,3 +111,25 @@ describe("comvi keys (2.1)", () => {
     await expect(setup({}, [{ cwd: dir, config: { rootDir: dir } }])).resolves.toBeUndefined();
   });
 });
+
+describe("locales repeated after layers merge (2.1)", () => {
+  it("collapse to one, the first one winning", async () => {
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi: Record<string, unknown> } } };
+    };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await definition.setup(
+      {
+        locales: [{ code: "en", name: "English" }, "de", "en", { code: "de", name: "Layer" }],
+        defaultLocale: "en",
+        timeZone: "UTC",
+      },
+      nuxt,
+    );
+    const { locales, localeObjects } = nuxt.options.runtimeConfig.public.comvi;
+    expect(locales).toEqual(["en", "de"]);
+    expect(localeObjects).toEqual({ en: { code: "en", name: "English" }, de: { code: "de" } });
+  });
+});

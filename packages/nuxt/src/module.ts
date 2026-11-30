@@ -77,6 +77,8 @@ function normalizeLocales(locales: (string | LocaleObject)[]): {
         `[@comvi/nuxt] \`comvi.locales[${i}].iso\` is not an option: use \`comvi.locales[${i}].language\`.`,
       );
     }
+    // Layers merge `locales` arrays: a repeated code is one locale, the first one wins.
+    if (objects[object.code]) continue;
     codes.push(object.code);
     objects[object.code] = object;
   }

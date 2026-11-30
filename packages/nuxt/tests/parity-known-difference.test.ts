@@ -57,6 +57,6 @@ describe("known Next/Nuxt difference: prefixless path vs stored locale", () => {
 
     const result = await middleware({ params: {}, path: "/", fullPath: "/" });
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 });

@@ -475,6 +475,23 @@ describe("useLocaleHead", () => {
     ]);
   });
 
+  it("puts app.baseURL between the origin and every path (routing contract 2.5)", () => {
+    setMockRoute({ path: "/de/about", fullPath: "/de/about" });
+    mockRuntimeConfig.app.baseURL = "/shop/";
+    mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+    useState<string>("i18n-locale", () => "de");
+
+    const head = useLocaleHead({ baseUrl: "https://example.com" }).value as Record<string, unknown>;
+    const links = head.link as Array<Record<string, string>>;
+
+    expect(links.map((link) => link.href)).toEqual([
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
+    ]);
+  });
+
   it("emits OpenGraph locale meta for the current locale and every alternate", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");

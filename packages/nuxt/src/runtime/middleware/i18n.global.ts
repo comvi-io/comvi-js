@@ -112,7 +112,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: typeof to) => {
     delete state._comviTarget;
     return navigateTo(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
-      { redirectCode: 302 },
+      { redirectCode: 307 },
     );
   }
 });

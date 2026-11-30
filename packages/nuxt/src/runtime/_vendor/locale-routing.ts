@@ -777,7 +777,8 @@ export function normalizeLocaleDetection(
  */
 export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutingOptions {
   return definedOnly({
-    locales: [...input.locales],
+    // A locale repeated (layers merge arrays) is one locale; the first one wins.
+    locales: [...new Set(input.locales)],
     defaultLocale: input.defaultLocale,
     localePrefix: input.localePrefix ?? DEFAULT_LOCALE_PREFIX,
     localeCookie: normalizeLocaleCookie(input.localeCookie),
