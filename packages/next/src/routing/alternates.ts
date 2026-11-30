@@ -4,7 +4,8 @@ import type { Routing } from "./types";
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
-  canonical: string;
+  /** The page's URL in this locale; absent when the page has none there (a page switched off in a locale, a later 0.8 release). */
+  canonical?: string;
   /** One path per locale plus `x-default` (the default locale's); absent with `localePrefix: "never"`. */
   languages?: Record<string, string>;
 }

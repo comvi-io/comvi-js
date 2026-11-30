@@ -59,3 +59,10 @@ function Component() {
   return null;
 }
 void Component;
+
+// `canonical` is optional (review item 14): a page switched off in the requested locale
+// (a later 0.8 release) returns no canonical; a consumer must already handle that.
+const alternates = getAlternates(routing, { locale: "de", href: "/about" });
+// @ts-expect-error -- possibly undefined.
+alternates.canonical.toUpperCase();
+alternates.canonical?.toUpperCase();
