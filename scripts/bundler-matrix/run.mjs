@@ -240,13 +240,7 @@ const CASES = [
     target: "server",
     conditions: ["react-server"],
     sentinels: "absent",
-    // The root's server build is in `sideEffects` (its `server-only` guard), so webpack's
-    // development mode, which does not prune re-exports, keeps the core subpaths it re-exports
-    // (`/cdn`, `/format`) on the server; every production build and Vite's development drop them.
-    absentModules: {
-      default: [...CORE_SUBPATHS_08, REACT_FORMAT_08],
-      "webpack:development": [REACT_FORMAT_08],
-    },
+    absentModules: [...CORE_SUBPATHS_08, REACT_FORMAT_08],
     presentModules: [coreEntry08("ssr"), CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/react", "@comvi/next"],
     deps: ["react", "next"],
