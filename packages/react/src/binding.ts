@@ -90,30 +90,32 @@ export interface I18nProviderProps {
 /** What a provider gives its subtree: the instance and the state its render shows. */
 export type Ctx = readonly [I18n, State];
 
-// No provider: `0`.
+// No provider: `0` (development checks it; production trusts the setup).
 const C = createContext<Ctx>(0 as never);
 const L = createContext("");
 
 /**
- * The context of every copy of this module loaded in the page. Two copies of `@comvi/react`
- * (two versions installed side by side) have two contexts: a hook of one copy under the
- * provider of the other sees none above it. The list tells that from a missing provider.
+ * Development: the context of every copy of this module loaded in the page. Two copies of
+ * `@comvi/react` (two versions installed side by side) have two contexts: a hook of one copy
+ * under the provider of the other sees none above it. The list tells that from a missing
+ * provider.
  */
-const copies: Context<Ctx>[] = ((globalThis as any)[Symbol.for("@comvi/react")] ||= []);
-copies.push(C);
+const copies: Context<Ctx>[] = __DEV__
+  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= [])
+  : [];
+if (__DEV__) copies.push(C);
 
-/** A hook with no provider of its own copy above: throws, naming two copies when that is why. */
+/**
+ * Development: a hook with no provider of its own copy above — no `<I18nProvider>`, or two
+ * copies of the binding — throws saying which. Production trusts the setup (no check: the
+ * react-icu-cdn increment cap has no room for one, lot 0a).
+ */
 const none = (): never => {
-  // Read only on the way to the throw: a render that throws keeps no hook state.
-  const two = copies.some((o) => o !== C && useContext(o));
   throw Error(
-    __DEV__
-      ? two
-        ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
-        : "[@comvi/react] no <I18nProvider> above this component"
-      : two
-        ? "E_COMVI_REACT_COPIES"
-        : "E_COMVI_REACT_PROVIDER",
+    // Read only on the way to the throw: a render that throws keeps no hook state.
+    copies.some((o) => o !== C && useContext(o))
+      ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
+      : "[@comvi/react] no <I18nProvider> above this component",
   );
 };
 
@@ -131,7 +133,11 @@ export const provide = (v: Ctx, children: ReactNode) =>
   );
 
 /** The context of the nearest provider (`<I18nHandover>` reads it). */
-export const useCtx = (): Ctx => useContext(C) || none();
+export const useCtx = (): Ctx => {
+  const c = useContext(C);
+  if (__DEV__ && !c) none();
+  return c;
+};
 
 /**
  * The nearest provider's instance and the locale its render shows, or `undefined` with no

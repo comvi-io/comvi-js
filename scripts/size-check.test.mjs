@@ -72,3 +72,49 @@ test("an increment cap over a row that was not measured fails", () => {
   assert.equal(results[0].status, "fail");
   assert.match(results[0].reason, /not measured/);
 });
+
+test("a row's own conditions resolve its entries (the react-server build of a root)", async () => {
+  const { resolveFixtureSpecifier, DEFAULT_PACKAGE_ROOTS, PRODUCTION_CONDITIONS } =
+    await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "@comvi/x",
+      files: ["dist"],
+      exports: { ".": { "react-server": "./dist/server.js", default: "./dist/client.js" } },
+    }),
+  );
+  const roots = { ...DEFAULT_PACKAGE_ROOTS, "@comvi/x": dir };
+  assert.equal(resolveFixtureSpecifier("@comvi/x", roots), path.join(dir, "dist/client.js"));
+  assert.equal(
+    resolveFixtureSpecifier("@comvi/x", roots, ["react-server", ...PRODUCTION_CONDITIONS]),
+    path.join(dir, "dist/server.js"),
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("a row reaches a published file by path only when it lists it in `files`", async () => {
+  const { publishedFile } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.mkdirSync(path.join(dir, "dist/client"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "dist/client/b.js"), "export {}");
+  fs.writeFileSync(path.join(dir, "secret.js"), "export {}");
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/client/b.js" } }),
+  );
+  const roots = { "@comvi/x": dir };
+  const listed = ["@comvi/x/dist/client/b.js", "@comvi/x/secret.js"];
+  assert.equal(
+    publishedFile("@comvi/x/dist/client/b.js", roots, listed),
+    path.join(dir, "dist/client/b.js"),
+  );
+  assert.equal(publishedFile("@comvi/x/dist/client/b.js", roots, []), undefined);
+  assert.throws(() => publishedFile("@comvi/x/secret.js", roots, listed), /outside the published/);
+  fs.rmSync(dir, { recursive: true });
+});
