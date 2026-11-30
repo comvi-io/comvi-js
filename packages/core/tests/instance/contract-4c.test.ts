@@ -605,8 +605,8 @@ describe("missing_key: a catalog of the chain in place and every pair of the cha
     i18n.t("title", { ns: "shop" });
     i18n.ns("shop")("title"); // once per instance (lot K1 D1)
     expect(mk(errors)).toEqual(["title shop de"]);
-    // The same catalog added again re-arms the namespace (contents are not compared): ns() reports.
-    i18n.add("en", { other: "x" }, "shop");
+    // A real change of a slot in the read's chain (en is de's fallback) re-arms: ns() reports.
+    i18n.add("en", { other: "changed" }, "shop");
     i18n.ns("shop")("title");
     expect(mk(errors)).toEqual(["title shop de", "title shop de"]);
   });

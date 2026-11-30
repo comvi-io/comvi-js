@@ -73,6 +73,23 @@ describe("production instance", () => {
   });
 });
 
+describe("production without onError keeps no diagnostic memory (lot K1 review item 2)", () => {
+  it("many distinct broken reads build no id and keep nothing", () => {
+    const messages: Record<string, string> = {};
+    for (let k = 0; k < 20; k++) messages["p" + k] = `{x${k}}`;
+    for (let k = 0; k < 20; k++) messages["s" + k] = "{oops";
+    const i18n = createI18n({ locale: "en", messages: { en: messages } });
+    const join = vi.spyOn(Array.prototype, "join");
+    const json = vi.spyOn(JSON, "stringify");
+    for (let k = 0; k < 20; k++) {
+      i18n.t("p" + k);
+      i18n.t("s" + k);
+      i18n.t("gone" + k);
+    }
+    expect([join.mock.calls.length, json.mock.calls.length]).toEqual([0, 0]);
+  });
+});
+
 describe("production catalog values", () => {
   it("are not checked: a nested object reports nothing, even to onError", () => {
     const errors: I18nError[] = [];

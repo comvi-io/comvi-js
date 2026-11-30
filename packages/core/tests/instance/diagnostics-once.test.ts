@@ -6,8 +6,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { I18nError } from "../../src/errors";
+import { recordFor, type Render } from "../../src/compile/cache";
 import { createI18n } from "../../src/instance";
-import { core } from "../../src/internal";
+import { core, state, translate, view } from "../../src/internal";
 import { flush, make, manualLoader } from "./helpers";
 
 const codes = (errors: I18nError[]) =>
@@ -136,85 +137,220 @@ describe("once per instance (D1)", () => {
   });
 });
 
-describe("a catalog change re-arms (D2)", () => {
-  it("add() to the namespace re-arms its diagnostics, even with the same contents; another namespace re-arms nothing", () => {
-    const { i18n, errors } = make({
-      locale: "de",
-      fallbackLocale: "en",
-      messages: { de: { p: "{x}" }, en: {} },
-      catalogs: { shop: { en: {} } },
-    });
-    const read = () => {
-      i18n.t("gone");
-      i18n.t("p");
-    };
-    read();
-    expect(errors).toHaveLength(2);
-    i18n.add("en", { other: "x" }, "shop");
-    read();
-    expect(errors).toHaveLength(2);
-    // A catalog of the FALLBACK chain of the namespace changed: both are reported again.
-    i18n.add("en", { other: "x" });
-    read();
-    expect(codes(errors).slice(2)).toEqual([
-      ["missing_key", "de", "default", "gone"],
-      ["missing_param", "de", "default", "p", "x"],
+describe("a catalog change re-arms only what depends on it (D2, review fix)", () => {
+  it("add() of messages the slot already renders re-arms nothing; a real change of the answering slot does", () => {
+    const { i18n, errors } = make({ locale: "en", messages: { en: { p: "{x}", q: "y" } } });
+    i18n.t("p");
+    i18n.add("en", { p: "{x}" }); // the same message: the slot does not change
+    i18n.add("en", { q: "y" });
+    i18n.t("p");
+    expect(errors).toHaveLength(1);
+    i18n.add("en", { q: "changed" }); // the answering slot changed
+    i18n.t("p");
+    expect(codes(errors)).toEqual([
+      ["missing_param", "en", "default", "p", "x"],
+      ["missing_param", "en", "default", "p", "x"],
     ]);
-    read();
-    expect(errors).toHaveLength(4);
   });
 
-  it("a load landing re-arms the diagnostics of its namespace", async () => {
-    const { load, answer } = manualLoader();
+  it("a slot of a locale outside the read's chain re-arms nothing (a switch landing fr-CA, then fr)", () => {
     const { i18n, errors } = make({
       locale: "en",
       messages: { en: { p: "{x}" } },
-      loader: load,
-      namespaces: ["default"],
     });
     i18n.t("p");
+    i18n.t("gone");
+    i18n.add("fr-CA", { a: "x" });
+    i18n.add("fr", { a: "x" });
     i18n.t("p");
-    expect(errors).toHaveLength(1);
-    const l = i18n.load("shop");
-    i18n.t("p");
-    await answer("en:shop", { a: "A" });
-    await l;
-    i18n.t("p");
-    // shop is another namespace: nothing re-armed.
-    expect(errors).toHaveLength(1);
-    void i18n.setLocale("de");
-    await answer("de:default", { p: "{x}" });
-    // de:default landed: the namespace's diagnostics are armed again, de's is new anyway.
-    i18n.t("p", { locale: "en" });
-    expect(codes(errors).slice(1)).toEqual([["missing_param", "en", "default", "p", "x"]]);
+    i18n.t("gone");
+    expect(errors).toHaveLength(2);
   });
 
-  it("a server handover of the pair re-arms", () => {
-    const { i18n, errors } = make({ locale: "en", messages: { en: { p: "{x}" } } });
+  it("missing_key and the fallback warning depend on the read's chain: a fallback locale's slot re-arms, an unrelated one does not", () => {
+    const warn: MockInstance = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { i18n, errors } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { de: {}, en: { b: "en" } },
+    });
+    const read = () => (i18n.t("gone"), i18n.t("b"));
+    read();
+    i18n.add("fr", { z: "z" });
+    read();
+    expect([errors.length, warn.mock.calls.length]).toEqual([1, 1]);
+    i18n.add("en", { z: "z" }); // in de's chain
+    read();
+    expect([errors.length, warn.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it("a renderer error depends on the slot that answered, not on the read's other pairs", () => {
+    const { i18n, errors } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { de: { other: "o" }, en: { p: "{x}" } },
+    });
     i18n.t("p");
-    core(i18n).f("en", "default", { p: "{x}", q: "y" });
+    i18n.add("de", { other: "changed" });
     i18n.t("p");
+    expect(errors).toHaveLength(1);
+    i18n.add("en", { other: "changed" });
     i18n.t("p");
     expect(errors).toHaveLength(2);
   });
 
-  it("the development fallback warning re-arms the same way (D7)", () => {
-    const warn: MockInstance = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { i18n } = make({
-      locale: "de",
-      fallbackLocale: "en",
-      messages: { de: {}, en: { b: "en" } },
-      catalogs: { shop: { de: {} } },
+  it("another namespace re-arms nothing", () => {
+    const { i18n, errors } = make({
+      locale: "en",
+      messages: { en: { p: "{x}" } },
+      catalogs: { shop: { en: {} } },
     });
-    i18n.t("b");
-    i18n.t("b");
-    i18n.add("de", { x: "y" }, "shop");
-    i18n.t("b");
-    expect(warn).toHaveBeenCalledTimes(1);
-    i18n.add("de", { x: "y" });
-    i18n.t("b");
-    i18n.t("b");
-    expect(warn).toHaveBeenCalledTimes(2);
+    i18n.t("p");
+    i18n.add("en", { a: "x" }, "shop");
+    i18n.t("p");
+    expect(errors).toHaveLength(1);
+  });
+
+  it("a load landing in the read's chain re-arms; a failed load does not", async () => {
+    const { load, answer, fail } = manualLoader();
+    const { i18n, errors } = make({
+      locale: "en",
+      fallbackLocale: "de",
+      messages: { en: { p: "{x}" } },
+      loader: load,
+    });
+    await fail("de:default");
+    i18n.t("p");
+    i18n.t("gone");
+    expect(errors.map((e) => e.code)).toEqual(["load_failed", "missing_param", "missing_key"]);
+    const r = i18n.load("default"); // the explicit retry
+    await fail("de:default");
+    await r;
+    i18n.t("p");
+    i18n.t("gone");
+    expect(errors.map((e) => e.code)).toEqual([
+      "load_failed",
+      "missing_param",
+      "missing_key",
+      "load_failed",
+    ]);
+    const r2 = i18n.load("default");
+    await answer("de:default", { z: "z" });
+    await r2;
+    i18n.t("p"); // en answered: its slot did not change
+    i18n.t("gone"); // de is in en's chain: armed again
+    expect(errors.map((e) => e.code).slice(4)).toEqual(["missing_key"]);
+  });
+
+  it("Core.f with the same catalog re-arms nothing; a changed catalog does; null removing a slot does, null on a failed pair does not", () => {
+    const { i18n, errors } = make({
+      locale: "en",
+      fallbackLocale: "de",
+      messages: { en: { p: "{x}" }, de: { z: "z" } },
+    });
+    const read = () => (i18n.t("p"), i18n.t("gone"));
+    read();
+    core(i18n).f("en", "default", { p: "{x}" });
+    core(i18n).f("en", "default", { p: "{x}" });
+    read();
+    expect(errors).toHaveLength(2);
+    core(i18n).f("en", "default", { p: "{x}", q: "new" });
+    read();
+    expect(errors).toHaveLength(4);
+    core(i18n).f("de", "default", null); // a slot of en's chain leaves
+    read();
+    expect(errors.map((e) => e.code).slice(4)).toEqual(["missing_key"]);
+    core(i18n).f("de", "default", null); // already failed: nothing changes
+    read();
+    expect(errors).toHaveLength(5);
+  });
+});
+
+describe("render envs (review item 9)", () => {
+  it("namespaces alternating under one joiner keep one env each: nothing is rebuilt", () => {
+    const one = { m: "<b>x</b>" };
+    const two = { m: "<b>y</b>" };
+    const { i18n } = make({ locale: "en", catalogs: { default: { en: one }, shop: { en: two } } });
+    const join = (c: unknown[]) => c;
+    const b = { b: (c: unknown) => c };
+    const read = (ns: string) => core(i18n).tr(core(i18n).s(), "m", b, ns, join);
+    read("default");
+    read("shop");
+    const envs: unknown[] = [];
+    for (const c of [one, two]) {
+      const rec = recordFor(c);
+      const f = rec.m as Render;
+      rec.m = (p, l, x) => (envs.push(x), f(p, l, x));
+    }
+    for (let k = 0; k < 3; k++) {
+      read("default");
+      read("shop");
+    }
+    expect(new Set(envs).size).toBe(2);
+  });
+});
+
+describe("ingestion reports are not read diagnostics (review item 3)", () => {
+  it("a flat/nested collision does not swallow the parser's syntax report of the kept message", () => {
+    const { i18n, errors } = make({
+      locale: "en",
+      messages: { en: { "a.b": "{oops", a: { b: "second" } } as never },
+    });
+    expect(i18n.t("a.b")).toBe("a.b");
+    i18n.t("a.b");
+    expect(codes(errors)).toEqual([
+      ["syntax", "en", "default", "a.b"],
+      ["syntax", "en", "default", "a.b"],
+    ]);
+    expect(errors[1].message).toContain("unclosed");
+  });
+});
+
+describe("identities (review items 8, 10)", () => {
+  it("a key with a comma or NUL never shares an id with another (locale, key)", () => {
+    const { i18n, errors } = make({ locale: "en", messages: { en: {} } });
+    i18n.t("x,k");
+    i18n.t("x\u0000k");
+    i18n.t("x");
+    expect(errors.map((e) => e.key)).toEqual(["x,k", "x\u0000k", "x"]);
+  });
+
+  it("an invalid view locale with a comma does not collide with a key with a comma (the internal view path)", () => {
+    const { i18n, errors } = make({ locale: "en", fallbackLocale: "en", messages: { en: {} } });
+    translate(i18n, view(i18n, state(i18n), {}, "en,x"), "k");
+    i18n.t("x,k");
+    expect(codes(errors).filter((c) => c[0] == "missing_key")).toEqual([
+      ["missing_key", "en,x", "default", "k"],
+      ["missing_key", "en", "default", "x,k"],
+    ]);
+  });
+
+  it("namespaces named __proto__ and constructor keep their own memory and touch no prototype", () => {
+    const { i18n, errors } = make({
+      locale: "en",
+      catalogs: { ["__proto__"]: { en: { p: "{x}" } }, constructor: { en: { p: "{x}" } } } as never,
+    });
+    for (let k = 0; k < 2; k++) {
+      i18n.t("p", { ns: "__proto__" });
+      i18n.t("p", { ns: "constructor" });
+    }
+    expect(errors.map((e) => e.ns)).toEqual(["__proto__", "constructor"]);
+    expect(Object.prototype).not.toHaveProperty('["missing_param"');
+    expect(Object.keys(Object.prototype)).toEqual([]);
+  });
+
+  it("one catalog object shared by two instances: each reports to its own handler, in its own namespace", () => {
+    const shared = { p: "{x}" };
+    const a = make({ locale: "en", catalogs: { one: { en: shared } } });
+    const b = make({ locale: "en", catalogs: { two: { en: shared } } });
+    for (let k = 0; k < 2; k++) {
+      a.i18n.t("p", { ns: "one" });
+      b.i18n.t("p", { ns: "two" });
+    }
+    expect([codes(a.errors), codes(b.errors)]).toEqual([
+      [["missing_param", "en", "one", "p", "x"]],
+      [["missing_param", "en", "two", "p", "x"]],
+    ]);
   });
 });
 
