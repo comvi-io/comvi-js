@@ -22,15 +22,25 @@
  *
  * Needs the workspace built (`pnpm build`) — it consumes `packages/*\/dist`, the
  * published artifacts, not the sources. `pnpm check:strict-consumer`.
+ *
+ * Two more sources, for the bytes a user installs rather than the workspace
+ * `dist` (`tarballs.mjs`):
+ *
+ *   pnpm check:strict-consumer --packed                 # this checkout, `pnpm pack:release`
+ *   pnpm check:strict-consumer --from-registry <tag|v>  # `npm pack @comvi/<pkg>@<tag|v>` (D′)
+ *
+ * In both, the emitter is the packed `@comvi/vite-plugin` and every case runs
+ * against the packed packages.
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { comviTypes } from "@comvi/vite-plugin";
-import { pendingReason } from "../../tooling/migration-pending.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { cleanTarballs, tarballFor, workspacePackages } from "../docs-snippets/link-sdk.mjs";
+import { fetchRegistryTarballs } from "../docs-quickstart/registry.mjs";
+import { buildStore, importTarget, parseArgs, workspaceResolver } from "./tarballs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const TSC = path.join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
@@ -40,19 +50,87 @@ const CATALOG = JSON.stringify({ hello: "Hello", greeting: "Hi {name}" });
 /** Every fixture root built, removed once all cases pass. */
 const appRoots = [];
 
+/** Every `@comvi/*` specifier a case declares, and the emitter. */
+const COMVI_PACKAGES = [
+  "@comvi/core",
+  "@comvi/next",
+  "@comvi/nuxt",
+  "@comvi/react",
+  "@comvi/vite-plugin",
+];
+
 function fail(message) {
   console.error(`strict-consumer: ${message}`);
   process.exit(1);
 }
 
 /** The workspace package behind a specifier, with its build output in place. */
-function packageDir(specifier) {
+function workspaceDir(specifier) {
   const dir = path.join(REPO_ROOT, "packages", specifier.replace("@comvi/", ""));
   if (!fs.existsSync(path.join(dir, "dist"))) {
     fail(`${specifier} has no build output in ${dir}/dist. Run \`pnpm build\` first.`);
   }
   return dir;
 }
+
+let options;
+try {
+  options = parseArgs(process.argv.slice(2));
+} catch (error) {
+  fail(error.message);
+}
+
+/** The directory of the package behind a specifier, in the selected source. */
+let packageDir = workspaceDir;
+let comviTypes;
+let source = "packages/*/dist (workspace links)";
+if (options.source === "dist") {
+  ({ comviTypes } = await import("@comvi/vite-plugin"));
+} else {
+  const storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-strict-consumer-store-"));
+  appRoots.push(storeRoot);
+  let tarballs;
+  if (options.source === "packed") {
+    cleanTarballs(REPO_ROOT);
+    const packed = spawnSync("pnpm", ["pack:release"], { cwd: REPO_ROOT, encoding: "utf8" });
+    if (packed.status !== 0) {
+      fail(`pnpm pack:release failed:\n${packed.stdout ?? ""}${packed.stderr ?? ""}`);
+    }
+    tarballs = workspacePackages(REPO_ROOT).map((pkg) => ({
+      name: pkg.name,
+      version: pkg.version,
+      file: tarballFor(pkg),
+    }));
+    source = `tarballs packed from ${REPO_ROOT}`;
+  } else {
+    const packDir = path.join(storeRoot, ".tarballs");
+    console.log(`Fetching @comvi/*@${options.spec} from the registry`);
+    try {
+      tarballs = fetchRegistryTarballs(COMVI_PACKAGES, options.spec, packDir, {
+        log: (line) => console.log(line),
+      });
+    } catch (error) {
+      fail(error.message);
+    }
+    source = `registry @${options.spec}`;
+  }
+  const store = buildStore(tarballs, storeRoot, {
+    resolveThirdParty: workspaceResolver(REPO_ROOT),
+  });
+  for (const entry of store.unresolved) {
+    console.log(`  note: third-party dependency not in this checkout's install: ${entry}`);
+  }
+  packageDir = (specifier) => {
+    const dir = store.dirs.get(specifier);
+    if (!dir) fail(`${specifier} is not among the tarballs (${[...store.dirs.keys()].join(", ")})`);
+    return dir;
+  };
+  const plugin = "@comvi/vite-plugin";
+  const entry = path.join(packageDir(plugin), importTarget(store.manifests.get(plugin)));
+  ({ comviTypes } = await import(pathToFileURL(entry).href));
+  source += `: ${tarballs.map((tarball) => `${tarball.name}@${tarball.version}`).join(", ")}`;
+}
+console.log(`strict-consumer: @comvi/* from ${source}`);
 
 function link(target, linkPath) {
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
@@ -316,7 +394,6 @@ const cases = [
   },
   {
     name: "B. an app declaring only @comvi/nuxt, whose Catalogs is a named re-export",
-    package: "@comvi/nuxt",
     run: () => declaredPackageCase("@comvi/nuxt"),
   },
   {
@@ -324,7 +401,6 @@ const cases = [
     // node10 reads no `exports`: without a top-level `types` the package does not resolve,
     // the declaration attaches to nothing and every key compiles.
     name: "B2. the same @comvi/nuxt app under node10 resolution (Nuxt 3.7–3.9's default)",
-    package: "@comvi/nuxt",
     run: () => declaredPackageCase("@comvi/nuxt", { node10: true }),
   },
   {
@@ -360,32 +436,21 @@ const cases = [
     // (TS2882, hidden by Next's `skipLibCheck: true`) and every key compiles; and without
     // `@comvi/react` declared the app cannot import the client `useI18n()` at all.
     name: "E. a Next app declaring only @comvi/next: refused, naming what to declare",
-    package: "@comvi/next",
     run: () => nextCase(["@comvi/next"], { expectRefusal: true }),
   },
   {
     name: "F. a Next app with the README install (@comvi/next, @comvi/react, @comvi/core)",
-    package: "@comvi/next",
     run: () => nextCase(["@comvi/next", "@comvi/react", "@comvi/core"], { expectRefusal: false }),
   },
   {
     name: "G. a Next app declaring @comvi/next and @comvi/react, core reachable only through them",
-    package: "@comvi/next",
     run: () => nextCase(["@comvi/next", "@comvi/react"], { expectRefusal: false }),
   },
 ];
 
 const failures = [];
-let skipped = 0;
-for (const { name, run, package: needs } of cases) {
+for (const { name, run } of cases) {
   console.log(`\n${name}`);
-  // A binding still on the 0.7 core is not built (tooling/migration-pending.mjs); its case
-  // runs again the moment its lot removes it from the list.
-  if (needs && pendingReason(needs)) {
-    console.log(`  skipped — ${needs} is MIGRATION_PENDING (${pendingReason(needs)})`);
-    skipped++;
-    continue;
-  }
   const reasons = await run();
   for (const reason of reasons) console.log(`  FAILED: ${reason}`);
   if (reasons.length === 0) console.log("  ok");
@@ -401,5 +466,5 @@ if (failures.length > 0) {
 
 for (const root of appRoots) fs.rmSync(root, { recursive: true, force: true });
 console.log(
-  `strict-consumer: OK — ${cases.length - skipped} cases${skipped ? `, ${skipped} skipped (MIGRATION_PENDING)` : ""}.`,
+  `strict-consumer: OK — ${cases.length} cases (${options.source === "dist" ? "workspace dist" : source.split(":")[0]}).`,
 );

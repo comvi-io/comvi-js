@@ -6,6 +6,13 @@ import FeaturesPage from "./pages/FeaturesPage.vue";
 import StartPage from "./pages/StartPage.vue";
 import { i18n } from "./i18n";
 
+declare module "vue-router" {
+  interface RouteMeta {
+    /** Set by the `/about` route when its `account` namespace failed to load. */
+    accountFailed?: boolean;
+  }
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -18,9 +25,13 @@ const router = createRouter({
       // no frame shows its keys. While the page shows, its useI18n("account")
       // holds the namespace, so a language switch loads it too; once the page
       // closes it stays cached and a switch skips it (the route loads it again).
-      // A failed load rejects (and is reported through onError): the page still
-      // opens, with the fallback language's text.
-      beforeEnter: () => i18n.load("account").catch(() => {}),
+      // A failed load resolves with the Error (and is reported through onError): the
+      // page still opens, and offers to load it again. The guard returns nothing, so
+      // the router never reads the outcome as a navigation result.
+      beforeEnter: async (to) => {
+        const failure = await i18n.load("account");
+        to.meta.accountFailed = failure !== undefined;
+      },
     },
   ],
 });

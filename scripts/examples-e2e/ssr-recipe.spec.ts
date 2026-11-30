@@ -430,11 +430,17 @@ test("h2: back to / before a pending switch to uk lands, the page stays English"
 
   await page.evaluate(() => (window as { __release?: () => void }).__release?.());
   // The held load returns, and the switch to uk settles: superseded by the switch back to en,
-  // or landing on uk where the layout never asked for en again.
+  // it resolves `undefined` (recorded `uk:resolved`), never with an `Error`.
   await page.waitForFunction(() =>
     (window as { __loaded?: string[] }).__loaded?.includes("uk:default"),
   );
-  await settled(page, "uk:resolved", "uk:rejected");
+  await settled(page, "uk:resolved", "uk:failed");
+  expect(
+    await page.evaluate(() =>
+      (window as { __settled?: string[] }).__settled?.filter((e) => e.startsWith("uk:")),
+    ),
+    "the overtaken switch to uk",
+  ).toEqual(["uk:resolved"]);
   await expect(page).toHaveURL((url) => url.pathname === "/");
   expect(await page.locator("html").getAttribute("lang"), "<html lang> once uk settled").toBe("en");
   expect(await page.getByTestId("greeting").textContent(), "the greeting once uk settled").toBe(
@@ -451,7 +457,7 @@ test("h3: a switch that failed in the browser is retried by a switch away and ba
   await page.evaluate(() => ((window as { __fail?: boolean }).__fail = true));
   await follow(page, "locale-uk", "/uk");
   expect(await requested(page), "the switch to uk asked once").toEqual(["uk:default"]);
-  await settled(page, "uk:rejected");
+  await settled(page, "uk:failed");
   expect(await page.getByTestId("greeting").textContent(), "the greeting once uk failed").toBe(
     GREETING.en,
   );
@@ -490,7 +496,7 @@ test("h4: a switch that failed in the browser is retried by its switcher link ag
   await expectPage(page, "en");
   await page.evaluate(() => ((window as { __fail?: boolean }).__fail = true));
   await follow(page, "locale-uk", "/uk");
-  await settled(page, "uk:rejected");
+  await settled(page, "uk:failed");
   expect(await page.getByTestId("greeting").textContent(), "the greeting once uk failed").toBe(
     GREETING.en,
   );
@@ -500,6 +506,34 @@ test("h4: a switch that failed in the browser is retried by its switcher link ag
   // its payload names uk, the locale whose switch failed. That payload asks again.
   await follow(page, "locale-uk", "/uk");
   await expectPage(page, "uk");
+  expect(await requested(page), "one new request for uk").toEqual(["uk:default", "uk:default"]);
+});
+
+test("h5: a switch that failed in the browser shows the error, and its retry button loads it", async ({
+  page,
+}) => {
+  await openFailed(page, "/");
+  await expectPage(page, "en");
+  await expect(page.getByTestId("load-error")).toHaveCount(0);
+  await page.evaluate(() => ((window as { __fail?: boolean }).__fail = true));
+  await follow(page, "locale-uk", "/uk");
+  await settled(page, "uk:failed");
+  // The page stays in the language on screen, and says so in it.
+  await expect(page.getByTestId("load-error")).toContainText(flat.en["app.load_failed"]);
+  await expect(page.getByTestId("load-retry")).toHaveText(flat.en["app.retry"]);
+  expect(await page.getByTestId("greeting").textContent(), "the greeting once uk failed").toBe(
+    GREETING.en,
+  );
+  expect(rawKeysIn(await page.locator("body").innerText()), "raw keys on the page").toEqual([]);
+  await page.evaluate(() => ((window as { __fail?: boolean }).__fail = false));
+
+  // The button asks for uk again, on the URL already on screen: one request, then Ukrainian.
+  await page.getByTestId("load-retry").click();
+  await expect(page).toHaveURL((url) => url.pathname === "/uk");
+  await expect(page.getByTestId("greeting")).toHaveText(GREETING.uk);
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await expect(page.getByTestId("load-error")).toHaveCount(0);
+  expect(await sameDocument(page), "the retry reloaded the page").toBe(true);
   expect(await requested(page), "one new request for uk").toEqual(["uk:default", "uk:default"]);
 });
 

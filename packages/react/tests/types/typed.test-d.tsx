@@ -56,7 +56,7 @@ export const app: ReactElement = (
 );
 
 export function Component() {
-  const { t, locale, dir, isLoading, setLocale } = useI18n();
+  const { t, locale, dir, isFetching, setLocale } = useI18n();
   const s: string = t("greeting", { name: "Ann" });
   // A rich key may still render a string: a handler can return one, and a missing key
   // renders its key text (lot 4d) — the type says so.
@@ -103,8 +103,12 @@ export function Component() {
   const bt7: ReactNode = <DefT i18nKey="terms" />;
   const l: string = locale;
   const d: "ltr" | "rtl" = dir;
-  const b: boolean = isLoading;
-  const p: Promise<void> = setLocale("de");
+  const b: boolean = isFetching;
+  // setLocale resolves with the failure or nothing: exactly Promise<Error | undefined>.
+  const p: [Same<ReturnType<typeof setLocale>, Promise<Error | undefined>>, unknown] = [
+    true,
+    setLocale("de"),
+  ];
   return [s, r, n, c, e1, bt, bt2, bt3, bt4, bt5, bt6, bt7, l, d, b, p];
 }
 
@@ -118,3 +122,7 @@ type Equal<A, B> =
 type C = Readonly<Record<string, TagComponent>>;
 export const sameT: Equal<typeof T, TComponentFor<ReactNode, 2, C>> = true;
 export const sameBound: Equal<UseI18n<"shop">["T"], BoundTFor<"shop", ReactNode, 2, C>> = true;
+
+/** `true` only when A and B are the same type (not merely assignable either way). */
+type Same<A, B> =
+  (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;

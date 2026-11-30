@@ -17,7 +17,7 @@ import {
 createI18n({ locale: "en" });
 
 export function setup() {
-  const { t, locale, dir, isReady, isLoading, setLocale, T: DT } = useI18n();
+  const { t, locale, dir, isReady, isFetching, setLocale, T: DT } = useI18n();
   const s: string = t("greeting", { name: "Ann" });
   // `t()` takes no rich key (owner decision 21.11.2026): rich text is `<T>`'s.
   // @ts-expect-error a rich key in t(), with a handler for its tag
@@ -47,8 +47,12 @@ export function setup() {
   shop.T({ i18nKey: "cart.title", count: 1 });
   const l: string = locale;
   const d: "ltr" | "rtl" = dir;
-  const b: boolean = isLoading && isReady;
-  const p: Promise<void> = setLocale("de");
+  const b: boolean = isFetching && isReady;
+  // setLocale resolves with the failure or nothing: exactly Promise<Error | undefined>.
+  const p: [Same<ReturnType<typeof setLocale>, Promise<Error | undefined>>, unknown] = [
+    true,
+    setLocale("de"),
+  ];
   const u: UseI18n["t"] = t;
   return [s, r, n, m, c, l, d, b, p, u];
 }
@@ -63,3 +67,7 @@ export const children = (c: Children): Children => c;
 export const inMarkup: TComponent extends Component<any> ? true : false = true;
 export const boundInMarkup: BoundT<"shop"> extends Component<any> ? true : false = true;
 export const snippetText = (s: TagSnippet): TagSnippet => s;
+
+/** `true` only when A and B are the same type (not merely assignable either way). */
+type Same<A, B> =
+  (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
