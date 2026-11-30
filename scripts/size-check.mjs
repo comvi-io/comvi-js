@@ -142,7 +142,8 @@ export function resolvePackageExport(pkgJson, subpath, conditions = PRODUCTION_C
 export function assertPublishedFile(pkgJson, relTarget) {
   const files = pkgJson.files;
   if (!Array.isArray(files)) return; // no "files" allowlist: everything ships
-  const normalized = relTarget.replace(/^\.\//, "");
+  // Normalized FIRST: `dist/../src/x.js` starts with `dist/` and is `src/x.js`.
+  const normalized = path.posix.normalize(relTarget.replace(/\\/g, "/")).replace(/^\.\//, "");
   const covered = files.some((entry) => {
     const prefix = entry.replace(/^\.\//, "").replace(/\/$/, "");
     return normalized === prefix || normalized.startsWith(`${prefix}/`);
@@ -315,8 +316,10 @@ export async function measureFixture({
     target: "es2020",
     logLevel: "silent",
     external,
-    // What a production bundler resolves `esm-env` (@comvi/svelte's DEV and BROWSER) with.
-    conditions: ["production", "browser"],
+    // The row's conditions, for what esbuild resolves itself too (a transitive dependency:
+    // `server-only` under `react-server`, `esm-env` for @comvi/svelte's DEV and BROWSER).
+    // `import`/`require`/`default` esbuild sets on its own.
+    conditions: conditions.filter((c) => !["import", "require", "default"].includes(c)),
     define: {
       __DEV__: "false",
       "process.env.NODE_ENV": JSON.stringify("production"),

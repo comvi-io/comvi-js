@@ -118,3 +118,76 @@ test("a row reaches a published file by path only when it lists it in `files`", 
   assert.throws(() => publishedFile("@comvi/x/secret.js", roots, listed), /outside the published/);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a listed path that leaves the allowlist after normalizing (dist/../src) is refused", async () => {
+  const { publishedFile } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "src/secret.js"), "export {}");
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/a.js" } }),
+  );
+  const listed = ["@comvi/x/dist/../src/secret.js"];
+  assert.throws(
+    () => publishedFile(listed[0], { "@comvi/x": dir }, listed),
+    /outside the published/,
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("a full measurement resolves a conditional transitive dependency with the row's conditions", async () => {
+  // `@comvi/x`'s server build imports `guard`, which (like `server-only`) is empty under
+  // `react-server` and throws by default. A react-server row must measure the empty half.
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  const pkg = path.join(dir, "node_modules/@comvi/x");
+  const guard = path.join(dir, "node_modules/guard");
+  fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
+  fs.mkdirSync(guard, { recursive: true });
+  fs.writeFileSync(
+    path.join(pkg, "package.json"),
+    JSON.stringify({
+      name: "@comvi/x",
+      files: ["dist"],
+      exports: { ".": { "react-server": "./dist/server.js", default: "./dist/client.js" } },
+    }),
+  );
+  fs.writeFileSync(path.join(pkg, "dist/server.js"), 'import "guard";\nexport const x = 1;\n');
+  fs.writeFileSync(path.join(pkg, "dist/client.js"), "export const x = 2;\n");
+  fs.writeFileSync(
+    path.join(guard, "package.json"),
+    JSON.stringify({
+      name: "guard",
+      exports: { ".": { "react-server": "./empty.js", default: "./index.js" } },
+    }),
+  );
+  fs.writeFileSync(path.join(guard, "empty.js"), "");
+  fs.writeFileSync(
+    path.join(guard, "index.js"),
+    `throw new Error("the default half ${"x".repeat(2000)}");\n`,
+  );
+  fs.writeFileSync(path.join(dir, "entry.js"), 'export { x } from "@comvi/x";\n');
+  const results = await runSizeCheck({
+    budgets: {
+      fixtures: [
+        {
+          name: "server",
+          entry: ["@comvi/x"],
+          fixture: "entry.js",
+          gzipBudgetBytes: 100,
+          conditions: ["react-server", "production", "import", "module", "browser"],
+        },
+      ],
+    },
+    fixturesDir: dir,
+    packageRoots: { "@comvi/x": pkg },
+  });
+  assert.equal(results[0].status, "pass", JSON.stringify(results[0]));
+  assert.ok(results[0].minBytes < 100, `measured ${results[0].minBytes} B: the throwing half`);
+  fs.rmSync(dir, { recursive: true });
+});
