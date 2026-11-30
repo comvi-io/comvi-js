@@ -79,6 +79,18 @@ describe("<T components> (R3-24, lot 4b)", () => {
     expect(render({ ...comps, b: null }, slot)).toBe("Read the <em>new</em> terms now.");
   });
 
+  it("a scalar param keeps its value over a `components` entry of its name (parity with React, Solid, Svelte)", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
+    const w = mountWith(
+      i18n,
+      defineComponent({
+        setup: () => () =>
+          h(T, { i18nKey: "m", count: 3, components: { b: "strong", count: "em" } }),
+      }),
+    );
+    expect(w.html({ raw: true })).toBe("3 new <strong>now</strong>");
+  });
+
   it("a slot's `children` is always text, from the message before any nested handler runs; markup warns once in development", async () => {
     const seen: unknown[] = [];
     const slot = {

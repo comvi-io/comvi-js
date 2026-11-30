@@ -43,6 +43,18 @@ describe("<T components>", () => {
     expect(render({})).toContain("<mark>the new terms</mark>");
   });
 
+  it("an explicit scalar param keeps its value over a `components` entry of its name (as React, Solid, Vue)", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
+    const components = { b: "strong", count: "em" };
+    expect(mountWith(i18n, T, { i18nKey: "m", count: 3, components }).html()).toBe(
+      "3 new <strong>now</strong>",
+    );
+    // `0` and `""` are values too; only `undefined` leaves the name to the entry.
+    expect(mountWith(i18n, T, { i18nKey: "m", count: 0, components }).html()).toBe(
+      "0 new <strong>now</strong>",
+    );
+  });
+
   it("a snippet passed as an attribute (`b={s}`) renders as `{#snippet b}` does", () => {
     const { i18n } = make({ locale: "en", messages: { en: { m: "a <b>c</b>" } } });
     const b = createRawSnippet((c: () => string) => ({ render: () => `<u>${c()}</u>` }));

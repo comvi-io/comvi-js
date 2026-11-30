@@ -44,9 +44,10 @@
     }
     for (const k in components) {
       // A tag name, a component, or `{ component, props }` (R3-24), over a snippet of the same
-      // name. An entry that is `undefined` leaves the tag to its snippet.
+      // name. An entry that is `undefined` leaves the tag to its snippet; a param of the name
+      // that is a value (`count={3}`) keeps it, as in React, Solid and Vue.
       const e = components[k];
-      if (e) q[k] = (m: unknown) => ({ [E]: 1, t: e.component || e, p: e.component && e.props, c: m });
+      if (e && (q[k] === undefined || typeof p[k] == "function")) q[k] = (m: unknown) => ({ [E]: 1, t: e.component || e, p: e.component && e.props, c: m });
     }
     // `locale` and `markers` are among the params: the core reads them off as per-call options.
     q.ns = ns;

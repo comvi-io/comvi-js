@@ -110,6 +110,16 @@ describe("<T components> (lot 4b, R3-24 in React)", () => {
     );
   });
 
+  it("a scalar param keeps its value over a `components` entry of its name (parity with Svelte, Solid, Vue)", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
+    const { container } = render(
+      <I18nProvider i18n={i18n}>
+        <T i18nKey="m" count={3} components={{ b: "strong", count: "em" }} />
+      </I18nProvider>,
+    );
+    expect(container.innerHTML).toBe("3 new <strong>now</strong>");
+  });
+
   it("an entry `{ component, props }` renders the tag with props of its own (R3-24)", () => {
     const { i18n } = make({
       locale: "en",
