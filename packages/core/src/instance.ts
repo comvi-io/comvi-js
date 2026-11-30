@@ -413,8 +413,9 @@ export const createI18n = (o: I18nOptions): I18n => {
   for (const n of o.namespaces || [D]) cnt[n] = 1;
   const act = () => Object.keys(cnt).filter((n) => cnt[n]);
   /**
-   * Development: namespaces whose idle read was warned about (once each, per instance); and,
-   * as `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet.
+   * Development: namespaces whose idle read was warned about (once each, per instance); as
+   * `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet; and, as
+   * `K + K + locale + K + ns + K + key`, the fallback warnings printed (lot K1 F2).
    */
   const idle = new Set<string>();
   const downs: (void | (() => void))[] = [];
@@ -567,6 +568,17 @@ export const createI18n = (o: I18nOptions): I18n => {
         (x) => !s.c[n]?.[x[0]] && !bad.has(x[0] + K + n) && !s.x?.includes(x[0] + K + n),
       ));
 
+  /**
+   * A catalog of namespace `n` is in place for a pair of `q` (a chain, or its head) and every
+   * pair of `q` is SETTLED — in place or failed, with no load of it in flight (a request has
+   * priority over a catalog `add()`ed meanwhile, a retry makes a pair unknown again). With a
+   * loader a pair never requested or still loading is unknown; without one the catalogs in
+   * place are the complete set.
+   */
+  const known = (s: State, n: string, q: readonly (readonly [string, string])[]) =>
+    q.some(([x]) => s.c[n]?.[x]) &&
+    (!load || q.every(([x]) => (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n)));
+
   /** The message `look()` found last; copied by the caller before anything can call back. */
   let hit: Compiled;
 
@@ -596,9 +608,22 @@ export const createI18n = (o: I18nOptions): I18n => {
     const ch = chain(l);
     const i = look(s, key, n, ch);
     if (i >= 0) {
-      // Kept before the report: an `onError` that calls has() or t() moves `hit`.
+      // A fallback locale answered (lot K1 F2): no report, a development warning once per
+      // (locale, namespace, key) — only when the locale's OWN chain has a settled catalog of
+      // the namespace (the rule of `missing_key` over that chain), so a locale still loading,
+      // failed or untranslated on purpose prints nothing. `hit` is read first: nothing here
+      // calls back into the instance before the render.
       const m = hit;
-      if (i >= ch.o) err("fallback_used", l, n, key);
+      if (
+        __DEV__ &&
+        i >= ch.o &&
+        known(s, n, ch.slice(0, ch.o)) &&
+        !idle.has(K + K + l + K + n + K + key) &&
+        idle.add(K + K + l + K + n + K + key)
+      )
+        console.warn(
+          `[@comvi/core] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
+        );
       r = render(m, p, ch[i][1], j ? (ej.j == j ? ej : (ej = { ...env, j })) : env);
     } else {
       // Development (lot 4c, brief §6): a read of a namespace with no catalog in the chain —
@@ -636,13 +661,7 @@ export const createI18n = (o: I18nOptions): I18n => {
       // never replayed. With no reporter to call (production without `onError`:
       // `defaultOnError` is silent there) nothing is checked or built: a missing key costs the
       // lookup only.
-      if (
-        h != noop &&
-        ch.some(([x]) => s.c[n]?.[x]) &&
-        (!load ||
-          ch.every(([x]) => (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n)))
-      )
-        err("missing_key", l, n, key);
+      if (h != noop && known(s, n, ch)) err("missing_key", l, n, key);
       // A missing key is marked too: the translator clicks keys no catalog has (H4).
       r = o.missing ? o.missing(key, l, n) : key;
     }

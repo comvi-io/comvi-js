@@ -11,8 +11,12 @@
 
 declare const __DEV__: boolean;
 
+/**
+ * A successful fallback is not one: a key a fallback locale answers reaches no `onError`
+ * (development warns, see `fallbackLocale`).
+ */
 export type I18nErrorCode =
-  "missing_key" | "missing_param" | "syntax" | "load_failed" | "invalid_locale" | "fallback_used";
+  "missing_key" | "missing_param" | "syntax" | "load_failed" | "invalid_locale";
 
 export interface I18nError {
   code: I18nErrorCode;

@@ -752,7 +752,7 @@ describe("SSR hydration with v-if on isReady (brief §5)", () => {
     const el = document.createElement("div");
     el.innerHTML = html;
     const l = manualLoader();
-    // Reports (fallback_used) are not warnings of the hydration.
+    // Reports are not warnings of the hydration.
     const client: VueI18n = createI18n({
       ...options,
       ...payload,

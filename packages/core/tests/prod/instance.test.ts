@@ -26,11 +26,10 @@ describe("production instance", () => {
       "1,234 x", // a fallback message formats for the locale it was written in
     ]);
     await expect(i18n.setLocale("!!")).resolves.toBeInstanceOf(RangeError);
+    // A fallback locale answering (`a`, `n`) is no report (lot K1 F1).
     expect(errors.map((e) => [e.code, e.message])).toEqual([
-      ["fallback_used", undefined],
       ["missing_param", undefined],
       ["missing_key", undefined],
-      ["fallback_used", undefined],
       ["invalid_locale", undefined],
     ]);
   });

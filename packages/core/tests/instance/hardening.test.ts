@@ -207,12 +207,14 @@ describe("the reporter is isolated", () => {
 
   it("an onError that calls has()/t() does not change what the outer t() renders", () => {
     let inner = false;
+    let calls = 0;
     const { i18n } = make({
       locale: "de",
       fallbackLocale: "en",
-      messages: { en: { a: "A", b: "B" }, de: {} },
+      messages: { en: { a: "A{x}", b: "B" }, de: {} },
       onError: (e) => {
-        if (e.code === "fallback_used" && !inner) {
+        if (e.code === "missing_param" && !inner) {
+          calls++;
           inner = true;
           i18n.has("b");
           i18n.t("b");
@@ -220,7 +222,8 @@ describe("the reporter is isolated", () => {
         }
       },
     });
-    expect(i18n.t("a")).toBe("A");
+    expect(i18n.t("a")).toBe("A{x}");
+    expect(calls).toBe(1);
   });
 });
 
