@@ -2,8 +2,9 @@
  * Pins internal @comvi/* peer ranges to the EXACT version of the next release.
  *
  * Policy (owner decision 22.11.2026, B3): core and every binding always ship the
- * same version, so a non-`workspace:` `@comvi/*` peer (today `@comvi/next`'s
- * `@comvi/core` and `@comvi/react`) is the next release's exact version — a patch
+ * same version, so a non-`workspace:` `@comvi/*` peer (none today: since one
+ * package per framework, `@comvi/next` has `@comvi/core` and `@comvi/react` as
+ * `workspace:*` dependencies, which pack exact) is the next release's exact version — a patch
  * release too. Run before `changeset version`, so the new version already
  * satisfies the peer — otherwise changesets bumps the peer dependents on its own
  * account (by patch since @changesets/cli 3; cli 2 escalated them, and the whole
