@@ -177,6 +177,8 @@ test("1b: relative time hydrates on the server's clock, then moves to the browse
   // 2026-01-01 23:30 UTC seen from 2099-01-01: 73 years. The hydration matched the server's
   // text (a mismatch fails the test on its console report); the mount moved it to this clock.
   const live = new Intl.RelativeTimeFormat("uk", { numeric: "always" }).format(-73, "year");
+  // The server rendered the line, on its own clock.
+  expect(testText(html, "relative")).toMatch(/\S/);
   expect(testText(html, "relative")).not.toBe(live);
   await expect(id(page, "relative")).toHaveText(live);
 });

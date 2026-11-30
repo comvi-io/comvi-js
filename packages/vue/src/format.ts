@@ -51,8 +51,14 @@ export const useFormat = (): Formatters => {
     currency: (v, c, o) => formatCurrency(i, v, c, o, locale.value),
     date: (v, o) => formatDate(i, v, o, locale.value),
     dateRange: (a, b, o) => formatDateRange(i, a, b, o, locale.value),
+    // An explicit `now` reads no clock, so it does not subscribe to the mount either.
     relative: (v, o) =>
-      formatRelativeTime(i, v, live.value ? { ...o, now: o?.now ?? clock(i, 1) } : o, locale.value),
+      formatRelativeTime(
+        i,
+        v,
+        o?.now === undefined && live.value ? { ...o, now: clock(i, 1) } : o,
+        locale.value,
+      ),
     list: (v, o) => formatList(i, v, o, locale.value),
     displayName: (c, t) => displayName(i, c, t, locale.value),
   };
