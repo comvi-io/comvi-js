@@ -19,6 +19,7 @@ import {
   EXIT_ACCESS,
   EXIT_FAILURE,
   EXIT_UNAVAILABLE,
+  EXIT_VALIDATION,
   exitCodeFor,
   TypegenError,
 } from "../utils/errors";
@@ -72,9 +73,13 @@ export function createTranslateCommand(): Command {
     });
 }
 
-/** One exit code for everything a run collected. Precedence: 3 > 1 > 2 > 0. */
+/**
+ * One exit code for everything a run collected. Precedence: 3 > 4 > 1 > 2 > 0 — what the
+ * user must fix (the key, then a request the platform refused) before what may pass by
+ * running again.
+ */
 export function reduceExitCode(outcomes: readonly number[]): number {
-  for (const code of [EXIT_ACCESS, EXIT_FAILURE, EXIT_UNAVAILABLE]) {
+  for (const code of [EXIT_ACCESS, EXIT_VALIDATION, EXIT_FAILURE, EXIT_UNAVAILABLE]) {
     if (outcomes.includes(code)) return code;
   }
   return 0;
@@ -287,8 +292,10 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
         break;
       }
       case "error": {
-        // Transient failures are retried while polling, so this one is final.
-        outcomes.push(exitCodeFor(track.error) === EXIT_ACCESS ? EXIT_ACCESS : EXIT_FAILURE);
+        // Transient failures are retried while polling, so this one is final: the key (3),
+        // a request the platform refused (4), anything else a failed job (1).
+        const code = exitCodeFor(track.error);
+        outcomes.push(code === EXIT_ACCESS || code === EXIT_VALIDATION ? code : EXIT_FAILURE);
         const reason = track.error instanceof Error ? track.error.message : String(track.error);
         errors.push({
           type: "status_failed",
@@ -312,7 +319,9 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
       namespaces,
     });
   } catch (error) {
-    outcomes.push(exitCodeFor(error) === EXIT_ACCESS ? EXIT_ACCESS : EXIT_UNAVAILABLE);
+    // The scheme's own code: the key (3), a refused request or a wrong route (4), else 2.
+    const code = exitCodeFor(error);
+    outcomes.push(code === EXIT_ACCESS || code === EXIT_VALIDATION ? code : EXIT_UNAVAILABLE);
     const reason = error instanceof Error ? error.message : String(error);
     errors.push({ type: "fetch_failed", message: `${reason}. Nothing was written.` });
   }

@@ -170,7 +170,9 @@ Every command uses the same codes, so CI can act on the code alone.
 | `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                           | Fix the key or the plan |
 | `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl`                  | Fix the input           |
 
-`comvi init` still writes the config and only warns when the key cannot be validated.
+`comvi init` still writes the config and only warns when the key cannot be validated. A
+`comvi translate` run that met several outcomes exits with the first of `3`, `4`, `1`, `2`: what
+you must fix before what may pass by running again.
 
 ## Read next
 

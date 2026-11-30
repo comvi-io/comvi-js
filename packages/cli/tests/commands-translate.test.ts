@@ -1241,13 +1241,13 @@ describe("comvi translate", () => {
       expect(await translate(["--no-push"])).toBe(2);
     });
 
-    it("a status the platform refuses as invalid: exit 1", async () => {
+    it("a status the platform refuses as invalid: exit 4, as every command (C12)", async () => {
       serve({
         [PATHS.fill]: fillResponse([{ jobId: DE_JOB, targetLocaleCode: "de" }]),
         [PATHS.status(DE_JOB)]: { status: 400, body: { code: "BAD_REQUEST", message: "Bad id" } },
       });
 
-      expect(await translate(["--no-push"])).toBe(1);
+      expect(await translate(["--no-push"])).toBe(4);
       expect(statusRequests(DE_JOB)).toBe(1);
     });
 
@@ -1707,7 +1707,8 @@ describe("comvi translate", () => {
         [PATHS.translations]: translationsBody({ uk: { nested: "Вкладене" } }),
       });
 
-      expect(await translate(["--no-push", "--format", "json"])).toBe(1);
+      // A status request the platform refused as invalid is the scheme's 4 (C12).
+      expect(await translate(["--no-push", "--format", "json"])).toBe(4);
 
       expect(JSON.parse(output.log[0]).errors).toEqual([
         {
@@ -1731,7 +1732,8 @@ describe("comvi translate", () => {
         [PATHS.translations]: { status: 400, body: { code: "BAD", message: "No" } },
       });
 
-      expect(await translate(["--no-push", "--format", "json"])).toBe(2);
+      // A 400 is a request the platform refused: 4, as in every command (C12).
+      expect(await translate(["--no-push", "--format", "json"])).toBe(4);
 
       expect(JSON.parse(output.log[0]).errors).toEqual([
         {
@@ -1740,6 +1742,19 @@ describe("comvi translate", () => {
         },
       ]);
     });
+
+    it.each([
+      [404, { code: "NOT_FOUND", message: "No route" }, 4],
+      [404, { code: "PROJECT_NOT_FOUND", message: "Gone" }, 3],
+      [503, { message: "Down" }, 2],
+    ])(
+      "a final fetch answering %i exits as every command would (C12)",
+      async (status, body, code) => {
+        serve({ [PATHS.fill]: NO_WORK, [PATHS.translations]: { status, body } });
+
+        expect(await translate(["--no-push", "--format", "json"])).toBe(code);
+      },
+    );
 
     it("lists exactly 20 problems without a 'more' line", async () => {
       const errors = Array.from({ length: 20 }, (_, i) => ({
