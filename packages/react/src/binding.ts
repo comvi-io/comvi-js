@@ -90,9 +90,10 @@ export interface I18nProviderProps {
 /**
  * What a provider gives its subtree: the instance, the state its render shows and, below an
  * `<I18nHandover>`, that handover's commit (a nested handover runs it before its own, so the
- * inner payload wins when both arrive in one commit).
+ * inner payload wins when both arrive in one commit) and the payloads the handovers of that
+ * chain committed in the current commit (the outermost one's switch honours their `null`s).
  */
-export type Ctx = readonly [I18n, State, (() => void)?];
+export type Ctx = readonly [I18n, State, (() => void)?, object[]?];
 
 // No provider: `0` (development checks it; production trusts the setup).
 const C = createContext<Ctx>(0 as never);

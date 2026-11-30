@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import type { I18n } from "@comvi/core";
-import { canonicalize, core, view } from "@comvi/core/internal";
+import { canonicalize, core, N, view } from "@comvi/core/internal";
 import type { CatalogInput } from "@comvi/core";
 import { provide, useCtx, type Ctx } from "./binding";
 
@@ -99,8 +99,11 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
 }: I18nHandoverProps & { k?: 1 }): ReactElement => {
   if (target !== undefined && !canonicalize(target))
     throw RangeError(__DEV__ ? `[@comvi/react] invalid locale "${target}"` : target);
-  // `up`: the commit of a handover above on the same instance (none below a provider).
-  const [i, base, up] = useCtx();
+  // `up`: the commit of a handover above on the same instance (none below a provider); `o`:
+  // the payloads that chain committed in this commit.
+  const [i, base, up, o] = useCtx();
+  const [m] = useState<HandoverCatalogs[]>([]);
+  const x = (o || m) as HandoverCatalogs[];
   // A `null` slot over a catalog in place changes nothing: in a nested or a joined handover.
   const keep = k || up;
   // Locale handover as DERIVED state, never a render-time write: render the target while
@@ -134,10 +137,12 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
           if (!(keep && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
             core(i).f(l, n, catalogs![n][l]);
       done.current = [i, catalogs!];
+      // Recorded for this commit only (its effects run in one synchronous pass).
+      if (x.push(catalogs!) < 2) queueMicrotask(() => void (x.length = 0));
     }
   };
   const v = useMemo(
-    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, keep), put],
+    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, keep), put, x],
     // `up` too: a stored `put` must call the current outer commit, never an old payload's.
     [i, base, catalogs, loc, up],
   );
@@ -147,10 +152,13 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
   // since. Runs after the catalogs effect, so the switch finds the handed-over catalogs in place.
   useCommit(() => {
     // The core's switch of a handover: a pair the current payload carries as `null` is the
-    // server's result (not asked for again, no reason to stay), where `setLocale()` retries it.
-    if (go && target != i.locale)
+    // server's result (not asked for again, no reason to stay), where `setLocale()` retries it —
+    // so is one a nested payload committed in this same commit carries (a joined page's).
+    if (go && target != i.locale) {
+      let p = catalogs;
+      for (const c of x) for (const n of Object.keys(c)) (p = N(p))[n] = N(p[n], c[n]);
       void core(i)
-        .L(target, catalogs)
+        .L(target, p)
         .then(
           (f) =>
             // Refused (reported through onError already: load_failed; the render refused an
@@ -158,6 +166,7 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
             // instance's locale instead of keys in the target. Overtaken: nothing to give up.
             f && setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h)),
         );
+    }
   }, [i, target, catalogs]);
   return provide(v, children);
 };
