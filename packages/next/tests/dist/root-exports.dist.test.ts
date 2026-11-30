@@ -4,11 +4,11 @@
  * proxy layer) and `./plugin` (next.config). Read from the package's own `exports` map and the
  * BUILT entries, never from a list of names:
  *
- * - every export of any other subpath is an export of the root;
- * - the root's one `types` target declares exactly what its builds export: a value it declares
- *   is in at least one build, and every build's export is declared;
- * - the `react-server` build exports no hook (`use…`), and the default build no server helper
- *   that exists only in the `react-server` one — the condition split is real;
+ * - the public entries are exactly the root and those three;
+ * - the root's one `types` target declares exactly what its builds export, and EACH build
+ *   exports every declared value but the ones only the other build has: the hooks and `<T>`
+ *   (default build only) and `createGetI18n` (`react-server` build only). A shared export
+ *   missing from one build fails;
  * - the development twin of each build exports what the production one does.
  */
 import fs from "node:fs";
@@ -84,7 +84,18 @@ const root = targets(pkg.exports["."]);
 const rootFiles = Object.entries(root).filter(([k]) => k !== "types");
 const rootRuntime = [...new Set(rootFiles.flatMap(([, f]) => runtime(f)))].sort();
 const rootTypes = declared(root.types);
-const subpaths = Object.keys(pkg.exports).filter((k) => k !== "." && !OTHER_ENVIRONMENT.has(k));
+
+/**
+ * Each build's contract: every value the root declares, but the ones only the other build
+ * has. Client-only: the hooks (`use…`, by rule) and `<T>`, which renders through one. Server-only:
+ * `createGetI18n`, which reads the request.
+ */
+const CLIENT_ONLY = (n: string) => /^use[A-Z]/.test(n) || n === "T";
+const SERVER_ONLY = new Set(["createGetI18n"]);
+const contract = {
+  "react-server": rootTypes.values.filter((n) => !CLIENT_ONLY(n)),
+  default: rootTypes.values.filter((n) => !SERVER_ONLY.has(n)),
+};
 
 describe("the @comvi/next root", () => {
   it("has a `types` target, a react-server build and a default build", () => {
@@ -99,36 +110,27 @@ describe("the @comvi/next root", () => {
     );
   });
 
-  it.each(subpaths.length ? subpaths : ["(none)"])(
-    "every export of the subpath %s is an export of the root",
-    (sub) => {
-      if (sub === "(none)") return;
-      const t = targets(pkg.exports[sub]);
-      for (const [cond, f] of Object.entries(t)) {
-        if (cond === "types") {
-          const missing = declared(f).all.filter((n) => !rootTypes.all.includes(n));
-          expect(missing, `${sub} types`).toEqual([]);
-        } else {
-          const missing = runtime(f).filter((n) => !rootRuntime.includes(n));
-          expect(missing, `${sub} ${cond}`).toEqual([]);
-        }
-      }
-    },
-  );
+  it("has exactly four public entries: the root, ./middleware, ./proxy and ./plugin", () => {
+    expect(Object.keys(pkg.exports).sort()).toEqual([".", ...OTHER_ENVIRONMENT].sort());
+  });
 
   it("declares exactly the values its builds export", () => {
     expect(rootTypes.values).toEqual(rootRuntime);
   });
 
-  it("the react-server build exports no hook; the default build no server-only helper", () => {
-    const server = runtime(root["react-server.default"]);
-    const client = runtime(root.default);
-    expect(server.filter((n) => /^use[A-Z]/.test(n))).toEqual([]);
-    expect(client.filter((n) => /^use[A-Z]/.test(n)).length).toBeGreaterThan(0);
-    // Only in the server build: what needs the request (a server helper), never a client name.
-    const serverOnly = server.filter((n) => !client.includes(n));
-    expect(serverOnly.length).toBeGreaterThan(0);
-    for (const n of serverOnly) expect(n).not.toMatch(/^use[A-Z]/);
+  it.each(["react-server.default", "react-server.development", "default", "development"])(
+    "the %s build exports exactly its contract",
+    (cond) => {
+      const want = cond.startsWith("react-server") ? contract["react-server"] : contract.default;
+      expect(runtime(root[cond]), cond).toEqual(want);
+    },
+  );
+
+  it("the condition split is real: each build has names the other lacks", () => {
+    expect(contract.default.filter((n) => CLIENT_ONLY(n)).length).toBeGreaterThan(0);
+    expect(contract["react-server"].filter((n) => SERVER_ONLY.has(n))).toEqual([
+      ...SERVER_ONLY,
+    ]);
   });
 
   it("each development build exports what its production build does", () => {
