@@ -14,7 +14,8 @@ describe("normalizeRoutingOptions", () => {
       defaultLocale: "en",
       localePrefix: "as-needed",
       localeCookie: { name: "comvi_locale", maxAge: 31536000, secure: true, sameSite: "lax" },
-      localeDetection: { order: ["query", "cookie", "accept-language"] },
+      localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
+      pathnames: {},
     });
   });
 
@@ -68,5 +69,24 @@ describe("findUnknownRoutingOptionKeys", () => {
         },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("normalizeRoutingOptions: repeated locales", () => {
+  it("collapse to one, the first one winning (2.1)", () => {
+    expect(normalizeRoutingOptions({ ...BASE, locales: ["en", "de", "en", "de"] }).locales).toEqual(
+      ["en", "de"],
+    );
+  });
+});
+
+describe("the allowed-key lists", () => {
+  it("createMiddleware and the Nuxt module each start from defineRouting's keys", async () => {
+    const { DEFINE_ROUTING_KEYS, MIDDLEWARE_KEYS, NUXT_ROUTING_KEYS } =
+      await import("../src/index");
+    for (const key of DEFINE_ROUTING_KEYS) {
+      expect(MIDDLEWARE_KEYS).toContain(key);
+      expect(NUXT_ROUTING_KEYS).toContain(key);
+    }
   });
 });

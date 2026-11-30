@@ -3,6 +3,8 @@ import { NuxtLink } from "#components";
 import { useNuxtApp, useRouter, useRuntimeConfig } from "#app";
 import { useLocalePath } from "../composables/useLocalePath";
 import { setTarget } from "../utils/target";
+import { switchPath } from "../utils/locale-path";
+import { useLocale } from "../utils/locale";
 
 /**
  * Prefixes the `to` prop with the current or specified locale, following the
@@ -37,24 +39,32 @@ export default defineComponent({
 
   setup(props, { slots, attrs }) {
     const localePath = useLocalePath();
-    const { locales, localeCookie } = useRuntimeConfig().public.comvi;
+    const { locales, localeCookie, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
+    const current = useLocale();
     const nuxtApp = useNuxtApp();
     const router = useRouter();
 
-    // A link that names a locale is a locale switch. The click records the locale for the
-    // navigation it starts (in memory, `utils/target.ts`): the route middleware resolves a
-    // URL that names no locale (every URL under `never`, the root under `as-needed`) from it.
+    // Under `never` a link that names a locale is a locale switch with no URL that names
+    // it. The click records the locale for the navigation it starts (in memory,
+    // `utils/target.ts`): the route middleware resolves the URL from it.
     // The cookie is written by the middleware once the switch has landed, so a switch that
     // is superseded or aborted records nothing; a link to the page on screen switches when
     // the router reports the duplicate. With `localeCookie: false` a click records nothing.
     const recordLocale = () => {
       const { locale } = props;
-      if (locale && localeCookie && locales.includes(locale))
+      // Only `never` has no URL that names the locale; elsewhere the link's URL does.
+      if (localePrefix === "never" && locale && localeCookie && locales.includes(locale))
         setTarget(nuxtApp, router, locale, localizedTo.value);
     };
 
+    // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix,
+    // the default locale under `as-needed` included (routing contract 2.4).
     const localizedTo = computed(() => {
-      return localePath(props.to, props.locale);
+      const path = localePath(props.to, props.locale);
+      const { locale } = props;
+      return locale && locale !== current.value
+        ? switchPath(path, locale, defaultLocale, localePrefix)
+        : path;
     });
 
     return () => {

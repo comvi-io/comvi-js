@@ -80,7 +80,7 @@ async function standOn(
   setMockI18n(i18n);
   setMockCookie("comvi_locale", "en");
   if (before) router.beforeEach(before);
-  router.beforeEach((to, from) => middleware(to, from) as never);
+  router.beforeEach((to) => middleware(to) as never);
   if (after) router.beforeEach(after);
   router.afterEach((to) => setMockRoute({ path: to.path, fullPath: to.fullPath }));
   setRouterOverride(router);

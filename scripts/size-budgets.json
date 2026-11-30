@@ -426,14 +426,14 @@
       "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "gzipBudgetBytes": 7116,
-      "ceilingBytes": 7116,
+      "gzipBudgetBytes": 7659,
+      "ceilingBytes": 7659,
       "baseline": {
-        "minBytes": 14503,
-        "gzipBytes": 6910,
+        "minBytes": 15387,
+        "gzipBytes": 7294,
         "measuredAt": "2026-11-30"
       },
-      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30. Lot 0c (2026-11-30): the fixture renders the README's `<I18nClientOptions>` above the boundary, whose file the size gate now checks a server module imports: 6,902 → 6,945 B, budget unchanged; size-budgets.md 2026-11-30 lot 0c. Lot 0d (2026-11-30): the boundary's lifecycle (join or isolate on every render, plugins set up after commit, outer-first handover commits): 6,945 → 7,114 B, budget unchanged (provisional, owner 30.11.2026); size-budgets.md 2026-11-30 lot 0d."
+      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30. Lot 0c (2026-11-30): the fixture renders the README's `<I18nClientOptions>` above the boundary, whose file the size gate now checks a server module imports: 6,902 → 6,945 B, budget unchanged; size-budgets.md 2026-11-30 lot 0c. Lot A routing (2026-11-30, Node v24.22.1): measured 7,294 B, budget 7,116 → 7,659 = ceil(7,294 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A."
     },
     {
       "name": "fw-next-plugin-node",
@@ -454,13 +454,14 @@
       "entry": ["@comvi/next/middleware"],
       "fixture": "framework/next-middleware-edge.ts",
       "external": ["next", "next/*"],
-      "gzipBudgetBytes": 2148,
+      "gzipBudgetBytes": 3693,
       "baseline": {
-        "minBytes": 4829,
-        "gzipBytes": 2045,
-        "measuredAt": "2026-10-11"
+        "minBytes": 9203,
+        "gzipBytes": 3517,
+        "measuredAt": "2026-11-30"
       },
-      "note": "Gated Next Edge graph: `createMiddleware` from `@comvi/next/middleware`, what an app's middleware.ts ships to the Edge runtime."
+      "note": "Gated Next Edge graph: `createMiddleware` from `@comvi/next/middleware`, what an app's middleware.ts ships to the Edge runtime. Lot A routing (2026-11-30, Node v24.22.1): measured 3,517 B, budget 2,148 → 3,693 = ceil(3,517 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A.",
+      "ceilingBytes": 3693
     },
     {
       "name": "fw-nuxt-client",
@@ -526,14 +527,14 @@
       "entry": ["@comvi/nuxt"],
       "fixture": "framework/nuxt-module.ts",
       "external": ["@nuxt/kit", "@nuxt/schema", "node:*"],
-      "gzipBudgetBytes": 15068,
-      "ceilingBytes": 15068,
+      "gzipBudgetBytes": 16683,
+      "ceilingBytes": 16683,
       "baseline": {
-        "minBytes": 38348,
-        "gzipBytes": 14772,
-        "measuredAt": "2026-11-24"
+        "minBytes": 41778,
+        "gzipBytes": 15888,
+        "measuredAt": "2026-11-30"
       },
-      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24."
+      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot A routing (2026-11-30, Node v24.22.1): measured 15,888 B, budget 15,068 → 16,683 = ceil(15,888 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A."
     },
     {
       "name": "fw-nuxt-i18n",

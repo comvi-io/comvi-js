@@ -86,3 +86,38 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     expect(replaced).toHaveBeenCalledWith(null, "", "/about");
   });
 });
+
+describe("the routing provider records a landed navigation to a prefixed URL (2.4)", () => {
+  const clearCookie = () => {
+    document.cookie = "comvi_locale=; Path=/; Max-Age=0";
+  };
+  const tree = (locale: string) => (
+    <I18nProvider payload={payloadFor(locale)} routing={ROUTING}>
+      <p>page</p>
+    </I18nProvider>
+  );
+
+  it("a plain link /about → /de/about: the new locale is written in the browser", () => {
+    clearCookie();
+    window.history.replaceState(null, "", "/about");
+    const { rerender } = render(tree("en"));
+    expect(document.cookie).not.toMatch(/comvi_locale=[a-z]/);
+
+    window.history.replaceState(null, "", "/de/about");
+    rerender(tree("de"));
+
+    expect(document.cookie).toContain("comvi_locale=de");
+  });
+
+  it("a plain link /de/about → /about: an unprefixed URL records nothing", () => {
+    clearCookie();
+    document.cookie = "comvi_locale=de; Path=/";
+    window.history.replaceState(null, "", "/de/about");
+    const { rerender } = render(tree("de"));
+
+    window.history.replaceState(null, "", "/about");
+    rerender(tree("en"));
+
+    expect(document.cookie).toContain("comvi_locale=de");
+  });
+});

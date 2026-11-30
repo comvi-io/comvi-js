@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
-import { resetMocks, setMockRoute, setRouterResolveOverride } from "./mocks/nuxt-app";
+import { resetMocks, setMockRoute, setRouterResolveOverride, useState } from "./mocks/nuxt-app";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
@@ -197,6 +197,7 @@ describe("useSwitchLocalePath leading double slash (M12)", () => {
 
   it("collapses the leading slash run left by prefix stripping", () => {
     setMockRoute({ path: "/en//evil.com", fullPath: "/en//evil.com" });
+    useState<string>("i18n-locale", () => "en");
     const switchLocalePath = useSwitchLocalePath();
 
     expect(switchLocalePath("en")).toBe("/evil.com");

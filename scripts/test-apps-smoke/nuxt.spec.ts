@@ -381,7 +381,7 @@ test("6b: a pending switch is superseded by a navigation that stays in the local
   await expect(id(page, "nav-locale")).toHaveText("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(EN["plurals.title"]);
-  expect(await cookieOf(page)).toBe("en");
+  expect(await cookieOf(page)).toBeUndefined();
 });
 
 test("6c: a <NuxtLinkLocale locale> switch superseded by a link in the locale on screen leaves the cookie of the locale on screen", async ({
@@ -402,9 +402,11 @@ test("6c: a <NuxtLinkLocale locale> switch superseded by a link in the locale on
   await page.waitForLoadState("networkidle");
   await expect(id(page, "nav-locale")).toHaveText("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
-  await expect.poll(() => cookieOf(page)).toBe("en");
-  // The next visit to the root follows that cookie: it stays on the English root.
-  const r = await get(request, "/", { cookie: `comvi_locale=${await cookieOf(page)}` });
+  // `/plurals` is the default locale's unprefixed URL: it records no cookie (routing
+  // contract 2.4), and the superseded switch recorded none either.
+  await expect.poll(() => cookieOf(page)).toBeUndefined();
+  // The next visit to the root, with no cookie and no Accept-Language: the English root.
+  const r = await get(request, "/", { cookie: "" });
   expect(r.status()).toBe(200);
 });
 
@@ -470,7 +472,7 @@ for (const [how, action] of [
     await page.waitForLoadState("networkidle");
     await expect(page).toHaveURL(new RegExp(`${BASE}/plurals$`));
     await expect(id(page, "nav-locale")).toHaveText("en");
-    expect(await cookieOf(page)).toBe("en");
+    expect(await cookieOf(page)).toBeUndefined();
   });
 }
 
@@ -530,7 +532,7 @@ test("6h: browser back and forward while a switch loads navigate and supersede t
   await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(new RegExp(`${BASE}/admin$`));
   await expect(id(page, "nav-locale")).toHaveText("en");
-  expect(await cookieOf(page)).toBe("en");
+  expect(await cookieOf(page)).toBeUndefined();
 });
 
 test("6i: a click on a link to the page on screen while a switch loads supersedes it: URL, text, <html lang> and cookie stay together", async ({
@@ -575,7 +577,7 @@ test("6j: the current language of the switcher clicked while a <NuxtLinkLocale l
   await expect(id(page, "nav-locale")).toHaveText("en");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(EN["plurals.title"]);
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
-  expect(await cookieOf(page)).toBe("en");
+  expect(await cookieOf(page)).toBeUndefined();
 });
 
 test("7: a load error on a client navigation, nothing in the chain: unavailable, nothing unhandled; a revisit asks nothing; Retry loads", async ({
@@ -641,7 +643,7 @@ test("10: the cookie: one writer, one Set-Cookie; detection on the root, a store
       .map((h) => h.value.split(";")[0]);
   // The root names no locale: the cookie decides, a redirect follows.
   let r = await get(request, "/", { cookie: "comvi_locale=de" });
-  expect(r.status()).toBe(302);
+  expect(r.status()).toBe(307);
   expect(new URL(r.headers().location!, BASE).pathname).toBe("/de");
   expect(setCookies(r)).toEqual([]);
   // A prefixless non-root path is the default locale's URL; the stored preference stays.

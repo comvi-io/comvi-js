@@ -7,14 +7,15 @@
  * an app writing those options in `nuxt.config` gets.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COOKIE_CONTROL_CASES,
   DETECTION_PRECEDENCE_CASES,
   POLICY_DEFAULT_LOCALE,
   POLICY_LOCALES,
+  RESPONSE_CASES,
   type PolicyRequest,
-  type RoutingPolicySettings,
+  type ResponseSettings,
 } from "@comvi/test-utils/routingPolicyContract";
 import { ACCEPT_LANGUAGE_CASES } from "@comvi/test-utils/acceptLanguageTable";
 import {
@@ -53,7 +54,7 @@ const search = (query: Record<string, string> = {}) => {
 };
 
 const runtimeComvi = (
-  settings: RoutingPolicySettings,
+  settings: ResponseSettings,
   locales: readonly string[] = POLICY_LOCALES,
 ): NuxtI18nRuntimeConfig["comvi"] => {
   const { localeCookie, localeDetection } = runtimeLocaleKeys(settings);
@@ -61,16 +62,20 @@ const runtimeComvi = (
     locales: [...locales],
     localeObjects: {},
     defaultLocale: locales[0] ?? POLICY_DEFAULT_LOCALE,
-    localePrefix: "as-needed",
+    localePrefix: settings.localePrefix ?? "as-needed",
     localeCookie,
     localeDetection,
   };
 };
 
 /** The locale the route middleware rendered (on the server), and the cookie it wrote, if any. */
-const runMiddleware = async (comvi: NuxtI18nRuntimeConfig["comvi"], request: PolicyRequest) => {
+const runMiddleware = async (
+  comvi: NuxtI18nRuntimeConfig["comvi"],
+  request: PolicyRequest,
+  startLocale = comvi.defaultLocale,
+) => {
   resetMocks();
-  setMockI18n(fakeInstance(comvi.defaultLocale));
+  setMockI18n(fakeInstance(startLocale));
   mockRuntimeConfig.public.comvi = comvi;
   const cookies = cookiesOf(request);
   for (const [name, value] of Object.entries(cookies)) setMockCookie(name, value);
@@ -79,12 +84,12 @@ const runMiddleware = async (comvi: NuxtI18nRuntimeConfig["comvi"], request: Pol
   );
   setMockRequestHeaders(request.headers ?? {});
 
-  await middleware({
+  const result = (await middleware({
     params: {},
     path: request.path,
     fullPath: `${request.path}${search(request.query)}`,
     query: request.query ?? {},
-  });
+  })) as { path: string; redirectCode: number } | undefined;
 
   const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
   const writes = name ? getMockCookieWrites(name).slice(setupWrites[name] ?? 0) : [];
@@ -101,7 +106,7 @@ const runMiddleware = async (comvi: NuxtI18nRuntimeConfig["comvi"], request: Pol
         }
       : null;
 
-  return { locale: (useNuxtApp().$i18n as { locale: string }).locale, written };
+  return { locale: (useNuxtApp().$i18n as { locale: string }).locale, written, result };
 };
 
 /** `useTranslation(event)` on an event carrying the same request. */
@@ -152,5 +157,36 @@ describe("routing-policy contract (nuxt): B8 cookie control", () => {
       middleware: locale,
       helper: locale,
     });
+  });
+});
+
+let ran = 0;
+const named = RESPONSE_CASES.filter((row) => row.differs?.nuxt);
+
+describe("routing-policy contract (nuxt): 2.4 the response", () => {
+  it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
+    "$kind: $why",
+    async ({ settings, request, kind, from, expected }) => {
+      // A document load runs the middleware on the server; a client navigation runs it in
+      // the browser, on an app that shows the locale of the page it comes from.
+      if (kind === "client") vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+      const comvi = runtimeComvi(settings);
+      const start = from ? (from.split("/")[1] ?? "") : "";
+      const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
+      const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
+      expect({
+        status: result ? result.redirectCode : 200,
+        location: result ? result.path : null,
+        locale,
+        cookie: written ? written.value : null,
+      }).toEqual(expected);
+      ran++;
+    },
+  );
+
+  afterAll(() => {
+    // Every row ran, but those that name a difference for nuxt (with a reason).
+    expect(ran + named.length).toBe(RESPONSE_CASES.length);
+    for (const row of named) expect(row.differs!.nuxt).toMatch(/\S/);
   });
 });

@@ -295,7 +295,7 @@ describe("useSwitchLocalePath", () => {
   const enableQueryParamDetection = () => {
     const detection = mockRuntimeConfig.public.comvi.localeDetection;
     mockRuntimeConfig.public.comvi.localeDetection = {
-      ...(detection || { order: [] }),
+      ...(detection || { order: [], redirectOn: "root" as const }),
       queryParam: "lang",
     };
   };
@@ -313,10 +313,11 @@ describe("useSwitchLocalePath", () => {
   it("falls back to default locale for invalid input, silently outside dev builds", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMockRoute({ path: "/about", fullPath: "/about" });
+    useState<string>("i18n-locale", () => "en");
 
     const switchLocalePath = useSwitchLocalePath();
 
-    // "es" is unsupported, so it falls back to "en", which is unprefixed in as-needed mode.
+    // "es" is unsupported, so it falls back to "en", the locale on screen: its public path.
     expect(switchLocalePath("es")).toBe("/about");
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -325,6 +326,7 @@ describe("useSwitchLocalePath", () => {
     vi.stubGlobal("__COMVI_TEST_DEV__", true);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMockRoute({ path: "/about", fullPath: "/about" });
+    useState<string>("i18n-locale", () => "en");
 
     const switchLocalePath = useSwitchLocalePath();
 
@@ -346,7 +348,8 @@ describe("useSwitchLocalePath", () => {
       mode: "as-needed" as const,
       currentPath: "/de/products?lang=de&sort=asc#list",
       targetLocale: "en",
-      expectedPath: "/products?lang=en&sort=asc#list",
+      // A switch to the default locale names it (routing contract 2.4).
+      expectedPath: "/en/products?lang=en&sort=asc#list",
     },
     {
       mode: "always" as const,
@@ -472,6 +475,23 @@ describe("useLocaleHead", () => {
       "ar-SA",
       "de-DE",
       "x-default",
+    ]);
+  });
+
+  it("puts app.baseURL between the origin and every path (routing contract 2.5)", () => {
+    setMockRoute({ path: "/de/about", fullPath: "/de/about" });
+    mockRuntimeConfig.app.baseURL = "/shop/";
+    mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+    useState<string>("i18n-locale", () => "de");
+
+    const head = useLocaleHead({ baseUrl: "https://example.com" }).value as Record<string, unknown>;
+    const links = head.link as Array<Record<string, string>>;
+
+    expect(links.map((link) => link.href)).toEqual([
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
     ]);
   });
 

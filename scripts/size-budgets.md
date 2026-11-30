@@ -2020,3 +2020,25 @@ additive, so the parts do not sum to the total):
 
 The development-only parts (the unknown-option, `detect()` and `setLocale()` warnings, the
 server provider's `loading` / `suspense` error) cost no production bytes.
+
+## 2026-11-30: lot A (routing foundation, F0–F9), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before: `ee1dd24a`
+(clean install and build, `pnpm size`); after: the lot's last commit. Three rows rebaselined to
+the measured value: budget = ceiling = ceil(measured × 1.05).
+
+| Row                     | Before |  After |    Budget → new | What cost the bytes                                                                                                                                                                                                                                                                                            |
+| ----------------------- | -----: | -----: | --------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-middleware-edge |  2,118 |  3,517 |   2,148 → 3,693 | `checkRoutingOptions` (unknown and later keys, nested keys, the key lists, the error constructor; production messages are codes only) +639; `validatePathnames` +510; `selectLocale`, the compiled `pathnames` table, `encodePath`, `redirectOn` +250. Over the owner's working ceiling of 3,000 for this row. |
+| fw-next-client-default  |  6,945 |  7,294 |   7,116 → 7,659 | the routing provider's browser write of the cookie after a navigation lands on a prefixed URL (contract 2.4, "the client write in Next": `cookieAfterNavigation`, `writeLocaleCookie`, the cookie serializer) +335; the rest +14                                                                               |
+| fw-nuxt-module          | 14,796 | 15,888 | 15,068 → 16,683 | `checkRoutingOptions` and `validatePathnames` with the full error texts, the module key list, the layer scan for `comvi.i18n` (Node tooling, not shipped to a browser)                                                                                                                                         |
+| fw-nuxt-client          | 10,798 | 10,718 |       unchanged | the `from` heuristic and the `keep` bookkeeping are gone; `selectLocale` and `switchPath` added; Nuxt uses the map-free `prefixPath` (−80 net)                                                                                                                                                                 |
+| fw-nuxt-server          | 11,253 | 11,191 |       unchanged | the same (−62 net)                                                                                                                                                                                                                                                                                             |
+
+- Tried and kept: error texts in Next's production build are the code alone, the full sentence
+  under the `development` condition (contract 5.12): −302 B on the edge row. The allowed-key lists
+  are written out rather than spread (a spread array is kept in a bundle that does not use it):
+  −101 B on the client row.
+- Option the owner has (contract 2.4): if the client row's +335 B for the browser write is not
+  worth it, that one row becomes named difference No. 2 ("a link that bypasses Comvi's API does not
+  update the cookie in Next until the next document load").

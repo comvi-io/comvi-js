@@ -5,11 +5,11 @@
  * from the locale cookie.
  *
  * Under `localePrefix: "as-needed"` the default locale's URL carries no prefix.
- * A switch to it used to be answered from the cookie, which still held the
- * locale being left: the root path redirected straight back, and any other
- * path served the default locale once but kept the old preference, so the next
- * visit to `/` went back too. The cookie is the record of the user's choice, so
- * a switch has to end with the cookie saying what the user chose.
+ * A switch to it is answered from the cookie, which still holds the locale being
+ * left. So a NAMED switch (routing contract 2.4) goes to the locale-prefixed URL
+ * (`/en/about`): the middleware records the cookie and redirects to the public path.
+ * The cookie is the record of the user's choice, so a switch has to end with the
+ * cookie saying what the user chose.
  *
  * `#app` is the framework boundary and is stubbed; the middleware, the
  * composable and the component are the real ones.
@@ -32,7 +32,7 @@ import {
   getMockCookieWrites,
   endNavigation,
 } from "./mocks/nuxt-app";
-import { useCookie, useNuxtApp } from "#app";
+import { useCookie, useNuxtApp, useState } from "#app";
 
 const route = (fullPath: string) => ({ params: {}, path: fullPath, fullPath });
 
@@ -40,6 +40,7 @@ const route = (fullPath: string) => ({ params: {}, path: fullPath, fullPath });
 const standOn = (fullPath: string, locale: string) => {
   setMockRoute({ path: fullPath, fullPath });
   setMockI18n(fakeInstance(locale));
+  useState<string>("i18n-locale").value = locale;
   setMockCookie("comvi_locale", locale);
 };
 
@@ -67,6 +68,8 @@ const clickLink = (props: Record<string, unknown>, init: MouseEventInit = {}) =>
   host
     .querySelector("a")!
     .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+  // The href the link rendered, kept past the unmount below.
+  host.dataset.href = host.querySelector("a")!.getAttribute("href") ?? "";
   app.unmount();
   for (const [name, value] of Object.entries(readDocumentCookies())) {
     setMockCookie(name, value);
@@ -87,39 +90,46 @@ afterEach(() => {
 });
 
 describe("switchLocalePath(defaultLocale) under as-needed", () => {
-  it("from /de to / → the default locale is served at /, no redirect back to /de", async () => {
+  it("from /de → /en, which redirects to / with 307", async () => {
     standOn("/de", "de");
     const target = useSwitchLocalePath()("en");
 
-    const result = await middleware(route(target), route("/de"));
+    const result = await middleware(route(target));
 
-    expect(target).toBe("/");
-    expect(result).toBeUndefined();
+    expect(target).toBe("/en");
+    expect(result).toEqual({ path: "/", redirectCode: 307 });
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("en");
   });
 
-  it("from /de to / → the cookie records en", async () => {
+  it("from /de → the cookie records en", async () => {
     standOn("/de", "de");
 
-    await middleware(route(useSwitchLocalePath()("en")), route("/de"));
+    await middleware(route(useSwitchLocalePath()("en")));
 
     expect(useCookie("comvi_locale").value).toBe("en");
   });
 
-  it("from /de/about to /about → the cookie records en instead of keeping de", async () => {
+  it("from /de/about → /en/about, redirected to /about, the cookie records en", async () => {
     standOn("/de/about", "de");
     const target = useSwitchLocalePath()("en");
 
-    const result = await middleware(route(target), route("/de/about"));
+    const result = await middleware(route(target));
 
-    expect(target).toBe("/about");
-    expect(result).toBeUndefined();
+    expect(target).toBe("/en/about");
+    expect(result).toEqual({ path: "/about", redirectCode: 307 });
     expect(useCookie("comvi_locale").value).toBe("en");
+  });
+
+  it("the locale on screen gets its public path, with no redirect", () => {
+    standOn("/about", "en");
+
+    expect(useSwitchLocalePath()("en")).toBe("/about");
+    expect(useSwitchLocalePath()("de")).toBe("/de/about");
   });
 
   it("the choice survives: after the switch, a later visit to / stays on en", async () => {
     standOn("/de/about", "de");
-    await middleware(route(useSwitchLocalePath()("en")), route("/de/about"));
+    await middleware(route(useSwitchLocalePath()("en")));
 
     const later = await middleware(route("/"));
 
@@ -128,15 +138,22 @@ describe("switchLocalePath(defaultLocale) under as-needed", () => {
 });
 
 describe("a clicked <NuxtLinkLocale locale>", () => {
-  it("locale='en' to another page from /de/about → the cookie records en and / serves en", async () => {
+  it("locale='en' to another page from /de/about → the link names /en, which records en and redirects to /", async () => {
     standOn("/de/about", "de");
 
-    clickLink({ to: "/", locale: "en" });
-    const result = await middleware(route("/"), route("/de/about"));
+    const href = clickLink({ to: "/", locale: "en" }).dataset.href!;
+    const result = await middleware(route(href));
 
+    expect(href).toBe("/en");
     expect(useCookie("comvi_locale").value).toBe("en");
-    expect(result).toBeUndefined();
+    expect(result).toEqual({ path: "/", redirectCode: 307 });
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("en");
+  });
+
+  it("locale on screen → the public path", () => {
+    standOn("/about", "en");
+
+    expect(clickLink({ to: "/about", locale: "en" }).dataset.href!).toBe("/about");
   });
 
   it("under never, locale='de' from an en page → the cookie records de and the page serves de", async () => {
@@ -144,7 +161,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     standOn("/", "en");
 
     clickLink({ to: "/about", locale: "de" });
-    const result = await middleware(route("/about"), route("/"));
+    const result = await middleware(route("/about"));
 
     expect(result).toBeUndefined();
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("de");
@@ -155,9 +172,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     standOn("/de/about", "de");
     setMockCookie("LANG", "de");
 
-    clickLink({ to: "/", locale: "en" });
+    const href = clickLink({ to: "/", locale: "en" }).dataset.href!;
     expect(getMockCookieWrites("LANG")).toEqual(["de"]);
-    await middleware(route("/"), route("/de/about"));
+    await middleware(route(href));
 
     expect(getMockCookieWrites("LANG")).toEqual(["de", "en"]);
     expect(getMockCookieOptions("LANG")).toMatchObject({ maxAge: 60, path: "/", sameSite: "lax" });
@@ -170,9 +187,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     endNavigation(); // another guard aborted it
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
 
-    expect(await middleware(route("/"), route("/de/about"))).toEqual({
+    expect(await middleware(route("/"))).toEqual({
       path: "/de",
-      redirectCode: 302,
+      redirectCode: 307,
     });
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
@@ -182,7 +199,7 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     standOn("/", "en");
 
     clickLink({ to: "/about", locale: "de" });
-    await middleware(route("/contact"), route("/"));
+    await middleware(route("/contact"));
 
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("en");
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
@@ -218,9 +235,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     clickLink({ to: "/", locale: "en" }, init);
 
     // The root of this tab still resolves from the cookie.
-    expect(await middleware(route("/"), route("/de/about"))).toEqual({
+    expect(await middleware(route("/"))).toEqual({
       path: "/de",
-      redirectCode: 302,
+      redirectCode: 307,
     });
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
@@ -232,9 +249,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
 
       clickLink({ to: "/", locale: "en", target });
 
-      expect(await middleware(route("/"), route("/de/about"))).toEqual({
+      expect(await middleware(route("/"))).toEqual({
         path: "/de",
-        redirectCode: 302,
+        redirectCode: 307,
       });
       expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
     },
@@ -253,9 +270,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
 
       clickLink({ to: "/", locale: "en", ...attrs });
 
-      expect(await middleware(route("/"), route("/de/about"))).toEqual({
+      expect(await middleware(route("/"))).toEqual({
         path: "/de",
-        redirectCode: 302,
+        redirectCode: 307,
       });
       expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
     },
@@ -267,9 +284,9 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
   ])("a link with %s is this window: the choice applies and is recorded", async (_name, attrs) => {
     standOn("/de/about", "de");
 
-    clickLink({ to: "/", locale: "en", ...attrs });
+    const href = clickLink({ to: "/", locale: "en", ...attrs }).dataset.href!;
 
-    expect(await middleware(route("/"), route("/de/about"))).toBeUndefined();
+    expect(await middleware(route(href))).toEqual({ path: "/", redirectCode: 307 });
     expect(getMockCookieWrites("comvi_locale")).toEqual(["de", "en"]);
   });
 
@@ -287,7 +304,7 @@ describe("navigations that are not a switch behave as before", () => {
   it("a link from /de/about to ANOTHER page's unprefixed URL → en is served, the de preference is kept", async () => {
     standOn("/de/about", "de");
 
-    const result = await middleware(route("/contact"), route("/de/about"));
+    const result = await middleware(route("/contact"));
 
     expect(result).toBeUndefined();
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("en");
@@ -297,9 +314,9 @@ describe("navigations that are not a switch behave as before", () => {
   it("a link from /de/about to / → the cookie still redirects to /de", async () => {
     standOn("/de/about", "de");
 
-    const result = await middleware(route("/"), route("/de/about"));
+    const result = await middleware(route("/"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("a direct visit to / with a de cookie → still redirected to /de", async () => {
@@ -307,23 +324,23 @@ describe("navigations that are not a switch behave as before", () => {
 
     const result = await middleware(route("/"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("the first client-side run on /, where the router's start location is also / → the cookie still redirects", async () => {
     setMockCookie("comvi_locale", "de");
 
-    const result = await middleware(route("/"), route("/"));
+    const result = await middleware(route("/"));
 
-    expect(result).toEqual({ path: "/de", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de", redirectCode: 307 });
   });
 
   it("under always, /de/about to /about → redirected by the cookie, as any unprefixed URL is", async () => {
     mockRuntimeConfig.public.comvi.localePrefix = "always";
     standOn("/de/about", "de");
 
-    const result = await middleware(route("/about"), route("/de/about"));
+    const result = await middleware(route("/about"));
 
-    expect(result).toEqual({ path: "/de/about", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de/about", redirectCode: 307 });
   });
 });

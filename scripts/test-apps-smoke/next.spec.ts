@@ -509,7 +509,7 @@ test("11: SEO: canonical, hreflang alternates and x-default on the server render
   );
 });
 
-test("11c: the default locale's unprefixed URL: the default locale without a preference, a redirect with one", async ({
+test("11c: the default locale's unprefixed URL is the default locale, preference or not (redirectOn: root); / follows the preference", async ({
   playwright,
   baseURL,
 }) => {
@@ -519,14 +519,37 @@ test("11c: the default locale's unprefixed URL: the default locale without a pre
   expect(plain.text).toMatch(/<html lang="en"/);
   expect(seoLinks(plain.text).canonical).toEqual([`${SITE}/admin`]);
 
+  // Routing contract 2.4: an unprefixed path other than `/` names the default locale.
   const preferring = await get("/admin", { cookie: "comvi_locale=uk" });
-  expect(preferring.status).toBe(307);
-  expect(preferring.location).toMatch(/^(https?:\/\/[^/]+)?\/uk\/admin$/);
-  const target = await get(preferring.location!, { cookie: "comvi_locale=uk" });
+  expect(preferring.status).toBe(200);
+  expect(preferring.text).toMatch(/<html lang="en"/);
+
+  const root = await get("/", { cookie: "comvi_locale=uk" });
+  expect(root.status).toBe(307);
+  expect(root.location).toMatch(/^(https?:\/\/[^/]+)?\/uk$/);
+
+  const target = await get("/uk/admin", { cookie: "comvi_locale=uk" });
   expect(target.status).toBe(200);
   const languages = new Map(seoLinks(target.text).alternates);
   expect(languages.get("en")).toBe(`${SITE}/admin`);
   expect(languages.get("x-default")).toBe(`${SITE}/admin`);
+});
+
+test("11d: readable slugs: the canonical path redirects (307) to the encoded slug, which answers in its locale", async ({
+  playwright,
+  baseURL,
+}) => {
+  const get = isolatedGet(playwright, baseURL!);
+  const UK_SLUG = "/uk/%D0%BF%D1%96%D0%B7%D0%BD%D1%96%D1%88%D0%B5";
+  const canonical = await get("/uk/later");
+  expect(canonical.status).toBe(307);
+  expect(canonical.location).toMatch(new RegExp(`^(https?://[^/]+)?${UK_SLUG}$`));
+  const slug = await get(UK_SLUG);
+  expect(slug.status).toBe(200);
+  expect(slug.text).toMatch(/<html lang="uk"/);
+  const umlaut = await get("/de/sp%C3%A4ter");
+  expect(umlaut.status).toBe(200);
+  expect(umlaut.text).toMatch(/<html lang="de"/);
 });
 
 test("11b: the no-reload check of scenario 11 fails on a full reload or a full navigation", async ({

@@ -4,11 +4,18 @@ import {
   buildLocalizedPath,
   splitPathAndSuffix,
   setQueryParamInSuffix,
+  switchPath,
 } from "../utils/locale-path";
+import { useLocale } from "../utils/locale";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
  * detection is configured, the generated URL keeps that parameter synchronized.
+ *
+ * For ANOTHER locale than the one on screen the URL always names it by its prefix, the
+ * default locale under `as-needed` included (`/en/about`): the request records the choice
+ * in the cookie and is redirected to the public path. For the locale on screen it is the
+ * public path (`/about`), so the active link needs no redirect (routing contract 2.4).
  *
  * @example
  * ```vue
@@ -32,6 +39,7 @@ export function useSwitchLocalePath() {
   const { locales, defaultLocale, localePrefix, localeDetection } = config.public.comvi;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
+  const current = useLocale();
 
   /**
    * @param locale - must be in the configured locales list; an unknown one
@@ -57,7 +65,11 @@ export function useSwitchLocalePath() {
     const cleanPath = stripLocalePrefix(pathname, locales).replace(/^\/{2,}/, "/");
 
     // Apply prefix based on mode and keep the configured locale query in sync.
-    const localizedPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
+    const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
+    const localizedPath =
+      locale === current.value
+        ? publicPath
+        : switchPath(publicPath, locale, defaultLocale, localePrefix);
     const localizedSuffix = queryParam ? setQueryParamInSuffix(suffix, queryParam, locale) : suffix;
     return `${localizedPath}${localizedSuffix}`;
   }

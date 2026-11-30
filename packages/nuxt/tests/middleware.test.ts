@@ -53,7 +53,7 @@ describe("i18n middleware", () => {
       fullPath: "/?x=1#top",
     });
 
-    expect(result).toEqual({ path: "/de?x=1#top", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de?x=1#top", redirectCode: 307 });
 
     const localeState = rendered();
     expect(localeState.value).toBe("de");
@@ -78,7 +78,7 @@ describe("i18n middleware", () => {
       fullPath: "/en/about",
     });
 
-    expect(result).toEqual({ path: "/about", redirectCode: 302 });
+    expect(result).toEqual({ path: "/about", redirectCode: 307 });
   });
 
   it("adds locale prefix in always mode", async () => {
@@ -89,7 +89,7 @@ describe("i18n middleware", () => {
       fullPath: "/about?x=1",
     });
 
-    expect(result).toEqual({ path: "/en/about?x=1", redirectCode: 302 });
+    expect(result).toEqual({ path: "/en/about?x=1", redirectCode: 307 });
   });
 
   it("removes locale prefix in never mode", async () => {
@@ -100,7 +100,7 @@ describe("i18n middleware", () => {
       fullPath: "/de/about",
     });
 
-    expect(result).toEqual({ path: "/about", redirectCode: 302 });
+    expect(result).toEqual({ path: "/about", redirectCode: 307 });
   });
 
   it("ignores cookies when useCookie is false", async () => {
@@ -189,7 +189,7 @@ describe("i18n middleware", () => {
       fullPath: "/",
     });
 
-    expect(result).toEqual({ path: "/uk", redirectCode: 302 });
+    expect(result).toEqual({ path: "/uk", redirectCode: 307 });
     const localeState = rendered();
     expect(localeState.value).toBe("uk");
   });
@@ -241,7 +241,7 @@ describe("i18n middleware", () => {
       fullPath: "/",
     });
 
-    expect(result).toEqual({ path: "/uk", redirectCode: 302 });
+    expect(result).toEqual({ path: "/uk", redirectCode: 307 });
     const localeState = rendered();
     expect(localeState.value).toBe("uk");
   });
@@ -254,7 +254,7 @@ describe("i18n middleware", () => {
       fullPath: "/",
     });
 
-    expect(result).toEqual({ path: "/en", redirectCode: 302 });
+    expect(result).toEqual({ path: "/en", redirectCode: 307 });
   });
 
   it("preserves locale-prefixed path in always mode", async () => {
@@ -315,7 +315,7 @@ describe("i18n middleware", () => {
       fullPath: "/",
     });
 
-    expect(result).toEqual({ path: "/uk", redirectCode: 302 });
+    expect(result).toEqual({ path: "/uk", redirectCode: 307 });
   });
 
   it("does not redirect in never mode when path has no prefix", async () => {
@@ -337,7 +337,7 @@ describe("i18n middleware", () => {
       fullPath: "/de",
     });
 
-    expect(result).toEqual({ path: "/", redirectCode: 302 });
+    expect(result).toEqual({ path: "/", redirectCode: 307 });
   });
 
   it("handles setLocale failure gracefully without breaking navigation", async () => {
@@ -379,7 +379,7 @@ describe("i18n middleware", () => {
       fullPath: "/de/about?x=1#top",
     });
 
-    expect(result).toEqual({ path: "/about?x=1#top", redirectCode: 302 });
+    expect(result).toEqual({ path: "/about?x=1#top", redirectCode: 307 });
     // Reported through the instance's `onError`: the middleware adds no console output.
     expect(warnSpy).not.toHaveBeenCalled();
     const localeState = rendered();
@@ -397,7 +397,7 @@ describe("i18n middleware", () => {
       fullPath: "/about/",
     });
 
-    expect(result).toEqual({ path: "/de/about/", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de/about/", redirectCode: 307 });
   });
 
   it("switching to default locale from non-default path strips the prefix without bouncing back via cookie", async () => {
@@ -551,7 +551,7 @@ describe("i18n middleware", () => {
 
       expect(await runMiddleware({ path: "/", fullPath: "/" })).toEqual({
         path: "/de",
-        redirectCode: 302,
+        redirectCode: 307,
       });
 
       await runMiddleware({ path: "/uk/about", fullPath: "/uk/about" });
@@ -644,10 +644,12 @@ describe("i18n middleware", () => {
 
     const result = await runMiddleware({ path: "/plurals", fullPath: "/plurals" });
 
-    expect(result).toEqual({ path: "/de/plurals", redirectCode: 302 });
+    expect(result).toEqual({ path: "/de/plurals", redirectCode: 307 });
     // Reported through the instance's `onError`: the middleware adds no console output.
     expect(warnSpy).not.toHaveBeenCalled();
-    expect(useCookie("comvi_locale").value).toBe("de");
+    // `/plurals` names the default locale, which records nothing (routing contract 2.4);
+    // the redirected `/de/plurals` names de and records it.
+    expect(useCookie("comvi_locale").value).toBe("en");
   });
 
   describe("query parameter detection", () => {
@@ -685,7 +687,7 @@ describe("i18n middleware", () => {
         query: { lang: "uk" },
       });
 
-      expect(result).toEqual({ path: "/uk?lang=uk", redirectCode: 302 });
+      expect(result).toEqual({ path: "/uk?lang=uk", redirectCode: 307 });
       const localeState = rendered();
       expect(localeState.value).toBe("uk");
     });
@@ -713,7 +715,7 @@ describe("i18n middleware", () => {
         query: { lang: "de", sort: "asc" },
       });
 
-      expect(firstResult).toEqual({ path: "/about?lang=en&sort=asc#details", redirectCode: 302 });
+      expect(firstResult).toEqual({ path: "/about?lang=en&sort=asc#details", redirectCode: 307 });
 
       const secondResult = await runMiddleware({
         path: "/about",
@@ -736,7 +738,7 @@ describe("i18n middleware", () => {
         query: { lang: "uk", sort: "asc" },
       });
 
-      expect(firstResult).toEqual({ path: "/about?lang=de&sort=asc#details", redirectCode: 302 });
+      expect(firstResult).toEqual({ path: "/about?lang=de&sort=asc#details", redirectCode: 307 });
 
       const secondResult = await runMiddleware({
         path: "/about",
@@ -758,7 +760,7 @@ describe("i18n middleware", () => {
         query: { lang: "de" },
       });
 
-      expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 302 });
+      expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
       const localeState = rendered();
       expect(localeState.value).toBe("de");
     });
@@ -773,7 +775,7 @@ describe("i18n middleware", () => {
         query: { lang: "xx" },
       });
 
-      expect(result).toEqual({ path: "/de?lang=xx", redirectCode: 302 });
+      expect(result).toEqual({ path: "/de?lang=xx", redirectCode: 307 });
       const localeState = rendered();
       expect(localeState.value).toBe("de");
     });
@@ -796,7 +798,7 @@ describe("i18n middleware", () => {
         query: { sort: "asc" },
       });
 
-      expect(result).toEqual({ path: "/about?sort=asc", redirectCode: 302 });
+      expect(result).toEqual({ path: "/about?sort=asc", redirectCode: 307 });
     });
 
     it("updates the cookie to the query-selected locale instead of preserving the stored one", async () => {
@@ -809,7 +811,7 @@ describe("i18n middleware", () => {
         query: { lang: "de" },
       });
 
-      expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 302 });
+      expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
       expect(useCookie("comvi_locale").value).toBe("de");
     });
 
@@ -840,6 +842,7 @@ describe("i18n middleware: localeCookie and localeDetection, the shared vocabula
   const detection = (fields: Record<string, unknown>) => {
     mockRuntimeConfig.public.comvi.localeDetection = {
       order: ["query", "cookie", "accept-language"],
+      redirectOn: "root",
       ...fields,
     };
   };
@@ -962,7 +965,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await tick();
     i18n.fail(0);
 
-    expect(await run).toEqual({ path: "/admin?x=1", redirectCode: 302 });
+    expect(await run).toEqual({ path: "/admin?x=1", redirectCode: 307 });
     expect(useCookie("comvi_locale").value).toBe("en");
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });

@@ -78,10 +78,14 @@ export type {
 } from "./server/getI18n";
 export type { GetPathnameOptions } from "./routing/defineRouting";
 export type { Alternates } from "./routing/alternates";
-export type { RoutingConfig, LocalePrefixMode } from "./routing/types";
+export type { RoutingConfig, Routing, Pathnames, LocalePrefixMode } from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";
 export type { LocalizedLinkProps } from "./routing/Link";
-export type { LocalizedRouter } from "./routing/hooks";
+export type {
+  LocalizedRouter,
+  LocalizedNavigateOptions,
+  LocalizedPrefetchOptions,
+} from "./routing/hooks";
 export type {
   BoundT,
   TagComponent,

@@ -32,22 +32,6 @@ const ROUTING_BOTH = defineRouting({
   },
 });
 
-// One route's German slug is another route's canonical English path: the
-// collision is what makes the exact-match precedence observable.
-const ROUTING_SLUG_COLLISION = defineRouting({
-  locales: ["en", "de"],
-  defaultLocale: "en",
-  localePrefix: "as-needed",
-  pathnames: {
-    "/about": {
-      de: "/ueber-uns",
-    },
-    "/team": {
-      de: "/about",
-    },
-  },
-});
-
 describe("routing helpers", () => {
   it("creates localized pathnames with as-needed prefix", () => {
     const getPathname = createGetPathname(ROUTING_DE_ONLY);
@@ -157,8 +141,14 @@ describe("routing helpers", () => {
     expect(getCanonicalPathname("/ueber-uns", ROUTING_DE_ONLY)).toBe("/about");
   });
 
-  it("prefers an exact canonical route over another route's localized slug", () => {
-    expect(getCanonicalPathname("/about", ROUTING_SLUG_COLLISION, "de")).toBe("/about");
+  it("rejects a localized slug that is another page's key (routing contract 2.2)", () => {
+    expect(() =>
+      defineRouting({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        pathnames: { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } },
+      }),
+    ).toThrow('`pathnames["/team"]["de"]` ("/about") is the key of another page');
   });
 
   it("localizes a UrlObject without routing config and defaults a missing pathname to root", () => {
@@ -227,32 +217,20 @@ describe("routing helpers", () => {
       expect(localizeHref("//de/about", "de", ROUTING_DE_ONLY)).toBe("//de/about");
     });
 
-    it("matches a pathnames key or value that itself ends in a slash", () => {
-      // Under `trailingSlash: true` people write the map entries WITH the
-      // slash. Comparing a trimmed input against an untrimmed key or value
-      // missed both directions: the key form self-redirected forever, the
-      // value form lost its reverse mapping (a 404).
-      const KEY_WITH_SLASH = defineRouting({
+    it("rejects a pathnames key or value that itself ends in a slash (2.2)", () => {
+      // 0.7 matched such entries by trimming; the 0.8 grammar has no trailing
+      // slash in the map, so the entry is an error that names it.
+      const config = {
         locales: ["en", "de"],
         defaultLocale: "en",
         localePrefix: "always",
-        pathnames: { "/about/": { en: "/about", de: "/ueber-uns" } },
-      });
-      expect(getCanonicalPathname("/about/", KEY_WITH_SLASH, "de")).toBe("/about/");
-      expect(getCanonicalPathname("/about", KEY_WITH_SLASH, "de")).toBe("/about");
-      expect(getCanonicalPathname("/ueber-uns/", KEY_WITH_SLASH, "de")).toBe("/about/");
-      // The exact key wins and its value is returned verbatim (no slash added).
-      expect(localizeHref("/de/about/", "de", KEY_WITH_SLASH)).toBe("/de/ueber-uns");
-      expect(localizeHref("/de/about", "de", KEY_WITH_SLASH)).toBe("/de/ueber-uns");
-
-      const VALUE_WITH_SLASH = defineRouting({
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localePrefix: "always",
-        pathnames: { "/about": { en: "/about/", de: "/ueber-uns/" } },
-      });
-      expect(getCanonicalPathname("/ueber-uns/", VALUE_WITH_SLASH, "de")).toBe("/about/");
-      expect(getCanonicalPathname("/ueber-uns", VALUE_WITH_SLASH, "de")).toBe("/about");
+      } as const;
+      expect(() =>
+        defineRouting({ ...config, pathnames: { "/about/": { de: "/ueber-uns" } } }),
+      ).toThrow('`pathnames["/about/"]` must not end with "/"');
+      expect(() =>
+        defineRouting({ ...config, pathnames: { "/about": { de: "/ueber-uns/" } } }),
+      ).toThrow('`pathnames["/about"]["de"]` must not end with "/"');
     });
 
     it("never turns a same-origin path into a protocol-relative href", () => {
@@ -349,16 +327,6 @@ describe("getSlugLocale: the locale an unprefixed localized slug names", () => {
     expect(getSlugLocale("/info", SHARED)).toBeUndefined();
   });
 
-  it("a slug equal to a page's key names none, whatever the entry order", () => {
-    expect(getSlugLocale("/about", ROUTING_SLUG_COLLISION)).toBeUndefined();
-    const keyLast = defineRouting({
-      ...ROUTING_SLUG_COLLISION,
-      pathnames: { "/team": { de: "/about" }, "/about": { de: "/ueber-uns" } },
-    });
-    expect(getSlugLocale("/about", keyLast)).toBeUndefined();
-    expect(getSlugLocale("/ueber-uns", ROUTING_SLUG_COLLISION)).toBe("de");
-  });
-
   it("a key, a path without a slug and the root name none", () => {
     expect(getSlugLocale("/about", ROUTING_DE_ONLY)).toBeUndefined();
     expect(getSlugLocale("/contact", ROUTING_DE_ONLY)).toBeUndefined();
@@ -372,14 +340,15 @@ describe("getSlugLocale: the locale an unprefixed localized slug names", () => {
     expect(getSlugLocale("/ueber-uns/team", ROUTING_DE_ONLY)).toBeUndefined();
   });
 
-  it("names no locale outside the configured locales", () => {
-    const stray = defineRouting({
-      locales: ["en", "de"],
-      defaultLocale: "en",
-      localePrefix: "never",
-      pathnames: { "/about": { fr: "/a-propos" } as Record<string, string> },
-    });
-    expect(getSlugLocale("/a-propos", stray)).toBeUndefined();
+  it("a locale outside the configured locales is a configuration error", () => {
+    expect(() =>
+      defineRouting({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        localePrefix: "never",
+        pathnames: { "/about": { fr: "/a-propos" } as Record<string, string> },
+      }),
+    ).toThrow('`pathnames["/about"]["fr"]` names a locale that is not in `locales`');
   });
 });
 

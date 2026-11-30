@@ -8,6 +8,8 @@ export const routing = defineRouting({
   locales: ["en", "de", "fr", "es", "uk", "ar"],
   defaultLocale: "en",
   localePrefix: "as-needed",
+  // Readable slugs (routing contract 2.3): links and redirects carry them encoded.
+  pathnames: { "/later": { uk: "/пізніше", de: "/später" } },
 });
 
 export const options = { fallbackLocale: "en" };

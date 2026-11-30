@@ -1,15 +1,15 @@
 import type { UrlObject } from "url";
 import {
+  resolvePathname,
+  slugLocale,
   splitPathAndSuffix,
   stripLocalePrefix as stripLocalePrefixShared,
+  type PathnamesMap,
 } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
+import type { Routing } from "./types";
 import { createGetPathname } from "./defineRouting";
 
-const getPathnameCache = new WeakMap<
-  Required<RoutingConfig>,
-  ReturnType<typeof createGetPathname>
->();
+const getPathnameCache = new WeakMap<Routing, ReturnType<typeof createGetPathname>>();
 
 const isExternalHref = (href: string): boolean => {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
@@ -25,81 +25,12 @@ const normalizePath = (path: string): string => {
 };
 
 /**
- * Split a path into the key the `pathnames` map is compared against and the
- * trailing slash to re-attach afterwards.
- *
- * The shared locale-routing primitives preserve trailing slashes and never
- * rewrite interior bytes, so `/de/about/` strips to `/about/` and `/en//about` to
- * `//about`. Comparing those raw against the map means every cosmetic-slash
- * variant of a URL misses its slug and loses the internal rewrite. The
- * comparison therefore runs on the collapsed, slash-trimmed form while the
- * RESULT keeps the trailing slash the input had.
- */
-const splitTrailingSlash = (path: string): { key: string; trailingSlash: string } => {
-  const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
-  return collapsed.length > 1 && collapsed.endsWith("/")
-    ? { key: collapsed.slice(0, -1), trailingSlash: "/" }
-    : { key: collapsed, trailingSlash: "" };
-};
-
-const getCanonicalPathMatch = (
-  pathname: string,
-  routing: Required<RoutingConfig>,
-  preferredLocale?: string,
-): string | undefined => {
-  const { key, trailingSlash } = splitTrailingSlash(normalizePath(pathname));
-  const localesToTry = preferredLocale
-    ? [preferredLocale, ...routing.locales.filter((locale) => locale !== preferredLocale)]
-    : [...routing.locales];
-  // The root canonical path is already `/`; appending the slash would make `//`.
-  const withTrailingSlash = (canonical: string): string =>
-    canonical === "/" ? canonical : `${canonical}${trailingSlash}`;
-
-  // Both sides of every comparison go through the same slash-trimmed form:
-  // a `pathnames` key or value that itself ends in `/` must still match its
-  // trimmed input, and the trimmed canonical is what the trailing slash is
-  // re-appended to (so a `/about/` key never yields `/about//`).
-  for (const [canonicalPath, localizedByLocale] of Object.entries(routing.pathnames)) {
-    const { key: canonicalKey } = splitTrailingSlash(normalizePath(canonicalPath));
-
-    if (key === canonicalKey) {
-      return withTrailingSlash(canonicalKey);
-    }
-
-    for (const locale of localesToTry) {
-      const localizedPath = localizedByLocale[locale];
-      if (localizedPath && splitTrailingSlash(normalizePath(localizedPath)).key === key) {
-        return withTrailingSlash(canonicalKey);
-      }
-    }
-  }
-
-  return undefined;
-};
-
-/**
  * The locale an unprefixed path names under `localePrefix: "never"`: the one
  * locale whose `pathnames` value it is. A path that is a page's key, or a slug
- * two locales share, names none. Compared like `getCanonicalPathMatch`.
+ * two locales share, names none.
  */
-export const getSlugLocale = (
-  pathname: string,
-  routing: Required<RoutingConfig>,
-): string | undefined => {
-  const { key } = splitTrailingSlash(normalizePath(pathname));
-  let found: string | undefined;
-  for (const [canonicalPath, localizedByLocale] of Object.entries(routing.pathnames)) {
-    if (splitTrailingSlash(normalizePath(canonicalPath)).key === key) return undefined;
-    for (const locale of routing.locales) {
-      const localizedPath = localizedByLocale[locale];
-      if (localizedPath && splitTrailingSlash(normalizePath(localizedPath)).key === key) {
-        if (found && found !== locale) return undefined;
-        found = locale;
-      }
-    }
-  }
-  return found;
-};
+export const getSlugLocale = (pathname: string, routing: Routing): string | undefined =>
+  slugLocale(normalizePath(pathname), routing.pathnames as PathnamesMap);
 
 /**
  * Re-exported for this package's own routing seam (middleware, hooks) and its
@@ -114,18 +45,18 @@ export const stripLocalePrefix: (pathname: string, locales: readonly string[]) =
 
 export const getCanonicalPathname = (
   pathname: string,
-  routing: Required<RoutingConfig>,
+  routing: Routing,
   preferredLocale?: string,
 ): string => {
+  // The table of routing contract 2.4 (the shared core), on one encoded form.
   const normalizedPath = normalizePath(pathname);
-  return getCanonicalPathMatch(normalizedPath, routing, preferredLocale) ?? normalizedPath;
+  return (
+    resolvePathname(normalizedPath, preferredLocale ?? "", routing.pathnames as PathnamesMap) ??
+    normalizedPath
+  );
 };
 
-export const localizePathname = (
-  pathname: string,
-  locale: string,
-  routing: Required<RoutingConfig>,
-): string => {
+export const localizePathname = (pathname: string, locale: string, routing: Routing): string => {
   const { pathname: path, suffix } = splitPathAndSuffix(pathname);
   // A leading run of slashes left after the prefix is stripped (`/en//evil.com`
   // on the default locale under `as-needed`, or any locale under `never`)
@@ -142,11 +73,7 @@ export const localizePathname = (
   return `${localized}${suffix}`;
 };
 
-export const localizeHref = (
-  href: string,
-  locale: string,
-  routing?: Required<RoutingConfig>,
-): string => {
+export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
   if (!routing) {
@@ -159,7 +86,7 @@ export const localizeHref = (
 export const localizeUrlObject = (
   href: UrlObject,
   locale: string,
-  routing?: Required<RoutingConfig>,
+  routing?: Routing,
 ): UrlObject => {
   if (href.protocol) {
     return href;
