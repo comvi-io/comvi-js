@@ -238,6 +238,28 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
     expect(window.__COMVI__).toHaveLength(0);
   });
 
+  it("D6b: <StrictMode> runs setup → teardown → setup on one instance: persist() writes a switch once, nothing after unmount", async () => {
+    const writes = cookieWrites();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { unmount } = render(
+      <StrictMode>
+        <I18nClientOptions plugins={[persist()]}>
+          <Boundary payload={payload("en", both)}>
+            <Probe id="p" k="hi" />
+          </Boundary>
+        </I18nClientOptions>
+      </StrictMode>,
+    );
+    await act(async () => {});
+    const root = seen.get("p")![0];
+    writes.mockClear();
+    await act(async () => void (await root.setLocale("de")));
+    expect(writes).toHaveBeenCalledTimes(1);
+    unmount();
+    await root.setLocale("en");
+    expect(writes).toHaveBeenCalledTimes(1);
+  });
+
   it("D7: a render that never commits (a child suspended forever) sets up nothing and loads nothing", async () => {
     const { n, plugin } = counting();
     const loader = vi.fn(async () => ({}));
@@ -305,28 +327,36 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
 });
 
 describe("one slot handed over by several providers (rule 8–10)", () => {
-  it("D9–D11: at mount the inner wins; on a refresh of both the inner wins; a later payload of the root alone wins", async () => {
-    const tree = (root: Handover["catalogs"], child: Handover["catalogs"]) => (
-      <Boundary payload={payload("en", root)}>
-        <Probe id="sibling" k="hi" />
-        <Boundary payload={payload("en", child)}>
-          <Probe id="child" k="hi" />
-        </Boundary>
+  const overlap = (root: Handover["catalogs"], child: Handover["catalogs"]) => (
+    <Boundary payload={payload("en", root)}>
+      <Probe id="sibling" k="hi" />
+      <Boundary payload={payload("en", child)}>
+        <Probe id="child" k="hi" />
       </Boundary>
-    );
-    const r1 = { default: { en: { hi: "old" } } };
-    const c1 = { default: { en: { hi: "new" } } };
-    const { rerender } = render(tree(r1, c1));
+    </Boundary>
+  );
+  const r1 = { default: { en: { hi: "old" } } };
+  const c1 = { default: { en: { hi: "new" } } };
+  const c2 = { default: { en: { hi: "new2" } } };
+
+  it("D9: at mount the inner provider's slot wins, in its subtree and in the layout sibling", async () => {
+    render(overlap(r1, c1));
     await act(async () => {});
-    // D9
     expect([text("sibling"), text("child")]).toEqual(["en|new", "en|new"]);
-    // D10: router.refresh(): both payloads new in one render.
-    const c2 = { default: { en: { hi: "new2" } } };
-    await act(async () => rerender(tree({ default: { en: { hi: "old2" } } }, c2)));
+  });
+
+  it("D10: both payloads new in one render (router.refresh()): the inner one wins everywhere", async () => {
+    const { rerender } = render(overlap(r1, c1));
+    await act(async () => {});
+    await act(async () => rerender(overlap({ default: { en: { hi: "old2" } } }, c2)));
     await act(async () => {});
     expect([text("sibling"), text("child")]).toEqual(["en|new2", "en|new2"]);
-    // D11: a new payload for the root only (the child's is the same object).
-    await act(async () => rerender(tree({ default: { en: { hi: "root3" } } }, c2)));
+  });
+
+  it("D11: a later payload for the root alone wins (the child's is the same object)", async () => {
+    const { rerender } = render(overlap(r1, c2));
+    await act(async () => {});
+    await act(async () => rerender(overlap({ default: { en: { hi: "root3" } } }, c2)));
     await act(async () => {});
     expect([text("sibling"), text("child")]).toEqual(["en|root3", "en|root3"]);
   });
