@@ -496,6 +496,24 @@ function underEach(
 
 const LATER_NUXT_PATHNAMES =
   "nuxt: `pathnames` arrives with lot B (the module throws `later` today)";
+/** A row the Next adapter lot turns on: the core routes `[param]` segments, the adapter still throws `later`. */
+const PENDING_NEXT_PATTERNS =
+  "pending: the Next adapter lot of lot B (`[param]` segments throw `later` in the adapter until it lands)";
+/** A row the Nuxt adapter lot turns on. */
+const PENDING_NUXT =
+  "pending: the Nuxt adapter lot of lot B (`comvi.pathnames` throws `later` in the module until it lands)";
+/** Lot B's pathnames rows (routing contract §6): one map, every segment kind. */
+const PATHNAMES = {
+  "/about": { de: "/ueber-uns", fr: "/a-propos" },
+  "/blog/[slug]": { de: "/artikel/[slug]" },
+  "/docs/[...path]": { de: "/doku/[...path]" },
+  "/news/[id]": { de: "/neu/[id]" },
+  "/news/sale": { de: "/rabatt" },
+};
+const WITH_MAP = { ...AS_NEEDED, pathnames: PATHNAMES } as const;
+/** The literal part of the map: rows on it run in Next today. */
+const LITERAL = { ...AS_NEEDED, pathnames: { "/about": PATHNAMES["/about"] } } as const;
+const DE = { [DEFAULT_COOKIE]: "de" };
 
 export const RESPONSE_CASES: readonly ResponseCase[] = [
   // The table of 2.4, `as-needed`, `defaultLocale: "en"`.
@@ -638,6 +656,103 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "de" } },
     expected: to("/de/%C3%BCber-uns", "de"),
     differs: { nuxt: LATER_NUXT_PATHNAMES },
+  },
+  // Lot B, localized pathnames (routing contract 2.4 and §6), `as-needed`, cookie `de`
+  // where the row is about a German URL so that no cookie is written.
+  {
+    why: "pathnames: a literal slug shows its page",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/de/ueber-uns", cookies: DE },
+    expected: page("de"),
+    differs: { nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: another locale's literal slug redirects to this locale's",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/de/a-propos", cookies: DE },
+    expected: to("/de/ueber-uns", "de"),
+    differs: { nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: /en/ueber-uns under as-needed is ONE redirect to /about, not two",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/en/ueber-uns" },
+    expected: to("/about", "en", "en"),
+    differs: { nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: a page nested under a mapped one inherits nothing",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/de/about/team", cookies: DE },
+    expected: page("de"),
+    differs: { nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: a correctly prefixed path in no locale: zero redirects",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/de/missing", cookies: DE },
+    expected: page("de"),
+    differs: { nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: a [slug] page shows under its localized template",
+    kind: "document",
+    settings: WITH_MAP,
+    request: { path: "/de/artikel/hello", cookies: DE },
+    expected: page("de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: the canonical [slug] path redirects to the localized one",
+    kind: "document",
+    settings: WITH_MAP,
+    request: { path: "/de/blog/hello", cookies: DE },
+    expected: to("/de/artikel/hello", "de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: a [...path] page keeps every segment",
+    kind: "document",
+    settings: WITH_MAP,
+    request: { path: "/de/docs/a/b", cookies: DE },
+    expected: to("/de/doku/a/b", "de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: /de/neu/sale is ONE redirect to the canonical owner's /de/rabatt",
+    kind: "document",
+    settings: WITH_MAP,
+    request: { path: "/de/neu/sale", cookies: DE },
+    expected: to("/de/rabatt", "de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames: the dynamic page keeps the ids no other page owns",
+    kind: "document",
+    settings: WITH_MAP,
+    request: { path: "/de/neu/7", cookies: DE },
+    expected: page("de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    // Named limit (design note D.3): without a cookie the unprefixed URL cannot carry
+    // the choice, so detection runs again on /about: 307 /about, then 307 /de/about.
+    why: "named limit, localeCookie: false: /en/about redirects to /about, which detection redirects again",
+    kind: "document",
+    settings: {
+      ...AS_NEEDED,
+      localeCookie: false,
+      localeDetection: { redirectOn: "all" },
+      pathnames: LITERAL.pathnames,
+    },
+    request: { path: "/en/about", headers: { "accept-language": "de" } },
+    expected: to("/about", "en"),
+    differs: { nuxt: PENDING_NUXT },
   },
 ];
 
