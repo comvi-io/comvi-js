@@ -393,22 +393,25 @@ async function nextCase(declares, { augments }) {
 }
 
 /**
- * An app declaring `declares`, its catalogs `locales`, whose source is `lines`: each line ending
- * in `// error` must get a type error and every other line none. Two passes, as `nextCase`: with
- * `@ts-expect-error` above each such line nothing may be reported (so the others compile and each
- * marked line errs), and without it each marked line must be reported on its own line.
+ * An app declaring `declares`, its catalogs `locales`, whose source is `lines`: a line ending in
+ * `// error` or `// error: TSxxxx <fragment>` must get a type error, and every other line none.
+ * Two passes, as `nextCase`: with `@ts-expect-error` above each marked line nothing may be
+ * reported (the others compile, each marked line errs), and without it each marked line must be
+ * reported on its own line — with that code and a message containing the fragment, when given
+ * (the message is the contract where it says what to do).
  */
 async function linesCase({ declares, locales, lines }) {
   const app = makeApp({ declares, locales });
   const failures = [];
   await generate(app);
   report(fs.readFileSync(path.join(app, "comvi.d.ts"), "utf8").split("\n").slice(0, 2).join("\n"));
+  const marker = (line) => /\/\/ error(?:: (TS\d+) (.+))?$/.exec(line);
   const write = (expect) =>
     fs.writeFileSync(
       path.join(app, "index.ts"),
       lines
         .flatMap((line) =>
-          expect && line.endsWith("// error")
+          expect && marker(line)
             ? [`${line.match(/^\s*/)[0]}// @ts-expect-error the types must reject this`, line]
             : [line],
         )
@@ -420,10 +423,24 @@ async function linesCase({ declares, locales, lines }) {
   if (known.output !== "") failures.push(`unexpected diagnostics:\n${known.output}`);
   write(false);
   const marked = typecheck(app);
-  const want = lines.flatMap((line, i) => (line.endsWith("// error") ? [i + 1] : []));
-  const missed = want.filter((n) => !marked.output.includes(`index.ts(${n},`));
-  if (missed.length) failures.push(`no type error on line(s) ${missed.join(", ")} of index.ts`);
-  report(`${want.length - missed.length} of ${want.length} marked lines rejected`);
+  // One diagnostic per line: its first line, with the indented continuation lines joined.
+  const byLine = new Map();
+  let last;
+  for (const l of marked.output.split("\n")) {
+    const m = /^index\.ts\((\d+),\d+\): error (TS\d+): (.*)$/.exec(l);
+    if (m) (byLine.get((last = +m[1])) ?? byLine.set(last, []).get(last)).push(`${m[2]} ${m[3]}`);
+  }
+  let rejected = 0;
+  lines.forEach((line, i) => {
+    const m = marker(line);
+    if (!m) return;
+    const got = byLine.get(i + 1) ?? [];
+    if (!got.length) failures.push(`no type error on line ${i + 1}: ${line.trim()}`);
+    else if (m[1] && !got.some((d) => d.startsWith(m[1]) && d.includes(m[2])))
+      failures.push(`line ${i + 1} expected ${m[1]} containing "${m[2]}", got: ${got.join(" | ")}`);
+    else rejected++;
+  });
+  report(`${rejected} of ${lines.filter(marker).length} marked lines rejected as pinned`);
   if (/TS2307|TS2882/.test(marked.output)) {
     failures.push("TypeScript could not resolve a module the app or its declaration names");
   }
@@ -516,25 +533,54 @@ const cases = [
   },
   {
     // N1: no `default` namespace — `t` and the `<T>` of `useI18n()` take a key with its `ns`.
-    name: "I. a React app whose catalogs declare no default namespace: t and <T> by their ns",
+    name: "I. a React app whose catalogs declare no default namespace: named hooks, ns required",
     run: () =>
       linesCase({
         declares: ["@comvi/react"],
         locales: { "shop/en.json": SHOP, "admin/en.json": JSON.stringify({ dash: "Dash" }) },
         lines: [
-          'import { createI18n, useI18n } from "@comvi/react";',
+          'import { createI18n, T, useI18n } from "@comvi/react";',
           'const i18n = createI18n({ locale: "en", namespaces: ["shop", "admin"] });',
           'i18n.t("title", { ns: "shop" });',
           'i18n.t("cart.title", { ns: "shop", count: 1 });',
-          'i18n.t("title"); // error',
-          'i18n.t("dash", { ns: "shop" }); // error',
+          'i18n.t("title"); // error: TS2345 no default namespace: pass { ns } to t()',
+          `i18n.t("dash", { ns: "shop" }); // error: TS2345 '"dash"' is not assignable`,
+          'i18n.t<"title", "shop">("title"); // error: TS2554 Expected 2 arguments',
+          'declare const bag: { ns?: "shop" };',
+          `i18n.t("title", bag); // error: TS2345 { ns?: "shop" | undefined; }`,
+          "const f: (key: string) => string = i18n.t; // error: TS2322 not assignable",
           "export function C() {",
-          "  const { t, T } = useI18n();",
+          "  useI18n(); // error: TS2684 no default namespace: call useI18n",
+          '  const { t } = useI18n("shop");',
+          '  t("title");',
           '  t("dash", { ns: "admin" });',
-          '  t("title"); // error',
           '  T({ i18nKey: "title", ns: "shop" });',
           '  T({ i18nKey: "title" }); // error',
-          '  useI18n("shop").t("title");',
+          '  const props: { i18nKey: "title"; ns?: "shop" } = { i18nKey: "title" };',
+          "  T(props); // error",
+          '  useI18n<"shop">("admin"); // error',
+          "}",
+          "export { f };",
+          "",
+        ],
+      }),
+  },
+  {
+    // K2 review: the namespace type argument is the value's own; a wrapper forwards a namespace.
+    name: "J. a React app: a type argument agrees with its value; a generic wrapper hook compiles",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/react"],
+        locales: { "en.json": CATALOG, "shop/en.json": SHOP },
+        lines: [
+          'import { useI18n, type NsArg } from "@comvi/react";',
+          "const useFeature = <N extends NsArg<string>>(ns: N) => useI18n(ns);",
+          "export function C() {",
+          '  useFeature("shop").t("title");',
+          '  useI18n("shop").t("cart.title", { count: 1 });',
+          '  useI18n<"shop">("default"); // error',
+          '  useI18n<"shop">(); // error',
+          '  useFeature("shop").t("hello"); // error',
           "}",
           "",
         ],
