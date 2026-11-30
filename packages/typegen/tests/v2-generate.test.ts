@@ -157,6 +157,17 @@ describe("generate()", () => {
     expect(out(root)).toBe(before);
   });
 
+  it("a tag named like a param of its message fails generation and keeps the old file", async () => {
+    const root = app(CATALOGS);
+    await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });
+    const before = out(root);
+    write(root, "en.json", { items: "{n, plural, one {# item} other {# items}} <n>more</n>" });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
+    ).rejects.toThrow(/"items": `n` is both a parameter \(\{n, plural\}\) and a tag \(<n>\)/);
+    expect(out(root)).toBe(before);
+  });
+
   it("needs sourceLocale when the directory has several locales, not with one", async () => {
     const root = app(CATALOGS);
     await expect(generate({ from: "locales", out: "comvi.d.ts", root })).rejects.toThrow(

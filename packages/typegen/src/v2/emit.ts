@@ -173,6 +173,13 @@ export function emitCatalogs(schema: WireSchema, options: EmitCatalogsOptions = 
       }
       for (const tag of entry.tags ?? []) {
         reserved(tag, `tag <${tag}>`, "tag");
+        // Core calls the param of the tag's name with the children: a name that is also a
+        // `{param}` would need to be a value and a handler at once.
+        const p = entry.params && Object.hasOwn(entry.params, tag) ? entry.params[tag] : undefined;
+        if (p)
+          problems.push(
+            `${q(ns)} ${q(key)}: \`${tag}\` is both a parameter ({${tag}${p.kind === "string" ? "" : `, ${p.kind}`}}) and a tag (<${tag}>) — rename the tag or the parameter`,
+          );
         members.set(tag, "Tag");
         usesTag = true;
       }

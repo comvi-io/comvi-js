@@ -145,6 +145,29 @@ export {};
     );
   });
 
+  it("refuses a tag named like a param of the same message: one name cannot be both", () => {
+    // `{n, plural, …} <n>items</n>` was typed `n: Tag` — the count's `number` overwritten.
+    let error: unknown;
+    try {
+      emitCatalogs(
+        schema({
+          default: {
+            items: { params: { n: { kind: "plural" } }, tags: ["n"] },
+            link: { params: { link: { kind: "string" } }, tags: ["link"] },
+            ok: { params: { n: { kind: "plural" } }, tags: ["b"] },
+          },
+        }),
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(EmitError);
+    expect((error as EmitError).problems).toEqual([
+      '"default" "items": `n` is both a parameter ({n, plural}) and a tag (<n>) — rename the tag or the parameter',
+      '"default" "link": `link` is both a parameter ({link}) and a tag (<link>) — rename the tag or the parameter',
+    ]);
+  });
+
   it("refuses an augment that is not a module specifier", () => {
     expect(() => emitCatalogs(schema({}), { augment: "x'; evil" })).toThrow(/module specifier/);
   });
