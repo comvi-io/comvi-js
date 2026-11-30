@@ -184,17 +184,45 @@ describe("the build", () => {
 });
 
 describe("error messages (0.7 error-stems)", () => {
-  const src = fs
-    .readdirSync(path.join(ROOT, "src"))
-    .map((f) => fs.readFileSync(path.join(ROOT, "src", f), "utf8"))
-    .join("\n");
-  // Every message literal that opens with a bracketed stem, the development arms of
-  // `Error(__DEV__ ? "…" : "E_…")` included.
-  const thrown = [...src.matchAll(/[`"'](\[[^\]`"']*\][^`"']*)/g)].map((m) => m[1]);
+  /**
+   * The message of every `Error`, `TypeError`, `RangeError`… the source constructs, read from
+   * the syntax tree (not by a pattern over literals, which a message not opening with `[` would
+   * escape): each leaf of the first argument — both arms of a condition, the development arm
+   * of `__DEV__ ? … : …` only — with `null` for a leaf that is no string literal.
+   */
+  const messages: { at: string; text: string | null }[] = [];
+  for (const f of fs.readdirSync(path.join(ROOT, "src")).filter((f) => /\.tsx?$/.test(f))) {
+    const file = path.join(ROOT, "src", f);
+    const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+    const leaves = (e: import("typescript").Expression): (string | null)[] => {
+      while (ts.isParenthesizedExpression(e)) e = e.expression;
+      if (ts.isConditionalExpression(e))
+        return e.condition.getText(sf) === "__DEV__"
+          ? leaves(e.whenTrue)
+          : [...leaves(e.whenTrue), ...leaves(e.whenFalse)];
+      if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
+      if (ts.isTemplateExpression(e)) return [e.head.text];
+      return [null];
+    };
+    const visit = (n: import("typescript").Node) => {
+      if (
+        (ts.isCallExpression(n) || ts.isNewExpression(n)) &&
+        ts.isIdentifier(n.expression) &&
+        /^[A-Z]\w*Error$|^Error$/.test(n.expression.text)
+      ) {
+        const at = `${f}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+        const arg = n.arguments?.[0];
+        for (const text of arg ? leaves(arg) : [null]) messages.push({ at, text });
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
 
-  it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(3));
+  it("finds the messages it checks", () => expect(messages.length).toBeGreaterThanOrEqual(3));
 
   it("opens every thrown message with [@comvi/react], never the anonymous [i18n]", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[@comvi\/react\] /);
+    const bad = messages.filter((m) => !m.text?.startsWith("[@comvi/react] "));
+    expect(bad).toEqual([]);
   });
 });
