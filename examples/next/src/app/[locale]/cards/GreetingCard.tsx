@@ -1,6 +1,6 @@
 "use client";
 
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 import { Card } from "./Card";
 import { useName } from "../NameProvider";
 

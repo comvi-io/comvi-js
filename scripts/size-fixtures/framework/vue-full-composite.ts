@@ -11,7 +11,7 @@ const i18n = createI18n({
   locale: "en",
   timeZone: "UTC",
   loader: cdn("https://cdn.comvi.io/distribution"),
-  plugins: [detect({ supported: ["en", "de"] }), persist(), devtools()],
+  plugins: [detect({ locales: ["en", "de"] }), persist(), devtools()],
 });
 
 const Cart = {

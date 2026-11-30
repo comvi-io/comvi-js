@@ -1,4 +1,4 @@
-import { defineRouting } from "@comvi/next/routing";
+import { defineRouting } from "@comvi/next";
 
 export const routing = defineRouting({
   locales: ["en", "de"],

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getI18n } from "@/i18n/server";
-import { I18nProvider } from "@comvi/next/server";
-import { WithLoader } from "@/i18n/client";
+import { I18nProvider } from "@comvi/next";
+import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 import { Navigation } from "./Navigation";
 
@@ -22,10 +22,12 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <I18nProvider i18n={i18n} routing={routing} client={WithLoader}>
-          <Navigation />
-          <main>{children}</main>
-        </I18nProvider>
+        <ClientOptions>
+          <I18nProvider i18n={i18n} routing={routing}>
+            <Navigation />
+            <main>{children}</main>
+          </I18nProvider>
+        </ClientOptions>
       </body>
     </html>
   );

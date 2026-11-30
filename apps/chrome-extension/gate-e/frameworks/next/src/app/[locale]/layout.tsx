@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { I18nProvider } from "@comvi/next/server";
+import { I18nProvider } from "@comvi/next";
 import { getI18n } from "../../i18n/server";
 import { WithDevtools } from "../../i18n/client";
 import { routing } from "../../i18n/routing";
@@ -19,10 +19,12 @@ export default async function Layout({
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <I18nProvider i18n={i18n} routing={routing} client={WithDevtools}>
-          <Booted />
-          {children}
-        </I18nProvider>
+        <WithDevtools>
+          <I18nProvider i18n={i18n} routing={routing}>
+            <Booted />
+            {children}
+          </I18nProvider>
+        </WithDevtools>
       </body>
     </html>
   );

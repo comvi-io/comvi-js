@@ -1,7 +1,8 @@
-// Framework size fixture: the Next.js SERVER graph of the 0.8 recipe — `createGetI18n` from
-// `@comvi/next/server` with a loader (an instance per request, React `cache()`) and the payload
-// of `handover()` from `@comvi/core/ssr`.
-import { createGetI18n } from "@comvi/next/server";
+// Framework size fixture: the Next.js SERVER graph of the 0.8 recipe — `createGetI18n` from the
+// `@comvi/next` root's `react-server` build with a loader (an instance per request, React
+// `cache()`) and the payload of `handover()` from `@comvi/core/ssr`, what the server
+// `<I18nProvider>` calls.
+import { createGetI18n } from "@comvi/next";
 import { handover } from "@comvi/core/ssr";
 
 const getI18n = createGetI18n({

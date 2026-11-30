@@ -10,7 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1",
     "@comvi/solid": "^0.7.1",
     "@solidjs/router": "^1.0.0",
     "solid-js": "^1.9.12"

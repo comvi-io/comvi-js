@@ -4,11 +4,11 @@ import { dir as textDirection } from "@comvi/core/internal";
 import type { LocaleObject } from "../../types";
 
 /**
- * `<html lang dir>` of a locale: `lang` its `iso` (or its code), `dir` its declared `dir`,
+ * `<html lang dir>` of a locale: `lang` its `language` (or its code), `dir` its declared `dir`,
  * else the direction of that same tag — derived exactly as `useLocaleHead()` derives them.
  */
 export const htmlAttrsOf = (locale: string, localeObjects: Record<string, LocaleObject>) => {
-  const lang = localeObjects[locale]?.iso || locale;
+  const lang = localeObjects[locale]?.language || locale;
   return { lang, dir: localeObjects[locale]?.dir ?? textDirection(lang) };
 };
 

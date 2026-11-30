@@ -24,13 +24,14 @@ and read translations in any component below it.
 ## Install
 
 ```bash
-npm install @comvi/svelte @comvi/core # peer: svelte ^5.3.0
+npm install @comvi/svelte # peer: svelte ^5.3.0
 ```
 
-`@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`
-(two versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other (a binding, or
-`@comvi/core/format`).
+`@comvi/svelte` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so every import below is from `@comvi/svelte`. With two copies of the core in one app (two
+versions, or one version installed twice) nothing fails at import: an error that names both
+versions is thrown when an instance created by one copy reaches code of the other.
 
 ## Setup
 
@@ -74,9 +75,9 @@ the file reads, after a header comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=svelte-typed
-import '@comvi/core';
+import '@comvi/svelte';
 
-declare module '@comvi/core' {
+declare module '@comvi/svelte' {
   interface Catalogs {
     "default": {
       "greeting": { "name": string | number };
@@ -122,7 +123,7 @@ catalog exists in the locale's lookup chain (the locale, its parents, the `fallb
 
 ## Load from Comvi
 
-`cdn()` from `@comvi/core/cdn` is a `loader` that reads the catalogs your Comvi project published to
+`cdn()` from `@comvi/svelte` is a `loader` that reads the catalogs your Comvi project published to
 its CDN. Nothing gates the first paint: mount the app after `i18n.ready` resolves
 (`i18n.ready.then(() => mount(App, { target: document.body }))`), or branch on `isReady` in the root
 component.
@@ -145,8 +146,7 @@ else: after a failed first load `i18n.ready` still resolves and `t()` renders th
 text or the key: what the user sees is your `isReady` branch.
 
 ```ts title="src/i18n.ts" check=group=svelte-cdn
-import { createI18n } from "@comvi/svelte";
-import { cdn } from "@comvi/core/cdn";
+import { createI18n, cdn } from "@comvi/svelte";
 
 export const i18n = createI18n({
   locale: "en",

@@ -74,7 +74,7 @@ export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader,
-  plugins: [detect({ supported: [...locales] }), persist(), devtools()],
+  plugins: [detect({ locales: [...locales] }), persist(), devtools()],
   onError(error) {
     /* count distinct `${error.ns}:${error.key}` of `missing_key` for the Errors card */
   },
@@ -92,8 +92,10 @@ through the constructor's `compiler`, then `.use(loader({…}))` (or `cdnLoader`
 
 - **Next** (0.8 since lot 6a) creates an instance per request with `createGetI18n` in
   `examples/next/src/i18n/server.ts`, the routing in a separate `routing.ts` (the middleware runs
-  on the Edge). The layout calls `getI18n({ locale })` and hands `handover(i18n)` to
-  `<I18nProvider payload>` from `@comvi/next/client`; the browser fetches no catalog.
+  on the Edge). The layout calls `getI18n({ locale })` and renders the server `<I18nProvider i18n>`
+  of the `@comvi/next` root, which hands the browser the request's payload; the browser options
+  (`devtools()`, `onError`) come from `<I18nClientOptions>` above it; the browser fetches no
+  catalog.
 - **Nuxt** (0.8 since lot 7) names a Comvi package in one file only,
   `examples/nuxt/src/comvi.i18n.ts`: `defineI18nOptions(() => ({ loader, plugins, onError }))`
   from `@comvi/nuxt/i18n`; the data (locales, `fallbackLocale`, `timeZone`) are `comvi` in

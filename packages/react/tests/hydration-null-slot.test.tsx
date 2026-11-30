@@ -123,7 +123,7 @@ async function hydrate(o: {
 
 describe("hydration with a `null` slot (the ordinary readiness template)", () => {
   // `useI18n()` reads `default`; `useI18n(ns)` reads `admin`. Pinning tests of the documented
-  // order (the first paint's payload goes to `createI18n`, as in `@comvi/next/client`): the
+  // order (the first paint's payload goes to `createI18n`, as in the payload boundary of `@comvi/next`): the
   // hydration render computes the server's `isReady`/`isFetching`, so the branch, the HTML and
   // the requests match. The same holds for a payload that reaches the instance only through
   // `<I18nHandover catalogs>`, with or without a client loader: the view renders a `null` pair as

@@ -1,7 +1,12 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type { H3Event } from "h3";
 import type { Loader, OnError, Plugin } from "@comvi/core";
-import type { NuxtI18nOptions, I18nOptionsFactory, NuxtI18nFileOptions } from "../src/types";
+import type {
+  NuxtI18nOptions,
+  I18nOptionsFactory,
+  NuxtI18nFileOptions,
+  LocaleObject,
+} from "../src/types";
 import { defineI18nOptions } from "../src/runtime/i18n";
 import type { useTranslation } from "../src/runtime/server/utils/useTranslation";
 
@@ -10,7 +15,7 @@ describe("nuxt.config's comvi: data only, written once", () => {
     // @ts-expect-error -- `timeZone` is required.
     const missing: NuxtI18nOptions = { locales: ["en"], defaultLocale: "en" };
     const ok: NuxtI18nOptions = {
-      locales: ["en", { code: "uk", iso: "uk-UA" }],
+      locales: ["en", { code: "uk", language: "uk-UA" }],
       defaultLocale: "en",
       timeZone: "UTC",
       fallbackLocale: "en",
@@ -31,7 +36,13 @@ describe("nuxt.config's comvi: data only, written once", () => {
     const c: NuxtI18nOptions = { ...base, apiKey: "k" };
     // @ts-expect-error -- `ns` is `namespaces`.
     const d: NuxtI18nOptions = { ...base, ns: ["admin"] };
-    void [a, b, c, d];
+    // @ts-expect-error -- a locale's `iso` is `language`.
+    const e: NuxtI18nOptions = { ...base, locales: [{ code: "uk", iso: "uk-UA" }] };
+    void [a, b, c, d, e];
+  });
+
+  it("a locale's retired `iso` is not a key of LocaleObject", () => {
+    expectTypeOf<Extract<keyof LocaleObject, "iso">>().toBeNever();
   });
 });
 

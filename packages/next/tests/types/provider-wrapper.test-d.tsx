@@ -1,0 +1,94 @@
+// An app's own component that wraps the root's `I18nProvider` types its props with the
+// published names: `I18nProviderProps` (either provider), `ServerI18nProviderProps` (the
+// request's instance and `routing`) or `ClientI18nProviderProps` (any instance, no `routing`).
+// `ComponentProps<typeof I18nProvider>` is the same union. A browser instance with `routing`
+// does not compile, written out or spread.
+import type { ComponentProps, ReactNode } from "react";
+import {
+  createI18n,
+  defineRouting,
+  I18nProvider,
+  type ClientI18nProviderProps,
+  type GetI18n,
+  type I18nProviderProps,
+  type ServerI18nProviderProps,
+  type ServerInstance,
+} from "@comvi/next";
+
+declare const getI18n: GetI18n;
+const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });
+const browser = createI18n({ locale: "en" });
+
+// An ordinary wrapper typed with the published union.
+function Wrapper(props: I18nProviderProps & { note?: string }) {
+  const { note, ...rest } = props;
+  void note;
+  return <I18nProvider {...rest} />;
+}
+
+// A wrapper typed with ComponentProps.
+function ByComponentProps(props: ComponentProps<typeof I18nProvider>) {
+  return <I18nProvider {...props} />;
+}
+
+function ServerWrapper(props: ServerI18nProviderProps) {
+  return <I18nProvider {...props} />;
+}
+
+function ClientWrapper(props: ClientI18nProviderProps) {
+  return <I18nProvider {...props} />;
+}
+
+// A helper that takes the request's instance.
+function withRouting(i18n: ServerInstance, children: ReactNode) {
+  return (
+    <I18nProvider i18n={i18n} routing={routing}>
+      {children}
+    </I18nProvider>
+  );
+}
+
+export async function Server() {
+  const { i18n } = await getI18n({ locale: "en" });
+  return (
+    <>
+      <Wrapper i18n={i18n} routing={routing} note="n">
+        x
+      </Wrapper>
+      <ByComponentProps i18n={i18n} routing={routing}>
+        x
+      </ByComponentProps>
+      <ServerWrapper i18n={i18n} routing={routing} />
+      {/* @ts-expect-error the server props take the request's instance, not a browser one */}
+      <ServerWrapper i18n={browser} />
+      {/* direct JSX */}
+      <I18nProvider i18n={i18n} routing={routing} loading="…" suspense>
+        x
+      </I18nProvider>
+      {withRouting(i18n, "x")}
+    </>
+  );
+}
+
+export function Client() {
+  const spread = { i18n: browser, routing };
+  return (
+    <>
+      <Wrapper i18n={browser}>x</Wrapper>
+      <ByComponentProps i18n={browser}>x</ByComponentProps>
+      <ClientWrapper i18n={browser} loading="…" />
+      {/* @ts-expect-error a browser instance takes no routing (the client provider) */}
+      <ClientWrapper i18n={browser} routing={routing} />
+      {/* @ts-expect-error a browser instance with routing, spread: routing would be dropped */}
+      <I18nProvider {...spread}>x</I18nProvider>
+      {/* @ts-expect-error the same spread into a wrapper typed with the union */}
+      <Wrapper {...spread}>x</Wrapper>
+      {/* @ts-expect-error and into one typed with ComponentProps */}
+      <ByComponentProps {...spread}>x</ByComponentProps>
+      {/* @ts-expect-error direct JSX */}
+      <I18nProvider i18n={browser} routing={routing}>
+        x
+      </I18nProvider>
+    </>
+  );
+}

@@ -10,13 +10,16 @@ export interface LocaleObject {
   name?: string;
   /** Language direction; default: the direction of the locale on screen */
   dir?: "ltr" | "rtl";
-  /** ISO code for SEO (e.g., "en-US") */
-  iso?: string;
+  /**
+   * The BCP 47 language tag for `<html lang>`, `og:locale` and `hreflang` (e.g. "en-US");
+   * default: the code
+   */
+  language?: string;
 }
 
 // The routing options are ONE schema, shared with `@comvi/next` through the
-// vendored locale-routing source: same names, same shapes, same defaults except
-// the cookie name. Type-only, 0 B.
+// vendored locale-routing source: same names, same shapes, same defaults, the
+// cookie name `comvi_locale` included. Type-only, 0 B.
 export type {
   LocaleCookieConfig,
   LocaleCookieOptions,
@@ -59,13 +62,16 @@ export interface NuxtI18nOptions {
 
   /**
    * Write `<html lang dir>` from the locale on screen, on the server render and on every
-   * switch. `lang` is the locale's `iso` (or its code), `dir` its declared `dir` (or the
+   * switch. `lang` is the locale's `language` (or its code), `dir` its declared `dir` (or the
    * locale's direction). Set `false` to own these attributes yourself.
    * @default true
    */
   head?: boolean;
 
-  /** The locale cookie: a name, its options, or `false` to persist nothing. */
+  /**
+   * The locale cookie: a name, its options, or `false` to persist nothing.
+   * @default 'comvi_locale'
+   */
   localeCookie?: LocaleCookieConfig;
 
   /** Where a URL that names no locale reads it from, or `false` for none. */

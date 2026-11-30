@@ -10,10 +10,8 @@
  * for one adapter while the other fails. See `docs/design/next-nuxt-parity.md`.
  *
  * Settings use the shared vocabulary, `localeCookie` and `localeDetection`,
- * exactly as an app writes them. The one value the two packages may answer
- * differently is the DEFAULT cookie name (`NEXT_LOCALE` against `i18n_locale`,
- * allowed by the ADR), so a row that relies on it says {@link DEFAULT_COOKIE}
- * and each fixture substitutes its own.
+ * exactly as an app writes them. Both packages default the cookie name to
+ * {@link DEFAULT_COOKIE}; a row that relies on the default says so by name.
  *
  * Out of the table on purpose: a prefixless NON-root path together with a
  * stored preference under `as-needed`. That is the documented known difference
@@ -25,8 +23,8 @@
  * resolves from inside a Stryker sandbox.
  */
 
-/** Stands for each framework's own default cookie name. */
-export const DEFAULT_COOKIE = "<framework default>";
+/** The locale cookie's default name in both packages (and in `@comvi/core/plugins`). */
+export const DEFAULT_COOKIE = "comvi_locale";
 
 export type DetectionSource = "query" | "cookie" | "header" | "accept-language";
 
@@ -54,7 +52,7 @@ export interface PolicyRequest {
   /** The path the browser asked for, without the query. */
   path: string;
   query?: Record<string, string>;
-  /** Request cookies by name; {@link DEFAULT_COOKIE} names the framework's own. */
+  /** Request cookies by name. */
   cookies?: Record<string, string>;
   /** Request headers, lower-case names. */
   headers?: Record<string, string>;
@@ -243,7 +241,6 @@ export const DETECTION_PRECEDENCE_CASES: readonly DetectionCase[] = [
 // ---------------------------------------------------------------------------
 
 export interface WrittenCookie {
-  /** {@link DEFAULT_COOKIE} for the framework's own default name. */
   name: string;
   value: string;
   maxAge: number;

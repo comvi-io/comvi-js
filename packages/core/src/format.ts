@@ -194,7 +194,13 @@ export const formatRelativeTime = (
 export const formatList = (
   i18n: I18n,
   items: readonly string[],
-  options?: Intl.ListFormatOptions,
+  // `Intl.ListFormatOptions`, spelled out: the bindings re-export this function from their
+  // roots, and that name needs the ES2021 lib in every app that type-checks its libraries.
+  options?: {
+    localeMatcher?: "lookup" | "best fit";
+    type?: "conjunction" | "disjunction" | "unit";
+    style?: "long" | "short" | "narrow";
+  },
   locale?: string,
 ): string => get<Intl.ListFormat>("ListFormat", i18n, options, locale).format(items);
 

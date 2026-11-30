@@ -24,13 +24,14 @@ component below it.
 ## Install
 
 ```bash
-npm install @comvi/solid @comvi/core # peer: solid-js ^1.8.0
+npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
-`@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`
-(two versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other (a binding, or
-`@comvi/core/format`).
+`@comvi/solid` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so every import below is from `@comvi/solid`. With two copies of the core in one app (two
+versions, or one version installed twice) nothing fails at import: an error that names both
+versions is thrown when an instance created by one copy reaches code of the other.
 
 ## Setup
 
@@ -73,9 +74,9 @@ the file reads, after a header comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=solid-typed
-import '@comvi/core';
+import '@comvi/solid';
 
-declare module '@comvi/core' {
+declare module '@comvi/solid' {
   interface Catalogs {
     "default": {
       "greeting": { "name": string | number };
@@ -120,7 +121,7 @@ catalog exists in the locale's lookup chain (the locale, its parents, the `fallb
 
 ## Load from Comvi
 
-`cdn()` from `@comvi/core/cdn` is a `loader` that reads the catalogs your Comvi project published to
+`cdn()` from `@comvi/solid` is a `loader` that reads the catalogs your Comvi project published to
 its CDN. Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
 initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>`).
 
@@ -142,8 +143,7 @@ else: after a failed first load `i18n.ready` still resolves, the `loading` gate 
 renders the lookup chain's text or the key: what the user sees is your `isReady` branch.
 
 ```ts title="src/i18n.ts" check=group=solid-app
-import { createI18n } from "@comvi/solid";
-import { cdn } from "@comvi/core/cdn";
+import { createI18n, cdn } from "@comvi/solid";
 
 export const i18n = createI18n({
   locale: "en",

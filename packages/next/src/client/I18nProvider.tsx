@@ -1,68 +1,67 @@
 "use client";
 
-import { createElement, useState, type ReactElement, type ReactNode } from "react";
+import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
 import { createI18n, I18nHandover, I18nProvider as Provider, type I18nOptions } from "@comvi/react";
+import { useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
+import { BrowserOptionsContext } from "./context";
 
 /**
- * The browser instance's options; the payload gives the locale, the time zone, the server's
- * clock and the catalogs. `fallbackLocale` must be the server's. A `loader` is optional: it
- * loads only what no payload brought (a lazy widget), and a function crosses no RSC
- * boundary, so pass one from a `"use client"` module.
+ * The settings of the request's instance the browser instance must share, handed over as
+ * data by the server `<I18nProvider>`.
  */
-export type ClientOptions = Omit<I18nOptions, "locale" | "catalogs" | "serverNow" | "timeZone">;
+export type ServerSettings = Pick<I18nOptions, "fallbackLocale" | "formats">;
 
-export interface I18nProviderProps {
-  /** `handover(i18n)` of the request's instance (`@comvi/core/ssr`). */
+/** INTERNAL: what the server `<I18nProvider>` renders this boundary with. Not exported by the root. */
+export interface BoundaryProps {
+  /** `handover(i18n)` of the request's instance. */
   payload: Handover;
-  options?: ClientOptions;
-  /** The routing of `defineRouting()`, for `@comvi/next/navigation`. */
+  settings?: ServerSettings;
   routing?: RoutingConfig;
-  /** `<I18nProvider loading>` of `@comvi/react`: a client render's first paint only. */
   loading?: ReactNode;
-  /** `<I18nProvider suspense>` of `@comvi/react`. */
   suspense?: boolean;
   children?: ReactNode;
 }
 
 /**
- * The browser side of a server boundary: renders a Server Component's payload for its Client
- * Components.
+ * INTERNAL: the browser side of a server `<I18nProvider>`, a client reference it renders with
+ * the request's payload. Order: data → instance → gate → content. Decided once, at mount:
  *
- * Order: data → instance → gate → content. The instance is created ONCE per mount from
- * `{ ...options, ...payload }` — a slot that failed on the server stays failed (`null`), so
- * nothing is asked for again until an explicit retry — then `<I18nProvider>` of
- * `@comvi/react` gates and renders. A later payload of the same mount (`router.refresh()`, a
- * layout rendered again, another locale) reaches the instance through `<I18nHandover>` with the
- * same meaning, `null` slots included: its subtree renders with it at once (a slot that failed
- * now renders the server's fallback), the instance takes it at commit, nothing remounts. A page
- * that needs more namespaces than its layout renders its own `<I18nProvider payload>`.
+ * - no provider above, or one that renders ANOTHER locale: creates the browser instance from
+ *   `{ ...browserOptions, ...settings, ...payload }` (the options of an `<I18nClientOptions>`
+ *   above; the server's settings and payload win) and provides it — an instance of its own,
+ *   isolated from the ancestor's;
+ * - a provider above that renders THIS locale: creates nothing and hands its catalogs into
+ *   that instance (`<I18nHandover>`), so it shares the ancestor's options; its own `loading`
+ *   and `suspense` do nothing (its catalogs come with it, nothing is loading for them).
  *
- * @example
- * ```tsx
- * // app/[locale]/layout.tsx (a Server Component)
- * const { i18n } = await getI18n({ locale });
- * <I18nProvider payload={handover(i18n)} options={options} routing={routing}>
- *   {children}
- * </I18nProvider>
- * ```
+ * A later payload of the same mount (`router.refresh()`, a layout rendered again, another
+ * locale) reaches the instance through `<I18nHandover>`: its subtree renders with it at once
+ * (a slot that failed renders the server's fallback), nothing remounts.
  */
 export function I18nProvider({
   payload,
-  options,
+  settings,
   routing,
   loading,
   suspense,
   children,
-}: I18nProviderProps): ReactElement {
-  const [i18n] = useState(() => createI18n({ ...options, ...payload }));
-  const tree = createElement(
-    Provider,
-    { i18n, loading, suspense },
-    createElement(I18nHandover, { catalogs: payload.catalogs, locale: payload.locale }, children),
+}: BoundaryProps): ReactElement {
+  const outer = useOuterI18n();
+  const browser = useContext(BrowserOptionsContext);
+  const [own] = useState(() =>
+    outer && outer[1] === payload.locale
+      ? null
+      : createI18n({ ...browser, ...settings, ...payload }),
   );
+  const handed = createElement(
+    I18nHandover,
+    { catalogs: payload.catalogs, locale: payload.locale },
+    children,
+  );
+  const tree = own ? createElement(Provider, { i18n: own, loading, suspense }, handed) : handed;
   return routing
     ? createElement(RoutingProvider, { routing, locale: payload.locale, children: tree })
     : tree;

@@ -21,7 +21,6 @@ import type {
   ResolvedLocaleDetection,
   LocaleObject,
 } from "./types";
-import { DEFAULT_COOKIE_NAME } from "./runtime/defaults";
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
 import {
@@ -61,8 +60,13 @@ function normalizeLocales(locales: (string | LocaleObject)[]): {
 } {
   const codes: string[] = [];
   const objects: Record<string, LocaleObject> = {};
-  for (const locale of locales) {
+  for (const [i, locale] of locales.entries()) {
     const object = typeof locale === "string" ? { code: locale } : locale;
+    if ("iso" in object) {
+      throw new Error(
+        `[@comvi/nuxt] \`comvi.locales[${i}].iso\` is not an option: use \`comvi.locales[${i}].language\`.`,
+      );
+    }
     codes.push(object.code);
     objects[object.code] = object;
   }
@@ -210,18 +214,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     }
 
-    // The ONE schema `@comvi/next` normalizes through too; only the cookie name's
-    // default is ours.
-    const routing = normalizeRoutingOptions(
-      {
-        locales: localeCodes,
-        defaultLocale: options.defaultLocale,
-        localePrefix: options.localePrefix,
-        localeCookie: localeCookieInput,
-        localeDetection: localeDetectionInput,
-      },
-      { cookieNameDefault: DEFAULT_COOKIE_NAME },
-    );
+    // The ONE schema `@comvi/next` normalizes through too, defaults included.
+    const routing = normalizeRoutingOptions({
+      locales: localeCodes,
+      defaultLocale: options.defaultLocale,
+      localePrefix: options.localePrefix,
+      localeCookie: localeCookieInput,
+      localeDetection: localeDetectionInput,
+    });
     // A function cannot travel through runtime config: it goes into
     // `#build/comvi.detection` as source, and the rest into runtime config.
     let localeDetection: ResolvedLocaleDetection | false = false;

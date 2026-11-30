@@ -25,6 +25,8 @@ export default defineConfig({
       { find: "@", replacement: resolve(__dirname, "./src") },
       { find: /^server-only$/, replacement: SERVER_ONLY },
       { find: /^@comvi\/react$/, replacement: REACT_SRC },
+      // Its internal entry and `/format` from source too: one binding module, one context.
+      { find: /^@comvi\/react\/(internal|format)$/, replacement: resolve(REACT_SRC, "../$1.ts") },
     ],
   },
   define: { __DEV__: JSON.stringify(true) },

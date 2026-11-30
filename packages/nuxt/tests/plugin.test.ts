@@ -74,7 +74,7 @@ describe("the plugin on the server", () => {
     expect(factory).toHaveBeenCalledWith(event);
     // Started in its locale: no load of the default locale's own catalog first.
     expect(calls).toEqual(["uk:default", "en:default"]);
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 
   it("strips the app's baseURL by segment: /app/uk is uk, /appuk is not under /app", async () => {
@@ -108,12 +108,12 @@ describe("the plugin on the server", () => {
   });
 
   it("keeps a stored preference on a path-implied default (as-needed)", async () => {
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
     const { i18n } = await run({ event: { context: {} }, url: "/admin" });
 
     expect(i18n.locale).toBe("en");
     // The stored value only (setMockCookie's write): nothing new to send.
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 
   it("registers the instance on the request and hands the snapshot over in app:rendered", async () => {
@@ -209,10 +209,10 @@ describe("the plugin in the browser", () => {
     });
     await i18n.setLocale("uk");
     await nextTick();
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
 
     (nuxtApp as unknown as { _comviNavigating: number })._comviNavigating = 1;
     await i18n.setLocale("en");
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 });

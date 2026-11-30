@@ -22,7 +22,7 @@ const i18n = createI18n({
   messages: { de: { hi: "Hallo {name}" } },
   // Query only: in the browser leg `navigator` would switch the instance to the browser's
   // language, and the assertions below are about the instance locale "de".
-  plugins: [detect({ supported: ["de", "en"], order: ["query"] }), persist(), devtools()],
+  plugins: [detect({ locales: ["de", "en"], order: ["query"] }), persist(), devtools()],
 });
 assertEqual(typeof cdn("https://cdn.example/d1"), "function", "cdn() builds a loader");
 assertEqual(i18n.t("hi", { name: "Ann" }), "Hallo Ann", "t() with a parameter");

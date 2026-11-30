@@ -53,7 +53,7 @@ export interface I18nHandoverProps {
    * (module scope or `useState(() => …)`). On the server, the payload belongs to one request:
    * build it in that request and pass it as a prop; never keep it in a module variable. With
    * several handovers on one shared instance, the initial catalogs must be in the instance before
-   * hydration (create it from the first paint's payload, as `@comvi/next/client` does); support of
+   * hydration (create it from the first paint's payload, as the payload boundary of `@comvi/next` does); support of
    * a single handover without pre-filling does not mean independent sibling subtrees can agree
    * their data before commit. A `null` slot means what it means in
    * `createI18n({ catalogs })`: the load failed on the server — the subtree renders without

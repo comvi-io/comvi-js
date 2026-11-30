@@ -62,8 +62,31 @@ describe("exports", () => {
     expect(runtime(js(n))).toEqual(values[n]);
   });
 
-  it("the root exports the binding, core's createI18n and handover; /format exports useFormat", () => {
-    expect(values.index).toEqual(["I18nProvider", "T", "createI18n", "handover", "useI18n"].sort());
+  it("the root exports the binding, core's createI18n, handover and what an app needs of core; /format exports useFormat", () => {
+    expect(values.index).toEqual(
+      [
+        "I18nProvider",
+        "T",
+        "createI18n",
+        "handover",
+        "useI18n",
+        // core's, re-exported: an app imports one package
+        "negotiate",
+        "cdn",
+        "api",
+        "createCatalogStore",
+        "detect",
+        "persist",
+        "devtools",
+        "formatNumber",
+        "formatCurrency",
+        "formatDate",
+        "formatDateRange",
+        "formatRelativeTime",
+        "formatList",
+        "displayName",
+      ].sort(),
+    );
     expect(values.format).toEqual(["useFormat"]);
   });
 

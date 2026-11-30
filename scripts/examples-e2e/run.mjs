@@ -480,24 +480,27 @@ function keepDiagnostics(result, target, cdn) {
 }
 
 /**
- * `@comvi/next` takes `@comvi/core` and `@comvi/react` as PEERS (lot 6a, owner decision): the
- * app installs them, and one copy of each serves the app, the server helper and the provider —
- * `handover()` finds the instance only in the core that created it, and `useI18n()` reads only
- * the provider of its own React binding (the browser scenario proves both on this install).
- * Checked on the packed install:
- *   - the packed `@comvi/next` names both as peers, neither as a dependency;
- *   - the install holds exactly one copy of each;
- *   - an app whose `@comvi/core` is outside the peer range does NOT install (strict peers): a
- *     copy of this app asks a registry that serves core at an incompatible version, and pnpm
- *     must refuse it naming `@comvi/next`, instead of resolving a second, silent copy.
+ * `@comvi/next` is the one package a Next app installs (lot 0a, COM-220): it has `@comvi/core`
+ * and `@comvi/react` as `dependencies` at exactly its own version, and one copy of each serves
+ * the app, the server helper and the provider — `handover()` finds the instance only in the core
+ * that created it, and `useI18n()` reads only the provider of its own React binding (the browser
+ * scenario proves both on this install). Checked on the packed install:
+ *   - the packed `@comvi/next` names both as dependencies at its own version, neither as a peer;
+ *   - the app declares neither (the example installs `@comvi/next` alone);
+ *   - the install holds exactly one copy of each.
  */
 async function nextPeerProof(target, packages, log) {
   const next = JSON.parse(
     fs.readFileSync(path.join(target, "node_modules/@comvi/next/package.json"), "utf8"),
   );
+  const app = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
   for (const name of ["@comvi/core", "@comvi/react"]) {
-    if (!next.peerDependencies?.[name] || next.dependencies?.[name])
-      throw new Error(`packed @comvi/next must name ${name} as a peer, not a dependency`);
+    if (next.dependencies?.[name] !== next.version || next.peerDependencies?.[name])
+      throw new Error(
+        `packed @comvi/next must name ${name} as a dependency at exactly ${next.version}, not a peer`,
+      );
+    if (app.dependencies?.[name] || app.devDependencies?.[name])
+      throw new Error(`the Next example must not declare ${name}: it installs @comvi/next alone`);
   }
   const copies = (name) => {
     const found = [];
@@ -518,52 +521,7 @@ async function nextPeerProof(target, packages, log) {
     if (found.length !== 1)
       throw new Error(`${name}: ${found.length} copies installed: ${found.join(", ")}`);
   }
-  // The negative probe: core repacked at a version outside @comvi/next's peer range.
-  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-peer-probe-"));
-  try {
-    const core = packages.find((pkg) => pkg.name === "@comvi/core");
-    const unpacked = path.join(probe, "core");
-    fs.mkdirSync(unpacked);
-    await runOrThrow("tar", ["-xzf", core.tarball, "-C", unpacked]);
-    const manifestPath = path.join(unpacked, "package", "package.json");
-    const coreManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    coreManifest.version = "0.0.1-peer-probe";
-    fs.writeFileSync(manifestPath, JSON.stringify(coreManifest, null, 2));
-    const badCore = path.join(probe, "comvi-core-0.0.1-peer-probe.tgz");
-    await runOrThrow("tar", ["-czf", badCore, "-C", unpacked, "package"]);
-    // The candidate's core stays (`@comvi/react` depends on it); the app asks for the probe.
-    const registry = await startCandidateRegistry([...packages.map((pkg) => pkg.tarball), badCore]);
-    try {
-      const app = path.join(probe, "app");
-      fs.mkdirSync(app);
-      const manifest = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
-      manifest.dependencies["@comvi/core"] = "0.0.1-peer-probe";
-      for (const key of Object.keys(manifest.pnpm?.overrides ?? {}))
-        if (key.startsWith("@comvi/core@")) delete manifest.pnpm.overrides[key];
-      fs.writeFileSync(path.join(app, "package.json"), JSON.stringify(manifest, null, 2));
-      fs.writeFileSync(
-        path.join(app, ".npmrc"),
-        EXAMPLE_NPMRC + isolatedCache(app) + scopeRegistryLine(registry.url),
-      );
-      const { status, output } = await run(
-        "pnpm",
-        ["install", "--lockfile-only", "--no-frozen-lockfile", "--ignore-workspace"],
-        { cwd: app, env: childEnv("next") },
-      );
-      if (status === 0 || !/@comvi\/next/.test(output) || !/@comvi\/core/.test(output))
-        throw new Error(
-          `an @comvi/core outside @comvi/next's peer range installed (exit ${status}); ` +
-            `strict peers must refuse it\n${tail(output, 30)}`,
-        );
-      log(
-        `peer proof: one @comvi/core and @comvi/react; a core outside the range is refused (${firstLine(output.split("\n").find((l) => /peer/i.test(l)) ?? "")})`,
-      );
-    } finally {
-      await registry.close();
-    }
-  } finally {
-    fs.rmSync(probe, { recursive: true, force: true });
-  }
+  log(`one package: @comvi/next brings one @comvi/core and one @comvi/react (${next.version})`);
 }
 
 async function e2eExample(example, packages, options, cdn) {

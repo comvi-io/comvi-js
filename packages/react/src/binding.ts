@@ -28,6 +28,7 @@ import {
   useMemo,
   useSyncExternalStore,
   type ComponentType,
+  type Context,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -94,23 +95,60 @@ const C = createContext<Ctx>(0 as never);
 const L = createContext("");
 
 /**
+ * Development: ONE context shared by every copy of this module loaded in the page, which every
+ * copy's provider sets. Two copies of `@comvi/react` (two versions installed side by side)
+ * have two contexts: a hook of one copy under the provider of the other sees none of its own
+ * above it, but sees this one, which tells that from a missing provider. One context, not a
+ * list of every copy's: a module evaluated again (HMR) adds nothing.
+ */
+const anyCopy: Context<boolean> = __DEV__
+  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= createContext(false))
+  : (0 as never);
+
+/**
+ * Development: a hook with no provider of its own copy above — no `<I18nProvider>`, or two
+ * copies of the binding — throws saying which. Production trusts the setup (no check: the
+ * react-icu-cdn increment cap has no room for one, lot 0a).
+ */
+const none = (): never => {
+  throw Error(
+    // Read only on the way to the throw: a render that throws keeps no hook state.
+    useContext(anyCopy)
+      ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
+      : "[@comvi/react] no <I18nProvider> above this component",
+  );
+};
+
+/**
  * Rich parts → one node: a Fragment with the parts as varargs (no keys, no cloneElement).
  * Also the core's joiner, so a tag handler gets its children as this one node.
  */
 const node = (r: any): any => (r.map ? createElement(Fragment, null, ...(r as ReactNode[])) : r);
 
-export const provide = (v: Ctx, children: ReactNode) =>
-  createElement(
+export const provide = (v: Ctx, children: ReactNode) => {
+  const tree = createElement(
     C.Provider,
     { value: v },
     createElement(L.Provider, { value: v[1].locale }, children),
   );
+  return __DEV__ ? createElement(anyCopy.Provider, { value: true }, tree) : tree;
+};
 
 /** The context of the nearest provider (`<I18nHandover>` reads it). */
 export const useCtx = (): Ctx => {
   const c = useContext(C);
-  if (__DEV__ && !c) throw Error("[@comvi/react] no <I18nProvider> above this component");
-  return c!;
+  if (__DEV__ && !c) none();
+  return c;
+};
+
+/**
+ * The nearest provider's instance and the locale its render shows, or `undefined` with no
+ * provider of this copy above. Never throws: `@comvi/next`'s server boundary reads it to join
+ * an ancestor's instance instead of creating one (`@comvi/react/internal`).
+ */
+export const useOuterI18n = (): readonly [I18n, string] | undefined => {
+  const c = useContext(C);
+  return c ? [c[0], c[1].locale] : undefined;
 };
 
 /** Instances whose subtree has painted: `loading` / `suspense` gate the first paint only. */
@@ -255,9 +293,8 @@ const Ts = N<(props: object) => ReactNode>();
  * asked again by a remount — `i18n.load(ns)` retries.
  */
 export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
-  const c = useContext(C);
-  if (__DEV__ && !c) throw Error("[@comvi/react] no <I18nProvider> above this component");
-  const [i, s] = c!;
+  const c = useCtx();
+  const [i, s] = c;
   const x = core(i);
   const n = ns || "default";
   // Held at commit, released by the cleanup (unmount, a new `ns`): a render React abandons
@@ -304,7 +341,15 @@ export type TagComponent =
   | { component: string | ComponentType<any>; props?: Readonly<Record<string, unknown>> };
 
 /** The locale this render shows. Re-renders on a locale change only, not on a namespace load. */
-export const useLocale = (): string => useContext(L);
+export const useLocale = (): string => {
+  const l = useContext(L);
+  // `""` is no provider of this copy above (a provider always has a locale). With none of any
+  // copy it stays `""` (outside a provider is the empty locale); under another copy's provider
+  // development names the two copies. `anyCopy` is read only then: a valid tree subscribes to
+  // the locale alone.
+  if (__DEV__ && !l && useContext(anyCopy)) none();
+  return l;
+};
 
 /**
  * `<T i18nKey ns? locale? markers? components? {...params}>`: typed by the generated

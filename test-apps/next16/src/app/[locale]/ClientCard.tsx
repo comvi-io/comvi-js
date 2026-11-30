@@ -1,7 +1,6 @@
 "use client";
 
-import { T, useI18n } from "@comvi/react";
-import { useFormat } from "@comvi/react/format";
+import { T, useI18n, useFormat } from "@comvi/next";
 import { WHEN } from "./when";
 
 export function ClientCard() {

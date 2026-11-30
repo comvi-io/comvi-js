@@ -1,5 +1,5 @@
 /**
- * `<Link>` from `@comvi/next/navigation`.
+ * `<Link>` from the `@comvi/next` root.
  *
  * `next/link` is the framework boundary and is stubbed with an anchor that
  * reports the href it was handed, so every assertion is about the href the
@@ -12,7 +12,7 @@ import { render, screen, act } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
-import { Link } from "../src/navigation";
+import { Link } from "../src/index";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

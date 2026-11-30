@@ -1,6 +1,6 @@
 "use client";
 
-import NextLink from "next/link";
+import NextLink from "next/link.js";
 import { useLocale } from "@comvi/react";
 import React, { forwardRef } from "react";
 import type { ComponentProps } from "react";
@@ -19,7 +19,7 @@ export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>
  *
  * @example
  * ```tsx
- * import { Link } from '@comvi/next/navigation';
+ * import { Link } from '@comvi/next';
  *
  * // Uses current locale
  * <Link href="/about">About</Link>

@@ -20,15 +20,21 @@ function collectTsFiles(dir: string, exclude: string[] = []): string[] {
 }
 
 describe("defaults drift guard", () => {
-  const files = collectTsFiles(SRC_DIR, ["defaults.ts", "types.ts"]);
+  // The vendored locale-routing copy is where the routing defaults live.
+  const files = collectTsFiles(SRC_DIR, ["_vendor", "types.ts"]);
 
-  it('no source file (except defaults.ts) hardcodes the cookie name "i18n_locale"', () => {
-    const hits = files.filter((f) => readFileSync(f, "utf8").includes('"i18n_locale"'));
-    expect(hits, `Found hardcoded "i18n_locale" in: ${hits.join(", ")}`).toHaveLength(0);
+  it("no source file (except the vendored locale-routing) hardcodes the cookie name comvi_locale, in any quoting", () => {
+    // Double, single or backtick quotes, or inside a template literal.
+    const hits = files.filter((f) =>
+      /["'`]comvi_locale["'`]|comvi_locale=/.test(readFileSync(f, "utf8")),
+    );
+    expect(hits, `Found hardcoded comvi_locale in: ${hits.join(", ")}`).toHaveLength(0);
   });
 
-  it("no source file (except defaults.ts) hardcodes the cookieMaxAge formula 365 * 24 * 60 * 60", () => {
-    const hits = files.filter((f) => readFileSync(f, "utf8").includes("365 * 24 * 60 * 60"));
+  it("no source file (except the vendored locale-routing) hardcodes the cookieMaxAge formula 365 * 24 * 60 * 60", () => {
+    const hits = files.filter((f) =>
+      /365\s*\*\s*24\s*\*\s*60\s*\*\s*60/.test(readFileSync(f, "utf8")),
+    );
     expect(hits, `Found hardcoded 365 * 24 * 60 * 60 in: ${hits.join(", ")}`).toHaveLength(0);
   });
 });

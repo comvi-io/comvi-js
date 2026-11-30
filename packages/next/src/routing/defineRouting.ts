@@ -1,8 +1,9 @@
-import { buildLocalizedPath, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import {
+  buildLocalizedPath,
+  DEFAULT_LOCALE_COOKIE,
+  DEFAULT_LOCALE_PREFIX,
+} from "@comvi/locale-routing";
 import type { RoutingConfig } from "./types";
-
-/** next's default locale cookie name, what next-intl apps already have. */
-export const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
 
 /**
  * Define routing configuration for your app: used by both the middleware and
@@ -13,7 +14,7 @@ export const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
  * @example
  * ```typescript
  * // i18n/routing.ts
- * import { defineRouting } from '@comvi/next/routing';
+ * import { defineRouting } from '@comvi/next';
  *
  * export const routing = defineRouting({
  *   locales: ['en', 'uk', 'de'],
@@ -30,7 +31,7 @@ export function defineRouting<T extends string>(
   return {
     ...config,
     localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
-    localeCookie: config.localeCookie ?? NEXT_LOCALE_COOKIE,
+    localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
   };
 }
@@ -43,7 +44,7 @@ export function defineRouting<T extends string>(
  *
  * @example
  * ```typescript
- * import { hasLocale } from '@comvi/next/routing';
+ * import { hasLocale } from '@comvi/next';
  * import { routing } from '@/i18n/routing';
  * import { notFound } from 'next/navigation';
  *
@@ -78,7 +79,7 @@ export interface GetPathnameOptions {
  * @example
  * ```typescript
  * // i18n/navigation.ts
- * import { createGetPathname } from '@comvi/next/routing';
+ * import { createGetPathname } from '@comvi/next';
  * import { routing } from './routing';
  *
  * export const getPathname = createGetPathname(routing);

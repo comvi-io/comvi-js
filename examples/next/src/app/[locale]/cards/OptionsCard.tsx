@@ -1,6 +1,6 @@
 "use client";
 
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 import { locales } from "@/i18n/routing";
 import { Card } from "./Card";
 

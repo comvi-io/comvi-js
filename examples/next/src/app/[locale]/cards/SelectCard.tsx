@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 import { Card } from "./Card";
 
 const genders = ["female", "male", "other"] as const;

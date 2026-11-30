@@ -31,7 +31,7 @@
  * members — `locale`, `dir`, `ready`, `t`, `ns`, `setLocale`, `load`, `add`,
  * `has`, `on`, `rev`, `destroy` — and everything 0.7 composed onto it is a
  * constructor option now: `loader: cdn(url)` from `@comvi/core/cdn`,
- * `plugins: [detect({ supported }), devtools()]`, ICU always on (there is no compiler to
+ * `plugins: [detect({ locales }), devtools()]`, ICU always on (there is no compiler to
  * name). So the 0.7 REQUIRED rules (`.use(installer)` on every framework page,
  * `compiler: icuCompiler` beside every ICU catalog) are gone, and what they
  * required is BANNED: `.use(` on the instance, `icuCompiler`, `i18n.init()`,
@@ -116,6 +116,13 @@ const FRAMEWORK_PACKAGES = new Set([
 ]);
 
 /**
+ * The framework bindings an app installs ALONE (lot 0a, COM-220: one package per framework,
+ * everything from its root): their READMEs and guides never name `@comvi/core`. Nuxt is not
+ * here yet: its alignment with the one-package rule is not decided.
+ */
+const BINDINGS = new Set(["react", "vue", "svelte", "solid", "next"]);
+
+/**
  * Classify a document from its path. The class decides which REQUIRED rules run;
  * BANNED and prose rules run on everything.
  */
@@ -152,6 +159,7 @@ export function classify(file) {
     if (pkg === undefined || FRAMEWORK_PACKAGES.has(pkg)) {
       classes.add("framework");
     }
+    if (BINDINGS.has(pkg)) classes.add("binding");
     return classes;
   }
 
@@ -162,6 +170,7 @@ export function classify(file) {
     return classes;
   }
   if (FRAMEWORK_BASENAMES.has(base)) classes.add("framework");
+  if (BINDINGS.has(base)) classes.add("binding");
   return classes;
 }
 
@@ -347,16 +356,14 @@ function instanceCalls(text, pattern, { withArgument }) {
  * tree and fires in the www copy too, where `banned/unresolved-comvi-import`
  * is inert. Core lost `/icu`, `/loader`, `/rich-text`, `/tags` and
  * `/editor-bridge` (`core-08-compile-foundation.md`); the three plugin
- * packages are gone; `@comvi/next` lost its root and `/config`
- * (`next-08-binding.md`), `@comvi/nuxt` its `/setup` (`nuxt-08-binding.md`).
- * The bare `@comvi/next` only counts quoted, so `@comvi/next/server` and a
- * sentence naming the package are left alone. In this repo the same import is
+ * packages are gone; `@comvi/next` lost `/config` (`next-08-binding.md`) and, with
+ * one package per framework, `/server`, `/client`, `/routing` and `/navigation`
+ * (`next-08-one-package.md`: everything comes from its root); `@comvi/nuxt` lost
+ * its `/setup` (`nuxt-08-binding.md`). In this repo the same import is
  * also `banned/unresolved-comvi-import` (the surface knows the subpath is
  * missing); this rule is the half that needs no surface and says what replaced it.
  */
-const REMOVED_ENTRY_SOURCE =
-  String.raw`@comvi\/(?:core\/(?:loader|icu|rich-text|tags|editor-bridge)|plugin-(?:fetch-loader|locale-detector|in-context-editor)|next\/config|nuxt\/setup)(?![\w-])` +
-  String.raw`|(["'])@comvi\/next\1`;
+const REMOVED_ENTRY_SOURCE = String.raw`@comvi\/(?:core\/(?:loader|icu|rich-text|tags|editor-bridge)|plugin-(?:fetch-loader|locale-detector|in-context-editor)|next\/(?:config|server|client|routing|navigation)|nuxt\/setup)(?![\w-])`;
 const REMOVED_ENTRY = new RegExp(REMOVED_ENTRY_SOURCE, "g");
 
 /** The removed `icu` installer's imported name, `icuCompiler` deliberately excluded. */
@@ -673,7 +680,7 @@ const BANNED_RULES = [
     message:
       "the 0.8 instance has no .use(): pass what it composed as createI18n options — " +
       "`loader: cdn(url)` (or `api(base, { key })`) from @comvi/core/cdn, " +
-      "`plugins: [detect({ supported }), devtools()]` from @comvi/core/plugins and /devtools. " +
+      "`plugins: [detect({ locales }), devtools()]` from @comvi/core/plugins and /devtools. " +
       "Vue's `app.use(i18n)` is a different verb and stays.",
   },
   {
@@ -729,6 +736,7 @@ const BANNED_RULES = [
     id: "banned/removed-entry",
     migration:
       ".changeset/core-08-compile-foundation.md (removed subpaths), next-08-binding.md, " +
+      "next-08-one-package.md, " +
       "nuxt-08-binding.md; the packages' `exports` maps",
     find(text) {
       const matches = [];
@@ -741,7 +749,8 @@ const BANNED_RULES = [
       "this entry point is gone in 0.8. @comvi/core publishes `.`, /cdn, /plugins, /format, " +
       "/devtools and /ssr (ICU and rich text are built in, the fetch loader is `cdn` from " +
       "/cdn, the detector `detect` from /plugins, the editor `devtools()`); @comvi/next " +
-      "publishes /server, /client and its routing entries but no root; @comvi/nuxt has no /setup.",
+      "publishes everything an app uses from its root (and /middleware, /proxy, /plugin); " +
+      "@comvi/nuxt has no /setup.",
   },
   {
     id: "banned/register-loader-on-instance",
@@ -776,7 +785,7 @@ const BANNED_RULES = [
     },
     message:
       "registerPlugin() is not on the 0.8 instance: list plugins in the constructor, " +
-      "`plugins: [detect({ supported }), devtools(), myPlugin]`.",
+      "`plugins: [detect({ locales }), devtools(), myPlugin]`.",
   },
   {
     id: "banned/slim-entry",
@@ -1174,6 +1183,26 @@ export function lintDocument({ file, source, sdkVersion, surface, sizeBaselines 
         migration: "scripts/size-budgets.json (the recorded baseline) and scripts/size-budgets.md",
       });
     }
+  }
+
+  // ONE PACKAGE — a binding's README or guide never names `@comvi/core`, in a fence or in
+  // prose: the app installs the binding alone and imports everything from its root.
+  if (classes.has("binding")) {
+    source.split("\n").forEach((text, i) => {
+      for (const match of text.matchAll(/@comvi\/core(?![\w-])/g)) {
+        findings.push({
+          file,
+          line: i + 1,
+          col: match.index + 1,
+          rule: "banned/core-in-binding-docs",
+          message:
+            "a framework app installs ONE package and imports everything from its root " +
+            "(createI18n, cdn, detect, persist, devtools, the formatters, the types): name the " +
+            "binding, not @comvi/core — `declare module` blocks too.",
+          migration: ".changeset/bindings-08-one-package.md",
+        });
+      }
+    });
   }
 
   // REQUIRED — what the page must say, which no type-checker can ever notice.

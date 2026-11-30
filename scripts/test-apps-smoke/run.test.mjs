@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { preflight, readiness, stopGroup } from "./run.mjs";
+import { middlewareChunkProblems, preflight, readiness, stopGroup } from "./run.mjs";
 
 const NEXT_LOG = [
   "   ▲ Next.js 16.4.3\n   - Local:         http://localhost:4102\n",
@@ -245,4 +245,57 @@ test("preflight: a floor stand whose Nuxt resolved past the exact pin → a prob
   assert.deepEqual(preflight("nuxt4-floor", FLOOR_APP, dir, "22.22.3"), [
     "the nuxt4-floor stand pins nuxt@4.0.0 but 4.0.3 is installed",
   ]);
+});
+
+/** A `.next` with a middleware chunk and one server chunk, each holding `text`. */
+function builtNext({ middleware, server, layout = "edge" }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
+  fs.mkdirSync(path.join(dir, "server/src"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "server/chunks"), { recursive: true });
+  if (layout === "edge") {
+    fs.writeFileSync(
+      path.join(dir, "server/middleware-manifest.json"),
+      JSON.stringify({ middleware: { "/": { files: ["server/src/middleware.js"] } } }),
+    );
+    fs.writeFileSync(path.join(dir, "server/src/middleware.js"), middleware);
+  } else {
+    fs.writeFileSync(path.join(dir, "server/middleware-manifest.json"), '{"middleware":{}}');
+    fs.writeFileSync(
+      path.join(dir, "server/middleware.js"),
+      'var R=require("./chunks/rt.js")("server/middleware.js")\nR.c("server/chunks/proxy.js")\n',
+    );
+    fs.writeFileSync(path.join(dir, "server/chunks/proxy.js"), middleware);
+  }
+  fs.writeFileSync(path.join(dir, "server/chunks/page.js"), server);
+  return dir;
+}
+
+const SERVER = 'throw Error(`two copies of @comvi/core: ${v}, 1`);p(r,"`headers()`");';
+
+for (const layout of ["edge", "node proxy"]) {
+  test(`middleware chunk (${layout}): the server's core and next/headers are problems`, () => {
+    const dir = builtNext({ middleware: SERVER, server: SERVER, layout });
+    const problems = middlewareChunkProblems(dir);
+    assert.equal(problems.length, 2);
+    assert.match(problems[0], /core's instance code is in the middleware chunk/);
+    assert.match(problems[1], /next\/headers is in the middleware chunk/);
+  });
+
+  test(`middleware chunk (${layout}): routing alone passes`, () => {
+    const dir = builtNext({ middleware: "export const r = 1;", server: SERVER, layout });
+    assert.deepEqual(middlewareChunkProblems(dir), []);
+  });
+}
+
+test("middleware chunk: a marker the server build does not have fails the control", () => {
+  const dir = builtNext({ middleware: "export const r = 1;", server: "export const s = 1;" });
+  const problems = middlewareChunkProblems(dir);
+  assert.equal(problems.length, 2);
+  for (const p of problems) assert.match(p, /^control: .* is nowhere in the server build/);
+});
+
+test("middleware chunk: no middleware file is a problem", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
+  fs.mkdirSync(path.join(dir, "server"));
+  assert.match(middlewareChunkProblems(dir)[0], /no middleware chunk/);
 });

@@ -80,7 +80,7 @@ describe("an app on createI18n + cdn() + detect()", () => {
     const i18n = createI18n({
       locale: "en",
       loader: cdn(BASE),
-      plugins: [detect({ supported: ["en", "de"], order: [] })],
+      plugins: [detect({ locales: ["en", "de"], order: [] })],
     });
     render(
       <I18nProvider i18n={i18n} loading={<p>loading</p>}>

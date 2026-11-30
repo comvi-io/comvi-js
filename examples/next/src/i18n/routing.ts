@@ -1,4 +1,4 @@
-import { defineRouting } from "@comvi/next/routing";
+import { defineRouting } from "@comvi/next";
 
 /** The locales the switcher shows. Arabic is right-to-left. */
 export const locales = ["en", "uk", "de", "ar"] as const;

@@ -1,6 +1,12 @@
+// The guard of the server helper, here and not in the root's barrel: a guard there made the
+// barrel side-effectful (in `sideEffects`), and Turbopack then put every module it re-exports,
+// this one and `next/headers` included, into a Next 16 `proxy.ts` that imports only
+// `defineRouting`. This module is side-effect-free like the rest: a bundler drops it where
+// `createGetI18n` is not used and keeps this import, external, where it is.
+import "server-only";
 import { cache, createElement, Fragment } from "react";
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers.js";
+import { notFound } from "next/navigation.js";
 import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import { core } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
@@ -50,6 +56,15 @@ export interface GetI18nOptions<NS extends string = "default"> {
   ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
 }
 
+declare const SERVER: unique symbol;
+
+/**
+ * The request's instance, `getI18n()`'s `i18n`: an `I18n` that only the server holds. The
+ * server `<I18nProvider>` takes this type, so a provider given an instance a Client Component
+ * created resolves to `@comvi/react`'s `{ i18n }` provider, which takes no `routing`.
+ */
+export type ServerInstance = I18n & { readonly [SERVER]: true };
+
 /** What `getI18n()` gives a Server Component, Route Handler or Server Action. */
 export interface ServerI18n<NS extends string = "default"> {
   /**
@@ -59,8 +74,8 @@ export interface ServerI18n<NS extends string = "default"> {
   t: UseI18n<NS>["t"];
   locale: string;
   dir: "ltr" | "rtl";
-  /** This request's instance: `handover(i18n)` from `@comvi/core/ssr` is its payload. */
-  i18n: I18n;
+  /** This request's instance, for the server `<I18nProvider>` and the formatters. */
+  i18n: ServerInstance;
 }
 
 export type GetI18n = <NS extends string = "default">(
@@ -80,7 +95,7 @@ export type GetI18n = <NS extends string = "default">(
  * @example
  * ```ts
  * // src/i18n/server.ts
- * import { createGetI18n } from "@comvi/next/server";
+ * import { createGetI18n } from "@comvi/next";
  * import { options, routing } from "./routing";
  *
  * export const getI18n = createGetI18n({
@@ -121,7 +136,7 @@ export function createGetI18n(options: NextI18nOptions): GetI18n {
     const n = list[0] || "default";
     const x = core(i18n);
     return {
-      i18n,
+      i18n: i18n as ServerInstance,
       locale: i18n.locale,
       dir: i18n.dir,
       t: ((key: string, params?: Record<string, unknown>) =>

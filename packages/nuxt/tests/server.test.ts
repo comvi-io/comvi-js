@@ -27,7 +27,7 @@ const routing = {
   localeObjects: {},
   defaultLocale: "en",
   localePrefix: "as-needed" as const,
-  localeCookie: { name: "i18n_locale", maxAge: 60, secure: true, sameSite: "lax" as const },
+  localeCookie: { name: "comvi_locale", maxAge: 60, secure: true, sameSite: "lax" as const },
   localeDetection: { order: ["query", "cookie", "accept-language"] as const },
 };
 
@@ -68,7 +68,7 @@ describe("useTranslation(event)", () => {
     expect(r.locale).toBe("uk");
     expect(r.dir).toBe("ltr");
     expect(r.t("hello")).toBe("Привіт");
-    const admin = await useTranslation(event({ cookie: "i18n_locale=uk" }), { ns: "admin" });
+    const admin = await useTranslation(event({ cookie: "comvi_locale=uk" }), { ns: "admin" });
     expect(admin.t("title")).toBe("Адмін");
   });
 

@@ -142,7 +142,8 @@ export function resolvePackageExport(pkgJson, subpath, conditions = PRODUCTION_C
 export function assertPublishedFile(pkgJson, relTarget) {
   const files = pkgJson.files;
   if (!Array.isArray(files)) return; // no "files" allowlist: everything ships
-  const normalized = relTarget.replace(/^\.\//, "");
+  // Normalized FIRST: `dist/../src/x.js` starts with `dist/` and is `src/x.js`.
+  const normalized = path.posix.normalize(relTarget.replace(/\\/g, "/")).replace(/^\.\//, "");
   const covered = files.some((entry) => {
     const prefix = entry.replace(/^\.\//, "").replace(/\/$/, "");
     return normalized === prefix || normalized.startsWith(`${prefix}/`);
@@ -179,6 +180,54 @@ export function resolveFixtureSpecifier(
 }
 
 /**
+ * A published file a row reaches by PATH, not through `exports`: what Next follows from a
+ * server module to a `"use client"` module it renders (a client reference resolves the file
+ * the server module imports, whatever the exports map says). Only a specifier the row lists in
+ * its `files` resolves this way, and only to a file inside the package's `files` allowlist.
+ * Returns the absolute path, or undefined when the row does not list the specifier.
+ */
+export function publishedFile(specifier, packageRoots, files = []) {
+  if (!files.includes(specifier)) return undefined;
+  const { packageName, subpath } = parseSpecifier(specifier);
+  const pkgDir = packageRoots[packageName];
+  if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+  assertPublishedFile(readPackageJson(pkgDir), subpath);
+  const file = path.resolve(pkgDir, subpath);
+  if (!fs.existsSync(file)) throw new Error(`${specifier}: ${file} does not exist (build first)`);
+  return file;
+}
+
+/**
+ * The published modules of `specifier`'s package that are SERVER modules (no `"use client"`)
+ * and import the file `specifier` names by a relative path: what makes that file a client
+ * reference a row may reach by path. Empty when none does.
+ */
+export function serverImporters(specifier, packageRoots) {
+  const { packageName, subpath } = parseSpecifier(specifier);
+  const pkgDir = packageRoots[packageName];
+  if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+  const target = path.resolve(pkgDir, subpath);
+  const importers = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.m?js$/.test(entry.name) && file !== target) {
+        const code = fs.readFileSync(file, "utf8");
+        if (/^\s*["']use client["']/.test(code)) continue;
+        for (const [, rel] of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g))
+          if (path.resolve(path.dirname(file), rel) === target) importers.push(file);
+      }
+    }
+  };
+  for (const entry of readPackageJson(pkgDir).files ?? ["."]) {
+    const dir = path.resolve(pkgDir, entry);
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir);
+  }
+  return importers;
+}
+
+/**
  * Whether the published `sideEffects` field marks `relTarget` as side-effectful.
  *
  * esbuild applies this itself for paths IT resolves, but a PLUGIN-resolved path
@@ -211,13 +260,19 @@ export function hasDeclaredSideEffects(pkgJson, relTarget) {
  * esbuild plugin that routes every import of the configured packages through
  * resolvePackageExport, so bundles see exactly what a published consumer sees.
  */
-export function exportsMapPlugin(packageRoots, conditions = PRODUCTION_CONDITIONS) {
+export function exportsMapPlugin(packageRoots, conditions = PRODUCTION_CONDITIONS, files = []) {
   const names = Object.keys(packageRoots);
   const filter = new RegExp(`^(?:${names.map(escapeRegExp).join("|")})(?:/|$)`);
   return {
     name: "published-exports-map",
     setup(build) {
       build.onResolve({ filter }, (args) => {
+        const file = publishedFile(args.path, packageRoots, files);
+        if (file !== undefined) {
+          const { packageName, subpath } = parseSpecifier(args.path);
+          const pkgJson = readPackageJson(packageRoots[packageName]);
+          return { path: file, sideEffects: hasDeclaredSideEffects(pkgJson, subpath) };
+        }
         const resolved = resolveFixtureSpecifier(args.path, packageRoots, conditions);
         if (resolved === undefined) {
           return {
@@ -278,6 +333,7 @@ export async function measureFixture({
   conditions = PRODUCTION_CONDITIONS,
   define = {},
   external = [],
+  files = [],
 }) {
   const esbuild = requireFromRoot("esbuild");
   const result = await esbuild.build({
@@ -290,14 +346,19 @@ export async function measureFixture({
     target: "es2020",
     logLevel: "silent",
     external,
-    // What a production bundler resolves `esm-env` (@comvi/svelte's DEV and BROWSER) with.
-    conditions: ["production", "browser"],
+    // The row's conditions, for what esbuild resolves itself too (a transitive dependency:
+    // `server-only` under `react-server`, `esm-env` for @comvi/svelte's DEV and BROWSER).
+    // `import`/`require`/`default` esbuild sets on its own.
+    conditions: conditions.filter((c) => !["import", "require", "default"].includes(c)),
     define: {
       __DEV__: "false",
       "process.env.NODE_ENV": JSON.stringify("production"),
       ...define,
     },
-    plugins: [exportsMapPlugin(packageRoots, conditions), svelteComponentPlugin(packageRoots)],
+    plugins: [
+      exportsMapPlugin(packageRoots, conditions, files),
+      svelteComponentPlugin(packageRoots),
+    ],
   });
   const code = result.outputFiles[0].contents;
   const gzipped = zlib.gzipSync(code, { level: 9 });
@@ -347,8 +408,21 @@ export async function runSizeCheck({
       });
       continue;
     }
+    // A row's own `conditions` (the `react-server` build of a root) and `files` (published
+    // files it reaches by path: a client reference) override the run's.
+    const rowConditions = fixture.conditions ?? conditions;
+    const files = fixture.files ?? [];
+    // A file reached by path stands for a client reference: a server module of its package
+    // must import it, so the row cannot name an internal file by hand.
+    for (const specifier of files)
+      if (serverImporters(specifier, packageRoots).length === 0)
+        throw new Error(
+          `${fixture.name}: "${specifier}" in \`files\` is imported by no server module of its package; a row reaches by path only the file a server module renders as a client reference`,
+        );
     const unresolved = specifiers.filter(
-      (specifier) => resolveFixtureSpecifier(specifier, packageRoots, conditions) === undefined,
+      (specifier) =>
+        publishedFile(specifier, packageRoots, files) === undefined &&
+        resolveFixtureSpecifier(specifier, packageRoots, rowConditions) === undefined,
     );
     if (unresolved.length > 0) {
       throw new Error(
@@ -359,7 +433,8 @@ export async function runSizeCheck({
     const { minBytes, gzipBytes } = await measureFixture({
       entryFile,
       packageRoots,
-      conditions,
+      conditions: rowConditions,
+      files,
       // A row's own `define` (e.g. Nuxt's client-build flags) wins over the run's.
       define: { ...define, ...fixture.define },
       external: fixture.external,

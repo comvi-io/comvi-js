@@ -1,7 +1,6 @@
 "use client";
 
-import { useI18n } from "@comvi/react";
-import { useFormat } from "@comvi/react/format";
+import { useI18n, useFormat } from "@comvi/next";
 import { Card } from "./Card";
 
 const RELEASED = new Date("2026-09-01T00:00:00Z");

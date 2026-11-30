@@ -8,6 +8,22 @@ import TComponentImpl from "./T.svelte";
 
 export { createI18n } from "@comvi/core";
 export { handover } from "@comvi/core/internal";
+// What an app needs beside the binding, so it imports this one package: the loaders, locale
+// detection and persistence, the devtools hook, the formatters. Re-exports of core's own
+// functions (no copy); an app that does not use one carries none of its code.
+export { negotiate } from "@comvi/core";
+export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
+export { detect, persist } from "@comvi/core/plugins";
+export { devtools } from "@comvi/core/devtools";
+export {
+  formatNumber,
+  formatCurrency,
+  formatDate,
+  formatDateRange,
+  formatRelativeTime,
+  formatList,
+  displayName,
+} from "@comvi/core/format";
 export { setI18n } from "./context.svelte.js";
 export { useI18n } from "./binding";
 
@@ -35,12 +51,23 @@ export type {
 } from "./binding";
 export type { Handover } from "@comvi/core/internal";
 export type {
+  ApiOptions,
+  CatalogStore,
+  CatalogStoreOptions,
+  CdnFallback,
+  CdnOptions,
+} from "@comvi/core/cdn";
+export type { DetectOptions, DetectSource, PersistOptions } from "@comvi/core/plugins";
+export type { RelativeTimeOptions } from "@comvi/core/format";
+export type {
   Catalog,
   I18n,
   I18nError,
   I18nErrorCode,
   I18nOptions,
+  CatalogInput,
   Loader,
+  OnError,
   Plugin,
   // A generated comvi.d.ts that augments @comvi/svelte imports Tag from it (typegen v2).
   Catalogs,

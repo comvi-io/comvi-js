@@ -1919,3 +1919,74 @@ The entry-locale fix alone measures +786; the `then` check adds the rest. Every 
 inside its limit (`core-icu-cdn` 5,616 → 5,617, `react-icu-cdn` +621 → +629 of +635,
 `solid-icu-cdn` +875 → +876 of +899, `svelte-icu-cdn` +1,355 → +1,358 of +1,387,
 `fw-next-client-default` 6,836 → 6,842 of 6,860).
+
+## 2026-11-30: lot 0a (one package per framework) — provisional working ceiling
+
+Owner's word of 2026-11-30: `fw-next-client-default` gets a provisional working ceiling of
+7,116 B (was 6,860; measured 6,842 on `integration/stage-d` @ e9b93524) for the work of lot 0a
+(COM-220: `@comvi/next` root export, Next provider, binding roots). This is not a final budget:
+at release the ceiling is recomputed as the final measurement × 1.02. No other row moves.
+`node --version` v24.22.1.
+
+Measured at the end of lot 0a (branch `lot0/one-package`), after `pnpm build`, `node --version`
+v24.22.1; "before" is `integration/stage-d` @ e9b93524 built from a clean export of that commit.
+No budget, ceiling, cap or baseline moves but the two lines below.
+
+| row                           | before | after | budget / cap                      |
+| ----------------------------- | ------ | ----- | --------------------------------- |
+| fw-next-client-default        | 6,842  | 6,910 | 7,116 (provisional, owner)        |
+| fw-next-server-default-loader | 5,931  | 5,929 | 6,232                             |
+| fw-react-root-create-only     | —      | 5,161 | 5,420 (new); +0 B over core-icu ✓ |
+| react-icu-cdn                 | 6,246  | 6,240 | 6,285; +623 of +635               |
+| fw-react-default              | 5,757  | 5,752 | 5,963                             |
+| fw-react-full-composite       | 8,770  | 8,772 | 9,075                             |
+| vue-icu-cdn                   | 6,407  | 6,404 | 6,455; +787 of +806               |
+| solid-icu-cdn                 | 6,493  | 6,494 | 6,542; +877 of +899               |
+| svelte-icu-cdn                | 6,975  | 6,982 | 7,042; +1,365 of +1,387           |
+
+The row keeps the rule `budget = min(ceiling, ceil(baseline × 1.05))` that `run.test.mjs` of the
+snippet gate checks for every row: the owner's provisional figure is the row's `ceilingBytes`
+(7,116), its baseline is the lot's final measurement (6,533 → 6,910, 2026-11-30), so the budget is
+min(7,116, 7,256) = 7,116.
+
+The `fw-next-client-default` increment is **+68 B** (6,842 → 6,910): the payload boundary's join
+of an ancestor's instance and `<I18nClientOptions>`' context read. At release its ceiling is
+recomputed as the final measurement × 1.02 (6,910 × 1.02 → 7,049 today).
+
+- **The Next rows measure the root.** `fw-next-server-default-loader` resolves `@comvi/next`
+  under `react-server` (a row's own `conditions`, new in `size-check.mjs`);
+  `fw-next-client-default` reaches the internal payload boundary by its published file (a row's
+  `files`: a client reference, which Next follows by file path, not through `exports`).
+- **New row `fw-react-root-create-only`** (brief §6): an app that imports only `createI18n` from
+  the `@comvi/react` root, the code of `core-icu.ts`. Its increment over `core-icu` is capped at
+  0 B, so no loader, plugin, format or binding code may reach it; budget ceil(5,161 × 1.05) =
+  5,420 by the rule for a new row. Seen red with `@comvi/react`'s `sideEffects` set to `true`
+  (+133 B over core-icu).
+- **Not shipped: the production arm of the two-copies error.** Its smallest form (one short code,
+  `E_COMVI_REACT_CONTEXT`, thrown when a hook finds no provider of its own copy) measured
+  `react-icu-cdn` 6,273 B, +656 over `core-icu-cdn` against the cap +635 (+27 B over the
+  branch without it). Budgets move only on the owner's word, so production keeps the old
+  behaviour (a TypeError on the empty context); development names the two copies.
+
+## 2026-11-30: lot 0c (review fixes of lot 0), Node v24.22.1
+
+No budget moved. Measured against `ef8fa166`:
+
+| Row                              | Before | After | Why                                                            |
+| -------------------------------- | -----: | ----: | -------------------------------------------------------------- |
+| fw-next-server-default-loader    |  5,929 | 5,860 | esbuild now resolves what it reaches itself with the row's     |
+|                                  |        |       | conditions: `server-only` was measured as its throwing default |
+|                                  |        |       | half (−74 B); the lot's own changes +5 B                       |
+| fw-next-client-default           |  6,902 | 6,945 | the fixture renders `<I18nClientOptions>`, as every app does   |
+| fw-solid-root-create-only (new)  |      — | 5,161 | +0 over core-icu (−2), budget ceil(5,161 × 1.05) = 5,420       |
+| fw-svelte-root-create-only (new) |      — | 5,163 | +0 over core-icu, budget ceil(5,163 × 1.05) = 5,422            |
+
+- **A row's `files` entry must be a client reference.** `size-check.mjs` refuses a file that no
+  server module of its package imports by path, so `fw-next-client-default` cannot name an
+  internal file by hand. Seen red with `dist/client/context.js` (imported by client modules
+  only).
+- **No Vue row.** `@comvi/vue`'s `createI18n` is the binding's own (the instance is also the
+  Vue plugin), so an app that imports only it carries binding code: 5,557 B, +394 over
+  `core-icu`. Not added with a cap it fails; the owner decides.
+- Seen red: both new rows with the binding's `sideEffects` set to `true` (Solid +141 B, Svelte
+  +86 B over core-icu).

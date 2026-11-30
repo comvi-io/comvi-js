@@ -290,8 +290,14 @@ test("the same claim inside a code comment in a fence → not a prose finding", 
 // CLASSES, and REQUIRED — what must be present, which typecheck can never notice.
 // ---------------------------------------------------------------------------
 
-test("a package README under packages/react → classified framework", () => {
-  assert.deepEqual([...classify("packages/react/README.md")], ["framework"]);
+test("a package README under packages/react → classified framework and binding", () => {
+  assert.deepEqual([...classify("packages/react/README.md")], ["framework", "binding"]);
+});
+
+test("core's README and a vanilla page are framework pages but not binding pages", () => {
+  assert.deepEqual([...classify("packages/core/README.md")], ["framework"]);
+  assert.deepEqual([...classify("docs/i18n/vanilla.mdx")], ["framework"]);
+  assert.deepEqual([...classify("docs/i18n/next.mdx")], ["framework", "binding"]);
 });
 
 test("a README of a non-framework package → no class, so no composition requirement", () => {
@@ -308,7 +314,48 @@ test("the INSTALLED README of a non-framework package → the same class as its 
 });
 
 test("the INSTALLED README of a framework package → framework, like its source", () => {
-  assert.deepEqual([...classify("node_modules/@comvi/react/README.md")], ["framework"]);
+  assert.deepEqual([...classify("node_modules/@comvi/react/README.md")], ["framework", "binding"]);
+});
+
+// ---------------------------------------------------------------------------
+// ONE PACKAGE (lot 0a, COM-220): a framework app installs one package and imports everything
+// from its root, so a binding's README or guide never names @comvi/core.
+// ---------------------------------------------------------------------------
+
+test("@comvi/core anywhere in a binding README → banned, at its line and column", () => {
+  const source = [
+    "# @comvi/react",
+    "",
+    "```bash",
+    "npm install @comvi/react @comvi/core",
+    "```",
+    "",
+    "```ts",
+    'import { cdn } from "@comvi/core/cdn";',
+    "```",
+    "",
+    "The instance comes from `@comvi/core`.",
+    "",
+  ].join("\n");
+  const findings = lintDocument({ file: "packages/react/README.md", source }).findings.filter(
+    (f) => f.rule === "banned/core-in-binding-docs",
+  );
+  assert.deepEqual(
+    findings.map((f) => [f.line, f.col]),
+    [
+      [4, 26],
+      [8, 22],
+      [11, 26],
+    ],
+  );
+  assert.match(findings[0].message, /imports everything from its root/);
+});
+
+test("@comvi/core on a binding guide page → banned; on core's README and a vanilla page → allowed", () => {
+  const body = ["```ts", 'import { createI18n } from "@comvi/core";', "```"].join("\n");
+  assert.deepEqual(rulesOf(body, { file: "docs/i18n/next.mdx" }), ["banned/core-in-binding-docs"]);
+  assert.deepEqual(rulesOf(body, { file: "docs/i18n/vanilla.mdx" }), []);
+  assert.deepEqual(rulesOf(body, { file: "packages/core/README.md" }), []);
 });
 
 test("api/react.mdx → classified api only, so it owes a stamp rather than a walkthrough", () => {
@@ -680,8 +727,11 @@ test("every removed entry point → banned/removed-entry, by specifier", () => {
     "@comvi/plugin-fetch-loader",
     "@comvi/plugin-locale-detector",
     "@comvi/plugin-in-context-editor",
-    "@comvi/next",
     "@comvi/next/config",
+    "@comvi/next/server",
+    "@comvi/next/client",
+    "@comvi/next/routing",
+    "@comvi/next/navigation",
     "@comvi/nuxt/setup",
   ]) {
     const findings = findingsOf(ts(`import { x } from "${specifier}";`));
@@ -705,14 +755,14 @@ test("the 0.8 entry points → clean", () => {
     "import { formatNumber } from '@comvi/core/format';",
     "import { devtools } from '@comvi/core/devtools';",
     "import { handover } from '@comvi/core/ssr';",
-    "import { createGetI18n } from '@comvi/next/server';",
-    "import { I18nProvider } from '@comvi/next/client';",
+    "import { createGetI18n, I18nProvider, defineRouting, Link } from '@comvi/next';",
+    "import { createMiddleware } from '@comvi/next/middleware';",
     "import { defineI18nOptions } from '@comvi/nuxt/i18n';",
     "import { useI18n } from '@comvi/react';",
     "const i18n = createI18n({",
     "  locale: 'en',",
     "  loader: cdn('https://cdn.comvi.io/abc'),",
-    "  plugins: [detect({ supported: ['en', 'de'] }), devtools()],",
+    "  plugins: [detect({ locales: ['en', 'de'] }), devtools()],",
     "});",
     "await i18n.ready;",
   );

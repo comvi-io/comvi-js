@@ -1,6 +1,6 @@
 /**
- * `<I18nProvider payload>` of `@comvi/next/client` (lot 6a, brief §3, C2): the instance is
- * created once from `{ ...options, ...payload }` (data → instance → gate → content), a failed
+ * The payload boundary the server `<I18nProvider>` renders (lot 6a, brief §3, C2; internal
+ * since lot 0a): the instance is created once from `{ ...browserOptions, ...settings, ...payload }` (data → instance → gate → content), a failed
  * slot stays failed, and a later payload of the same mount reaches the instance through
  * `<I18nHandover>`.
  */
@@ -12,7 +12,30 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { T, useI18n } from "@comvi/react";
 import type { Handover } from "@comvi/core/ssr";
-import { I18nProvider } from "../src/client";
+import type { I18nOptions } from "@comvi/react";
+import { I18nProvider as Boundary, type BoundaryProps } from "../src/client/I18nProvider";
+import { I18nClientOptions } from "../src/client/I18nClientOptions";
+
+/**
+ * The boundary as an app reaches it: the server's settings (`fallbackLocale`, `formats`) as
+ * data, the browser options (`loader`, `onError`) from an `<I18nClientOptions>` above.
+ */
+const I18nProvider = ({
+  options: { fallbackLocale, formats, ...browser } = {},
+  ...props
+}: Omit<BoundaryProps, "settings"> & {
+  options?: Pick<I18nOptions, "fallbackLocale" | "formats" | "loader" | "onError">;
+}) => (
+  <I18nClientOptions {...browser}>
+    <Boundary
+      {...props}
+      settings={{
+        ...(fallbackLocale !== undefined && { fallbackLocale }),
+        ...(formats !== undefined && { formats }),
+      }}
+    />
+  </I18nClientOptions>
+);
 
 /** The contract row `a<br>b` (contracts/icu-grammar.json, B12; the tests run in the package). */
 const unclosedBr = (
@@ -37,7 +60,7 @@ function Probe({ ns = "default", k }: { ns?: string; k: string }) {
   );
 }
 
-describe("<I18nProvider payload> of @comvi/next/client", () => {
+describe("the payload boundary of the server <I18nProvider>", () => {
   it("renders the payload on the first render and asks the loader for nothing", async () => {
     const loader = vi.fn(async () => ({}));
     render(
@@ -357,7 +380,7 @@ describe("the payload is the server snapshot: an explicit retry after a hydratio
   });
 });
 
-describe("a never-closed tag through @comvi/next/client (B12)", () => {
+describe("a never-closed tag through the payload boundary of @comvi/next (B12)", () => {
   it("a<br>b through <T> renders the text a<br>b, escaped, even with a `br` component", () => {
     const { container } = render(
       <I18nProvider payload={payload("en", { default: { en: { m: unclosedBr.message } } })}>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 
 export function AdminCard() {
   const { t, isReady, isFetching, i18n } = useI18n("admin");

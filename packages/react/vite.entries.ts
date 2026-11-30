@@ -8,6 +8,7 @@ import type { Plugin } from "vite";
 export const entries = (dir: string): Record<string, string> => ({
   index: resolve(dir, "src/index.ts"),
   format: resolve(dir, "src/format.ts"),
+  internal: resolve(dir, "src/internal.ts"),
 });
 
 /**

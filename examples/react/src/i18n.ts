@@ -1,7 +1,4 @@
-import { createI18n, type Loader } from "@comvi/react";
-import { cdn } from "@comvi/core/cdn";
-import { devtools } from "@comvi/core/devtools";
-import { detect, persist } from "@comvi/core/plugins";
+import { createI18n, cdn, devtools, detect, persist, type Loader } from "@comvi/react";
 
 export const locales = ["en", "uk", "de", "ar"] as const;
 
@@ -67,7 +64,7 @@ export const i18n = createI18n({
   },
   plugins: [
     // `?lang=de` wins, then the visitor's last choice (a cookie), then the browser.
-    detect({ supported: [...locales] }),
+    detect({ locales: [...locales] }),
     // Remembers every switch in that cookie.
     persist(),
     // Makes the instance visible to the Comvi browser extension.

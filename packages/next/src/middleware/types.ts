@@ -40,7 +40,7 @@ export type ResolveAcceptLanguage = (
  * except the name, is `@comvi/nuxt`'s `localeCookie`.
  */
 export interface LocaleCookieOptions {
-  /** @default 'NEXT_LOCALE' */
+  /** @default 'comvi_locale' */
   name?: string;
   /**
    * Lifetime in seconds.

@@ -80,10 +80,7 @@ each README says where `cdn()` goes instead.
 An example creates one instance in its `src/i18n.ts` (Next: one per request from `src/i18n/server.ts`, Nuxt: `src/comvi.i18n.ts`): the locale, a loader that reads one bundled file per catalog (or the Comvi CDN with those files as the fallback), the locale detector, and `devtools()`, which makes the instance visible to the Comvi browser extension and lets it load the in-context editor. React's, with the counter plumbing left out:
 
 ```ts title="src/i18n.ts"
-import { createI18n, type Loader } from "@comvi/react";
-import { cdn } from "@comvi/core/cdn";
-import { devtools } from "@comvi/core/devtools";
-import { detect, persist } from "@comvi/core/plugins";
+import { createI18n, cdn, devtools, detect, persist, type Loader } from "@comvi/react";
 
 const bundled = {
   en: () => import("./locales/en.json").then((m) => m.default),
@@ -103,7 +100,7 @@ export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader: cdnUrl ? cdn(cdnUrl, { fallback: bundled }) : fromBundle,
-  plugins: [detect({ supported: ["en", "uk", "de", "ar"] }), persist(), devtools()],
+  plugins: [detect({ locales: ["en", "uk", "de", "ar"] }), persist(), devtools()],
 });
 ```
 

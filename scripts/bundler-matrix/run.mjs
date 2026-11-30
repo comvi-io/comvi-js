@@ -97,6 +97,10 @@ const NEXT_PROXY_FORBIDDEN = [
   `@comvi${path.sep}core${path.sep}`,
   `@comvi${path.sep}next${path.sep}dist${path.sep}server${path.sep}`,
 ];
+/** The `@comvi/next` root's server build, as a module-ID fragment (prod and `.dev` alike). */
+const NEXT_ROOT_SERVER = `@comvi${path.sep}next${path.sep}dist${path.sep}index.server`;
+/** `@comvi/react`'s binding chunk: the provider and hooks a Client Component reads with. */
+const REACT_BINDING_08 = `@comvi${path.sep}react${path.sep}dist${path.sep}chunks${path.sep}comvi-react-binding`;
 /**
  * Matrix cases. `sentinels` says what the bundler's module graph must look
  * like for core's tag-registration chunks (the `sideEffects` set):
@@ -227,10 +231,11 @@ const CASES = [
     deps: ["svelte"],
   },
   {
-    // The 0.8 server recipe under `react-server`: `createGetI18n` and `handover()`. The core
-    // subpaths the app does not name stay out. The server `<I18nProvider>` renders the client
-    // provider: that module is in the graph only as a client reference (client-references.mjs,
-    // what Next's flight loader makes of it), never with its React imports.
+    // The 0.8 server recipe under `react-server`: `createGetI18n` from the `@comvi/next` ROOT,
+    // which resolves its server build, and `handover()`. The server `<I18nProvider>` renders the
+    // payload boundary, `<Link>` and `<I18nClientOptions>` are client components: those modules
+    // are in the graph only as client references (client-references.mjs, what Next's flight
+    // loader makes of them), never with their React imports.
     name: "next-server-on-default",
     target: "server",
     conditions: ["react-server"],
@@ -256,16 +261,19 @@ const CASES = [
   // retained module. That is exactly how `export * from "@comvi/core"` kept the
   // root entry alive for vue, and why every entry uses NAMED re-exports only.
   {
-    // The 0.8 client recipe: `<I18nProvider payload>` from `@comvi/next/client`. Next's server
-    // half and the core subpaths the app does not name stay out.
+    // The 0.8 client graph from the `@comvi/next` ROOT (its default build): a Client Component
+    // reads with `useI18n()` under the provider, the instance created from a server payload.
+    // Next's server half, its root's server build and the core subpaths the app does not name
+    // stay out.
     name: "next-client-default",
     sentinels: "absent",
     absentModules: [
       ...CORE_SUBPATHS_08,
       REACT_FORMAT_08,
       `@comvi${path.sep}next${path.sep}dist${path.sep}server`,
+      NEXT_ROOT_SERVER,
     ],
-    presentModules: [coreEntry08("internal")],
+    presentModules: [CORE_INSTANCE_CHUNK_08, REACT_BINDING_08],
     packages: ["@comvi/core", "@comvi/react", "@comvi/next"],
     deps: ["react", "next"],
   },
@@ -317,7 +325,7 @@ const ALL_PACKAGES = [
   { name: "@comvi/solid", dir: "packages/solid", distProbe: "dist/comvi-solid.js" },
   { name: "@comvi/svelte", dir: "packages/svelte", distProbe: "dist/index.js" },
   { name: "@comvi/vue", dir: "packages/vue", distProbe: "dist/comvi-vue.js" },
-  { name: "@comvi/next", dir: "packages/next", distProbe: "dist/server.js" },
+  { name: "@comvi/next", dir: "packages/next", distProbe: "dist/index.server.js" },
 ];
 
 /** Only the tarballs the ACTIVE cases need are built, packed and installed. */
@@ -474,6 +482,37 @@ if (!fs.existsSync(path.join(installedCore, "dist", "comvi-core.js"))) {
 }
 if (fs.lstatSync(installedCore).isSymbolicLink()) {
   fail("@comvi/core resolved to a symlink — fixture app is leaking into the workspace");
+}
+
+// One package per framework (lot 0a): `@comvi/next` depends on `@comvi/react` and `@comvi/core`
+// at its exact version, so the installed tree holds ONE copy of each — a second copy would be
+// a second React context and a second core.
+if (required.has("@comvi/next")) {
+  const copies = {};
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgDir = path.join(dir, entry.name);
+      if (entry.name.startsWith("@")) {
+        walk(pkgDir);
+        continue;
+      }
+      const manifest = path.join(pkgDir, "package.json");
+      if (fs.existsSync(manifest)) {
+        const { name } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+        if (name === "@comvi/react" || name === "@comvi/core") (copies[name] ??= []).push(pkgDir);
+      }
+      const nested = path.join(pkgDir, "node_modules");
+      if (fs.existsSync(nested)) walk(nested);
+    }
+  };
+  walk(path.join(APP_DIR, "node_modules"));
+  for (const name of ["@comvi/react", "@comvi/core"]) {
+    if (copies[name]?.length !== 1) {
+      fail(`expected one copy of ${name} in the installed tree, found: ${copies[name] ?? []}`);
+    }
+  }
+  console.log("one copy each of @comvi/react and @comvi/core under @comvi/next");
 }
 
 // ---------------------------------------------------------------------------

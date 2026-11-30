@@ -21,10 +21,9 @@ import { join } from "node:path";
  * Yarn PnP will not let the app name. Core comes first because an app that
  * declares it means it.
  *
- * `@comvi/next` is not one of them: it has subpath entries only, no root module, so
- * `declare module '@comvi/next'` attaches to nothing (TS2882, which Next's
- * `skipLibCheck: true` hides) and every key compiles. An app declaring it alone is
- * refused by `resolveAugmentationTarget`, which names the packages to add.
+ * `@comvi/next` comes last: a Next app installs it alone and imports everything from its
+ * root (lot 0a), whose one declaration file re-exports core's interface for both builds,
+ * server and client; an app that also declares a binding keeps augmenting that binding.
  */
 export const AUGMENTABLE_MODULES = [
   "@comvi/core",
@@ -33,6 +32,7 @@ export const AUGMENTABLE_MODULES = [
   "@comvi/nuxt",
   "@comvi/svelte",
   "@comvi/solid",
+  "@comvi/next",
 ] as const;
 
 /** The module a generated file augments when the caller names none. */
@@ -132,8 +132,7 @@ export function resolveAugmentationTarget(appRoot: string, override?: string): s
   if (target !== undefined) return target;
 
   throw new Error(
-    `Generated types have to augment a Comvi module, and ${manifestPath} declares none ` +
-      `(@comvi/next has no root module).\n` +
+    `Generated types have to augment a Comvi module, and ${manifestPath} declares none.\n` +
       `Add the package this app imports \`t()\` from to its dependencies — one of ` +
       `${AUGMENTABLE_MODULES.slice(1).join(", ")} — or \`${DEFAULT_AUGMENTED_MODULE}\` itself. ` +
       `Declaring it in a workspace root or under peerDependencies is not enough: this app's ` +

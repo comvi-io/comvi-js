@@ -49,7 +49,7 @@ export const i18n = createI18n({
   },
   plugins: [
     // A `?lang=` link wins, then the last choice (a cookie), then the browser's language.
-    detect({ supported: [...locales] }),
+    detect({ locales: [...locales] }),
     // Remembers every switch in that cookie.
     persist(),
     // Makes the instance visible to the Comvi browser extension.

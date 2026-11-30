@@ -311,23 +311,23 @@ describe("routing helpers", () => {
 describe("defineRouting: the shared options schema", () => {
   it("normalizes, through the shared schema, to what the middleware gets from the raw input", async () => {
     const { normalizeRoutingOptions } = await import("@comvi/locale-routing");
-    const { defineRouting, NEXT_LOCALE_COOKIE } = await import("../src/routing/defineRouting");
+    const { defineRouting } = await import("../src/routing/defineRouting");
     const input = { locales: ["en", "de"], defaultLocale: "en" } as const;
-    const options = { cookieNameDefault: NEXT_LOCALE_COOKIE };
 
-    expect(normalizeRoutingOptions(defineRouting(input), options)).toEqual(
-      normalizeRoutingOptions(input, options),
-    );
+    expect(normalizeRoutingOptions(defineRouting(input))).toEqual(normalizeRoutingOptions(input));
   });
 
-  it("names the shared default prefix mode and next's cookie, and normalizes nothing", async () => {
+  it("names the shared default prefix mode and cookie, and normalizes nothing", async () => {
     const { DEFAULT_LOCALE_PREFIX } = await import("@comvi/locale-routing");
     const { defineRouting } = await import("../src/routing/defineRouting");
 
     const routing = defineRouting({ locales: ["en"], defaultLocale: "en" });
 
     expect(routing.localePrefix).toBe(DEFAULT_LOCALE_PREFIX);
-    expect(routing.localeCookie).toBe("NEXT_LOCALE");
+    expect(routing.localeCookie).toBe("comvi_locale");
+    // The name @comvi/core/plugins' detect() and persist() use: one cookie for both.
+    const { LOCALE_KEY } = await import("@comvi/core/plugins");
+    expect(routing.localeCookie).toBe(LOCALE_KEY);
   });
 });
 
@@ -385,7 +385,7 @@ describe("getSlugLocale: the locale an unprefixed localized slug names", () => {
 
 describe("getAlternates: canonical and hreflang for generateMetadata", () => {
   // Imported from the public entry, so the export itself is under test.
-  const load = () => import("../src/routing");
+  const load = () => import("../src/index");
 
   const config = (localePrefix: "as-needed" | "always" | "never") =>
     defineRouting({

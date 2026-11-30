@@ -1,5 +1,5 @@
 /**
- * `@comvi/next/navigation` hooks against a stubbed Next router.
+ * The navigation hooks of the `@comvi/next` root against a stubbed Next router.
  *
  * `next/navigation` is the framework boundary: there is no App Router in a
  * vitest process, so it is stubbed and the assertions are about what the hooks
@@ -12,7 +12,7 @@ import { renderHook, act } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
-import { usePathname, useLocalizedRouter } from "../src/navigation";
+import { usePathname, useLocalizedRouter } from "../src/index";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nextNavigation = vi.hoisted(() => ({

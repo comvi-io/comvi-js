@@ -27,13 +27,13 @@ export default defineNuxtConfig({
 
   comvi: {
     locales: [
-      { code: "en", name: "English", iso: "en-US" },
-      { code: "de", name: "Deutsch", iso: "de-DE" },
-      { code: "de-AT", name: "Deutsch (Österreich)", iso: "de-AT" },
-      { code: "fr", name: "Francais", iso: "fr-FR" },
-      { code: "es", name: "Espanol", iso: "es-ES" },
-      { code: "uk", name: "Ukrainska", iso: "uk-UA" },
-      { code: "ar", name: "Arabic", iso: "ar-SA", dir: "rtl" },
+      { code: "en", name: "English", language: "en-US" },
+      { code: "de", name: "Deutsch", language: "de-DE" },
+      { code: "de-AT", name: "Deutsch (Österreich)", language: "de-AT" },
+      { code: "fr", name: "Francais", language: "fr-FR" },
+      { code: "es", name: "Espanol", language: "es-ES" },
+      { code: "uk", name: "Ukrainska", language: "uk-UA" },
+      { code: "ar", name: "Arabic", language: "ar-SA", dir: "rtl" },
     ],
     defaultLocale: "en",
     localePrefix: "as-needed",

@@ -110,7 +110,7 @@ const htmlAttr = (html: string, attr: string) =>
 const get = async (request: APIRequestContext, url: string, headers: Record<string, string> = {}) =>
   request.get(url, { headers: { "accept-language": "en", ...headers }, maxRedirects: 0 });
 const cookieOf = async (page: Page) =>
-  (await page.context().cookies()).find((c) => c.name === "i18n_locale")?.value;
+  (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
 /** Every text `testId` shows from now on, in order (a MutationObserver). */
 const watchTexts = (page: Page, testId: string) =>
   page.evaluate((tid) => {
@@ -404,14 +404,14 @@ test("6c: a <NuxtLinkLocale locale> switch superseded by a link in the locale on
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
   await expect.poll(() => cookieOf(page)).toBe("en");
   // The next visit to the root follows that cookie: it stays on the English root.
-  const r = await get(request, "/", { cookie: `i18n_locale=${await cookieOf(page)}` });
+  const r = await get(request, "/", { cookie: `comvi_locale=${await cookieOf(page)}` });
   expect(r.status()).toBe(200);
 });
 
 test("6d: a real stored preference survives an unrelated switch that a navigation in the locale on screen cancelled", async ({
   page,
 }) => {
-  await page.context().addCookies([{ name: "i18n_locale", value: "uk", url: BASE }]);
+  await page.context().addCookies([{ name: "comvi_locale", value: "uk", url: BASE }]);
   await page.goto("/admin");
   await hydrated(page);
   await expect(id(page, "nav-locale")).toHaveText("en");
@@ -637,28 +637,28 @@ test("10: the cookie: one writer, one Set-Cookie; detection on the root, a store
   const setCookies = (r: Awaited<ReturnType<typeof get>>) =>
     r
       .headersArray()
-      .filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("i18n_locale="))
+      .filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("comvi_locale="))
       .map((h) => h.value.split(";")[0]);
   // The root names no locale: the cookie decides, a redirect follows.
-  let r = await get(request, "/", { cookie: "i18n_locale=de" });
+  let r = await get(request, "/", { cookie: "comvi_locale=de" });
   expect(r.status()).toBe(302);
   expect(new URL(r.headers().location!, BASE).pathname).toBe("/de");
   expect(setCookies(r)).toEqual([]);
   // A prefixless non-root path is the default locale's URL; the stored preference stays.
-  r = await get(request, "/admin", { cookie: "i18n_locale=de" });
+  r = await get(request, "/admin", { cookie: "comvi_locale=de" });
   expect(r.status()).toBe(200);
   expect(testText(await r.text(), "nav-locale")).toBe("en");
   expect(setCookies(r)).toEqual([]);
   // A URL that names a locale records it, once.
-  r = await get(request, "/uk/admin", { cookie: "i18n_locale=de" });
-  expect(setCookies(r)).toEqual(["i18n_locale=uk"]);
-  r = await get(request, "/uk/admin", { cookie: "i18n_locale=uk" });
+  r = await get(request, "/uk/admin", { cookie: "comvi_locale=de" });
+  expect(setCookies(r)).toEqual(["comvi_locale=uk"]);
+  r = await get(request, "/uk/admin", { cookie: "comvi_locale=uk" });
   expect(setCookies(r)).toEqual([]);
   // Accept-Language on the root, no cookie: the redirect and the record.
   // (`cookie: ""`: the request context keeps the cookies of the steps above.)
   r = await get(request, "/", { "accept-language": "uk", cookie: "" });
   expect(new URL(r.headers().location!, BASE).pathname).toBe("/uk");
-  expect(setCookies(r)).toEqual(["i18n_locale=uk"]);
+  expect(setCookies(r)).toEqual(["comvi_locale=uk"]);
 });
 
 test("11: SEO: canonical, hreflang alternates and og:locale on the server render; they follow a switch", async ({

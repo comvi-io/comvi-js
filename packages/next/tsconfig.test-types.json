@@ -9,10 +9,9 @@
     "rootDir": ".",
     "noEmit": true,
     "paths": {
-      "@comvi/next/server": ["./src/server.ts"],
-      "@comvi/next/client": ["./src/client.ts"]
+      "@comvi/next": ["./src/root.ts"]
     }
   },
-  "include": ["src/**/*", "tests/types/**/*.test-d.ts"],
+  "include": ["src/**/*", "tests/types/**/*.test-d.ts", "tests/types/**/*.test-d.tsx"],
   "exclude": []
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { I18nProvider, type I18nProviderProps } from "@comvi/next/client";
-import type { Loader } from "@comvi/core";
+import type { ReactNode } from "react";
+import { I18nClientOptions, type Loader } from "@comvi/next";
 
 /**
  * The optional browser loader (C2): a public source the browser may ask for a catalog no
@@ -16,9 +16,9 @@ const loader: Loader = async (locale, ns, signal) => {
 };
 
 /**
- * The client provider the server `<I18nProvider client={WithLoader}>` renders: the settings the
- * server handed over (`props.options`), plus the browser loader.
+ * The browser instance's options, above the layout's server `<I18nProvider>`: the browser
+ * loader. The server's `fallbackLocale` reaches the browser instance through the provider.
  */
-export function WithLoader(props: I18nProviderProps) {
-  return <I18nProvider {...props} options={{ ...props.options, loader }} />;
+export function ClientOptions({ children }: { children: ReactNode }) {
+  return <I18nClientOptions loader={loader}>{children}</I18nClientOptions>;
 }
