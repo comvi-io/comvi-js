@@ -110,11 +110,15 @@ returns this request's i18n instance for that locale and set of namespaces, its 
 call with other namespaces in the same request gets another instance. The server `<I18nProvider>` hands the
 browser data only: the catalogs, the locale, the time zone and the `fallbackLocale` and `formats`
 settings, which win over the browser's. The server's loader and `onError` stay on the server.
-`<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>`, and its options are read once, when
-the browser instance is created; a development build warns once when it is rendered below one.
+`<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>` and takes exactly `onError`,
+`plugins`, `loader` and `missing`: any other prop is ignored and a development build warns once,
+naming it. They are read once, by the provider that creates the browser instance, when it creates
+it; a development build warns once when `<I18nClientOptions>` is rendered below a provider.
 A component that wraps `<I18nProvider>` types its props with `I18nProviderProps` (either provider),
 `ServerI18nProviderProps` (the request's instance and `routing`) or `ClientI18nProviderProps` (any
-instance, no `routing`).
+instance, no `routing`). The server `<I18nProvider>` takes no `loading` or `suspense`: its payload
+renders at once, and a namespace still loading shows its own placeholder through
+`useI18n(ns).isLoading`.
 
 ## Use in components
 
@@ -142,11 +146,34 @@ export function Title() {
 
 ### Nested providers
 
-A nested `<I18nProvider>` of the locale its ancestor renders creates no second browser instance: it
-hands its catalogs to the ancestor's instance and shares its options. Its own `loading` and
-`suspense` do nothing (its catalogs come with it). A nested provider of ANOTHER locale gets an
-instance of its own, isolated from the ancestor's. Which of the two happens is decided once, when
-it mounts.
+A nested `<I18nProvider>` JOINS the instance of the provider above it while its locale is the one
+that provider renders now: it hands its catalogs into that instance, never a locale, and shares its
+options. Otherwise it has an instance of its own, isolated. The rule holds on every render:
+
+- the nested provider moves to another locale: its subtree remounts with an instance of its own;
+  the ancestor's instance, its locale and the locale cookie do not change;
+- it moves back to the ancestor's locale: its instance is released and its subtree remounts inside
+  the ancestor's;
+- the ancestor moves and the nested one does not: the nested one becomes isolated;
+- a whole-app switch (both payloads change together): nothing remounts, component state is kept.
+
+A remount loses the subtree's local state, focus and scroll. Two payloads with the same slot
+(locale, namespace): the one that arrived later wins; arriving together (the first load,
+`router.refresh()`), the inner provider's wins. A `null` slot of a joined provider keeps a catalog
+the instance already has. Catalogs a joined provider handed in stay in the shared instance after it
+unmounts, so the catalogs of visited pages accumulate there.
+
+An instance belongs to the provider that created it. Its plugins are set up after that provider
+commits and torn down when React disconnects its effects (Strict Mode in development and
+`<Activity>` set them up again on the same instance); a render React discards sets up nothing and
+loads nothing; plugins never run on the server. The browser instance pins no namespace: a namespace
+loads when a component holds it with `useI18n(ns)`, and only with a `loader`. A load in flight when
+the provider unmounts may finish; nothing reads it.
+
+In Next.js the locale is the URL: switch it by navigating. `detect()` in `<I18nClientOptions
+plugins>` is not set up (a development build warns once): detect in middleware, `localeDetection`
+in `defineRouting()`. `persist()` and `devtools()` work as usual. `setLocale()` on the instance a
+Next provider owns switches that instance only, and a development build warns once.
 
 A Client Component of the layout (a sibling of the page) that reads a namespace only the page's
 provider brings renders its keys in the server HTML: the page's catalogs reach the shared instance
@@ -159,8 +186,9 @@ TypeScript does not tell a Server Component from a Client Component: the root de
 builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks, and the server
 build has no such export: Turbopack fails `next build`; webpack only warns
 (`Attempted import error: 'useI18n' is not exported from '@comvi/next'`) and the page fails when
-it renders. `createGetI18n` imported into a Client Component fails the same way. `detect()`, `persist()` and `devtools()` called in a Server Component
-throw an error that says to pass them to `<I18nClientOptions plugins>`. So does a shared module
+it renders. `createGetI18n` imported into a Client Component fails the same way. `persist()` and `devtools()` called in a Server Component
+throw an error that says to pass them to `<I18nClientOptions plugins>`; `detect()` throws that Next.js
+detects the locale in middleware. So does a shared module
 without `"use client"` that calls `detect()` or `persist()` at module level: when the server
 imports it, the import fails.
 

@@ -46,7 +46,10 @@ export interface I18nHandoverProps {
    * Catalogs to render with before the instance holds them (an SSR or RSC payload). Each slot
    * FULLY REPLACES the instance's slot, the first time and every later time: a key it lacks is
    * gone, `{}` is an empty catalog; a slot it omits is not changed; with two handovers on one
-   * instance the last payload applied wins per slot. `add()` stays a patch. Committed once per
+   * instance the last payload applied wins per slot, and NESTED ones whose payloads arrive in one
+   * commit apply the outer one first, so the inner one wins. A nested handover's `null` slot over
+   * a catalog the instance (or the outer payload) holds changes nothing, in the render and at
+   * commit. `add()` stays a patch. Committed once per
    * object. The handover receives a stable server snapshot: a new object means a new handing-over,
    * and an inline literal per render does not meet this contract (a `null` slot then aborts an
    * explicit retry, a catalog replaces an `add()` patch). In the browser, read the payload once
