@@ -82,6 +82,7 @@ export class TranslationSync {
   private translationsPath: string;
   private fileTemplate: string;
   private format: "json";
+  private project: string | undefined;
 
   /** The translations directory, absolute. */
   get directory(): string {
@@ -91,6 +92,7 @@ export class TranslationSync {
   constructor(options: TranslationSyncOptions) {
     this.translationsPath = resolve(options.translationsPath);
     this.fileTemplate = normalizeFileTemplate(options.fileTemplate);
+    this.project = options.project && resolve(options.project);
     this.format = options.format;
   }
 
@@ -594,7 +596,7 @@ export class TranslationSync {
 
   /** A path outside the project is never a pull target; refuse before deleting anything. */
   private assertInsideProject(): void {
-    if (!isBeneathDirectory(resolve(process.cwd()), this.translationsPath)) {
+    if (!isBeneathDirectory(this.project ?? resolve(process.cwd()), this.translationsPath)) {
       throw new TypegenError(
         `Refusing to clear translations directory outside the current project: ${this.translationsPath}`,
         ErrorCodes.VALIDATION_FAILED,

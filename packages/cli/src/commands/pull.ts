@@ -56,6 +56,8 @@ export function createPullCommand(): Command {
           options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
         const sync = new TranslationSync({
           translationsPath,
+          // A path from the config belongs to the config's project; a --path to the shell's.
+          project: options.path ? process.cwd() : ConfigLoader.dirOf(config),
           fileTemplate,
           format: config.format || "json",
         });

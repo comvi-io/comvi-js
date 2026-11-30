@@ -117,6 +117,30 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
     expect(await exists(join(sub, ".comvi"))).toBe(false);
   });
 
+  it.each([
+    ["discovered config, --empty-dir", [] as string[], ["--empty-dir"]],
+    ["discovered config, --empty-dir --dry-run", [], ["--empty-dir", "--dry-run"]],
+    ["explicit -c from outside the project", ["-c", "CONFIG"], ["--empty-dir"]],
+  ])(
+    "pull %s clears the project's directory, not one under cwd (D14)",
+    async (_l, config, args) => {
+      await fs.mkdir(join(root, "i18n", "old"), { recursive: true });
+      await fs.writeFile(join(root, "i18n", "old", "en.json"), "{}");
+      if (config.length > 0) {
+        const outside = await fs.realpath(await makeTempDir("comvi-elsewhere"));
+        vi.spyOn(process, "cwd").mockReturnValue(outside);
+        config = ["-c", join(root, ".comvirc.json")];
+      }
+      stubFetch(ROUTES);
+
+      expect(await run(createPullCommand(), [...config, ...args])).toBe(0);
+
+      const dryRun = args.includes("--dry-run");
+      expect(await exists(join(root, "i18n", "old", "en.json"))).toBe(dryRun);
+      expect(await exists(join(root, "i18n", "en.json"))).toBe(!dryRun);
+    },
+  );
+
   it("check reads translationsPath beside the config", async () => {
     await fs.mkdir(join(root, "i18n"));
     await fs.writeFile(join(root, "i18n", "en.json"), JSON.stringify({ hello: "Hello" }));
