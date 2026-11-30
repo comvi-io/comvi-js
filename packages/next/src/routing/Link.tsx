@@ -1,6 +1,6 @@
 "use client";
 
-import NextLink from "next/link";
+import NextLink from "next/link.js";
 import { useLocale } from "@comvi/react";
 import React, { forwardRef } from "react";
 import type { ComponentProps } from "react";

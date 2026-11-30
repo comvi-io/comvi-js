@@ -90,9 +90,11 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "react/jsx-runtime",
       "next",
       "next/server",
-      "next/headers",
-      "next/navigation",
-      "next/link",
+      // Fully specified (`.js`): `next` has no `exports` map, so plain Node ESM resolves
+      // only these (a build script that imports `defineRouting`); Next aliases both forms.
+      "next/headers.js",
+      "next/navigation.js",
+      "next/link.js",
       // The bare side-effect import at the top of `src/index.server.ts`. External so
       // the emitted `dist/index.server.js` keeps it verbatim for the APP's bundler to
       // resolve per condition; inlined, it would be either a throw or nothing.

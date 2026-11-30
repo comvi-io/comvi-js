@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, usePathname as useNextPathname } from "next/navigation";
+import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
 import { useCallback } from "react";
 import { useRoutingConfig } from "./context";

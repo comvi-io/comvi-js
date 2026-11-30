@@ -1,6 +1,6 @@
 import { cache, createElement, Fragment } from "react";
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers.js";
+import { notFound } from "next/navigation.js";
 import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import { core } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";

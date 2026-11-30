@@ -16,6 +16,14 @@
  * version (a peer range does not prevent that). A binding that reaches the app's copy is
  * the control: no error.
  *
+ * The `@comvi/next` root. A build script or a config that imports `defineRouting` runs in plain
+ * Node, so the packed root (the default build and the development one) must load there next to
+ * each supported Next major, with `next`, `react` and `server-only` taken from the workspace.
+ * The `react-server` build is not checked here: plain Node cannot load `next/navigation` or
+ * `next/link` under that condition (Next's own modules call `createContext`, which React's
+ * `react-server` build lacks); only Next's bundler, which turns client modules into
+ * references, loads that build.
+ *
  * Needs the workspace built (`pnpm build`). `pnpm check:node-entries`.
  */
 
@@ -27,7 +35,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const PACKAGES = ["core"];
+const PACKAGES = ["core", "react", "next"];
 
 const CASES = [
   {
@@ -106,9 +114,72 @@ try {
     console.log(`node-entries: ${specifier} loads in plain Node (${keys.length} exports)`);
   }
 
+  nextRoot(path.join(app, "node_modules", "@comvi"));
   twoCopies(path.join(app, "node_modules", "@comvi", "core"));
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
+}
+
+/**
+ * The packed `@comvi/next` root under plain Node, next to every Next the workspace installs for
+ * the peer range (15 and 16). `comviDir` holds the extracted `core`, `react` and `next` tarballs.
+ */
+function nextRoot(comviDir) {
+  const pnpmStore = path.join(REPO_ROOT, "node_modules", ".pnpm");
+  const nextInstalls = fs
+    .readdirSync(pnpmStore)
+    .filter((dir) => /^next@1[56]\./.test(dir))
+    .map((dir) => path.join(pnpmStore, dir, "node_modules", "next"));
+  const majors = new Set(
+    nextInstalls.map(
+      (dir) =>
+        JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version.split(".")[0],
+    ),
+  );
+  if (!majors.has("15") || !majors.has("16")) {
+    fail(`@comvi/next root: the workspace installs Next ${[...majors].join(", ")}, not 15 and 16`);
+  }
+  const workspaceDep = (name) =>
+    fs.realpathSync(path.join(REPO_ROOT, "packages", "next", "node_modules", name));
+  const seen = new Set();
+  for (const nextDir of nextInstalls) {
+    const { version } = JSON.parse(fs.readFileSync(path.join(nextDir, "package.json"), "utf8"));
+    if (seen.has(version)) continue;
+    seen.add(version);
+    const app = path.join(root, `next-root-${version}`);
+    const modules = path.join(app, "node_modules");
+    fs.mkdirSync(path.join(modules, "@comvi"), { recursive: true });
+    for (const name of ["core", "react", "next"]) {
+      fs.cpSync(path.join(comviDir, name), path.join(modules, "@comvi", name), { recursive: true });
+    }
+    fs.symlinkSync(nextDir, path.join(modules, "next"));
+    for (const name of ["react", "react-dom", "server-only"]) {
+      fs.symlinkSync(workspaceDep(name), path.join(modules, name));
+    }
+    fs.writeFileSync(
+      path.join(app, "package.json"),
+      `${JSON.stringify({ name: "next-root-app", private: true, type: "module" })}\n`,
+    );
+    const script = [
+      'const { defineRouting } = await import("@comvi/next");',
+      'console.log(JSON.stringify(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }).localePrefix));',
+    ].join("\n");
+    for (const build of ["prod", "dev"]) {
+      const args = build === "dev" ? ["-C", "development"] : [];
+      const result = spawnSync(process.execPath, [...args, "--input-type=module", "-e", script], {
+        cwd: app,
+        encoding: "utf8",
+      });
+      if (result.status !== 0) {
+        fail(
+          `plain Node cannot import the @comvi/next root (${build} build, next@${version}):\n${result.stderr.trim()}`,
+        );
+      }
+      console.log(
+        `node-entries: @comvi/next root, ${build} build, next@${version}: defineRouting() -> ${result.stdout.trim()}`,
+      );
+    }
+  }
 }
 
 /**
