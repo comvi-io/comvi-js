@@ -1927,3 +1927,38 @@ Owner's word of 2026-11-30: `fw-next-client-default` gets a provisional working 
 (COM-220: `@comvi/next` root export, Next provider, binding roots). This is not a final budget:
 at release the ceiling is recomputed as the final measurement × 1.02. No other row moves.
 `node --version` v24.22.1.
+
+Measured at the end of lot 0a (branch `lot0/one-package`), after `pnpm build`, `node --version`
+v24.22.1; "before" is `integration/stage-d` @ e9b93524 built from a clean export of that commit.
+No budget, ceiling, cap or baseline moves but the two lines below.
+
+| row                           | before | after | budget / cap                      |
+| ----------------------------- | ------ | ----- | --------------------------------- |
+| fw-next-client-default        | 6,842  | 6,910 | 7,116 (provisional, owner)        |
+| fw-next-server-default-loader | 5,931  | 5,929 | 6,232                             |
+| fw-react-root-create-only     | —      | 5,161 | 5,420 (new); +0 B over core-icu ✓ |
+| react-icu-cdn                 | 6,246  | 6,240 | 6,285; +623 of +635               |
+| fw-react-default              | 5,757  | 5,752 | 5,963                             |
+| fw-react-full-composite       | 8,770  | 8,772 | 9,075                             |
+| vue-icu-cdn                   | 6,407  | 6,404 | 6,455; +787 of +806               |
+| solid-icu-cdn                 | 6,493  | 6,494 | 6,542; +877 of +899               |
+| svelte-icu-cdn                | 6,975  | 6,982 | 7,042; +1,365 of +1,387           |
+
+The `fw-next-client-default` increment is **+68 B** (6,842 → 6,910): the payload boundary's join
+of an ancestor's instance and `<I18nClientOptions>`' context read. At release its ceiling is
+recomputed as the final measurement × 1.02 (6,910 × 1.02 → 7,049 today).
+
+- **The Next rows measure the root.** `fw-next-server-default-loader` resolves `@comvi/next`
+  under `react-server` (a row's own `conditions`, new in `size-check.mjs`);
+  `fw-next-client-default` reaches the internal payload boundary by its published file (a row's
+  `files`: a client reference, which Next follows by file path, not through `exports`).
+- **New row `fw-react-root-create-only`** (brief §6): an app that imports only `createI18n` from
+  the `@comvi/react` root, the code of `core-icu.ts`. Its increment over `core-icu` is capped at
+  0 B, so no loader, plugin, format or binding code may reach it; budget ceil(5,161 × 1.05) =
+  5,420 by the rule for a new row. Seen red with `@comvi/react`'s `sideEffects` set to `true`
+  (+133 B over core-icu).
+- **Not shipped: the production arm of the two-copies error.** Its smallest form (one short code,
+  `E_COMVI_REACT_CONTEXT`, thrown when a hook finds no provider of its own copy) measured
+  `react-icu-cdn` 6,273 B, +656 over `core-icu-cdn` against the cap +635 (+27 B over the
+  branch without it). Budgets move only on the owner's word, so production keeps the old
+  behaviour (a TypeError on the empty context); development names the two copies.

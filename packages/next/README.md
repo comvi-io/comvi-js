@@ -151,9 +151,10 @@ keys. Load that namespace in the layout too (`getI18n({ locale, ns: ["default", 
 ### Server or client: the build decides
 
 TypeScript does not tell a Server Component from a Client Component: the root declares both
-builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks and fails at
-`next build` (the server build has no such export); `createGetI18n` imported into a Client
-Component fails the same way. `detect()`, `persist()` and `devtools()` called in a Server Component
+builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks, and the server
+build has no such export: Turbopack fails `next build`; webpack only warns
+(`Attempted import error: 'useI18n' is not exported from '@comvi/next'`) and the page fails when
+it renders. `createGetI18n` imported into a Client Component fails the same way. `detect()`, `persist()` and `devtools()` called in a Server Component
 throw an error that says to pass them to `<I18nClientOptions plugins>`.
 
 ## Report errors with `onError`
