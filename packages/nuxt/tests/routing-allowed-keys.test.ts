@@ -5,7 +5,10 @@
  * the exported list, not names written here.
  */
 import { describe, expect, it, vi } from "vitest";
-import { ALLOWED_KEY_EXCEPTIONS, keysTheMatrixSets } from "@comvi/test-utils/routingPolicyContract";
+import {
+  ALLOWED_KEY_EXCEPTIONS,
+  keysThatChangeARow,
+} from "@comvi/test-utils/routingPolicyContract";
 import { LATER_KEYS, NUXT_ROUTING_KEYS } from "../src/runtime/_vendor/locale-routing";
 
 vi.mock("@nuxt/kit", () => ({
@@ -43,11 +46,35 @@ const setup = async (options: Record<string, unknown>) => {
 
 /** Keys a later 0.8 release implements in Nuxt: the shared ones and `pathnames` (lot B). */
 const NUXT_LATER = [...LATER_KEYS, "pathnames"];
-const covered = keysTheMatrixSets();
+const changing = keysThatChangeARow();
+
+/** The expected schema, written here independently of the exported list (review item 19). */
+const EXPECTED = {
+  routing: [
+    "locales",
+    "defaultLocale",
+    "localePrefix",
+    "localeCookie",
+    "pathnames",
+    "domains",
+    "localePrefixes",
+    "trailingSlash",
+    "localeDetection",
+    "redirectStatusCode",
+    "trustForwardedHost",
+    "alternateLinks",
+  ],
+  localeCookie: ["name", "maxAge", "secure", "sameSite", "domain"],
+  localeDetection: ["order", "redirectOn", "queryParam", "headerName", "resolveAcceptLanguage"],
+};
+
+it("the exported list is the expected schema", () => {
+  expect([...NUXT_ROUTING_KEYS].sort()).toEqual([...EXPECTED.routing].sort());
+});
 
 describe("comvi routing keys", () => {
-  it.each([...NUXT_ROUTING_KEYS])(
-    "%s changes a matrix row, throws later, or is a recorded exception",
+  it.each(EXPECTED.routing)(
+    "%s changes a matrix answer, throws later, or is a recorded exception",
     async (key) => {
       if (NUXT_LATER.includes(key)) {
         const value = key === "pathnames" ? { "/about": { de: "/ueber-uns" } } : true;
@@ -55,16 +82,44 @@ describe("comvi routing keys", () => {
         return;
       }
       expect(
-        covered.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
-        `${key}: no matrix row sets it and it is not in ALLOWED_KEY_EXCEPTIONS`,
+        changing.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
+        `${key}: no pair of matrix rows that differ in it answers differently, and it is not in ALLOWED_KEY_EXCEPTIONS`,
       ).toBe(true);
     },
   );
 
   it("redirectOn, nested in localeDetection, changes matrix rows; another value throws", async () => {
-    expect(covered.has("localeDetection.redirectOn")).toBe(true);
+    expect(changing.has("localeDetection.redirectOn")).toBe(true);
     await expect(setup({ localeDetection: { redirectOn: "some" } })).rejects.toThrow(
       '[@comvi/nuxt] `comvi.localeDetection.redirectOn` must be one of "root", "all".',
+    );
+  });
+});
+
+describe.each(["localeCookie", "localeDetection"] as const)("%s, nested", (group) => {
+  const sample: Record<string, unknown> = {
+    resolveAcceptLanguage: () => undefined,
+    order: [],
+    redirectOn: "all",
+    sameSite: "lax",
+    secure: true,
+    maxAge: 1,
+  };
+  it.each(EXPECTED[group])(
+    `${group}.%s is accepted and changes a matrix answer (or is an exception)`,
+    async (key) => {
+      await expect(setup({ [group]: { [key]: sample[key] ?? "x" } })).resolves.toBeUndefined();
+      const path = `${group}.${key}`;
+      expect(
+        changing.has(path) || path in ALLOWED_KEY_EXCEPTIONS,
+        `${path}: no pair of matrix rows that differ in it answers differently`,
+      ).toBe(true);
+    },
+  );
+
+  it("an unknown nested key throws", async () => {
+    await expect(setup({ [group]: { nope: 1 } })).rejects.toThrow(
+      `\`comvi.${group}.nope\` is not an option`,
     );
   });
 });

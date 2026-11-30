@@ -127,6 +127,12 @@ export const DETECTION_PRECEDENCE_CASES: readonly DetectionCase[] = [
     expected: "uk",
   },
   {
+    why: "the header source reads nothing without headerName",
+    settings: { localeDetection: { order: ["header", "cookie"] } },
+    request: { path: "/", cookies: { [DEFAULT_COOKIE]: "de" }, headers: { "x-locale": "uk" } },
+    expected: "de",
+  },
+  {
     why: "a configured header name matches whatever its case",
     settings: { localeDetection: { order: ["header", "cookie"], headerName: "X-Locale" } },
     request: { path: "/", cookies: { [DEFAULT_COOKIE]: "de" }, headers: { "x-locale": "uk" } },
@@ -691,6 +697,13 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     differs: { nuxt: LATER_NUXT_PATHNAMES },
   },
   {
+    why: "/de/about with a de cookie and no pathnames: the page",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    expected: page("de"),
+  },
+  {
     why: "the canonical path redirects to the encoded umlaut slug",
     kind: "document",
     settings: { ...AS_NEEDED, pathnames: { "/about": { uk: "/про-нас", de: "/über-uns" } } },
@@ -711,21 +724,50 @@ export const ALLOWED_KEY_EXCEPTIONS: Readonly<Record<string, string>> = {
   defaultLocale: "every row has it: the matrix's fixed routing (POLICY_DEFAULT_LOCALE)",
   detectLocale:
     "next only, a function: step 1 of 2.4, pinned in packages/next/tests/middleware.test.ts",
+  "localeDetection.resolveAcceptLanguage":
+    "a function, not data a row can carry: pinned by accept-language-parity.test.ts in both packages",
 };
 
-/** Every key the rows of this matrix set, top level and inside `localeDetection`. */
-export function keysTheMatrixSets(): Set<string> {
-  const keys = new Set<string>();
-  const rows: Array<{ settings: object }> = [
-    ...DETECTION_PRECEDENCE_CASES,
-    ...COOKIE_CONTROL_CASES,
-    ...RESPONSE_CASES,
+/** A row's settings as dotted paths (`localeDetection.order`), objects flattened. */
+function settingPaths(settings: object, prefix = ""): Map<string, string> {
+  const paths = new Map<string, string>();
+  for (const [key, value] of Object.entries(settings)) {
+    const path = prefix + key;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const inner = settingPaths(value, `${path}.`);
+      if (inner.size === 0) paths.set(path, "{}");
+      for (const [p, v] of inner) paths.set(p, v);
+    } else paths.set(path, JSON.stringify(value));
+  }
+  return paths;
+}
+
+/**
+ * Every key (a top-level name or a dotted path such as `localeDetection.redirectOn`) that
+ * CHANGES an answer of this matrix: two rows with the same request and kind whose settings
+ * differ in that key (among others) answer differently. A key that a row merely sets does
+ * not count. A top-level name counts when one of its paths does.
+ */
+export function keysThatChangeARow(): Set<string> {
+  type Row = { settings: object; request: PolicyRequest; kind?: string; answer: unknown };
+  const rows: Row[] = [
+    ...DETECTION_PRECEDENCE_CASES.map((r) => ({ ...r, answer: r.expected })),
+    ...COOKIE_CONTROL_CASES.map((r) => ({ ...r, answer: [r.expected, r.locale, r.dev] })),
+    ...RESPONSE_CASES.map((r) => ({ ...r, answer: r.expected })),
   ];
-  for (const { settings } of rows) {
-    for (const [key, value] of Object.entries(settings)) {
-      keys.add(key);
-      if (key === "localeDetection" && value) {
-        for (const inner of Object.keys(value)) keys.add(`localeDetection.${inner}`);
+  const keys = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i]!;
+      const b = rows[j]!;
+      if (a.kind !== b.kind || JSON.stringify(a.request) !== JSON.stringify(b.request)) continue;
+      if (JSON.stringify(a.answer) === JSON.stringify(b.answer)) continue;
+      const pa = settingPaths(a.settings);
+      const pb = settingPaths(b.settings);
+      for (const path of new Set([...pa.keys(), ...pb.keys()])) {
+        if (pa.get(path) === pb.get(path)) continue;
+        keys.add(path);
+        keys.add(path.split(".")[0]!);
       }
     }
   }
