@@ -2009,3 +2009,19 @@ each typegen commit of the lot:
   platform answer.
 - **Catalog twice** (C1): the directory scan's error for `<locale>.json` beside
   `default/<locale>.json`.
+
+## 2026-12-01: lot K3 review fixes, Node v24.22.1
+
+Provisional, owner 30.11.2026. No budget moved: both rows stay under the budgets the lot K3 entry
+set. Measured after each typegen commit of the review fixes, from `375a5efa`:
+
+| Row                 | Before | Template (A3) | Wording (B8) | Error code (C10) | Project id (C13) |  After | Budget |
+| ------------------- | -----: | ------------: | -----------: | ---------------: | ---------------: | -----: | -----: |
+| fw-next-plugin-node | 12,262 |           +12 |          +62 |              +68 |              +31 | 12,435 | 12,876 |
+| fw-nuxt-module      | 15,128 |           +12 |          +70 |              +94 |              +29 | 15,333 | 15,885 |
+
+- **Template**: `.{extension}` read as `.json` in the directory reader.
+- **Wording**: the reasons a reserved name is refused (a portability rule, `default` a future
+  option).
+- **Error code**: `PlatformError.code` and `.route`, read from the error answer's body.
+- **Project id**: the lookup requires a positive safe integer.
