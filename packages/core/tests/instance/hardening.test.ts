@@ -205,6 +205,22 @@ describe("the reporter is isolated", () => {
     }
   });
 
+  it("a console.warn hook that looks up another key during the fallback warning does not change what the outer t() renders", () => {
+    const { i18n } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { en: { a: "A-en", b: "B-en" }, de: { c: "C-de" } },
+    });
+    let inner = 0;
+    vi.spyOn(console, "warn").mockImplementation(() => {
+      inner++;
+      expect(i18n.t("c")).toBe("C-de");
+      expect(i18n.has("b")).toBe(true);
+    });
+    expect(i18n.t("a")).toBe("A-en");
+    expect(inner).toBe(1);
+  });
+
   it("an onError that calls has()/t() does not change what the outer t() renders", () => {
     let inner = false;
     let calls = 0;

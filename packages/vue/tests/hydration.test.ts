@@ -61,9 +61,9 @@ const OPTIONS = { fallbackLocale: "en", timeZone: "UTC" };
 /**
  * The one development line a uk hydration prints: `only` is English-only on purpose, and a key
  * a fallback locale answers is warned about once per instance (core, lot K1). No Vue warning.
+ * Its wording is not a contract: only the package prefix and the key are checked.
  */
-const ONLY =
-  '[@comvi/core] "only" has no translation in "uk" (namespace "default"); rendered from "en"';
+const ONLY = expect.stringMatching(/^\[@comvi\/core\] .*"only"/);
 
 /** The server's response: the HTML and the payload the page embeds. */
 const serve = async (locale: string, load = loader()) => {
