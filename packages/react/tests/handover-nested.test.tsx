@@ -91,6 +91,37 @@ describe("nested handovers", () => {
     expect([text("outer"), text("inner"), a.t("hi"), b.t("hi")]).toEqual(["a", "b", "a", "b"]);
   });
 
+  it("a stored commit calls the CURRENT outer one: P > C > G, then only G's payload changes (lot 0e item 13)", async () => {
+    // `up` in the handover's memo dependencies. P receives a new payload object of the same
+    // content: its view is the same state, so C's memo keeps its other inputs — without `up`
+    // it keeps the commit of P's OLD payload. G's later commit calls it: P's old payload is
+    // marked published, P's current one reads fresh again and is layered over everything the
+    // instance publishes since (a saved edit here renders the payload's old text).
+    const i = createI18n({ locale: "en", catalogs: { default: { en: { hi: "Hi" } } } });
+    // C's payload is one object (a stable server snapshot, as the handover's contract asks).
+    const c = { default: { en: { hi: "Hi" } } };
+    const tree = (p: HandoverCatalogs, g: HandoverCatalogs) => (
+      <I18nProvider i18n={i}>
+        <I18nHandover catalogs={p}>
+          <Probe id="p" />
+          <I18nHandover catalogs={c}>
+            <I18nHandover catalogs={g}>
+              <Probe id="g" />
+            </I18nHandover>
+          </I18nHandover>
+        </I18nHandover>
+      </I18nProvider>
+    );
+    const p2 = { default: { en: { hi: "Hi" } } };
+    const g1 = { page: { en: {} } };
+    const { rerender } = render(tree({ default: { en: { hi: "Hi" } } }, g1));
+    await act(async () => {});
+    await act(async () => rerender(tree(p2, g1)));
+    await act(async () => rerender(tree(p2, { page: { en: { x: "x" } } })));
+    await act(async () => i.add("en", { hi: "Saved" }));
+    expect([text("p"), text("g"), i.t("hi")]).toEqual(["Saved", "Saved", "Saved"]);
+  });
+
   it("a nested `null` over a catalog in place keeps it (server render, client render, commit)", async () => {
     const codes: string[] = [];
     const make = () =>
