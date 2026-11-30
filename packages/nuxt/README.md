@@ -60,6 +60,10 @@ export default defineNuxtConfig({
 });
 ```
 
+`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
 The functions go to `comvi.i18n.ts` next to it. A dynamic import returns a module, so the loader
 returns its `default`, the catalog. Catalogs are nested or flat JSON, `locales/<ns>/<locale>.json`:
 

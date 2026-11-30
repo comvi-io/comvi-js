@@ -150,8 +150,9 @@ test("1: the recipe on the first render: text, $t, param, plural, nested rich te
   expect(testText(html, "param")).toBe(UK["home.intro"].replace("{name}", "Ada"));
   expect(testText(html, "plural")).toMatch(/^2 /);
   expect(testText(html, "number")).toMatch(/^1\s234,5$/);
-  // 2026-01-01 23:30 UTC in Pacific/Kiritimati (the configured zone) is 2 January, 13:30.
-  expect(testText(html, "date")).toMatch(/13:30/);
+  // 2026-01-01 23:30 UTC in Pacific/Kiritimati (the configured zone) is 2 January, 13:30
+  // (in UTC, the browser's zone, it would be 1 January, 23:30).
+  expect(testText(html, "date")).toBe("02.01 13:30");
   // Nested rich text: <link><bold>…</bold></link> → <a><b>…</b></a>.
   expect(markup(html)).toMatch(
     /data-testid="rich">(?:<!--\[-->)?[^<]*<a href="https:\/\/comvi.io\/docs"><b>[^<]+<\/b><\/a>/,
