@@ -16,6 +16,12 @@ import {
 
 const LOCALES = ["en", "de", "uk"];
 const PKG = "@comvi/next";
+/** The two grammars: Next's (`[[...x]]`, `[...x]` one or more) and Nuxt's (`[[x]]`, `[...x]` zero or more). */
+const NEXT = { emptyRest: false } as const;
+const NUXT = { emptyRest: true } as const;
+const NEVER = { emptyRest: false, unprefixed: LOCALES } as const;
+const check = (map: object, opts: { emptyRest: boolean; unprefixed?: readonly string[] } = NEXT) =>
+  validatePathnames(map, LOCALES, PKG, opts);
 
 /** One or more fixtures per code: a function that must throw exactly that code. */
 export const FIXTURES: Record<string, Array<{ why: string; run: () => void; message: RegExp }>> = {
@@ -224,6 +230,141 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /pathnames\["\/team"\]\["de"\]` \("\/about"\) is the key of another page/,
     },
   ],
+  segment: [
+    {
+      why: "a parameter that is not a whole segment",
+      run: () => check({ "/users-[group]": {} }),
+      message:
+        /pathnames\["\/users-\[group\]"\]` has a segment outside the grammar \("users-\[group\]": a parameter is a whole segment/,
+    },
+    {
+      why: "unbalanced brackets",
+      run: () => check({ "/a/[[x]": {} }, NUXT),
+      message: /\("\[\[x\]": unbalanced brackets\)/,
+    },
+    {
+      why: "a parameter name used twice",
+      run: () => check({ "/a/[x]/[x]": {} }),
+      message: /\("\[x\]": a parameter name is used twice\)/,
+    },
+    {
+      why: "Nuxt's [[name]] under Next's grammar",
+      run: () => check({ "/a/[[x]]": {} }, NEXT),
+      message: /`\[\[name\]\]` is Nuxt's grammar; this adapter does not have it/,
+    },
+    {
+      why: "Next's [[...name]] under Nuxt's grammar",
+      run: () => check({ "/a/[[...x]]": {} }, NUXT),
+      message: /`\[\[\.\.\.name\]\]` is Next's grammar/,
+    },
+  ],
+  optional_not_last: [
+    {
+      why: "an optional segment that is not last",
+      run: () => check({ "/a/[[x]]/b/[[y]]": {} }, NUXT),
+      message:
+        /pathnames\["\/a\/\[\[x\]\]\/b\/\[\[y\]\]"\]` may have one variable-length segment, and only as the last one \("b" follows/,
+    },
+    {
+      why: "a catch-all in the middle of a value",
+      run: () => check({ "/a/[...x]": { de: "/b/[...x]/c" } }),
+      message: /\["de"\]` may have one variable-length segment/,
+    },
+  ],
+  dot_segment: [
+    {
+      why: "a .. segment in a key",
+      run: () => check({ "/a/../b": {} }),
+      message: /pathnames\["\/a\/\.\.\/b"\]` must not have a "\." or "\.\." segment/,
+    },
+    {
+      why: "a . segment in a literal value (lot A's maps too)",
+      run: () => validatePathnames({ "/about": { de: "/./ueber" } }, LOCALES, PKG),
+      message: /\["de"\]` must not have a "\." or "\.\." segment/,
+    },
+  ],
+  shape: [
+    {
+      why: "a parameter moved (Codex's loop needs this)",
+      run: () => check({ "/a/[x]/u": { de: "/r/v/[x]" } }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/a\/\[x\]\/u"\]\["de"\]` \("\/r\/v\/\[x\]"\) must keep the shape of its key: segment 2 is "\[x\]" in the key and "v" here\. A translation may only rename literal segments\.$/,
+    },
+    {
+      why: "a catch-all moved to the root",
+      run: () => check({ "/docs/[[...s]]": { de: "/[[...s]]" } }),
+      message: /segment 1 is "docs" in the key and "\[\[\.\.\.s\]\]" here/,
+    },
+    {
+      why: "parameters reordered",
+      run: () => check({ "/q/[a]/[b]": { de: "/q/[b]/[a]" } }),
+      message: /segment 2 is "\[a\]" in the key and "\[b\]" here/,
+    },
+    {
+      why: "a segment removed",
+      run: () => check({ "/items/[s]": { de: "/[s]" } }),
+      message: /segment 1 is "items" in the key and "\[s\]" here/,
+    },
+    {
+      why: "a segment added after a parameter",
+      run: () => check({ "/blog/[s]": { de: "/artikel/[s]/x" } }),
+      message: /segment 3 is absent in the key and "x" here/,
+    },
+    {
+      why: "a parameter renamed",
+      run: () => check({ "/blog/[slug]": { de: "/artikel/[s]" } }),
+      message: /segment 2 is "\[slug\]" in the key and "\[s\]" here/,
+    },
+    {
+      why: "a parameter in the value of a literal key",
+      run: () => check({ "/about": { de: "/ueber/[x]" } }),
+      message: /segment 2 is absent in the key and "\[x\]" here/,
+    },
+  ],
+  overlap: [
+    {
+      why: "two keys of equal rank at the same URLs",
+      run: () => check({ "/p/[id]": {}, "/p/[slug]": {} }),
+      message:
+        /pathnames\["\/p\/\[slug\]"\]` matches the same URLs as another page with the same rank \(`pathnames\["\/p\/\[id\]"\]`\): change a literal segment/,
+    },
+    {
+      why: "two values of equal rank in one locale",
+      run: () => check({ "/a/[x]": { de: "/r/[x]" }, "/b/[y]": { de: "/r/[y]" } }),
+      message: /pathnames\["\/b\/\[y\]"\]` in "de" \("\/r\/\[y\]"\) matches the same URLs/,
+    },
+    {
+      why: "a value and another page's untranslated key of equal rank",
+      run: () => check({ "/a/[x]": { de: "/r/[x]" }, "/r/[y]": {} }),
+      message: /pathnames\["\/r\/\[y\]"\]` in "de" \("\/r\/\[y\]"\) matches the same URLs/,
+    },
+  ],
+  optional_shadow: [
+    {
+      why: "a page and the same path plus [[name]]",
+      run: () => check({ "/p": {}, "/p/[[x]]": {} }, NUXT),
+      message:
+        /pathnames\["\/p"\]` is always outranked by another page that adds an optional last segment \(`pathnames\["\/p\/\[\[x\]\]"\]`/,
+    },
+    {
+      why: "a parameter page and the same path plus [[tab]]",
+      run: () => check({ "/p/[id]/[[tab]]": {}, "/p/[id]": {} }, NUXT),
+      message: /pathnames\["\/p\/\[id\]"\]` is always outranked/,
+    },
+  ],
+  unprefixed_overlap: [
+    {
+      why: "never: one literal for two pages in two locales",
+      run: () => check({ "/guide": { en: "/info" }, "/company": { de: "/info" } }, NEVER),
+      message:
+        /pathnames\["\/guide"\]` in "en" \("\/info"\) matches the same unprefixed URLs as another page in another locale that shares the route table \(`pathnames\["\/company"\]` in "de", "\/info"\)/,
+    },
+    {
+      why: "never: a root catch-all with a translated dynamic page",
+      run: () => check({ "/[...xs]": {}, "/blog/[s]": { de: "/artikel/[s]" } }, NEVER),
+      message: /matches the same unprefixed URLs/,
+    },
+  ],
 };
 
 describe("validatePathnames: every error of the grammar (2.2)", () => {
@@ -255,6 +396,49 @@ describe("validatePathnames: every error of the grammar (2.2)", () => {
       ),
     ).not.toThrow();
     expect(() => validatePathnames(undefined, LOCALES, PKG)).not.toThrow();
+  });
+});
+
+describe("validatePathnames: what design note B.2 accepts, and the winner it leaves", () => {
+  it.each([
+    ["a literal sibling of a template", { "/blog/new": {}, "/blog/[slug]": {} }, NEXT],
+    ["a deeper page under a catch-all", { "/shop/product/[id]": {}, "/shop/[...path]": {} }, NEXT],
+    [
+      "a root catch-all with a translated page (prefixed modes)",
+      { "/[...slug]": {}, "/blog/[slug]": { de: "/artikel/[slug]" } },
+      NUXT,
+    ],
+    [
+      "the exact parent of a catch-all that can be empty (Next)",
+      { "/p": {}, "/p/[[...xs]]": {} },
+      NEXT,
+    ],
+    ["the exact parent of a catch-all (Nuxt)", { "/docs": {}, "/docs/[...path]": {} }, NUXT],
+    ["crossing templates", { "/y/[b]": {}, "/[a]/x": {} }, NEXT],
+    ["a param and an optional at one position (Nuxt)", { "/p/[id]": {}, "/p/[[id]]": {} }, NUXT],
+    [
+      "a displaced key under another page's template",
+      { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": { de: "/sonder" } },
+      NEXT,
+    ],
+    [
+      "the plan's /info fixture (always, as-needed)",
+      { "/about": { de: "/info" }, "/info-page": { uk: "/info" } },
+      NEXT,
+    ],
+    [
+      "never: the higher-ranked record is its page's in both locales",
+      { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
+      NEVER,
+    ],
+  ] as const)("%s", (_why, map, opts) => {
+    expect(() => check(map, opts)).not.toThrow();
+  });
+
+  it("brackets without the adapter's options still throw `later` (the adapters' stub until their lot)", () => {
+    expect(() => validatePathnames({ "/blog/[s]": {} }, LOCALES, PKG)).toThrow(
+      /later 0\.8 release/,
+    );
   });
 });
 

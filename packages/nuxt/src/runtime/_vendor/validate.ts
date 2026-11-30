@@ -1,6 +1,6 @@
 // GENERATED from packages/locale-routing/src/validate.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { encodePath } from "./pathnames";
+import { compareRank, encodePath, parseTemplate, rankOf, type Template } from "./pathnames";
 
 // ---------------------------------------------------------------------------
 // Configuration errors: ONE table of codes, the same texts in both frameworks.
@@ -25,6 +25,14 @@ export const ROUTING_ERRORS = {
   locale_segment: "must not start with a locale code",
   duplicate: "is the same path as another page in this locale",
   value_is_key: "is the key of another page",
+  segment: "has a segment outside the grammar",
+  optional_not_last: "may have one variable-length segment, and only as the last one",
+  dot_segment: 'must not have a "." or ".." segment',
+  shape: "must keep the shape of its key",
+  overlap: "matches the same URLs as another page with the same rank",
+  optional_shadow: "is always outranked by another page that adds an optional last segment",
+  unprefixed_overlap:
+    "matches the same unprefixed URLs as another page in another locale that shares the route table",
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
@@ -53,83 +61,205 @@ export function routingError(
   return error;
 }
 
+/** How the adapter reads templates (design note B.0 H7). */
+export interface ValidateOptions {
+  /** `[...name]` also matches zero segments, and the grammar is Nuxt's (`[[name]]`, no `[[...name]]`). */
+  emptyRest: boolean;
+  /** The locales that share one unprefixed route table (B.1 `U`): all under `never`. */
+  unprefixed?: readonly string[];
+}
+
+/** The URL lengths (in segments) a template matches; the root (length 0) is never matched. */
+const lengths = (t: Template): [number, number] => {
+  const k = t.f.length;
+  return [Math.max(t.t === 2 ? k + 1 : k, 1), t.t === 0 ? k : t.t === 1 ? k + 1 : Infinity];
+};
+
+/** Do two templates match at least one common URL (design note B.1)? */
+export function intersects(a: Template, b: Template): boolean {
+  const [aLo, aHi] = lengths(a);
+  const [bLo, bHi] = lengths(b);
+  if (Math.max(aLo, bLo) > Math.min(aHi, bHi)) return false;
+  for (let i = 0; i < a.f.length && i < b.f.length; i++) {
+    const x = a.f[i];
+    const y = b.f[i];
+    if (typeof x === "string" && typeof y === "string" && x !== y) return false;
+  }
+  return true;
+}
+
 /**
- * Check a `pathnames` map against the grammar of routing contract 2.2 and throw
- * the first violation, naming the key and the locale. Brackets and `false` are
- * accepted by the contract but arrive in a later 0.8 release: until then they
- * throw `later`, never read as literal text.
+ * Check a `pathnames` map against the grammar of routing contract 2.2 and the rules of
+ * design note B.2, and throw the first violation, naming the key, the locale and, for a
+ * pair, the other entry. Without `opts` (an adapter that does not route `[param]`
+ * segments yet) a bracket throws `later`, never read as literal text. `false` throws
+ * `later` until lot C1.
  */
 export function validatePathnames(
   pathnames: unknown,
   locales: readonly string[],
   pkg: string,
+  opts?: ValidateOptions,
 ): void {
   if (pathnames === undefined) return;
   if (typeof pathnames !== "object" || pathnames === null || Array.isArray(pathnames)) {
     throw routingError(pkg, "page_not_object", "`pathnames`");
   }
   const map = pathnames as Record<string, unknown>;
-  const checkPath = (path: string, where: string) => {
+  const parse = (path: string, where: string): Template => {
     if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
     if (path === "/") throw routingError(pkg, "root", where);
     if (path.endsWith("/")) throw routingError(pkg, "trailing_slash", where);
     if (/[?#]/.test(path)) throw routingError(pkg, "query_or_hash", where);
     if (path.includes("%")) throw routingError(pkg, "encoded", where);
     if (path.includes("//")) throw routingError(pkg, "empty_segment", where);
-    if (/[[\]]/.test(path)) {
+    if (!opts && /[[\]]/.test(path)) {
       throw routingError(pkg, "later", where, ": `[param]` segments in `pathnames`");
     }
     if (/[():*]/.test(path)) throw routingError(pkg, "reserved_char", where);
-    const first = path.split("/")[1]!;
+    const segments = path.split("/");
+    if (segments.some((s) => s === "." || s === ".."))
+      throw routingError(pkg, "dot_segment", where);
+    const first = segments[1]!;
     if (locales.includes(first)) throw routingError(pkg, "locale_segment", where, ` ("${first}")`);
+    const t = parseTemplate(path, !!opts && opts.emptyRest);
+    if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
+    return t;
   };
-  // The path each page has in each locale: its value, else its key.
-  const seen = new Map<string, string>();
-  for (const key in map) {
-    const where = `\`pathnames["${key}"]\``;
-    checkPath(key, where);
+  const keyAt = (key: string) => `\`pathnames["${key}"]\``;
+  const at = (key: string, locale: string) => `\`pathnames["${key}"]["${locale}"]\``;
+  // Each page's template as a key and in each locale (its record, B.1), and the text.
+  const keys = Object.keys(map);
+  const tpl = new Map<string, Template>();
+  const recordOf = (key: string, locale: string): string =>
+    (map[key] as Record<string, string | undefined>)[locale] ?? key;
+  for (const key of keys) {
+    const keyT = parse(key, keyAt(key));
+    tpl.set(key, keyT);
     const byLocale = map[key];
     if (byLocale === false)
-      throw routingError(pkg, "later", where, ": `false` (a page outside i18n)");
+      throw routingError(pkg, "later", keyAt(key), ": `false` (a page outside i18n)");
     if (typeof byLocale !== "object" || byLocale === null || Array.isArray(byLocale)) {
-      throw routingError(pkg, "page_not_object", where);
+      throw routingError(pkg, "page_not_object", keyAt(key));
     }
     for (const locale in byLocale as Record<string, unknown>) {
-      const at = `\`pathnames["${key}"]["${locale}"]\``;
-      if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at);
+      if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at(key, locale));
       const value = (byLocale as Record<string, unknown>)[locale];
       if (value === false)
-        throw routingError(pkg, "later", at, ": `false` (a locale switched off)");
-      if (typeof value !== "string" || value === "") throw routingError(pkg, "locale_value", at);
-      checkPath(value, at);
+        throw routingError(pkg, "later", at(key, locale), ": `false` (a locale switched off)");
+      if (typeof value !== "string" || value === "")
+        throw routingError(pkg, "locale_value", at(key, locale));
+      tpl.set(value, parse(value, at(key, locale)));
+      // R1 (shape): a translation renames literal segments only. A key without a
+      // parameter may have any literal value.
+      if (keyT.f.some((s) => typeof s !== "string") || keyT.t || /[[\]]/.test(value)) {
+        const k = key.split("/");
+        const v = value.split("/");
+        for (let i = 1; i < k.length || i < v.length; i++) {
+          const literal = (s?: string) => s !== undefined && !s.startsWith("[");
+          if (!(literal(k[i]) && literal(v[i])) && k[i] !== v[i]) {
+            const q = (s?: string) => (s === undefined ? "absent" : `"${s}"`);
+            throw routingError(
+              pkg,
+              "shape",
+              `${at(key, locale)} ("${value}")`,
+              `: segment ${i} is ${q(k[i])} in the key and ${q(v[i])} here. A translation may only rename literal segments`,
+            );
+          }
+        }
+      }
     }
   }
-  const keys = new Set(Object.keys(map).map(encodePath));
-  for (const key in map) {
+  const encodedKeys = new Set(keys.map(encodePath));
+  for (const key of keys) {
     for (const [locale, value] of Object.entries(map[key] as Record<string, string>)) {
-      if (encodePath(value) !== encodePath(key) && keys.has(encodePath(value))) {
-        throw routingError(
-          pkg,
-          "value_is_key",
-          `\`pathnames["${key}"]["${locale}"]\` ("${value}")`,
+      if (
+        !/[[\]]/.test(value) &&
+        encodePath(value) !== encodePath(key) &&
+        encodedKeys.has(encodePath(value))
+      ) {
+        throw routingError(pkg, "value_is_key", `${at(key, locale)} ("${value}")`);
+      }
+    }
+  }
+  // Pairs in one namespace: the keys (`""`) and each locale's records.
+  const seen = new Map<string, string>();
+  for (const locale of ["", ...locales]) {
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]!;
+      const path = locale ? recordOf(key, locale) : key;
+      const where = locale ? `${keyAt(key)} in "${locale}" ("${path}")` : keyAt(key);
+      const other = seen.get(`${locale}\n${encodePath(path)}`);
+      if (other !== undefined) throw routingError(pkg, "duplicate", where, ` (${keyAt(other)})`);
+      seen.set(`${locale}\n${encodePath(path)}`, key);
+      for (let j = 0; j < i; j++) {
+        const otherKey = keys[j]!;
+        const otherPath = locale ? recordOf(otherKey, locale) : otherKey;
+        checkPair(
+          path,
+          otherPath,
+          where,
+          locale ? `${keyAt(otherKey)} ("${otherPath}")` : keyAt(otherKey),
         );
       }
     }
   }
-  for (const locale of locales) {
-    for (const key in map) {
-      const value = (map[key] as Record<string, string | undefined>)[locale] ?? key;
-      const path = encodePath(value);
-      const other = seen.get(`${locale}\n${path}`);
-      if (other !== undefined) {
-        throw routingError(
-          pkg,
-          "duplicate",
-          `\`pathnames["${key}"]\` in "${locale}" ("${value}")`,
-          ` (\`pathnames["${other}"]\`)`,
-        );
+  // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`).
+  const shared = (opts && opts.unprefixed) || [];
+  for (const l1 of shared) {
+    for (const l2 of shared) {
+      if (l1 === l2) continue;
+      for (const k1 of keys) {
+        for (const k2 of keys) {
+          if (k1 === k2) continue;
+          const a = tpl.get(recordOf(k1, l1))!;
+          const b = tpl.get(recordOf(k2, l2))!;
+          if (!intersects(a, b)) continue;
+          const order = compareRank(rankOf(a), rankOf(b));
+          const winner = order < 0 ? k1 : k2;
+          if (
+            order === 0 ||
+            encodePath(recordOf(winner, l1)) !== encodePath(recordOf(winner, l2))
+          ) {
+            throw routingError(
+              pkg,
+              "unprefixed_overlap",
+              `${keyAt(k1)} in "${l1}" ("${recordOf(k1, l1)}")`,
+              ` (${keyAt(k2)} in "${l2}", "${recordOf(k2, l2)}"): give the two pages paths that do not overlap, or the same path in both locales for the page that wins`,
+            );
+          }
+        }
       }
-      seen.set(`${locale}\n${path}`, key);
+    }
+  }
+
+  function checkPair(path: string, otherPath: string, where: string, other: string) {
+    const a = tpl.get(path)!;
+    const b = tpl.get(otherPath)!;
+    if (!intersects(a, b)) return;
+    const ra = rankOf(a);
+    const rb = rankOf(b);
+    const order = compareRank(ra, rb);
+    if (order === 0) {
+      throw routingError(
+        pkg,
+        "overlap",
+        where,
+        ` (${other}): change a literal segment of one of them so that one URL belongs to one page`,
+      );
+    }
+    // The first difference is the end of one and a final `[[name]]` of the other: the
+    // longer one wins at every URL of the shorter, so the shorter could never render.
+    let i = 0;
+    while (ra[i] === rb[i]) i++;
+    if (ra[i]! * rb[i]! === 2) {
+      const [loser, winner] = ra[i] === 1 ? [where, other] : [other, where];
+      throw routingError(
+        pkg,
+        "optional_shadow",
+        loser,
+        ` (${winner}): drop the optional segment or give the two pages different literal segments`,
+      );
     }
   }
 }

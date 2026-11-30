@@ -32,6 +32,83 @@ export const encodeSegment = (segment: string): string => {
 export const encodePath = (path: string): string => path.split("/").map(encodeSegment).join("/");
 
 /**
+ * A template's tail: 0 none, 1 `[[name]]` (zero or one segment), 2 `[...name]` (one or
+ * more), 3 `[...name]` under `emptyRest` and 4 `[[...name]]` (zero or more).
+ */
+export type Tail = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * A key or a value of `pathnames`, parsed (design note A.1). `f`: the fixed segments, a
+ * literal in the encoded form or `{ n }` for `[n]`; `t` and `n`: the tail and its name.
+ * At most one tail and it is last, so a URL parses against a template in one way only.
+ */
+export interface Template {
+  readonly f: readonly (string | { readonly n: string })[];
+  readonly t: Tail;
+  readonly n: string;
+}
+
+/**
+ * THE template parser, shared by validation and compilation (H4). A grammar violation
+ * comes back as `[code, detail]` for `validatePathnames` to throw; compilation only ever
+ * sees validated input. The grammar of `[...]` depends on the adapter: `[[name]]` is
+ * Nuxt's (`emptyRest`), `[[...name]]` Next's.
+ */
+export function parseTemplate(
+  path: string,
+  emptyRest: boolean,
+): Template | [code: "segment" | "optional_not_last", detail: string] {
+  const f: (string | { n: string })[] = [];
+  const names: string[] = [];
+  let t: Tail = 0;
+  let n = "";
+  for (const segment of path.split("/").slice(1)) {
+    if (t) return ["optional_not_last", ` ("${segment}" follows the variable-length segment)`];
+    if (!/[[\]]/.test(segment)) {
+      f.push(encodeSegment(segment));
+      continue;
+    }
+    const m = /^\[(\[)?(\.{3})?(\w+)\](\])?$/.exec(segment);
+    const bad = !m
+      ? "a parameter is a whole segment: `[name]`, `[...name]`, " +
+        (emptyRest ? "`[[name]]`" : "`[[...name]]`")
+      : !m[1] !== !m[4]
+        ? "unbalanced brackets"
+        : names.includes(m[3]!)
+          ? "a parameter name is used twice"
+          : m[1] && (m[2] ? emptyRest : !emptyRest)
+            ? (m[2] ? "`[[...name]]` is Next's" : "`[[name]]` is Nuxt's") +
+              " grammar; this adapter does not have it"
+            : "";
+    if (bad) return ["segment", ` ("${segment}": ${bad})`];
+    names.push(m![3]!);
+    if (!m![1] && !m![2]) f.push({ n: m![3]! });
+    else {
+      t = m![1] ? (m![2] ? 4 : 1) : emptyRest ? 3 : 2;
+      n = m![3]!;
+    }
+  }
+  return { f, t, n };
+}
+
+/**
+ * The sort key of design note B.1: per fixed segment literal 4, `[name]` 3; then the tail,
+ * `[[name]]` 2, a catch-all 0; then the end marker 1. Compared left to right, the larger
+ * number at the first difference ranks higher.
+ */
+export const rankOf = (t: Template): number[] => [
+  ...t.f.map((s) => (typeof s === "string" ? 4 : 3)),
+  ...(t.t === 1 ? [2] : t.t ? [0] : []),
+  1,
+];
+
+/** Negative when `a` ranks higher, positive when `b` does, 0 for equal rank. */
+export function compareRank(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return b[i]! - a[i]!;
+  return 0;
+}
+
+/**
  * A path as the map compares it: duplicate slashes collapsed, a single trailing
  * slash split off (re-attached to the result by the caller), encoded.
  */
