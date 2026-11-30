@@ -2026,8 +2026,8 @@ What cost the bytes:
   the identity check in the reporter, and the re-arm in `ing`/`Core.f`, ≈ +86 B; an env per
   namespace so the renderer's `missing_param`/`syntax` carry `ns` (D5), +23 B (measured by
   reverting only that part: 5,228 B); `ns: x?.n` in `scanner.ts`/`cache.ts`, +11 B on
-  core-compile. Measured alternatives kept: a `Set` per namespace instead of an object (+22 B),
-  a code-name test for the event codes instead of "a report with no key is an event" (+8 B).
+  core-compile. Measured and dropped: a `Set` per namespace with the two event codes tested by
+  name (instead of an object and "a report with no key is an event"), +22 B together (5,273 B).
 - **C7 (`has()` with an invalid locale): +4 B.** One shared `loc()` for `t()` and `has()`.
 - **Store opaque: 0 B** (types only).
 - **devtools default version: −2 B** (`VERSION` is already in the module; `"latest"` leaves).
