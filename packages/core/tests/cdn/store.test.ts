@@ -327,6 +327,25 @@ describe("api(base, { key })", () => {
     await expect(load("a", "x", sig())).rejects.toThrow("not a catalog");
   });
 
+  it("without Web Crypto, two copies of the core sharing one store never serve one key's catalog to another (lot K1 review item 4)", async () => {
+    vi.stubGlobal("crypto", {});
+    // Two loaded copies of the cdn module: each has its own module state.
+    vi.resetModules();
+    const one = await import("../../src/cdn");
+    vi.resetModules();
+    const two = await import("../../src/cdn");
+    const store = one.createCatalogStore();
+    const f = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+      const auth = (init!.headers as Record<string, string>).Authorization;
+      return new Response(JSON.stringify(body("en", "default", { who: auth })));
+    }) as unknown as typeof fetch;
+    const a = one.api("https://api.example", { key: "project-a", fetch: f, store });
+    const b = two.api("https://api.example", { key: "project-b", fetch: f, store });
+    expect(await a("en", "default", sig())).toEqual({ who: "Bearer project-a" });
+    expect(await b("en", "default", sig())).toEqual({ who: "Bearer project-b" });
+    expect(await a("en", "default", sig())).toEqual({ who: "Bearer project-a" });
+  });
+
   it("the store key holds no credential: the store sees a SHA-256 partition, never the key", async () => {
     const { f } = fake({ body: body("en", "default", { a: "one" }) });
     // The store is opaque to apps (lot K1 item 3); the test reaches the loaders' seam to read

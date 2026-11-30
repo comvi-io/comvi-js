@@ -30,8 +30,8 @@
  * answers its canonical case, `pt-BR` for `pt-br`, so the one key equal in any case is
  * read when none is spelled exactly), and a body without the pair (the platform leaves
  * out unknown locales) fails with its own message.
- * In a store, an `api()` loader's catalogs are kept under the SHA-256 of its key (a
- * counter per loader where Web Crypto is missing), never the key: no store, and no map
+ * In a store, an `api()` loader's catalogs are kept under the SHA-256 of its key, never the
+ * key (where Web Crypto is missing the loader does not use the store): no store, and no map
  * of one, holds the credential, and two keys behind one URL never share a catalog.
  *
  * A signal that is already aborted is refused before any request, with or without a store.
@@ -254,14 +254,14 @@ export const cdn = (base: string, o: CdnOptions = {}): Loader =>
 const own = (o: unknown, k: string): any =>
   o && Object.prototype.hasOwnProperty.call(o, k) ? (o as Record<string, unknown>)[k] : undefined;
 
-/** Partitions of loaders whose key cannot be hashed (no Web Crypto): one per loader. */
-let ids = 0;
-
 /** A loader that reads the platform API under `base` (e.g. `https://api.comvi.io`) with a project API key. */
 export const api = (base: string, o: ApiOptions): Loader => {
   const s = o.store as unknown as Store | undefined;
   // The store partition of this key: its SHA-256, never the key itself, so neither a store
-  // nor its map holds the credential; two keys behind one URL never share a catalog.
+  // nor its map holds the credential; two keys behind one URL never share a catalog. Without
+  // Web Crypto (or when `digest()` fails) there is no partition that two copies of the core
+  // sharing the store could not both pick, so the loader bypasses the store: each load is its
+  // own request (lot K1 review item 4).
   const part = (async () => {
     try {
       return [
@@ -270,7 +270,7 @@ export const api = (base: string, o: ApiOptions): Loader => {
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
     } catch {
-      return "#" + ++ids;
+      return "";
     }
   })();
   return mk((l, n) => `${base.replace(/\/$/, "")}/v1/translations?locales=${l}&namespaces=${n}`, {
@@ -303,7 +303,8 @@ export const api = (base: string, o: ApiOptions): Loader => {
     store:
       s &&
       ({
-        g: (k, load) => part.then((p) => s.g(k + "\0" + p, load)),
+        g: (k, load) =>
+          part.then((p) => (p ? s.g(k + "\0" + p, load) : load({}).then((r) => r[0]))),
       } satisfies Store as unknown as CatalogStore),
   });
 };

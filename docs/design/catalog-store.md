@@ -48,12 +48,13 @@ raise for that fix). The ceilings are not raised for the store, and only the own
 - **`api(base, { key })`** reads `GET <base>/v1/translations?locales=<locale>&namespaces=<ns>` with
   `Authorization: Bearer <key>`, the platform's public route for runtime loaders, and answers
   `namespaces[ns][locale]` of the body, reading own properties only; a body without the pair fails
-  with its own message. In a store its catalogs are kept under the SHA-256 of the key (a counter
-  per loader where Web Crypto is missing), never the key itself, so no store holds the credential
-  and two projects behind one URL never share a catalog. It is for servers and scripts: a key in a
+  with its own message. In a store its catalogs are kept under the SHA-256 of the key, never the key
+  itself, so no store holds the credential and two projects behind one URL never share a catalog.
+  Where Web Crypto is missing (or `digest()` fails) the loader does not use the store: a counter
+  per loader, the earlier fallback, starts at the same number in every loaded copy of the core, so
+  two copies sharing one store could serve one project's catalog to the other (lot K1 review). It is for servers and scripts: a key in a
   browser bundle is readable by anyone.
-- **The store is opaque.** Its one method is the loaders' seam (`@internal` in the typings);
-  application code only creates one and passes it on. A failed first fetch removes its entry, so
+- **Application code only creates a store and passes it on.** A failed first fetch removes its entry, so
   failed URLs do not accumulate in a process-level store.
 
 ## Consequences
