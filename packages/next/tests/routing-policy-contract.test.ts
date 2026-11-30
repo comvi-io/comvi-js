@@ -1,0 +1,139 @@
+// @vitest-environment node
+// Node, not happy-dom: `Sec-Fetch-Dest` (which tells a load from a client-router fetch)
+// is a forbidden header in a browser-like environment and would be dropped.
+/**
+ * `@comvi/next` against the shared routing-policy contract
+ * (`@comvi/test-utils/routingPolicyContract`): B6 detection precedence, B8 cookie
+ * control and the 2.4 response table, each row through `createMiddleware`. A `client`
+ * row is a request of Next's client router (`Sec-Fetch-Dest: empty`) followed, when it
+ * lands, by the cookie the routing provider writes in the browser.
+ *
+ * Every row the matrix has is run, except one that names a difference for next; the
+ * last test counts them.
+ */
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import {
+  COOKIE_CONTROL_CASES,
+  DEFAULT_COOKIE,
+  DETECTION_PRECEDENCE_CASES,
+  POLICY_DEFAULT_LOCALE,
+  POLICY_LOCALES,
+  RESPONSE_CASES,
+  type PolicyRequest,
+  type ResponseSettings,
+} from "@comvi/test-utils/routingPolicyContract";
+import { createMiddleware } from "../src/middleware/createMiddleware";
+import { defineRouting } from "../src/routing/defineRouting";
+import { cookieAfterNavigation } from "../src/routing/context";
+import type { Routing } from "../src/routing/types";
+
+const ORIGIN = "https://example.com";
+
+const cookieName = (settings: ResponseSettings) => {
+  const cookie = settings.localeCookie;
+  if (cookie === false) return undefined;
+  if (typeof cookie === "string") return cookie;
+  return cookie?.name ?? DEFAULT_COOKIE;
+};
+
+function request(path: string, req: PolicyRequest, kind: "document" | "client") {
+  const query = new URLSearchParams(req.query ?? {}).toString();
+  const nextRequest = new NextRequest(`${ORIGIN}${path}${query ? `?${query}` : ""}`, {
+    headers: { ...req.headers, "sec-fetch-dest": kind === "document" ? "document" : "empty" },
+  });
+  // `cookie` is a forbidden header under happy-dom.
+  for (const [name, value] of Object.entries(req.cookies ?? {}))
+    nextRequest.cookies.set(name, value);
+  // A row that does not reach the middleware as written would test nothing.
+  expect(nextRequest.headers.get("sec-fetch-dest")).toBe(
+    kind === "document" ? "document" : "empty",
+  );
+  return nextRequest;
+}
+
+function run(
+  settings: ResponseSettings,
+  req: PolicyRequest,
+  kind: "document" | "client" = "document",
+) {
+  const config = {
+    locales: [...POLICY_LOCALES] as string[],
+    defaultLocale: POLICY_DEFAULT_LOCALE as string,
+    ...settings,
+  };
+  const response = createMiddleware(config)(request(req.path, req, kind));
+  const location = response.headers.get("location");
+  const name = cookieName(settings);
+  return {
+    response,
+    status: location ? 307 : 200,
+    location: location ? location.slice(ORIGIN.length) : null,
+    locale: response.headers.get("x-comvi-locale")!,
+    written: (name && response.cookies.get(name)) || undefined,
+    config,
+  };
+}
+
+describe("routing-policy contract (next): B6 detection precedence", () => {
+  it.each(DETECTION_PRECEDENCE_CASES)("$why", ({ settings, request: req, expected }) => {
+    expect(run(settings, req).locale).toBe(expected);
+  });
+});
+
+describe("routing-policy contract (next): B8 cookie control", () => {
+  it.each(COOKIE_CONTROL_CASES)("$why", ({ settings, request: req, dev, expected, locale }) => {
+    if (dev) vi.stubEnv("NODE_ENV", "development");
+    const result = run(settings, req);
+    const written = result.written
+      ? {
+          name: result.written.name,
+          value: result.written.value,
+          maxAge: result.written.maxAge,
+          sameSite: result.written.sameSite,
+          secure: result.written.secure,
+          ...(result.written.domain === undefined ? {} : { domain: result.written.domain }),
+        }
+      : null;
+    expect(written).toEqual(expected);
+    expect(result.locale).toBe(locale);
+  });
+});
+
+let ran = 0;
+const named = RESPONSE_CASES.filter((row) => row.differs?.next);
+
+describe("routing-policy contract (next): 2.4 the response", () => {
+  it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
+    "$kind: $why",
+    ({ settings, request: req, kind, from, expected }) => {
+      const result = run(settings, req, kind);
+      let cookie = result.written ? result.written.value : null;
+      if (kind === "client" && result.status === 200 && cookie === null) {
+        // What the routing provider writes in the browser once the page has landed.
+        const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
+        const routing: Routing = defineRouting({
+          locales,
+          defaultLocale,
+          localePrefix,
+          localeCookie,
+        });
+        const previous = from ? run(settings, { ...req, path: from }).locale : expected.locale;
+        cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
+      }
+      expect({
+        status: result.status,
+        location: result.location,
+        locale: result.locale,
+        cookie,
+      }).toEqual(expected);
+      ran++;
+    },
+  );
+
+  afterAll(() => {
+    // Every row ran, but those that name a difference for next (with a reason).
+    expect(ran + named.length).toBe(RESPONSE_CASES.length);
+    for (const row of named) expect(row.differs!.next).toMatch(/\S/);
+  });
+});

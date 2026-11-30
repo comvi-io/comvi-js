@@ -1,0 +1,135 @@
+/**
+ * Routing contract 2.1 in `@comvi/nuxt`: an unknown `comvi` key is a build error,
+ * an allowed key whose release has not come yet throws `later`, `pathnames` is
+ * checked (and throws `later` until the next 0.8 release), and so does an options
+ * file in a layer.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@nuxt/kit", () => ({
+  defineNuxtModule: (definition: unknown) => definition,
+  createResolver: () => ({ resolve: (path: string) => `/resolved/${path}` }),
+  findPath: vi.fn(async () => undefined),
+  addPlugin: vi.fn(),
+  addTemplate: vi.fn(),
+  addImports: vi.fn(),
+  addComponent: vi.fn(),
+  addServerImports: vi.fn(),
+  addServerPlugin: vi.fn(),
+  addRouteMiddleware: vi.fn(),
+  extendPages: vi.fn(),
+}));
+
+const nuxtStub = (layers: unknown[] = []) =>
+  ({
+    hook: vi.fn(),
+    options: {
+      runtimeConfig: { public: {} },
+      srcDir: "/absent-src",
+      rootDir: "/absent-root",
+      build: { transpile: [] },
+      vite: { optimizeDeps: { include: [] } },
+      _layers: [{ cwd: "/absent-root", config: {} }, ...layers],
+    },
+  }) as never;
+
+const setup = async (options: Record<string, unknown>, layers?: unknown[]) => {
+  const definition = (await import("../src/module")).default as unknown as {
+    setup(options: unknown, nuxt: unknown): Promise<void>;
+  };
+  return definition.setup(
+    { locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC", ...options },
+    nuxtStub(layers),
+  );
+};
+
+let dir: string | undefined;
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = undefined;
+});
+
+describe("comvi keys (2.1)", () => {
+  it("an unknown key is a build error that names it", async () => {
+    await expect(setup({ pathname: {} })).rejects.toThrow(
+      "[@comvi/nuxt] `comvi.pathname` is not an option.",
+    );
+  });
+
+  it("use and detectLocale are not module keys (a function does not serialize)", async () => {
+    await expect(setup({ use: [] })).rejects.toThrow("`comvi.use` is not an option.");
+    await expect(setup({ detectLocale: () => "en" })).rejects.toThrow(
+      "`comvi.detectLocale` is not an option.",
+    );
+  });
+
+  it("a localePrefix outside the three modes", async () => {
+    await expect(setup({ localePrefix: "sometimes" })).rejects.toThrow(
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never".',
+    );
+  });
+
+  it.each([
+    ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
+    ["localePrefixes", { de: "/deutsch" }],
+    ["trailingSlash", true],
+    ["redirectStatusCode", 308],
+    ["trustForwardedHost", true],
+    ["alternateLinks", true],
+  ])("%s arrives later and throws until then", async (key, value) => {
+    await expect(setup({ [key]: value })).rejects.toThrow(
+      `[@comvi/nuxt] \`comvi.${key}\` is not available yet: it arrives in a later 0.8 release.`,
+    );
+  });
+
+  it("pathnames is checked by the shared grammar first", async () => {
+    await expect(setup({ pathnames: { "/about/": { de: "/ueber-uns" } } })).rejects.toThrow(
+      '[@comvi/nuxt] `pathnames["/about/"]` must not end with "/".',
+    );
+  });
+
+  it("a valid pathnames arrives later and throws until then", async () => {
+    await expect(setup({ pathnames: { "/about": { de: "/ueber-uns" } } })).rejects.toThrow(
+      "[@comvi/nuxt] `comvi.pathnames` is not available yet",
+    );
+  });
+
+  it("comvi.i18n in a layer arrives later and throws until then", async () => {
+    dir = mkdtempSync(join(tmpdir(), "comvi-layer-"));
+    mkdirSync(join(dir, "app"));
+    writeFileSync(join(dir, "app", "comvi.i18n.ts"), "export default () => ({})\n");
+    await expect(
+      setup({}, [{ cwd: dir, config: { srcDir: join(dir, "app"), rootDir: dir } }]),
+    ).rejects.toThrow(/comvi\.i18n\.ts` \(comvi\.i18n in a layer\) is not available yet/);
+  });
+
+  it("a layer without an options file builds", async () => {
+    dir = mkdtempSync(join(tmpdir(), "comvi-layer-"));
+    await expect(setup({}, [{ cwd: dir, config: { rootDir: dir } }])).resolves.toBeUndefined();
+  });
+});
+
+describe("locales repeated after layers merge (2.1)", () => {
+  it("collapse to one, the first one winning", async () => {
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi: Record<string, unknown> } } };
+    };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await definition.setup(
+      {
+        locales: [{ code: "en", name: "English" }, "de", "en", { code: "de", name: "Layer" }],
+        defaultLocale: "en",
+        timeZone: "UTC",
+      },
+      nuxt,
+    );
+    const { locales, localeObjects } = nuxt.options.runtimeConfig.public.comvi;
+    expect(locales).toEqual(["en", "de"]);
+    expect(localeObjects).toEqual({ en: { code: "en", name: "English" }, de: { code: "de" } });
+  });
+});

@@ -1,0 +1,442 @@
+// GENERATED from packages/locale-routing/src/pathnames.ts — do not edit;
+// run pnpm --filter @comvi/nuxt vendor
+/**
+ * Locale-specific slug overrides per canonical path,
+ * e.g. `{ "/about": { de: "/ueber-uns" } }`.
+ */
+export type PathnamesMap = Record<string, Record<string, string | false | undefined> | false>;
+
+// ---------------------------------------------------------------------------
+// `pathnames`: one compiled form per map object (2.2–2.4 of the routing contract).
+//
+// The map is written in readable text (`/über-uns`) and validated by
+// `validatePathnames`. Every comparison runs on ONE encoded form: each segment
+// decoded (when it decodes) and re-encoded with `encodeURIComponent`, so the
+// readable config, the percent-encoded request path and a hand-encoded href all
+// meet. Generated map values are emitted in that encoded form.
+//
+// Compiled once per map object and grammar into lookup tables, so a call does no
+// pass over the map; a map without brackets never builds a pattern list.
+// ---------------------------------------------------------------------------
+
+/** One segment in the comparison form; a malformed `%` sequence stays as written. */
+export const encodeSegment = (segment: string): string => {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment));
+  } catch {
+    return segment;
+  }
+};
+
+/** A path in the one encoded form every `pathnames` comparison uses. */
+export const encodePath = (path: string): string => path.split("/").map(encodeSegment).join("/");
+
+/**
+ * A template's tail: 0 none, 1 `[[name]]` (zero or one segment), 2 `[...name]` (one or
+ * more), 3 `[...name]` under `emptyRest` and 4 `[[...name]]` (zero or more).
+ */
+export type Tail = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * A key or a value of `pathnames`, parsed (design note A.1). `f`: the fixed segments, a
+ * literal in the encoded form or `{ n }` for `[n]`; `t` and `n`: the tail and its name.
+ * At most one tail and it is last, so a URL parses against a template in one way only.
+ */
+export interface Template {
+  readonly f: readonly (string | { readonly n: string })[];
+  readonly t: Tail;
+  readonly n: string;
+}
+
+/**
+ * THE template parser, shared by validation and compilation (H4). A grammar violation
+ * comes back as `[code, detail]` for `validatePathnames` to throw; compilation only ever
+ * sees validated input. The grammar of `[...]` depends on the adapter: `[[name]]` is
+ * Nuxt's (`emptyRest`), `[[...name]]` Next's.
+ */
+export function parseTemplate(
+  path: string,
+  emptyRest: boolean,
+): Template | [code: "segment" | "optional_not_last", detail: string] {
+  const f: (string | { n: string })[] = [];
+  const names: string[] = [];
+  let t: Tail = 0;
+  let n = "";
+  for (const segment of path.split("/").slice(1)) {
+    if (t) return ["optional_not_last", ` ("${segment}" follows it)`];
+    if (!/[[\]]/.test(segment)) {
+      f.push(encodeSegment(segment));
+      continue;
+    }
+    const m = /^\[(\[)?(\.{3})?(\w+)\](\])?$/.exec(segment);
+    // Not a whole-segment parameter, unbalanced, a name used twice, or the other adapter's
+    // optional form (`[[name]]` is Nuxt's, `[[...name]]` Next's).
+    if (
+      !m ||
+      !m[1] !== !m[4] ||
+      names.includes(m[3]!) ||
+      (m[1] && (m[2] ? emptyRest : !emptyRest))
+    ) {
+      return ["segment", ` ("${segment}")`];
+    }
+    names.push(m![3]!);
+    if (!m![1] && !m![2]) f.push({ n: m![3]! });
+    else {
+      t = m![1] ? (m![2] ? 4 : 1) : emptyRest ? 3 : 2;
+      n = m![3]!;
+    }
+  }
+  return { f, t, n };
+}
+
+/**
+ * The sort key of design note B.1: per fixed segment literal 4, `[name]` 3; then the tail,
+ * `[[name]]` 2, a catch-all 0; then the end marker 1. Compared left to right, the larger
+ * number at the first difference ranks higher.
+ */
+export const rankOf = (t: Template): number[] => [
+  ...t.f.map((s) => (typeof s === "string" ? 4 : 3)),
+  ...(t.t === 1 ? [2] : t.t ? [0] : []),
+  1,
+];
+
+/** Negative when `a` ranks higher, positive when `b` does, 0 for equal rank. */
+export function compareRank(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return b[i]! - a[i]!;
+  return 0;
+}
+
+/** Wire form: bytes as they stand in a URL. A rest is an array of segments; an absent tail has no key. */
+export type Captures = Readonly<Record<string, string | readonly string[]>>;
+/** Page identity. `key` is the `pathnames` key as written. */
+export interface PageRef {
+  readonly key: string;
+  readonly captures: Captures;
+}
+
+declare const compiledBrand: unique symbol;
+/** A `pathnames` map compiled for one adapter's grammar. Opaque. */
+export interface CompiledPathnames {
+  readonly [compiledBrand]: true;
+}
+
+/**
+ * An incoming URL read in a locale (design note A.1). `t: 0` enabled there, with `via` 1 (the
+ * locale's own record), 2 (a displaced key, or the page moved to its fixed point) or 3
+ * (another locale's record); `t: 1` the page is disabled in the locale and `t: 2` it is
+ * outside i18n (both lot C1); `undefined` not in the map.
+ */
+export type Resolved =
+  | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
+  | { readonly t: 1; readonly key: string; readonly captures: Captures }
+  | { readonly t: 2; readonly key: string }
+  | undefined;
+
+/** A pattern record in a ranked list: the page's key, the template, its sort key. */
+interface Pattern {
+  key: string;
+  p: Template;
+  r: number[];
+}
+interface Page {
+  /** the key's template */
+  k: Template;
+  /** locale → the value's template */
+  v: Map<string, Template>;
+}
+/** One-letter fields: they are not mangled, and this ships to the Edge. */
+interface Compiled {
+  /** key → page */
+  p: Map<string, Page>;
+  /** encoded literal key → key */
+  k: Map<string, string>;
+  /** locale → encoded literal value → key */
+  l: Map<string, Map<string, string>>;
+  /** encoded literal value → the keys of the pages that have it, in any locale */
+  o: Map<string, Set<string>>;
+  /** encoded literal value → the locales that have it */
+  s: Map<string, Set<string>>;
+  /** the pattern lists, ranked: `""` for the keys, else a locale's records; built on first use */
+  x: Map<string, Pattern[]> | undefined;
+  /** the hop bound of the fixed point: pattern pages + 1 */
+  b: number;
+}
+
+/**
+ * Work counters for the counting tests (routing contract §6: work, never time): maps
+ * compiled, pattern tests run, fixed points that hit their bound (never, by design note B.3).
+ */
+export const routingWork = { compile: 0, tests: 0, capped: 0 };
+
+const cache = new WeakMap<object, [Compiled?, Compiled?]>();
+const isLiteral = (t: Template) => !t.t && t.f.every((s) => typeof s === "string");
+
+/**
+ * Compile a map once per object and grammar (`emptyRest`: `[...x]` also matches zero
+ * segments, as in Nuxt). `undefined` for no map or an empty one, so an app without
+ * `pathnames` compiles nothing. The input is validated already.
+ */
+export function compilePathnames(
+  p: PathnamesMap | undefined,
+  emptyRest: boolean,
+): CompiledPathnames | undefined {
+  if (!p) return undefined;
+  let entry = cache.get(p);
+  let c = entry && entry[+emptyRest];
+  if (c) return c as never;
+  const keys = Object.keys(p);
+  if (!keys.length) return undefined;
+  routingWork.compile++;
+  c = { p: new Map(), k: new Map(), l: new Map(), o: new Map(), s: new Map(), x: undefined, b: 1 };
+  let patterns = false;
+  for (const key of keys) {
+    const page: Page = { k: parseTemplate(key, emptyRest) as Template, v: new Map() };
+    c.p.set(key, page);
+    const literal = isLiteral(page.k);
+    if (literal) c.k.set(encodePath(key), key);
+    else {
+      patterns = true;
+      c.b++;
+    }
+    const byLocale = p[key] || {};
+    for (const locale in byLocale) {
+      const value = byLocale[locale];
+      if (typeof value !== "string") continue;
+      page.v.set(locale, parseTemplate(value, emptyRest) as Template);
+      if (!literal) continue;
+      const encoded = encodePath(value);
+      let byValue = c.l.get(locale);
+      if (!byValue) c.l.set(locale, (byValue = new Map()));
+      byValue.set(encoded, key);
+      add(c.o, encoded, key);
+      add(c.s, encoded, locale);
+    }
+  }
+  if (patterns) c.x = new Map();
+  if (!entry) cache.set(p, (entry = []));
+  entry[+emptyRest] = c;
+  return c as never;
+}
+
+function add(map: Map<string, Set<string>>, key: string, value: string) {
+  let set = map.get(key);
+  if (!set) map.set(key, (set = new Set()));
+  set.add(value);
+}
+
+/** A path as the matcher reads it: segments as written (wire bytes), and encoded. */
+interface Split {
+  /** the segments as written */
+  r: string[];
+  /** the segments encoded */
+  e: string[];
+  /** the encoded path, the literal tables' key */
+  k: string;
+}
+
+/** Leading slash required; duplicate slashes collapsed; one trailing slash ignored; root → undefined. */
+function split(path: string): Split | undefined {
+  if (path[0] !== "/") return undefined;
+  const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
+  const body = collapsed.slice(1, collapsed.length > 1 && collapsed.endsWith("/") ? -1 : undefined);
+  if (!body) return undefined;
+  const r = body.split("/");
+  const e = r.map(encodeSegment);
+  return { r, e, k: "/" + e.join("/") };
+}
+
+/** The captures of a URL against a template, or `undefined`. */
+function match(t: Template, s: Split): Record<string, string | string[]> | undefined {
+  routingWork.tests++;
+  const k = t.f.length;
+  const len = s.r.length;
+  if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
+  const captures: Record<string, string | string[]> = {};
+  for (let i = 0; i < k; i++) {
+    const seg = t.f[i]!;
+    if (typeof seg === "string") {
+      if (seg !== s.e[i]) return;
+    } else captures[seg.n] = s.r[i]!;
+  }
+  if (len > k) captures[t.n] = t.t === 1 ? s.r[k]! : s.r.slice(k);
+  return captures;
+}
+
+/** The record of a page in a locale: its value, else its key (design note B.1). */
+const recordOf = (page: Page, locale: string): Template => page.v.get(locale) || page.k;
+
+/** The ranked pattern list of a namespace (`""` the keys), built once. */
+function patternsOf(c: Compiled, ns: string): Pattern[] {
+  let list = c.x!.get(ns);
+  if (!list) {
+    list = [];
+    for (const [k, page] of c.p) {
+      const p = ns ? recordOf(page, ns) : page.k;
+      if (!isLiteral(p)) list.push({ key: k, p, r: rankOf(p) });
+    }
+    list.sort((a, b) => compareRank(a.r, b.r));
+    c.x!.set(ns, list);
+  }
+  return list;
+}
+
+interface Hit {
+  key: string;
+  captures: Captures;
+  /** the record's sort key; a literal record has none (it outranks every pattern it meets) */
+  r?: number[];
+}
+
+/**
+ * The winner at a URL among one namespace's records (`""`: the keys), the highest-ranked
+ * first; a literal record before every pattern.
+ */
+function winner(c: Compiled, ns: string, s: Split): Hit | undefined {
+  let key: string | undefined;
+  if (ns) {
+    key = c.l.get(ns)?.get(s.k);
+    const k = key === undefined ? c.k.get(s.k) : undefined;
+    if (k !== undefined && !c.p.get(k)!.v.has(ns)) key = k;
+  } else key = c.k.get(s.k);
+  if (key !== undefined) return { key, captures: {} };
+  if (c.x) {
+    for (const { key, p, r } of patternsOf(c, ns)) {
+      const captures = match(p, s);
+      if (captures) return { key, captures, r };
+    }
+  }
+}
+
+/** A template filled with captures: a concrete wire pathname. */
+function fill(t: Template, captures: Captures): string {
+  const out = t.f.map((s) => (typeof s === "string" ? s : (captures[s.n] as string)));
+  const rest = t.t ? captures[t.n] : undefined;
+  if (rest !== undefined) out.push(typeof rest === "string" ? rest : rest.join("/"));
+  return "/" + out.join("/");
+}
+
+/** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (C1). */
+export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
+  return fill(recordOf((c as never as Compiled).p.get(ref.key)!, locale), ref.captures);
+}
+
+/** The canonical concrete pathname: the key with captures filled in. */
+export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
+  return fill((c as never as Compiled).p.get(ref.key)!.k, ref.captures);
+}
+
+/** C1: is the page enabled in `locale` (used by reselection). Lot B: always. */
+export function enabledIn(_c: CompiledPathnames, _key: string, _locale: string): boolean {
+  return true;
+}
+
+/**
+ * An incoming URL read in locale `locale`: the table of design note A.1 (routing contract
+ * 2.4), then the fixed point of B.3. `path` is a pathname without the locale prefix.
+ * `shared`: the locales of `U` (B.1), only for a request WITHOUT a locale prefix on a
+ * route table those locales share (`never`), so another locale's template is tried.
+ */
+export function resolvePath(
+  cp: CompiledPathnames,
+  path: string,
+  locale: string,
+  shared?: readonly string[],
+): Resolved {
+  const c = cp as never as Compiled;
+  const s = split(path);
+  if (!s) return; // 0: the root (and a path without a leading slash) is never in the map
+  let via: 1 | 2 | 3 = 1;
+  // 1, 2: the locale's own records; 3: a key the locale displaces (any key that still
+  // matches here is displaced: an undisplaced one is the locale's record and won above).
+  let hit = winner(c, locale, s) || ((via = 2), winner(c, "", s));
+  // 4: another locale's record on a shared table, the highest-ranked.
+  if (!hit && shared) {
+    via = 3;
+    for (const other of shared) {
+      const h = other === locale ? undefined : winner(c, other, s);
+      if (h && (!hit || (hit.r && (!h.r || compareRank(h.r, hit.r) < 0)))) hit = h;
+    }
+  }
+  // 5: another locale's literal value, of exactly one page.
+  if (!hit) {
+    const owners = c.o.get(s.k);
+    if (!owners || owners.size !== 1) return;
+    hit = { key: [...owners][0]!, captures: {} };
+    via = 3;
+  }
+  // The fixed point (B.3): the canonical owner among the keys, then the public winner
+  // among the locale's records, until neither changes. A literal page is its own.
+  let known = via === 1;
+  for (let n = c.b; ;) {
+    if (isLiteral(c.p.get(hit.key)!.k)) break;
+    if (n-- === 0) {
+      routingWork.capped++;
+      break;
+    }
+    // (A root canonical or public path cannot come from a validated map; it ends the walk.)
+    const canonical = split(canonicalOf(cp, hit));
+    const owner = canonical && winner(c, "", canonical);
+    if (owner && owner.key !== hit.key) {
+      hit = owner;
+      via = 2;
+      known = false;
+    }
+    if (known) break;
+    const localized = split(pathOf(cp, hit, locale)!);
+    const pub = localized && winner(c, locale, localized);
+    if (!pub || pub.key === hit.key) break;
+    hit = pub;
+    via = 2;
+    known = true;
+  }
+  return { t: 0, key: hit.key, captures: hit.captures, via };
+}
+
+/** An href the app wrote: the keys first, then a literal value of any locale if exactly one page has it. */
+export function resolveHref(cp: CompiledPathnames, path: string): PageRef | undefined {
+  const c = cp as never as Compiled;
+  const s = split(path);
+  if (!s) return;
+  const hit = winner(c, "", s);
+  if (hit) return { key: hit.key, captures: hit.captures };
+  const owners = c.o.get(s.k);
+  return owners && owners.size === 1 ? { key: [...owners][0]!, captures: {} } : undefined;
+}
+
+/**
+ * The one locale whose record a locale-free path is under `never` (A.1 step 4's lookup):
+ * `undefined` for a path a key matches, one two locales share, or a path off the map.
+ */
+export function slugLocale(cp: CompiledPathnames, path: string): string | undefined {
+  const c = cp as never as Compiled;
+  const s = split(path);
+  if (!s || winner(c, "", s)) return;
+  const found = new Set(c.s.get(s.k));
+  if (c.x) {
+    for (const page of c.p.values())
+      for (const l of page.v.keys()) if (!found.has(l) && winner(c, l, s)) found.add(l);
+  }
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
+
+/** The canonical concrete path of a locale-free path read in `locale`; off the map: `path`. Trailing slash kept. */
+export function toCanonical(
+  c: CompiledPathnames | undefined,
+  path: string,
+  locale: string,
+): string {
+  const r = c && resolvePath(c, path, locale);
+  return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
+}
+
+/** The public prefix-less path of an href in `locale`; off the map: `path`. Trailing slash kept. */
+export function toLocalized(
+  c: CompiledPathnames | undefined,
+  path: string,
+  locale: string,
+): string {
+  const r = c && resolveHref(c, path);
+  return r ? pathOf(c!, r, locale)! + trailing(path) : path;
+}

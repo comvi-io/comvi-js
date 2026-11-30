@@ -1,0 +1,458 @@
+/**
+ * Every configuration error of the routing contract, each thrown by a fixture.
+ *
+ * The gate walks `ROUTING_ERRORS` (the exported table), not a list written here:
+ * a code added to the table without a fixture that throws it fails the last test.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  checkRoutingOptions,
+  MIDDLEWARE_KEYS,
+  NUXT_ROUTING_KEYS,
+  ROUTING_ERRORS,
+  validatePathnames,
+  type RoutingErrorCode,
+} from "../src/index";
+
+const LOCALES = ["en", "de", "uk"];
+const PKG = "@comvi/next";
+/** The two grammars: Next's (`[[...x]]`, `[...x]` one or more) and Nuxt's (`[[x]]`, `[...x]` zero or more). */
+const NEXT = { emptyRest: false } as const;
+const NUXT = { emptyRest: true } as const;
+const NEVER = { emptyRest: false, unprefixed: LOCALES } as const;
+const check = (map: object, opts: { emptyRest: boolean; unprefixed?: readonly string[] } = NEXT) =>
+  validatePathnames(map, LOCALES, PKG, opts);
+
+/** One or more fixtures per code: a function that must throw exactly that code. */
+export const FIXTURES: Record<string, Array<{ why: string; run: () => void; message: RegExp }>> = {
+  unknown_key: [
+    {
+      why: "an unknown top-level key",
+      run: () => checkRoutingOptions({ pathname: {} }, MIDDLEWARE_KEYS, PKG),
+      message: /`pathname` is not an option\.$/,
+    },
+    {
+      why: "an unknown key inside localeDetection",
+      run: () =>
+        checkRoutingOptions({ localeDetection: { redirecton: "all" } }, MIDDLEWARE_KEYS, PKG),
+      message: /`localeDetection\.redirecton` is not an option\.$/,
+    },
+    {
+      why: "alternateLinks where the adapter takes use",
+      run: () => checkRoutingOptions({ alternateLinks: true }, MIDDLEWARE_KEYS, PKG),
+      message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
+    },
+  ],
+  invalid_value: [
+    {
+      why: "a localePrefix outside the three modes",
+      run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
+      message: /`localePrefix` must be one of "always", "as-needed", "never"\.$/,
+    },
+  ],
+  later: [
+    {
+      why: "an allowed key whose release has not come (alternateLinks in Nuxt)",
+      run: () => checkRoutingOptions({ alternateLinks: true }, NUXT_ROUTING_KEYS, PKG, "comvi."),
+      message:
+        /`comvi\.alternateLinks` is not available yet: it arrives in a later 0\.8 release\.$/,
+    },
+    {
+      why: "a [param] segment in a key",
+      run: () => validatePathnames({ "/blog/[slug]": { de: "/artikel/[slug]" } }, LOCALES, PKG),
+      message: /pathnames\["\/blog\/\[slug\]"\]` is not available yet.*\[param\]/,
+    },
+    {
+      why: "a [param] segment in a value",
+      run: () => validatePathnames({ "/blog": { de: "/artikel/[slug]" } }, LOCALES, PKG),
+      message: /pathnames\["\/blog"\]\["de"\]` is not available yet/,
+    },
+    {
+      why: "false for a whole page",
+      run: () => validatePathnames({ "/admin": false }, LOCALES, PKG),
+      message: /pathnames\["\/admin"\]` is not available yet.*`false`/,
+    },
+    {
+      why: "false for one locale",
+      run: () => validatePathnames({ "/about": { de: false } }, LOCALES, PKG),
+      message: /pathnames\["\/about"\]\["de"\]` is not available yet.*`false`/,
+    },
+  ],
+  not_absolute: [
+    {
+      why: "a key without a leading slash",
+      run: () => validatePathnames({ about: { de: "/ueber-uns" } }, LOCALES, PKG),
+      message: /pathnames\["about"\]` must start with "\/"/,
+    },
+    {
+      why: "a value with a scheme",
+      run: () => validatePathnames({ "/about": { de: "https://x.de/a" } }, LOCALES, PKG),
+      message: /pathnames\["\/about"\]\["de"\]` must start with "\/"/,
+    },
+  ],
+  root: [
+    {
+      why: 'the key "/"',
+      run: () => validatePathnames({ "/": { de: "/start" } }, LOCALES, PKG),
+      message: /pathnames\["\/"\]` cannot be "\/"/,
+    },
+    {
+      why: 'the value "/"',
+      run: () => validatePathnames({ "/home": { de: "/" } }, LOCALES, PKG),
+      message: /pathnames\["\/home"\]\["de"\]` cannot be "\/"/,
+    },
+  ],
+  trailing_slash: [
+    {
+      why: "a key ending in a slash",
+      run: () => validatePathnames({ "/about/": { de: "/ueber-uns" } }, LOCALES, PKG),
+      message: /pathnames\["\/about\/"\]` must not end with "\/"/,
+    },
+    {
+      why: "a value ending in a slash",
+      run: () => validatePathnames({ "/about": { de: "/ueber-uns/" } }, LOCALES, PKG),
+      message: /\["de"\]` must not end with "\/"/,
+    },
+  ],
+  query_or_hash: [
+    {
+      why: "a query in a value",
+      run: () => validatePathnames({ "/about": { de: "/ueber?x=1" } }, LOCALES, PKG),
+      message: /\["de"\]` must not contain "\?" or "#"/,
+    },
+    {
+      why: "a hash in a key",
+      run: () => validatePathnames({ "/about#team": { de: "/ueber" } }, LOCALES, PKG),
+      message: /pathnames\["\/about#team"\]` must not contain/,
+    },
+  ],
+  encoded: [
+    {
+      why: "a percent-encoded value",
+      run: () => validatePathnames({ "/about": { uk: "/%D0%BF%D1%80%D0%BE" } }, LOCALES, PKG),
+      message: /\["uk"\]` must be readable text, not percent-encoded/,
+    },
+  ],
+  empty_segment: [
+    {
+      why: "a doubled slash",
+      run: () => validatePathnames({ "/about": { de: "/ueber//uns" } }, LOCALES, PKG),
+      message: /\["de"\]` must not contain "\/\/"/,
+    },
+  ],
+  reserved_char: [
+    {
+      why: "a colon (a vue-router param written by hand)",
+      run: () => validatePathnames({ "/blog/:slug": { de: "/artikel" } }, LOCALES, PKG),
+      message: /pathnames\["\/blog\/:slug"\]` must not contain "\(", "\)", ":" or "\*"/,
+    },
+    {
+      why: "a route group in parentheses",
+      run: () => validatePathnames({ "/(shop)/cart": { de: "/korb" } }, LOCALES, PKG),
+      message: /must not contain "\(", "\)"/,
+    },
+    {
+      why: "an asterisk",
+      run: () => validatePathnames({ "/about": { de: "/ueber*" } }, LOCALES, PKG),
+      message: /\["de"\]` must not contain/,
+    },
+  ],
+  page_not_object: [
+    {
+      why: "a string in place of the page's object",
+      run: () => validatePathnames({ "/about": "/ueber-uns" }, LOCALES, PKG),
+      message: /pathnames\["\/about"\]` must be an object of locales/,
+    },
+    {
+      why: "null in place of the page's object",
+      run: () => validatePathnames({ "/about": null }, LOCALES, PKG),
+      message: /pathnames\["\/about"\]` must be an object of locales/,
+    },
+    {
+      why: "an array in place of the map",
+      run: () => validatePathnames([], LOCALES, PKG),
+      message: /`pathnames` must be an object of locales/,
+    },
+  ],
+  locale_value: [
+    {
+      why: "an empty string",
+      run: () => validatePathnames({ "/about": { de: "" } }, LOCALES, PKG),
+      message: /\["de"\]` must be a non-empty string/,
+    },
+    {
+      why: "null",
+      run: () => validatePathnames({ "/about": { de: null } }, LOCALES, PKG),
+      message: /\["de"\]` must be a non-empty string/,
+    },
+  ],
+  unknown_locale: [
+    {
+      why: "a locale outside `locales`",
+      run: () => validatePathnames({ "/about": { fr: "/a-propos" } }, LOCALES, PKG),
+      message: /pathnames\["\/about"\]\["fr"\]` names a locale that is not in `locales`/,
+    },
+  ],
+  locale_segment: [
+    {
+      why: "a key starting with a locale code",
+      run: () => validatePathnames({ "/de/about": { uk: "/pro" } }, LOCALES, PKG),
+      message: /pathnames\["\/de\/about"\]` must not start with a locale code \("de"\)/,
+    },
+    {
+      why: "a value starting with a locale code",
+      run: () => validatePathnames({ "/about": { de: "/uk/ueber" } }, LOCALES, PKG),
+      message: /\["de"\]` must not start with a locale code \("uk"\)/,
+    },
+  ],
+  duplicate: [
+    {
+      why: "two pages with the same value in one locale",
+      run: () => validatePathnames({ "/a": { de: "/x" }, "/b": { de: "/x" } }, LOCALES, PKG),
+      message:
+        /pathnames\["\/b"\]` in "de" \("\/x"\) is the same path as another page in this locale \(`pathnames\["\/a"\]`\)/,
+    },
+    {
+      why: "two pages with the same Cyrillic value",
+      run: () => validatePathnames({ "/a": { uk: "/про" }, "/b": { uk: "/про" } }, LOCALES, PKG),
+      message: /in "uk" \("\/про"\) is the same path/,
+    },
+  ],
+  value_is_key: [
+    {
+      why: "a value that is another page's key",
+      run: () =>
+        validatePathnames(
+          { "/team": { de: "/about" }, "/about": { de: "/ueber-uns", uk: "/pro" } },
+          LOCALES,
+          PKG,
+        ),
+      message: /pathnames\["\/team"\]\["de"\]` \("\/about"\) is the key of another page/,
+    },
+  ],
+  segment: [
+    {
+      why: "a parameter that is not a whole segment",
+      run: () => check({ "/users-[group]": {} }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/users-\[group\]"\]` has a segment outside the grammar \("users-\[group\]"\): a parameter is a whole segment, `\[name\]` or `\[\.\.\.name\]`, plus `\[\[\.\.\.name\]\]` in Next or `\[\[name\]\]` in Nuxt, each name used once\.$/,
+    },
+    {
+      why: "unbalanced brackets",
+      run: () => check({ "/a/[[x]": {} }, NUXT),
+      message: /has a segment outside the grammar \("\[\[x\]"\)/,
+    },
+    {
+      why: "a parameter name used twice",
+      run: () => check({ "/a/[x]/[x]": {} }),
+      message: /has a segment outside the grammar \("\[x\]"\)/,
+    },
+    {
+      why: "Nuxt's [[name]] under Next's grammar",
+      run: () => check({ "/a/[[x]]": {} }, NEXT),
+      message: /has a segment outside the grammar \("\[\[x\]\]"\)/,
+    },
+    {
+      why: "Next's [[...name]] under Nuxt's grammar",
+      run: () => check({ "/a/[[...x]]": {} }, NUXT),
+      message: /has a segment outside the grammar \("\[\[\.\.\.x\]\]"\)/,
+    },
+  ],
+  optional_not_last: [
+    {
+      why: "an optional segment that is not last",
+      run: () => check({ "/a/[[x]]/b/[[y]]": {} }, NUXT),
+      message:
+        /pathnames\["\/a\/\[\[x\]\]\/b\/\[\[y\]\]"\]` may have one variable-length segment, and only as the last one \("b" follows/,
+    },
+    {
+      why: "a catch-all in the middle of a value",
+      run: () => check({ "/a/[...x]": { de: "/b/[...x]/c" } }),
+      message: /\["de"\]` may have one variable-length segment/,
+    },
+  ],
+  dot_segment: [
+    {
+      why: "a .. segment in a key",
+      run: () => check({ "/a/../b": {} }),
+      message: /pathnames\["\/a\/\.\.\/b"\]` must not have a "\." or "\.\." segment/,
+    },
+    {
+      why: "a . segment in a literal value (lot A's maps too)",
+      run: () => validatePathnames({ "/about": { de: "/./ueber" } }, LOCALES, PKG),
+      message: /\["de"\]` must not have a "\." or "\.\." segment/,
+    },
+  ],
+  shape: [
+    {
+      why: "a parameter moved (Codex's loop needs this)",
+      run: () => check({ "/a/[x]/u": { de: "/r/v/[x]" } }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/a\/\[x\]\/u"\]\["de"\]` \("\/r\/v\/\[x\]"\) must keep the shape of its key: segment 2 is "\[x\]" in the key and "v" here\. A translation may only rename literal segments\.$/,
+    },
+    {
+      why: "a catch-all moved to the root",
+      run: () => check({ "/docs/[[...s]]": { de: "/[[...s]]" } }),
+      message: /segment 1 is "docs" in the key and "\[\[\.\.\.s\]\]" here/,
+    },
+    {
+      why: "parameters reordered",
+      run: () => check({ "/q/[a]/[b]": { de: "/q/[b]/[a]" } }),
+      message: /segment 2 is "\[a\]" in the key and "\[b\]" here/,
+    },
+    {
+      why: "a segment removed",
+      run: () => check({ "/items/[s]": { de: "/[s]" } }),
+      message: /segment 1 is "items" in the key and "\[s\]" here/,
+    },
+    {
+      why: "a segment added after a parameter",
+      run: () => check({ "/blog/[s]": { de: "/artikel/[s]/x" } }),
+      message: /segment 3 is absent in the key and "x" here/,
+    },
+    {
+      why: "a parameter renamed",
+      run: () => check({ "/blog/[slug]": { de: "/artikel/[s]" } }),
+      message: /segment 2 is "\[slug\]" in the key and "\[s\]" here/,
+    },
+    {
+      why: "a parameter in the value of a literal key",
+      run: () => check({ "/about": { de: "/ueber/[x]" } }),
+      message: /segment 2 is absent in the key and "\[x\]" here/,
+    },
+  ],
+  overlap: [
+    {
+      why: "two keys of equal rank at the same URLs",
+      run: () => check({ "/p/[id]": {}, "/p/[slug]": {} }),
+      message:
+        /pathnames\["\/p\/\[slug\]"\]` matches the same URLs as another page with the same rank \(`pathnames\["\/p\/\[id\]"\]`\): change a literal segment/,
+    },
+    {
+      why: "two values of equal rank in one locale",
+      run: () => check({ "/a/[x]": { de: "/r/[x]" }, "/b/[y]": { de: "/r/[y]" } }),
+      message: /pathnames\["\/b\/\[y\]"\]` in "de" \("\/r\/\[y\]"\) matches the same URLs/,
+    },
+    {
+      why: "a value and another page's untranslated key of equal rank",
+      run: () => check({ "/a/[x]": { de: "/r/[x]" }, "/r/[y]": {} }),
+      message: /pathnames\["\/r\/\[y\]"\]` in "de" \("\/r\/\[y\]"\) matches the same URLs/,
+    },
+  ],
+  optional_shadow: [
+    {
+      why: "a page and the same path plus [[name]]",
+      run: () => check({ "/p": {}, "/p/[[x]]": {} }, NUXT),
+      message:
+        /pathnames\["\/p"\]` is always outranked by another page that adds an optional last segment \(`pathnames\["\/p\/\[\[x\]\]"\]`/,
+    },
+    {
+      why: "a parameter page and the same path plus [[tab]]",
+      run: () => check({ "/p/[id]/[[tab]]": {}, "/p/[id]": {} }, NUXT),
+      message: /pathnames\["\/p\/\[id\]"\]` is always outranked/,
+    },
+  ],
+  unprefixed_overlap: [
+    {
+      why: "never: one literal for two pages in two locales",
+      run: () => check({ "/guide": { en: "/info" }, "/company": { de: "/info" } }, NEVER),
+      message:
+        /pathnames\["\/guide"\]` in "en" \("\/info"\) matches the same unprefixed URLs as another page in another locale that shares the route table \(`pathnames\["\/company"\]` in "de", "\/info"\)/,
+    },
+    {
+      why: "never: a root catch-all with a translated dynamic page",
+      run: () => check({ "/[...xs]": {}, "/blog/[s]": { de: "/artikel/[s]" } }, NEVER),
+      message: /matches the same unprefixed URLs/,
+    },
+  ],
+};
+
+describe("validatePathnames: every error of the grammar (2.2)", () => {
+  for (const [code, fixtures] of Object.entries(FIXTURES)) {
+    it.each(fixtures)(`${code}: $why`, ({ run, message }) => {
+      let thrown: unknown;
+      try {
+        run();
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown, "the fixture threw nothing").toBeInstanceOf(Error);
+      expect((thrown as { code?: string }).code).toBe(code);
+      expect((thrown as Error).message).toMatch(message);
+      expect((thrown as Error).message.startsWith("[@comvi/next] ")).toBe(true);
+    });
+  }
+
+  it("accepts a valid map: readable Cyrillic and umlauts, a value equal to its own key, case differences", () => {
+    expect(() =>
+      validatePathnames(
+        {
+          "/about": { de: "/über-uns", uk: "/про-нас", en: "/about" },
+          "/About": { de: "/Über-Uns" },
+          "/contact": {},
+        },
+        LOCALES,
+        PKG,
+      ),
+    ).not.toThrow();
+    expect(() => validatePathnames(undefined, LOCALES, PKG)).not.toThrow();
+  });
+});
+
+describe("validatePathnames: what design note B.2 accepts, and the winner it leaves", () => {
+  it.each([
+    ["a literal sibling of a template", { "/blog/new": {}, "/blog/[slug]": {} }, NEXT],
+    ["a deeper page under a catch-all", { "/shop/product/[id]": {}, "/shop/[...path]": {} }, NEXT],
+    [
+      "a root catch-all with a translated page (prefixed modes)",
+      { "/[...slug]": {}, "/blog/[slug]": { de: "/artikel/[slug]" } },
+      NUXT,
+    ],
+    [
+      "the exact parent of a catch-all that can be empty (Next)",
+      { "/p": {}, "/p/[[...xs]]": {} },
+      NEXT,
+    ],
+    ["the exact parent of a catch-all (Nuxt)", { "/docs": {}, "/docs/[...path]": {} }, NUXT],
+    ["crossing templates", { "/y/[b]": {}, "/[a]/x": {} }, NEXT],
+    ["a param and an optional at one position (Nuxt)", { "/p/[id]": {}, "/p/[[id]]": {} }, NUXT],
+    [
+      "a displaced key under another page's template",
+      { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": { de: "/sonder" } },
+      NEXT,
+    ],
+    [
+      "the plan's /info fixture (always, as-needed)",
+      { "/about": { de: "/info" }, "/info-page": { uk: "/info" } },
+      NEXT,
+    ],
+    [
+      "never: the higher-ranked record is its page's in both locales",
+      { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
+      NEVER,
+    ],
+  ] as const)("%s", (_why, map, opts) => {
+    expect(() => check(map, opts)).not.toThrow();
+  });
+
+  it("brackets without the adapter's options still throw `later` (the adapters' stub until their lot)", () => {
+    expect(() => validatePathnames({ "/blog/[s]": {} }, LOCALES, PKG)).toThrow(
+      /later 0\.8 release/,
+    );
+  });
+});
+
+describe("the error table", () => {
+  it("has a fixture that throws every code it lists", () => {
+    const codes = Object.keys(ROUTING_ERRORS) as RoutingErrorCode[];
+    const covered = (code: string) =>
+      (FIXTURES[code] ?? []).length > 0 || (ADAPTER_FIXTURES as readonly string[]).includes(code);
+    expect(codes.filter((code) => !covered(code))).toEqual([]);
+  });
+});
+
+/**
+ * Codes whose fixtures live in an adapter's tests because only the adapter reads
+ * the option (`createMiddleware`, the Nuxt module); filled by later steps.
+ */
+const ADAPTER_FIXTURES: readonly RoutingErrorCode[] = [];

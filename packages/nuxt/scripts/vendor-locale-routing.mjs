@@ -13,38 +13,56 @@
  * file that is only produced by a prebuild step is a file that breaks the first
  * build after checkout.
  *
- * `tests/vendor-parity.test.ts` fails if the committed copy drifts from the
- * source, so regenerating is never optional.
+ * `tests/vendor-parity.test.ts` fails if a committed copy drifts from its source,
+ * or a source file has no copy, so regenerating is never optional.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageDir = path.resolve(fileURLToPath(import.meta.url), "..", "..");
 const repoRoot = path.resolve(packageDir, "..", "..");
 
-export const SOURCE_FILE = path.join(repoRoot, "packages/locale-routing/src/index.ts");
-export const VENDORED_FILE = path.join(packageDir, "src/runtime/_vendor/locale-routing.ts");
+export const SOURCE_DIR = path.join(repoRoot, "packages/locale-routing/src");
+export const VENDOR_DIR = path.join(packageDir, "src/runtime/_vendor");
 
-/** Prepended to the copy. `tests/vendor-parity.test.ts` splits on it. */
-export const HEADER = [
-  "// GENERATED from packages/locale-routing/src/index.ts — do not edit;",
-  "// run pnpm --filter @comvi/nuxt vendor",
-  "",
-].join("\n");
+/**
+ * Every source file and its vendored name. The entry `index.ts` becomes
+ * `locale-routing.ts` (what the runtime imports); its siblings keep their names, so the
+ * entry's relative imports (`./pathnames`) resolve inside `_vendor/` unchanged.
+ */
+export function vendoredFiles() {
+  return readdirSync(SOURCE_DIR)
+    .filter((name) => name.endsWith(".ts"))
+    .sort()
+    .map((name) => ({
+      source: path.join(SOURCE_DIR, name),
+      vendored: path.join(VENDOR_DIR, name === "index.ts" ? "locale-routing.ts" : name),
+      name,
+    }));
+}
 
-export function renderVendored(source) {
-  return `${HEADER}${source}`;
+/** Prepended to each copy. `tests/vendor-parity.test.ts` splits on it. */
+export function header(name) {
+  return [
+    `// GENERATED from packages/locale-routing/src/${name} — do not edit;`,
+    "// run pnpm --filter @comvi/nuxt vendor",
+    "",
+  ].join("\n");
 }
 
 export function vendorLocaleRouting() {
-  const source = readFileSync(SOURCE_FILE, "utf8");
-  mkdirSync(path.dirname(VENDORED_FILE), { recursive: true });
-  writeFileSync(VENDORED_FILE, renderVendored(source));
-  return VENDORED_FILE;
+  mkdirSync(VENDOR_DIR, { recursive: true });
+  const written = [];
+  for (const { source, vendored, name } of vendoredFiles()) {
+    writeFileSync(vendored, header(name) + readFileSync(source, "utf8"));
+    written.push(vendored);
+  }
+  return written;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const written = vendorLocaleRouting();
-  console.log(`vendor-locale-routing: wrote ${path.relative(repoRoot, written)}`);
+  for (const written of vendorLocaleRouting()) {
+    console.log(`vendor-locale-routing: wrote ${path.relative(repoRoot, written)}`);
+  }
 }

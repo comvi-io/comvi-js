@@ -1,6 +1,12 @@
-import { buildLocalizedPath } from "@comvi/locale-routing";
+import {
+  compilePathnames,
+  prefixPath,
+  resolvePath,
+  toLocalized,
+  type PathnamesMap,
+} from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
-import type { RoutingConfig } from "./types";
+import type { Routing } from "./types";
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
@@ -27,11 +33,17 @@ export interface Alternates {
  * ```
  */
 export function getAlternates<T extends string>(
-  routing: Required<RoutingConfig<T>>,
+  routing: Routing<T>,
   { locale, href }: GetPathnameOptions,
 ): Alternates {
   const { locales, defaultLocale, localePrefix, pathnames } = routing;
-  const options = { defaultLocale, localePrefix, pathnames };
+  const compiled = compilePathnames(pathnames as PathnamesMap, false);
+  // `href` is a key: read in no locale, only a key resolves with `via: 1`, so a localized
+  // slug is not mapped back to its page here.
+  const found = compiled && resolvePath(compiled, href, "");
+  const isKey = !!found && found.t === 0 && found.via === 1;
+  const pathIn = (l: string) =>
+    prefixPath(isKey ? toLocalized(compiled, href, l) : href, l, defaultLocale, localePrefix);
 
   if (!locales.includes(locale as T)) {
     console.warn(
@@ -39,7 +51,7 @@ export function getAlternates<T extends string>(
     );
   }
 
-  const canonical = buildLocalizedPath(href, locale, options);
+  const canonical = pathIn(locale);
   // No URL belongs to one locale for every visitor: without `pathnames` one URL
   // serves each visitor's locale (cookie, Accept-Language). With them, a slug of
   // one locale answers in it to a visitor without a cookie, and the middleware
@@ -47,7 +59,7 @@ export function getAlternates<T extends string>(
   if (localePrefix === "never") return { canonical };
 
   const languages: Record<string, string> = {};
-  for (const l of locales) languages[l] = buildLocalizedPath(href, l, options);
+  for (const l of locales) languages[l] = pathIn(l);
   languages["x-default"] = languages[defaultLocale];
   return { canonical, languages };
 }

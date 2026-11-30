@@ -2204,3 +2204,48 @@ Provisional, owner 30.11.2026 — final ceilings are set by the owner at release
 
 The Nuxt rows now reach the runtime files by path (`files`): `@comvi/nuxt` exports only `.` and
 `./i18n`; the bytes of the same graph did not change with that.
+
+## 2026-11-30: lot A (routing foundation, F0–F9), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before: `ee1dd24a`
+(clean install and build, `pnpm size`); after: the lot's last commit. Three rows rebaselined to
+the measured value: budget = ceiling = ceil(measured × 1.05).
+
+| Row                     | Before |  After |    Budget → new | What cost the bytes                                                                                                                                                                                                                                                                                            |
+| ----------------------- | -----: | -----: | --------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-middleware-edge |  2,118 |  3,517 |   2,148 → 3,693 | `checkRoutingOptions` (unknown and later keys, nested keys, the key lists, the error constructor; production messages are codes only) +639; `validatePathnames` +510; `selectLocale`, the compiled `pathnames` table, `encodePath`, `redirectOn` +250. Over the owner's working ceiling of 3,000 for this row. |
+| fw-next-client-default  |  6,945 |  7,294 |   7,116 → 7,659 | the routing provider's browser write of the cookie after a navigation lands on a prefixed URL (contract 2.4, "the client write in Next": `cookieAfterNavigation`, `writeLocaleCookie`, the cookie serializer) +335; the rest +14                                                                               |
+| fw-nuxt-module          | 14,796 | 15,888 | 15,068 → 16,683 | `checkRoutingOptions` and `validatePathnames` with the full error texts, the module key list, the layer scan for `comvi.i18n` (Node tooling, not shipped to a browser)                                                                                                                                         |
+| fw-nuxt-client          | 10,798 | 10,718 |       unchanged | the `from` heuristic and the `keep` bookkeeping are gone; `selectLocale` and `switchPath` added; Nuxt uses the map-free `prefixPath` (−80 net)                                                                                                                                                                 |
+| fw-nuxt-server          | 11,253 | 11,191 |       unchanged | the same (−62 net)                                                                                                                                                                                                                                                                                             |
+
+- Tried and kept: error texts in Next's production build are the code alone, the full sentence
+  under the `development` condition (contract 5.12): −302 B on the edge row. The allowed-key lists
+  are written out rather than spread (a spread array is kept in a bundle that does not use it):
+  −101 B on the client row.
+- Option the owner has (contract 2.4): if the client row's +335 B for the browser write is not
+  worth it, that one row becomes named difference No. 2 ("a link that bypasses Comvi's API does not
+  update the cookie in Next until the next document load").
+
+## 2026-12-01: lot B1 (localized pathnames: the shared core), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before: `253023e0`
+(lot A merged onto the 0.8 base; `pnpm size` green on every row, so the "size after merge" step
+changed nothing); after: the lot's last commit. Three rows rebaselined to the measured value:
+budget = ceiling = ceil(measured × 1.05).
+
+| Row                     | Before |  After |    Budget → new | What cost the bytes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | -----: | -----: | --------------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-middleware-edge |  3,517 |  5,541 |   3,693 → 5,819 | validation of design note B.2 (the template parser, `shape`, `overlap`, `optional_shadow`, `unprefixed_overlap`, `dot_segment`, `segment`, `optional_not_last`, the pairwise walk): +727 (validation 506 → 1,233 by leave-one-out); the matcher (compile with pattern lists, `resolvePath` to the fixed point, `resolveHref`, `pathOf`, `canonicalOf`, `slugLocale`, `toCanonical`, `toLocalized`): +734 (497 → 1,231); the URL generator behind `prefixPath` (`finishUrl`, `prefixUse`, `impliedLocale`) +126; `selectLocale`'s `via`/`ok`/`scope` +49; the prefix seam and the suffix helper +31. Over the owner's working ceiling of 3,000 for this row. |
+| fw-nuxt-server          | 11,191 | 11,404 | 11,400 → 11,975 | `prefixPath` is now `finishUrl` (+126), `selectLocale`'s `via`/`ok`/`scope` (+49), the prefix seam and the suffix helper (+31); Nuxt does not route `pathnames` yet, so no matcher or validation ships to its runtime                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| fw-nuxt-module          | 15,888 | 16,871 | 16,683 → 17,715 | the vendored validation (parser and the B.2 rules) the module runs at build time, the dev-only fix texts (Node tooling, not shipped to a browser)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| fw-nuxt-client          | 10,718 | 10,931 |       unchanged | the same three as fw-nuxt-server (+213); 19 B under the budget                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| fw-next-client-default  |  7,460 |  7,478 |       unchanged | `prefixPath` through `finishUrl` in the link helpers, net of `buildLocalizedPath` removed (+18)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+The parts are measured on the core functions each row imports (esbuild, minify, gzip level 9),
+taking one part out at a time; gzip is not additive, so the parts do not sum to the row.
+
+- Tried and kept: the fix texts of the new codes moved to a development-only table
+  (`ROUTING_FIXES`, dropped with `ROUTING_ERRORS` in Next's production build) and the parser's
+  per-reason texts folded into one: −287 B on the edge row. One-letter fields on the compiled map
+  and the parsed path (property names are not mangled): −42 B.

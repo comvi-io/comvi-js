@@ -1,13 +1,26 @@
 import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
-import type { LocaleDetectionSource } from "../src/middleware/types";
+import type { LocaleDetectionSource, MiddlewareConfig } from "../src/middleware/types";
 
 const RECOMMENDED_MATCHER =
   "/((?!api|_next|_vercel|.*\\.(?:avif|bmp|css|csv|eot|gif|ico|jpeg|jpg|js|json|map|mjs|mp3|mp4|otf|pdf|png|svg|txt|ttf|wav|webm|webmanifest|webp|woff|woff2|xml|zip)$).*)";
 
+/**
+ * These blocks test how detection reads its sources on an unprefixed path, which
+ * under `as-needed` happens on every path only with `redirectOn: "all"` (routing
+ * contract 2.4; the default `"root"` is the subject of routing-policy-contract.test.ts).
+ */
+function onEveryPath(config: MiddlewareConfig) {
+  const { localeDetection } = config;
+  return createMiddleware({
+    ...config,
+    localeDetection: localeDetection === false ? false : { redirectOn: "all", ...localeDetection },
+  });
+}
+
 describe("middleware locale prefix handling", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
@@ -60,7 +73,7 @@ describe("middleware locale prefix handling", () => {
   });
 
   it("removes locale prefix in never mode", () => {
-    const neverMiddleware = createMiddleware({
+    const neverMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "never",
@@ -73,7 +86,7 @@ describe("middleware locale prefix handling", () => {
   });
 
   it("always adds locale prefix when missing", () => {
-    const alwaysMiddleware = createMiddleware({
+    const alwaysMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "always",
@@ -86,7 +99,7 @@ describe("middleware locale prefix handling", () => {
   });
 
   it("always mode redirects root path without trailing slash", () => {
-    const alwaysMiddleware = createMiddleware({
+    const alwaysMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "always",
@@ -102,14 +115,14 @@ describe("middleware locale prefix handling", () => {
 describe("middleware locale detection priority", () => {
   // The middleware closure is immutable, so one instance serves every case
   // that does not need its own configuration.
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
   });
 
   it("cookie locale takes priority over Accept-Language", () => {
-    const trilingual = createMiddleware({
+    const trilingual = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -166,7 +179,7 @@ describe("middleware locale detection priority", () => {
   });
 
   it("supports custom header detection when configured in order", () => {
-    const headerFirst = createMiddleware({
+    const headerFirst = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -211,7 +224,7 @@ describe("middleware locale detection priority", () => {
   });
 
   it("a custom detectLocale outranks the cookie and Accept-Language", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -234,7 +247,7 @@ describe("middleware locale detection priority", () => {
     ["a cookie", (request: NextRequest) => request.cookies.set("comvi_locale", "zz")],
     ["a custom header", (request: NextRequest) => request.headers.set("x-user-locale", "zz")],
   ])("falls back to defaultLocale when %s names an unsupported locale", (_source, poison) => {
-    const headerAware = createMiddleware({
+    const headerAware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -290,7 +303,7 @@ describe("middleware locale detection priority", () => {
 });
 
 describe("middleware locale cookie persistence", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
@@ -300,7 +313,7 @@ describe("middleware locale cookie persistence", () => {
     // Built inside the test, not at describe scope: `cookieSecureConfig` and
     // `isDev` are read once when the closure is created, so a describe-scope
     // instance would freeze them before this test can make a claim about them.
-    const freshMiddleware = createMiddleware({
+    const freshMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -323,7 +336,7 @@ describe("middleware locale cookie persistence", () => {
   });
 
   it("honours an explicit localeCookie secure: false", () => {
-    const insecureCookie = createMiddleware({
+    const insecureCookie = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -353,7 +366,7 @@ describe("middleware locale cookie persistence", () => {
   });
 
   it("honours a custom cookie name from localeCookie", () => {
-    const customCookie = createMiddleware({
+    const customCookie = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -374,7 +387,7 @@ describe("middleware locale cookie persistence", () => {
   });
 
   it("keeps next-intl's NEXT_LOCALE with localeCookie: { name: 'NEXT_LOCALE' }: reads it, writes it", () => {
-    const nextIntl = createMiddleware({
+    const nextIntl = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -394,7 +407,7 @@ describe("middleware locale cookie persistence", () => {
   it("drops the secure flag in development so localhost HTTP keeps the cookie", () => {
     // `isDev` is read once, when the middleware closure is built.
     vi.stubEnv("NODE_ENV", "development");
-    const devMiddleware = createMiddleware({
+    const devMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -537,35 +550,20 @@ describe("middleware localized pathname mappings", () => {
       expect(response.headers.get("x-comvi-locale")).toBe("de");
     });
 
-    it("terminates when a pathnames key ends in a slash", () => {
-      const slashKey = createMiddleware({
+    it("rejects a pathnames key or value that ends in a slash when it is created (2.2)", () => {
+      // 0.7 trimmed such entries to match them; under the 0.8 grammar they are
+      // configuration errors, thrown by `createMiddleware` in every build.
+      const config = {
         locales: ["en", "de"],
         defaultLocale: "en",
         localePrefix: "always",
-        pathnames: { "/about/": { en: "/about", de: "/ueber-uns" } },
-      });
-      // Before: 307 to /de/about// and then to itself, forever.
-      const first = slashKey(new NextRequest("https://example.com/de/about/"));
-      // nextUrl.clone() re-serializes with the request's trailing slash.
-      expect(first.headers.get("location")).toBe("https://example.com/de/ueber-uns/");
-      const second = slashKey(new NextRequest("https://example.com/de/ueber-uns"));
-      expect(second.headers.get("location")).toBeNull();
-      expect(second.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about");
-      const third = slashKey(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(third.headers.get("location")).toBeNull();
-      expect(third.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
-    });
-
-    it("keeps the reverse mapping when a pathnames value ends in a slash", () => {
-      const slashValue = createMiddleware({
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localePrefix: "always",
-        pathnames: { "/about": { en: "/about/", de: "/ueber-uns/" } },
-      });
-      const response = slashValue(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(response.headers.get("location")).toBeNull();
-      expect(response.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
+      } as const;
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about/": { de: "/ueber-uns" } } }),
+      ).toThrow('`pathnames["/about/"]` must not end with "/"');
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about": { de: "/ueber-uns/" } } }),
+      ).toThrow('`pathnames["/about"]["de"]` must not end with "/"');
     });
 
     it("collapses duplicate slashes instead of prefixing the locale twice", () => {
@@ -595,7 +593,7 @@ describe("middleware matcher preset", () => {
 
 describe("middleware detection sources", () => {
   const trilingual = (localeDetection?: { order?: LocaleDetectionSource[]; headerName?: string }) =>
-    createMiddleware({
+    onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -603,7 +601,7 @@ describe("middleware detection sources", () => {
     });
 
   it("keeps a custom detector's locale even when the path carries another one", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -616,7 +614,7 @@ describe("middleware detection sources", () => {
   });
 
   it("falls back to the default locale when the custom detector names an unsupported locale", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -662,26 +660,11 @@ describe("middleware detection sources", () => {
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
   });
 
-  it("detects nothing from an unrecognized source and keeps going", () => {
+  it("an unrecognized source is a configuration error (0.7 skipped it)", () => {
     const order = ["bogus", "accept-language"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("fr");
-  });
-
-  it("falls back to the default locale when the only source is unrecognized", () => {
-    const order = ["bogus"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("en");
+    expect(() => trilingual({ order })).toThrow(
+      '[@comvi/next] `localeDetection.order: "bogus"` is not an option.',
+    );
   });
 });
 
@@ -691,7 +674,7 @@ describe("middleware Accept-Language parsing", () => {
     locales: string[] = ["en", "fr"],
     defaultLocale = "en",
   ): string | null =>
-    createMiddleware({ locales, defaultLocale, localePrefix: "as-needed" })(
+    onEveryPath({ locales, defaultLocale, localePrefix: "as-needed" })(
       new NextRequest("https://example.com/about", {
         headers: { "accept-language": acceptLanguage },
       }),
@@ -756,14 +739,14 @@ describe("middleware Accept-Language parsing", () => {
 });
 
 describe("middleware internal pathname", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
   });
 
   it("prefixes only non-default locales when no localePrefix is configured", () => {
-    const defaulted = createMiddleware({ locales: ["en", "fr"], defaultLocale: "en" });
+    const defaulted = onEveryPath({ locales: ["en", "fr"], defaultLocale: "en" });
 
     const nonDefault = defaulted(
       new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
@@ -955,7 +938,6 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
   const A = never(["en", "de"], { "/about": { de: "/ueber-uns" } });
   const B = never(["en", "de", "uk"], { "/about": { de: "/ueber-uns" } });
   const C = never(["en", "de", "nl"], { "/about": { de: "/info", nl: "/info" } });
-  const D = never(["en", "de"], { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } });
   const E = never(["en", "de"], { "/about": { en: "/about-us", de: "/ueber-uns" } });
 
   describe("A: en, de; /about has a de slug", () => {
@@ -1037,9 +1019,10 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
     expect(hit(C, "/info", { al: "nl" })).toStrictEqual(ok("nl", "/nl/about", "nl"));
   });
 
-  it("D: a slug equal to another page's key names no locale (as today)", () => {
-    expect(hit(D, "/about")).toStrictEqual(ok("en", "/en/about", "en"));
-    expect(hit(D, "/about", { cookie: "de" })).toStrictEqual(to("/ueber-uns", "de"));
+  it("D: a slug equal to another page's key is a configuration error", () => {
+    expect(() =>
+      never(["en", "de"], { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } }),
+    ).toThrow("is the key of another page");
   });
 
   describe("E: the default locale has its own slug", () => {
@@ -1105,7 +1088,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
   });
 
   it("redirect chains end, and no chain is longer than two steps", () => {
-    const configs = [A, B, C, D, E];
+    const configs = [A, B, C, E];
     const paths = [
       "/",
       "/about",

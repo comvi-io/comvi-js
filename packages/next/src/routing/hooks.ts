@@ -41,22 +41,46 @@ export function usePathname(): string {
   return pathname;
 }
 
+/** The options of `push` and `replace`: Next's own (`scroll`) plus the target `locale`. */
+export interface LocalizedNavigateOptions {
+  /** Navigate to this locale's URL; it is recorded in the locale cookie. */
+  locale?: string;
+  /** Next's `scroll`: scroll to the top of the new page. @default true */
+  scroll?: boolean;
+}
+
+/** The options of `prefetch`. */
+export interface LocalizedPrefetchOptions {
+  /** Prefetch this locale's URL. @default the current locale */
+  locale?: string;
+}
+
 export interface LocalizedRouter {
   /** Navigate to a localized path */
-  push: (href: string, locale?: string) => void;
+  push: (href: string, options?: LocalizedNavigateOptions) => void;
   /** Replace current history entry with a localized path */
-  replace: (href: string, locale?: string) => void;
+  replace: (href: string, options?: LocalizedNavigateOptions) => void;
   back: () => void;
   forward: () => void;
   refresh: () => void;
   /** Prefetch a localized path */
-  prefetch: (href: string, locale?: string) => void;
+  prefetch: (href: string, options?: LocalizedPrefetchOptions) => void;
+}
+
+/** 0.7 took the locale as a second string argument; say where it went. */
+function options<O extends object>(method: string, value: O | string | undefined): O {
+  if (typeof value === "string") {
+    throw new TypeError(
+      `[@comvi/next] router.${method}(href, "${value}") is not a signature: use router.${method}(href, { locale: "${value}" }).`,
+    );
+  }
+  return value ?? ({} as O);
 }
 
 /**
  * Wraps Next.js useRouter and adds locale prefixes to the navigation methods.
  *
- * `push` and `replace` with a locale record it in the locale cookie, and with
+ * `push` and `replace` with a `locale` record it in the locale cookie, and with
  * another locale than the current one they navigate to the locale-prefixed URL,
  * which the middleware redirects to the public one. That is what lets a switch
  * to the default locale win under `localePrefix: "as-needed"`. `prefetch`
@@ -70,11 +94,11 @@ export interface LocalizedRouter {
  *   const router = useLocalizedRouter();
  *
  *   const handleClick = () => {
- *     router.push('/about'); // Navigates to /en/about (or current locale)
+ *     router.push('/about'); // Navigates to /about in the current locale
  *   };
  *
  *   const handleGerman = () => {
- *     router.push('/about', 'de'); // Navigates to /de/about
+ *     router.push('/about', { locale: 'de' }); // Navigates to /de/about
  *   };
  *
  *   return <button onClick={handleClick}>Go to About</button>;
@@ -106,22 +130,24 @@ export function useLocalizedRouter(): LocalizedRouter {
   );
 
   const push = useCallback(
-    (href: string, targetLocale?: string) => {
-      router.push(localizeNavigation(href, targetLocale));
+    (href: string, value?: LocalizedNavigateOptions) => {
+      const { locale: target, ...rest } = options("push", value);
+      router.push(localizeNavigation(href, target), rest);
     },
     [router, localizeNavigation],
   );
 
   const replace = useCallback(
-    (href: string, targetLocale?: string) => {
-      router.replace(localizeNavigation(href, targetLocale));
+    (href: string, value?: LocalizedNavigateOptions) => {
+      const { locale: target, ...rest } = options("replace", value);
+      router.replace(localizeNavigation(href, target), rest);
     },
     [router, localizeNavigation],
   );
 
   const prefetch = useCallback(
-    (href: string, targetLocale?: string) => {
-      const resolvedLocale = targetLocale ?? locale;
+    (href: string, value?: LocalizedPrefetchOptions) => {
+      const resolvedLocale = options("prefetch", value).locale ?? locale;
       const localizedHref = localizeHref(href, resolvedLocale, routing ?? undefined);
       router.prefetch(localizedHref);
     },

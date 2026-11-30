@@ -2,7 +2,7 @@
 
 Status: accepted · Date: 2026-09-17 · Amended 2026-10-04 (the parity contract), 2026-10-09 (an
 explicit switch always wins), 2026-11-24 (`never` slugs in `@comvi/next`), 2026-11-30 (one cookie
-name) · Rewritten for 0.8 on
+name; the 0.8 routing contract, which removes the last behavioural difference) · Rewritten for 0.8 on
 2026-11-25: both packages now create an instance per request, and the 0.7 server helpers
 (`createNextI18n`, `<ComviProvider>`, `setRequestLocale`, `loadMessages`) are gone. That version is in
 git history.
@@ -36,8 +36,9 @@ against props across Next's Server-to-Client boundary; each router's own link co
 integration meets the request (an H3 event against Next's request APIs).
 
 **Shared options share names.** An option present in both has the same name, values and default. A
-capability present in one only (`pathnames` in Next) is a documented limitation of the other. A name
-is not shared when the meaning differs.
+capability present in one only is a documented limitation of the other, until the release that
+brings it (`pathnames` in Nuxt: the module validates the map and throws "not available yet" until
+then). A name is not shared when the meaning differs.
 
 ### Shared, with one implementation
 
@@ -84,9 +85,14 @@ is not shared when the meaning differs.
 against Next's middleware end to end (`tests/accept-language-parity.test.ts` in both packages).
 
 **The routing-policy table** (`tooling/test-utils/routingPolicyContract.ts`: detection precedence,
-cookie control, the server helper's `ns` rule) runs against Nuxt's middleware and server helper in
-`packages/nuxt/tests/routing-policy-contract.test.ts`. Next's middleware is covered by its own tests
-(`middleware.test.ts`, `routing.test.ts`), not by this table.
+cookie control, the server helper's `ns` rule, and the response table of the 0.8 routing contract:
+status, `Location`, locale and the cookie written, for document loads and client navigations, under
+`localePrefix` and `redirectOn`) runs against both adapters:
+`packages/next/tests/routing-policy-contract.test.ts` (the middleware, and for a client navigation
+the cookie the routing provider writes in the browser) and
+`packages/nuxt/tests/routing-policy-contract.test.ts` (the route middleware and `useTranslation`).
+Each runner counts the response rows it ran against the matrix: a row is left out only through a
+`differs` entry in the matrix itself, with its reason.
 
 **Sharing is by source, not by a published package.** `@comvi/locale-routing` is workspace-private:
 Next's build inlines the source, and Nuxt commits a vendored copy under `runtime/_vendor/` because
@@ -94,30 +100,78 @@ Next's build inlines the source, and Nuxt commits a vendored copy under `runtime
 `packages/nuxt/tests/vendor-parity.test.ts` pins the copy byte for byte to the source
 (`pnpm --filter @comvi/nuxt vendor` regenerates it).
 
-### The one behavioural difference that remains
+### The 0.8 routing contract (amended 2026-11-30)
 
-With `localePrefix: "as-needed"` and `defaultLocale: "en"`, a request for `/about` carrying a
-`de` locale cookie:
+The routing of both packages follows one written contract
+(`.omc/plans/localized-pathnames.md`, section 2, kept as the record of these decisions). The parts
+lot A implements:
 
-| package | what happens                                                 |
-| ------- | ------------------------------------------------------------ |
-| next    | redirects to `/de/about`                                     |
-| nuxt    | serves `en` at `/about`, and leaves the `de` cookie in place |
+- **One option schema** (`RoutingOptions` of the shared source) with `pathnames` in it, and one
+  validation: `validatePathnames` throws, naming the key and the locale, for every rule of the
+  grammar; `[param]` segments and `false` are accepted by the contract and throw "not available
+  yet" until their release. Codes and texts are one table (`ROUTING_ERRORS`); each adapter's
+  message opens with its own package name. Next checks in `createMiddleware` always and in
+  `defineRouting` in its development build only; Nuxt at module build.
+- **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
+  both adapters. An allowed key whose release has not come (`domains`, `localePrefixes`,
+  `trailingSlash`, `redirectStatusCode`, `trustForwardedHost`, `use`, Nuxt's `alternateLinks`, a
+  `comvi.i18n` file in a Nuxt layer) throws "not available yet" rather than being accepted and
+  doing nothing.
+- **Encoding.** The map is readable text; requests and the map are compared in one encoded form
+  (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
+  encoded.
+- **The table that reduces a localized path to its page**: the locale's own value, then a key, then
+  another locale's value of exactly one page, else the path goes as it is. It replaced a
+  page-then-locale loop in which `/fr/info` could resolve to the page whose `de` slug was `/info`.
+- **Locale selection** is one function both adapters call (`selectLocale`): the app's own detector
+  (Next), the path prefix, the sources of `localeDetection.order` read in one pass, then under
+  `as-needed` the default locale an unprefixed non-root path names.
+- **`localeDetection.redirectOn: "root" | "all"`, default `"root"`, in both.** With `"root"` the
+  cookie and the headers act on `/` only; `/about` is the default locale's URL and shows it. With
+  `"all"` they act on every unprefixed path, and `/about` with a `de` cookie redirects to
+  `/de/about` (next-intl's behaviour; @nuxtjs/i18n calls this value `"no prefix"`). A `query` source
+  in `order` acts on every path in both modes. Under `always` and `never` the option is accepted and
+  changes nothing. This replaced the one behavioural difference the packages had: Next redirected
+  `/about` by the cookie, Nuxt served `en`.
+- **One cookie rule.** A document load writes the locale it shows, except the default locale an
+  unprefixed path names, which writes nothing (an opened link is not a choice of language). A named
+  switch (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`,
+  `<NuxtLinkLocale locale>` to another locale) always goes to the locale-prefixed URL, the default
+  locale's under `as-needed` included; that request writes the cookie and redirects to the public
+  path. Next also writes in the browser when a navigation lands on a prefixed URL of another locale
+  (the routing provider), because its middleware cannot tell a client navigation from a prefetch;
+  Nuxt's route middleware writes it for every navigation to a prefixed URL. Nuxt lost the "from
+  `/de/X` to `/X` is a switch" heuristic.
+- **Redirects are 307 in both** (Nuxt gave 302).
+- **`Routing<T, P>`** in Next is what `defineRouting` returns and every public function takes; the
+  router methods take an options object (`push(href, { locale, scroll })`).
+- **Repeated locales** (layers merge arrays) collapse to one, the first one winning;
+  `useLocaleHead` puts `app.baseURL` between the origin and every path.
 
-Neither is wrong. They encode two ecosystems' habits. In a next-intl app the stored preference is
-authoritative and an unprefixed URL is somewhere to be redirected from, so next resolves the cookie
-and then rewrites the URL to match. In a nuxt-i18n app an unprefixed non-root path IS the default
-locale's URL — that is what "as-needed" means there — so nuxt treats `/about` as a request for `en`
-and, because the user did not ask to change anything, does not overwrite their preference either.
-The root path is the case where both agree: `/` implies no locale, so both redirect to `/de`.
+### Named differences and limits
 
-Both halves are pinned by a test — `packages/next/tests/parity-known-difference.test.ts` and
-`packages/nuxt/tests/parity-known-difference.test.ts` — naming this record, so the paragraph above
-cannot go stale without a suite going red.
-
-**Not yet an option.** The difference belongs to a decision neither package lets an app make
-today: whether a stored preference may redirect a prefixless URL. When it becomes an option, it gets
-one name and one meaning in both packages, with per-framework defaults that keep today's behaviour.
+- **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
+  difference between the adapters: in Nuxt by module keys (`domains: [...]`,
+  `alternateLinks: true`), since the module knows the configuration at build time and leaves out
+  what is unused; in Next by import (`createMiddleware({ ...routing, use: [domains,
+alternateLinks] })`), since a runtime option cannot keep code out of the Edge bundle. So the
+  allowed-key lists differ: Nuxt has `alternateLinks` and no `use` or `detectLocale` (a function
+  does not serialize in `nuxt.config`); `createMiddleware` has `use` and no `alternateLinks`, and
+  `alternateLinks: true` there is an error that points to `use`. Both throw "not available yet"
+  in this release.
+- **`[...name]` and the empty path.** In Nuxt a `[...slug]` page matches the empty rest (`/docs`
+  shows `pages/docs/[...slug].vue`, observed on Nuxt 3.7.0 and 4.6.2); in Next that is
+  `[[...slug]]`. The contract keeps each framework's meaning of its own file name.
+- **Encoded route records in Nuxt 4.** Nuxt 4.6.2 gives a non-ASCII page file an encoded route path
+  and does not match a raw non-ASCII path a module adds (404 on the server); Nuxt 3.7.0 matches
+  both. Translated paths in Nuxt (a later 0.8 release) are written into route records encoded.
+- **Pages that are not pages.** Next's middleware skips `/api`; Nuxt's `useTranslation(event)`
+  resolves the locale by `order` without the implied default (an API path is not a locale's URL).
+- **Static hosting** (`nuxt generate`, Next `output: "export"`): there is no server middleware, so
+  `redirectOn` has no effect and a locale-prefixed URL of the default locale is handled by the
+  client router only. `nuxt generate` writes `en/about/index.html` as a meta-refresh to `/about`
+  (observed on Nuxt 3.7.0 and 4.6.2), so opening such a link in a new tab lands on `/about` without
+  recording the cookie. A Next app without middleware checks `pathnames` in development only.
 
 ### An explicit locale switch always wins (amended 2026-10-09)
 
@@ -126,12 +180,12 @@ default locale's under `as-needed`, every URL under `never` — is resolved from
 a URL was therefore answered with the locale being LEFT: `/de` → `/` bounced back to `/de` in both
 packages. Both now end a switch with the user on the locale they chose and the cookie saying so:
 
-| what the user does                              | next                                                   | nuxt                                                       |
-| ----------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------- |
-| switches locale (router / link naming a locale) | lands on that locale's public URL; cookie records it   | the same                                                   |
-| first visit, no cookie                          | detection, as before                                   | the same                                                   |
-| direct visit to `/`, cookie says `de`           | redirected to `/de`, as before                         | the same                                                   |
-| direct visit to `/about`, cookie says `de`      | redirected to `/de/about` (the known difference above) | serves `en`, keeps the cookie (the known difference above) |
+| what the user does                              | next                                                                                    | nuxt     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
+| switches locale (router / link naming a locale) | lands on that locale's public URL; cookie records it                                    | the same |
+| first visit, no cookie                          | detection, as before                                                                    | the same |
+| direct visit to `/`, cookie says `de`           | redirected to `/de`, as before                                                          | the same |
+| direct visit to `/about`, cookie says `de`      | `redirectOn: "root"`: serves `en`, keeps the cookie; `"all"`: redirected to `/de/about` | the same |
 
 **Correction (2026-11-24, `@comvi/next` only).** Under `never` with `pathnames`, a URL that is a
 localized slug of exactly one locale (not a slug two locales share, not another page's key) names
@@ -140,10 +194,9 @@ cookie" still holds whenever the cookie is set (default order); a visitor withou
 than a redirect to the default locale's URL, and with `localeDetection: false` the slug decides.
 Nuxt has no `pathnames`, so its row is unchanged.
 
-The mechanism differs because the middleware runs in different places. Nuxt's runs in the browser
-on every navigation, so it can see the switch itself: a navigation from a locale-prefixed URL to
-the same page without one is what `useSwitchLocalePath()` returns for the default locale, and
-`<NuxtLinkLocale locale>` writes the cookie on click for every other target. Next's runs on the
+Since 0.8 the mechanism is the same: a named switch goes to the locale-prefixed URL in both
+(above). Before, Nuxt's middleware, which runs in the browser on every navigation, recognised a
+navigation from a locale-prefixed URL to the same page without one as the switch. Next's runs on the
 server only, behind a client router cache keyed by URL: an unprefixed URL may already be cached as
 the redirect an earlier prefetch was answered with, and a cached navigation sends no request at
 all. So a next switch navigates to the locale-PREFIXED URL (`/en/about`, which the middleware
@@ -202,8 +255,8 @@ nuxt-i18n keeps its visitors' choice with `localeCookie: { name: "NEXT_LOCALE" }
   fail to resolve in the app. The vendored copy is the inlining.
 - **Leaving two `Accept-Language` matchers because they agreed.** They agreed on the day they were
   measured, not the release before.
-- **Unifying the prefixless-path behaviour by picking one.** Either choice silently changes where
-  half the apps redirect; it deserves an option, not a winner.
+- **Unifying the prefixless-path behaviour by picking one.** It got an option instead
+  (`redirectOn`), with one default in both packages.
 - **A shared framework-integration abstraction.** A middleware factory and a Nuxt module have
   different inputs, lifetimes and failure modes.
 - **Taking one adapter as the reference.** A reference adapter is a second copy of the specification;
@@ -212,19 +265,21 @@ nuxt-i18n keeps its visitors' choice with `localeCookie: { name: "NEXT_LOCALE" }
 ## Where it lives
 
 - the shared primitives, `resolveAcceptLanguage`, `normalizeRoutingOptions`,
-  `findUnknownRoutingOptionKeys` — `packages/locale-routing/src/index.ts`
+  `checkRoutingOptions`, `validatePathnames`, `resolvePathname`, `selectLocale`, the error table
+  `ROUTING_ERRORS` and the allowed-key lists — `packages/locale-routing/src/index.ts`
 - the vendored copy and its parity gate — `packages/nuxt/src/runtime/_vendor/locale-routing.ts`,
   `packages/nuxt/scripts/vendor-locale-routing.mjs`, `packages/nuxt/tests/vendor-parity.test.ts`
 - the shared tables — `tooling/test-utils/acceptLanguageTable.ts`,
   `tooling/test-utils/routingPolicyContract.ts`
-- locale resolution — `createMiddleware` in `packages/next/src/middleware/createMiddleware.ts`;
-  `packages/nuxt/src/runtime/utils/resolve-locale.ts`, used by the route middleware and the Nitro utils
+- locale resolution — `selectLocale` of the shared source, called by `createMiddleware` in
+  `packages/next/src/middleware/createMiddleware.ts` and by `packages/nuxt/src/runtime/utils/detect.ts`
+  (the route middleware, the plugin and the Nitro utils)
 - the server helpers — `createGetI18n` in `packages/next/src/server/getI18n.ts`; `useTranslation` in
   `packages/nuxt/src/runtime/server/utils/useTranslation.ts`
 - the error prefix rule — `tooling/test-utils/errorStems.ts`, asserted by
   `packages/nuxt/tests/error-stems.test.ts` (and by the editor, CLI and Vite plugin suites)
-- the known difference, both halves — `packages/next/tests/parity-known-difference.test.ts`,
-  `packages/nuxt/tests/parity-known-difference.test.ts`
+- the allowed keys, walked against the matrix — `routing-allowed-keys.test.ts` in both packages;
+  the error table, walked against its fixtures — `packages/locale-routing/tests/config-errors.test.ts`
 
 ## Related
 

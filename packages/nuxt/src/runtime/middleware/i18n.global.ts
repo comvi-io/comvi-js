@@ -35,7 +35,7 @@ type Navigating = {
  * At hydration it does nothing: the server resolved this URL, and the instance starts in
  * the payload's locale.
  */
-export default defineNuxtRouteMiddleware(async (to, from?: typeof to) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp();
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
 
@@ -52,11 +52,12 @@ export default defineNuxtRouteMiddleware(async (to, from?: typeof to) => {
     {
       pathname,
       query: to.query,
-      // The first resolution of a visit has no origin: on the server `from` is the target
-      // itself, in the browser the router's start location.
-      from: import.meta.server ? undefined : from?.path,
-      // A `<NuxtLinkLocale locale>` click's locale, for the navigation it started only.
-      cookie: (!import.meta.server && targetFor(nuxtApp, to)) || cookie?.value,
+      // Under `never` no URL names a locale: a `<NuxtLinkLocale locale>` click's locale
+      // stands in for the cookie, for the navigation it started only. Under the other
+      // modes the click goes to the locale's prefixed URL, which names it.
+      cookie:
+        (!import.meta.server && localePrefix === "never" && targetFor(nuxtApp, to)) ||
+        cookie?.value,
       header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
     },
     resolveAcceptLanguage,
@@ -92,8 +93,9 @@ export default defineNuxtRouteMiddleware(async (to, from?: typeof to) => {
   }
 
   const rendered = i18n.locale;
-  const value = detected.keep ?? rendered;
-  if (cookie && cookie.value !== value) cookie.value = value;
+  // The cookie records the locale on screen, except for the default locale an unprefixed
+  // path names: an opened link is not a choice of language (routing contract 2.4).
+  if (cookie && !detected.implied && cookie.value !== rendered) cookie.value = rendered;
 
   // Prefix modes are applied against the locale that actually rendered.
   const localized = buildLocalizedPath(
@@ -112,7 +114,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: typeof to) => {
     delete state._comviTarget;
     return navigateTo(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
-      { redirectCode: 302 },
+      { redirectCode: 307 },
     );
   }
 });

@@ -184,9 +184,7 @@ describe("the @comvi/next root", () => {
 
   it("the condition split is real: each build has names the other lacks", () => {
     expect(contract.default.filter((n) => CLIENT_ONLY(n)).length).toBeGreaterThan(0);
-    expect(contract["react-server"].filter((n) => SERVER_ONLY.has(n))).toEqual([
-      ...SERVER_ONLY,
-    ]);
+    expect(contract["react-server"].filter((n) => SERVER_ONLY.has(n))).toEqual([...SERVER_ONLY]);
   });
 
   it.each(COMBINATIONS)(
