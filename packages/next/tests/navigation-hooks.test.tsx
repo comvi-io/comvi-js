@@ -208,7 +208,7 @@ describe("useLocalizedRouter", () => {
 
     result.current.prefetch("/about", { locale: "en" });
 
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", {});
   });
 
   it("passes Next's own navigation options through", () => {
@@ -220,6 +220,18 @@ describe("useLocalizedRouter", () => {
     result.current.push("/about", { scroll: false });
 
     expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns", { scroll: false });
+  });
+
+  it("prefetch passes Next's own options through, without the locale", () => {
+    const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+      routing: ROUTING,
+      locale: "de",
+    });
+    const onInvalidate = () => {};
+
+    result.current.prefetch("/about", { locale: "en", onInvalidate });
+
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", { onInvalidate });
   });
 
   it.each(["push", "replace", "prefetch"] as const)(
@@ -247,7 +259,7 @@ describe("useLocalizedRouter", () => {
 
     expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about", {});
     expect(nextNavigation.router.replace).toHaveBeenCalledWith("/de/about", {});
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/de/about");
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/de/about", {});
   });
 
   it("passes the history controls through to the Next router untouched", () => {
@@ -279,6 +291,6 @@ describe("useLocalizedRouter", () => {
 
     expect(nextNavigation.router.push).toHaveBeenCalledWith("/about", {});
     expect(nextNavigation.router.replace).toHaveBeenCalledWith("/about", {});
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", {});
   });
 });

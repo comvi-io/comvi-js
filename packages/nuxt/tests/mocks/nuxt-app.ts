@@ -157,6 +157,11 @@ export function useCookie(name: string, options?: any) {
 }
 
 /** Every assignment to the cookie, in order — including no-op rewrites. */
+/** The names of every cookie the code under test wrote. */
+export function getMockCookieNames(): string[] {
+  return [...cookieWrites.keys()];
+}
+
 export function getMockCookieWrites(name: string) {
   return cookieWrites.get(name) ?? [];
 }
@@ -193,8 +198,9 @@ export function setRouterResolveOverride(fn: ((to: any) => any) | null) {
 
 /** The router's `afterEach` hooks; `endNavigation()` ends the navigation in progress. */
 const afterEachHooks: Array<() => void> = [];
-export function endNavigation() {
-  for (const hook of [...afterEachHooks]) hook();
+/** The router's afterEach: a navigation ended, with vue-router's `failure` when it did not land. */
+export function endNavigation(failure?: { type: number }) {
+  for (const hook of [...afterEachHooks]) (hook as (...args: unknown[]) => void)({}, {}, failure);
 }
 
 let routerOverride: object | null = null;
@@ -349,6 +355,8 @@ export function resetMocks() {
     "_comviNavigating",
     "_comviNavigation",
     "_comviTarget",
+    "_comviCookie",
+    "_comviShown",
     "_comviTargetEnds",
     "_processingMiddleware",
     "payload",

@@ -36,8 +36,8 @@ export type ResolveAcceptLanguage = (
 ) => string | undefined;
 
 /**
- * The locale cookie's attributes. The same object, with the same defaults
- * except the name, is `@comvi/nuxt`'s `localeCookie`.
+ * The locale cookie's attributes. The same object, with the same defaults (the name
+ * `comvi_locale` included), is `@comvi/nuxt`'s `localeCookie`.
  */
 export interface LocaleCookieOptions {
   /** @default 'comvi_locale' */

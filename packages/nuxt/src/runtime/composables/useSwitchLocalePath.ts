@@ -62,7 +62,7 @@ export function useSwitchLocalePath() {
     // as a protocol-relative `//evil.com`, turning the locale switcher on
     // `/en//evil.com` into an off-site link. Collapse the leading run only,
     // like `useLocalePath` and next's `localizePathname`.
-    const cleanPath = stripLocalePrefix(pathname, locales).replace(/^\/{2,}/, "/");
+    const cleanPath = stripLocalePrefix(pathname, locales).replace(/^[/\\]+/, "/");
 
     // Apply prefix based on mode and keep the configured locale query in sync.
     const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
@@ -70,7 +70,12 @@ export function useSwitchLocalePath() {
       locale === current.value
         ? publicPath
         : switchPath(publicPath, locale, defaultLocale, localePrefix);
-    const localizedSuffix = queryParam ? setQueryParamInSuffix(suffix, queryParam, locale) : suffix;
+    // A locale query parameter the URL already carries names the target locale; one it
+    // does not carry is not added.
+    const localizedSuffix =
+      queryParam && new URLSearchParams(suffix.split("#")[0]).has(queryParam)
+        ? setQueryParamInSuffix(suffix, queryParam, locale)
+        : suffix;
     return `${localizedPath}${localizedSuffix}`;
   }
 

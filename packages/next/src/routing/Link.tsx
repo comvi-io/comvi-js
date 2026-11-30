@@ -6,7 +6,7 @@ import React, { forwardRef } from "react";
 import type { ComponentProps } from "react";
 import { useRoutingConfig } from "./context";
 import { localizeHref, localizeUrlObject } from "./utils";
-import { getSwitchRouting, writeLocaleCookie } from "./localeSwitch";
+import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>, "locale"> {
   /** Target locale (defaults to current locale) */
@@ -56,7 +56,7 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   // A link that names a locale records it in the locale cookie when clicked.
   const handleClick: LocalizedLinkProps["onClick"] = (event) => {
     onClick?.(event);
-    if (targetLocale !== undefined && !event.defaultPrevented) {
+    if (targetLocale !== undefined && !event.defaultPrevented && isAppNavigation(href)) {
       writeLocaleCookie(routing, targetLocale);
     }
   };

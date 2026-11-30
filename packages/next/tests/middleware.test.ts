@@ -1083,7 +1083,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
     const middleware = createMiddleware(routing);
     for (const locale of ["uk", "de"]) {
       const { canonical } = getAlternates(routing, { locale, href: "/about" });
-      expect(hit(middleware, canonical)).toStrictEqual(ok(locale, `/${locale}/about`, locale));
+      expect(hit(middleware, canonical!)).toStrictEqual(ok(locale, `/${locale}/about`, locale));
     }
   });
 

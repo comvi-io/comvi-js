@@ -12,10 +12,10 @@ import {
   setLocaleOptions,
   fakeInstance,
   deferredInstance,
+  endNavigation,
 } from "./mocks/nuxt-app";
 import { setCustomResolveAcceptLanguage } from "./mocks/comvi-detection";
-import { useCookie, useNuxtApp, useRouter } from "#app";
-import { setTarget } from "../src/runtime/utils/target";
+import { useCookie, useNuxtApp } from "#app";
 
 const setServerMode = (value: boolean) => {
   vi.stubGlobal("__COMVI_TEST_SERVER__", value);
@@ -36,7 +36,13 @@ interface RouteStub {
 
 // `params` is what makes the stub a real route shape; the middleware never
 // reads it.
-const runMiddleware = (route: RouteStub) => middleware({ params: {}, ...route });
+/** The middleware, then the navigation's commit (the router's afterEach, in the browser). */
+const runMiddleware = async (route: RouteStub) => {
+  const result = await middleware({ params: {}, ...route });
+  // A redirect is not a commit: vue-router runs afterEach for the navigation that lands.
+  if (result === undefined) endNavigation();
+  return result;
+};
 
 describe("i18n middleware", () => {
   beforeEach(() => {
@@ -361,8 +367,9 @@ describe("i18n middleware", () => {
 
     const localeState = rendered();
     expect(localeState.value).toBe("en");
+    // Nothing changed on screen and `/` names no locale: the stored preference stays.
     const localeCookie = useCookie("comvi_locale");
-    expect(localeCookie.value).toBe("en");
+    expect(localeCookie.value).toBe("de");
   });
 
   it("redirects away from locale-prefixed URLs when that locale failed to render", async () => {
@@ -384,8 +391,10 @@ describe("i18n middleware", () => {
     expect(warnSpy).not.toHaveBeenCalled();
     const localeState = rendered();
     expect(localeState.value).toBe("en");
+    // The page on screen stays en and the redirect lands on its unprefixed URL: nothing
+    // to record.
     const localeCookie = useCookie("comvi_locale");
-    expect(localeCookie.value).toBe("en");
+    expect(localeCookie.value).toBeUndefined();
   });
 
   it("handles trailing slashes in paths", async () => {
@@ -545,7 +554,7 @@ describe("i18n middleware", () => {
       expect(rendered().value).toBe("en");
     });
 
-    it("reads and writes nuxt-i18n's i18n_locale with localeCookie: { name: 'i18n_locale' }", async () => {
+    it("reads and writes an older @comvi/nuxt's i18n_locale with localeCookie: { name: 'i18n_locale' }", async () => {
       setLocaleOptions({ localeCookie: { name: "i18n_locale" } });
       setMockCookie("i18n_locale", "de");
 
@@ -775,7 +784,8 @@ describe("i18n middleware", () => {
         query: { lang: "xx" },
       });
 
-      expect(result).toEqual({ path: "/de?lang=xx", redirectCode: 307 });
+      // The redirect names the locale it goes to (review item 1).
+      expect(result).toEqual({ path: "/de?lang=de", redirectCode: 307 });
       const localeState = rendered();
       expect(localeState.value).toBe("de");
     });
@@ -812,6 +822,12 @@ describe("i18n middleware", () => {
       });
 
       expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
+      // Recorded when the navigation lands on de's prefixed URL, the redirect followed.
+      await runMiddleware({
+        path: "/de/about",
+        fullPath: "/de/about?lang=de",
+        query: { lang: "de" },
+      });
       expect(useCookie("comvi_locale").value).toBe("de");
     });
 
@@ -991,9 +1007,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
     setMockCookie("comvi_locale", "en");
-    // The link's click: its locale for the navigation it started; no cookie write.
-    setTarget(useNuxtApp(), useRouter(), "uk", "/uk/admin");
-
+    // The link's click goes to the switch's prefixed URL.
     const first = runMiddleware({ path: "/uk/admin", fullPath: "/uk/admin" });
     await tick();
     const second = runMiddleware({ path: "/plurals", fullPath: "/plurals" });
@@ -1039,5 +1053,79 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await second;
 
     expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
+  });
+});
+
+describe("a generated internal target stays same-origin (review item 2)", () => {
+  beforeEach(() => {
+    resetMocks();
+    setMockI18n(fakeInstance("en"));
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+  });
+
+  it.each([
+    ["/en//evil.com", "/evil.com"],
+    ["/en/\\evil.com", "/evil.com"],
+    ["/en//\\evil.com", "/evil.com"],
+  ])("%s redirects to %s, never to another origin", async (path, target) => {
+    const result = await middleware({ params: {}, path, fullPath: path, query: {} });
+
+    expect(result).toEqual({ path: target, redirectCode: 307 });
+  });
+
+  it("an encoded slash is segment data: /en/a%2Fb redirects to /a%2Fb", async () => {
+    const result = await middleware({
+      params: {},
+      path: "/en/a%2Fb",
+      fullPath: "/en/a%2Fb",
+      query: {},
+    });
+
+    expect(result).toEqual({ path: "/a%2Fb", redirectCode: 307 });
+  });
+});
+
+describe("the browser records a navigation's locale when it commits (review item 5)", () => {
+  beforeEach(() => {
+    resetMocks();
+    setMockI18n(fakeInstance("en"));
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    setMockCookie("comvi_locale", "en");
+  });
+
+  it("a later guard aborts the navigation to /de/about: nothing is written", async () => {
+    await middleware({ params: {}, path: "/de/about", fullPath: "/de/about", query: {} });
+    endNavigation({ type: 4 });
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+  });
+
+  it("the same navigation lands: de is written once", async () => {
+    await middleware({ params: {}, path: "/de/about", fullPath: "/de/about", query: {} });
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+    endNavigation();
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en", "de"]);
+  });
+
+  it("a plain link to /about?lang=de shows de and records nothing; its redirect to /de/about?lang=de records de", async () => {
+    setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+    const result = await middleware({
+      params: {},
+      path: "/about",
+      fullPath: "/about?lang=de",
+      query: { lang: "de" },
+    });
+    expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 307 });
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
+    await middleware({
+      params: {},
+      path: "/de/about",
+      fullPath: "/de/about?lang=de",
+      query: { lang: "de" },
+    });
+    endNavigation();
+
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en", "de"]);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import React, { createContext, useContext, useEffect, useMemo } from "react";
 import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
 import type { Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
@@ -18,24 +18,43 @@ export interface RoutingProviderProps {
 /**
  * The locale the browser records after a client navigation landed (routing contract 2.4,
  * "the client write in Next"): the page's locale changed and the URL names it by its
- * prefix. Next's middleware does not record a client-router fetch (it cannot tell one
- * from a prefetch), so a plain link `/about` → `/de/about` is recorded here, as Nuxt's
- * route middleware records it. An unprefixed URL records nothing.
+ * prefix. Next's middleware records document loads only (a client-router fetch may be a
+ * prefetch), so a plain link `/about` → `/de/about`, and back or forward to another
+ * locale's prefixed URL, is recorded here. An unprefixed URL records nothing, and nor
+ * does the first page of a document (`previous` unknown: the server recorded it).
  */
 export function cookieAfterNavigation(
   routing: Routing,
-  previous: string,
+  previous: string | undefined,
   locale: string,
   pathname: string,
 ): string | undefined {
-  return previous !== locale && extractLocaleFromPath(pathname, routing.locales) === locale
+  return previous !== undefined &&
+    previous !== locale &&
+    extractLocaleFromPath(pathname, routing.locales) === locale
     ? locale
     : undefined;
 }
 
+/**
+ * The last locale this document showed. Module state, not component state: Next remounts
+ * the `[locale]` segment, and this provider with it, when the locale changes.
+ */
+let committed: string | undefined;
+
+/** Tests only: a new document. */
+export function resetCommittedLocale(): void {
+  committed = undefined;
+}
+
+/** The deployment base path Next inlines into its client bundles (`basePath` in next.config). */
+function basePath(): string {
+  const base = typeof process === "undefined" ? undefined : process.env.__NEXT_ROUTER_BASEPATH;
+  return base ? base.replace(/\/+$/, "") : "";
+}
+
 export function RoutingProvider({ routing, locale, children }: RoutingProviderProps) {
   const value = useMemo(() => defineRouting(routing), [routing]);
-  const shown = useRef(locale);
 
   // Keep the public URL in the address bar. A locale switch navigates to the
   // locale-prefixed URL and the middleware redirects it to the public one
@@ -46,11 +65,16 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
   //
   // It reads the browser's URL when `locale` changes, not `usePathname()`: this
   // module is in the client entry's static graph, which must import in plain
-  // Node ESM, and `next/navigation` does not resolve there.
+  // Node ESM, and `next/navigation` does not resolve there. The deployment base
+  // path is taken off before the prefix is read and put back exactly once.
   useEffect(() => {
-    const { pathname } = location;
-    const record = cookieAfterNavigation(value, shown.current, locale, pathname);
-    shown.current = locale;
+    const base = basePath();
+    const full = location.pathname;
+    const inBase = base === "" || full === base || full.startsWith(`${base}/`);
+    if (!inBase) return;
+    const pathname = full.slice(base.length) || "/";
+    const record = cookieAfterNavigation(value, committed, locale, pathname);
+    committed = locale;
     if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
     const pathLocale = extractLocaleFromPath(pathname, locales);
@@ -58,10 +82,11 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
       pathLocale !== undefined &&
       (localePrefix === "never" || (localePrefix === "as-needed" && pathLocale === defaultLocale))
     ) {
+      const stripped = stripLocalePrefix(pathname, locales);
       window.history.replaceState(
         null,
         "",
-        stripLocalePrefix(pathname, locales) + location.search + location.hash,
+        (base && stripped === "/" ? base : base + stripped) + location.search + location.hash,
       );
     }
   }, [locale, value]);

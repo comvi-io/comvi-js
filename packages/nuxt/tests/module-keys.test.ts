@@ -133,3 +133,59 @@ describe("locales repeated after layers merge (2.1)", () => {
     expect(localeObjects).toEqual({ en: { code: "en", name: "English" }, de: { code: "de" } });
   });
 });
+
+describe("defaultLocale must be one of locales (review item 10)", () => {
+  it("a build error that names it", async () => {
+    await expect(setup({ locales: ["de"], defaultLocale: "en" })).rejects.toThrow(
+      '[@comvi/nuxt] `comvi.defaultLocale` ("en") must be one of `locales`.',
+    );
+  });
+
+  it("locale objects count by their code", async () => {
+    await expect(
+      setup({ locales: [{ code: "de" }, { code: "en" }], defaultLocale: "en" }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("explicitly off is not a later key (review item 11)", () => {
+  it.each([
+    ["alternateLinks", false],
+    ["domains", []],
+  ])("%s: %j builds", async (key, value) => {
+    await expect(setup({ [key]: value })).resolves.toBeUndefined();
+  });
+
+  it.each(["localeCookie", "localeDetection"])("%s: true is rejected", async (key) => {
+    await expect(setup({ [key]: true })).rejects.toThrow(`\`comvi.${key}\` must be one of`);
+  });
+});
+
+describe("runtimeConfig.public.comvi overrides are checked too (review item 12)", () => {
+  const withRuntime = async (comvi: Record<string, unknown>) => {
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    const nuxt = nuxtStub() as unknown as { options: { runtimeConfig: { public: object } } };
+    nuxt.options.runtimeConfig.public = { comvi };
+    return definition.setup({ locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC" }, nuxt);
+  };
+
+  it("a redirectOn typo in the runtime override is an error, not root", async () => {
+    await expect(withRuntime({ localeDetection: { redirectOn: "typo" } })).rejects.toThrow(
+      '[@comvi/nuxt] `runtimeConfig.public.comvi.localeDetection.redirectOn` must be one of "root", "all".',
+    );
+  });
+
+  it("an unknown top-level field of the override is an error", async () => {
+    await expect(withRuntime({ extraPublicField: 1 })).rejects.toThrow(
+      "[@comvi/nuxt] `runtimeConfig.public.comvi.extraPublicField` is not an option.",
+    );
+  });
+
+  it("a valid override builds", async () => {
+    await expect(
+      withRuntime({ localeDetection: { redirectOn: "all" }, localeCookie: { name: "x" } }),
+    ).resolves.toBeUndefined();
+  });
+});

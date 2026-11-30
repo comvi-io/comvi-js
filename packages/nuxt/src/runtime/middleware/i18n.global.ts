@@ -7,21 +7,22 @@ import {
   useRouter,
 } from "#app";
 import {
+  extractLocaleFromPath,
   splitPathAndSuffix,
   stripLocalePrefix,
-  extractLocaleFromPath,
   buildLocalizedPath,
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { useLocaleCookie } from "../utils/cookie";
-import { targetFor, watchNavigations } from "../utils/target";
+import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
+import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 
 type Navigating = {
+  _comviShown?: string;
+  _comviCookie?: { ref: { value: string | null | undefined }; value: string };
   _comviNavigating?: number;
   _comviNavigation?: number;
-  _comviTarget?: unknown;
   _processingMiddleware?: unknown;
 };
 
@@ -52,18 +53,18 @@ export default defineNuxtRouteMiddleware(async (to) => {
     {
       pathname,
       query: to.query,
-      // Under `never` no URL names a locale: a `<NuxtLinkLocale locale>` click's locale
-      // stands in for the cookie, for the navigation it started only. Under the other
-      // modes the click goes to the locale's prefixed URL, which names it.
-      cookie:
-        (!import.meta.server && localePrefix === "never" && targetFor(nuxtApp, to)) ||
-        cookie?.value,
+      // A redirect of this navigation (a transit URL's 307 to its public path) reads the
+      // choice its first run made, which is written only when the navigation commits.
+      cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
       header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
     },
     resolveAcceptLanguage,
   );
 
   const state = nuxtApp as unknown as Navigating;
+  // The locale of the page on screen when this navigation started (kept across its own
+  // redirects, which land as one navigation): a client write needs it to have changed.
+  const shown = (state._comviShown ??= i18n.locale);
   // A switch to another locale, or ANY navigation while a switch is still loading: every
   // newer navigation supersedes pending work. The router cancels the older navigation,
   // and the last `setLocale()` wins in the core (one to the locale on screen ends the
@@ -93,25 +94,38 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const rendered = i18n.locale;
-  // The cookie records the locale on screen, except for the default locale an unprefixed
-  // path names: an opened link is not a choice of language (routing contract 2.4).
-  if (cookie && !detected.implied && cookie.value !== rendered) cookie.value = rendered;
+  // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
+  // records the locale it shows, except the default locale an unprefixed path names (an
+  // opened link is not a choice of language). In the browser a navigation records it only
+  // when it lands on another locale's prefixed URL (a named switch goes to one), and only
+  // once the navigation commits: a later guard may still abort it (`utils/target.ts`).
+  if (import.meta.server) {
+    if (cookie && !detected.implied && cookie.value !== rendered && isDocumentRequest())
+      cookie.value = rendered;
+  } else if (
+    cookie &&
+    rendered !== shown &&
+    cookie.value !== rendered &&
+    extractLocaleFromPath(pathname, locales) === rendered
+  ) {
+    state._comviCookie = { ref: cookie, value: rendered };
+  }
 
   // Prefix modes are applied against the locale that actually rendered.
+  // A leading run of `/` and `\` left by the prefix (`/en//evil.com`) would be another
+  // origin to the browser and an external URL `navigateTo` refuses: one `/` is the path.
   const localized = buildLocalizedPath(
-    stripLocalePrefix(pathname, locales),
+    stripLocalePrefix(pathname, locales).replace(/^[/\\]+/, "/"),
     rendered,
     defaultLocale,
     localePrefix,
   );
   if (localized !== pathname) {
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
+    // A locale query parameter the request carries names the locale the redirect goes
+    // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
-      extractLocaleFromPath(pathname, locales) !== undefined &&
-      queryParam !== undefined &&
-      Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
-    // This redirect ends a link's switch here: the redirected run must not take it again.
-    delete state._comviTarget;
+      queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
     return navigateTo(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
       { redirectCode: 307 },

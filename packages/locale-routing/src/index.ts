@@ -244,14 +244,37 @@ export function checkRoutingOptions(
       const use = TOP_REPLACED[key];
       throw routingError(pkg, "unknown_key", where, use ? ": use " + use : "");
     }
-    if (LATER_KEYS.includes(key) && record[key] !== undefined) {
+    // "Explicitly off" is the behaviour of this release, not a later one.
+    const value = record[key];
+    const off =
+      value === undefined ||
+      (key === "alternateLinks" && value === false) ||
+      (key === "domains" && Array.isArray(value) && value.length === 0);
+    if (LATER_KEYS.includes(key) && !off) {
       throw routingError(pkg, "later", where);
     }
+  }
+  const locales = record.locales;
+  const codes = Array.isArray(locales)
+    ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
+    : [];
+  const defaultLocale = record.defaultLocale;
+  if (codes.length > 0 && !codes.includes(defaultLocale as string)) {
+    const where = "`" + prefix + "defaultLocale` (" + JSON.stringify(defaultLocale) + ")";
+    throw routingError(pkg, "default_locale", where);
   }
   const mode = record.localePrefix;
   if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {
     const where = "`" + prefix + "localePrefix`";
     throw routingError(pkg, "invalid_value", where, ' "always", "as-needed", "never"');
+  }
+  // `true` is not a value of these two (the types say so; JavaScript does not).
+  for (const key of ["localeCookie", "localeDetection"]) {
+    if (record[key] === true) {
+      const allowed =
+        key === "localeCookie" ? " false, a name or an object" : " false or an object";
+      throw routingError(pkg, "invalid_value", "`" + prefix + key + "`", allowed);
+    }
   }
   const detection = record.localeDetection as { redirectOn?: unknown } | undefined;
   const redirectOn = detection ? detection.redirectOn : undefined;

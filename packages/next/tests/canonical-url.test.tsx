@@ -13,11 +13,12 @@
  * locale it renders in changes, which is what a switch is.
  */
 import React from "react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
+import { resetCommittedLocale } from "../src/routing/context";
 import type { RoutingConfig } from "../src/routing/types";
 
 const ROUTING: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
@@ -96,6 +97,59 @@ describe("the routing provider records a landed navigation to a prefixed URL (2.
       <p>page</p>
     </I18nProvider>
   );
+
+  beforeEach(() => {
+    resetCommittedLocale();
+    clearCookie();
+  });
+
+  it("the [locale] segment remounts the provider on a locale change: the write still happens", () => {
+    window.history.replaceState(null, "", "/uk/about");
+    const first = render(tree("uk"));
+    first.unmount();
+
+    window.history.replaceState(null, "", "/de/about");
+    render(tree("de"));
+
+    expect(document.cookie).toContain("comvi_locale=de");
+  });
+
+  it("the first page of a document and a same-locale render write nothing", () => {
+    window.history.replaceState(null, "", "/de/about");
+    const { rerender } = render(tree("de"));
+    rerender(tree("de"));
+
+    expect(document.cookie).not.toMatch(/comvi_locale=[a-z]/);
+  });
+
+  it("basePath /shop: /shop/de/about is read without the base and records de", () => {
+    vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
+    window.history.replaceState(null, "", "/shop/about");
+    const first = render(tree("en"));
+    first.unmount();
+    window.history.replaceState(null, "", "/shop/de/about");
+    render(tree("de"));
+
+    expect(document.cookie).toContain("comvi_locale=de");
+  });
+
+  it("basePath /en (the default locale's code): /en/about is the app's /about, not a prefix to clean", () => {
+    vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/en");
+    window.history.replaceState(null, "", "/en/about");
+    const replaced = vi.spyOn(window.history, "replaceState");
+    render(tree("en"));
+
+    expect(replaced).not.toHaveBeenCalled();
+  });
+
+  it("basePath /shop: the default locale's prefix is cleaned and the base is kept once", () => {
+    vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
+    window.history.replaceState(null, "", "/shop/en/about?x=1");
+    const replaced = vi.spyOn(window.history, "replaceState");
+    render(tree("en"));
+
+    expect(replaced).toHaveBeenCalledWith(null, "", "/shop/about?x=1");
+  });
 
   it("a plain link /about → /de/about: the new locale is written in the browser", () => {
     clearCookie();

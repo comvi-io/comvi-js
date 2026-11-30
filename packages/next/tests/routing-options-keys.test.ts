@@ -74,3 +74,47 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
     ).not.toThrow();
   });
 });
+
+describe("defaultLocale must be one of locales (review item 10)", () => {
+  it("createMiddleware (development build) throws, naming it", () => {
+    expect(() => createMiddleware({ locales: ["de"], defaultLocale: "en" } as never)).toThrow(
+      '[@comvi/next] `defaultLocale` ("en") must be one of `locales`.',
+    );
+  });
+
+  it("defineRouting throws too", () => {
+    expect(() => defineRouting({ locales: ["de"], defaultLocale: "en" } as never)).toThrow(
+      "must be one of `locales`",
+    );
+  });
+});
+
+describe("defineRouting returns one normalized, immutable snapshot (review item 11)", () => {
+  it("dedupes locales before checking and returns the deduped list", () => {
+    const routing = defineRouting({
+      locales: ["en", "de", "de"],
+      defaultLocale: "en",
+      pathnames: { "/about": { de: "/ueber-uns" } },
+    });
+    expect(routing.locales).toEqual(["en", "de"]);
+  });
+
+  it("is frozen in the development build, its map included", () => {
+    const routing = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      pathnames: { "/about": { de: "/ueber-uns" } },
+    });
+    expect(Object.isFrozen(routing)).toBe(true);
+    expect(Object.isFrozen(routing.pathnames)).toBe(true);
+    expect(Object.isFrozen(routing.pathnames["/about"])).toBe(true);
+    expect(Object.isFrozen(routing.locales)).toBe(true);
+  });
+
+  it.each(["localeCookie", "localeDetection"])("%s: true from JavaScript is rejected", (key) => {
+    const config = { ...BASE, [key]: true } as never;
+    const create =
+      key === "localeCookie" ? () => defineRouting(config) : () => createMiddleware(config);
+    expect(create).toThrow(`\`${key}\` must be one of`);
+  });
+});

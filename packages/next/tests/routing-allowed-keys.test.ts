@@ -1,45 +1,115 @@
 /**
- * Routing contract 2.1, the allowed keys (§6 gate): every key `defineRouting` and
- * `createMiddleware` allow either changes a row of the shared matrix or throws `later`
- * in this release; an exception is data with its reason (`ALLOWED_KEY_EXCEPTIONS`).
- * The test walks the exported lists, not names written here.
+ * Routing contract 2.1, the allowed keys (§6 gate, review item 19). The expected schema is
+ * written HERE, independently of the exported lists, so a key dropped from a list fails.
+ * Every allowed key either CHANGES an answer of the shared matrix (two rows that differ in
+ * it answer differently), throws `later` in this release, or is an exception recorded as
+ * data with its reason (`ALLOWED_KEY_EXCEPTIONS`). The nested keys of `localeCookie` and
+ * `localeDetection` are walked too, through the public entry point.
  */
 import { describe, expect, it } from "vitest";
 import { DEFINE_ROUTING_KEYS, LATER_KEYS, MIDDLEWARE_KEYS } from "@comvi/locale-routing";
-import { ALLOWED_KEY_EXCEPTIONS, keysTheMatrixSets } from "@comvi/test-utils/routingPolicyContract";
+import {
+  ALLOWED_KEY_EXCEPTIONS,
+  keysThatChangeARow,
+} from "@comvi/test-utils/routingPolicyContract";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 
+const EXPECTED = {
+  defineRouting: [
+    "locales",
+    "defaultLocale",
+    "localePrefix",
+    "localeCookie",
+    "pathnames",
+    "domains",
+    "localePrefixes",
+    "trailingSlash",
+  ],
+  createMiddleware: [
+    "locales",
+    "defaultLocale",
+    "localePrefix",
+    "localeCookie",
+    "pathnames",
+    "domains",
+    "localePrefixes",
+    "trailingSlash",
+    "detectLocale",
+    "localeDetection",
+    "redirectStatusCode",
+    "trustForwardedHost",
+    "use",
+  ],
+  localeCookie: ["name", "maxAge", "secure", "sameSite", "domain"],
+  localeDetection: ["order", "redirectOn", "queryParam", "headerName", "resolveAcceptLanguage"],
+};
+
 const BASE = { locales: ["en", "de"], defaultLocale: "en" };
-const covered = keysTheMatrixSets();
+const changing = keysThatChangeARow();
+
+it("the exported lists are the expected schema", () => {
+  expect([...DEFINE_ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
+  expect([...MIDDLEWARE_KEYS].sort()).toEqual([...EXPECTED.createMiddleware].sort());
+});
 
 describe.each([
   [
     "createMiddleware",
-    MIDDLEWARE_KEYS,
+    EXPECTED.createMiddleware,
     (extra: object) => createMiddleware({ ...BASE, ...extra } as never),
   ],
   [
     "defineRouting",
-    DEFINE_ROUTING_KEYS,
+    EXPECTED.defineRouting,
     (extra: object) => defineRouting({ ...BASE, ...extra } as never),
   ],
 ] as const)("%s", (_name, keys, create) => {
-  it.each([...keys])("%s changes a matrix row, throws later, or is a recorded exception", (key) => {
-    if (LATER_KEYS.includes(key)) {
-      expect(() => create({ [key]: key === "use" ? [] : true })).toThrow("is not available yet");
-      return;
-    }
-    expect(
-      covered.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
-      `${key}: no matrix row sets it and it is not in ALLOWED_KEY_EXCEPTIONS`,
-    ).toBe(true);
-  });
+  it.each([...keys])(
+    "%s changes a matrix answer, throws later, or is a recorded exception",
+    (key) => {
+      if (LATER_KEYS.includes(key)) {
+        expect(() => create({ [key]: key === "use" ? [] : true })).toThrow("is not available yet");
+        return;
+      }
+      expect(
+        changing.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
+        `${key}: no pair of matrix rows that differ in it answers differently, and it is not in ALLOWED_KEY_EXCEPTIONS`,
+      ).toBe(true);
+    },
+  );
 });
 
-it("redirectOn, nested in localeDetection, changes matrix rows; another value throws", () => {
-  expect(covered.has("localeDetection.redirectOn")).toBe(true);
-  expect(() =>
-    createMiddleware({ ...BASE, localeDetection: { redirectOn: "some" as never } }),
-  ).toThrow('[@comvi/next] `localeDetection.redirectOn` must be one of "root", "all".');
+describe.each(["localeCookie", "localeDetection"] as const)("%s, nested", (group) => {
+  it.each(EXPECTED[group])(
+    `${group}.%s is accepted and changes a matrix answer (or is an exception)`,
+    (key) => {
+      const value =
+        key === "resolveAcceptLanguage"
+          ? () => undefined
+          : key === "order"
+            ? []
+            : key === "redirectOn"
+              ? "all"
+              : key === "sameSite"
+                ? "lax"
+                : key === "secure"
+                  ? true
+                  : key === "maxAge"
+                    ? 1
+                    : "x";
+      expect(() => createMiddleware({ ...BASE, [group]: { [key]: value } } as never)).not.toThrow();
+      const path = `${group}.${key}`;
+      expect(
+        changing.has(path) || path in ALLOWED_KEY_EXCEPTIONS,
+        `${path}: no pair of matrix rows that differ in it answers differently`,
+      ).toBe(true);
+    },
+  );
+
+  it("an unknown nested key throws", () => {
+    expect(() => createMiddleware({ ...BASE, [group]: { nope: 1 } } as never)).toThrow(
+      `\`${group}.nope\` is not an option`,
+    );
+  });
 });

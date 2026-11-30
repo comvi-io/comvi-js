@@ -15,12 +15,15 @@ import {
   POLICY_LOCALES,
   RESPONSE_CASES,
   type PolicyRequest,
+  type PolicyResponse,
   type ResponseSettings,
 } from "@comvi/test-utils/routingPolicyContract";
 import { ACCEPT_LANGUAGE_CASES } from "@comvi/test-utils/acceptLanguageTable";
 import {
+  endNavigation,
   fakeInstance,
   getMockCookieOptions,
+  getMockCookieNames,
   getMockCookieWrites,
   mockRuntimeConfig,
   resetMocks,
@@ -90,8 +93,19 @@ const runMiddleware = async (
     fullPath: `${request.path}${search(request.query)}`,
     query: request.query ?? {},
   })) as { path: string; redirectCode: number } | undefined;
+  // In the browser the navigation commits (the router's afterEach) when it lands, and what
+  // its guard decided to record is written then; a redirect is not a commit.
+  if (result === undefined) endNavigation();
 
   const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
+  // In the browser a redirect's choice is written when the redirected navigation lands:
+  // it is this navigation's record all the same.
+  const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
+  // The complete set of cookie writes: one the configuration does not name fails the row.
+  const strays = getMockCookieNames().filter(
+    (n) => n !== name && getMockCookieWrites(n).length > (setupWrites[n] ?? 0),
+  );
+  expect(strays, "a cookie the configuration does not name").toEqual([]);
   const writes = name ? getMockCookieWrites(name).slice(setupWrites[name] ?? 0) : [];
   const options = name ? getMockCookieOptions(name) : undefined;
   const written =
@@ -106,7 +120,13 @@ const runMiddleware = async (
         }
       : null;
 
-  return { locale: (useNuxtApp().$i18n as { locale: string }).locale, written, result };
+  return {
+    locale: (useNuxtApp().$i18n as { locale: string }).locale,
+    // In the browser a redirect's choice is written when the redirected navigation lands:
+    // it is this navigation's record all the same.
+    written: written ?? (name && result && pending ? { value: pending.value } : null),
+    result,
+  };
 };
 
 /** `useTranslation(event)` on an event carrying the same request. */
@@ -163,23 +183,63 @@ describe("routing-policy contract (nuxt): B8 cookie control", () => {
 let ran = 0;
 const named = RESPONSE_CASES.filter((row) => row.differs?.nuxt);
 
+/** One request of a row, as the route middleware answers it (on the server or in the browser). */
+async function respond(
+  settings: ResponseSettings,
+  request: PolicyRequest,
+  kind: string,
+  from: string | undefined,
+  expected: PolicyResponse,
+): Promise<PolicyResponse> {
+  // A document load runs the middleware on the server; a client navigation runs it in
+  // the browser, on an app that shows the locale of the page it comes from.
+  vi.stubGlobal("__COMVI_TEST_SERVER__", !(kind === "client" || kind === "switch"));
+  // A request the browser makes without navigating reaches the server with
+  // `Sec-Fetch-Dest` other than `document`.
+  if (kind === "fetch")
+    request = { ...request, headers: { ...request.headers, "sec-fetch-dest": "empty" } };
+  const comvi = runtimeComvi(settings);
+  const start = from ? (from.split("/")[1] ?? "") : "";
+  const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
+  const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
+  // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
+  // is a navigation target, with no status on the wire: the row's 307 means "redirected".
+  const server = !(kind === "client" || kind === "switch");
+  if (result && server) expect(result.redirectCode).toBe(307);
+  if (result && !server) expect(result.path).toMatch(/^\//);
+  const answer: PolicyResponse = {
+    status: result ? 307 : 200,
+    location: result ? result.path : null,
+    locale,
+    cookie: written ? (written.value ?? null) : null,
+  };
+  if (expected.then && result) {
+    const target = new URL(result.path, "https://example.com");
+    const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
+    answer.then = await respond(
+      settings,
+      {
+        ...request,
+        path: target.pathname,
+        query: Object.fromEntries(target.searchParams),
+        cookies: {
+          ...request.cookies,
+          ...(name && answer.cookie ? { [name]: answer.cookie } : {}),
+        },
+      },
+      kind === "switch" ? "client" : kind,
+      request.path,
+      expected.then,
+    );
+  }
+  return answer;
+}
+
 describe("routing-policy contract (nuxt): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
     "$kind: $why",
     async ({ settings, request, kind, from, expected }) => {
-      // A document load runs the middleware on the server; a client navigation runs it in
-      // the browser, on an app that shows the locale of the page it comes from.
-      if (kind === "client") vi.stubGlobal("__COMVI_TEST_SERVER__", false);
-      const comvi = runtimeComvi(settings);
-      const start = from ? (from.split("/")[1] ?? "") : "";
-      const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
-      const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
-      expect({
-        status: result ? result.redirectCode : 200,
-        location: result ? result.path : null,
-        locale,
-        cookie: written ? written.value : null,
-      }).toEqual(expected);
+      expect(await respond(settings, request, kind, from, expected)).toEqual(expected);
       ran++;
     },
   );

@@ -283,10 +283,14 @@ async function toggle() {
 default locale's URL, cookie or not, and records nothing; `/`, and any unprefixed URL under `never`
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
-(what @nuxtjs/i18n calls `"no prefix"`). A query parameter named in `localeDetection.queryParam`
-wins on any unprefixed URL. Redirects are 307. A switch to another locale
-(`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) links to that locale's prefixed URL, the
-default locale's included (`/en/about`), which records the choice and redirects to `/about`. An
+(what @nuxtjs/i18n calls `"no prefix"`; on a client navigation it reads the cookie and the query
+only, not request headers). A query parameter named in `localeDetection.queryParam` is read on
+any unprefixed URL when `localeDetection.order` has `query`, and wins where it stands first in
+that order (the default). A redirect sets a locale query parameter the URL carries to the locale
+it goes to. Redirects are 307. A switch to another locale
+(`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) links to that locale's prefixed URL in every
+mode, the default locale's included (`/en/about`; `/de/about` under `never`), which records the
+choice and redirects to the public path; the locale on screen gets its public path. An
 unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead()` adds canonical, hreflang and `og:locale`

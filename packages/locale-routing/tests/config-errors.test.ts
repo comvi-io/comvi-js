@@ -43,6 +43,14 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
     },
   ],
+  default_locale: [
+    {
+      why: "a defaultLocale outside locales",
+      run: () =>
+        checkRoutingOptions({ locales: ["de"], defaultLocale: "en" }, MIDDLEWARE_KEYS, PKG),
+      message: /`defaultLocale` \("en"\) must be one of `locales`\.$/,
+    },
+  ],
   invalid_value: [
     {
       why: "a localePrefix outside the three modes",

@@ -1,11 +1,11 @@
 /**
  * A `<NuxtLinkLocale locale>` switch under `localePrefix: "never"`, through a REAL
- * `vue-router`: the click's locale lives in memory for the navigation it starts, and only the
- * router knows when that navigation ends (lands, is cancelled by a newer one, is a duplicate,
- * or a guard throws), whether a route record redirected it, and which path it finally has.
- * The router stub of `tests/mocks/nuxt-app.ts` runs no guards and reports no failures, so
- * none of these cases can be seen there. The middleware, the component and the target are
- * the real ones; `#app` is stubbed.
+ * `vue-router`: the link names the locale by its prefix (`/uk/admin`, a transit URL no route
+ * record has), the global middleware switches and redirects to the public path, and only the
+ * router knows when that navigation ends (lands, is cancelled by a newer one, or a guard
+ * throws) and whether a route record redirected it. The router stub of
+ * `tests/mocks/nuxt-app.ts` runs no guards and reports no failures, so none of these cases can
+ * be seen there. The middleware and the component are the real ones; `#app` is stubbed.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, h, type Component } from "vue";
@@ -88,20 +88,22 @@ async function standOn(
   return { router, i18n };
 }
 
-/** A click on `<NuxtLinkLocale :to :locale>`, then the navigation its `RouterLink` starts. */
+/** The href `<NuxtLinkLocale :to :locale>` renders. */
+function hrefOf(to: string, locale: string): string {
+  const host = document.createElement("div");
+  const app = createApp({ render: () => h(NuxtLinkLocale as Component, { to, locale }) });
+  app.mount(host);
+  const href = host.querySelector("a")!.getAttribute("href")!;
+  app.unmount();
+  return href;
+}
+
+/** A click on `<NuxtLinkLocale :to :locale>` (or a plain link): the navigation it starts. */
 function click(router: { push(to: string): Promise<unknown> }, to: string, locale?: string) {
-  if (locale) {
-    const host = document.createElement("div");
-    const app = createApp({ render: () => h(NuxtLinkLocale as Component, { to, locale }) });
-    app.mount(host);
-    host.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    app.unmount();
-  }
-  return router.push(to).catch(() => {});
+  return router.push(locale ? hrefOf(to, locale) : to).catch(() => {});
 }
 
 const cookie = () => useCookie("comvi_locale").value;
-const target = () => (useNuxtApp() as { _comviTarget?: unknown })._comviTarget;
 
 beforeEach(() => {
   resetMocks();
@@ -110,36 +112,19 @@ beforeEach(() => {
 });
 
 describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () => {
-  it("switches through a link to another path, and the cookie records it after landing", async () => {
+  it("names the locale by its prefix; the middleware switches, records it and lands on the public path", async () => {
     const { router, i18n } = await standOn("/home");
+    expect(hrefOf("/admin", "uk")).toBe("/uk/admin");
     await click(router, "/admin", "uk");
 
-    expect([router.currentRoute.value.path, i18n.locale, cookie(), target()]).toEqual([
-      "/admin",
-      "uk",
-      "uk",
-      undefined,
-    ]);
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
 
-  it("switches through a link to the URL already on screen (a duplicate: the router runs no guard)", async () => {
+  it("a link to the page on screen in another locale is no duplicate: it switches", async () => {
     const { router, i18n } = await standOn("/admin");
     await click(router, "/admin", "uk");
-    await sleep(0);
 
-    expect([i18n.locale, target()]).toEqual(["uk", undefined]);
-  });
-
-  it("a link the router finds a duplicate of the page on screen, though not string-identical (a redirect record to it), switches", async () => {
-    const { router, i18n } = await standOn("/admin");
-    await click(router, "/old", "uk");
-    await sleep(0);
-
-    expect([router.currentRoute.value.path, i18n.locale, target()]).toEqual([
-      "/admin",
-      "uk",
-      undefined,
-    ]);
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
 
   it("two quick locale clicks to the same path: the last one wins, whatever ends first", async () => {
@@ -157,7 +142,7 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
     expect([i18n.locale, cookie()]).toEqual(["de", "de"]);
   });
 
-  it("a guard that throws before the i18n middleware ends the click; a later ordinary link does not take it", async () => {
+  it("a guard that throws before the i18n middleware ends the click; a later ordinary link stays in the locale on screen", async () => {
     let boom = true;
     const { router, i18n } = await standOn("/home", {
       before: () => {
@@ -168,48 +153,23 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
       },
     });
     await click(router, "/admin", "uk");
-    expect(target()).toBeUndefined();
     await click(router, "/admin");
 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "en", "en"]);
   });
 
-  it("an ordinary link to the page on screen while a locale link is pending does not take that link's locale", async () => {
+  it("an ordinary link to the page on screen while a locale link waits in an earlier guard: vue-router reports a duplicate and the switch lands", async () => {
+    // vue-router does not cancel a pending navigation for a duplicate of the route on screen,
+    // and the switch has not reached the i18n middleware yet: nothing of Comvi's runs, so
+    // the router's own answer stands (as for any navigation of the app).
     const { router, i18n } = await standOn("/home", { before: async () => void (await sleep(20)) });
     const pending = click(router, "/admin", "uk");
     await sleep(5);
     await click(router, "/home");
-    // The duplicate is reported while the locale link still waits in the guard ahead.
-    await sleep(1);
-    expect(i18n.locale).toBe("en");
     await pending;
     await sleep(30);
 
-    expect([router.currentRoute.value.path, i18n.locale, cookie(), target()]).toEqual([
-      "/home",
-      "en",
-      "en",
-      undefined,
-    ]);
-  });
-
-  it("a locale click that starts no navigation (prevented) is not taken by a later duplicate navigation", async () => {
-    const { router, i18n } = await standOn("/home");
-    const host = document.createElement("div");
-    const app = createApp({
-      render: () => h(NuxtLinkLocale as Component, { to: "/admin", locale: "uk" }),
-    });
-    app.mount(host);
-    host.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    app.unmount();
-    await router.push("/home").catch(() => {});
-    await sleep(0);
-
-    expect([router.currentRoute.value.path, i18n.locale, target()]).toEqual([
-      "/home",
-      "en",
-      undefined,
-    ]);
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
 
   it("a link to a route record that redirects still switches", async () => {
@@ -219,33 +179,26 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
 
-  it("a link NuxtLink navigates with a trailing slash (`trailingSlash: 'append'`) still switches", async () => {
+  it("with a trailing slash (`trailingSlash: 'append'`) still switches", async () => {
     const { router, i18n } = await standOn("/home");
-    // The component writes `/admin`; NuxtLink's `trailingSlash` makes it `/admin/`.
-    const host = document.createElement("div");
-    const app = createApp({
-      render: () => h(NuxtLinkLocale as Component, { to: "/admin", locale: "uk" }),
-    });
-    app.mount(host);
-    host.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    app.unmount();
-    await router.push("/admin/");
+    await router.push(`${hrefOf("/admin", "uk")}/`).catch(() => {});
 
     expect([i18n.locale, cookie()]).toEqual(["uk", "uk"]);
   });
 
-  it("with `localeCookie: false` a click records nothing: neither a link to another URL nor one to the page on screen switches", async () => {
+  it("with `localeCookie: false` nothing carries the locale past the transit URL: the public path shows the default locale", async () => {
+    // Under `never` the cookie is the only record of a choice; without it a switch cannot
+    // outlive its redirect (the same in `@comvi/next`; a named limit).
     setLocaleOptions({ localeCookie: false });
     const { router, i18n } = await standOn("/home");
     await click(router, "/admin", "uk");
-    expect(i18n.locale).toBe("en");
-    await click(router, "/admin", "uk");
-    await sleep(0);
 
-    expect(i18n.locale).toBe("en");
+    expect([router.currentRoute.value.path, i18n.locale]).toEqual(["/admin", "en"]);
+    // The stand's own setup write only.
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
-  it("as-needed: a switch whose catalogs fail redirects back, and the redirected run does not take the click again (cookie stays)", async () => {
+  it("as-needed: a switch whose catalogs fail redirects back (cookie stays)", async () => {
     mockRuntimeConfig.public.comvi.localePrefix = "as-needed";
     const { router, i18n } = await standOn("/");
     // The core's contract: a refused switch resolves with the Error, the locale stays.
@@ -253,14 +206,9 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
       if (next === "uk") return new Error("load_failed");
       i18n.locale = next;
     };
-    await click(router, "/uk/about", "uk");
+    await click(router, "/uk/about");
 
-    expect([router.currentRoute.value.path, i18n.locale, cookie(), target()]).toEqual([
-      "/about",
-      "en",
-      "en",
-      undefined,
-    ]);
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/about", "en", "en"]);
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 });

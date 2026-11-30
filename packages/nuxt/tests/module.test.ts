@@ -171,13 +171,12 @@ describe("nuxt module setup", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("merges existing public runtime config and preserves runtime-only overrides", async () => {
+  it("merges the runtime config overrides of the fields the module writes", async () => {
     const moduleDefinition = await importModule();
     const nuxt = createNuxtStub();
     nuxt.options.runtimeConfig.public.comvi = {
       head: false,
       localeCookie: { name: "runtime_locale", maxAge: 30 },
-      extraPublicField: "keep-me",
     };
 
     await moduleDefinition.setup(
@@ -197,7 +196,6 @@ describe("nuxt module setup", () => {
       head: false,
       localeCookie: { name: "runtime_locale", maxAge: 30, secure: true, sameSite: "lax" },
       localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
-      extraPublicField: "keep-me",
     });
   });
 
@@ -978,7 +976,10 @@ describe("nuxt module setup", () => {
         '[@comvi/nuxt] `comvi.timeZone` is required: the server and the browser must format dates in one zone. Add it to nuxt.config, e.g. `comvi: { timeZone: "UTC" }`.',
       );
       await expect(
-        definition.setup({ locales: ["en"], timeZone: "Mars/Olympus" }, createNuxtStub()),
+        definition.setup(
+          { locales: ["en"], defaultLocale: "en", timeZone: "Mars/Olympus" },
+          createNuxtStub(),
+        ),
       ).rejects.toThrow('[@comvi/nuxt] `comvi.timeZone` "Mars/Olympus" is not a time zone.');
     });
 

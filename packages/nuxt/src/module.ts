@@ -126,6 +126,17 @@ const MODULE_KEYS: readonly string[] = [
   "types",
 ];
 
+/** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */
+const RUNTIME_KEYS: readonly string[] = [
+  "locales",
+  "localeObjects",
+  "defaultLocale",
+  "localePrefix",
+  "head",
+  "localeCookie",
+  "localeDetection",
+];
+
 const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOptions>({
   meta: {
     name: "@comvi/nuxt",
@@ -299,6 +310,16 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         );
       }
     }
+
+    // The effective options: an override in runtime config goes through the same schema
+    // (values included), and may name only what the module writes there. An override set
+    // at runtime through the environment is not seen here (a named limit).
+    checkRoutingOptions(
+      existingPublicRuntimeConfig,
+      RUNTIME_KEYS,
+      "@comvi/nuxt",
+      "runtimeConfig.public.comvi.",
+    );
 
     // The ONE schema `@comvi/next` normalizes through too, defaults included.
     const routing = normalizeRoutingOptions({

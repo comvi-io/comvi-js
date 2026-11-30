@@ -136,3 +136,20 @@ describe("2.3: readable config, one encoded comparison form, encoded output", ()
     });
   });
 });
+
+describe("a generated internal target stays same-origin (review item 2)", () => {
+  const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });
+
+  it.each([
+    ["/en/\\evil.com", "en", "/evil.com"],
+    ["/en/\\\\evil.com", "en", "/evil.com"],
+    ["/en//\\evil.com", "en", "/evil.com"],
+    ["/de/\\evil.com", "de", "/de/evil.com"],
+  ])("localizeHref(%j, %j) -> %j", (href, locale, expected) => {
+    expect(localizeHref(href, locale, routing)).toBe(expected);
+  });
+
+  it("an encoded slash is segment data: it is neither decoded nor collapsed", () => {
+    expect(localizeHref("/en/a%2Fb", "de", routing)).toBe("/de/a%2Fb");
+  });
+});

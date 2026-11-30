@@ -1,9 +1,10 @@
+import type { UrlObject } from "url";
 import { normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
 import type { Routing } from "./types";
 
 /**
  * An explicit locale switch: a navigation that NAMES its locale
- * (`router.push(href, locale)`, `<Link locale>`) and asks for another one than
+ * (`router.push(href, { locale })`, `<Link locale>`) and asks for another one than
  * the page is in.
  *
  * Under `localePrefix: "as-needed"` the default locale's URL carries no prefix,
@@ -18,8 +19,20 @@ import type { Routing } from "./types";
  *    hold a redirect that an earlier prefetch was answered with.
  * 2. The switch writes the cookie itself, in the browser. Next answers a
  *    navigation it has cached without a request, and the middleware records
- *    only a page the browser loads, never a client-router fetch.
+ *    only a document request, never a client-router fetch (a redirect
+ *    included). Only a
+ *    navigation to a page of this app writes (`isAppNavigation`): an external
+ *    URL or a bare `#`/`?` target changes no language.
  */
+
+/** Whether a navigation goes to a page of this app: not an external URL, not a bare `#`/`?`. */
+export function isAppNavigation(href: string | UrlObject): boolean {
+  if (typeof href !== "string") {
+    if (href.protocol || href.host || href.hostname) return false;
+    href = typeof href.pathname === "string" ? href.pathname : "/";
+  }
+  return !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^[/\\]{2}|^[#?]/.test(href);
+}
 
 const switchRoutingCache = new WeakMap<Routing, Routing>();
 
@@ -47,10 +60,10 @@ export function writeLocaleCookie(routing: Routing | null, locale: string): void
   if (typeof document === "undefined" || (routing && !routing.locales.includes(locale))) return;
   const cookie = normalizeLocaleCookie(routing?.localeCookie);
   if (!cookie) return;
-  // A browser drops a `Secure` cookie set from a plain-HTTP page.
+  // The middleware's policy: `secure` as configured, off in development only.
   document.cookie = serializeLocaleCookie(
     cookie,
     locale,
-    cookie.secure && location.protocol === "https:",
+    cookie.secure && process.env.NODE_ENV !== "development",
   );
 }

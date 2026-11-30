@@ -188,7 +188,7 @@ export function useLocalePath() {
     // from what the app wrote as a path. Collapse the leading run only;
     // interior doubled slashes stay as the caller wrote them, as in next's
     // `localizePathname`.
-    const cleanPath = stripLocalePrefix(normalizedPath, locales).replace(/^\/{2,}/, "/");
+    const cleanPath = stripLocalePrefix(normalizedPath, locales).replace(/^[/\\]+/, "/");
 
     // Apply prefix based on mode and preserve query/hash
     return `${buildLocalizedPath(cleanPath, targetLocale, defaultLocale, localePrefix)}${suffix}`;

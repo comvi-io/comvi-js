@@ -1,4 +1,4 @@
-import { useCookie, useNuxtApp, useRuntimeConfig } from "#app";
+import { useCookie, useNuxtApp, useRequestHeaders, useRuntimeConfig } from "#app";
 import type { Ref } from "vue";
 
 const KEY = "_comviLocaleCookie";
@@ -24,4 +24,15 @@ export function useLocaleCookie(): Ref<string | null | undefined> | null {
         secure: import.meta.dev ? false : config.secure,
       })
     : null);
+}
+
+/**
+ * On the server: whether this request is a page the browser LOADS (`Sec-Fetch-Dest`
+ * absent, as from a non-browser client, or `document`). Only such a request records the
+ * locale cookie (routing contract 2.4): a fetch of a page without a navigation changes no
+ * language. The same rule as `@comvi/next`'s middleware.
+ */
+export function isDocumentRequest(): boolean {
+  const dest = useRequestHeaders(["sec-fetch-dest"])["sec-fetch-dest"];
+  return !dest || dest === "document";
 }
