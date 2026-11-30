@@ -300,7 +300,11 @@ const Ts = N<(props: object) => ReactNode>();
  * consumer left it stays cached but a switch does not load it. A failed load of it is not
  * asked again by a remount — `i18n.load(ns)` retries.
  */
-export const useI18n = (<NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n: <NS extends string = "default">(...ns: NsArgs<NS>) => UseI18n<NS> = <
+  NS extends string = "default",
+>(
+  ns?: NsArg<NS>,
+): UseI18n<NS> => {
   const c = useCtx();
   const [i, s] = c;
   const x = core(i);
@@ -339,7 +343,7 @@ export const useI18n = (<NS extends string = "default">(ns?: NsArg<NS>): UseI18n
         read({ ...q, ns: (n == "default" && q.ns) || n } as never)) as BoundT<NS>,
     };
   }, [c, ns]);
-}) as <NS extends string = "default">(...ns: NsArgs<NS>) => UseI18n<NS>;
+};
 
 /**
  * What renders a tag through `components`: an HTML tag name (`"strong"`), a
