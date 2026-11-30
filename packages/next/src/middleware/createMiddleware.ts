@@ -3,6 +3,7 @@ import {
   extractLocaleFromPath,
   normalizeRoutingOptions,
   resolveAcceptLanguage,
+  validatePathnames,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
 import { createGetPathname } from "../routing/defineRouting";
@@ -58,6 +59,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     localeDetection: detection,
   } = normalizeRoutingOptions(config);
   const { detectLocale: customDetector } = config;
+  validatePathnames(config.pathnames, locales, "@comvi/next");
 
   const detectionOrder = detection ? detection.order : [];
   const isDev = process.env.NODE_ENV === "development";

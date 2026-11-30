@@ -611,9 +611,9 @@ describe("nuxt module setup", () => {
 
     const { locales, defaultLocale, localePrefix, localeCookie, localeDetection } =
       nuxt.options.runtimeConfig.public.comvi;
-    expect({ locales, defaultLocale, localePrefix, localeCookie, localeDetection }).toEqual(
-      normalizeRoutingOptions(input),
-    );
+    // `pathnames` does not travel in runtime config (routing contract 4.4): it is not here.
+    const { pathnames: _, ...shared } = normalizeRoutingOptions(input);
+    expect({ locales, defaultLocale, localePrefix, localeCookie, localeDetection }).toEqual(shared);
   });
 
   describe("cloned aliases and redirects", () => {

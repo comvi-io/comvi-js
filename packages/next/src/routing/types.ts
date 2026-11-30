@@ -22,8 +22,12 @@ export interface RoutingConfig<T extends string = string> {
    */
   localeCookie?: LocaleCookieConfig;
   /**
-   * A different URL path per locale.
-   * @example { '/about': { en: '/about', de: '/ueber-uns' } }
+   * A different URL path per locale, written as readable text: the key is the page's path
+   * in the app, each value its path in that locale (`/über-uns`, not `/%C3%BCber-uns`).
+   * Checked when the middleware is created (and by `defineRouting` in development): a key
+   * or value that breaks the grammar throws, naming the key and the locale. `false` and
+   * `[param]` segments arrive in a later 0.8 release and throw until then.
+   * @example { '/about': { de: '/ueber-uns', uk: '/про-нас' } }
    */
-  pathnames?: Record<string, Partial<Record<T, string>>>;
+  pathnames?: Record<string, Partial<Record<T, string | false>> | false>;
 }

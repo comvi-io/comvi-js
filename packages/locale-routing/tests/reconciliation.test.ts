@@ -157,7 +157,6 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
   describe("pathnames map (next-only feature, optional; nuxt passes none today)", () => {
     const pathnames = {
       "/about": { de: "/ueber-uns", uk: "/pro-nas" },
-      "/": { de: "/" },
     };
 
     it("maps the canonical path to the locale-specific slug before prefixing", () => {
@@ -209,32 +208,22 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
       expect(buildLocalizedPath("//about//", "de", { ...base, pathnames })).toBe("/de/ueber-uns/");
     });
 
-    it("prefers an exact key over its slash-normalized form", () => {
-      expect(
-        buildLocalizedPath("/about/", "de", {
-          ...base,
-          pathnames: { "/about/": { de: "/exact" }, "/about": { de: "/ueber-uns" } },
-        }),
-      ).toBe("/de/exact");
-    });
-
     it("leaves the slashes alone when the normalized key is absent from the map too", () => {
       expect(buildLocalizedPath("/contact/", "de", { ...base, pathnames })).toBe("/de/contact/");
       expect(buildLocalizedPath("//contact", "de", { ...base, pathnames })).toBe("/de//contact");
     });
 
-    it("matches a map key that itself ends in a slash", () => {
-      const pathnames = { "/about/": { de: "/ueber-uns" } };
-      expect(buildLocalizedPath("/about", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-      expect(buildLocalizedPath("//about", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-      // The exact key wins and returns its value verbatim.
-      expect(buildLocalizedPath("/about/", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-    });
+    // A key or value that itself ends in a slash is a configuration error now
+    // (`validatePathnames`, code `trailing_slash`), so the lookup does not cater to it.
 
-    it("does not double the slash when a mapped slug already ends in one", () => {
-      expect(
-        buildLocalizedPath("/about/", "de", { ...base, pathnames: { "/about": { de: "/x/" } } }),
-      ).toBe("/de/x/");
+    it("emits a mapped value in the encoded form (2.3)", () => {
+      const readable = { "/about": { de: "/über-uns", uk: "/про-нас" } };
+      expect(buildLocalizedPath("/about", "de", { ...base, pathnames: readable })).toBe(
+        "/de/%C3%BCber-uns",
+      );
+      expect(buildLocalizedPath("/about/", "uk", { ...base, pathnames: readable })).toBe(
+        "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81/",
+      );
     });
   });
 

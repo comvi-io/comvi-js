@@ -2,8 +2,11 @@ import {
   buildLocalizedPath,
   DEFAULT_LOCALE_COOKIE,
   DEFAULT_LOCALE_PREFIX,
+  validatePathnames,
 } from "@comvi/locale-routing";
 import type { RoutingConfig } from "./types";
+
+declare const __DEV__: boolean;
 
 /**
  * Define routing configuration for your app: used by both the middleware and
@@ -26,6 +29,9 @@ import type { RoutingConfig } from "./types";
 export function defineRouting<T extends string>(
   config: RoutingConfig<T>,
 ): Required<RoutingConfig<T>> {
+  // `createMiddleware` always checks the map; here only the development build
+  // does, so the check stays out of the production client bundle.
+  if (__DEV__) validatePathnames(config.pathnames, config.locales, "@comvi/next");
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
   return {

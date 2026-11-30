@@ -67,7 +67,7 @@ const getCanonicalPathMatch = (
     }
 
     for (const locale of localesToTry) {
-      const localizedPath = localizedByLocale[locale];
+      const localizedPath = localizedByLocale && localizedByLocale[locale];
       if (localizedPath && splitTrailingSlash(normalizePath(localizedPath)).key === key) {
         return withTrailingSlash(canonicalKey);
       }
@@ -91,7 +91,7 @@ export const getSlugLocale = (
   for (const [canonicalPath, localizedByLocale] of Object.entries(routing.pathnames)) {
     if (splitTrailingSlash(normalizePath(canonicalPath)).key === key) return undefined;
     for (const locale of routing.locales) {
-      const localizedPath = localizedByLocale[locale];
+      const localizedPath = localizedByLocale && localizedByLocale[locale];
       if (localizedPath && splitTrailingSlash(normalizePath(localizedPath)).key === key) {
         if (found && found !== locale) return undefined;
         found = locale;

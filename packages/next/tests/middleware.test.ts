@@ -537,35 +537,20 @@ describe("middleware localized pathname mappings", () => {
       expect(response.headers.get("x-comvi-locale")).toBe("de");
     });
 
-    it("terminates when a pathnames key ends in a slash", () => {
-      const slashKey = createMiddleware({
+    it("rejects a pathnames key or value that ends in a slash when it is created (2.2)", () => {
+      // 0.7 trimmed such entries to match them; under the 0.8 grammar they are
+      // configuration errors, thrown by `createMiddleware` in every build.
+      const config = {
         locales: ["en", "de"],
         defaultLocale: "en",
         localePrefix: "always",
-        pathnames: { "/about/": { en: "/about", de: "/ueber-uns" } },
-      });
-      // Before: 307 to /de/about// and then to itself, forever.
-      const first = slashKey(new NextRequest("https://example.com/de/about/"));
-      // nextUrl.clone() re-serializes with the request's trailing slash.
-      expect(first.headers.get("location")).toBe("https://example.com/de/ueber-uns/");
-      const second = slashKey(new NextRequest("https://example.com/de/ueber-uns"));
-      expect(second.headers.get("location")).toBeNull();
-      expect(second.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about");
-      const third = slashKey(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(third.headers.get("location")).toBeNull();
-      expect(third.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
-    });
-
-    it("keeps the reverse mapping when a pathnames value ends in a slash", () => {
-      const slashValue = createMiddleware({
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localePrefix: "always",
-        pathnames: { "/about": { en: "/about/", de: "/ueber-uns/" } },
-      });
-      const response = slashValue(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(response.headers.get("location")).toBeNull();
-      expect(response.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
+      } as const;
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about/": { de: "/ueber-uns" } } }),
+      ).toThrow('`pathnames["/about/"]` must not end with "/"');
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about": { de: "/ueber-uns/" } } }),
+      ).toThrow('`pathnames["/about"]["de"]` must not end with "/"');
     });
 
     it("collapses duplicate slashes instead of prefixing the locale twice", () => {
@@ -955,7 +940,6 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
   const A = never(["en", "de"], { "/about": { de: "/ueber-uns" } });
   const B = never(["en", "de", "uk"], { "/about": { de: "/ueber-uns" } });
   const C = never(["en", "de", "nl"], { "/about": { de: "/info", nl: "/info" } });
-  const D = never(["en", "de"], { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } });
   const E = never(["en", "de"], { "/about": { en: "/about-us", de: "/ueber-uns" } });
 
   describe("A: en, de; /about has a de slug", () => {
@@ -1037,9 +1021,10 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
     expect(hit(C, "/info", { al: "nl" })).toStrictEqual(ok("nl", "/nl/about", "nl"));
   });
 
-  it("D: a slug equal to another page's key names no locale (as today)", () => {
-    expect(hit(D, "/about")).toStrictEqual(ok("en", "/en/about", "en"));
-    expect(hit(D, "/about", { cookie: "de" })).toStrictEqual(to("/ueber-uns", "de"));
+  it("D: a slug equal to another page's key is a configuration error", () => {
+    expect(() =>
+      never(["en", "de"], { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } }),
+    ).toThrow("is the key of another page");
   });
 
   describe("E: the default locale has its own slug", () => {
@@ -1105,7 +1090,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
   });
 
   it("redirect chains end, and no chain is longer than two steps", () => {
-    const configs = [A, B, C, D, E];
+    const configs = [A, B, C, E];
     const paths = [
       "/",
       "/about",
