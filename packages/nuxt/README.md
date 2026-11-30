@@ -138,6 +138,12 @@ against. It still compiles in `load()`, `add()` and `has()`
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 
+`comvi.namespaces` in `nuxt.config.ts` is the complete set of namespaces loaded at start and held
+for the app's life. Without it the set is `["default"]`; a list replaces that set rather than
+adding to it, so `namespaces: ["account"]` does not load `default`: write
+`namespaces: ["default", "account"]` for both. An app whose catalogs have no `default` lists what
+it has, or `[]` to load nothing at start.
+
 `useI18n("account")` binds `t` to the `account` namespace and holds the namespace while the
 component is mounted: it loads on the server render, for the locale on screen and for every locale a
 switch goes to. `isReady` is `true` when a catalog of the namespace is usable for the locale on

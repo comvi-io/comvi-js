@@ -90,7 +90,11 @@ export interface NuxtI18nOptions {
    */
   fallbackLocale?: I18nOptions["fallbackLocale"];
 
-  /** Namespaces loaded at start besides `default`, core's `namespaces`. */
+  /**
+   * The COMPLETE set of namespaces loaded at start and held for the app's life (core's
+   * `namespaces`). Omitted: `["default"]`. A list replaces that default rather than adding to
+   * it: `["account"]` does not load `default` (list both), and `[]` loads nothing at start.
+   */
   namespaces?: readonly string[];
 
   /** Named number and date formats, core's `formats`. */
