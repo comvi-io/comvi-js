@@ -36,9 +36,12 @@ export interface BoundaryProps {
 let warnedDetect = false;
 let warnedSwitch = false;
 
-/** A provider of the locale the provider above renders: its catalogs go into that instance. */
+/**
+ * A provider of the locale the provider above renders: its catalogs go into that instance, and
+ * its `null` slot keeps a catalog the instance holds (rule 9) whatever provider is above.
+ */
 const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
-  createElement(I18nHandover, { catalogs: payload.catalogs }, children);
+  createElement(I18nHandover, { catalogs: payload.catalogs, k: 1 } as never, children);
 
 /**
  * A provider with an instance of its own: created in render from data only (no plugin, no

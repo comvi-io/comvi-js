@@ -89,15 +89,20 @@ export interface I18nHandoverProps {
  * does not look for a handover inside the subtree it gates, which renders only when the gate
  * opens on a client render. A hydration is never gated: there it works at any depth.
  */
-export const I18nHandover = ({
+export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
   catalogs,
   locale: target,
   children,
-}: I18nHandoverProps): ReactElement => {
+  // INTERNAL (`@comvi/next`'s joined boundary): keep a catalog in place under a `null` slot,
+  // as a nested handover does, though no handover is above (a plain `<I18nProvider>` is).
+  k,
+}: I18nHandoverProps & { k?: 1 }): ReactElement => {
   if (target !== undefined && !canonicalize(target))
     throw RangeError(__DEV__ ? `[@comvi/react] invalid locale "${target}"` : target);
   // `up`: the commit of a handover above on the same instance (none below a provider).
   const [i, base, up] = useCtx();
+  // A `null` slot over a catalog in place changes nothing: in a nested or a joined handover.
+  const keep = k || up;
   // Locale handover as DERIVED state, never a render-time write: render the target while
   // the published locale has not moved since the prop was given (`lrev`), then follow it.
   // [instance, target, locale and `lrev` when the target was given, the payload a failed switch
@@ -126,13 +131,13 @@ export const I18nHandover = ({
       // nested handover, a `null` one over a catalog the instance holds.
       for (const n of Object.keys(catalogs!))
         for (const l of Object.keys(catalogs![n]))
-          if (!(up && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
+          if (!(keep && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
             core(i).f(l, n, catalogs![n][l]);
       done.current = [i, catalogs!];
     }
   };
   const v = useMemo(
-    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, up), put],
+    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, keep), put],
     // `up` too: a stored `put` must call the current outer commit, never an old payload's.
     [i, base, catalogs, loc, up],
   );
