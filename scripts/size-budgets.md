@@ -2055,7 +2055,7 @@ ceil(measured × 1.05), a ceiling with it): `core-icu-cdn-store` (budget 5,906 �
 `fw-next-client-default` (7,116 → 7,499), `fw-nuxt-client` (10,950 → 11,537), `fw-nuxt-server`
 (11,400 → 12,033). Two increment caps moved by gzip framing alone (no binding code changed):
 `vue-icu-cdn` +806 → +808 over `core-icu-cdn`, `fw-svelte-root-create-only` +0 → +1 over
-`core-icu` (its siblings measure +0 and −1).
+`core-icu` (its siblings measure +0 and −1); its budget follows its new baseline by the rule (5,422 → 5,626).
 
 What cost the bytes (on core-icu; the per-item figures are measured by reverting only that item
 from the commit that holds it, so they do not add up exactly):

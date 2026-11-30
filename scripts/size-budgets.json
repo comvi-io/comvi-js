@@ -231,7 +231,7 @@
       "entry": ["@comvi/svelte"],
       "fixture": "framework/svelte-root-create-only.ts",
       "external": ["svelte", "svelte/*"],
-      "gzipBudgetBytes": 5422,
+      "gzipBudgetBytes": 5626,
       "increment": {
         "over": "core-icu",
         "maxBytes": 1
@@ -241,7 +241,7 @@
         "gzipBytes": 5358,
         "measuredAt": "2026-12-01"
       },
-      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/svelte` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,163 × 1.05) = 5,422 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 5163 → 5358 B, increment cap +0 → +1 (measured; gzip framing, no binding code changed), size-budgets.md 2026-12-01 lot K1 review."
+      "note": "Gated one-package floor (lot 0c, as fw-react-root-create-only): an app that imports ONLY `createI18n` from the `@comvi/svelte` root, which re-exports core's own `createI18n` with the loaders, plugins, devtools hook and formatters; the code of core-icu.ts, so the increment over core-icu is capped at 0 B. Budget ceil(5,163 × 1.05) = 5,422 by the rule for a new row; size-budgets.md 2026-11-30 lot 0c. Lot K1 review fixes (2026-12-01, provisional, owner 30.11.2026 — final ceilings are set by the owner at release): 5163 → 5358 B, budget 5422 → 5626 (the rule's ceil(× 1.05) of the new baseline), increment cap +0 → +1 (measured; gzip framing, no binding code changed), size-budgets.md 2026-12-01 lot K1 review."
     },
     {
       "name": "vue-icu-cdn",
