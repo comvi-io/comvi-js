@@ -7,7 +7,7 @@ import "server-only";
 import { cache, createElement, Fragment } from "react";
 import { headers } from "next/headers.js";
 import { notFound } from "next/navigation.js";
-import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
+import { createI18n, type I18n, type I18nOptions, type NsArg, type NsName } from "@comvi/core";
 import { core } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
 
@@ -106,7 +106,9 @@ export type GetI18n = <NS extends string = "default">(
  * });
  * ```
  */
-export function createGetI18n(options: NextI18nOptions): GetI18n {
+export function createGetI18n<NS extends string = string>(
+  options: NextI18nOptions & { namespaces?: readonly NsName<NS>[] },
+): GetI18n {
   const { locales, defaultLocale, loader, ...rest } = options;
   /** One load per (request, locale, namespace), shared by the request's instances. */
   const fetch = cache((locale: string, ns: string) => loader!(locale, ns, KEEP));

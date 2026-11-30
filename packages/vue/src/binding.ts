@@ -47,6 +47,7 @@ import {
   type I18n,
   type I18nOptions,
   type NsArg,
+  type NsName,
   type NsOf,
   type TComponentFor,
   type TFor,
@@ -110,7 +111,9 @@ const tr = (i: I18n, ns?: string) => (k: string, p?: object) =>
  * Creates the instance (core's `createI18n`, same options) and makes it a Vue plugin:
  * `createApp(App).use(i18n)`.
  */
-export const createI18n = (options: I18nOptions): VueI18n => {
+export const createI18n = <NS extends string = string>(
+  options: I18nOptions & { namespaces?: readonly NsName<NS>[] },
+): VueI18n => {
   const i = create(options) as VueI18n;
   if (__DEV__ && !options.timeZone) zoneless.add(i);
   const x = core(i);

@@ -62,6 +62,16 @@ export type NsArg<NS extends string> = [NsOf] extends [never]
     ? NS
     : NsOf & string;
 
+/** A namespace name: a declared one with generated catalogs, any string without. */
+export type NsKey = [NsOf] extends [never] ? string : NsOf & string;
+
+/**
+ * A namespace argument that types nothing else (`i18n.load(ns)`, `add(…, ns)`,
+ * `has(key, { ns })`, the `namespaces` option): a literal is checked as by {@link NsArg}, so a
+ * typo errs on it, while a `string` (a name from a URL or a route param) passes as it is.
+ */
+export type NsName<NS extends string> = string extends NS ? string : NsArg<NS>;
+
 declare const notAKey: unique symbol;
 /**
  * Marker for "the key could not be inferred" (a typo): params stay loose, only the key errs.

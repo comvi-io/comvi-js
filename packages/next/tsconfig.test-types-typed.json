@@ -1,0 +1,7 @@
+{
+  // The server helper's types WITH generated catalogs (tests/types-typed): an augmentation is
+  // global to its program, so these files are their own program, apart from
+  // tsconfig.test-types.json (no catalogs). `pnpm test:types`.
+  "extends": "./tsconfig.test-types.json",
+  "include": ["src/**/*", "tests/types-typed/**/*.test-d.ts"]
+}

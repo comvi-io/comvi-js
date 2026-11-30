@@ -16,6 +16,12 @@ import {
 } from "../../src";
 
 createI18n({ locale: "en" });
+// The `namespaces` option takes declared names, or a `string` (COM-209).
+createI18n({ locale: "en", namespaces: ["default", "shop"] });
+declare const fromUrl: string;
+createI18n({ locale: "en", namespaces: [fromUrl] });
+// @ts-expect-error a misspelt namespace in the `namespaces` option
+createI18n({ locale: "en", namespaces: ["acount"] });
 
 export function setup() {
   const { t, locale, dir, isFetching, setLocale, T: DT } = useI18n();

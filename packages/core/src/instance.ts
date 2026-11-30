@@ -35,7 +35,7 @@ import { defaultOnError, noop, type I18nError, type OnError } from "./errors";
 import { flat, type CatalogInput } from "./flat";
 import { canonicalize, dir as dirOf, parents } from "./locale";
 import { find, mk, N, put, whole, type Mark, type State, type Store } from "./state";
-import type { NsArg, RichParts, TFor } from "./types";
+import type { NsArg, NsKey, NsName, RichParts, TFor } from "./types";
 
 declare const __DEV__: boolean;
 declare const __VERSION__: string;
@@ -155,7 +155,7 @@ export interface I18n {
    */
   t: TFor<"default", RichParts>;
   /** `t()` bound to namespace `name`. With generated catalogs, a declared namespace. */
-  ns<N extends string>(name: NsArg<N>): TFor<N, RichParts>;
+  ns<N extends NsKey>(name: NsArg<N>): TFor<N, RichParts>;
   /**
    * Loads what `locale` needs for the namespaces active NOW — those of the `namespaces`
    * option and those a component's `useI18n(ns)` holds; one held later loads after the
@@ -198,15 +198,18 @@ export interface I18n {
    * above as its loads settle or are aborted. A fallback locale's catalog can make a binding's
    * `isReady` true while this resolves with an `Error`.
    */
-  load(ns: string): Promise<Error | undefined>;
+  load<N extends string>(ns: NsName<N>): Promise<Error | undefined>;
   /** Adds messages to (locale, ns) — by reference into an empty pair, else as a patch layer. */
-  add(locale: string, messages: CatalogInput, ns?: string): void;
+  add<N extends string>(locale: string, messages: CatalogInput, ns?: NsName<N>): void;
   /**
    * Whether `key` has a message in namespace `ns` (default `default`) for `locale` (default:
    * the current one) or its fallback chain. `fallback: false` looks in `locale` alone —
    * neither its parents (`pt-BR` → `pt`) nor the fallback locales.
    */
-  has(key: string, opts?: { ns?: string; locale?: string; fallback?: boolean }): boolean;
+  has<N extends string>(
+    key: string,
+    opts?: { ns?: NsName<N>; locale?: string; fallback?: boolean },
+  ): boolean;
   /** Subscribes to every published change. Returns the unsubscribe function. */
   on(fn: () => void): () => void;
   /** Revision of the published state. */
@@ -363,7 +366,9 @@ const safe = (f: void | (() => void)) => {
 /** A load in flight: its promise, its abort, and whose parent it is now (see `get()`). */
 type Flight = [Promise<unknown>, AbortController, (string | 0 | false)?];
 
-export const createI18n = (o: I18nOptions): I18n => {
+export const createI18n = <NS extends string = string>(
+  o: I18nOptions & { namespaces?: readonly NsName<NS>[] },
+): I18n => {
   // Before anything runs: a failed creation leaves nothing behind.
   // Read once: an option getter cannot hand the state a second answer.
   const start = o.locale;
@@ -849,7 +854,7 @@ export const createI18n = (o: I18nOptions): I18n => {
       retry(1, n);
       return use(n, 1);
     },
-    add(l, m, n = D) {
+    add(l, m, n: string = D) {
       // A load of the same pair in flight goes on (R3-14 H8): when it lands its catalog
       // goes UNDER these messages, so they win and nothing the editor saved is lost.
       if (!dead) {
