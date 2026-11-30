@@ -30,6 +30,17 @@ export function setup() {
   const n: string = t("cart.title", { ns: "shop", count: 2 });
   const m: string = t("greeting", { name: "Ann", markers: false });
   const shop = useI18n("shop");
+  // The state members are getters (S1): read-only in the type, as at run time.
+  // @ts-expect-error locale is read-only: switch with setLocale()
+  shop.locale = "de";
+  // @ts-expect-error dir is read-only
+  shop.dir = "rtl";
+  // @ts-expect-error isReady is read-only
+  shop.isReady = true;
+  // @ts-expect-error isLoading is read-only
+  shop.isLoading = true;
+  // @ts-expect-error isFetching is read-only
+  shop.isFetching = true;
   // A namespace type argument comes with the namespace argument (C3): `useI18n<"shop">()`
   // would promise `shop` keys while its `t` reads `default`.
   const explicit: string = useI18n<"shop">("shop").t("cart.title", { count: 1 });

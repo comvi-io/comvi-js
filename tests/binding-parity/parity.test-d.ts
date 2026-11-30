@@ -12,7 +12,7 @@
  *   - `T`: a component of the framework.
  *   - `locale`, `dir`, `isReady`, `isLoading`, `isFetching`: Vue hands out refs (`locale`
  *     writable: setting it switches), Solid accessors, React plain values of the render, Svelte
- *     getters over its reactive cell. `isReady` / `isFetching` are the core's predicates in all four
+ *     getters over its reactive cell (typed `readonly`, S1; compared here without it). `isReady` / `isFetching` are the core's predicates in all four
  *     (lot 4c, R3-26); `isLoading` is `!isReady && isFetching` in all four (owner decision
  *     2026-11-26).
  * `pendingLocale` is in NO binding (R3-5: all or none): React would need it in the core's
@@ -41,7 +41,8 @@ type UnwrapState<T> = {
 type R = ReactUseI18n<"shop">;
 type V = Unwrap<VueUseI18n<"shop">>;
 type So = UnwrapState<SolidUseI18n<"shop">>;
-type Sv = SvelteUseI18n<"shop">;
+/** Svelte's state getters are `readonly` (S1): the values are compared without it. */
+type Sv = { -readonly [K in keyof SvelteUseI18n<"shop">]: SvelteUseI18n<"shop">[K] };
 
 export const sameMembers: Equal<keyof R, keyof V> = true;
 export const sameMembersSolid: Equal<keyof R, keyof So> = true;

@@ -217,8 +217,8 @@ export interface UseI18n<NS extends string = "default"> {
   /** `<T>` bound to this namespace; the same component for every caller. */
   T: BoundT<NS>;
   /** The locale on screen. */
-  locale: string;
-  dir: "ltr" | "rtl";
+  readonly locale: string;
+  readonly dir: "ltr" | "rtl";
   /**
    * `useI18n(ns)`: a catalog of `ns` is usable for the locale on screen: its own, a parent's or an
    * allowed fallback locale's. Keys are not promised: a key a catalog lacks is a plain missing
@@ -231,14 +231,14 @@ export interface UseI18n<NS extends string = "default"> {
    * `false` means the text is unavailable and nothing is loading (a failed load, or no loader),
    * not necessarily an error: render the component's fallback content.
    */
-  isReady: boolean;
+  readonly isReady: boolean;
   /**
    * `!isReady && isFetching`: no usable catalog yet and one is loading, so render a placeholder
    * (`{#if r.isLoading}<Skeleton />{:else}…`). True at a first load, again at a retry through
    * `i18n.load(ns)`, and during a switch when no usable catalog is on screen; `false` during a
    * switch beside usable text, which stays on screen.
    */
-  isLoading: boolean;
+  readonly isLoading: boolean;
   /**
    * `useI18n(ns)`: a catalog of `ns` is loading, for any locale, or will load when the component
    * holds the namespace at mount. `false` once a load failed with nothing in flight: with no
@@ -248,7 +248,7 @@ export interface UseI18n<NS extends string = "default"> {
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option; a namespace outside them changes nothing.
    */
-  isFetching: boolean;
+  readonly isFetching: boolean;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
