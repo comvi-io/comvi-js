@@ -1042,3 +1042,32 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 });
+
+describe("a generated internal target stays same-origin (review item 2)", () => {
+  beforeEach(() => {
+    resetMocks();
+    setMockI18n(fakeInstance("en"));
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+  });
+
+  it.each([
+    ["/en//evil.com", "/evil.com"],
+    ["/en/\\evil.com", "/evil.com"],
+    ["/en//\\evil.com", "/evil.com"],
+  ])("%s redirects to %s, never to another origin", async (path, target) => {
+    const result = await middleware({ params: {}, path, fullPath: path, query: {} });
+
+    expect(result).toEqual({ path: target, redirectCode: 307 });
+  });
+
+  it("an encoded slash is segment data: /en/a%2Fb redirects to /a%2Fb", async () => {
+    const result = await middleware({
+      params: {},
+      path: "/en/a%2Fb",
+      fullPath: "/en/a%2Fb",
+      query: {},
+    });
+
+    expect(result).toEqual({ path: "/a%2Fb", redirectCode: 307 });
+  });
+});

@@ -136,6 +136,9 @@ describe("useLocalePath against a real vue-router", () => {
 
       expect(localePath("/en//evil.com", "en")).toBe("/evil.com");
       expect(localePath("/en//evil.com", "de")).toBe("/de/evil.com");
+      // A backslash after the slash is an authority to a browser too (review item 2).
+      expect(localePath("/en/\\evil.com", "en")).toBe("/evil.com");
+      expect(localePath("/en//\\evil.com", "de")).toBe("/de/evil.com");
       // Interior doubled slashes stay as the caller wrote them, like next.
       expect(localePath("/en/a//b", "de")).toBe("/de/a//b");
     });
@@ -196,7 +199,7 @@ describe("useSwitchLocalePath leading double slash (M12)", () => {
   });
 
   it("collapses the leading slash run left by prefix stripping", () => {
-    setMockRoute({ path: "/en//evil.com", fullPath: "/en//evil.com" });
+    setMockRoute({ path: "/en/\\evil.com", fullPath: "/en/\\evil.com" });
     useState<string>("i18n-locale", () => "en");
     const switchLocalePath = useSwitchLocalePath();
 

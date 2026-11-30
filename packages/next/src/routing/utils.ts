@@ -62,7 +62,7 @@ export const localizePathname = (pathname: string, locale: string, routing: Rout
   // on the default locale under `as-needed`, or any locale under `never`)
   // would come back as a protocol-relative `//evil.com`. Collapse the leading
   // run only; interior doubled slashes stay as the input wrote them.
-  const basePath = stripLocalePrefix(path, routing.locales).replace(/^\/{2,}/, "/");
+  const basePath = stripLocalePrefix(path, routing.locales).replace(/^[/\\]+/, "/");
   const canonicalPath = getCanonicalPathname(basePath, routing, locale);
   let getPathname = getPathnameCache.get(routing);
   if (!getPathname) {
