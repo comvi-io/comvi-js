@@ -62,9 +62,15 @@ export async function Server() {
       {/* @ts-expect-error the server props take the request's instance, not a browser one */}
       <ServerWrapper i18n={browser} />
       {/* direct JSX */}
-      <I18nProvider i18n={i18n} routing={routing} loading="…" suspense>
+      <I18nProvider i18n={i18n} routing={routing}>
         x
       </I18nProvider>
+      {/* @ts-expect-error the server provider takes no `loading` (lot 0d) */}
+      <ServerWrapper i18n={i18n} loading="…" />
+      {/* @ts-expect-error nor `suspense`, through a wrapper typed with the union */}
+      <Wrapper i18n={i18n} suspense />
+      {/* @ts-expect-error nor through one typed with ComponentProps */}
+      <ByComponentProps i18n={i18n} routing={routing} loading="…" />
       {withRouting(i18n, "x")}
     </>
   );

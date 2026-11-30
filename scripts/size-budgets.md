@@ -1990,3 +1990,33 @@ No budget moved. Measured against `ef8fa166`:
   `core-icu`. Not added with a cap it fails; the owner decides.
 - Seen red: both new rows with the binding's `sideEffects` set to `true` (Solid +141 B, Svelte
   +86 B over core-icu).
+
+## 2026-11-30: lot 0d (lifecycle of the Next client boundary), Node v24.22.1
+
+No budget moved: every row is within its budget and ceiling. Provisional, owner 30.11.2026 —
+final ceilings are set by the owner at release. Measured against `b220ac6c`:
+
+| Row                     | Before | After | Why                                                         |
+| ----------------------- | -----: | ----: | ----------------------------------------------------------- |
+| fw-next-client-default  |  6,945 | 7,114 | the boundary's new lifecycle (+169; per part below)         |
+| fw-react-full-composite |  8,775 | 8,818 | `<I18nHandover>`: outer-first commits and the nested `null` |
+|                         |        |       | rule (+43)                                                  |
+
+`react-icu-cdn` (no handover in its graph), `core-icu` and every other row: unchanged.
+
+What each part costs, measured by taking that part alone out of the final code (gzip is not
+additive, so the parts do not sum to the total):
+
+| Part                                                                 | fw-next-client-default | fw-react-full-composite |
+| -------------------------------------------------------------------- | ---------------------: | ----------------------: |
+| a nested `null` keeps a catalog in place (`put` check + `view` keep) |                    +22 |                     +16 |
+| outer-first commit order (`up()` call; `put` as the context's third) |                     +6 |                      +5 |
+| `detect()` not set up (`p.name != "detect"`)                         |                    +10 |                       — |
+| setup failure tears the earlier plugins down and rethrows            |                    +11 |                       — |
+| each teardown in its own `try`, rethrown asynchronously              |                     +8 |                       — |
+| no pinned namespace (`namespaces: []`)                               |                     +5 |                       — |
+| the rest: `Joined`/`Owner` chosen on every render, the four options  |                   ~107 |                     ~22 |
+| picked by name, plugins set up in an effect with their teardowns     |                        |                         |
+
+The development-only parts (the unknown-option, `detect()` and `setLocale()` warnings, the
+server provider's `loading` / `suspense` error) cost no production bytes.

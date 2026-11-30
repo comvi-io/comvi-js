@@ -228,6 +228,11 @@ option on the line after `createI18n()` and becomes the detected locale once the
 await `i18n.ready` first. `persist()` writes every switch to that cookie. `destroy()` aborts the
 loads and drops the subscribers; a loaded catalog stays in the instance until then.
 
+A plugin is `{ name, setup(i18n) }`, and `setup` may return its teardown. A binding may set a plugin
+up after the instance exists and tear it down without destroying it, then call `setup` again on the
+same instance (`@comvi/next` does on React Strict Mode and `<Activity>`), so a plugin keeps its
+state per `setup` call and its teardown undoes everything that call did.
+
 ## Read next
 
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do, starting with

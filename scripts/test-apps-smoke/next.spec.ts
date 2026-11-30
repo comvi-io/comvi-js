@@ -160,7 +160,7 @@ test("3: a failed catalog renders the fallback on both sides, stays failed, and 
   expect(log.filter((e) => e.from === "browser")).toEqual([]);
 });
 
-test("3b: a catalog that loaded fails on router.refresh(): the client shows the server's fallback, its state kept", async ({
+test("3b: a catalog that loaded fails on router.refresh(): a joined provider's null keeps the client's catalog, its state kept", async ({
   page,
 }) => {
   await page.goto("/uk/admin");
@@ -170,8 +170,10 @@ test("3b: a catalog that loaded fails on router.refresh(): the client shows the 
   await expect(text(page, "admin-count")).toHaveText("1");
   await mock.mode({ fail: ["uk:admin"] });
   await text(page, "retry-refresh").click();
-  await expect(text(page, "admin-title")).toHaveText(EN_ADMIN["welcome_admin"]);
+  // The server renders its fallback; the page's provider JOINS the layout's instance, and a
+  // joined provider's `null` slot does not remove a catalog the instance has (lot 0d, rule 9).
   await expect(text(page, "admin-server")).toHaveText(EN_ADMIN["dashboard"]);
+  await expect(text(page, "admin-title")).toHaveText(UK_ADMIN["welcome_admin"]);
   // The same mount: no remount lost the counter.
   await expect(text(page, "admin-count")).toHaveText("1");
   await page.waitForLoadState("networkidle");

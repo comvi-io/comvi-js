@@ -13,6 +13,11 @@ const browserOnly = (name: string, call: string) => (): never => {
   );
 };
 
-export const detect: typeof Detect = browserOnly("detect", "detect({ locales })");
+/** `detect()` is not for Next.js at all: the locale is the URL's, detected in middleware. */
+export const detect: typeof Detect = (): never => {
+  throw Error(
+    '[@comvi/next] detect() is not supported in Next.js: the locale is the URL\'s, detected in middleware (`localeDetection` in defineRouting). persist() and devtools() go in <I18nClientOptions plugins> from a "use client" module',
+  );
+};
 export const persist: typeof Persist = browserOnly("persist", "persist()");
 export const devtools: typeof Devtools = browserOnly("devtools", "devtools()");

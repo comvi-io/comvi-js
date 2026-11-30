@@ -1,0 +1,87 @@
+/**
+ * NESTED handovers on one instance (lot 0d): the commits run outer first, so when payloads of
+ * several handovers arrive in one commit the INNER one is written last and wins; alone, the later
+ * payload wins. A `null` slot of a nested handover over a catalog the instance (or the outer
+ * payload) holds changes nothing — in the render, on the server, and at commit.
+ */
+import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { createI18n, I18nHandover, I18nProvider, useI18n, type I18nError } from "../src";
+import type { HandoverCatalogs } from "../src/handover";
+
+function Probe({ id }: { id: string }) {
+  const { t } = useI18n();
+  return <p data-testid={id}>{t("hi")}</p>;
+}
+const text = (id: string) => screen.getByTestId(id).textContent;
+
+describe("nested handovers", () => {
+  const ui = (
+    i: ReturnType<typeof createI18n>,
+    outer: HandoverCatalogs,
+    inner: HandoverCatalogs,
+  ) => (
+    <I18nProvider i18n={i}>
+      <I18nHandover catalogs={outer}>
+        <Probe id="outer" />
+        <I18nHandover catalogs={inner}>
+          <Probe id="inner" />
+        </I18nHandover>
+      </I18nHandover>
+    </I18nProvider>
+  );
+
+  it("in one commit the inner payload wins, for the whole instance", async () => {
+    const i = createI18n({ locale: "en" });
+    const inner = { default: { en: { hi: "inner" } } };
+    const { rerender } = render(ui(i, { default: { en: { hi: "outer" } } }, inner));
+    await act(async () => {});
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["inner", "inner", "inner"]);
+    // Both new together: the inner again.
+    const inner2 = { default: { en: { hi: "inner2" } } };
+    await act(async () => rerender(ui(i, { default: { en: { hi: "outer2" } } }, inner2)));
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["inner2", "inner2", "inner2"]);
+    // The outer alone, later: the outer.
+    await act(async () => rerender(ui(i, { default: { en: { hi: "outer3" } } }, inner2)));
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["outer3", "outer3", "outer3"]);
+  });
+
+  it("a nested `null` over a catalog in place keeps it (server render, client render, commit)", async () => {
+    const codes: string[] = [];
+    const make = () =>
+      createI18n({
+        locale: "en",
+        catalogs: { default: { en: { hi: "Hi" } } },
+        onError: (e: I18nError) => void codes.push(e.code),
+      });
+    const outer = { default: { en: { hi: "Hi" } } };
+    const inner = { default: { en: null } };
+    expect(renderToString(ui(make(), outer, inner))).toBe(
+      '<p data-testid="outer">Hi</p><p data-testid="inner">Hi</p>',
+    );
+    const i = make();
+    render(ui(i, outer, inner));
+    expect([text("outer"), text("inner")]).toEqual(["Hi", "Hi"]);
+    await act(async () => {});
+    expect([text("outer"), text("inner"), i.t("hi")]).toEqual(["Hi", "Hi", "Hi"]);
+    expect(codes.filter((c) => c === "load_failed")).toEqual([]);
+  });
+
+  it("a top-level `null` still fails the pair (unchanged)", async () => {
+    const i = createI18n({
+      locale: "en",
+      catalogs: { default: { en: { hi: "Hi" } } },
+      onError: () => {},
+    });
+    render(
+      <I18nProvider i18n={i}>
+        <I18nHandover catalogs={{ default: { en: null } }}>
+          <Probe id="top" />
+        </I18nHandover>
+      </I18nProvider>,
+    );
+    await act(async () => {});
+    expect([text("top"), i.t("hi")]).toEqual(["hi", "hi"]);
+  });
+});

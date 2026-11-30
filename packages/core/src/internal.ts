@@ -63,13 +63,16 @@ export const acquire = (i18n: I18n, ns: string): (() => void) => core(i18n).h(ns
  * IS its catalog: a key the catalog lacks is gone, `{}` is empty. Nothing
  * is published and `rev`/`lrev` do not move; untouched namespaces and locales keep their
  * slots (and compiled messages), and a slot that already holds exactly the catalog's messages,
- * in the same locale, gives back `state` itself (no copy per render).
+ * in the same locale, gives back `state` itself (no copy per render). `keep` (a nested
+ * handover's view): a `null` slot over a catalog `state` holds changes nothing — the commit
+ * keeps that catalog too.
  */
 export const view = (
   i18n: I18n,
   state: State,
   extra: Readonly<Record<string, Readonly<Record<string, CatalogInput | null>>>>,
   locale: string = state.locale,
+  keep?: unknown,
 ): State => {
   let c: Store = state.c;
   // The failed pairs this snapshot carries: an outer handover's (a nested handover renders over
@@ -80,6 +83,7 @@ export const view = (
     for (const l of Object.keys(extra[n])) {
       const slot = c[n] && c[n][l];
       const m = extra[n][l];
+      if (keep && m === null && slot) continue;
       // Rendered as failed, as the server did: `isFetching` (`coming()`) skips the pair until
       // `Core.f` fails it at commit (a hydration then reads the server's flags).
       const k = l + "\0" + n;

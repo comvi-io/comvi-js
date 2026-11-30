@@ -87,8 +87,12 @@ export interface I18nProviderProps {
   children?: ReactNode;
 }
 
-/** What a provider gives its subtree: the instance and the state its render shows. */
-export type Ctx = readonly [I18n, State];
+/**
+ * What a provider gives its subtree: the instance, the state its render shows and, below an
+ * `<I18nHandover>`, that handover's commit (a nested handover runs it before its own, so the
+ * inner payload wins when both arrive in one commit).
+ */
+export type Ctx = readonly [I18n, State, (() => void)?];
 
 // No provider: `0` (development checks it; production trusts the setup).
 const C = createContext<Ctx>(0 as never);
