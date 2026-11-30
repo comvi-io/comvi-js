@@ -48,7 +48,7 @@ export const i18n = createI18n({
   },
   plugins: [
     // `?lang=de` wins, then the visitor's last choice (a cookie), then the browser.
-    detect({ supported: [...locales] }),
+    detect({ locales: [...locales] }),
     // Remembers every switch in that cookie.
     persist(),
     // Makes the instance visible to the Comvi browser extension.

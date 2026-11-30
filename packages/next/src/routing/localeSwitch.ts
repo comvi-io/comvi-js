@@ -1,6 +1,5 @@
 import { normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
 import type { RoutingConfig } from "./types";
-import { NEXT_LOCALE_COOKIE } from "./defineRouting";
 
 /**
  * An explicit locale switch: a navigation that NAMES its locale
@@ -40,13 +39,13 @@ export function getSwitchRouting(routing: Required<RoutingConfig>): Required<Rou
  *
  * Nothing is written for `localeCookie: false` or for a locale the routing
  * does not list. Without a routing config (`<I18nProvider>` with no `routing`
- * prop) the cookie is the default one, `NEXT_LOCALE` with default attributes:
+ * prop) the cookie is the default one, `comvi_locale` with default attributes:
  * the middleware does not record the fetch a client-side switch makes, so the
  * switch is the only thing that can.
  */
 export function writeLocaleCookie(routing: Required<RoutingConfig> | null, locale: string): void {
   if (typeof document === "undefined" || (routing && !routing.locales.includes(locale))) return;
-  const cookie = normalizeLocaleCookie(routing?.localeCookie, NEXT_LOCALE_COOKIE);
+  const cookie = normalizeLocaleCookie(routing?.localeCookie);
   if (!cookie) return;
   // A browser drops a `Secure` cookie set from a plain-HTTP page.
   document.cookie = serializeLocaleCookie(

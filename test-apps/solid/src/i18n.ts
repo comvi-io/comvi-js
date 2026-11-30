@@ -32,7 +32,7 @@ export const i18n = createI18n({
   loader,
   // The visitor's last choice in localStorage, then the browser; written back on every switch.
   plugins: [
-    detect({ supported: [...supportedLocales], order: ["storage", "navigator"] }),
+    detect({ locales: [...supportedLocales], order: ["storage", "navigator"] }),
     persist({ to: "storage" }),
   ],
 });

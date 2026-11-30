@@ -1,7 +1,8 @@
 # Next and Nuxt: one behaviour contract, two adapters
 
 Status: accepted · Date: 2026-09-17 · Amended 2026-10-04 (the parity contract), 2026-10-09 (an
-explicit switch always wins), 2026-11-24 (`never` slugs in `@comvi/next`) · Rewritten for 0.8 on
+explicit switch always wins), 2026-11-24 (`never` slugs in `@comvi/next`), 2026-11-30 (one cookie
+name) · Rewritten for 0.8 on
 2026-11-25: both packages now create an instance per request, and the 0.7 server helpers
 (`createNextI18n`, `<ComviProvider>`, `setRequestLocale`, `loadMessages`) are gone. That version is in
 git history.
@@ -49,11 +50,12 @@ is not shared when the meaning differs.
   §12.4.2); a stable descending sort by `q`; then per tag, exact match, then base language, then a
   configured locale under that base language, all case-insensitively and in configuration order;
   `*` is not expanded; the configured spelling is what comes back.
-- **The routing options schema.** `normalizeRoutingOptions(input, { cookieNameDefault })` decides the
+- **The routing options schema.** `normalizeRoutingOptions(input)` decides the
   names, shapes and defaults of `locales`, `defaultLocale`, `localePrefix`, `localeCookie` and
   `localeDetection`; `findUnknownRoutingOptionKeys` makes a misspelt key a named error. Next's
   `createMiddleware` calls it; Nuxt's module calls the vendored copy at build time and writes the
-  result into runtime config. The cookie name's default is the only input that differs.
+  result into runtime config. No input differs between the two: the cookie's default name is
+  `comvi_locale` in both, the name `detect()` and `persist()` of `@comvi/core/plugins` read and write.
   `localeCookie` is `false`, a name, or `{ name, maxAge, secure, sameSite, domain }`;
   `localeDetection` is `false` or `{ order, queryParam, headerName, resolveAcceptLanguage }`. The URL
   path always comes first, the default order is `query`, `cookie`, `accept-language`.
@@ -73,8 +75,6 @@ is not shared when the meaning differs.
 - **`<html lang dir>`.** Nuxt writes both when the module option `head` is on (the default). Next
   keeps them in the root layout, which the app owns and the library cannot reach from inside
   `<body>`.
-- **Cookie names.** `NEXT_LOCALE` and `i18n_locale`: what an app in each ecosystem already has
-  (next-intl and nuxt-i18n). This one is justified by migration, not by a framework.
 
 ## Consequences
 
@@ -168,7 +168,7 @@ What it can see is `Sec-Fetch-Dest`, so the rule is:
 
 A client-side switch records itself in the browser instead: `useLocalizedRouter().push/replace`
 with a locale and a clicked `<Link locale>` write the cookie, and without a `routing` prop they
-write the default one (`NEXT_LOCALE`, default attributes). **Known consequence:** a client
+write the default one (`comvi_locale`, default attributes). **Known consequence:** a client
 navigation through a plain `next/link` or Next's own router to another locale's prefixed URL
 bypasses the library, so it is recorded at the next document load of that locale, not at the click.
 
@@ -181,6 +181,18 @@ Verified in real builds on Next 15.5 and 16.4: three round trips through the rou
 stays there. Pinned by `packages/next/tests/middleware-records-loads.test.ts`,
 `locale-switch.test.tsx` and `canonical-url.test.tsx`.
 
+### One cookie name (amended 2026-11-30)
+
+The default cookie was `NEXT_LOCALE` in `@comvi/next` and `i18n_locale` in `@comvi/nuxt`, what an
+app in each ecosystem already had, while `@comvi/core/plugins` used `comvi_locale`. After 0.8 the
+next version is 1.0, so the owner made it one name now: `comvi_locale` in all three. The default
+lives in `DEFAULT_LOCALE_COOKIE` of the shared routing source, a copy of the core's `LOCALE_KEY`
+rather than an import, because the Edge middleware graph stays core-free
+(`packages/next/tests/middleware-edge-graph.test.ts`); `packages/next/tests/routing.test.ts` and
+`packages/nuxt/tests/module.test.ts` pin the two equal. An app migrating from next-intl or
+nuxt-i18n keeps its visitors' choice with `localeCookie: { name: "NEXT_LOCALE" }` or
+`localeCookie: { name: "i18n_locale" }`, pinned in both packages' `middleware.test.ts`.
+
 ## Alternatives rejected
 
 - **A published shared package.** It would have to be versioned and supported for a surface no user
@@ -190,7 +202,6 @@ stays there. Pinned by `packages/next/tests/middleware-records-loads.test.ts`,
   fail to resolve in the app. The vendored copy is the inlining.
 - **Leaving two `Accept-Language` matchers because they agreed.** They agreed on the day they were
   measured, not the release before.
-- **Unifying the cookie name.** A consistency no user can observe, paid for by every migrating app.
 - **Unifying the prefixless-path behaviour by picking one.** Either choice silently changes where
   half the apps redirect; it deserves an option, not a winner.
 - **A shared framework-integration abstraction.** A middleware factory and a Nuxt module have

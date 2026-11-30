@@ -10,7 +10,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COOKIE_CONTROL_CASES,
-  DEFAULT_COOKIE,
   DETECTION_PRECEDENCE_CASES,
   POLICY_DEFAULT_LOCALE,
   POLICY_LOCALES,
@@ -46,12 +45,7 @@ vi.mock("h3", () => ({
   getQuery: (event: ContractEvent) => event.request.query ?? {},
 }));
 
-const NUXT_DEFAULT_COOKIE = "i18n_locale";
-const cookieName = (name: string) => (name === DEFAULT_COOKIE ? NUXT_DEFAULT_COOKIE : name);
-const cookiesOf = (request: PolicyRequest) =>
-  Object.fromEntries(
-    Object.entries(request.cookies ?? {}).map(([name, value]) => [cookieName(name), value]),
-  );
+const cookiesOf = (request: PolicyRequest) => request.cookies ?? {};
 
 const search = (query: Record<string, string> = {}) => {
   const params = new URLSearchParams(query).toString();
@@ -98,7 +92,7 @@ const runMiddleware = async (comvi: NuxtI18nRuntimeConfig["comvi"], request: Pol
   const written =
     name && options && writes.length > 0
       ? {
-          name: name === NUXT_DEFAULT_COOKIE ? DEFAULT_COOKIE : name,
+          name,
           value: writes[writes.length - 1],
           maxAge: options.maxAge,
           sameSite: options.sameSite,

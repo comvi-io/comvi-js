@@ -18,7 +18,7 @@ export interface RoutingConfig<T extends string = string> {
   localePrefix?: LocalePrefixMode;
   /**
    * The locale cookie: a name, its attributes, or `false` to persist nothing.
-   * @default 'NEXT_LOCALE'
+   * @default 'comvi_locale'
    */
   localeCookie?: LocaleCookieConfig;
   /**

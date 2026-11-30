@@ -25,7 +25,7 @@ describe("known Next/Nuxt difference: prefixless path vs stored locale", () => {
   // `NextRequest.cookies.set()` — same note as `middleware.test.ts`.
   it("redirects /about to /de/about when the cookie says de", () => {
     const request = new NextRequest("https://example.com/about");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -42,7 +42,7 @@ describe("known Next/Nuxt difference: prefixless path vs stored locale", () => {
 
   it("redirects the root path to the stored locale too, which is where the two agree", () => {
     const request = new NextRequest("https://example.com/");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     expect(middleware(request).headers.get("location")).toBe("https://example.com/de");
   });

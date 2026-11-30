@@ -10,6 +10,7 @@ import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
+import { htmlAttrsOf } from "../src/runtime/utils/html-attrs";
 import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import { useState } from "#app";
 import type { RouteLocationRaw } from "vue-router";
@@ -426,20 +427,53 @@ describe("useLocaleHead", () => {
     resetMocks();
   });
 
-  /** German carries an iso, Ukrainian an iso only, French no locale object at all. */
+  /** German and Ukrainian carry a language tag, French no locale object at all. */
   const withMixedLocaleObjects = () => {
     mockRuntimeConfig.public.comvi.locales = ["en", "de", "uk", "fr"];
     mockRuntimeConfig.public.comvi.localeObjects.de = {
       code: "de",
       name: "Deutsch",
-      iso: "de-DE",
+      language: "de-DE",
     };
     mockRuntimeConfig.public.comvi.localeObjects.uk = {
       code: "uk",
       name: "Українська",
-      iso: "uk-UA",
+      language: "uk-UA",
     };
   };
+
+  it("reads `language` everywhere: lang, dir, og:locale and every hreflang come from it", () => {
+    // A locale whose code is not a language tag: each reader that looked at another
+    // field would fall back to the code `brand-x`, and the expectations below would fail.
+    setMockRoute({ path: "/brand-x/about", fullPath: "/brand-x/about" });
+    mockRuntimeConfig.public.comvi.locales = ["en", "brand-x", "de"];
+    mockRuntimeConfig.public.comvi.localeObjects["brand-x"] = {
+      code: "brand-x",
+      language: "ar-SA",
+    };
+    mockRuntimeConfig.public.comvi.localeObjects.de = { code: "de", language: "de-DE" };
+    useState<string>("i18n-locale", () => "brand-x");
+
+    const head = useLocaleHead({ baseUrl: "https://example.com" }).value as Record<string, unknown>;
+
+    expect(head.htmlAttrs).toStrictEqual({ lang: "ar-SA", dir: "rtl" });
+    expect(htmlAttrsOf("brand-x", mockRuntimeConfig.public.comvi.localeObjects)).toStrictEqual({
+      lang: "ar-SA",
+      dir: "rtl",
+    });
+    expect(head.meta).toEqual([
+      { property: "og:locale", content: "ar_SA" },
+      { property: "og:locale:alternate", content: "en" },
+      { property: "og:locale:alternate", content: "de_DE" },
+    ]);
+    const links = head.link as Array<Record<string, string>>;
+    expect(links.filter((link) => link.hreflang).map((link) => link.hreflang)).toEqual([
+      "en",
+      "ar-SA",
+      "de-DE",
+      "x-default",
+    ]);
+  });
 
   it("emits OpenGraph locale meta for the current locale and every alternate", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
@@ -457,14 +491,14 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it("replaces every hyphen in a script-and-region iso, not only the first", () => {
+  it("replaces every hyphen in a script-and-region language tag, not only the first", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
     mockRuntimeConfig.public.comvi.localeObjects.uk = {
       code: "uk",
       name: "Traditional Chinese (Taiwan)",
-      iso: "zh-Hant-TW",
+      language: "zh-Hant-TW",
     };
 
     const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
@@ -473,7 +507,7 @@ describe("useLocaleHead", () => {
     expect(head.meta).toContainEqual({ property: "og:locale:alternate", content: "zh_Hant_TW" });
   });
 
-  it("uses each locale's iso for the hreflang of its alternate link", () => {
+  it("uses each locale's language for the hreflang of its alternate link", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
@@ -529,15 +563,19 @@ describe("useLocaleHead", () => {
     expect(head.htmlAttrs).toStrictEqual({ lang: "fr", dir: "ltr" });
   });
 
-  it("derives dir from the same tag as lang, so an opaque code follows its iso", () => {
-    // `lang` is `iso || code`. A locale keyed by something that is not a
+  it("derives dir from the same tag as lang, so an opaque code follows its language", () => {
+    // `lang` is `language || code`. A locale keyed by something that is not a
     // language tag — a brand, a variant name, a CMS id — carries its real tag
-    // in `iso`, and reading `dir` off the key instead would ship
+    // in `language`, and reading `dir` off the key instead would ship
     // <html lang="ar" dir="ltr">: the two attributes disagreeing about the same
     // locale.
     setMockRoute({ path: "/foo/about", fullPath: "/foo/about" });
     mockRuntimeConfig.public.comvi.locales = ["en", "foo"];
-    mockRuntimeConfig.public.comvi.localeObjects.foo = { code: "foo", name: "Arabic", iso: "ar" };
+    mockRuntimeConfig.public.comvi.localeObjects.foo = {
+      code: "foo",
+      name: "Arabic",
+      language: "ar",
+    };
     useState<string>("i18n-locale", () => "foo");
 
     const headConfig = useLocaleHead({ addAlternateLinks: false, addCanonical: false });
@@ -669,13 +707,13 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it("supports iso/dir html attrs and trimming baseUrl slash", () => {
+  it("supports language/dir html attrs and trimming baseUrl slash", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     mockRuntimeConfig.public.comvi.localeObjects.de = {
       code: "de",
       name: "Deutsch",
-      iso: "de-DE",
+      language: "de-DE",
       dir: "rtl",
     };
 

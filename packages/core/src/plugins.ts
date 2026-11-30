@@ -8,14 +8,14 @@
  *
  * const i18n = createI18n({
  *   locale: "en",
- *   plugins: [detect({ supported: ["en", "de", "pt-BR"] }), persist()],
+ *   plugins: [detect({ locales: ["en", "de", "pt-BR"] }), persist()],
  * });
  * ```
  *
  * `detect()` is a plugin (design §3.3): in `setup` — before the instance starts its first
- * loads — it switches to the first source in `order` that names a supported locale:
+ * loads — it switches to the first source in `order` that names one of its `locales`:
  * `query` (`?lang=`), `cookie` (`comvi_locale`), `storage` (localStorage `comvi_locale`),
- * `navigator` (`navigator.languages`). The answer is the supported entry AS SPELLED. So
+ * `navigator` (`navigator.languages`). The answer is the `locales` entry AS SPELLED. So
  * nothing is loaded for the `locale` option when a source names another locale; `locale`
  * is the answer when none does (or the detected locale fails to load at all).
  * `persist()` writes every locale switch back (cookie by default, or localStorage).
@@ -24,6 +24,8 @@
 import type { Plugin } from "./instance";
 import { negotiate } from "./locale";
 
+declare const __DEV__: boolean;
+
 /** The cookie and storage key `detect()` reads and `persist()` writes. */
 export const LOCALE_KEY = "comvi_locale";
 
@@ -31,13 +33,17 @@ export type DetectSource = "query" | "cookie" | "storage" | "navigator";
 
 export interface DetectOptions {
   /** The locales the app has, as it spells them. */
-  supported: readonly string[];
+  locales: readonly string[];
   /** Sources, most trusted first. Default `["query", "cookie", "storage", "navigator"]`. */
   order?: readonly DetectSource[];
   /** The query parameter. Default `"lang"`. */
-  query?: string;
+  queryParam?: string;
   /** The cookie and localStorage key. Default `"comvi_locale"`. */
   key?: string;
+  /** Renamed to `locales` in 0.8. */
+  supported?: never;
+  /** Renamed to `queryParam` in 0.8. */
+  query?: never;
 }
 
 const readCookie = (name: string): string | undefined => {
@@ -71,25 +77,35 @@ const read = (source: DetectSource, query: string, key: string): readonly string
  * detected locale that fails to load entirely leaves the instance on its `locale` option,
  * which is then loaded; a detected switch that a newer `setLocale()` overtakes changes nothing.
  */
-export const detect = ({
-  supported,
-  order = ["query", "cookie", "storage", "navigator"],
-  query = "lang",
-  key = LOCALE_KEY,
-}: DetectOptions): Plugin => ({
-  name: "detect",
-  setup(i18n) {
-    if (typeof document != "undefined")
-      for (const s of order) {
-        const hit = negotiate(read(s, query, key), supported);
-        if (hit) {
-          if (hit != i18n.locale)
-            void i18n.setLocale(hit).then((f) => f && i18n.setLocale(i18n.locale));
-          return;
+export const detect = (o: DetectOptions): Plugin => {
+  if (__DEV__)
+    for (const [old, renamed] of [
+      ["supported", "locales"],
+      ["query", "queryParam"],
+    ])
+      if (old in o)
+        throw new TypeError(`[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``);
+  const {
+    locales,
+    order = ["query", "cookie", "storage", "navigator"],
+    queryParam = "lang",
+    key = LOCALE_KEY,
+  } = o;
+  return {
+    name: "detect",
+    setup(i18n) {
+      if (typeof document != "undefined")
+        for (const s of order) {
+          const hit = negotiate(read(s, queryParam, key), locales);
+          if (hit) {
+            if (hit != i18n.locale)
+              void i18n.setLocale(hit).then((f) => f && i18n.setLocale(i18n.locale));
+            return;
+          }
         }
-      }
-  },
-});
+    },
+  };
+};
 
 export interface PersistOptions {
   /** Where the locale goes. Default `"cookie"`. */

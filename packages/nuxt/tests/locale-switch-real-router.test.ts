@@ -78,7 +78,7 @@ async function standOn(
   await router.push(path);
   const i18n = slowInstance("en", ms);
   setMockI18n(i18n);
-  setMockCookie("i18n_locale", "en");
+  setMockCookie("comvi_locale", "en");
   if (before) router.beforeEach(before);
   router.beforeEach((to, from) => middleware(to, from) as never);
   if (after) router.beforeEach(after);
@@ -100,7 +100,7 @@ function click(router: { push(to: string): Promise<unknown> }, to: string, local
   return router.push(to).catch(() => {});
 }
 
-const cookie = () => useCookie("i18n_locale").value;
+const cookie = () => useCookie("comvi_locale").value;
 const target = () => (useNuxtApp() as { _comviTarget?: unknown })._comviTarget;
 
 beforeEach(() => {
@@ -261,7 +261,7 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
       "en",
       undefined,
     ]);
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["en"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 });
 

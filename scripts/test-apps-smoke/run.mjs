@@ -125,7 +125,7 @@ function nuxtChecks() {
     {
       name: "Nitro /api/translate follows the locale cookie (de)",
       path: "/api/translate",
-      headers: { cookie: "i18n_locale=de" },
+      headers: { cookie: "comvi_locale=de" },
       status: 200,
       json: { locale: "de", home: "Startseite", adminTitle: "Admin-Dashboard" },
     },

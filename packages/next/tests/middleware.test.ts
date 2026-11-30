@@ -122,7 +122,7 @@ describe("middleware locale detection priority", () => {
         "accept-language": "fr;q=1.0,en;q=0.5",
       },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
     const response = trilingual(request);
 
     // The cookie wins over Accept-Language.
@@ -132,7 +132,7 @@ describe("middleware locale detection priority", () => {
 
   it("a cookie alone redirects the default locale's unprefixed URL to its prefix", () => {
     const request = new NextRequest("https://example.com/about");
-    request.cookies.set("NEXT_LOCALE", "fr");
+    request.cookies.set("comvi_locale", "fr");
     const response = middleware(request);
 
     expect(response.status).toBe(307);
@@ -223,7 +223,7 @@ describe("middleware locale detection priority", () => {
         "accept-language": "fr;q=1.0,en;q=0.5",
       },
     });
-    request.cookies.set("NEXT_LOCALE", "fr");
+    request.cookies.set("comvi_locale", "fr");
     const response = withDetector(request);
 
     expect(response.headers.get("x-comvi-locale")).toBe("de");
@@ -231,7 +231,7 @@ describe("middleware locale detection priority", () => {
   });
 
   it.each([
-    ["a cookie", (request: NextRequest) => request.cookies.set("NEXT_LOCALE", "zz")],
+    ["a cookie", (request: NextRequest) => request.cookies.set("comvi_locale", "zz")],
     ["a custom header", (request: NextRequest) => request.headers.set("x-user-locale", "zz")],
   ])("falls back to defaultLocale when %s names an unsupported locale", (_source, poison) => {
     const headerAware = createMiddleware({
@@ -313,13 +313,13 @@ describe("middleware locale cookie persistence", () => {
 
     const response = freshMiddleware(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")).toMatchObject({
+    expect(response.cookies.get("comvi_locale")).toMatchObject({
       value: "fr",
       path: "/",
       maxAge: 365 * 24 * 60 * 60,
       sameSite: "lax",
     });
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(true);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(true);
   });
 
   it("honours an explicit localeCookie secure: false", () => {
@@ -336,17 +336,17 @@ describe("middleware locale cookie persistence", () => {
 
     const response = insecureCookie(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(false);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(false);
   });
 
   it("skips the cookie write when the request cookie already carries the resolved locale", () => {
     const request = new NextRequest("https://example.com/fr/about");
-    request.cookies.set("NEXT_LOCALE", "fr");
+    request.cookies.set("comvi_locale", "fr");
 
     const response = middleware(request);
 
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
     // The URL already IS the internal path, so the request passes through
     // without a rewrite.
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
@@ -370,7 +370,25 @@ describe("middleware locale cookie persistence", () => {
     const response = customCookie(request);
 
     expect(response.cookies.get("MY_LOCALE")?.value).toBe("fr");
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
+  });
+
+  it("keeps next-intl's NEXT_LOCALE with localeCookie: { name: 'NEXT_LOCALE' }: reads it, writes it", () => {
+    const nextIntl = createMiddleware({
+      locales: ["en", "fr"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+      localeCookie: { name: "NEXT_LOCALE" },
+    });
+    const stored = new NextRequest("https://example.com/");
+    stored.cookies.set("NEXT_LOCALE", "fr");
+    expect(nextIntl(stored).headers.get("location")).toBe("https://example.com/fr");
+
+    const response = nextIntl(
+      new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
+    );
+    expect(response.cookies.get("NEXT_LOCALE")?.value).toBe("fr");
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 
   it("drops the secure flag in development so localhost HTTP keeps the cookie", () => {
@@ -390,7 +408,7 @@ describe("middleware locale cookie persistence", () => {
 
     const response = devMiddleware(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(false);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(false);
   });
 });
 
@@ -476,7 +494,7 @@ describe("middleware localized pathname mappings", () => {
     });
 
     const request = new NextRequest("https://example.com/ueber-uns");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = neverMiddleware(request);
 
@@ -614,7 +632,7 @@ describe("middleware detection sources", () => {
     const request = new NextRequest("https://example.com/about", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "zz");
+    request.cookies.set("comvi_locale", "zz");
 
     const response = trilingual()(request);
 
@@ -784,7 +802,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
   it("reads the locale from the query parameter when queryParam is set", () => {
     const middleware = createMiddleware({ ...base, localeDetection: { queryParam: "lang" } });
     const request = new NextRequest("https://example.com/?lang=fr");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -795,7 +813,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
   it("ignores a query value outside locales and falls through to the cookie", () => {
     const middleware = createMiddleware({ ...base, localeDetection: { queryParam: "lang" } });
     const request = new NextRequest("https://example.com/?lang=zz");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     expect(middleware(request).headers.get("x-comvi-locale")).toBe("de");
   });
@@ -812,7 +830,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
     const request = new NextRequest("https://example.com/", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -825,7 +843,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
     const request = new NextRequest("https://example.com/?lang=fr", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -857,7 +875,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
       domain: ".example.com",
       secure: false,
     });
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 
   it("reads and writes the cookie a localeCookie string names", () => {
@@ -907,7 +925,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
     if (al) headers["accept-language"] = al;
     if (dest) headers["sec-fetch-dest"] = dest;
     const request = new NextRequest(`https://example.com${path}`, { headers });
-    if (cookie) request.cookies.set("NEXT_LOCALE", cookie);
+    if (cookie) request.cookies.set("comvi_locale", cookie);
     const response = middleware(request);
     const strip = (url: string | null) => (url ? url.replace("https://example.com", "") : url);
     return {
@@ -915,7 +933,7 @@ describe("never + pathnames: an unambiguous localized slug names its locale", ()
       location: strip(response.headers.get("location")),
       rewrite: strip(response.headers.get("x-middleware-rewrite")),
       locale: response.headers.get("x-comvi-locale"),
-      cookie: response.cookies.get("NEXT_LOCALE")?.value,
+      cookie: response.cookies.get("comvi_locale")?.value,
     };
   };
 

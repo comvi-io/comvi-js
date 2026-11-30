@@ -4,5 +4,5 @@ import { detect, persist } from "@comvi/core/plugins";
 
 export const out = createI18n({
   locale: "en",
-  plugins: [detect({ supported: ["en", "de"] }), persist()],
+  plugins: [detect({ locales: ["en", "de"] }), persist()],
 });
