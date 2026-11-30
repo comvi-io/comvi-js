@@ -95,7 +95,7 @@ export class TranslationSync {
 
     // Every target is resolved and checked before the first mkdir, so a name
     // the CLI refuses leaves nothing behind.
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
     const styles = await this.planStyles(planned, data, options);
     if (!options.alongside?.length) return this.writePlanned(planned, styles);
     return this.transact(planned, styles, undefined, options.alongside);
@@ -131,7 +131,7 @@ export class TranslationSync {
     options: WriteTranslationsOptions = {},
   ): Promise<PullResult> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
     // Read before the clear removes the files that show it.
     const styles = await this.planStyles(planned, data, options);
     return this.transact(planned, styles, scope ?? {}, options.alongside ?? []);
@@ -223,7 +223,7 @@ export class TranslationSync {
   ): Promise<void> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
 
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
   }
 
   /**
@@ -264,7 +264,7 @@ export class TranslationSync {
   ): Promise<PullFileDiff[]> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
     // Never read through a symlink that leaves the tree.
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
     const diffs: PullFileDiff[] = [];
 
     for (const { filePath, catalog } of planned) {
@@ -428,13 +428,56 @@ export class TranslationSync {
     return styles;
   }
 
-  private async assertPlanContained(planned: PlannedWrite[]): Promise<void> {
+  private async assertPlanContained(
+    planned: PlannedWrite[],
+    defaultNamespace = DEFAULT_NAMESPACE,
+  ): Promise<void> {
+    await this.assertOneFilePerSlot(planned, defaultNamespace);
     for (const { filePath } of planned) {
       // An existing directory on the way down may be a symlink that leaves the
       // tree, and `mkdir -p` would follow it silently; the target itself may be
       // one too.
       await this.assertRealPathContained(dirname(filePath));
       await this.assertRealPathContained(filePath);
+    }
+  }
+
+  /**
+   * A namespace and locale live in one file. With the default template `en.json` and
+   * `default/en.json` are both `default`/`en`, and every reader (push, check, typegen)
+   * refuses the pair: a write never creates it, nor goes on beside an existing pair. The
+   * planned file itself may be anything (a malformed one is replaced), so only paths count.
+   */
+  private async assertOneFilePerSlot(
+    planned: PlannedWrite[],
+    defaultNamespace: string,
+  ): Promise<void> {
+    let files: Array<{ locale: string; namespace: string; filePath: string }>;
+    try {
+      files = await this.findTranslationFiles(defaultNamespace);
+    } catch (error) {
+      // A directory that is a file: there is no tree to compare, and the write says why.
+      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return;
+      throw error;
+    }
+    const existing = new Map<string, Set<string>>();
+    for (const { locale, namespace, filePath } of files) {
+      const slot = `${namespace}\u0000${locale}`;
+      if (!existing.has(slot)) existing.set(slot, new Set());
+      existing.get(slot)!.add(resolve(filePath));
+    }
+    for (const { locale, namespace, filePath } of planned) {
+      const owners = [
+        ...new Set([...(existing.get(`${namespace}\u0000${locale}`) ?? []), filePath]),
+      ].sort();
+      if (owners.length > 1) {
+        throw new TypegenError(
+          `Two files hold namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}: ` +
+            `${owners.join(" and ")}. Keep one: with the default fileTemplate <locale>.json is the ` +
+            `namespace named "default".`,
+          ErrorCodes.VALIDATION_FAILED,
+        );
+      }
     }
   }
 

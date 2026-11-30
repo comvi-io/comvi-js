@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { promises as fs, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { TranslationSync } from "../src/core/TranslationSync";
-import { mergeMissing, type MergeOptions, type MergeReport } from "../src/core/MissingMerge";
+import {
+  assertMergePaths,
+  mergeMissing,
+  type MergeOptions,
+  type MergeReport,
+} from "../src/core/MissingMerge";
 import { DEFAULT_FILE_TEMPLATE } from "../src/defaults";
 import { makeTempDir, removeTempDirs } from "./helpers";
 
@@ -43,6 +48,16 @@ describe("mergeMissing", () => {
     // "main" is the default namespace, so "common" and "admin" live in their own directories.
     return mergeMissing({ sync, defaultNamespace: "main", sourceLocale: "en", ...options });
   }
+
+  it("refuses a target that would sit beside default/<locale>.json, before any request (A2)", async () => {
+    await write("en.json", { a: "A" });
+    await write("default/fr.json", { a: "Local" });
+
+    await expect(assertMergePaths(sync, "default", "en", ["default"], ["fr"])).rejects.toThrow(
+      `Two files hold namespace "default", locale "fr": ${join(dir, "default", "fr.json")} and ${join(dir, "fr.json")}`,
+    );
+    expect(await fs.readdir(dir)).not.toContain("fr.json");
+  });
 
   it("fills absent, null and empty targets and never overwrites a value, whitespace included", async () => {
     await write("common/en.json", { a: "A", b: "B", c: "C", d: "D", e: "E", f: "F" });

@@ -743,6 +743,65 @@ describe("TranslationSync", () => {
     expect(await fs.readFile(join(dir, "common", "en.json"), "utf-8")).toContain("Hallo");
   });
 
+  describe("one file per (namespace, locale): a writer never makes the duplicate readers refuse (A2)", () => {
+    const DEFAULT_EN = {
+      locales: ["en"],
+      namespaces: ["default"],
+      translations: { en: { default: { title: "Title" } } },
+    };
+
+    it("refuses to write en.json beside default/en.json, naming both, and writes nothing", async () => {
+      const dir = await makeTempDir("comvi-cli-dup");
+      await fs.mkdir(join(dir, "default"));
+      await fs.writeFile(join(dir, "default", "en.json"), '{"old":"Old"}\n');
+      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+      for (const attempt of [
+        () => sync.assertWritable(DEFAULT_EN),
+        () => sync.writeTranslations(DEFAULT_EN),
+        () => sync.replaceTranslations(DEFAULT_EN, {}),
+        () => sync.diffPull(DEFAULT_EN),
+      ]) {
+        const error = await rejectionOf(attempt());
+        expect(error).toBeInstanceOf(TypegenError);
+        expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
+        expect((error as TypegenError).message).toContain(
+          `${join(dir, "default", "en.json")} and ${join(dir, "en.json")}`,
+        );
+      }
+      expect((await fs.readdir(dir)).sort()).toEqual(["default"]);
+      expect(await fs.readFile(join(dir, "default", "en.json"), "utf-8")).toBe('{"old":"Old"}\n');
+    });
+
+    it("refuses when both files already exist, and the catalog path of either", async () => {
+      const dir = await makeTempDir("comvi-cli-dup");
+      await fs.mkdir(join(dir, "default"));
+      await fs.writeFile(join(dir, "default", "fr.json"), "{}\n");
+      await fs.writeFile(join(dir, "fr.json"), "{}\n");
+      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+      await expect(
+        sync.assertWritable({
+          locales: ["fr"],
+          namespaces: ["default"],
+          translations: { fr: { default: { a: "A" } } },
+        }),
+      ).rejects.toThrow('Two files hold namespace "default", locale "fr"');
+    });
+
+    it("still replaces a malformed file it alone owns", async () => {
+      const dir = await makeTempDir("comvi-cli-dup");
+      await fs.writeFile(join(dir, "en.json"), "{ broken");
+      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+      await sync.writeTranslations(DEFAULT_EN);
+
+      expect(JSON.parse(await fs.readFile(join(dir, "en.json"), "utf-8"))).toEqual({
+        title: "Title",
+      });
+    });
+  });
+
   it("{namespace}/{languageTag}.{extension} is the default layout: <locale>.json is `default` (A3)", async () => {
     const dir = await makeTempDir("comvi-cli-sync");
     await fs.mkdir(join(dir, "shop"), { recursive: true });
