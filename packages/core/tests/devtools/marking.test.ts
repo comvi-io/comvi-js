@@ -189,6 +189,8 @@ describe("no session, no devtools", () => {
       [
         // A prototype-free object (bindings' params and per-namespace tables); sets nothing.
         "N",
+        // `Symbol.for("comvi")`, a registry key (the version tag, the detector's mark); sets nothing.
+        "VER",
         // A consumer's hold of a namespace (lot 4c); sets nothing.
         "acquire",
         // `isReady` of a namespace in a state; sets nothing.
@@ -368,5 +370,51 @@ describe("compiled messages survive (H3)", () => {
     const slot = state(i18n).c.default.en;
     expect(slot.p).toBeUndefined();
     expect(slot.c.saved).toBe(fn);
+  });
+});
+
+describe("a registration torn down while the instance lives (lot 0e item 7)", () => {
+  // `<Activity>`, an unmounted provider with a held reference: plugins torn down, no destroy().
+  const live = () => {
+    const i18n = createI18n({
+      locale: "en",
+      catalogs: { default: { en: MSGS } },
+      onError: () => {},
+    });
+    const register = () => {
+      const down = devtools().setup(i18n) as () => void;
+      return { down, x: win.__COMVI__!.at(-1)!.x };
+    };
+    return { i18n, register };
+  };
+
+  it("clears the marking hook it set: setup → mark → teardown → unmarked; setup again works", () => {
+    const { i18n, register } = live();
+    const a = register();
+    a.x.mark(bracket());
+    expect(i18n.t("hi")).toBe("[default|hi|Hi]");
+    a.down();
+    expect(i18n.t("hi")).toBe("Hi");
+    expect(state(i18n).mk).toBeFalsy();
+    const b = register();
+    b.x.mark(bracket());
+    expect(i18n.t("hi")).toBe("[default|hi|Hi]");
+    b.down();
+    expect(i18n.t("hi")).toBe("Hi");
+  });
+
+  it("two registrations on one instance: only the one whose hook is on clears it", () => {
+    const { i18n, register } = live();
+    const a = register();
+    const b = register();
+    a.x.mark(bracket());
+    b.down();
+    expect(i18n.t("hi")).toBe("[default|hi|Hi]");
+    const c = register();
+    c.x.mark(bracket());
+    a.down();
+    expect(i18n.t("hi")).toBe("[default|hi|Hi]");
+    c.down();
+    expect(i18n.t("hi")).toBe("Hi");
   });
 });

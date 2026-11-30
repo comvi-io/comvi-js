@@ -11,14 +11,15 @@
  * ```
  *
  * In a browser `setup` pushes one queue entry `{ v, i, x }` onto `window.__COMVI__`
- * (creating the array when there is none) and `destroy()` splices that same entry out
- * again. Without a window (SSR) it does nothing. `x` is the handle an in-context editor
+ * (creating the array when there is none) and its teardown (`destroy()`, or a binding
+ * disconnecting the plugin) splices that same entry out again and clears the marking hook it
+ * set. Without a window (SSR) it does nothing. `x` is the handle an in-context editor
  * drives the instance through (protocol 2, `contracts/chrome-extension-proxy.json`):
  * thin delegates to the core plus `load()`, which puts the editor on the page.
  */
 import type { Rendered } from "./compile/cache";
 import { CORE, MS, type I18n, type Plugin } from "./instance";
-import type { Mark, Slot } from "./state";
+import type { Mark, Slot, State } from "./state";
 
 declare const __VERSION__: string;
 
@@ -45,7 +46,7 @@ export interface ComviHandle {
    * Sets the marking hook and publishes a new state, so every binding re-renders: output
    * rendered from then on is marked, or no longer marked. `null` — or anything that is
    * not a function — clears it. Messages already compiled stay compiled. After the
-   * instance's `destroy()` it does nothing.
+   * instance's `destroy()`, or the plugin's teardown, it does nothing.
    */
   mark(fn: Mark | null): void;
   /**
@@ -113,9 +114,15 @@ export const devtools = (): Plugin => ({
     const c = CORE.get(i18n)!;
     // The marking hook's setter of this instance (keyed by it); only this module reads it
     // (R3-14 H4).
-    const m = MS.get(i18n)!;
-    /** Set by destroy(): the handle an editor may still hold marks nothing. */
+    // `o`: the registration that set the hook last (the setter is one per instance). One torn
+    // down while the instance lives (`<Activity>`, an unmounted provider) clears the hook only
+    // when it is its own: with two registrations on one instance, the other's session stays.
+    const m = MS.get(i18n)! as ((f: Mark | null) => void) & { o?: unknown };
+    /** Set by the teardown: the handle an editor may still hold marks nothing. */
     let d: unknown;
+    /** The state at the teardown: what the handle reads from then on (protocol 2 afterDestroy). */
+    let z: State;
+    const s = () => (d ? z : c.s());
     const e: ComviQueueEntry = {
       v: VERSION,
       i: i18n,
@@ -123,11 +130,11 @@ export const devtools = (): Plugin => ({
         p: 2,
         kind: "comvi",
         read: (ns, l) => {
-          const s = c.s().c[ns]?.[l];
-          return { ...s?.m, ...s?.p };
+          const x = s().c[ns]?.[l];
+          return { ...x?.m, ...x?.p };
         },
-        state: () => ({ ...c.s(), ns: Object.keys(c.k) }),
-        mark: (f) => d || m(typeof f == "function" ? f : null),
+        state: () => ({ ...s(), ns: Object.keys(c.k) }),
+        mark: (f) => d || ((m.o = e), m(typeof f == "function" ? f : null)),
         load: (v = "latest") =>
           // Everything runs inside the executor: what throws here — a version that is not
           // one, no document, a Trusted Types policy refusing the `src` — rejects.
@@ -152,7 +159,11 @@ export const devtools = (): Plugin => ({
       /* discovery must never break setup */
     }
     return () => {
+      z = c.s();
       d = 1;
+      // The hook this registration set goes with it (the instance may live on: `<Activity>`, an
+      // unmounted provider), the editor that set it may be gone already and cannot clear it.
+      if (m.o == e) m(null);
       try {
         const q = window.__COMVI__!;
         // -1 >>> 0 is 2^32 - 1: a splice past the end removes nothing.
