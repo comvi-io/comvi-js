@@ -33,6 +33,11 @@ raise for that fix). The ceilings are not raised for the store, and only the own
   keeps the last good catalog. A 304 and a failure both restart the `ttl` clock, so a failing CDN is
   asked again once per `ttl`, not once per request. A failed fetch with nothing stored is not
   remembered: the instance remembers its failed pairs.
+- **The store is opaque** (lot K1, 30.11.2026). `CatalogStore` exposes nothing callable: it is
+  made by `createCatalogStore()` and taken by `cdn()` and `api()`, which reach it through an
+  internal seam. Its shape (the key, the fetch tuple) can change in any release without breaking
+  an app, and a store an app wrote cannot exist to break. A custom store can be added later as a
+  documented interface; opening the type now could not be taken back.
 - **No default store (pending the owner's word).** `cdn(base)` without `store` is the lot-1b
   loader: each load is its own request and the caller's abort cancels it; the browser's HTTP cache
   revalidates (R4-10). A server passes ONE store to every instance's loader. The SSR bindings (lots

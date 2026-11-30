@@ -5,7 +5,7 @@
  * record of the catalog is the same object and holds the same compiled message.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, cdn, createCatalogStore } from "../../src/cdn";
+import { api, cdn, createCatalogStore, type CatalogStore } from "../../src/cdn";
 import { recordFor, type Catalog } from "../../src/compile/cache";
 import { state } from "../../src/internal";
 import { flush, make } from "../instance/helpers";
@@ -327,13 +327,16 @@ describe("api(base, { key })", () => {
     await expect(load("a", "x", sig())).rejects.toThrow("not a catalog");
   });
 
-  it("the store key holds no credential: a custom store sees a SHA-256 partition, never the key", async () => {
+  it("the store key holds no credential: the store sees a SHA-256 partition, never the key", async () => {
     const { f } = fake({ body: body("en", "default", { a: "one" }) });
-    const inner = createCatalogStore();
+    // The store is opaque to apps (lot K1 item 3); the test reaches the loaders' seam to read
+    // the keys they use.
+    type Seam = { g(k: string, load: unknown): unknown };
+    const inner = createCatalogStore() as unknown as Seam;
     const keys: string[] = [];
     const store = {
-      g: (k: string, load: Parameters<typeof inner.g>[1]) => (keys.push(k), inner.g(k, load)),
-    };
+      g: (k: string, load: unknown) => (keys.push(k), inner.g(k, load)),
+    } as unknown as CatalogStore;
     const secret = "k_live_SECRET_123";
     await api("https://api.example", { key: secret, fetch: f, store })("en", "default", sig());
     expect(keys).toHaveLength(1);

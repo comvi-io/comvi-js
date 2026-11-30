@@ -89,26 +89,28 @@ import type { Loader } from "./instance";
 export type CdnFallback = () => CatalogInput | Promise<CatalogInput>;
 
 /**
- * What one fetch brought: the catalog and the response (a 304 rejects, as any non-2xx).
- * @internal The loaders' seam with a store; not for application code.
+ * What one fetch brought: the catalog and the response's headers (a 304 rejects, as any
+ * non-2xx). The loaders' seam with a store; not exported.
  */
-export type Fetched = [catalog: Catalog, response: Response];
+type Fetched = [catalog: Catalog, response: { headers: Headers }];
 
-/**
- * Where `cdn()` and `api()` keep the catalogs they fetched (see the module comment).
- * Opaque: make one with {@link createCatalogStore} and pass it as the `store` option.
- */
-export interface CatalogStore {
-  /**
-   * The catalog under `key` — stored, or fetched by `load` (given the headers of a
-   * conditional request when revalidating).
-   * @internal The loaders' seam; not for application code. The key is a URL (with an
-   * `api()` key's hash); a custom store sees no credential.
-   */
+/** The store as the loaders call it: the catalog under `key`, stored or fetched by `load`. */
+interface Store {
   g(
     key: string,
     load: (headers: Record<string, string>) => Promise<Fetched>,
   ): Catalog | Promise<Catalog>;
+}
+
+declare const OPAQUE: unique symbol;
+
+/**
+ * Where `cdn()` and `api()` keep the catalogs they fetched (see the module comment). Opaque:
+ * make one with {@link createCatalogStore} and pass it as the `store` option; nothing on it
+ * is callable, and an app cannot implement one.
+ */
+export interface CatalogStore {
+  readonly [OPAQUE]: true;
 }
 
 export interface CatalogStoreOptions {
@@ -154,7 +156,7 @@ export const createCatalogStore = ({ ttl = 6e4 }: CatalogStoreOptions = {}): Cat
     string,
     { c?: Catalog; e?: string | null; t: number; p?: Promise<Catalog> | 0 }
   >();
-  return {
+  const s: Store = {
     g(k, load, e = m.get(k) || { t: 0 }) {
       m.set(k, e);
       // One fetch in flight per key; a catalog younger than `ttl` needs none. The ETag is
@@ -173,6 +175,7 @@ export const createCatalogStore = ({ ttl = 6e4 }: CatalogStoreOptions = {}): Cat
       return (e.c || e.p) as Catalog | Promise<Catalog>;
     },
   };
+  return s as unknown as CatalogStore;
 };
 
 /** A locale or namespace identifier: `[\w\-@.]`, never `.` or `..`. */
@@ -232,7 +235,7 @@ const mk = (
           .finally(() => clearTimeout(tm));
       });
     try {
-      return store ? await store.g(u, load) : (await load({}, signal))[0];
+      return store ? await (store as unknown as Store).g(u, load) : (await load({}, signal))[0];
     } catch (e) {
       if (signal?.aborted) throw e;
       const x = fb[l + ":" + n] || (n === root && fb[l]);
@@ -256,7 +259,7 @@ let ids = 0;
 
 /** A loader that reads the platform API under `base` (e.g. `https://api.comvi.io`) with a project API key. */
 export const api = (base: string, o: ApiOptions): Loader => {
-  const s = o.store;
+  const s = o.store as unknown as Store | undefined;
   // The store partition of this key: its SHA-256, never the key itself, so neither a store
   // nor its map holds the credential; two keys behind one URL never share a catalog.
   const part = (async () => {
@@ -297,6 +300,10 @@ export const api = (base: string, o: ApiOptions): Loader => {
         },
       } as Response;
     },
-    store: s && { g: (k, load) => part.then((p) => s.g(k + "\0" + p, load)) },
+    store:
+      s &&
+      ({
+        g: (k, load) => part.then((p) => s.g(k + "\0" + p, load)),
+      } satisfies Store as unknown as CatalogStore),
   });
 };
