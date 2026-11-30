@@ -43,6 +43,16 @@ describe("<T components>", () => {
     expect(render({})).toContain("<mark>the new terms</mark>");
   });
 
+  it.each(["constructor", "toString"])(
+    "a tag called %s renders through its `components` entry, not an inherited member (parity)",
+    (n) => {
+      const { i18n } = make({ locale: "en", messages: { en: { m: `<${n}>x</${n}>` } } });
+      expect(mountWith(i18n, T, { i18nKey: "m", components: { [n]: "b" } }).html()).toBe(
+        "<b>x</b>",
+      );
+    },
+  );
+
   it("an explicit scalar param keeps its value over a `components` entry of its name (as React, Solid, Vue)", () => {
     const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
     const components = { b: "strong", count: "em" };

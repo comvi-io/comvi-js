@@ -120,6 +120,19 @@ describe("<T components> (lot 4b, R3-24 in React)", () => {
     expect(container.innerHTML).toBe("3 new <strong>now</strong>");
   });
 
+  it.each(["constructor", "toString"])(
+    "a tag called %s is a tag, not an inherited member (parity with Solid, Vue, Svelte)",
+    (n) => {
+      const { i18n } = make({ locale: "en", messages: { en: { m: `<${n}>x</${n}>` } } });
+      const { container } = render(
+        <I18nProvider i18n={i18n}>
+          <T i18nKey="m" components={{ [n]: "b" }} />
+        </I18nProvider>,
+      );
+      expect(container.innerHTML).toBe("<b>x</b>");
+    },
+  );
+
   it("an entry `{ component, props }` renders the tag with props of its own (R3-24)", () => {
     const { i18n } = make({
       locale: "en",

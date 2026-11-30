@@ -79,6 +79,20 @@ describe("<T components> (R3-24, lot 4b)", () => {
     expect(render({ ...comps, b: null }, slot)).toBe("Read the <em>new</em> terms now.");
   });
 
+  it.each(["constructor", "toString"])(
+    "a tag called %s renders through its `components` entry, not an inherited member (parity)",
+    (n) => {
+      const { i18n } = make({ locale: "en", messages: { en: { m: `<${n}>x</${n}>` } } });
+      const w = mountWith(
+        i18n,
+        defineComponent({
+          setup: () => () => h(T, { i18nKey: "m", components: { [n]: "b" } }),
+        }),
+      );
+      expect(w.html({ raw: true })).toBe("<b>x</b>");
+    },
+  );
+
   it("a scalar param keeps its value over a `components` entry of its name (parity with React, Solid, Svelte)", () => {
     const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
     const w = mountWith(

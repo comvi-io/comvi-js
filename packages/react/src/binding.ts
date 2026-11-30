@@ -389,7 +389,8 @@ const read = ({
     // entry that is `undefined` leaves the tag to be rendered as text. `c` is the joined
     // Fragment; an empty tag passes no children, since a void element refuses even that.
     const e = m[k] as { component?: ComponentType; props?: object } & ComponentType;
-    if (p[k] === undefined && e)
+    // An own prop only: `p` is a plain object, so a tag named `toString` must not find Object's.
+    if ((p[k] === undefined || !Object.prototype.hasOwnProperty.call(p, k)) && e)
       p[k] = (c: ReactElement<{ children?: ReactNode }>) =>
         createElement(e.component || e, e.props, c.props.children && c);
   }
