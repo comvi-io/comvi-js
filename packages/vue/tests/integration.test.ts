@@ -67,7 +67,7 @@ describe("an app on createI18n + cdn() + detect()", () => {
     const i18n = createI18n({
       locale: "en",
       loader: cdn(BASE),
-      plugins: [detect({ supported: ["en", "de"], order: [] })],
+      plugins: [detect({ locales: ["en", "de"], order: [] })],
     });
     await i18n.ready;
     const w = mount(Shop, { global: { plugins: [i18n] } });

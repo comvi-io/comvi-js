@@ -712,7 +712,7 @@ test("the 0.8 entry points → clean", () => {
     "const i18n = createI18n({",
     "  locale: 'en',",
     "  loader: cdn('https://cdn.comvi.io/abc'),",
-    "  plugins: [detect({ supported: ['en', 'de'] }), devtools()],",
+    "  plugins: [detect({ locales: ['en', 'de'] }), devtools()],",
     "});",
     "await i18n.ready;",
   );

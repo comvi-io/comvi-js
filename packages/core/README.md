@@ -218,10 +218,12 @@ page is [`messages` and `loader`](https://comvi.io/docs/i18n/limitations#message
 | `@comvi/core/ssr`      | `handover(i18n)`: the catalogs and clock a server render hands the browser       |
 | `@comvi/core/devtools` | `devtools()`: lets the Comvi browser extension find the instance                 |
 
-Plugins go in the `plugins` option: `plugins: [detect({ supported: ["en", "uk"] }), persist()]`.
-`detect()` takes the first supported locale it finds in the `?lang=` query, the `comvi_locale`
-cookie, `localStorage` or the browser's languages: with that locale's catalog inline the instance
-starts in it, and when a `loader` has to fetch the catalog, `i18n.locale` is still the `locale`
+Plugins go in the `plugins` option: `plugins: [detect({ locales: ["en", "uk"] }), persist()]`.
+`detect()` takes the first of its `locales` it finds in the `?lang=` query (`queryParam` names
+another parameter), the `comvi_locale` cookie, `localStorage` or the browser's languages (`order`
+changes the sources). The query is a source by default here; locale routing in `@comvi/next` and
+`@comvi/nuxt` reads a query parameter only when you name one. With the detected locale's catalog
+inline the instance starts in it, and when a `loader` has to fetch the catalog, `i18n.locale` is still the `locale`
 option on the line after `createI18n()` and becomes the detected locale once the catalog is in, so
 await `i18n.ready` first. `persist()` writes every switch to that cookie. `destroy()` aborts the
 loads and drops the subscribers; a loaded catalog stays in the instance until then.

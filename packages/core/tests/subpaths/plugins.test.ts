@@ -37,43 +37,43 @@ const detected = (o: DetectOptions, start = "en") =>
   createI18n({ locale: start, plugins: [detect(o)] }).locale;
 
 describe("detect() — a plugin (design §3.3)", () => {
-  const supported = ["en", "de", "pt-BR", "uk"];
+  const locales = ["en", "de", "pt-BR", "uk"];
 
   it("reads ?lang= first, then the cookie, then localStorage, then navigator.languages", () => {
     navigatorLanguages(["uk-UA"]);
     localStorage.setItem(LOCALE_KEY, "de");
     document.cookie = `${LOCALE_KEY}=pt-BR; path=/`;
     history.replaceState(null, "", "/?lang=en");
-    expect(detected({ supported }, "uk")).toBe("en");
+    expect(detected({ locales }, "uk")).toBe("en");
     history.replaceState(null, "", "/");
-    expect(detected({ supported })).toBe("pt-BR");
+    expect(detected({ locales })).toBe("pt-BR");
     clearCookies();
-    expect(detected({ supported })).toBe("de");
+    expect(detected({ locales })).toBe("de");
     localStorage.clear();
-    expect(detected({ supported })).toBe("uk");
+    expect(detected({ locales })).toBe("uk");
   });
 
   it("negotiates: a regional or differently spelled request maps to the supported entry as spelled", () => {
     navigatorLanguages(["pt_br", "en-GB"]);
-    expect(detected({ supported })).toBe("pt-BR");
+    expect(detected({ locales })).toBe("pt-BR");
     navigatorLanguages(["de-CH"]);
-    expect(detected({ supported })).toBe("de");
+    expect(detected({ locales })).toBe("de");
   });
 
   it("skips a source that names nothing supported; none match → the `locale` option stays", () => {
     navigatorLanguages(["ja"]);
     document.cookie = `${LOCALE_KEY}=fr; path=/`;
-    expect(detected({ supported }, "uk")).toBe("uk");
-    expect(detected({ supported })).toBe("en");
+    expect(detected({ locales }, "uk")).toBe("uk");
+    expect(detected({ locales })).toBe("en");
   });
 
-  it("honours `order`, `query` and `key`", () => {
+  it("honours `order`, `queryParam` and `key`", () => {
     navigatorLanguages(["de"]);
     history.replaceState(null, "", "/?hl=uk");
     document.cookie = "my_locale=pt-BR; path=/";
-    expect(detected({ supported, order: ["navigator", "query"] })).toBe("de");
-    expect(detected({ supported, order: ["query"], query: "hl" })).toBe("uk");
-    expect(detected({ supported, order: ["cookie"], key: "my_locale" })).toBe("pt-BR");
+    expect(detected({ locales, order: ["navigator", "query"] })).toBe("de");
+    expect(detected({ locales, order: ["query"], queryParam: "hl" })).toBe("uk");
+    expect(detected({ locales, order: ["cookie"], key: "my_locale" })).toBe("pt-BR");
   });
 
   it("survives a source that throws (blocked storage)", () => {
@@ -81,14 +81,14 @@ describe("detect() — a plugin (design §3.3)", () => {
       throw new Error("SecurityError");
     });
     navigatorLanguages(["de"]);
-    expect(detected({ supported })).toBe("de");
+    expect(detected({ locales })).toBe("de");
   });
 
   it("outside a browser does nothing", () => {
     navigatorLanguages(["de"]);
     vi.stubGlobal("document", undefined);
     try {
-      expect(detected({ supported }, "uk")).toBe("uk");
+      expect(detected({ locales }, "uk")).toBe("uk");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -99,7 +99,7 @@ describe("detect() — a plugin (design §3.3)", () => {
     const loaded: string[] = [];
     const i18n = createI18n({
       locale: "en",
-      plugins: [detect({ supported })],
+      plugins: [detect({ locales })],
       loader: async (l, n) => (loaded.push(`${l}:${n}`), { a: l }),
     });
     await i18n.ready;
@@ -113,7 +113,7 @@ describe("detect() — a plugin (design §3.3)", () => {
     const loaded: string[] = [];
     const i18n = createI18n({
       locale: "en",
-      plugins: [detect({ supported })],
+      plugins: [detect({ locales })],
       onError: () => {},
       loader: async (l, n) => {
         loaded.push(`${l}:${n}`);
@@ -128,11 +128,11 @@ describe("detect() — a plugin (design §3.3)", () => {
 });
 
 describe("detect() acts on the switch's outcome", () => {
-  const supported = ["en", "de", "fr"];
+  const locales = ["en", "de", "fr"];
   it("a detected locale overtaken by the app's setLocale() starts no recovery", async () => {
     navigatorLanguages(["de"]);
     const l = manualLoader();
-    const i18n = createI18n({ locale: "en", plugins: [detect({ supported })], loader: l.load });
+    const i18n = createI18n({ locale: "en", plugins: [detect({ locales })], loader: l.load });
     expect(l.requested).toEqual(["de:default"]);
     void i18n.setLocale("fr");
     await flush();
@@ -147,7 +147,7 @@ describe("detect() acts on the switch's outcome", () => {
     createI18n({
       locale: "en",
       catalogs: { default: { en: null } },
-      plugins: [detect({ supported })],
+      plugins: [detect({ locales })],
       loader: l.load,
       onError: () => {},
     });
@@ -163,7 +163,7 @@ describe("detect() acts on the switch's outcome", () => {
     const errors: string[] = [];
     const i18n = createI18n({
       locale: "en",
-      plugins: [detect({ supported })],
+      plugins: [detect({ locales })],
       loader: l.load,
       onError: (e) => void errors.push(`${e.code}:${e.locale}`),
     });
@@ -194,33 +194,52 @@ describe("persist()", () => {
   });
 
   it("stops on destroy() and round-trips with detect()", async () => {
-    const supported = ["en", "de"];
-    const i18n = createI18n({ locale: "en", plugins: [detect({ supported }), persist()] });
+    const locales = ["en", "de"];
+    const i18n = createI18n({ locale: "en", plugins: [detect({ locales }), persist()] });
     await i18n.setLocale("de");
     i18n.destroy();
-    expect(detected({ supported })).toBe("de");
+    expect(detected({ locales })).toBe("de");
+  });
+});
+
+describe("the 0.7 option names are rejected (0.8 renamed them, no aliases)", () => {
+  it.each([
+    ["supported", "locales"],
+    ["query", "queryParam"],
+  ])("detect({ %s }) throws in development, naming `%s`", (old, renamed) => {
+    const o = { locales: ["en"], [old]: old == "query" ? "hl" : ["en"] } as DetectOptions;
+    expect(() => detect(o)).toThrow(
+      new TypeError(`[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``),
+    );
+  });
+
+  it("are type errors", () => {
+    // @ts-expect-error `supported` is now `locales`
+    expect(() => detect({ supported: ["en"] })).toThrow(TypeError);
+    // @ts-expect-error `query` is now `queryParam`
+    expect(() => detect({ locales: ["en"], query: "hl" })).toThrow(TypeError);
   });
 });
 
 describe("plugin names", () => {
   it("are detect and persist", () => {
-    expect([detect({ supported: [] }).name, persist().name]).toEqual(["detect", "persist"]);
+    expect([detect({ locales: [] }).name, persist().name]).toEqual(["detect", "persist"]);
   });
 });
 
 describe("detect() sources in detail", () => {
-  const supported = ["en", "de", "uk"];
+  const locales = ["en", "de", "uk"];
 
   it("reads its own cookie, not the first one", () => {
     document.cookie = "other=uk; path=/";
     document.cookie = `${LOCALE_KEY}=de; path=/`;
-    expect(detected({ supported, order: ["cookie"] })).toBe("de");
+    expect(detected({ locales, order: ["cookie"] })).toBe("de");
   });
 
   it("falls back to navigator.language when navigator.languages is empty", () => {
     navigatorLanguages([]);
     vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
-    expect(detected({ supported, order: ["navigator"] })).toBe("de");
+    expect(detected({ locales, order: ["navigator"] })).toBe("de");
   });
 
   it("a source whose global throws reads nothing", () => {
@@ -228,7 +247,7 @@ describe("detect() sources in detail", () => {
     const get = vi.spyOn(window, "localStorage", "get").mockImplementationOnce(() => {
       throw new Error("SecurityError");
     });
-    expect(detected({ supported, order: ["storage"] }, "uk")).toBe("uk");
+    expect(detected({ locales, order: ["storage"] }, "uk")).toBe("uk");
     expect(get).toHaveBeenCalledTimes(1);
   });
 
@@ -237,7 +256,7 @@ describe("detect() sources in detail", () => {
     const loaded: string[] = [];
     const i18n = createI18n({
       locale: "en",
-      plugins: [detect({ supported })],
+      plugins: [detect({ locales })],
       onError: () => {},
       loader: async (l, n) => {
         loaded.push(`${l}:${n}`);

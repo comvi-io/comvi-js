@@ -103,7 +103,7 @@ export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader: cdnUrl ? cdn(cdnUrl, { fallback: bundled }) : fromBundle,
-  plugins: [detect({ supported: ["en", "uk", "de", "ar"] }), persist(), devtools()],
+  plugins: [detect({ locales: ["en", "uk", "de", "ar"] }), persist(), devtools()],
 });
 ```
 

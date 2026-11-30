@@ -31,7 +31,7 @@
  * members — `locale`, `dir`, `ready`, `t`, `ns`, `setLocale`, `load`, `add`,
  * `has`, `on`, `rev`, `destroy` — and everything 0.7 composed onto it is a
  * constructor option now: `loader: cdn(url)` from `@comvi/core/cdn`,
- * `plugins: [detect({ supported }), devtools()]`, ICU always on (there is no compiler to
+ * `plugins: [detect({ locales }), devtools()]`, ICU always on (there is no compiler to
  * name). So the 0.7 REQUIRED rules (`.use(installer)` on every framework page,
  * `compiler: icuCompiler` beside every ICU catalog) are gone, and what they
  * required is BANNED: `.use(` on the instance, `icuCompiler`, `i18n.init()`,
@@ -673,7 +673,7 @@ const BANNED_RULES = [
     message:
       "the 0.8 instance has no .use(): pass what it composed as createI18n options — " +
       "`loader: cdn(url)` (or `api(base, { key })`) from @comvi/core/cdn, " +
-      "`plugins: [detect({ supported }), devtools()]` from @comvi/core/plugins and /devtools. " +
+      "`plugins: [detect({ locales }), devtools()]` from @comvi/core/plugins and /devtools. " +
       "Vue's `app.use(i18n)` is a different verb and stays.",
   },
   {
@@ -776,7 +776,7 @@ const BANNED_RULES = [
     },
     message:
       "registerPlugin() is not on the 0.8 instance: list plugins in the constructor, " +
-      "`plugins: [detect({ supported }), devtools(), myPlugin]`.",
+      "`plugins: [detect({ locales }), devtools(), myPlugin]`.",
   },
   {
     id: "banned/slim-entry",

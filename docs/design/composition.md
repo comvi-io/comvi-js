@@ -53,7 +53,7 @@ export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader: cdn("https://cdn.comvi.io/<distribution>"),
-  plugins: [detect({ supported: ["en", "uk"] }), persist(), devtools(), logSwitches],
+  plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools(), logSwitches],
 });
 ```
 

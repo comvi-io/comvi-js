@@ -74,7 +74,7 @@ export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader,
-  plugins: [detect({ supported: [...locales] }), persist(), devtools()],
+  plugins: [detect({ locales: [...locales] }), persist(), devtools()],
   onError(error) {
     /* count distinct `${error.ns}:${error.key}` of `missing_key` for the Errors card */
   },
