@@ -227,9 +227,6 @@ export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
 ) => OutOf<ParamsFor<N, K>, Rich>;
 
-/** K as {@link ParamsFor} takes it: a key of N, else (no namespace named) the typo marker. */
-type KeyIn<N extends NsOf, K> = [K] extends [KeysOf[N] | NotAKey] ? K : NotAKey;
-
 /**
  * `t()` of a project whose catalogs declare no `default` namespace: no namespace is what a bare
  * key means, so a call names one, `t("title", { ns: "shop" })`, checked against that namespace's
@@ -237,20 +234,17 @@ type KeyIn<N extends NsOf, K> = [K] extends [KeysOf[N] | NotAKey] ? K : NotAKey;
  * `… not assignable to parameter of type 'NotAKey | { "no default namespace: pass { ns } to t(),
  * or ns to <T>": never; }'`.
  */
-type NoDefaultT<Rich> = <
-  K extends
-    | KeysOf[N]
-    | NotAKey
-    | ([N] extends [never]
-        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
-        : never),
-  N extends NsOf = never,
->(
-  key: K,
+type NoDefaultT<Rich> = <K extends KeysOf[N] | NotAKey, N extends NsOf = never>(
+  // The message is the key's parameter type, not part of K's constraint: a conditional there
+  // makes tsc build every namespace's key union when it checks this declaration (+13 MB at 20k
+  // keys in check:types-bench).
+  key: [N] extends [never]
+    ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+    : K,
   ...args: [N] extends [never]
     ? [params?: Record<string, unknown>]
-    : ArgsWithNs<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
-) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
+    : ArgsWithNs<N, ParamsOut<ParamsFor<N, K>, Rich>>
+) => OutOf<ParamsFor<N, K>, Rich>;
 
 /**
  * The keys every namespace of union NS has (each key set boxed, so the inferred intersection is
@@ -268,10 +262,10 @@ type KeysIn<NS> = (NS extends NsOf ? (x: { k: KeysOf[NS] }) => void : never) ext
  * `t()` for a union of namespaces (`useI18n(props.ns)` with `ns?: "shop"`, which reads `default`
  * or `shop`): a key every one of them has, its params the intersection over them.
  */
-type CommonT<NS extends NsOf, Rich> = <K extends KeysIn<N> | NotAKey, N extends NsOf = NS>(
-  key: K,
-  ...args: Args<N, ParamsOut<ParamsFor<N, KeyIn<N, K>>, Rich>>
-) => OutOf<ParamsFor<N, KeyIn<N, K>>, Rich>;
+type CommonT<NS extends NsOf, Rich> = <K extends KeysOf[N] | NotAKey, N extends NsOf = NS>(
+  key: [K] extends [KeysIn<N> | NotAKey] ? K : { "a key every namespace it reads has": never },
+  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
+) => OutOf<ParamsFor<N, K>, Rich>;
 
 /**
  * A message's params as component props: none → `{}`, a key typo (`NotAKey`) → loose, so
@@ -323,20 +317,15 @@ export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
       } & ComponentProps<ParamsFor<N, K>, S, C>,
     ) => Out
   : // No `default` declared: `ns` is required, and a bare `<T i18nKey>` errs naming what to do.
-    <
-      K extends
-        | KeysOf[N]
-        | NotAKey
-        | ([N] extends [never]
-            ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
-            : never),
-      N extends NsOf = never,
-    >(
-      props: { i18nKey: K; ns: OneNs<N>; locale?: string; markers?: boolean } & ComponentProps<
-        ParamsFor<N, KeyIn<N, K>>,
-        S,
-        C
-      >,
+    <K extends KeysOf[N] | NotAKey, N extends NsOf = never>(
+      props: {
+        i18nKey: [N] extends [never]
+          ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+          : K;
+        ns: OneNs<N>;
+        locale?: string;
+        markers?: boolean;
+      } & ComponentProps<ParamsFor<N, K>, S, C>,
     ) => Out;
 
 /**
@@ -354,12 +343,15 @@ export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [
           C
         >,
       ) => Out
-    : <K extends KeysIn<NS> | NotAKey>(
-        props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
-          ParamsFor<NS & NsOf, KeyIn<NS & NsOf, K>>,
-          S,
-          C
-        >,
+    : <K extends KeysOf[NS & NsOf] | NotAKey>(
+        props: {
+          i18nKey: [K] extends [KeysIn<NS> | NotAKey]
+            ? K
+            : { "a key every namespace it reads has": never };
+          ns?: never;
+          locale?: string;
+          markers?: boolean;
+        } & ComponentProps<ParamsFor<NS & NsOf, K>, S, C>,
       ) => Out
   : never;
 
