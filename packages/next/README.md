@@ -111,6 +111,9 @@ browser data only: the catalogs, the locale, the time zone and the `fallbackLoca
 settings, which win over the browser's. The server's loader and `onError` stay on the server.
 `<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>`, and its options are read once, when
 the browser instance is created; a development build warns once when it is rendered below one.
+A component that wraps `<I18nProvider>` types its props with `I18nProviderProps` (either provider),
+`ServerI18nProviderProps` (the request's instance and `routing`) or `ClientI18nProviderProps` (any
+instance, no `routing`).
 
 ## Use in components
 
