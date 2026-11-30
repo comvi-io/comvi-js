@@ -629,7 +629,14 @@ export const createI18n = (o: I18nOptions): I18n => {
    */
   const known = (s: State, n: string, q: readonly (readonly [string, string])[]) =>
     q.some(([x]) => s.c[n]?.[x]) &&
-    (!load || q.every(([x]) => (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n)));
+    (!load ||
+      // A pair a render-local view carries as failed is settled, its live flight superseded (as
+      // in `coming()`): the commit's `Core.f` aborts it (lot K1 review item 5).
+      q.every(([x]) =>
+        s.x?.includes(x + K + n)
+          ? 1
+          : (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n),
+      ));
 
   /** The message `look()` found last; copied by the caller before anything can call back. */
   let hit: Compiled;

@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { createI18n } from "../../src/instance";
+import { state, translate, view } from "../../src/internal";
 import { make, manualLoader } from "./helpers";
 
 let warn: MockInstance;
@@ -138,5 +139,24 @@ describe("development fallback warning (F2)", () => {
     expect(i18n.has("b", { fallback: false })).toBe(false);
     expect(errors).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a render-local view (a handover before its commit, a server render) — review item 5", () => {
+  it("a pair the view carries as failed (null) is settled: the fallback warning and missing_key are not suppressed by its live flight", () => {
+    const { load } = manualLoader();
+    const { i18n, errors } = make({
+      locale: "de-AT",
+      fallbackLocale: "en",
+      catalogs: { default: { de: {}, en: { k: "English" } } },
+      loader: load,
+    });
+    // de-AT is in flight on the instance; the server's payload says it failed.
+    expect(load.mock.calls.map(([l]) => l)).toEqual(["de-AT"]);
+    const v = view(i18n, state(i18n), { default: { "de-AT": null } });
+    expect(translate(i18n, v, "k")).toBe("English");
+    expect(translate(i18n, v, "gone")).toBe("gone");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(errors.map((e) => `${e.code} ${e.locale} ${e.key}`)).toEqual(["missing_key de-AT gone"]);
   });
 });
