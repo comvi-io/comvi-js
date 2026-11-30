@@ -380,7 +380,7 @@ describe("the payload is the server snapshot: an explicit retry after a hydratio
   });
 });
 
-describe("a never-closed tag through @comvi/next/client (B12)", () => {
+describe("a never-closed tag through the payload boundary of @comvi/next (B12)", () => {
   it("a<br>b through <T> renders the text a<br>b, escaped, even with a `br` component", () => {
     const { container } = render(
       <I18nProvider payload={payload("en", { default: { en: { m: unclosedBr.message } } })}>

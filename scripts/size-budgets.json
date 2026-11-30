@@ -383,7 +383,7 @@
         "gzipBytes": 5935,
         "measuredAt": "2026-11-26"
       },
-      "note": "Gated Next server floor: `createGetI18n` from `@comvi/next/server` with a loader, and `handover()` from `@comvi/core/ssr` (lot 6a: the 0.7 composed-host graph replaced). Lot 6a (2026-11-06, Node v24.22.1): 5291 B (5308 B with the review fix, within the budget; baseline kept, budget not raised), budget 8746 → 5556 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5291 → 5623 B, budget 5556 → 5905 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5876 → 5935 B, baseline 5623 → 5935, budget 5905 → 6232 (ceil × 1.05), size-budgets.md 2026-11-26.",
+      "note": "Gated Next server floor: `createGetI18n` from the `@comvi/next` root's react-server build with a loader, and `handover()` from `@comvi/core/ssr` (lot 6a: the 0.7 composed-host graph replaced). Lot 6a (2026-11-06, Node v24.22.1): 5291 B (5308 B with the review fix, within the budget; baseline kept, budget not raised), budget 8746 → 5556 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5291 → 5623 B, budget 5556 → 5905 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5876 → 5935 B, baseline 5623 → 5935, budget 5905 → 6232 (ceil × 1.05), size-budgets.md 2026-11-26. Lot 0a (2026-11-30): the row resolves `@comvi/next` under `react-server` (its own `conditions`), 5,931 → 5,929 B; size-budgets.md 2026-11-30.",
       "conditions": ["react-server", "production", "import", "module", "browser"]
     },
     {
@@ -397,7 +397,7 @@
         "gzipBytes": 6533,
         "measuredAt": "2026-11-10"
       },
-      "note": "Gated Next client graph: `<I18nProvider payload>` from `@comvi/next/client` and a Client Component on `@comvi/react` (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10.",
+      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 6,860 → 7,116 by the owner's word, recomputed at release as measured × 1.02; size-budgets.md 2026-11-30.",
       "files": ["@comvi/next/dist/client/I18nProvider.js"]
     },
     {

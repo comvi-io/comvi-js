@@ -1,9 +1,10 @@
-// The Next.js SERVER recipe of 0.8, resolved under `react-server` (what turns the entry's own
-// `import "server-only"` into an empty module): `createGetI18n` from `@comvi/next/server`, and
+// The Next.js SERVER recipe of 0.8, resolved under `react-server` (what picks the root's server
+// build and turns its `import "server-only"` into an empty module): `createGetI18n` from the
+// `@comvi/next` root, and
 // the payload from `handover()` of `@comvi/core/ssr`. The explicit locale reads no request API,
 // so the bundle runs outside Next. The runner asserts that next's client half and the core
 // subpaths the app does not name stay out of the graph.
-import { createGetI18n } from "@comvi/next/server";
+import { createGetI18n } from "@comvi/next";
 import { handover } from "@comvi/core/ssr";
 
 function assertEqual(actual, expected, label) {

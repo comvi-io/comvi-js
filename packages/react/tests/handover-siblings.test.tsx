@@ -2,7 +2,7 @@
  * Sibling handovers on one instance at hydration (owner, 2026-11-11). A `null` slot one handover
  * renders is marked only in its own subtree until its commit, so a sibling's subtree reads the
  * instance as it was created. The supported shape — the instance created from the first paint's
- * payload, as the README orders it and `@comvi/next/client` always does — takes the server's
+ * payload, as the README orders it and the payload boundary of `@comvi/next` always does — takes the server's
  * branch in every subtree (pinning).
  */
 import { act } from "react";

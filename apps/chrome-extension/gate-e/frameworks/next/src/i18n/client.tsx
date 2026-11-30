@@ -1,13 +1,16 @@
 "use client";
 
-import { cdn } from "@comvi/core/cdn";
-import { devtools } from "@comvi/core/devtools";
-import { I18nProvider, type I18nProviderProps } from "@comvi/next/client";
+import type { ReactNode } from "react";
+import { cdn, devtools, I18nClientOptions } from "@comvi/next";
 import { CDN } from "./routing";
 
 const loader = cdn(CDN);
 
-/** The browser instance: the server's settings plus the loader and devtools(). */
-export function WithDevtools(props: I18nProviderProps) {
-  return <I18nProvider {...props} options={{ ...props.options, loader, plugins: [devtools()] }} />;
+/** The browser instance's options, above the server provider: the loader and devtools(). */
+export function WithDevtools({ children }: { children: ReactNode }) {
+  return (
+    <I18nClientOptions loader={loader} plugins={[devtools()]}>
+      {children}
+    </I18nClientOptions>
+  );
 }

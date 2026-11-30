@@ -32,6 +32,14 @@ formatter) or a plugin with a lifetime.
   semver guarantee.
 - **The bindings add rendering, not composition.** React, Svelte and Solid re-export the core's
   `createI18n`; Vue's `createI18n` returns the same instance with an `install()` for `app.use()`.
+- **One package per framework** (lot 0a, COM-220). A framework app installs its binding alone and
+  imports everything from the binding's root: each root re-exports the core's loaders (`cdn`,
+  `api`, `createCatalogStore`), plugins (`detect`, `persist`, `devtools`), formatters, `negotiate`
+  and the app-facing types, as the core's own functions (no copy; `sideEffects: false`, so what an
+  app does not import costs it nothing). `@comvi/next` has one root with two builds: `react-server`
+  (the server helper and provider) and the default one (the React provider and hooks); only code
+  that runs elsewhere keeps an entry (`/middleware`, `/proxy`, `/plugin`). The subpaths of
+  `@comvi/core` stay what a vanilla app imports, as below.
 
 ```ts title="src/i18n.ts"
 import { createI18n, type Plugin } from "@comvi/core";

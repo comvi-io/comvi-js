@@ -1,5 +1,5 @@
 /**
- * `@comvi/next/navigation` hooks against a stubbed Next router.
+ * The navigation hooks of the `@comvi/next` root against a stubbed Next router.
  *
  * `next/navigation` is the framework boundary: there is no App Router in a
  * vitest process, so it is stubbed and the assertions are about what the hooks

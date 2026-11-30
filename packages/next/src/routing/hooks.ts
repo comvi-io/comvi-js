@@ -12,7 +12,7 @@ import { getSwitchRouting, writeLocaleCookie } from "./localeSwitch";
  *
  * @example
  * ```tsx
- * import { usePathname } from '@comvi/next/navigation';
+ * import { usePathname } from '@comvi/next';
  *
  * function MyComponent() {
  *   const pathname = usePathname();
@@ -64,7 +64,7 @@ export interface LocalizedRouter {
  *
  * @example
  * ```tsx
- * import { useLocalizedRouter } from '@comvi/next/navigation';
+ * import { useLocalizedRouter } from '@comvi/next';
  *
  * function MyComponent() {
  *   const router = useLocalizedRouter();

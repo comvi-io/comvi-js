@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/next</h1>
 
-<p align="center">Next.js App Router bindings for Comvi i18n: a request-scoped server helper, the server-to-browser handover, locale routing.</p>
+<p align="center">Next.js App Router bindings for Comvi i18n, in one package: a request-scoped server helper, the server-to-browser handover, hooks, locale routing.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/next"><img src="https://img.shields.io/npm/v/@comvi/next?color=blue" alt="npm"></a>
@@ -18,27 +18,29 @@
 ---
 
 `@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with an i18n instance
-per request, a provider that hands the server's catalogs to Client Components, and locale routing.
-Define the routing, create `getI18n()`, and wrap the layout in `<I18nProvider>`.
+per request, a provider that hands the server's catalogs to Client Components, the hooks those
+components read with, and locale routing. Define the routing, create `getI18n()`, and wrap the
+layout in `<I18nProvider>`.
 
 ## Install
 
 ```bash
-npm install @comvi/next @comvi/react @comvi/core
+npm install @comvi/next
 # Peers: next ^15.5.29 || ^16.4.5, react ^19.3.1
 ```
 
-`@comvi/next` asks for `@comvi/react` and `@comvi/core` at exactly its own version: `@comvi/core`
-and every binding in an app must be on one version. With two copies of `@comvi/core` (two versions,
-or one version installed twice) nothing fails at import: an error that names both versions is thrown
-when an instance created by one copy reaches code of the other (a binding, or `@comvi/core/format`).
+`@comvi/next` is the one package the app installs: it brings the React binding and the core at
+exactly its own version, and every import below is from `@comvi/next`. A Server Component and a
+Client Component import the same names from it and get the build for their side (the
+`react-server` export condition). Only code that runs elsewhere has an entry of its own:
+`@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for `next.config`.
 
 ## Setup
 
 The locales, in `src/i18n/routing.ts` (plain data: the middleware imports it too):
 
 ```ts title="src/i18n/routing.ts" check=group=next-1
-import { defineRouting } from "@comvi/next/routing";
+import { defineRouting } from "@comvi/next";
 
 export const routing = defineRouting({ locales: ["en", "uk"], defaultLocale: "en" });
 ```
@@ -46,7 +48,7 @@ export const routing = defineRouting({ locales: ["en", "uk"], defaultLocale: "en
 The one place for the settings, in `src/i18n/server.ts` (server only; `timeZone` is required):
 
 ```ts title="src/i18n/server.ts" check=group=next-1
-import { createGetI18n } from "@comvi/next/server";
+import { createGetI18n } from "@comvi/next";
 import { routing } from "./routing";
 
 export const getI18n = createGetI18n({
@@ -62,11 +64,25 @@ export const getI18n = createGetI18n({
 });
 ```
 
+What only the browser instance may have — functions such as `onError`, `plugins`, a `loader`,
+`missing` — goes into `<I18nClientOptions>` in a `"use client"` module, `src/i18n/client.tsx` (a
+hook may compute them there):
+
+```tsx title="src/i18n/client.tsx" check=group=next-1
+"use client";
+import { I18nClientOptions, devtools } from "@comvi/next";
+
+export function ClientOptions({ children }: { children: React.ReactNode }) {
+  return <I18nClientOptions plugins={[devtools()]}>{children}</I18nClientOptions>;
+}
+```
+
 The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`:
 
 ```tsx title="src/app/[locale]/layout.tsx" check=group=next-1
-import { I18nProvider } from "@comvi/next/server";
+import { I18nProvider } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
+import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 
 export default async function Layout(props: {
@@ -78,9 +94,11 @@ export default async function Layout(props: {
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <I18nProvider i18n={i18n} routing={routing}>
-          {props.children}
-        </I18nProvider>
+        <ClientOptions>
+          <I18nProvider i18n={i18n} routing={routing}>
+            {props.children}
+          </I18nProvider>
+        </ClientOptions>
       </body>
     </html>
   );
@@ -90,7 +108,9 @@ export default async function Layout(props: {
 `getI18n({ locale })` answers `notFound()` for a locale outside `locales`, reads no request API and
 returns this request's i18n instance with its catalogs loaded. The server `<I18nProvider>` hands the
 browser data only: the catalogs, the locale, the time zone and the `fallbackLocale` and `formats`
-settings. The loader and `onError` stay on the server.
+settings, which win over the browser's. The server's loader and `onError` stay on the server.
+`<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>`, and its options are read once, when
+the browser instance is created; a development build warns once when it is rendered below one.
 
 ## Use in components
 
@@ -98,14 +118,14 @@ A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })
 it needs; a tag handler goes to `t()` as a param,
 `t("terms", { link: (text) => <a href="/terms">{text}</a> })`. A page that needs more namespaces
 than its layout wraps its content in its own `<I18nProvider i18n={i18n}>`. A Client Component reads
-through `@comvi/react` (`useI18n(ns)`, `<T>`, `useLocale()`, `useFormat()` from
-`@comvi/react/format`), and the browser loads nothing: it reads the catalogs the server handed over
+with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and the browser loads nothing: it reads
+the catalogs the server handed over
 ([Server and Client Components](https://comvi.io/docs/i18n/guides/next-server-client)).
 
 ```tsx title="src/app/[locale]/account/Title.tsx" check=group=next-1
 "use client";
 import { useRouter } from "next/navigation";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 
 export function Title() {
   const { t, isReady } = useI18n("account");
@@ -115,6 +135,27 @@ export function Title() {
 }
 ```
 
+### Nested providers
+
+A nested `<I18nProvider>` of the locale its ancestor renders creates no second browser instance: it
+hands its catalogs to the ancestor's instance and shares its options. Its own `loading` and
+`suspense` do nothing (its catalogs come with it). A nested provider of ANOTHER locale gets an
+instance of its own, isolated from the ancestor's. Which of the two happens is decided once, when
+it mounts.
+
+A Client Component of the layout (a sibling of the page) that reads a namespace only the page's
+provider brings renders its keys in the server HTML: the page's catalogs reach the shared instance
+when the page's provider commits in the browser, after hydration, and the text then replaces the
+keys. Load that namespace in the layout too (`getI18n({ locale, ns: ["default", "account"] })`).
+
+### Server or client: the build decides
+
+TypeScript does not tell a Server Component from a Client Component: the root declares both
+builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks and fails at
+`next build` (the server build has no such export); `createGetI18n` imported into a Client
+Component fails the same way. `detect()`, `persist()` and `devtools()` called in a Server Component
+throw an error that says to pass them to `<I18nClientOptions plugins>`.
+
 ## Report errors with `onError`
 
 `onError` receives every problem as an object with a `code` (`load_failed`, `missing_key` and
@@ -122,8 +163,7 @@ others) and the `locale`, `ns` and `key` it concerns. Without it, a development 
 problems to the console and a production build prints nothing. `onError` reports and changes nothing
 else: when a catalog fails, `getI18n()` still resolves and `t()` renders the `fallbackLocale`'s text
 or, with no catalog at all, the key. The `onError` of `src/i18n/server.ts` runs on the server; a
-browser `onError` or `loader` goes into your own `"use client"` provider, passed as
-`<I18nProvider client={…}>`
+browser `onError` or `loader` goes into `<I18nClientOptions>`
 ([Server and Client Components](https://comvi.io/docs/i18n/guides/next-server-client)).
 
 ## Retry with `router.refresh()` or `load()`
@@ -146,9 +186,9 @@ reads, after a header comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=next-typed
-import '@comvi/core';
+import '@comvi/next';
 
-declare module '@comvi/core' {
+declare module '@comvi/next' {
   interface Catalogs {
     "default": {
       "greeting": { "name": string | number };
@@ -160,11 +200,11 @@ export {};
 ```
 
 From then on, a key that is not in the catalog is a type error, in `t` of `getI18n()` and of
-`useI18n()`:
+`useI18n()`, and in `<T i18nKey>`:
 
 ```tsx title="src/app/[locale]/Greeting.tsx" check=group=next-typed check=expect-error=TS2345
 "use client";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 
 export function Greeting() {
   const { t } = useI18n();
@@ -178,7 +218,7 @@ A param the message uses is required too. A misspelt namespace is an error in `g
 
 ## Load from Comvi
 
-`cdn()` from `@comvi/core/cdn` is a `loader` that reads the catalogs your Comvi project published to
+`cdn()` from `@comvi/next` is a `loader` that reads the catalogs your Comvi project published to
 its CDN.
 
 ### `messages` beside `loader`
@@ -192,7 +232,7 @@ catalog the CDN should serve. For a bundled catalog that is used when the CDN do
 
 ```ts check=group=next-1
 // In src/i18n/server.ts, the CDN loader in place of the import() one:
-import { cdn } from "@comvi/core/cdn";
+import { cdn } from "@comvi/next";
 
 export const loader = cdn("https://cdn.comvi.io/<project-token>", {
   // keys: "<locale>", or "<locale>:<namespace>"
@@ -202,8 +242,8 @@ export const loader = cdn("https://cdn.comvi.io/<project-token>", {
 
 ## Locale routing: navigate, not `setLocale()`
 
-The URL is the locale. Switch by navigating (`<Link locale="uk">` or `useLocalizedRouter()` from
-`@comvi/next/navigation`), not with `setLocale()`: a catalog that fails for the new page is a
+The URL is the locale. Switch by navigating (`<Link locale="uk">` or `useLocalizedRouter()`), not
+with `setLocale()`: a catalog that fails for the new page is a
 failed load on the server. The middleware redirects to the locale prefix and remembers the locale in
 a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`):
 
@@ -230,7 +270,7 @@ Then each page names its path without the locale prefix, in `src/app/[locale]/ad
 
 ```tsx title="src/app/[locale]/admin/page.tsx" check=group=next-1
 import type { Metadata } from "next";
-import { getAlternates } from "@comvi/next/routing";
+import { getAlternates } from "@comvi/next";
 import { routing } from "@/i18n/routing";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -252,13 +292,13 @@ client that sends no locale cookie and no `Accept-Language`
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
 entries:
 
-- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/react/format` and pass the result as a plain param.
+- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` and pass the result as a plain param.
 - [Text that only a Server Component renders is not editable on the page with the Comvi editor](https://comvi.io/docs/i18n/limitations#editor-server-components).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [a payload carries every catalog the server instance holds](https://comvi.io/docs/i18n/limitations#handover-size).
 - [After a switch, a namespace inside a hidden `<Activity>` loads when the subtree is shown](https://comvi.io/docs/i18n/limitations#react-activity).
 
 Read next: the [Next.js guide](https://comvi.io/docs/i18n/next) and
-[`@comvi/react`](https://www.npmjs.com/package/@comvi/react) for `useI18n()` and `<T>`.
+[`@comvi/react`](https://www.npmjs.com/package/@comvi/react) for what `useI18n()` and `<T>` do.
 
 ## License
 

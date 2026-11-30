@@ -129,8 +129,9 @@ export default withComvi({
 
 /**
  * A minimal App Router app on `version`'s Next, its catalogs in src/locales. `realNext` links
- * the built `@comvi/next` (every entry, not only `./plugin`) and declares it, for the type
- * checks of `getI18n()`; no Next process runs against that app.
+ * the built `@comvi/next` (every entry, not only `./plugin`) and declares it ALONE — the
+ * one-package install, so the generated types augment `@comvi/next` — for the type checks of
+ * `getI18n()`, `useI18n()` and `<T>`; no Next process runs against that app.
  */
 function app(version, { realNext = false } = {}) {
   fs.mkdirSync(APPS, { recursive: true });
@@ -151,15 +152,14 @@ function app(version, { realNext = false } = {}) {
     "@types/node",
   ])
     link(name, fs.realpathSync(path.join(from, name)));
-  link("@comvi/react", path.join(ROOT, "packages/react"));
+  if (!realNext) link("@comvi/react", path.join(ROOT, "packages/react"));
   link("@comvi/next", realNext ? NEXT_PKG : pluginPackage());
   const files = {
     "package.json": JSON.stringify({
       name: "next-types-e2e",
       private: true,
       dependencies: {
-        ...(realNext ? { "@comvi/next": "*" } : {}),
-        "@comvi/react": "*",
+        ...(realNext ? { "@comvi/next": "*" } : { "@comvi/react": "*" }),
         next: "*",
         react: "*",
         "react-dom": "*",
@@ -490,13 +490,12 @@ for (const version of VERSIONS) {
 }
 
 /**
- * What the generated types reject in a Next app's two ways to `t()`: the server
- * `getI18n().t` of `@comvi/next/server` and the client `useI18n()` of `@comvi/react`. Each
- * line marked `// rejects: <what>` must carry a diagnostic, every other line none.
+ * What the generated types reject in a Next app's ways to `t()`, all from the `@comvi/next`
+ * root: the server `getI18n().t`, the client `useI18n()` and `<T>`. Each line marked
+ * `// rejects: <what>` must carry a diagnostic, every other line none.
  */
 const ACCOUNT_EN = { profile: "Profile of {user}" };
-const REJECTS = `import type { GetI18n } from "@comvi/next/server";
-import { useI18n } from "@comvi/react";
+const REJECTS = `import { T, useI18n, type GetI18n } from "@comvi/next";
 
 declare const getI18n: GetI18n;
 declare const more: boolean;
@@ -535,6 +534,8 @@ export function client() {
   t("hello"); // rejects: client, missing param (no params)
   t("hello", {}); // rejects: client, missing param (empty params)
   t("hello", { name: true }); // rejects: client, wrong param type
+  T({ i18nKey: "title" });
+  T({ i18nKey: "helo", name: "Ada" }); // rejects: <T>, wrong key
 }
 `;
 
@@ -554,6 +555,7 @@ for (const version of VERSIONS) {
       );
       assert.equal(cli.status, 0, `${cli.stdout}${cli.stderr}`);
       assert.match(readOut(a.dir), /"profile": \{ "user": string \| number \};/);
+      assert.match(readOut(a.dir), /declare module '@comvi\/next' \{/);
 
       write(a.dir, "src/rejects.ts", REJECTS);
       const r = spawnSync(process.execPath, [a.tsc, "-p", "tsconfig.json", "--pretty", "false"], {

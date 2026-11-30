@@ -1,6 +1,5 @@
 import "server-only";
-import { cdn } from "@comvi/core/cdn";
-import { createGetI18n } from "@comvi/next/server";
+import { cdn, createGetI18n } from "@comvi/next";
 import { CDN, NAMESPACES, routing } from "./routing";
 
 export const getI18n = createGetI18n({

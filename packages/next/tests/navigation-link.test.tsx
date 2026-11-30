@@ -1,5 +1,5 @@
 /**
- * `<Link>` from `@comvi/next/navigation`.
+ * `<Link>` from the `@comvi/next` root.
  *
  * `next/link` is the framework boundary and is stubbed with an anchor that
  * reports the href it was handed, so every assertion is about the href the

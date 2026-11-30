@@ -1,12 +1,12 @@
-// The Next.js CLIENT recipe of 0.8: `<I18nProvider payload>` from `@comvi/next/client`
-// renders a server payload (`handover()` of `@comvi/core/ssr`) for components that read
-// through `@comvi/react`. Rendered to a string; the runner asserts that next's server half
-// and the core subpaths the app does not name stay out of the graph. No top-level await: the
-// webpack leg emits commonjs2.
+// The Next.js CLIENT graph of 0.8 from the `@comvi/next` ROOT (default build): an instance
+// created from a server payload (`handover()` of the request's instance, the fallback locale the
+// server provider hands over) and a Client Component that reads with `useI18n()`. Rendered to a
+// string; the runner asserts that next's server half, the root's server build and the core
+// subpaths the app does not name stay out of the graph. No top-level await: the webpack leg
+// emits commonjs2.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { I18nProvider } from "@comvi/next/client";
-import { useI18n } from "@comvi/react";
+import { createI18n, I18nProvider, useI18n } from "@comvi/next";
 
 function assertEqual(actual, expected, label) {
   if (actual !== expected) {
@@ -33,10 +33,9 @@ function App() {
   return createElement("p", null, t("items", { count: 2 }), " ", admin.t("title"));
 }
 
+const i18n = createI18n({ fallbackLocale: "en", ...payload });
 assertEqual(
-  renderToStaticMarkup(
-    createElement(I18nProvider, { payload, options: { fallbackLocale: "en" } }, createElement(App)),
-  ),
+  renderToStaticMarkup(createElement(I18nProvider, { i18n }, createElement(App))),
   "<p>2 товари Admin</p>",
   "the payload renders, a failed slot through its fallback",
 );

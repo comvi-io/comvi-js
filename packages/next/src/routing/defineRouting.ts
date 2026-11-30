@@ -13,7 +13,7 @@ export const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
  * @example
  * ```typescript
  * // i18n/routing.ts
- * import { defineRouting } from '@comvi/next/routing';
+ * import { defineRouting } from '@comvi/next';
  *
  * export const routing = defineRouting({
  *   locales: ['en', 'uk', 'de'],
@@ -43,7 +43,7 @@ export function defineRouting<T extends string>(
  *
  * @example
  * ```typescript
- * import { hasLocale } from '@comvi/next/routing';
+ * import { hasLocale } from '@comvi/next';
  * import { routing } from '@/i18n/routing';
  * import { notFound } from 'next/navigation';
  *
@@ -78,7 +78,7 @@ export interface GetPathnameOptions {
  * @example
  * ```typescript
  * // i18n/navigation.ts
- * import { createGetPathname } from '@comvi/next/routing';
+ * import { createGetPathname } from '@comvi/next';
  * import { routing } from './routing';
  *
  * export const getPathname = createGetPathname(routing);

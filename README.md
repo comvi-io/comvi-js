@@ -38,16 +38,17 @@ i18n instance and call `t()` in components.
 
 ## Install
 
-Pick the line for your framework. `@comvi/core` is on each line because the app imports its
-subpaths (`@comvi/core/cdn` for the CDN loader).
+Pick the line for your framework: one package, and the app imports everything from its root
+(`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters). Vanilla JavaScript uses
+`@comvi/core` and its subpaths.
 
 ```bash
-npm install @comvi/react @comvi/core
-npm install @comvi/next @comvi/react @comvi/core
-npm install @comvi/vue @comvi/core
+npm install @comvi/react
+npm install @comvi/next
+npm install @comvi/vue
 npm install @comvi/nuxt
-npm install @comvi/svelte @comvi/core
-npm install @comvi/solid @comvi/core
+npm install @comvi/svelte
+npm install @comvi/solid
 npm install @comvi/core
 ```
 
@@ -108,20 +109,19 @@ instance, hand it to the framework, call `useI18n()` in components. The other fr
 current locale and `t()`. A binding hands the instance to your framework and re-renders what reads
 it when the locale or a catalog changes. ICU `plural`, `select` and `selectordinal` and `<tag>`
 markup are part of every message, with nothing to turn on. Everything else is an option of
-`createI18n()` that you import from a subpath of `@comvi/core`: a `loader` for catalogs that
-arrive later, and `plugins` for locale detection and the in-context editor. A subpath you never
-import never enters your bundle. What the library does not do is listed on
+`createI18n()` that you import from your framework's package (vanilla: a subpath of `@comvi/core`):
+a `loader` for catalogs that arrive later, and `plugins` for locale detection and the in-context
+editor. What you never import never enters your bundle. What the library does not do is listed on
 [Limitations](https://comvi.io/docs/i18n/limitations).
 
 ## Connect to Comvi
 
-The CDN loader is `cdn()` from `@comvi/core/cdn`. Pass it as the instance's `loader`, in
-`src/main.tsx`:
+The CDN loader is `cdn()`, from your framework's package (vanilla: `@comvi/core/cdn`). Pass it as
+the instance's `loader`, in `src/main.tsx`:
 
 ```tsx title="src/main.tsx" check=group=connect-comvi-react-1
 import { createRoot } from "react-dom/client";
-import { createI18n, I18nProvider } from "@comvi/react";
-import { cdn } from "@comvi/core/cdn";
+import { createI18n, I18nProvider, cdn } from "@comvi/react";
 import App from "./App";
 
 const i18n = createI18n({

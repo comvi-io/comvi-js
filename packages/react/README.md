@@ -25,13 +25,14 @@ component below it.
 ## Install
 
 ```bash
-npm install @comvi/react @comvi/core # peer: react 18 or 19
+npm install @comvi/react # peer: react 18 or 19
 ```
 
-`@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`
-(two versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other (a binding, or
-`@comvi/core/format`).
+`@comvi/react` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so every import below is from `@comvi/react`. With two copies of the core in one app (two
+versions, or one version installed twice) nothing fails at import: an error that names both
+versions is thrown when an instance created by one copy reaches code of the other.
 
 ## Setup
 
@@ -72,9 +73,9 @@ the file reads, after a header comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=react-typed
-import '@comvi/core';
+import '@comvi/react';
 
-declare module '@comvi/core' {
+declare module '@comvi/react' {
   interface Catalogs {
     "default": {
       "greeting": { "name": string | number };
@@ -119,7 +120,7 @@ catalog exists in the locale's lookup chain (the locale, its parents, the `fallb
 
 ## Load from Comvi
 
-`cdn()` from `@comvi/core/cdn` is a `loader` that reads the catalogs your Comvi project published to
+`cdn()` from `@comvi/react` is a `loader` that reads the catalogs your Comvi project published to
 its CDN. Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
 initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>`), or `suspense`
 to suspend to the nearest `<Suspense>` instead.
@@ -142,8 +143,7 @@ else: after a failed first load `i18n.ready` still resolves, the `loading` gate 
 renders the lookup chain's text or the key: what the user sees is your `isReady` branch.
 
 ```ts title="src/i18n.ts" check=group=react-app
-import { createI18n } from "@comvi/react";
-import { cdn } from "@comvi/core/cdn";
+import { createI18n, cdn } from "@comvi/react";
 
 export const i18n = createI18n({
   locale: "en",
@@ -219,7 +219,7 @@ takes the same handlers: `t("terms", { link: (c) => <a href="/terms">{c}</a> })`
 On a server, create an i18n instance per request (`timeZone` is required), `await i18n.ready`, load
 each namespace the route reads, `default` included (a server render starts no load from
 `useI18n(ns)`, and `ready` does not say which load failed), render, and embed `handover(i18n)` from
-`@comvi/core/ssr` in the page. Check each load before the render:
+`@comvi/react` in the page. Check each load before the render:
 `const failure = await i18n.load("account"); if (failure !== undefined) throw failure;`. Without the
 check, the render goes on with fallback text, keys or a component's own not-available branch, and
 `onError` has the report. In the

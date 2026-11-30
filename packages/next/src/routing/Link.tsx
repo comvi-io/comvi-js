@@ -19,7 +19,7 @@ export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>
  *
  * @example
  * ```tsx
- * import { Link } from '@comvi/next/navigation';
+ * import { Link } from '@comvi/next';
  *
  * // Uses current locale
  * <Link href="/about">About</Link>

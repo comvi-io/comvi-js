@@ -11,15 +11,12 @@ import { beforeAll, describe, expect, it } from "vitest";
  * "the guard ships" can only be checked on the BUILT entries: rolldown must
  * keep the bare import, external, in both artifact families.
  *
- * What the guard DOES is Next's business, so it was checked by hand on the
- * packed tarball in the `examples/next` app (`pnpm examples:verify --only next
- * --keep`, then `next build` in the kept dir): a `"use client"` module that
- * imports `@comvi/next/server`, directly or through `src/i18n/server.ts`, fails
- * with "'server-only' cannot be imported from a Client Component module", and
- * the unmodified example, which imports it only from Server Components, builds.
- * Turbopack (`next build --turbopack`, Next 16's default) is why the two
- * server files are listed in `sideEffects`: under a blanket `false` it prunes
- * the bare import from the re-export barrel and the client build succeeds.
+ * What the guard DOES is Next's business. A Client Component that imports
+ * `@comvi/next` resolves the root's default build, which has no server helper
+ * at all (the build fails on the missing export); the guard stays for a graph
+ * that resolves `react-server` outside a Server Component. Turbopack is why the
+ * two server files are listed in `sideEffects`: under a blanket `false` it
+ * prunes the bare import from the re-export barrel.
  *
  * `middleware.js` deliberately has no guard: it runs in Next's middleware
  * layer, never in a client graph, and the marker would make the plain-node
