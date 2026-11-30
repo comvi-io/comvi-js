@@ -25,14 +25,25 @@ export class PlatformError extends Error {
    * that is an HTTP error (`status`) or not what the route promises.
    */
   readonly config: boolean;
+  /** The platform's own error code from the answer's body (`PROJECT_NOT_FOUND`), if any. */
+  readonly code: string | undefined;
+  /** Which request failed: the key's project lookup or the schema route. */
+  readonly route: "project" | "schema" | undefined;
   constructor(
     message: string,
     readonly status?: number,
-    options?: { cause?: unknown; config?: boolean },
+    options?: {
+      cause?: unknown;
+      config?: boolean;
+      code?: string;
+      route?: "project" | "schema";
+    },
   ) {
     super(message, options);
     this.name = "PlatformError";
     this.config = options?.config === true;
+    this.code = options?.code;
+    this.route = options?.route;
   }
 }
 
@@ -76,7 +87,7 @@ export class PlatformSource {
     return { Authorization: `Bearer ${this.key}`, Accept: "application/json" };
   }
 
-  private async json(path: string, what: string): Promise<unknown> {
+  private async json(path: string, what: string, route: "project" | "schema"): Promise<unknown> {
     let response: Response;
     try {
       response = await this.doFetch(this.baseUrl + path, { headers: this.headers() });
@@ -87,11 +98,18 @@ export class PlatformSource {
       throw new PlatformError(
         `Cannot reach ${this.baseUrl} for the ${what}: ${(e as Error).message}${reason}`,
         undefined,
-        { cause: e },
+        { cause: e, route },
       );
     }
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
+      // The body's `code` tells a deleted project (PROJECT_NOT_FOUND) from a missing route.
+      let code: string | undefined;
+      try {
+        const body = (await response.json()) as { code?: unknown };
+        if (typeof body?.code === "string") code = body.code;
+      } catch {
+        // No JSON body: no code.
+      }
       const reason =
         response.status === 401
           ? "the API key was rejected"
@@ -99,14 +117,15 @@ export class PlatformSource {
             ? "the API key may not read the schema (scope schema:read)"
             : `HTTP ${response.status}`;
       throw new PlatformError(
-        `Cannot read the ${what} from ${this.baseUrl}: ${reason}`,
+        `Cannot read the ${what} from ${this.baseUrl}: ${reason}${code ? ` (${code})` : ""}`,
         response.status,
+        { code, route },
       );
     }
     try {
       return await response.json();
     } catch {
-      throw new PlatformError(`The ${what} from ${this.baseUrl} is not JSON`);
+      throw new PlatformError(`The ${what} from ${this.baseUrl} is not JSON`, undefined, { route });
     }
   }
 
@@ -114,7 +133,9 @@ export class PlatformSource {
   project(): Promise<number> {
     if (this.projectId) return this.projectId;
     const asked = (async () => {
-      const info = (await this.json("/v1/project", "project of the API key")) as { id?: unknown };
+      const info = (await this.json("/v1/project", "project of the API key", "project")) as {
+        id?: unknown;
+      };
       if (typeof info?.id !== "number")
         throw new PlatformError(
           `The project of the API key from ${this.baseUrl} has no numeric id`,
@@ -129,7 +150,9 @@ export class PlatformSource {
 
   async schema(): Promise<WireSchema> {
     const id = await this.project();
-    return parseWireSchema(await this.json(`/v1/projects/${id}/schema/v2`, "typegen schema v2"));
+    return parseWireSchema(
+      await this.json(`/v1/projects/${id}/schema/v2`, "typegen schema v2", "schema"),
+    );
   }
 
   /**

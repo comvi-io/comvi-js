@@ -76,8 +76,9 @@ export function platformSource(config: ComviConfig): { platform: PlatformSourceO
 export function toCliError(error: unknown): unknown {
   if (error instanceof TypegenError || !(error instanceof Error)) return error;
   if (error instanceof PlatformError) {
-    // The project was found (the key's project lookup passed), the route was not.
-    if (error.status === 404 && error.message.includes("typegen schema v2"))
+    // The project was found (the key's project lookup passed), the route was not; a
+    // deleted project says PROJECT_NOT_FOUND on either request (exit 3).
+    if (error.status === 404 && error.route === "schema" && error.code !== "PROJECT_NOT_FOUND")
       return new TypegenError(
         `${error.message}: this platform predates the typegen schema v2 route`,
         ErrorCodes.API_UNSUPPORTED,
@@ -87,6 +88,7 @@ export function toCliError(error: unknown): unknown {
     if (error.status !== undefined)
       return new TypegenError(error.message, ErrorCodes.API_FETCH_FAILED, error, {
         status: error.status,
+        ...(error.code !== undefined && { code: error.code }),
       });
     // The CLI's own timeout, raised inside fetch.
     const cause = (error as { cause?: unknown }).cause;

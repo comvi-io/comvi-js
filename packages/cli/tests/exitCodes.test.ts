@@ -461,6 +461,27 @@ describe("typegen", () => {
     expect(output.stderr).toContain("predates the typegen schema v2 route");
   });
 
+  it.each([
+    ["the project lookup", PATHS.project],
+    ["the schema route", PATHS.schema],
+  ])("generate exits 3 when %s answers 404 PROJECT_NOT_FOUND (C10)", async (_label, path) => {
+    // The key's project is gone: the key's problem, not a wrong URL or an old platform.
+    http = stubFetch({
+      ...BASE,
+      [path]: { status: 404, body: { code: "PROJECT_NOT_FOUND", message: "Project not found" } },
+    });
+
+    expect(await run(createTypegenCommand(), [])).toBe(3);
+    expect(output.stderr).not.toContain("predates");
+  });
+
+  it("generate exits 4 for a 404 of the project lookup without a code: a wrong apiBaseUrl", async () => {
+    http = stubFetch({ ...BASE, [PATHS.project]: { status: 404, statusText: "Not Found" } });
+
+    expect(await run(createTypegenCommand(), [])).toBe(4);
+    expect(output.stderr).not.toContain("predates");
+  });
+
   it("--from exits 4 for a broken catalog and 1 for an outdated file, with no key at all", async () => {
     vi.stubEnv("COMVI_API_KEY", "");
     http = stubFetch({});
