@@ -15,6 +15,8 @@ import { createGetPathname } from "../routing/defineRouting";
 import type { Routing } from "../routing/types";
 import { getCanonicalPathname, getSlugLocale, stripLocalePrefix } from "../routing/utils";
 
+declare const __DEV__: boolean;
+
 // Passes the resolved locale to Server Components.
 const LOCALE_HEADER = "x-comvi-locale";
 
@@ -55,9 +57,13 @@ const LOCALE_HEADER = "x-comvi-locale";
  * ```
  */
 export function createMiddleware(config: MiddlewareConfig) {
-  // Names, shapes and defaults come from the one schema `@comvi/nuxt` uses too;
-  // what that schema does not have is an error here, in every build.
-  checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
+  // Names, shapes and defaults come from the one schema `@comvi/nuxt` uses too. What
+  // that schema does not have is an error here in the development build only, which
+  // keeps the validator out of the production Edge bundle; the production guarantee is
+  // `defineRouting` on the server, which a bad config fails `next build` with. Options
+  // only this function sees (`localeDetection.*`, `detectLocale`, `use`) and a config
+  // passed here without `defineRouting` are therefore checked in development only.
+  if (__DEV__) checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
   const {
     locales,
     defaultLocale,
@@ -66,7 +72,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     localeDetection: detection,
   } = normalizeRoutingOptions(config);
   const { detectLocale: customDetector } = config;
-  validatePathnames(config.pathnames, locales, "@comvi/next");
+  if (__DEV__) validatePathnames(config.pathnames, locales, "@comvi/next");
 
   const isDev = process.env.NODE_ENV === "development";
   const headerName = detection ? detection.headerName : undefined;

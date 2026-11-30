@@ -35,12 +35,20 @@ export function defineRouting<const C extends RoutingConfig>(
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > {
-  // `createMiddleware` always checks the map; here only the development build
-  // does, so the check stays out of the production client bundle.
-  if (__DEV__) {
-    checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
-    validatePathnames(config.pathnames, config.locales, "@comvi/next");
-  }
+  // The client build checks in development only, so the check stays out of the
+  // production client bundle; the server build (`./defineRouting.server`) always does.
+  if (__DEV__) checkRouting(config);
+  return makeRouting(config) as never;
+}
+
+/** Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2). */
+export function checkRouting(config: RoutingConfig): void {
+  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+  validatePathnames(config.pathnames, config.locales, "@comvi/next");
+}
+
+/** The routing object with its defaults applied. */
+export function makeRouting(config: RoutingConfig): Routing {
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
   return {
@@ -48,7 +56,7 @@ export function defineRouting<const C extends RoutingConfig>(
     localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
-  } as never;
+  };
 }
 
 /**

@@ -9,7 +9,8 @@
 export { createGetI18n } from "./server/getI18n";
 export { I18nProvider } from "./server/I18nProvider";
 export { I18nClientOptions } from "./client/I18nClientOptions";
-export { defineRouting, hasLocale, createGetPathname } from "./routing/defineRouting";
+export { hasLocale, createGetPathname } from "./routing/defineRouting";
+export { defineRouting } from "./routing/defineRouting.server";
 export { getAlternates } from "./routing/alternates";
 export { Link } from "./routing/Link";
 export { detect, persist, devtools } from "./server/browserOnly";
