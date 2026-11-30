@@ -249,7 +249,7 @@ function nameLines(
   return [
     ...report.reserved.map(
       (f) =>
-        `reserved name  ${locale}:${f.key}  ${f.names.join(", ")}: used by t() or <T>, never a message param — rename it`,
+        `reserved name  ${locale}:${f.key}  ${f.names.join(", ")}: kept for t() options and <T> props, so a message works with both — rename it`,
     ),
     ...report.tagParam.map(
       (f) =>

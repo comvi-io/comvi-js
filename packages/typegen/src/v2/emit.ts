@@ -40,17 +40,22 @@ export interface EmitCatalogsOptions {
   augment?: string;
 }
 
-/** Why each reserved name never reaches a message. */
-const OPTION = "is an option of t()";
-const PROP = "is a prop of <T>";
-const FRAMEWORK = "is taken by React or Vue on <T>";
+/**
+ * Why each name is reserved. The list is a portability rule: a message works the same
+ * through `t()` and `<T>`, so a name `<T>` keeps for itself is refused although `t()`
+ * alone would pass it (`t("k", { key: "K" })` renders `{key}`).
+ */
+const OPTION = "is an option of t(), which never passes it to the message";
+const BOTH = "<T> cannot pass it to the message (t() can, but a message must work with both)";
+const PROP = `is a prop of <T>: ${BOTH}`;
+const FRAMEWORK = `is taken by React or Vue on <T>: ${BOTH}`;
 const RESERVED: Record<string, string> = {
   // R3-1, R3-14 H9: `t("k", { ns, locale, markers })` never passes them to the message.
   ns: OPTION,
   locale: OPTION,
   markers: OPTION,
   // COM-214 (owner, 26.11.2026): kept for a default text, `t("k", { default: "…" })`.
-  default: "is reserved for the default text of t()",
+  default: "is reserved for a future option of t() (a default text)",
   i18nKey: PROP,
   // Vue reads `<T>`'s attributes camelized: `i18n-key="…"` is the `i18nKey` prop.
   "i18n-key": PROP,
@@ -70,9 +75,9 @@ const RESERVED: Record<string, string> = {
 
 /**
  * The names no message param or tag may have (COM-214), one list for `t()` and `<T>`: the
- * options of `t()`, the props of `<T>` and the attributes React and Vue keep for
- * themselves. A param of such a name could never receive a value. `comvi check` reports the
- * same names.
+ * options of `t()` (and `default`, kept for a future one), the props of `<T>` and the
+ * attributes React and Vue keep for themselves, which `<T>` cannot pass to a message.
+ * `comvi check` reports the same names.
  */
 export const RESERVED_PARAMS: readonly string[] = Object.keys(RESERVED);
 
@@ -164,7 +169,7 @@ export function emitCatalogs(schema: WireSchema, options: EmitCatalogsOptions = 
         const why = reservedReason(name);
         if (why)
           problems.push(
-            `${q(ns)} ${q(key)}: the ${what} has a reserved name: \`${name}\` ${why} and never reaches the message — rename the ${noun}`,
+            `${q(ns)} ${q(key)}: the ${what} has a reserved name: \`${name}\` ${why} — rename the ${noun}`,
           );
       };
       for (const [name, p] of Object.entries(entry.params ?? {})) {

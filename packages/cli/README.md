@@ -135,11 +135,13 @@ as text: `<br>` where `<br/>` was meant), and a translation equal to its source 
 `--identical`. Errors exit `1`; warnings do too only with `--strict`; `--no-fail` exits `0`
 either way, and `--format json` prints the report as JSON.
 
-Reserved names never reach a message, so `check` reports them and `typegen` refuses them: the
-options of `t()` (`ns`, `locale`, `markers`, and `default`, kept for a default text), the props of
-`<T>` (`i18nKey`, `i18n-key` as Vue spells it, `components`) and what React and Vue take from
-`<T>` for themselves (`key`, `ref`, `ref_for`, `ref_key`, `onVnode…` hooks). Rename the param or
-tag.
+Reserved names are a portability rule: a message works the same through `t()` and `<T>`, so
+`check` reports and `typegen` refuses a param or tag named like an option of `t()` (`ns`,
+`locale`, `markers`, which never reach a message, and `default`, kept for a future option), a
+prop of `<T>` (`i18nKey`, `i18n-key` as Vue spells it, `components`) or what React and Vue take
+from `<T>` for themselves (`key`, `ref`, `ref_for`, `ref_key`, `onVnode…` hooks). An app that
+only calls `t()` is affected too: `t("k", { key: "K" })` renders `{key}`, but `<T>` could not.
+Rename the param or tag.
 
 ## Machine translation
 

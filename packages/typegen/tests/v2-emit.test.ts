@@ -116,9 +116,9 @@ export {};
     }
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).problems).toEqual([
-      '"default" "a": the parameter {ns} has a reserved name: `ns` is an option of t() and never reaches the message — rename the parameter',
-      '"default" "b": the parameter {locale} has a reserved name: `locale` is an option of t() and never reaches the message — rename the parameter',
-      '"default" "c": the tag <markers> has a reserved name: `markers` is an option of t() and never reaches the message — rename the tag',
+      '"default" "a": the parameter {ns} has a reserved name: `ns` is an option of t(), which never passes it to the message — rename the parameter',
+      '"default" "b": the parameter {locale} has a reserved name: `locale` is an option of t(), which never passes it to the message — rename the parameter',
+      '"default" "c": the tag <markers> has a reserved name: `markers` is an option of t(), which never passes it to the message — rename the tag',
     ]);
   });
 
@@ -166,6 +166,26 @@ export {};
       '"default" "items": `n` is both a parameter ({n, plural}) and a tag (<n>) — rename the tag or the parameter',
       '"default" "link": `link` is both a parameter ({link}) and a tag (<link>) — rename the tag or the parameter',
     ]);
+  });
+
+  it("says why each kind of name is reserved, and that t() alone would pass a <T> name (B8)", () => {
+    const problems = (name: string) => {
+      try {
+        emitCatalogs(schema({ default: { k: { params: { [name]: { kind: "string" } } } } }));
+        return "";
+      } catch (e) {
+        return (e as EmitError).problems[0];
+      }
+    };
+    expect(problems("default")).toContain(
+      "`default` is reserved for a future option of t() (a default text)",
+    );
+    for (const name of ["key", "ref", "i18nKey", "components"]) {
+      expect(problems(name)).toContain(
+        "<T> cannot pass it to the message (t() can, but a message must work with both)",
+      );
+      expect(problems(name)).not.toContain("never");
+    }
   });
 
   it("refuses an augment that is not a module specifier", () => {

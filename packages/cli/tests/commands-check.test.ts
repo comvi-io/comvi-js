@@ -773,7 +773,7 @@ describe("comvi check", () => {
         "unsupported ICU  en:x  number",
         "syntax  de:v  `</i>` closes no open tag",
         "unsupported ICU  de:y  time",
-        "reserved name  en:z  key, ns: used by t() or <T>, never a message param — rename it",
+        "reserved name  en:z  key, ns: kept for t() options and <T> props, so a message works with both — rename it",
         "tag and param  en:q  n: a {param} and a <tag> of one name — rename one",
       ]) {
         expect(output.stdout).toContain(line);
