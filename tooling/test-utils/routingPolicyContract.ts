@@ -441,12 +441,17 @@ export interface ResponseCase {
   settings: ResponseSettings;
   request: PolicyRequest;
   /**
-   * `document`: a page load. `client`: a navigation of the browser's router: Nuxt runs
-   * its route middleware in the browser; Next's router fetches through the middleware
-   * and the routing provider writes the cookie in the browser.
+   * - `document`: a page load (`Sec-Fetch-Dest: document`).
+   * - `client`: a navigation of the browser's router by a plain link: Nuxt runs its route
+   *   middleware in the browser; Next's router fetches through the middleware
+   *   (`Sec-Fetch-Dest: empty`) and the routing provider writes the cookie in the browser.
+   * - `switch`: a named switch (`<Link locale>`, `push(href, { locale })`,
+   *   `useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) to the request's URL.
+   * - `fetch`: a request the browser makes without navigating (a prefetch, a background
+   *   fetch of a page): `Sec-Fetch-Dest` present and not `document`. Nothing writes.
    */
-  kind: "document" | "client";
-  /** For a `client` row: the path the browser is on before the navigation. */
+  kind: "document" | "client" | "switch" | "fetch";
+  /** For a `client` or `switch` row: the path the browser is on before the navigation. */
   from?: string;
   expected: PolicyResponse;
   /**
@@ -567,12 +572,28 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
   }),
   ...underEach({
     why: "a named switch to en from /de/about: the request /en/about with a de cookie",
-    kind: "client",
+    kind: "switch",
     from: "/de/about",
     settings: AS_NEEDED,
     request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
     root: to("/about", "en", "en"),
     all: to("/about", "en", "en"),
+  }),
+  ...underEach({
+    why: "a prefetch of a plain link to /en/about with a de cookie: the redirect, no cookie",
+    kind: "fetch",
+    settings: AS_NEEDED,
+    request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/about", "en"),
+    all: to("/about", "en"),
+  }),
+  ...underEach({
+    why: "a background fetch of /de/about with an en cookie: the page, no cookie",
+    kind: "fetch",
+    settings: AS_NEEDED,
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("de"),
+    all: page("de"),
   }),
   ...underEach({
     why: "after it, / with the en cookie: no loop between / and /de",

@@ -77,6 +77,14 @@ describe("the plugin on the server", () => {
     expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 
+  it("a fetch of the page without a navigation (Sec-Fetch-Dest: empty) renders uk and records nothing", async () => {
+    setMockRequestHeaders({ "sec-fetch-dest": "empty" });
+    const { i18n } = await run({ event: { context: {} }, url: "/uk/admin" });
+
+    expect(i18n.locale).toBe("uk");
+    expect(getMockCookieWrites("comvi_locale")).toEqual([]);
+  });
+
   it("strips the app's baseURL by segment: /app/uk is uk, /appuk is not under /app", async () => {
     nuxtAppMocks.mockRuntimeConfig.app.baseURL = "/app/";
     expect((await run({ event: { context: {} }, url: "/app/uk/admin" })).i18n.locale).toBe("uk");

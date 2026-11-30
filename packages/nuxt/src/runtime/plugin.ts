@@ -4,7 +4,7 @@ import { handover, type Handover } from "@comvi/core/ssr";
 import { config, options } from "#build/comvi.options";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
-import { useLocaleCookie } from "./utils/cookie";
+import { isDocumentRequest, useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
 import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
@@ -67,7 +67,13 @@ export default defineNuxtPlugin({
         resolveAcceptLanguage,
       );
       locale = detected.locale;
-      if (import.meta.server && cookie && !detected.implied && cookie.value !== locale)
+      if (
+        import.meta.server &&
+        cookie &&
+        !detected.implied &&
+        cookie.value !== locale &&
+        isDocumentRequest()
+      )
         cookie.value = locale;
     }
 

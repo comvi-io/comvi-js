@@ -26,6 +26,8 @@ import {
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
+import { isAppNavigation } from "../src/routing/localeSwitch";
+import { extractLocaleFromPath } from "@comvi/locale-routing";
 import type { Routing } from "../src/routing/types";
 
 const ORIGIN = "https://example.com";
@@ -37,7 +39,9 @@ const cookieName = (settings: ResponseSettings) => {
   return cookie?.name ?? DEFAULT_COOKIE;
 };
 
-function request(path: string, req: PolicyRequest, kind: "document" | "client") {
+type Kind = "document" | "client" | "switch" | "fetch";
+
+function request(path: string, req: PolicyRequest, kind: Kind) {
   const query = new URLSearchParams(req.query ?? {}).toString();
   const nextRequest = new NextRequest(`${ORIGIN}${path}${query ? `?${query}` : ""}`, {
     headers: { ...req.headers, "sec-fetch-dest": kind === "document" ? "document" : "empty" },
@@ -52,11 +56,7 @@ function request(path: string, req: PolicyRequest, kind: "document" | "client") 
   return nextRequest;
 }
 
-function run(
-  settings: ResponseSettings,
-  req: PolicyRequest,
-  kind: "document" | "client" = "document",
-) {
+function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "document") {
   const config = {
     locales: [...POLICY_LOCALES] as string[],
     defaultLocale: POLICY_DEFAULT_LOCALE as string,
@@ -109,6 +109,10 @@ describe("routing-policy contract (next): 2.4 the response", () => {
     ({ settings, request: req, kind, from, expected }) => {
       const result = run(settings, req, kind);
       let cookie = result.written ? result.written.value : null;
+      if (kind === "switch" && isAppNavigation(req.path)) {
+        // `<Link locale>` / `push(href, { locale })` record the named locale in the browser.
+        cookie = extractLocaleFromPath(req.path, result.config.locales) ?? null;
+      }
       if (kind === "client" && result.status === 200 && cookie === null) {
         // What the routing provider writes in the browser once the page has landed.
         const { locales, defaultLocale, localePrefix, localeCookie } = result.config;

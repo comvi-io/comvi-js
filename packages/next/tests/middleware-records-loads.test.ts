@@ -53,14 +53,13 @@ describe("the middleware records a page the browser loads, not a fetch the clien
     expect(response.cookies.get("comvi_locale")?.value).toBe("de");
   });
 
-  // The one fetch that still writes: a redirect away from a URL that names its
-  // locale leads to a URL that names none, and the cookie is all that tells the
-  // redirected request which locale that was.
-  it("a client-router fetch of /en/about with a de cookie → redirected to /about, and the cookie carries en there", () => {
+  // A prefetch of a plain link to `/en/about` is such a fetch too: it must not record en
+  // before any click. A named switch records itself in the browser (`localeSwitch.ts`).
+  it("a client-router fetch of /en/about with a de cookie → redirected to /about, the cookie untouched", () => {
     const response = createMiddleware(AS_NEEDED)(request("/en/about", "empty", "de"));
 
     expect(response.headers.get("location")).toBe("http://localhost:3000/about");
-    expect(response.cookies.get("comvi_locale")?.value).toBe("en");
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 
   it('a client-router fetch of /about with a de cookie (redirectOn: "all") → still redirected to /de/about, cookie untouched', () => {

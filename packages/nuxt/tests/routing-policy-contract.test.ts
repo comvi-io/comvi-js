@@ -169,7 +169,11 @@ describe("routing-policy contract (nuxt): 2.4 the response", () => {
     async ({ settings, request, kind, from, expected }) => {
       // A document load runs the middleware on the server; a client navigation runs it in
       // the browser, on an app that shows the locale of the page it comes from.
-      if (kind === "client") vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+      if (kind === "client" || kind === "switch") vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+      // A request the browser makes without navigating reaches the server with
+      // `Sec-Fetch-Dest` other than `document`.
+      if (kind === "fetch")
+        request = { ...request, headers: { ...request.headers, "sec-fetch-dest": "empty" } };
       const comvi = runtimeComvi(settings);
       const start = from ? (from.split("/")[1] ?? "") : "";
       const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;

@@ -170,25 +170,20 @@ export function createMiddleware(config: MiddlewareConfig) {
 
     response.headers.set(LOCALE_HEADER, locale);
 
-    // The cookie is the record of the user's choice, so it follows the pages
-    // the browser LOADS, not the fetches Next's client router makes in the
-    // background: it prefetches a page's links, and Next 16 re-prefetches the
-    // links of the page being left after a navigation, which moved the cookie
-    // back to the locale just switched away from. Next removes its own
-    // prefetch header before middleware runs, so `Sec-Fetch-Dest` is the
-    // signal; a request without it (a non-browser client) counts as a load.
-    // A client-side switch records itself in the browser: `localeSwitch.ts`.
-    //
-    // One fetch still writes: a redirect away from a URL that names its locale
-    // leads to a URL that names none, and the cookie is all that tells the
-    // redirected request which locale that was.
-    const fetchDest = request.headers.get("sec-fetch-dest");
+    // The cookie is the record of the user's choice, so the server writes it for a
+    // page the browser LOADS only: `Sec-Fetch-Dest` absent (a non-browser client)
+    // or `document`. A client-router fetch may be a prefetch (Next removes its own
+    // prefetch header before middleware runs; Next 16 re-prefetches the links of
+    // the page being left), so it writes nothing, a redirect included; next-intl
+    // has the same rule (`middleware/syncCookie.tsx`). A client navigation is
+    // recorded in the browser instead: a named switch by `<Link locale>` and the
+    // router (`localeSwitch.ts`), a landed navigation to a prefixed URL by the
+    // routing provider (`context.tsx`).
     //
     // The default locale an unprefixed path names (`selected.implied`) records
     // nothing: an opened link is not a choice of language (routing contract 2.4).
-    const recordsChoice =
-      !selected.implied &&
-      (fetchDest === null || fetchDest === "document" || (isRedirect && pathLocale !== undefined));
+    const fetchDest = request.headers.get("sec-fetch-dest");
+    const recordsChoice = !selected.implied && (fetchDest === null || fetchDest === "document");
 
     if (cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale) {
       response.cookies.set(cookie.name, locale, {

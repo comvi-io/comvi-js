@@ -14,7 +14,7 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { useLocaleCookie } from "../utils/cookie";
+import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { targetFor, watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 
@@ -95,7 +95,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const rendered = i18n.locale;
   // The cookie records the locale on screen, except for the default locale an unprefixed
   // path names: an opened link is not a choice of language (routing contract 2.4).
-  if (cookie && !detected.implied && cookie.value !== rendered) cookie.value = rendered;
+  // On the server only a document load records it; in the browser, the navigation.
+  if (
+    cookie &&
+    !detected.implied &&
+    cookie.value !== rendered &&
+    (!import.meta.server || isDocumentRequest())
+  )
+    cookie.value = rendered;
 
   // Prefix modes are applied against the locale that actually rendered.
   const localized = buildLocalizedPath(
