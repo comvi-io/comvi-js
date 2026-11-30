@@ -72,10 +72,21 @@ describe("server <I18nProvider i18n routing>", () => {
       suspense: true,
       children: "x",
       // An option the server provider does not take never reaches the browser.
-      ...({ client: () => null } as object),
+      ...({ other: () => null } as object),
     }) as ReactElement<Record<string, unknown>>;
     expect(Object.keys(el.props).sort()).toEqual(
       ["children", "loading", "payload", "routing", "settings", "suspense"].sort(),
+    );
+  });
+
+  it("development: the removed `client` prop throws, naming <I18nClientOptions> and where it goes", () => {
+    const i18n = instance();
+    expect(() =>
+      I18nProvider({ i18n, children: "x", ...({ client: () => null } as object) }),
+    ).toThrow(
+      new TypeError(
+        '[@comvi/next] <I18nProvider client> is removed: give the browser instance\'s options to <I18nClientOptions> in a "use client" module, rendered above the outermost <I18nProvider> (in the root layout)',
+      ),
     );
   });
 });

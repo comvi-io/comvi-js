@@ -5,6 +5,8 @@ import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nPro
 import type { RoutingConfig } from "../routing/types";
 import type { ServerInstance } from "./getI18n";
 
+declare const __DEV__: boolean;
+
 /**
  * What the browser instance must share with the request's instance, handed over as data:
  * `fallbackLocale` and `formats`. Nothing else crosses: not the loader, credentials,
@@ -48,13 +50,13 @@ export interface ServerI18nProviderProps {
  * <I18nProvider i18n={i18n} routing={routing}>{children}</I18nProvider>
  * ```
  */
-export function I18nProvider({
-  i18n,
-  routing,
-  loading,
-  suspense,
-  children,
-}: ServerI18nProviderProps): ReactElement {
+export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
+  const { i18n, routing, loading, suspense, children } = props;
+  // The 0.7 `client` prop (an app's own client provider) is removed, not aliased.
+  if (__DEV__ && (props as { client?: unknown }).client !== undefined)
+    throw new TypeError(
+      '[@comvi/next] <I18nProvider client> is removed: give the browser instance\'s options to <I18nClientOptions> in a "use client" module, rendered above the outermost <I18nProvider> (in the root layout)',
+    );
   return createElement(
     Boundary,
     {
