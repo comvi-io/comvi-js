@@ -126,7 +126,7 @@ describe("exports", () => {
       ].sort(),
     );
     expect(react.format).toEqual(["useFormat"]);
-    expect(react.internal).toEqual(["useOuterI18n"]);
+    expect(react.internal).toEqual(["useCommit", "useOuterI18n"]);
   });
 
   it("package.json `exports` lists exactly the build entries, each with types, development and default", () => {
