@@ -1,15 +1,8 @@
 "use client";
 
-import {
-  createElement,
-  useContext,
-  useEffect,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
 import { createI18n, I18nHandover, I18nProvider as Provider, type I18nOptions } from "@comvi/react";
-import { useOuterI18n } from "@comvi/react/internal";
+import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
@@ -72,7 +65,7 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
     }
     return [i, (top && plugins) || []] as const;
   });
-  useEffect(() => {
+  useCommit(() => {
     const downs: (void | (() => void))[] = [];
     const off = () => {
       for (const d of downs.reverse())

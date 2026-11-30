@@ -25,8 +25,12 @@ import { provide, useCtx, type Ctx } from "./binding";
 
 declare const __DEV__: boolean;
 
-// React 18 warns about useLayoutEffect in a server render; the server runs no effects.
-const useCommit = typeof document < "u" ? useLayoutEffect : useEffect;
+/**
+ * An effect of the commit phase, before any passive effect of the subtree (`useLayoutEffect` in
+ * a browser). React 18 warns about useLayoutEffect in a server render; the server runs no effects.
+ * Also `@comvi/next`'s (through `@comvi/react/internal`): its owner sets plugins up in it.
+ */
+export const useCommit = typeof document < "u" ? useLayoutEffect : useEffect;
 
 /**
  * Catalogs by namespace, then locale, as a server payload carries them (`handover()` of
