@@ -60,8 +60,13 @@ function normalizeLocales(locales: (string | LocaleObject)[]): {
 } {
   const codes: string[] = [];
   const objects: Record<string, LocaleObject> = {};
-  for (const locale of locales) {
+  for (const [i, locale] of locales.entries()) {
     const object = typeof locale === "string" ? { code: locale } : locale;
+    if ("iso" in object) {
+      throw new Error(
+        `[@comvi/nuxt] \`comvi.locales[${i}].iso\` is not an option: use \`comvi.locales[${i}].language\`.`,
+      );
+    }
     codes.push(object.code);
     objects[object.code] = object;
   }

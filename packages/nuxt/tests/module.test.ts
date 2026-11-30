@@ -551,6 +551,11 @@ describe("nuxt module setup", () => {
         "[@comvi/nuxt] `comvi.fallbackLanguage` is not an option: use `fallbackLocale`.",
       ],
       [
+        { locales: ["en", { code: "de", iso: "de-DE" }] },
+        undefined,
+        "[@comvi/nuxt] `comvi.locales[1].iso` is not an option: use `comvi.locales[1].language`.",
+      ],
+      [
         {},
         { cookieName: "x" },
         "[@comvi/nuxt] `runtimeConfig.public.comvi.cookieName` is not an option: use `localeCookie`.",

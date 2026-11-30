@@ -10,8 +10,13 @@ export interface LocaleObject {
   name?: string;
   /** Language direction; default: the direction of the locale on screen */
   dir?: "ltr" | "rtl";
-  /** ISO code for SEO (e.g., "en-US") */
-  iso?: string;
+  /**
+   * The BCP 47 language tag for `<html lang>`, `og:locale` and `hreflang` (e.g. "en-US");
+   * default: the code
+   */
+  language?: string;
+  /** Renamed to `language` in 0.8. */
+  iso?: never;
 }
 
 // The routing options are ONE schema, shared with `@comvi/next` through the
@@ -59,7 +64,7 @@ export interface NuxtI18nOptions {
 
   /**
    * Write `<html lang dir>` from the locale on screen, on the server render and on every
-   * switch. `lang` is the locale's `iso` (or its code), `dir` its declared `dir` (or the
+   * switch. `lang` is the locale's `language` (or its code), `dir` its declared `dir` (or the
    * locale's direction). Set `false` to own these attributes yourself.
    * @default true
    */

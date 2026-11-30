@@ -36,7 +36,7 @@ export interface LocaleHeadOptions {
    * Add dir attribute to html.
    *
    * The value is the locale object's own `dir` when it declares one, and
-   * otherwise the text direction of the same tag `lang` uses (`iso`, or the
+   * otherwise the text direction of the same tag `lang` uses (`language`, or the
    * locale code) — so `locales: ["en", "ar"]`, with no locale objects at all,
    * still ships `<html dir="rtl">` on Arabic.
    *
@@ -107,12 +107,12 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
 
     const head: Record<string, unknown> = {};
 
-    // The tag that names this locale to the outside world: `iso` when the
+    // The tag that names this locale to the outside world: `language` when the
     // locale object carries one, the key otherwise. `lang` and `dir` are two
     // statements about the SAME locale, so they are derived from the same
-    // string — a locale keyed `foo` with `iso: "ar"` must not ship
+    // string — a locale keyed `foo` with `language: "ar"` must not ship
     // `lang="ar" dir="ltr"`.
-    const languageTag = localeObj?.iso || currentLocale;
+    const languageTag = localeObj?.language || currentLocale;
 
     const htmlAttrs: Record<string, string> = {};
     if (addLang) {
@@ -136,14 +136,14 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
     if (addOgLocale) {
       meta.push({
         property: "og:locale",
-        content: (localeObj?.iso || currentLocale).replace(/-/g, "_"),
+        content: (localeObj?.language || currentLocale).replace(/-/g, "_"),
       });
 
       for (const locale of locales) {
         if (locale !== currentLocale) {
           meta.push({
             property: "og:locale:alternate",
-            content: (localeObjects[locale]?.iso || locale).replace(/-/g, "_"),
+            content: (localeObjects[locale]?.language || locale).replace(/-/g, "_"),
           });
         }
       }
@@ -167,7 +167,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         for (const locale of locales) {
           link.push({
             rel: "alternate",
-            hreflang: localeObjects[locale]?.iso || locale,
+            hreflang: localeObjects[locale]?.language || locale,
             href: buildLocalizedUrl(baseUrl, cleanPath, locale),
           });
         }
