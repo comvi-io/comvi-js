@@ -35,7 +35,7 @@ function gateOver(fence) {
 }
 
 const CREATE =
-  'import { createI18n } from "@comvi/core";\nconst i18n = createI18n({ locale: "en" });';
+  'import { createI18n } from "@comvi/react";\nconst i18n = createI18n({ locale: "en" });';
 
 test("a binding README on the 0.8 API passes", () => {
   assert.deepEqual(gateOver(CREATE), []);

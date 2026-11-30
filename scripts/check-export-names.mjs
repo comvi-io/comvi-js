@@ -7,7 +7,9 @@
 //
 //   runtime names (esbuild's view of the file, its own relative chunks followed, nothing
 //   executed: a Svelte entry cannot load in plain Node) == the value exports of the entry's
-//   `types` (the TypeScript checker; type-only exports do not count).
+//   `types` (the TypeScript checker; type-only exports do not count). An entry with a
+//   `react-server` build declares both builds in one file: there each build's names are
+//   declared, and every declared value is in at least one build.
 //
 // `export *` from another package hides names from this comparison, so it is a failure: entries
 // use named re-exports only. Patterns (`./runtime/*`) name no one entry and are left out.
@@ -206,13 +208,27 @@ export async function checkPackages(pkgDirs) {
       failures.push(`${name} ${subpath}: ${path.relative(dir, typesFile)} did not load`);
       continue;
     }
+    // An entry with a `react-server` build (`@comvi/next`'s root) has two builds with different
+    // names under ONE declaration file: each build's names must be declared, and every declared
+    // value must be in at least one build.
+    const split = targets.some((t) => t.condition.split(".").includes("react-server"));
+    const union = new Set();
     for (const { condition, file } of targets) {
       checked++;
       const label = `${name} ${subpath} [${condition}] ${file}`;
       const runtime = await runtimeNames(path.join(dir, file));
       if (runtime.failure) failures.push(`${label}: ${runtime.failure}`);
-      for (const line of compareNames(runtime.names, names)) failures.push(`${label}: ${line}`);
+      if (!split) {
+        for (const line of compareNames(runtime.names, names)) failures.push(`${label}: ${line}`);
+        continue;
+      }
+      for (const n of runtime.names) union.add(n);
+      const leak = runtime.names.filter((n) => !names.includes(n));
+      if (leak.length) failures.push(`${label}: in the dist, not in the .d.ts: ${leak.join(", ")}`);
     }
+    const none = names.filter((n) => split && !union.has(n));
+    if (none.length)
+      failures.push(`${name} ${subpath}: in the .d.ts, not in any build: ${none.join(", ")}`);
   }
   return { failures, checked, skipped };
 }

@@ -389,16 +389,17 @@
     {
       "name": "fw-next-client-default",
       "entry": ["@comvi/next", "@comvi/next/dist/client/I18nProvider.js"],
+      "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
       "gzipBudgetBytes": 7116,
+      "ceilingBytes": 7116,
       "baseline": {
-        "minBytes": 13900,
-        "gzipBytes": 6533,
-        "measuredAt": "2026-11-10"
+        "minBytes": 14503,
+        "gzipBytes": 6910,
+        "measuredAt": "2026-11-30"
       },
-      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 6,860 → 7,116 by the owner's word, recomputed at release as measured × 1.02; size-budgets.md 2026-11-30.",
-      "files": ["@comvi/next/dist/client/I18nProvider.js"]
+      "note": "Gated Next client graph: the payload boundary the server `<I18nProvider>` renders (a client reference, reached by its published file: the row's `files`) and a Client Component on the `@comvi/next` root (t() with {name} and a plural); no server module in the graph (lot 6a: the 0.7 composed client host replaced). Lot 6a (2026-11-06, Node v24.22.1): 6138 B (6147 B with the review fix, within the budget; baseline kept, budget not raised), budget 8620 → 6445 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 6138 → 6533 B, budget 6445 → 6860 (ceil × 1.05), size-budgets.md 2026-11-10. Lot 0a (2026-11-30): provisional working ceiling 7,116 by the owner's word (budget 6,860 → 7,116 = min(ceiling, ceil(6,910 × 1.05))), baseline 6,533 → 6,910 measured at the end of the lot; the ceiling is recomputed at release as measured × 1.02; size-budgets.md 2026-11-30."
     },
     {
       "name": "fw-next-plugin-node",

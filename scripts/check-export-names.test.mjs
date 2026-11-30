@@ -143,3 +143,57 @@ test("barrel: the allowed Vue createI18n clash passes; without the allowance it 
     BARREL_CLASHES["@comvi/vue"] = allowed;
   }
 });
+
+/** A root with a `react-server` build beside the default one, one `.d.ts` for both. */
+function twoBuilds({ server, client, dts }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-export-names-"));
+  fs.mkdirSync(path.join(dir, "dist"));
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "@fixture/pkg",
+      exports: {
+        ".": {
+          types: "./dist/root.d.ts",
+          "react-server": "./dist/index.server.js",
+          default: "./dist/index.js",
+        },
+      },
+    }),
+  );
+  fs.writeFileSync(path.join(dir, "dist", "index.server.js"), server);
+  fs.writeFileSync(path.join(dir, "dist", "index.js"), client);
+  fs.writeFileSync(path.join(dir, "dist", "root.d.ts"), dts);
+  return dir;
+}
+
+test("a root with a react-server build: each build's names are declared, and every declared value is in one", async () => {
+  const dts =
+    "export declare const both: number;\nexport declare const onServer: number;\nexport declare const useHook: () => void;\n";
+  const ok = await checkPackages([
+    twoBuilds({
+      server: "export const both = 1, onServer = 2;\n",
+      client: "export const both = 1;\nexport const useHook = () => {};\n",
+      dts,
+    }),
+  ]);
+  assert.deepEqual(ok.failures, []);
+  const leak = await checkPackages([
+    twoBuilds({
+      server: "export const both = 1, onServer = 2, leak = 3;\n",
+      client: "export const both = 1;\nexport const useHook = () => {};\n",
+      dts,
+    }),
+  ]);
+  assert.deepEqual(leak.failures.length, 1);
+  assert.match(leak.failures[0], /\[react-server\].*in the dist, not in the \.d\.ts: leak/);
+  const gone = await checkPackages([
+    twoBuilds({
+      server: "export const both = 1;\n",
+      client: "export const both = 1;\nexport const useHook = () => {};\n",
+      dts,
+    }),
+  ]);
+  assert.deepEqual(gone.failures.length, 1);
+  assert.match(gone.failures[0], /in the \.d\.ts, not in any build: onServer/);
+});

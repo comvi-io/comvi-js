@@ -1944,6 +1944,11 @@ No budget, ceiling, cap or baseline moves but the two lines below.
 | solid-icu-cdn                 | 6,493  | 6,494 | 6,542; +877 of +899               |
 | svelte-icu-cdn                | 6,975  | 6,982 | 7,042; +1,365 of +1,387           |
 
+The row keeps the rule `budget = min(ceiling, ceil(baseline × 1.05))` that `run.test.mjs` of the
+snippet gate checks for every row: the owner's provisional figure is the row's `ceilingBytes`
+(7,116), its baseline is the lot's final measurement (6,533 → 6,910, 2026-11-30), so the budget is
+min(7,116, 7,256) = 7,116.
+
 The `fw-next-client-default` increment is **+68 B** (6,842 → 6,910): the payload boundary's join
 of an ancestor's instance and `<I18nClientOptions>`' context read. At release its ceiling is
 recomputed as the final measurement × 1.02 (6,910 × 1.02 → 7,049 today).
