@@ -647,7 +647,9 @@ describe("i18n middleware", () => {
     expect(result).toEqual({ path: "/de/plurals", redirectCode: 307 });
     // Reported through the instance's `onError`: the middleware adds no console output.
     expect(warnSpy).not.toHaveBeenCalled();
-    expect(useCookie("comvi_locale").value).toBe("de");
+    // `/plurals` names the default locale, which records nothing (routing contract 2.4);
+    // the redirected `/de/plurals` names de and records it.
+    expect(useCookie("comvi_locale").value).toBe("en");
   });
 
   describe("query parameter detection", () => {
@@ -840,6 +842,7 @@ describe("i18n middleware: localeCookie and localeDetection, the shared vocabula
   const detection = (fields: Record<string, unknown>) => {
     mockRuntimeConfig.public.comvi.localeDetection = {
       order: ["query", "cookie", "accept-language"],
+      redirectOn: "root",
       ...fields,
     };
   };

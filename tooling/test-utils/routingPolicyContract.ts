@@ -13,11 +13,9 @@
  * exactly as an app writes them. Both packages default the cookie name to
  * {@link DEFAULT_COOKIE}; a row that relies on the default says so by name.
  *
- * Out of the table on purpose: a prefixless NON-root path together with a
- * stored preference under `as-needed`. That is the documented known difference
- * (next redirects to the cookie locale, nuxt serves the default), pinned by the
- * two `parity-known-difference` tests until 0.6 gives it an option. Every
- * prefixless row here therefore requests `/`.
+ * The B6/B8 rows request `/` for a prefixless path; the prefixless non-root
+ * path is the subject of {@link DOCUMENT_CASES} (routing contract 2.4, with
+ * `localeDetection.redirectOn`), which every adapter runs row by row and counts.
  *
  * Test data, so a workspace-package export like the other two tables: it
  * resolves from inside a Stryker sandbox.
@@ -43,6 +41,7 @@ export interface RoutingPolicySettings {
     | false
     | {
         order?: DetectionSource[];
+        redirectOn?: "root" | "all";
         queryParam?: string;
         headerName?: string;
       };
@@ -414,3 +413,262 @@ export const SERVER_HELPER_CASES: readonly HelperCase[] = [
     ],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Routing contract 2.4 — the response: status, Location, the cookie written.
+// ---------------------------------------------------------------------------
+
+/** The settings of a 2.4 row: the B6 vocabulary plus the prefix mode and the map. */
+export interface ResponseSettings extends RoutingPolicySettings {
+  localePrefix?: "always" | "as-needed" | "never";
+  pathnames?: Record<string, Record<string, string>>;
+}
+
+/** What the adapter answers. */
+export interface PolicyResponse {
+  /** 200 shows a page; 307 redirects (in Nuxt's browser router: a redirect without HTTP). */
+  status: 200 | 307;
+  /** The redirect target: path and query, no origin. `null` for a 200. */
+  location: string | null;
+  /** The locale the page renders in (for a redirect: the locale it redirects to). */
+  locale: string;
+  /** The locale cookie the response (or, in Next, the browser) writes; `null`: none. */
+  cookie: string | null;
+}
+
+export interface ResponseCase {
+  why: string;
+  settings: ResponseSettings;
+  request: PolicyRequest;
+  /**
+   * `document`: a page load. `client`: a navigation of the browser's router: Nuxt runs
+   * its route middleware in the browser; Next's router fetches through the middleware
+   * and the routing provider writes the cookie in the browser.
+   */
+  kind: "document" | "client";
+  /** For a `client` row: the path the browser is on before the navigation. */
+  from?: string;
+  expected: PolicyResponse;
+  /**
+   * A NAMED difference: the adapter that cannot run this row, and why. The only way a
+   * row is not run; each runner counts the rows it ran against this matrix.
+   */
+  differs?: { next?: string; nuxt?: string };
+}
+
+const AS_NEEDED = { localePrefix: "as-needed" } as const;
+const page = (locale: string, cookie: string | null = null): PolicyResponse => ({
+  status: 200,
+  location: null,
+  locale,
+  cookie,
+});
+const to = (location: string, locale: string, cookie: string | null = null): PolicyResponse => ({
+  status: 307,
+  location,
+  locale,
+  cookie,
+});
+
+/**
+ * One row of 2.4 written once with its answer under each `redirectOn`, expanded into
+ * three rows: the option left out (it must answer as `"root"`), `"root"` and `"all"`.
+ */
+function underEach(
+  row: Omit<ResponseCase, "expected" | "why"> & {
+    why: string;
+    root: PolicyResponse;
+    all: PolicyResponse;
+  },
+): ResponseCase[] {
+  const { root, all, why, settings, ...rest } = row;
+  const detection = settings.localeDetection || undefined;
+  return [
+    { ...rest, why: `${why} [redirectOn unset]`, settings, expected: root },
+    ...(["root", "all"] as const).map((redirectOn) => ({
+      ...rest,
+      why: `${why} [redirectOn: "${redirectOn}"]`,
+      settings: { ...settings, localeDetection: { ...detection, redirectOn } },
+      expected: redirectOn === "root" ? root : all,
+    })),
+  ];
+}
+
+const LATER_NUXT_PATHNAMES =
+  "nuxt: `pathnames` arrives with lot B (the module throws `later` today)";
+
+export const RESPONSE_CASES: readonly ResponseCase[] = [
+  // The table of 2.4, `as-needed`, `defaultLocale: "en"`.
+  ...underEach({
+    why: "/ with a de cookie",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/de", "de"),
+    all: to("/de", "de"),
+  }),
+  ...underEach({
+    why: "/about with a de cookie",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: page("en"),
+    all: to("/de/about", "de"),
+  }),
+  ...underEach({
+    why: "/about with no cookie and Accept-Language de",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/about", headers: { "accept-language": "de" } },
+    root: page("en"),
+    all: to("/de/about", "de", "de"),
+  }),
+  ...underEach({
+    why: "then / with no cookie and Accept-Language de",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/", headers: { "accept-language": "de" } },
+    root: to("/de", "de", "de"),
+    all: to("/de", "de", "de"),
+  }),
+  ...underEach({
+    why: "/de/about with an en cookie",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("de", "de"),
+    all: page("de", "de"),
+  }),
+  ...underEach({
+    why: '/about?lang=fr with a de cookie, order ["cookie", "query"]',
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: { order: ["cookie", "query"], queryParam: "lang" } },
+    request: { path: "/about", query: { lang: "fr" }, cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/fr/about?lang=fr", "fr", "fr"),
+    all: to("/de/about?lang=fr", "de"),
+  }),
+  ...underEach({
+    why: "a plain link from /de/about to /about with a de cookie",
+    kind: "client",
+    from: "/de/about",
+    settings: AS_NEEDED,
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: page("en"),
+    all: to("/de/about", "de"),
+  }),
+  ...underEach({
+    why: "a plain link from /about to /de/about with an en cookie",
+    kind: "client",
+    from: "/about",
+    settings: AS_NEEDED,
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("de", "de"),
+    all: page("de", "de"),
+  }),
+  ...underEach({
+    why: "a named switch to en from /de/about: the request /en/about with a de cookie",
+    kind: "client",
+    from: "/de/about",
+    settings: AS_NEEDED,
+    request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/about", "en", "en"),
+    all: to("/about", "en", "en"),
+  }),
+  ...underEach({
+    why: "after it, / with the en cookie: no loop between / and /de",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("en"),
+    all: page("en"),
+  }),
+  ...underEach({
+    why: "/en/about in a new tab with a de cookie",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/about", "en", "en"),
+    all: to("/about", "en", "en"),
+  }),
+  {
+    why: "/about with a de cookie and detection off",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: false },
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    expected: page("en"),
+  },
+  // `always` and `never`: `redirectOn` is accepted and changes nothing.
+  ...underEach({
+    why: "always: /about with a de cookie",
+    kind: "document",
+    settings: { localePrefix: "always" },
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: to("/de/about", "de"),
+    all: to("/de/about", "de"),
+  }),
+  ...underEach({
+    why: "always: /about with no cookie",
+    kind: "document",
+    settings: { localePrefix: "always" },
+    request: { path: "/about" },
+    root: to("/en/about", "en", "en"),
+    all: to("/en/about", "en", "en"),
+  }),
+  ...underEach({
+    why: "never: /about with a de cookie",
+    kind: "document",
+    settings: { localePrefix: "never" },
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: page("de"),
+    all: page("de"),
+  }),
+  // Readable slugs, compared and emitted in the encoded form (2.3).
+  {
+    why: "a Cyrillic slug, requested encoded, shows its page",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/about": { uk: "/про-нас", de: "/über-uns" } } },
+    request: { path: "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81" },
+    expected: page("uk", "uk"),
+    differs: { nuxt: LATER_NUXT_PATHNAMES },
+  },
+  {
+    why: "the canonical path redirects to the encoded umlaut slug",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/about": { uk: "/про-нас", de: "/über-uns" } } },
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    expected: to("/de/%C3%BCber-uns", "de"),
+    differs: { nuxt: LATER_NUXT_PATHNAMES },
+  },
+];
+
+/**
+ * Allowed routing keys (routing contract 2.1) that no matrix row sets, each with the
+ * reason. Every other allowed key either changes a row of this matrix or is one of the
+ * keys a later 0.8 release implements, which throw `later` until then. Walked by
+ * `routing-allowed-keys.test.ts` in both adapters.
+ */
+export const ALLOWED_KEY_EXCEPTIONS: Readonly<Record<string, string>> = {
+  locales: "every row has it: the matrix's fixed routing (POLICY_LOCALES)",
+  defaultLocale: "every row has it: the matrix's fixed routing (POLICY_DEFAULT_LOCALE)",
+  detectLocale:
+    "next only, a function: step 1 of 2.4, pinned in packages/next/tests/middleware.test.ts",
+};
+
+/** Every key the rows of this matrix set, top level and inside `localeDetection`. */
+export function keysTheMatrixSets(): Set<string> {
+  const keys = new Set<string>();
+  const rows: Array<{ settings: object }> = [
+    ...DETECTION_PRECEDENCE_CASES,
+    ...COOKIE_CONTROL_CASES,
+    ...RESPONSE_CASES,
+  ];
+  for (const { settings } of rows) {
+    for (const [key, value] of Object.entries(settings)) {
+      keys.add(key);
+      if (key === "localeDetection" && value) {
+        for (const inner of Object.keys(value)) keys.add(`localeDetection.${inner}`);
+      }
+    }
+  }
+  return keys;
+}

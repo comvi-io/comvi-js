@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
 import type { Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
+import { writeLocaleCookie } from "./localeSwitch";
 
 const RoutingContext = createContext<Routing | null>(null);
 
@@ -14,8 +15,27 @@ export interface RoutingProviderProps {
   children: React.ReactNode;
 }
 
+/**
+ * The locale the browser records after a client navigation landed (routing contract 2.4,
+ * "the client write in Next"): the page's locale changed and the URL names it by its
+ * prefix. Next's middleware does not record a client-router fetch (it cannot tell one
+ * from a prefetch), so a plain link `/about` → `/de/about` is recorded here, as Nuxt's
+ * route middleware records it. An unprefixed URL records nothing.
+ */
+export function cookieAfterNavigation(
+  routing: Routing,
+  previous: string,
+  locale: string,
+  pathname: string,
+): string | undefined {
+  return previous !== locale && extractLocaleFromPath(pathname, routing.locales) === locale
+    ? locale
+    : undefined;
+}
+
 export function RoutingProvider({ routing, locale, children }: RoutingProviderProps) {
   const value = useMemo(() => defineRouting(routing), [routing]);
+  const shown = useRef(locale);
 
   // Keep the public URL in the address bar. A locale switch navigates to the
   // locale-prefixed URL and the middleware redirects it to the public one
@@ -29,6 +49,9 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
   // Node ESM, and `next/navigation` does not resolve there.
   useEffect(() => {
     const { pathname } = location;
+    const record = cookieAfterNavigation(value, shown.current, locale, pathname);
+    shown.current = locale;
+    if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
     const pathLocale = extractLocaleFromPath(pathname, locales);
     if (

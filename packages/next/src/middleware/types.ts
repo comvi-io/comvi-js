@@ -76,6 +76,18 @@ export interface LocaleDetectionConfig {
   order?: LocaleDetectionSource[];
 
   /**
+   * Under `localePrefix: "as-needed"`, where detection acts. `"root"`: on `/` only; any
+   * other path without a prefix is the default locale's URL and shows it, and its
+   * response writes no cookie (an opened link is not a choice of language). `"all"`: on
+   * every path without a prefix, which redirects `/about` to `/de/about` for a `de`
+   * cookie. A `query` source in `order` acts on every path either way. A prefix in the
+   * path always wins over the cookie and the headers. Accepted and without effect under
+   * `always` and `never`.
+   * @default 'root'
+   */
+  redirectOn?: "root" | "all";
+
+  /**
    * Query parameter to read an explicit locale from (`"lang"` reads `?lang=de`).
    * Values outside `locales` are ignored.
    * @default undefined (not checked)

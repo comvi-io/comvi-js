@@ -480,6 +480,12 @@ export function checkRoutingOptions(
     const where = "`" + prefix + "localePrefix`";
     throw routingError(pkg, "invalid_value", where, ' "always", "as-needed", "never"');
   }
+  const detection = record.localeDetection as { redirectOn?: unknown } | undefined;
+  const redirectOn = detection ? detection.redirectOn : undefined;
+  if (redirectOn !== undefined && redirectOn !== "root" && redirectOn !== "all") {
+    const where = "`" + prefix + "localeDetection.redirectOn`";
+    throw routingError(pkg, "invalid_value", where, ' "root", "all"');
+  }
   for (const { key, use } of findUnknownRoutingOptionKeys(record)) {
     const hint = use ? ": use `" + prefix + use + "`" : "";
     throw routingError(pkg, "unknown_key", "`" + prefix + key + "`", hint);
@@ -644,9 +650,20 @@ export interface LocaleCookieOptions {
  */
 export type LocaleCookieConfig = false | string | LocaleCookieOptions;
 
+/** Where detection acts under `as-needed` (routing contract 2.1). */
+export type RedirectOn = "root" | "all";
+
 export interface LocaleDetectionConfig {
   /** Default: `["query", "cookie", "accept-language"]`. The URL path always comes first. */
   order?: LocaleDetectionSource[];
+  /**
+   * Under `localePrefix: "as-needed"`: `"root"` detects (cookie, headers) on `/` only, and
+   * any other path without a prefix is the default locale's URL and shows it; `"all"`
+   * detects on every path without a prefix. A `query` source in `order` acts on every
+   * path either way. Accepted and without effect under `always` and `never`.
+   * Default: `"root"`.
+   */
+  redirectOn?: RedirectOn;
   /** Query parameter to read an explicit locale from. Unset: not read. */
   queryParam?: string;
   /** Request header read when `"header"` is in `order`. */
@@ -671,6 +688,7 @@ export type ResolvedLocaleCookie = Required<Omit<LocaleCookieOptions, "domain">>
 
 export interface ResolvedLocaleDetection {
   order: LocaleDetectionSource[];
+  redirectOn: RedirectOn;
   queryParam?: string;
   headerName?: string;
   resolveAcceptLanguage?: ResolveAcceptLanguage;
@@ -762,6 +780,7 @@ export function normalizeLocaleDetection(
   if (detection === false) return false;
   return definedOnly({
     order: [...(detection?.order ?? DEFAULT_DETECTION_ORDER)],
+    redirectOn: detection?.redirectOn ?? "root",
     queryParam: detection?.queryParam,
     headerName: detection?.headerName,
     resolveAcceptLanguage: detection?.resolveAcceptLanguage,
@@ -786,7 +805,7 @@ export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutin
 }
 
 const COOKIE_KEYS = ["name", "maxAge", "secure", "sameSite", "domain"];
-const DETECTION_KEYS = ["order", "queryParam", "headerName", "resolveAcceptLanguage"];
+const DETECTION_KEYS = ["order", "redirectOn", "queryParam", "headerName", "resolveAcceptLanguage"];
 /** Spellings an older release used, and the key that replaced each. */
 const REPLACED_KEYS: Record<string, string> = {
   "localeDetection.cookieName": "localeCookie.name",
@@ -823,4 +842,63 @@ export function findUnknownRoutingOptionKeys(
     }
   }
   return unknown;
+}
+
+/** A configured locale a detection source names, or `undefined` (the caller validates). */
+export type ReadSource = (source: LocaleDetectionSource) => string | undefined;
+
+/** The locale a request is in, and how it was chosen. */
+export interface SelectedLocale {
+  locale: string;
+  /**
+   * Step 4 of routing contract 2.4 decided: an unprefixed non-root path under `as-needed`
+   * with `redirectOn: "root"` IS the default locale's URL. Such a response writes no cookie.
+   */
+  implied: boolean;
+}
+
+/**
+ * Routing contract 2.4, steps 2–5, the same in both adapters (step 1, Next's own
+ * `detectLocale`, is the caller's):
+ *
+ * 2. a locale prefix in `pathname`;
+ * 3. the sources of `localeDetection.order`, read in one pass in the written order, a
+ *    source that names nothing skipped; under `never` the `slug` locale stands just
+ *    before `accept-language` and acts even with detection off;
+ * 4. under `as-needed` with `redirectOn: "root"`, on an unprefixed path other than `/`,
+ *    only `query` is read, wherever it stands in `order`; when it names nothing, the
+ *    default locale (`implied`);
+ * 5. `defaultLocale`.
+ *
+ * `pathname` is `undefined` for a request that is not a page (no prefix, no step 4).
+ * An answer outside `locales` (a custom `Accept-Language` matcher's) falls back to
+ * `defaultLocale`.
+ */
+export function selectLocale(
+  config: Pick<
+    NormalizedRoutingOptions,
+    "locales" | "defaultLocale" | "localePrefix" | "localeDetection"
+  >,
+  pathname: string | undefined,
+  read: ReadSource,
+  slug?: string,
+): SelectedLocale {
+  const { locales, defaultLocale, localePrefix, localeDetection } = config;
+  const prefixed = pathname === undefined ? undefined : extractLocaleFromPath(pathname, locales);
+  if (prefixed) return { locale: prefixed, implied: false };
+  const implied =
+    localePrefix === "as-needed" &&
+    pathname !== undefined &&
+    pathname !== "/" &&
+    pathname !== "" &&
+    (!localeDetection || localeDetection.redirectOn !== "all");
+  let found: string | undefined;
+  for (const source of localeDetection ? localeDetection.order : []) {
+    if (implied && source !== "query") continue;
+    found = source === "accept-language" && slug ? slug : read(source);
+    if (found) break;
+  }
+  if (!found) found = slug;
+  if (found) return { locale: locales.includes(found) ? found : defaultLocale, implied: false };
+  return { locale: defaultLocale, implied };
 }

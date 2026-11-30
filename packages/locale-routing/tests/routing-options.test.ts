@@ -14,7 +14,7 @@ describe("normalizeRoutingOptions", () => {
       defaultLocale: "en",
       localePrefix: "as-needed",
       localeCookie: { name: "comvi_locale", maxAge: 31536000, secure: true, sameSite: "lax" },
-      localeDetection: { order: ["query", "cookie", "accept-language"] },
+      localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
       pathnames: {},
     });
   });

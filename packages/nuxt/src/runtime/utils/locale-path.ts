@@ -10,7 +10,10 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import { buildLocalizedPath as buildLocalizedPathShared } from "../_vendor/locale-routing";
+import {
+  buildLocalizedPath as buildLocalizedPathShared,
+  splitPathAndSuffix,
+} from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -57,4 +60,23 @@ export function buildLocalizedPath(
   localePrefix: "always" | "as-needed" | "never",
 ): string {
   return buildLocalizedPathShared(path, locale, { defaultLocale, localePrefix });
+}
+
+/**
+ * The URL of a NAMED switch (routing contract 2.4): it always names its locale, so under
+ * `as-needed` the default locale's path gains its prefix too (`/en/about`). The route
+ * middleware answers it with a 307 to the public path and records the cookie, which is
+ * how a switch to the default locale wins over a cookie that names another one. Only an
+ * app path is touched; an external URL comes back as it is.
+ */
+export function switchPath(
+  localized: string,
+  locale: string,
+  defaultLocale: string,
+  localePrefix: "always" | "as-needed" | "never",
+): string {
+  if (localePrefix !== "as-needed" || locale !== defaultLocale) return localized;
+  if (!localized.startsWith("/") || localized.startsWith("//")) return localized;
+  const { pathname, suffix } = splitPathAndSuffix(localized);
+  return `/${locale}${pathname === "/" ? "" : pathname}${suffix}`;
 }

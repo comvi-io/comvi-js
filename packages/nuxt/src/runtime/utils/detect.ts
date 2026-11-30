@@ -1,4 +1,4 @@
-import { extractLocaleFromPath, stripLocalePrefix } from "./locale-path";
+import { selectLocale } from "../_vendor/locale-routing";
 import { resolveAcceptLanguage as builtInAcceptLanguage } from "./resolve-locale";
 import type { NuxtI18nRuntimeConfig, ResolveAcceptLanguage } from "../../types";
 
@@ -8,8 +8,6 @@ export interface DetectInput {
   /** The target's pathname; `undefined` for a request that is not a page (a Nitro route). */
   pathname?: string;
   query?: Record<string, unknown>;
-  /** The pathname of the navigation's origin; `undefined` on a first (server) resolution. */
-  from?: string;
   /** The locale cookie's value. */
   cookie?: string | null;
   /** A request header (lower case); absent in the browser. */
@@ -20,83 +18,47 @@ export interface Detected {
   /** A supported locale. */
   locale: string;
   /**
-   * The stored preference a path-implied default keeps in the cookie (the cookie's own
-   * value); `undefined`: the cookie records the locale on screen.
+   * The default locale an unprefixed non-root path names under `as-needed` with
+   * `redirectOn: "root"` (routing contract 2.4, step 4): such a response writes no cookie.
    */
-  keep?: string;
+  implied: boolean;
 }
 
 /**
- * The ONE locale resolver (the 0.7 rules, unchanged): the URL path prefix, then
- * `localeDetection.order` (default: the query parameter, the cookie, the
- * Accept-Language header), then `defaultLocale`. Under `as-needed` a prefixless non-root
- * path IS the default locale's URL: it is decided after any `query` sources that lead
- * the order and before the rest. So is the prefixless URL of a locale switch to the
- * default locale, the root path included. Used by the plugin on the server (before the
- * instance exists), the route middleware, and `useTranslation(event)`.
+ * The ONE locale resolver, the shared `selectLocale` of routing contract 2.4 (the same
+ * steps as `@comvi/next`'s middleware): the URL path prefix, then `localeDetection.order`
+ * (default: the query parameter, the cookie, the Accept-Language header) read in one pass,
+ * then the default locale an unprefixed path names, then `defaultLocale`. Used by the
+ * plugin on the server (before the instance exists), the route middleware, and
+ * `useTranslation(event)`.
  */
 export function detectLocale(
   config: Config,
   input: DetectInput,
   customAcceptLanguage?: ResolveAcceptLanguage,
 ): Detected {
-  const { locales, defaultLocale, localePrefix, localeDetection } = config;
-  const { pathname, query = {}, from, cookie, header } = input;
+  const { locales, defaultLocale, localeDetection } = config;
+  const { pathname, query = {}, cookie, header } = input;
   const accept = (candidate: unknown): string | undefined =>
     typeof candidate === "string" && locales.includes(candidate) ? candidate : undefined;
-
-  const pathLocale = pathname === undefined ? undefined : extractLocaleFromPath(pathname, locales);
-  // A locale switch to the default locale: a navigation from a locale-prefixed URL to the
-  // SAME page without a prefix (what `useSwitchLocalePath()` returns for the default
-  // locale under `as-needed`). The user's explicit choice: the URL decides, the root path
-  // included, and the cookie records it.
-  const switchToDefault =
-    localePrefix === "as-needed" &&
-    pathname !== undefined &&
-    pathLocale === undefined &&
-    from !== undefined &&
-    extractLocaleFromPath(from, locales) !== undefined &&
-    stripLocalePrefix(from, locales) === pathname;
-  const impliedDefault =
-    switchToDefault ||
-    (localePrefix === "as-needed" && pathname !== undefined && pathname !== "/" && pathname !== "");
-
-  let detected = pathLocale;
-  let fromPath = detected !== undefined;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
-  for (const source of localeDetection ? localeDetection.order : []) {
-    if (detected) break;
-    // An explicit query parameter (e.g. ?lang=de) beats the implied default of a
-    // prefixless path, but no other source does.
-    if (source !== "query" && impliedDefault) break;
+  const headerName = localeDetection ? localeDetection.headerName : undefined;
+
+  return selectLocale(config, pathname, (source) => {
     if (source === "query") {
       const raw = queryParam ? query[queryParam] : undefined;
-      detected = accept(Array.isArray(raw) ? raw[0] : raw);
-    } else if (source === "cookie") {
-      detected = accept(cookie);
-    } else if (header && source === "header") {
-      const name = localeDetection ? localeDetection.headerName?.toLowerCase() : undefined;
-      detected = name ? accept(header(name)) : undefined;
-    } else if (header && source === "accept-language") {
-      // The matcher's answer is taken as-is, as in `@comvi/next`: one outside `locales`
-      // ends detection and falls back below.
-      const value = header("accept-language");
-      detected = value
-        ? (customAcceptLanguage ?? builtInAcceptLanguage)(value, locales, defaultLocale)
-        : undefined;
+      return accept(Array.isArray(raw) ? raw[0] : raw);
     }
-  }
-  if (!detected && impliedDefault) {
-    detected = defaultLocale;
-    fromPath = true;
-  }
-  const locale = detected && locales.includes(detected) ? detected : defaultLocale;
-  // A path-implied default keeps a stored preference (the cookie) for another locale, unless
-  // it is the explicit switch to the default locale.
-  const stored = accept(cookie);
-  const keep =
-    fromPath && pathLocale === undefined && !switchToDefault && stored !== locale
-      ? stored
+    if (source === "cookie") return accept(cookie);
+    if (!header) return undefined;
+    if (source === "header")
+      return headerName ? accept(header(headerName.toLowerCase())) : undefined;
+    if (source !== "accept-language") return undefined;
+    // The matcher's answer is taken as-is, as in `@comvi/next`: one outside `locales`
+    // ends detection and falls back to the default locale.
+    const value = header("accept-language");
+    return value
+      ? (customAcceptLanguage ?? builtInAcceptLanguage)(value, locales, defaultLocale)
       : undefined;
-  return { locale, keep };
+  });
 }

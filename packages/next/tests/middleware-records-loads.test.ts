@@ -63,8 +63,10 @@ describe("the middleware records a page the browser loads, not a fetch the clien
     expect(response.cookies.get("comvi_locale")?.value).toBe("en");
   });
 
-  it("a client-router fetch of /about with a de cookie → still redirected to /de/about, cookie untouched", () => {
-    const response = createMiddleware(AS_NEEDED)(request("/about", "empty", "de"));
+  it('a client-router fetch of /about with a de cookie (redirectOn: "all") → still redirected to /de/about, cookie untouched', () => {
+    const response = createMiddleware({ ...AS_NEEDED, localeDetection: { redirectOn: "all" } })(
+      request("/about", "empty", "de"),
+    );
 
     expect(response.headers.get("location")).toBe("http://localhost:3000/de/about");
     expect(response.cookies.get("comvi_locale")).toBeUndefined();

@@ -67,8 +67,8 @@ export default defineNuxtPlugin({
         resolveAcceptLanguage,
       );
       locale = detected.locale;
-      const value = detected.keep ?? locale;
-      if (import.meta.server && cookie && cookie.value !== value) cookie.value = value;
+      if (import.meta.server && cookie && !detected.implied && cookie.value !== locale)
+        cookie.value = locale;
     }
 
     const i18n = createI18n({ ...config, locale, ...options(event), ...payload });

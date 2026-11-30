@@ -28,6 +28,7 @@ import { Link, useLocalizedRouter } from "../src/index";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import type { RoutingConfig } from "../src/routing/types";
+import type { MiddlewareConfig } from "../src/middleware/types";
 
 const nextNavigation = vi.hoisted(() => ({
   router: {
@@ -95,7 +96,7 @@ const expireCookie = (name: string) => {
  * cookies ride along, a `Set-Cookie` is stored, and a redirect is followed.
  */
 const navigate = (
-  routing: RoutingConfig,
+  routing: MiddlewareConfig,
   href: string,
 ): { pathname: string; locale: string | null } => {
   const middleware = createMiddleware(routing);
@@ -318,10 +319,18 @@ describe("visits that are not a switch behave as before", () => {
     expect(response.headers.get("location")).toBe("http://localhost:3000/de");
   });
 
-  it("a direct visit to an unprefixed URL with a de cookie → still redirected to the cookie's locale", () => {
+  it("a direct visit to an unprefixed URL with a de cookie → the default locale's page (redirectOn: root)", () => {
     document.cookie = "comvi_locale=de; Path=/";
 
     const landed = navigate(AS_NEEDED, "/about");
+
+    expect(landed).toEqual({ pathname: "/about", locale: "en" });
+  });
+
+  it('the same visit with redirectOn: "all" → redirected to the cookie\'s locale', () => {
+    document.cookie = "comvi_locale=de; Path=/";
+
+    const landed = navigate({ ...AS_NEEDED, localeDetection: { redirectOn: "all" } }, "/about");
 
     expect(landed).toEqual({ pathname: "/de/about", locale: "de" });
   });

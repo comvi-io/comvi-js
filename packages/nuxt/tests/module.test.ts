@@ -196,7 +196,7 @@ describe("nuxt module setup", () => {
       localePrefix: "as-needed",
       head: false,
       localeCookie: { name: "runtime_locale", maxAge: 30, secure: true, sameSite: "lax" },
-      localeDetection: { order: ["query", "cookie", "accept-language"] },
+      localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
       extraPublicField: "keep-me",
     });
   });
@@ -417,7 +417,10 @@ describe("nuxt module setup", () => {
       const comvi = await setupWith({ localeCookie: false });
 
       expect(comvi.localeCookie).toBe(false);
-      expect(comvi.localeDetection).toEqual({ order: ["query", "cookie", "accept-language"] });
+      expect(comvi.localeDetection).toEqual({
+        order: ["query", "cookie", "accept-language"],
+        redirectOn: "root",
+      });
     });
 
     it("carries order, queryParam and headerName, and nothing unset", async () => {
@@ -431,6 +434,7 @@ describe("nuxt module setup", () => {
 
       expect(comvi.localeDetection).toEqual({
         order: ["header", "cookie"],
+        redirectOn: "root",
         queryParam: "lang",
         headerName: "x-locale",
       });

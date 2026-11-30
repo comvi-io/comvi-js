@@ -6,6 +6,7 @@ import {
   extractLocaleFromPath,
   normalizeRoutingOptions,
   resolveAcceptLanguage,
+  selectLocale,
   validatePathnames,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
@@ -66,7 +67,6 @@ export function createMiddleware(config: MiddlewareConfig) {
   const { detectLocale: customDetector } = config;
   validatePathnames(config.pathnames, locales, "@comvi/next");
 
-  const detectionOrder = detection ? detection.order : [];
   const isDev = process.env.NODE_ENV === "development";
   const headerName = detection ? detection.headerName : undefined;
   const queryParam = detection ? detection.queryParam : undefined;
@@ -107,43 +107,29 @@ export function createMiddleware(config: MiddlewareConfig) {
     const slugLocale =
       localePrefix === "never" && !pathLocale ? getSlugLocale(pathname, routing) : undefined;
 
-    // Precedence: custom detector, then a locale prefix in the path, then the
-    // configured sources in order with the slug in its place, then `defaultLocale`.
-    let detectedLocale: string | undefined;
-
-    if (customDetector) {
-      detectedLocale = customDetector(request);
-    }
-
-    if (!detectedLocale && pathLocale) {
-      detectedLocale = pathLocale;
-    }
-
-    if (!detectedLocale) {
-      for (const source of detectionOrder) {
-        const detected =
-          source === "accept-language" && slugLocale
-            ? slugLocale
-            : detectFromSource(
-                request,
-                source,
-                locales,
-                defaultLocale,
-                cookie ? cookie.name : undefined,
-                headerName,
-                queryParam,
-                resolveHeader,
-              );
-        if (detected) {
-          detectedLocale = detected;
-          break;
-        }
-      }
-      if (!detectedLocale) detectedLocale = slugLocale;
-    }
-
-    const locale =
-      detectedLocale && locales.includes(detectedLocale) ? detectedLocale : defaultLocale;
+    // Routing contract 2.4: the app's own detector first, then the shared steps (the
+    // prefix, the sources in order with the slug in its place, the default locale an
+    // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
+    const custom = customDetector ? customDetector(request) : undefined;
+    const selected = custom
+      ? { locale: locales.includes(custom) ? custom : defaultLocale, implied: false }
+      : selectLocale(
+          { locales, defaultLocale, localePrefix, localeDetection: detection },
+          pathname,
+          (source) =>
+            detectFromSource(
+              request,
+              source,
+              locales,
+              defaultLocale,
+              cookie ? cookie.name : undefined,
+              headerName,
+              queryParam,
+              resolveHeader,
+            ),
+          slugLocale,
+        );
+    const { locale } = selected;
 
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(LOCALE_HEADER, locale);
@@ -197,8 +183,12 @@ export function createMiddleware(config: MiddlewareConfig) {
     // leads to a URL that names none, and the cookie is all that tells the
     // redirected request which locale that was.
     const fetchDest = request.headers.get("sec-fetch-dest");
+    //
+    // The default locale an unprefixed path names (`selected.implied`) records
+    // nothing: an opened link is not a choice of language (routing contract 2.4).
     const recordsChoice =
-      fetchDest === null || fetchDest === "document" || (isRedirect && pathLocale !== undefined);
+      !selected.implied &&
+      (fetchDest === null || fetchDest === "document" || (isRedirect && pathLocale !== undefined));
 
     if (cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale) {
       response.cookies.set(cookie.name, locale, {
