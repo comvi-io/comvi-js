@@ -2020,3 +2020,29 @@ additive, so the parts do not sum to the total):
 
 The development-only parts (the unknown-option, `detect()` and `setLocale()` warnings, the
 server provider's `loading` / `suspense` error) cost no production bytes.
+
+## 2026-12-01: lot K4 (binding behaviour and Nuxt packaging), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured against
+`0e45e9e6`. Three rows were rebaselined to what was measured (budget = ceiling = measured, which is
+`min(ceiling, ceil(baseline × 1.05))`); every other row moved within its budget.
+
+| Row                      | Before |  After | Why                                                                      | Budget          |
+| ------------------------ | -----: | -----: | ------------------------------------------------------------------------ | --------------- |
+| fw-nuxt-module           | 14,796 | 15,110 | the `comvi.namespaces` build check: reading `types.from` (+183), then    | 15,068 → 15,110 |
+|                          |        |        | inline `messages` as `default`, the empty-inventory read, every unknown  |                 |
+|                          |        |        | name and the two actionable messages (+131)                              |                 |
+| fw-next-client-default   |  7,114 |  7,127 | React `<T>`: an own-prop check for a tag's name (`toString`) (+13)       | 7,116 → 7,127   |
+| react-icu-cdn            |  6,240 |  6,254 | the same React check (+14); over core-icu-cdn +623 → +637                | cap +635 → +637 |
+| fw-react-default         |  5,752 |  5,766 | the same React check (+14)                                               | unchanged       |
+| fw-react-full-composite  |  8,818 |  8,832 | the same React check (+14)                                               | unchanged       |
+| svelte-icu-cdn           |  6,982 |  6,991 | Svelte `<T>`: a value prop beats a `components` entry (+9)               | unchanged       |
+| fw-svelte-default        |  6,500 |  6,513 | the same Svelte condition (+13)                                          | unchanged       |
+| fw-svelte-full-composite |  9,069 |  9,081 | the same Svelte condition (+12)                                          | unchanged       |
+| fw-vue-full-composite    |  8,606 |  8,620 | `useFormat()`: the mount flag as a `shallowRef`, no read for an explicit | unchanged       |
+|                          |        |        | `now` (+14)                                                              |                 |
+| fw-nuxt-client           | 10,798 | 10,813 | the same Vue change (+15)                                                | unchanged       |
+| fw-nuxt-server           | 11,253 | 11,266 | the same Vue change (+13)                                                | unchanged       |
+
+The Nuxt rows now reach the runtime files by path (`files`): `@comvi/nuxt` exports only `.` and
+`./i18n`; the bytes of the same graph did not change with that.
