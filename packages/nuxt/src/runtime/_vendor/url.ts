@@ -51,8 +51,8 @@ export interface FinishOptions {
  * Stages 4–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped
  * href, or the Nuxt router): 4 the prefix, by the operation and {@link prefixUse} (a named
  * switch forces it where the mode has prefixes; a prefixed root is the bare prefix); 5 the
- * trailing slash, as written; 6 the destination's origin. A leading run of slashes becomes
- * one and a backslash is emitted as `%5C`, so no result is protocol-relative.
+ * trailing slash, as written; 6 the destination's origin. A leading run of `/` and `\` becomes
+ * one `/` and a later backslash is emitted as `%5C`, so no result is protocol-relative.
  */
 export function finishUrl(
   routing: RoutingShape,
@@ -60,7 +60,7 @@ export function finishUrl(
   locale: string,
   o: FinishOptions = {},
 ): string {
-  let url = ("/" + path).replace(/^\/+/, "/").replace(/\\/g, "%5C");
+  let url = ("/" + path).replace(/^[/\\]+/, "/").replace(/\\/g, "%5C");
   const forced = o.op === 1 && routing.localePrefix !== "never";
   if (forced || prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1) {
     url = url === "/" ? "/" + locale : "/" + locale + url;

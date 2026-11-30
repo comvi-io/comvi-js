@@ -113,9 +113,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Prefix modes are applied against the locale that actually rendered.
   // A leading run of `/` and `\` left by the prefix (`/en//evil.com`) would be another
-  // origin to the browser and an external URL `navigateTo` refuses: one `/` is the path.
+  // origin to the browser and an external URL `navigateTo` refuses: the core's
+  // `finishUrl` (through `buildLocalizedPath`) makes it one `/`.
   const localized = buildLocalizedPath(
-    stripLocalePrefix(pathname, locales).replace(/^[/\\]+/, "/"),
+    stripLocalePrefix(pathname, locales),
     rendered,
     defaultLocale,
     localePrefix,

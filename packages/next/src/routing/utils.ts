@@ -62,11 +62,9 @@ export const getCanonicalPathname = (
 
 export const localizePathname = (pathname: string, locale: string, routing: Routing): string => {
   const { pathname: path, suffix } = splitPathAndSuffix(pathname);
-  // A leading run of slashes left after the prefix is stripped (`/en//evil.com`
-  // on the default locale under `as-needed`, or any locale under `never`)
-  // would come back as a protocol-relative `//evil.com`. Collapse the leading
-  // run only; interior doubled slashes stay as the input wrote them.
-  const basePath = stripLocalePrefix(path, routing.locales).replace(/^[/\\]+/, "/");
+  // A leading run of `/` and `\` left after the prefix is stripped (`/en//evil.com`)
+  // becomes one `/` in the core's `finishUrl`, so the result is never another origin.
+  const basePath = stripLocalePrefix(path, routing.locales);
   const canonicalPath = getCanonicalPathname(basePath, routing, locale);
   let getPathname = getPathnameCache.get(routing);
   if (!getPathname) {

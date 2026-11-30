@@ -182,13 +182,10 @@ export function useLocalePath() {
 
     const normalizedPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
 
-    // A leading run of slashes left behind by prefix stripping (`/en//evil.com`
-    // for the default locale under `as-needed`, or any locale under `never`)
-    // would come back as a protocol-relative `//evil.com` — an off-site link
-    // from what the app wrote as a path. Collapse the leading run only;
-    // interior doubled slashes stay as the caller wrote them, as in next's
-    // `localizePathname`.
-    const cleanPath = stripLocalePrefix(normalizedPath, locales).replace(/^[/\\]+/, "/");
+    // A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
+    // one `/` in the core's `finishUrl` (through `buildLocalizedPath`); interior doubled
+    // slashes stay as the caller wrote them, as in next's `localizePathname`.
+    const cleanPath = stripLocalePrefix(normalizedPath, locales);
 
     // Apply prefix based on mode and preserve query/hash
     return `${buildLocalizedPath(cleanPath, targetLocale, defaultLocale, localePrefix)}${suffix}`;

@@ -67,6 +67,13 @@ describe("finishUrl: stages 4-6", () => {
     }
     expect(finishUrl(AS_NEEDED, "/a%2Fb", "de")).toBe("/de/a%2Fb");
   });
+
+  it("a leading run of / and \\ is one / (lot A review item 2); a later \\ is %5C", () => {
+    expect(finishUrl(AS_NEEDED, "/\\evil.com", "en")).toBe("/evil.com");
+    expect(finishUrl(AS_NEEDED, "\\\\evil.com", "en")).toBe("/evil.com");
+    expect(finishUrl(AS_NEEDED, "//\\evil.com", "de")).toBe("/de/evil.com");
+    expect(finishUrl(AS_NEEDED, "/a\\b", "en")).toBe("/a%5Cb");
+  });
 });
 
 describe("suffixFor: stage 7", () => {
