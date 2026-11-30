@@ -14,13 +14,12 @@ import {
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { targetFor, watchNavigations } from "../utils/target";
+import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 
 type Navigating = {
   _comviNavigating?: number;
   _comviNavigation?: number;
-  _comviTarget?: unknown;
   _processingMiddleware?: unknown;
 };
 
@@ -51,12 +50,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     {
       pathname,
       query: to.query,
-      // Under `never` no URL names a locale: a `<NuxtLinkLocale locale>` click's locale
-      // stands in for the cookie, for the navigation it started only. Under the other
-      // modes the click goes to the locale's prefixed URL, which names it.
-      cookie:
-        (!import.meta.server && localePrefix === "never" && targetFor(nuxtApp, to)) ||
-        cookie?.value,
+      cookie: cookie?.value,
       header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
     },
     resolveAcceptLanguage,
@@ -118,8 +112,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
-    // This redirect ends a link's switch here: the redirected run must not take it again.
-    delete state._comviTarget;
     return navigateTo(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
       { redirectCode: 307 },

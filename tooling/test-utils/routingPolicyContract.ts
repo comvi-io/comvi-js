@@ -659,6 +659,15 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     all: to("/en/about", "en", "en"),
   }),
   ...underEach({
+    why: "never: a named switch to de from /about names it by its prefix: /de/about, an en cookie",
+    kind: "switch",
+    from: "/about",
+    settings: { localePrefix: "never" },
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: { ...to("/about", "de", "de"), then: page("de") },
+    all: { ...to("/about", "de", "de"), then: page("de") },
+  }),
+  ...underEach({
     why: "never: /about with a de cookie",
     kind: "document",
     settings: { localePrefix: "never" },

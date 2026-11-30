@@ -342,7 +342,8 @@ describe("useSwitchLocalePath", () => {
       mode: "never" as const,
       currentPath: "/my-forest?lang=de&sort=asc#list",
       targetLocale: "uk",
-      expectedPath: "/my-forest?lang=uk&sort=asc#list",
+      // The transit URL names uk by its prefix; the middleware answers with /my-forest.
+      expectedPath: "/uk/my-forest?lang=uk&sort=asc#list",
     },
     {
       mode: "as-needed" as const,
@@ -370,7 +371,7 @@ describe("useSwitchLocalePath", () => {
     },
   );
 
-  it("adds the configured locale query when the current URL does not contain it", () => {
+  it("does not add the configured locale query when the current URL does not carry it", () => {
     enableQueryParamDetection();
     mockRuntimeConfig.public.comvi.localePrefix = "never";
     setMockRoute({
@@ -380,7 +381,8 @@ describe("useSwitchLocalePath", () => {
 
     const switchLocalePath = useSwitchLocalePath();
 
-    expect(switchLocalePath("uk")).toBe("/my-forest?sort=asc&lang=uk#list");
+    // Under `never` the switch to another locale names it by its prefix (review item 6).
+    expect(switchLocalePath("uk")).toBe("/uk/my-forest?sort=asc#list");
   });
 });
 

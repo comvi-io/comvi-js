@@ -156,15 +156,26 @@ describe("a clicked <NuxtLinkLocale locale>", () => {
     expect(clickLink({ to: "/about", locale: "en" }).dataset.href!).toBe("/about");
   });
 
-  it("under never, locale='de' from an en page → the cookie records de and the page serves de", async () => {
+  it("under never, locale='de' from an en page → the link names /de/about, which records de and redirects to /about", async () => {
     mockRuntimeConfig.public.comvi.localePrefix = "never";
     standOn("/", "en");
 
-    clickLink({ to: "/about", locale: "de" });
-    const result = await middleware(route("/about"));
+    const href = clickLink({ to: "/about", locale: "de" }).dataset.href!;
+    const result = await middleware(route(href));
 
-    expect(result).toBeUndefined();
+    expect(href).toBe("/de/about");
+    expect(result).toEqual({ path: "/about", redirectCode: 307 });
     expect((useNuxtApp().$i18n as { locale: string }).locale).toBe("de");
+    expect(useCookie("comvi_locale").value).toBe("de");
+  });
+
+  it("under never, the locale on screen keeps its public path", () => {
+    mockRuntimeConfig.public.comvi.localePrefix = "never";
+    standOn("/about", "en");
+
+    expect(clickLink({ to: "/about", locale: "en" }).dataset.href).toBe("/about");
+    expect(useSwitchLocalePath()("en")).toBe("/about");
+    expect(useSwitchLocalePath()("de")).toBe("/de/about");
   });
 
   it("the click writes no cookie; the middleware records it once the switch has landed, with localeCookie's attributes", async () => {

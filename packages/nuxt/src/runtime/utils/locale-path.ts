@@ -60,11 +60,12 @@ export function buildLocalizedPath(
 }
 
 /**
- * The URL of a NAMED switch (routing contract 2.4): it always names its locale, so under
- * `as-needed` the default locale's path gains its prefix too (`/en/about`). The route
- * middleware answers it with a 307 to the public path and records the cookie, which is
- * how a switch to the default locale wins over a cookie that names another one. Only an
- * app path is touched; an external URL comes back as it is.
+ * The URL of a NAMED switch (routing contract 2.4): it always names its locale by its
+ * prefix, so the default locale's path under `as-needed`, and every path under `never`,
+ * gains one (`/en/about`, `/de/about`). The route middleware answers it with a 307 to the
+ * public path and records the cookie, which is how a switch wins over a cookie that names
+ * another locale, also in a new tab. Only an app path is touched; an external URL comes
+ * back as it is.
  */
 export function switchPath(
   localized: string,
@@ -72,7 +73,8 @@ export function switchPath(
   defaultLocale: string,
   localePrefix: "always" | "as-needed" | "never",
 ): string {
-  if (localePrefix !== "as-needed" || locale !== defaultLocale) return localized;
+  if (localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale))
+    return localized;
   if (!localized.startsWith("/") || localized.startsWith("//")) return localized;
   const { pathname, suffix } = splitPathAndSuffix(localized);
   return `/${locale}${pathname === "/" ? "" : pathname}${suffix}`;

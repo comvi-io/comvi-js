@@ -70,7 +70,12 @@ export function useSwitchLocalePath() {
       locale === current.value
         ? publicPath
         : switchPath(publicPath, locale, defaultLocale, localePrefix);
-    const localizedSuffix = queryParam ? setQueryParamInSuffix(suffix, queryParam, locale) : suffix;
+    // A locale query parameter the URL already carries names the target locale; one it
+    // does not carry is not added.
+    const localizedSuffix =
+      queryParam && new URLSearchParams(suffix.split("#")[0]).has(queryParam)
+        ? setQueryParamInSuffix(suffix, queryParam, locale)
+        : suffix;
     return `${localizedPath}${localizedSuffix}`;
   }
 

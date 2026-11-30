@@ -14,8 +14,7 @@ import {
   deferredInstance,
 } from "./mocks/nuxt-app";
 import { setCustomResolveAcceptLanguage } from "./mocks/comvi-detection";
-import { useCookie, useNuxtApp, useRouter } from "#app";
-import { setTarget } from "../src/runtime/utils/target";
+import { useCookie, useNuxtApp } from "#app";
 
 const setServerMode = (value: boolean) => {
   vi.stubGlobal("__COMVI_TEST_SERVER__", value);
@@ -992,9 +991,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
     setMockCookie("comvi_locale", "en");
-    // The link's click: its locale for the navigation it started; no cookie write.
-    setTarget(useNuxtApp(), useRouter(), "uk", "/uk/admin");
-
+    // The link's click goes to the switch's prefixed URL.
     const first = runMiddleware({ path: "/uk/admin", fullPath: "/uk/admin" });
     await tick();
     const second = runMiddleware({ path: "/plurals", fullPath: "/plurals" });
