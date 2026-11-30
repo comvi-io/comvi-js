@@ -147,3 +147,16 @@ describe("defaultLocale must be one of locales (review item 10)", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("explicitly off is not a later key (review item 11)", () => {
+  it.each([
+    ["alternateLinks", false],
+    ["domains", []],
+  ])("%s: %j builds", async (key, value) => {
+    await expect(setup({ [key]: value })).resolves.toBeUndefined();
+  });
+
+  it.each(["localeCookie", "localeDetection"])("%s: true is rejected", async (key) => {
+    await expect(setup({ [key]: true })).rejects.toThrow(`\`comvi.${key}\` must be one of`);
+  });
+});

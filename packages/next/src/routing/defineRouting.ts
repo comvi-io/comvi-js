@@ -37,8 +37,9 @@ export function defineRouting<const C extends RoutingConfig>(
 > {
   // The client build checks in development only, so the check stays out of the
   // production client bundle; the server build (`./defineRouting.server`) always does.
-  if (__DEV__) checkRouting(config);
-  return makeRouting(config) as never;
+  const routing = makeRouting(config);
+  if (__DEV__) checkRouting(routing);
+  return routing as never;
 }
 
 /** Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2). */
@@ -47,16 +48,29 @@ export function checkRouting(config: RoutingConfig): void {
   validatePathnames(config.pathnames, config.locales, "@comvi/next");
 }
 
-/** The routing object with its defaults applied. */
+/**
+ * The routing object with its defaults applied and its locales deduplicated (a repeated
+ * locale is one; the first wins). It is immutable: the `pathnames` lookups are compiled
+ * once per map object, so a map changed afterwards would leave links on the old slugs.
+ * The development build freezes it, the map included, so a change throws there.
+ */
 export function makeRouting(config: RoutingConfig): Routing {
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
-  return {
+  const routing: Routing = {
     ...config,
+    locales: [...new Set(config.locales)],
     localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
   };
+  if (__DEV__) {
+    for (const page of Object.values(routing.pathnames)) if (page) Object.freeze(page);
+    Object.freeze(routing.pathnames);
+    Object.freeze(routing.locales);
+    Object.freeze(routing);
+  }
+  return routing;
 }
 
 /**

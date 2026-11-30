@@ -14,6 +14,7 @@ export function defineRouting<const C extends RoutingConfig>(
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > {
-  checkRouting(config);
-  return makeRouting(config) as never;
+  const routing = makeRouting(config);
+  checkRouting(routing);
+  return routing as never;
 }
