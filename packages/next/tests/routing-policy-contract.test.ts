@@ -64,12 +64,26 @@ function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "docum
     ...settings,
   };
   const response = createMiddleware(config)(request(req.path, req, kind));
-  const location = response.headers.get("location");
+  const header = response.headers.get("location");
+  let location: string | null = null;
+  if (header) {
+    // The origin, the path and the query of the redirect, each checked: a foreign origin
+    // of the same length must not pass as a path.
+    const url = new URL(header);
+    expect(url.origin).toBe(ORIGIN);
+    location = url.pathname + url.search;
+  }
   const name = cookieName(settings);
+  // The complete set of cookie writes: one the row does not expect fails it.
+  const strays = response.cookies
+    .getAll()
+    .map((c) => c.name)
+    .filter((n) => n !== name);
+  expect(strays, "a cookie the configuration does not name").toEqual([]);
   return {
     response,
-    status: location ? 307 : 200,
-    location: location ? location.slice(ORIGIN.length) : null,
+    status: response.status,
+    location,
     locale: response.headers.get("x-comvi-locale")!,
     written: (name && response.cookies.get(name)) || undefined,
     config,

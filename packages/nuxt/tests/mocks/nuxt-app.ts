@@ -157,6 +157,11 @@ export function useCookie(name: string, options?: any) {
 }
 
 /** Every assignment to the cookie, in order — including no-op rewrites. */
+/** The names of every cookie the code under test wrote. */
+export function getMockCookieNames(): string[] {
+  return [...cookieWrites.keys()];
+}
+
 export function getMockCookieWrites(name: string) {
   return cookieWrites.get(name) ?? [];
 }

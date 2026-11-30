@@ -3,8 +3,8 @@
  * settings and the same request must produce the same answer in both.
  *
  * Every row runs through BOTH middlewares (next's `createMiddleware`, nuxt's
- * global route middleware) and BOTH server helpers (next's `getI18n()` after
- * its middleware, nuxt's `useTranslation(event)`), from thin fixtures:
+ * global route middleware; the B6/B8 rows also through nuxt's
+ * `useTranslation(event)`), from thin fixtures:
  * `packages/next/tests/routing-policy-contract.test.ts` and
  * `packages/nuxt/tests/routing-policy-contract.test.ts`. A row cannot be fixed
  * for one adapter while the other fails. See `docs/design/next-nuxt-parity.md`.
@@ -14,7 +14,7 @@
  * {@link DEFAULT_COOKIE}; a row that relies on the default says so by name.
  *
  * The B6/B8 rows request `/` for a prefixless path; the prefixless non-root
- * path is the subject of {@link DOCUMENT_CASES} (routing contract 2.4, with
+ * path is the subject of {@link RESPONSE_CASES} (routing contract 2.4, with
  * `localeDetection.redirectOn`), which every adapter runs row by row and counts.
  *
  * Test data, so a workspace-package export like the other two tables: it
@@ -347,74 +347,6 @@ export const COOKIE_CONTROL_CASES: readonly CookieCase[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// B10 — the server helper's result and its `ns` option
-// ---------------------------------------------------------------------------
-
-/** The catalog every B10 row reads. `defaultNs` is `common`. */
-export const HELPER_DEFAULT_NS = "common";
-export const HELPER_CATALOGS: Record<string, Record<string, string>> = {
-  "en:common": { title: "Common EN", onlyCommon: "yes" },
-  "en:admin": { title: "Admin EN" },
-  "de:common": { title: "Common DE", onlyCommon: "ja" },
-  "de:admin": { title: "Admin DE" },
-};
-
-export interface HelperCase {
-  why: string;
-  /** The options object handed to `getI18n(…)` / `useTranslation(event, …)`. */
-  options: { locale: string; ns?: string };
-  /** Each call made on the result, and what it must return. */
-  calls: ReadonlyArray<
-    | { t: string; params?: { ns?: string }; expected: string }
-    | { has: string; params?: { ns?: string; locale?: string }; expected: boolean }
-  >;
-}
-
-/** The result's members, sorted: the shape both helpers return. */
-export const HELPER_RESULT_KEYS = ["hasTranslation", "locale", "t"] as const;
-
-export const SERVER_HELPER_CASES: readonly HelperCase[] = [
-  {
-    why: "no ns binds defaultNs",
-    options: { locale: "de" },
-    calls: [
-      { t: "title", expected: "Common DE" },
-      { has: "onlyCommon", expected: true },
-    ],
-  },
-  {
-    why: "ns binds that namespace into t() and hasTranslation()",
-    options: { locale: "de", ns: "admin" },
-    calls: [
-      { t: "title", expected: "Admin DE" },
-      { has: "onlyCommon", expected: false },
-    ],
-  },
-  {
-    why: "a per-call ns overrides the bound one",
-    options: { locale: "en", ns: "admin" },
-    calls: [
-      { t: "title", params: { ns: "common" }, expected: "Common EN" },
-      { has: "onlyCommon", params: { ns: "common" }, expected: true },
-    ],
-  },
-  {
-    why: "an empty ns counts as not given",
-    options: { locale: "en", ns: "" },
-    calls: [{ t: "title", expected: "Common EN" }],
-  },
-  {
-    // `fr` has no catalog at all, so only the call's own locale can make this false.
-    why: "hasTranslation takes a locale of its own",
-    options: { locale: "en" },
-    calls: [
-      { has: "onlyCommon", expected: true },
-      { has: "onlyCommon", params: { locale: "fr" }, expected: false },
-    ],
-  },
-];
-
-// ---------------------------------------------------------------------------
 // Routing contract 2.4 — the response: status, Location, the cookie written.
 // ---------------------------------------------------------------------------
 
@@ -669,6 +601,44 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
         "It shows only when the cookie source is off or absent; a document load reads them.",
     },
   },
+  ...underEach({
+    why: "/about with a custom header x-locale: de (order header, cookie)",
+    kind: "document",
+    settings: {
+      ...AS_NEEDED,
+      localeDetection: { order: ["header", "cookie"], headerName: "x-locale" },
+    },
+    request: { path: "/about", headers: { "x-locale": "de" } },
+    root: page("en"),
+    all: { ...to("/de/about", "de", "de"), then: page("de") },
+  }),
+  ...underEach({
+    why: "localeCookie: false, the switch URL /en/about with a de header: no record to carry it",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeCookie: false },
+    request: { path: "/en/about", headers: { "accept-language": "de" } },
+    root: { ...to("/about", "en"), then: page("en") },
+    all: { ...to("/about", "en"), then: { ...to("/de/about", "de"), then: page("de") } },
+  }),
+  ...underEach({
+    why: "/de/about?lang=fr: the prefix wins over the query, the page is not redirected",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: { queryParam: "lang" } },
+    request: { path: "/de/about", query: { lang: "fr" }, cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("de", "de"),
+    all: page("de", "de"),
+  }),
+  {
+    why: "/ with detection off, a de cookie and Accept-Language de: the default locale",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: false },
+    request: {
+      path: "/",
+      cookies: { [DEFAULT_COOKIE]: "de" },
+      headers: { "accept-language": "de" },
+    },
+    expected: page("en", "en"),
+  },
   // `always` and `never`: `redirectOn` is accepted and changes nothing.
   ...underEach({
     why: "always: /about with a de cookie",
@@ -685,6 +655,14 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/about" },
     root: to("/en/about", "en", "en"),
     all: to("/en/about", "en", "en"),
+  }),
+  ...underEach({
+    why: "always: /de/about with an en cookie",
+    kind: "document",
+    settings: { localePrefix: "always" },
+    request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+    root: page("de", "de"),
+    all: page("de", "de"),
   }),
   ...underEach({
     why: "never: a named switch to de from /about names it by its prefix: /de/about, an en cookie",

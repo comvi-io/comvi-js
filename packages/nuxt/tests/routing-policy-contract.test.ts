@@ -23,6 +23,7 @@ import {
   endNavigation,
   fakeInstance,
   getMockCookieOptions,
+  getMockCookieNames,
   getMockCookieWrites,
   mockRuntimeConfig,
   resetMocks,
@@ -100,6 +101,11 @@ const runMiddleware = async (
   // In the browser a redirect's choice is written when the redirected navigation lands:
   // it is this navigation's record all the same.
   const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
+  // The complete set of cookie writes: one the configuration does not name fails the row.
+  const strays = getMockCookieNames().filter(
+    (n) => n !== name && getMockCookieWrites(n).length > (setupWrites[n] ?? 0),
+  );
+  expect(strays, "a cookie the configuration does not name").toEqual([]);
   const writes = name ? getMockCookieWrites(name).slice(setupWrites[name] ?? 0) : [];
   const options = name ? getMockCookieOptions(name) : undefined;
   const written =
@@ -196,8 +202,13 @@ async function respond(
   const start = from ? (from.split("/")[1] ?? "") : "";
   const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
   const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
+  // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
+  // is a navigation target, with no status on the wire: the row's 307 means "redirected".
+  const server = !(kind === "client" || kind === "switch");
+  if (result && server) expect(result.redirectCode).toBe(307);
+  if (result && !server) expect(result.path).toMatch(/^\//);
   const answer: PolicyResponse = {
-    status: result ? (result.redirectCode as 307) : 200,
+    status: result ? 307 : 200,
     location: result ? result.path : null,
     locale,
     cookie: written ? (written.value ?? null) : null,
