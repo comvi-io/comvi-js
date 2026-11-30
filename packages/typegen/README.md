@@ -110,7 +110,10 @@ no timing); `pnpm typegen:e2e` runs the built wrappers; `pnpm check:types-bench`
 `pnpm check:types-ide` measure the emitted types in `tsc` and in `tsserver`.
 
 What the generated types do not check is on the public limits page:
-[Limitations](https://comvi.io/docs/i18n/limitations#namespace-typos-config).
+[Limitations](https://comvi.io/docs/i18n/limitations#namespace-typos-config). A namespace
+literal is checked wherever one is passed (`useI18n(ns)`, `t(key, { ns })`, `load()`, `add()`,
+`has()`, each entry of `namespaces`); a name that has widened to `string`, and options typed
+`I18nOptions` before the call, are not.
 
 ## License
 

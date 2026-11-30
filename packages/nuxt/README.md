@@ -119,9 +119,13 @@ const { t } = useI18n();
 </template>
 ```
 
-A param the message uses is required too. A misspelt namespace is an error in `useI18n(ns)` and
-`t(key, { ns })`, and still compiles in `load()`, `add()`, `has()` and the `namespaces` option
-([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)).
+A param the message uses is required too. A misspelt namespace literal is an error in
+`useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and `useTranslation(event, { ns })`;
+a name held in a `string` passes `load()`, `add()` and `has()` unchecked
+([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). The `namespaces` option
+of `nuxt.config` is not checked by the types: the module reports a misspelt one when it builds.
+Catalogs with no `default` namespace take `useI18n("<namespace>")` and `useTranslation(event,
+{ ns })`: the bare calls are type errors there.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 

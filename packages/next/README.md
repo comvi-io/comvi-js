@@ -248,9 +248,13 @@ export function Greeting() {
 }
 ```
 
-A param the message uses is required too. A misspelt namespace is an error in `getI18n({ ns })`,
-`useI18n(ns)` and `t(key, { ns })`, and still compiles in `load()`, `add()`, `has()` and the
-`namespaces` option ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)).
+A param the message uses is required too. A misspelt namespace literal is an error in
+`getI18n({ ns })`, `useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and each entry
+of the `namespaces` array. A name held in a `string` passes `load()`, `add()`, `has()` and
+`namespaces` unchecked, and so do options typed `I18nOptions` before the call
+([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). Catalogs with no
+`default` namespace take `getI18n({ ns: "<namespace>" })` and `useI18n("<namespace>")`: the bare
+calls are type errors there.
 
 ## Load from Comvi
 
