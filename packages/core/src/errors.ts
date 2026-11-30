@@ -82,5 +82,5 @@ export const devWarn = (id: string, message: string): void => {
   if (__DEV__ && once("w\0" + id)) console.warn(`[@comvi/core] ${message}`);
 };
 
-/** Test seam: forget which diagnostics were already printed. */
-export const _resetDiagnostics = (): void => seen.clear();
+/** Test seam: forget which development warnings (`devWarn`) were already printed. */
+export const _resetDevWarnings = (): void => seen.clear();

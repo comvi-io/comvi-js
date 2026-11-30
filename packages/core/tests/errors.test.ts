@@ -3,7 +3,7 @@
  * Ported by meaning from: dev-mode, dev-warning-resets, error-stems, host-error-reporting.
  */
 import { describe, expect, it, vi } from "vitest";
-import { _resetDiagnostics, defaultOnError, devWarn } from "../src/errors";
+import { _resetDevWarnings, defaultOnError, devWarn } from "../src/errors";
 
 describe("defaultOnError in development", () => {
   it("prints every report it receives: the once-per-instance memory is the instance's (lot K1 D4)", () => {
@@ -37,7 +37,7 @@ describe("devWarn", () => {
   it("prints again after the dedupe set is reset", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     devWarn("x", "one");
-    _resetDiagnostics();
+    _resetDevWarnings();
     devWarn("x", "one");
     expect(warn).toHaveBeenCalledTimes(2);
   });
