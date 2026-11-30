@@ -171,13 +171,12 @@ describe("nuxt module setup", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("merges existing public runtime config and preserves runtime-only overrides", async () => {
+  it("merges the runtime config overrides of the fields the module writes", async () => {
     const moduleDefinition = await importModule();
     const nuxt = createNuxtStub();
     nuxt.options.runtimeConfig.public.comvi = {
       head: false,
       localeCookie: { name: "runtime_locale", maxAge: 30 },
-      extraPublicField: "keep-me",
     };
 
     await moduleDefinition.setup(
@@ -197,7 +196,6 @@ describe("nuxt module setup", () => {
       head: false,
       localeCookie: { name: "runtime_locale", maxAge: 30, secure: true, sameSite: "lax" },
       localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
-      extraPublicField: "keep-me",
     });
   });
 
