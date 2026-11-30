@@ -1,9 +1,11 @@
 import {
-  buildLocalizedPath,
   checkRoutingOptions,
+  compilePathnames,
   DEFINE_ROUTING_KEYS,
   DEFAULT_LOCALE_COOKIE,
   DEFAULT_LOCALE_PREFIX,
+  prefixPath,
+  toLocalized,
   validatePathnames,
   type PathnamesMap,
 } from "@comvi/locale-routing";
@@ -139,10 +141,7 @@ export function createGetPathname<T extends string>(
       );
     }
 
-    return buildLocalizedPath(href, locale, {
-      defaultLocale,
-      localePrefix,
-      pathnames: pathnames as PathnamesMap,
-    });
+    const compiled = compilePathnames(pathnames as PathnamesMap, false);
+    return prefixPath(toLocalized(compiled, href, locale), locale, defaultLocale, localePrefix);
   };
 }

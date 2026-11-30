@@ -4,10 +4,12 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  buildLocalizedPath,
-  compileCount,
-  resolvePathname,
+  compilePathnames,
+  prefixPath,
+  resolvePath,
+  routingWork,
   slugLocale,
+  toLocalized,
   type PathnamesMap,
 } from "../src/index";
 
@@ -33,21 +35,28 @@ describe("pathnames: compiled once, no pass over the map per call", () => {
       "/about": { de: "/ueber-uns", uk: "/про-нас" },
       "/contact": { de: "/kontakt" },
     });
-    const before = compileCount.value;
-    const options = { defaultLocale: "en", localePrefix: "as-needed" as const, pathnames: proxy };
+    const before = { ...routingWork };
+    const url = (href: string, locale: string) =>
+      prefixPath(
+        toLocalized(compilePathnames(proxy, false), href, locale),
+        locale,
+        "en",
+        "as-needed",
+      );
 
-    buildLocalizedPath("/about", "de", options);
+    url("/about", "de");
     const afterFirst = { ...reads };
 
     for (let i = 0; i < 1000; i++) {
-      buildLocalizedPath("/about", "de", options);
-      buildLocalizedPath("/elsewhere", "uk", options);
-      resolvePathname("/ueber-uns", "de", proxy);
-      resolvePathname("/kontakt", "uk", proxy);
-      slugLocale("/про-нас", proxy);
+      const c = compilePathnames(proxy, false)!;
+      url("/about", "de");
+      url("/elsewhere", "uk");
+      resolvePath(c, "/ueber-uns", "de");
+      resolvePath(c, "/kontakt", "uk");
+      slugLocale(c, "/про-нас");
     }
 
-    expect(compileCount.value - before).toBe(1);
+    expect(routingWork.compile - before.compile).toBe(1);
     expect(reads).toEqual(afterFirst);
   });
 });

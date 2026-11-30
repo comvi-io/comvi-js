@@ -7,7 +7,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  buildLocalizedPath,
+  compilePathnames,
+  prefixPath,
+  toLocalized,
+  type PathnamesMap,
   extractLocaleFromPath,
   setQueryParamInSuffix,
   splitPathAndSuffix,
@@ -116,6 +119,19 @@ describe("setQueryParamInSuffix (nuxt-only feature, exported on shared primitive
     expect(setQueryParamInSuffix(suffix, key, value)).toBe(expected);
   });
 });
+
+/** The URL of a canonical href in a locale: the map's value (`toLocalized`), then the prefix. */
+const buildLocalizedPath = (
+  path: string,
+  locale: string,
+  o: { defaultLocale: string; localePrefix: LocalePrefixMode; pathnames?: PathnamesMap },
+) =>
+  prefixPath(
+    toLocalized(compilePathnames(o.pathnames, false), path, locale),
+    locale,
+    o.defaultLocale,
+    o.localePrefix,
+  );
 
 describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname/pathnames-map)", () => {
   const base = { defaultLocale: "en", localePrefix: "always" as const };

@@ -1,8 +1,9 @@
 import type { UrlObject } from "url";
 import {
-  resolvePathname,
+  compilePathnames,
   slugLocale,
   splitPathAndSuffix,
+  toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
   type PathnamesMap,
 } from "@comvi/locale-routing";
@@ -29,8 +30,10 @@ const normalizePath = (path: string): string => {
  * locale whose `pathnames` value it is. A path that is a page's key, or a slug
  * two locales share, names none.
  */
-export const getSlugLocale = (pathname: string, routing: Routing): string | undefined =>
-  slugLocale(normalizePath(pathname), routing.pathnames as PathnamesMap);
+export const getSlugLocale = (pathname: string, routing: Routing): string | undefined => {
+  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
+  return compiled && slugLocale(compiled, normalizePath(pathname));
+};
 
 /**
  * Re-exported for this package's own routing seam (middleware, hooks) and its
@@ -50,9 +53,10 @@ export const getCanonicalPathname = (
 ): string => {
   // The table of routing contract 2.4 (the shared core), on one encoded form.
   const normalizedPath = normalizePath(pathname);
-  return (
-    resolvePathname(normalizedPath, preferredLocale ?? "", routing.pathnames as PathnamesMap) ??
-    normalizedPath
+  return toCanonical(
+    compilePathnames(routing.pathnames as PathnamesMap, false),
+    normalizedPath,
+    preferredLocale ?? "",
   );
 };
 
