@@ -290,19 +290,20 @@ async function declaredPackageCase(specifier, { node10 = false } = {}) {
 }
 
 /**
- * A Next app's own source: the server `getI18n().t` through `@comvi/next/server` and, when
- * the app declares `@comvi/react`, the client `useI18n()` a Client Component reads.
+ * A Next app's own source, everything from the `@comvi/next` root: the server `getI18n().t`,
+ * the client `useI18n().t` and `<T i18nKey>` (called as the function it is typed as, so the
+ * file stays `.ts`). Each unknown-key call is on its own line, so the unknown pass can count
+ * one diagnostic per call.
  */
-function writeNextSource(app, { client, assertUnknownKey }) {
+function writeNextSource(app, { assertUnknownKey }) {
   const unknown = (call) => [
     ...(assertUnknownKey
       ? ["  // @ts-expect-error the generated types must reject a key the catalog lacks"]
       : []),
-    `  ${call}`,
+    `  ${call} // unknown`,
   ];
   const lines = [
-    'import type { GetI18n } from "@comvi/next/server";',
-    ...(client ? ['import { useI18n } from "@comvi/react";'] : []),
+    'import { T, useI18n, type GetI18n } from "@comvi/next";',
     "",
     "declare const getI18n: GetI18n;",
     "",
@@ -313,72 +314,73 @@ function writeNextSource(app, { client, assertUnknownKey }) {
     ...unknown('t("missing");'),
     "}",
     "",
+    "export function client() {",
+    "  const { t } = useI18n();",
+    '  t("hello");',
+    '  t("greeting", { name: "Ada" });',
+    ...unknown('t("missing");'),
+    '  T({ i18nKey: "hello" });',
+    ...unknown('T({ i18nKey: "missing" });'),
+    "}",
+    "",
   ];
-  if (client) {
-    lines.push(
-      "export function client() {",
-      "  const { t } = useI18n();",
-      '  t("hello");',
-      '  t("greeting", { name: "Ada" });',
-      ...unknown('t("missing");'),
-      "}",
-      "",
-    );
-  }
   fs.writeFileSync(path.join(app, "index.ts"), lines.join("\n"));
 }
 
+/** The directory `name` resolves to from inside `dir`, the way Node walks `node_modules`. */
+function resolvedFrom(dir, name) {
+  for (let d = fs.realpathSync(dir); ; d = path.dirname(d)) {
+    const candidate = path.join(d, "node_modules", ...name.split("/"));
+    if (fs.existsSync(candidate)) return fs.realpathSync(candidate);
+    if (path.dirname(d) === d) return undefined;
+  }
+}
+
 /**
- * A Next app declaring `declares`: either its keys are typed for the server `getI18n().t`
- * (and the client `useI18n()` when it declares `@comvi/react`), or generation refuses and
- * names the packages to declare. A generated file that types nothing is the failure.
+ * A Next app declaring `declares`: its keys are typed for the server `getI18n().t`, the client
+ * `useI18n().t` and `<T>`, all from the `@comvi/next` root, with `skipLibCheck: false`. Under
+ * `@comvi/next` there is exactly one `@comvi/react` and one `@comvi/core`: the core react
+ * resolves is the core next resolves (one copy, the one-package install).
  */
-async function nextCase(declares, { expectRefusal }) {
+async function nextCase(declares, { augments }) {
   const app = makeApp({ declares });
   const failures = [];
-  const client = declares.includes("@comvi/react");
 
-  let refusal = "";
-  try {
-    await generate(app);
-  } catch (error) {
-    refusal = error instanceof Error ? error.message : String(error);
-  }
-
-  if (refusal) {
-    report(refusal);
-    if (!expectRefusal) failures.push(`generation refused: ${refusal}`);
-    for (const name of ["@comvi/react", "@comvi/core"]) {
-      if (!refusal.includes(name)) failures.push(`the refusal does not name ${name}`);
-    }
-    if (fs.existsSync(path.join(app, "comvi.d.ts"))) {
-      failures.push("the plugin left a declaration file behind");
-    }
-    return failures;
-  }
-
+  await generate(app);
   const generated = fs.readFileSync(path.join(app, "comvi.d.ts"), "utf8");
   report(generated.split("\n").slice(0, 2).join("\n"));
-  if (expectRefusal) {
-    failures.push(
-      "generation wrote a declaration; expected a refusal naming the packages to declare",
-    );
+  if (!generated.includes(`declare module '${augments}' {`)) {
+    failures.push(`the generated file does not augment ${augments}`);
   }
 
-  writeNextSource(app, { client, assertUnknownKey: true });
+  const next = resolvedFrom(app, "@comvi/next");
+  const react = next && resolvedFrom(next, "@comvi/react");
+  const coreOfNext = next && resolvedFrom(next, "@comvi/core");
+  const coreOfReact = react && resolvedFrom(react, "@comvi/core");
+  report(`@comvi/next → @comvi/react ${react}\n@comvi/next → @comvi/core ${coreOfNext}`);
+  if (!react || !coreOfNext)
+    failures.push("@comvi/next does not resolve @comvi/react and @comvi/core");
+  else if (coreOfReact !== coreOfNext) {
+    failures.push(`two copies of @comvi/core: ${coreOfNext} (next) and ${coreOfReact} (react)`);
+  }
+
+  writeNextSource(app, { assertUnknownKey: true });
   const known = typecheck(app);
   report(known.output || "(no diagnostics — known keys compile, the unknown ones are rejected)");
   if (known.output !== "") failures.push(`known keys did not compile:\n${known.output}`);
 
-  writeNextSource(app, { client, assertUnknownKey: false });
+  writeNextSource(app, { assertUnknownKey: false });
   const unknown = typecheck(app);
   report(unknown.output || "(no diagnostics — the unknown key COMPILED)");
-  const rejected = unknown.output.split("\n").filter((line) => line.includes("TS2345")).length;
-  const expected = client ? 2 : 1;
-  if (rejected !== expected) {
+  const unknownLines = fs
+    .readFileSync(path.join(app, "index.ts"), "utf8")
+    .split("\n")
+    .flatMap((line, i) => (line.endsWith("// unknown") ? [i + 1] : []));
+  const rejected = unknownLines.filter((n) => unknown.output.includes(`index.ts(${n},`));
+  if (rejected.length !== unknownLines.length) {
     failures.push(
-      `expected TS2345 for the unknown key in ${expected} call(s) ` +
-        `(server getI18n().t${client ? " and client useI18n().t" : ""}), got ${rejected}`,
+      `expected a type error on each unknown-key call (server getI18n().t, client useI18n().t, ` +
+        `<T>), got ${rejected.length} of ${unknownLines.length}`,
     );
   }
   if (/TS2307|TS2882/.test(unknown.output)) {
@@ -432,19 +434,14 @@ const cases = [
     },
   },
   {
-    // `@comvi/next` has no root module, so a declaration augmenting it attaches to nothing
-    // (TS2882, hidden by Next's `skipLibCheck: true`) and every key compiles; and without
-    // `@comvi/react` declared the app cannot import the client `useI18n()` at all.
-    name: "E. a Next app declaring only @comvi/next: refused, naming what to declare",
-    run: () => nextCase(["@comvi/next"], { expectRefusal: true }),
+    // The documented install of lot 0a: ONE package. The declaration augments `@comvi/next`,
+    // whose root re-exports core's interface for both builds.
+    name: "E. a Next app declaring only @comvi/next: keys typed on the server, the client and <T>",
+    run: () => nextCase(["@comvi/next"], { augments: "@comvi/next" }),
   },
   {
-    name: "F. a Next app with the README install (@comvi/next, @comvi/react, @comvi/core)",
-    run: () => nextCase(["@comvi/next", "@comvi/react", "@comvi/core"], { expectRefusal: false }),
-  },
-  {
-    name: "G. a Next app declaring @comvi/next and @comvi/react, core reachable only through them",
-    run: () => nextCase(["@comvi/next", "@comvi/react"], { expectRefusal: false }),
+    name: "G. a Next app declaring @comvi/next and @comvi/react: the binding is augmented",
+    run: () => nextCase(["@comvi/next", "@comvi/react"], { augments: "@comvi/react" }),
   },
 ];
 
