@@ -1,6 +1,8 @@
 /**
- * The typegen Node API, the same `generate()`/`watch()` the `comvi typegen` command, the
- * Vite plugin, Next and Nuxt call (one output for the same catalogs).
+ * `@comvi/cli` as a library: the typegen Node API, the same `generate()`/`watch()` the
+ * `comvi typegen` command, the Vite plugin, Next and Nuxt call (one output for the same
+ * catalogs), with its types, the wire schema and the `.comvirc.json` shape. The CLI's own
+ * machinery (API client, config loader, sync, check, loggers, errors) is not exported.
  */
 export { generate, watch } from "@comvi/typegen";
 export type {
@@ -15,58 +17,4 @@ export type {
   WireParam,
   ParamKind,
 } from "@comvi/typegen";
-export { ApiClient, API_ENDPOINTS } from "./core/ApiClient";
-export { ConfigLoader } from "./core/ConfigLoader";
-export { TranslationSync } from "./core/TranslationSync";
-export { CatalogCheck } from "./core/CatalogCheck";
-
-export { createLogger, ConsoleLogger, SilentLogger, LogLevel } from "./utils/logger";
-export { TypegenError, ErrorCodes, wrapError } from "./utils/errors";
-
-export type {
-  ComviConfig,
-  TranslationData,
-  TranslationsResponse,
-  ProjectInfo,
-  PushResult,
-  ForceMode,
-  PushConfig,
-  PullConfig,
-  TranslationSyncOptions,
-  PullResult,
-  TranslationDiff,
-  Logger,
-} from "./types";
-
-export type {
-  CatalogCheckOptions,
-  CatalogCheckReport,
-  CatalogCheckSourceReport,
-  CatalogCheckLocaleReport,
-  CatalogCheckSummary,
-  CatalogCheckParamsFinding,
-  CatalogCheckPluralFinding,
-  CatalogCheckSelectFinding,
-  CatalogCheckTagsFinding,
-  CatalogCheckSyntaxFinding,
-  CatalogCheckUnsupportedIcuFinding,
-  PluralRuleType,
-} from "./core/CatalogCheck";
-
-export type {
-  ApiClientOptions,
-  FetchTranslationsOptions,
-  NamespaceInfo,
-  PushTranslationsOptions,
-  PushProgress,
-} from "./core/ApiClient";
-
-export type {
-  MtFillRequest,
-  MtFillResponse,
-  MtFillJob,
-  MtFillPairs,
-  MtJobStatus,
-  MtJobError,
-  MtErrorType,
-} from "./core/translateApi";
+export type { ComviConfig } from "./types";
