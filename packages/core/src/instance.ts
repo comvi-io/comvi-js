@@ -207,7 +207,9 @@ export interface I18n {
   /**
    * Whether `key` has a message in namespace `ns` (default `default`) for `locale` (default:
    * the current one) or its fallback chain. `fallback: false` looks in `locale` alone —
-   * neither its parents (`pt-BR` → `pt`) nor the fallback locales.
+   * neither its parents (`pt-BR` → `pt`) nor the fallback locales. A `locale` that is not a tag
+   * is reported (`invalid_locale`) and answered for the current locale, as `t()` renders it.
+   * Never warns.
    */
   has(key: string, opts?: { ns?: string; locale?: string; fallback?: boolean }): boolean;
   /** Subscribes to every published change. Returns the unsubscribe function. */
@@ -494,6 +496,13 @@ export const createI18n = (o: I18nOptions): I18n => {
     return ch;
   };
 
+  /**
+   * The locale a read with the per-call locale `x` renders in: `x` when it is a tag, else `l`
+   * (an invalid one is reported once, its chain being memoized) — `t()` and `has()` alike
+   * (lot K1 C7).
+   */
+  const loc = (x: string | undefined, l: string) => (x && chain(x).o ? x : l);
+
   /** A state for locale `l`, a valid tag: `createI18n()` and `setLocale()` refuse any other. */
   const st = (rev: number, lrev: number, l: string, c: Store) => {
     const h = chain(l);
@@ -623,7 +632,7 @@ export const createI18n = (o: I18nOptions): I18n => {
     // per-call locale is reported once (its chain is memoized), then falls back to `l`.
     if (p) {
       n = (arg(p, "ns") as string) || n;
-      if ((x = arg(p, "locale")) && chain(x as string).o) l = x as string;
+      l = loc(arg(p, "locale") as string, l);
       x = arg(p, "markers");
     }
     // An empty namespace is the default one (`i18n.ns("")`, `useI18n("")` and its `<T>`).
@@ -906,7 +915,7 @@ export const createI18n = (o: I18nOptions): I18n => {
       }
     },
     has: (key, q = {}) => {
-      const ch = chain(q.locale || S.locale);
+      const ch = chain(loc(q.locale, S.locale));
       return (
         look(
           S,

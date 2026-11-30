@@ -248,9 +248,24 @@ describe("fallbackLocale is read as given", () => {
     );
   });
 
-  it("has() with an invalid locale reports invalid_locale", () => {
-    const { i18n, errors } = make({ locale: "en", messages: { en: { a: "A" } } });
-    expect(i18n.has("a", { locale: "x_y_!!" })).toBe(false);
+  it("has() with an invalid locale reports invalid_locale and answers for the locale t() renders in (lot K1 C7)", () => {
+    const { i18n, errors } = make({
+      locale: "de",
+      fallbackLocale: "en",
+      messages: { de: { a: "A" }, en: { b: "B" } },
+    });
+    expect([i18n.t("a", { locale: "x_y_!!" }), i18n.has("a", { locale: "x_y_!!" })]).toEqual([
+      "A",
+      true,
+    ]);
+    expect([i18n.t("b", { locale: "x_y_!!" }), i18n.has("b", { locale: "x_y_!!" })]).toEqual([
+      "B",
+      true,
+    ]);
+    // fallback: false looks in the locale t() would use, alone.
+    expect(i18n.has("a", { locale: "x_y_!!", fallback: false })).toBe(true);
+    expect(i18n.has("b", { locale: "x_y_!!", fallback: false })).toBe(false);
+    expect(i18n.has("zzz", { locale: "x_y_!!" })).toBe(false);
     expect(errors.map((e: I18nError) => e.code)).toContain("invalid_locale");
   });
 });
