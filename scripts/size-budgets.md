@@ -2016,7 +2016,10 @@ ceiling); no increment cap moved. Measured per commit against `ee1dd24a`, min+gz
 | fw-svelte-format   |  6,230 |     ? | 6,317 | 6,328 |     — |        — | 6,328 |  +98 |
 
 "—": unchanged by that commit; "?": not recorded at that commit. Every other `fw-*` row moved by
-the same +85…+100 B (the core is in each) and stays under its budget.
+the same +85…+100 B (the core is in each) and stays under its budget, except two that shrank:
+`fw-next-plugin-node` 11,926 → 11,899 and `fw-nuxt-module` 14,796 → 14,774 (D: the development
+default reporter no longer keeps a module-wide set, and the type generator they carry reaches it
+through the scanner).
 
 What cost the bytes:
 
