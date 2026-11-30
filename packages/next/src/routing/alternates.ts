@@ -1,6 +1,6 @@
-import { buildLocalizedPath } from "@comvi/locale-routing";
+import { buildLocalizedPath, type PathnamesMap } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
-import type { RoutingConfig } from "./types";
+import type { Routing } from "./types";
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
@@ -27,11 +27,11 @@ export interface Alternates {
  * ```
  */
 export function getAlternates<T extends string>(
-  routing: Required<RoutingConfig<T>>,
+  routing: Routing<T>,
   { locale, href }: GetPathnameOptions,
 ): Alternates {
   const { locales, defaultLocale, localePrefix, pathnames } = routing;
-  const options = { defaultLocale, localePrefix, pathnames };
+  const options = { defaultLocale, localePrefix, pathnames: pathnames as PathnamesMap };
 
   if (!locales.includes(locale as T)) {
     console.warn(

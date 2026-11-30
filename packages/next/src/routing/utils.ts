@@ -6,13 +6,10 @@ import {
   stripLocalePrefix as stripLocalePrefixShared,
   type PathnamesMap,
 } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
+import type { Routing } from "./types";
 import { createGetPathname } from "./defineRouting";
 
-const getPathnameCache = new WeakMap<
-  Required<RoutingConfig>,
-  ReturnType<typeof createGetPathname>
->();
+const getPathnameCache = new WeakMap<Routing, ReturnType<typeof createGetPathname>>();
 
 const isExternalHref = (href: string): boolean => {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
@@ -32,10 +29,8 @@ const normalizePath = (path: string): string => {
  * locale whose `pathnames` value it is. A path that is a page's key, or a slug
  * two locales share, names none.
  */
-export const getSlugLocale = (
-  pathname: string,
-  routing: Required<RoutingConfig>,
-): string | undefined => slugLocale(normalizePath(pathname), routing.pathnames as PathnamesMap);
+export const getSlugLocale = (pathname: string, routing: Routing): string | undefined =>
+  slugLocale(normalizePath(pathname), routing.pathnames as PathnamesMap);
 
 /**
  * Re-exported for this package's own routing seam (middleware, hooks) and its
@@ -50,7 +45,7 @@ export const stripLocalePrefix: (pathname: string, locales: readonly string[]) =
 
 export const getCanonicalPathname = (
   pathname: string,
-  routing: Required<RoutingConfig>,
+  routing: Routing,
   preferredLocale?: string,
 ): string => {
   // The table of routing contract 2.4 (the shared core), on one encoded form.
@@ -61,11 +56,7 @@ export const getCanonicalPathname = (
   );
 };
 
-export const localizePathname = (
-  pathname: string,
-  locale: string,
-  routing: Required<RoutingConfig>,
-): string => {
+export const localizePathname = (pathname: string, locale: string, routing: Routing): string => {
   const { pathname: path, suffix } = splitPathAndSuffix(pathname);
   // A leading run of slashes left after the prefix is stripped (`/en//evil.com`
   // on the default locale under `as-needed`, or any locale under `never`)
@@ -82,11 +73,7 @@ export const localizePathname = (
   return `${localized}${suffix}`;
 };
 
-export const localizeHref = (
-  href: string,
-  locale: string,
-  routing?: Required<RoutingConfig>,
-): string => {
+export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
   if (!routing) {
@@ -99,7 +86,7 @@ export const localizeHref = (
 export const localizeUrlObject = (
   href: UrlObject,
   locale: string,
-  routing?: Required<RoutingConfig>,
+  routing?: Routing,
 ): UrlObject => {
   if (href.protocol) {
     return href;

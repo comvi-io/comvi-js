@@ -152,13 +152,13 @@ afterEach(() => {
 
 describe("explicit switch to the default locale under as-needed", () => {
   it.each(["push", "replace"] as const)(
-    "router.%s(href, defaultLocale) from de with a de cookie → lands on en at the unprefixed URL",
+    "router.%s(href, { locale: defaultLocale }) from de with a de cookie → lands on en at the unprefixed URL",
     (method) => {
       document.cookie = "comvi_locale=de; Path=/";
       const { result } = renderRouter(AS_NEEDED, "de");
 
       act(() => {
-        result.current[method]("/about", "en");
+        result.current[method]("/about", { locale: "en" });
       });
       const href = nextNavigation.router[method].mock.calls[0]![0] as string;
       const landed = navigate(AS_NEEDED, href);
@@ -184,12 +184,12 @@ describe("explicit switch to the default locale under as-needed", () => {
     expect(landed).toEqual({ pathname: "/about", locale: "en" });
   });
 
-  it("the root path: router.push('/', defaultLocale) from de with a de cookie → lands on en at /", () => {
+  it("the root path: router.push('/', { locale: defaultLocale }) from de with a de cookie → lands on en at /", () => {
     document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
-      result.current.push("/", "en");
+      result.current.push("/", { locale: "en" });
     });
     const href = nextNavigation.router.push.mock.calls[0]![0] as string;
     const landed = navigate(AS_NEEDED, href);
@@ -201,7 +201,7 @@ describe("explicit switch to the default locale under as-needed", () => {
     document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
     navigate(AS_NEEDED, nextNavigation.router.push.mock.calls[0]![0] as string);
 
@@ -212,24 +212,24 @@ describe("explicit switch to the default locale under as-needed", () => {
 });
 
 describe("the URL a switch navigates to", () => {
-  it("router.push(href, anotherLocale) under as-needed → the locale-prefixed URL, default locale included", () => {
+  it("router.push(href, { locale: anotherLocale }) under as-needed → the locale-prefixed URL, default locale included", () => {
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about", {});
   });
 
-  it("router.push(href, currentLocale) → the public URL, because nothing is being switched", () => {
+  it("router.push(href, { locale: currentLocale }) → the public URL, because nothing is being switched", () => {
     const { result } = renderRouter(AS_NEEDED, "en");
 
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about", {});
   });
 
   it("<Link locale={currentLocale}> → the public URL", () => {
@@ -263,12 +263,12 @@ describe("the URL a switch navigates to", () => {
 describe("the switch records the choice in the cookie before any request", () => {
   // Next answers a navigation it has cached without a request: the middleware
   // never runs, so its own cookie write cannot be what records the choice.
-  it("router.push(href, 'en') with a de cookie → the cookie already says en", () => {
+  it("router.push(href, { locale: 'en' }) with a de cookie → the cookie already says en", () => {
     document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
 
     expect(readCookies()).toEqual({ comvi_locale: "en" });
@@ -293,12 +293,12 @@ describe("the switch records the choice in the cookie before any request", () =>
 describe("explicit switch under never without pathnames, where no URL names a locale", () => {
   const NEVER: RoutingConfig = { ...AS_NEEDED, localePrefix: "never" };
 
-  it("router.push(href, 'de') from en with an en cookie → lands on de at the unprefixed URL", () => {
+  it("router.push(href, { locale: 'de' }) from en with an en cookie → lands on de at the unprefixed URL", () => {
     document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderRouter(NEVER, "en");
 
     act(() => {
-      result.current.push("/about", "de");
+      result.current.push("/about", { locale: "de" });
     });
     const href = nextNavigation.router.push.mock.calls[0]![0] as string;
     const landed = navigate(NEVER, href);
@@ -339,12 +339,12 @@ describe("what names no locale leaves the cookie alone", () => {
     expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
-  it("router.prefetch(href, locale) → the stored preference is untouched", () => {
+  it("router.prefetch(href, { locale }) → the stored preference is untouched", () => {
     document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
-      result.current.prefetch("/about", "en");
+      result.current.prefetch("/about", { locale: "en" });
     });
 
     expect(readCookies()).toEqual({ comvi_locale: "de" });
@@ -378,7 +378,7 @@ describe("what names no locale leaves the cookie alone", () => {
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
-      result.current.push("/about", "xx");
+      result.current.push("/about", { locale: "xx" });
     });
 
     expect(readCookies()).toEqual({});
@@ -391,7 +391,7 @@ describe("the cookie the switch writes is the one the middleware reads", () => {
     const { result } = renderRouter(routing, "de");
 
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
 
     expect(readCookies()).toEqual({ MY_LOCALE: "en" });
@@ -402,7 +402,7 @@ describe("the cookie the switch writes is the one the middleware reads", () => {
     const { result } = renderRouter(routing, "de");
 
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
 
     expect(readCookies()).toEqual({});
@@ -450,15 +450,15 @@ describe("a switch through the hooks without a routing config", () => {
     });
   };
 
-  it("router.push(href, 'de') → comvi_locale records de", () => {
+  it("router.push(href, { locale: 'de' }) → comvi_locale records de", () => {
     document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderBareRouter("en");
 
     act(() => {
-      result.current.push("/about", "de");
+      result.current.push("/about", { locale: "de" });
     });
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about", {});
     expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
@@ -483,7 +483,7 @@ describe("the routing defineRouting returns carries the cookie the middleware wr
     const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", localeCookie });
     const { result } = renderRouter(routing, "de");
     act(() => {
-      result.current.push("/about", "en");
+      result.current.push("/about", { locale: "en" });
     });
   };
 

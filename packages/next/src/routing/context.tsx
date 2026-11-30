@@ -2,10 +2,10 @@
 
 import React, { createContext, useContext, useEffect, useMemo } from "react";
 import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
+import type { Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 
-const RoutingContext = createContext<Required<RoutingConfig> | null>(null);
+const RoutingContext = createContext<Routing | null>(null);
 
 export interface RoutingProviderProps {
   routing: RoutingConfig;
@@ -45,6 +45,6 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
   return <RoutingContext.Provider value={value}>{children}</RoutingContext.Provider>;
 }
 
-export function useRoutingConfig(): Required<RoutingConfig> | null {
+export function useRoutingConfig(): Routing | null {
   return useContext(RoutingContext);
 }

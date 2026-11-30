@@ -173,7 +173,7 @@ describe("useLocalizedRouter", () => {
 
     result.current.push("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns", {});
   });
 
   it("localizes push targets with an explicitly requested locale", () => {
@@ -182,11 +182,11 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.push("/about", "en");
+    result.current.push("/about", { locale: "en" });
 
     // Another locale than the page's is a switch: the locale-prefixed URL,
     // which the middleware redirects to `/about`. See `localeSwitch.ts`.
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about", {});
   });
 
   it("localizes replace targets", () => {
@@ -195,9 +195,9 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.replace("/about", "en");
+    result.current.replace("/about", { locale: "en" });
 
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/en/about");
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/en/about", {});
   });
 
   it("localizes prefetch targets", () => {
@@ -206,10 +206,37 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.prefetch("/about", "en");
+    result.current.prefetch("/about", { locale: "en" });
 
     expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
   });
+
+  it("passes Next's own navigation options through", () => {
+    const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+      routing: ROUTING,
+      locale: "de",
+    });
+
+    result.current.push("/about", { scroll: false });
+
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns", { scroll: false });
+  });
+
+  it.each(["push", "replace", "prefetch"] as const)(
+    "%s(href, locale) of 0.7 throws and names the options object",
+    (method) => {
+      const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+        routing: ROUTING,
+        locale: "de",
+      });
+
+      expect(() =>
+        (result.current[method] as (href: string, locale: string) => void)("/about", "en"),
+      ).toThrow(
+        `[@comvi/next] router.${method}(href, "en") is not a signature: use router.${method}(href, { locale: "en" }).`,
+      );
+    },
+  );
 
   it("prefixes the bare locale segment when no routing config is provided", () => {
     const { result } = renderUnderProvider(() => useLocalizedRouter(), { locale: "de" });
@@ -218,8 +245,8 @@ describe("useLocalizedRouter", () => {
     result.current.replace("/about");
     result.current.prefetch("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about");
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/de/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about", {});
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/de/about", {});
     expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/de/about");
   });
 
@@ -250,8 +277,8 @@ describe("useLocalizedRouter", () => {
     result.current.replace("/about");
     result.current.prefetch("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about");
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about", {});
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/about", {});
     expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
   });
 });

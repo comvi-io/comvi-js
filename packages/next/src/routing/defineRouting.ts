@@ -5,8 +5,9 @@ import {
   DEFAULT_LOCALE_COOKIE,
   DEFAULT_LOCALE_PREFIX,
   validatePathnames,
+  type PathnamesMap,
 } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
+import type { Pathnames, Routing, RoutingConfig } from "./types";
 
 declare const __DEV__: boolean;
 
@@ -28,9 +29,12 @@ declare const __DEV__: boolean;
  * });
  * ```
  */
-export function defineRouting<T extends string>(
-  config: RoutingConfig<T>,
-): Required<RoutingConfig<T>> {
+export function defineRouting<const C extends RoutingConfig>(
+  config: C & RoutingConfig<C["locales"][number]>,
+): Routing<
+  C["locales"][number],
+  C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
+> {
   // `createMiddleware` always checks the map; here only the development build
   // does, so the check stays out of the production client bundle.
   if (__DEV__) {
@@ -44,7 +48,7 @@ export function defineRouting<T extends string>(
     localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
-  };
+  } as never;
 }
 
 /**
@@ -124,7 +128,7 @@ export interface GetPathnameOptions {
  * ```
  */
 export function createGetPathname<T extends string>(
-  config: Required<RoutingConfig<T>>,
+  config: Routing<T>,
 ): (options: GetPathnameOptions) => string {
   const { locales, defaultLocale, localePrefix, pathnames } = config;
 
@@ -135,6 +139,10 @@ export function createGetPathname<T extends string>(
       );
     }
 
-    return buildLocalizedPath(href, locale, { defaultLocale, localePrefix, pathnames });
+    return buildLocalizedPath(href, locale, {
+      defaultLocale,
+      localePrefix,
+      pathnames: pathnames as PathnamesMap,
+    });
   };
 }

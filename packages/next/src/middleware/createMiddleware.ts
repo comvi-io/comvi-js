@@ -10,7 +10,7 @@ import {
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
 import { createGetPathname } from "../routing/defineRouting";
-import type { RoutingConfig } from "../routing/types";
+import type { Routing } from "../routing/types";
 import { getCanonicalPathname, getSlugLocale, stripLocalePrefix } from "../routing/utils";
 
 // Passes the resolved locale to Server Components.
@@ -81,7 +81,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     localePrefix,
     localeCookie: cookie,
     pathnames: config.pathnames ?? {},
-  } satisfies Required<RoutingConfig>;
+  } satisfies Routing;
   const getPathname = createGetPathname(routing);
 
   return function middleware(request: NextRequest): NextResponse {

@@ -1,5 +1,5 @@
 import { normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
+import type { Routing } from "./types";
 
 /**
  * An explicit locale switch: a navigation that NAMES its locale
@@ -21,10 +21,10 @@ import type { RoutingConfig } from "./types";
  *    only a page the browser loads, never a client-router fetch.
  */
 
-const switchRoutingCache = new WeakMap<Required<RoutingConfig>, Required<RoutingConfig>>();
+const switchRoutingCache = new WeakMap<Routing, Routing>();
 
 /** `routing` with every locale prefixed: what a switch builds its URL with. */
-export function getSwitchRouting(routing: Required<RoutingConfig>): Required<RoutingConfig> {
+export function getSwitchRouting(routing: Routing): Routing {
   let switchRouting = switchRoutingCache.get(routing);
   if (!switchRouting) {
     switchRouting = { ...routing, localePrefix: "always" };
@@ -43,7 +43,7 @@ export function getSwitchRouting(routing: Required<RoutingConfig>): Required<Rou
  * the middleware does not record the fetch a client-side switch makes, so the
  * switch is the only thing that can.
  */
-export function writeLocaleCookie(routing: Required<RoutingConfig> | null, locale: string): void {
+export function writeLocaleCookie(routing: Routing | null, locale: string): void {
   if (typeof document === "undefined" || (routing && !routing.locales.includes(locale))) return;
   const cookie = normalizeLocaleCookie(routing?.localeCookie);
   if (!cookie) return;
