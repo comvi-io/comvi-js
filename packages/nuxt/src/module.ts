@@ -11,8 +11,10 @@ import {
   addRouteMiddleware,
   extendPages,
 } from "@nuxt/kit";
+import { readFileSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
+import { LocalSource, parseWireSchema } from "@comvi/typegen";
 import type { NuxtModule, NuxtPage } from "@nuxt/schema";
 import type {
   NuxtI18nOptions,
@@ -150,6 +152,31 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     }
     if (options.types !== undefined) setupTypes(nuxt, options.types, options.defaultLocale);
+    // A name in `namespaces` the catalogs do not have is a typo that would load nothing: stop
+    // the build (COM-209). `types.from` is the one catalog the module has at build time, read
+    // here at setup, before anything reads the option. No catalog (the CDN only): no check;
+    // a source typegen cannot read is typegen's error, in `prepare:types`.
+    const from = options.types?.from;
+    if (from && options.namespaces?.length) {
+      const file = resolvePath(nuxt.options.rootDir, from);
+      let have: string[] = [];
+      try {
+        if (statSync(file).isFile())
+          have = Object.keys(parseWireSchema(JSON.parse(readFileSync(file, "utf8"))).namespaces);
+        else {
+          const source = new LocalSource({ dir: file, fileTemplate: options.types!.fileTemplate });
+          have = [...source.stamps().keys()].map((rel) => source.namespaceOf(rel)!.ns);
+        }
+      } catch {
+        // Unreadable: no list to check against.
+      }
+      have = [...new Set(have)].sort();
+      const typo = have.length ? options.namespaces.find((ns) => !have.includes(ns)) : undefined;
+      if (typo !== undefined)
+        throw new Error(
+          `[@comvi/nuxt] \`comvi.namespaces\` names "${typo}", which the catalogs in ${from} do not have. They have: ${have.join(", ")}.`,
+        );
+    }
 
     // A user module is addressed relative to srcDir first, then rootDir.
     const findUserModule = async (specifier: string): Promise<string | undefined> => {

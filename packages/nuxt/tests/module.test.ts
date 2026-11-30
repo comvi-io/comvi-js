@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1116,6 +1116,61 @@ describe("nuxt module setup", () => {
       } finally {
         vi.doUnmock("../src/typegen");
       }
+    });
+
+    describe("a name in comvi.namespaces the catalogs do not have fails the setup (COM-209)", () => {
+      /** An app root whose `i18n/locales` has `default`, `account` and `admin`. */
+      const appWithCatalogs = () => {
+        const root = mkdtempSync(join(tmpdir(), "comvi-nuxt-ns-"));
+        tempDirs.push(root);
+        const dir = join(root, "i18n/locales");
+        for (const rel of ["", "account", "admin"]) mkdirSync(join(dir, rel), { recursive: true });
+        writeFileSync(join(dir, "en.json"), '{"a":"A"}');
+        writeFileSync(join(dir, "account/en.json"), '{"b":"B"}');
+        writeFileSync(join(dir, "admin/en.json"), '{"c":"C"}');
+        const nuxt = createNuxtStub();
+        nuxt.options.rootDir = root;
+        nuxt.options.buildDir = join(root, ".nuxt");
+        return { root, nuxt };
+      };
+      const setup = async (nuxt: unknown, extra: Record<string, unknown>) =>
+        (await importModule()).setup({ locales: ["en"], defaultLocale: "en", ...extra }, nuxt);
+
+      it("names the typo and lists the namespaces of a catalogs directory", async () => {
+        const { nuxt } = appWithCatalogs();
+        await expect(
+          setup(nuxt, { types: { from: "./i18n/locales" }, namespaces: ["account", "acount"] }),
+        ).rejects.toThrow(
+          '[@comvi/nuxt] `comvi.namespaces` names "acount", which the catalogs in ./i18n/locales do not have. They have: account, admin, default.',
+        );
+      });
+
+      it("passes every name the catalogs have, `default` too", async () => {
+        const { nuxt } = appWithCatalogs();
+        await expect(
+          setup(nuxt, { types: { from: "./i18n/locales" }, namespaces: ["account", "default"] }),
+        ).resolves.toBeUndefined();
+      });
+
+      it("reads the namespaces of a wire schema file", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        mkdirSync(join(root, ".comvi"));
+        writeFileSync(
+          join(root, ".comvi/schema.json"),
+          JSON.stringify({ v: 2, sourceLocale: "en", namespaces: { default: {}, shop: {} } }),
+        );
+        const types = { from: ".comvi/schema.json" };
+        await expect(setup(nuxt, { types, namespaces: ["shop"] })).resolves.toBeUndefined();
+        await expect(setup(nuxt, { types, namespaces: ["shpo"] })).rejects.toThrow(
+          '`comvi.namespaces` names "shpo", which the catalogs in .comvi/schema.json do not have. They have: default, shop.',
+        );
+      });
+
+      it("checks nothing without a catalog at build time (texts from the CDN only)", async () => {
+        await expect(
+          setup(createNuxtStub(), { namespaces: ["anything"] }),
+        ).resolves.toBeUndefined();
+      });
     });
 
     it("registers its hooks on Nuxt, and an invalid option fails the setup", async () => {

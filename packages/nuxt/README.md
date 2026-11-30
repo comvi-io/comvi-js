@@ -120,7 +120,9 @@ const { t } = useI18n();
 ```
 
 A param the message uses is required too. A misspelt namespace is an error in `useI18n(ns)` and
-`t(key, { ns })`, and still compiles in `load()`, `add()`, `has()` and the `namespaces` option
+`t(key, { ns })`. In `comvi.namespaces` it stops the build with an error that names it and lists the
+namespaces the `types.from` catalogs have; without `types` the module has no catalog to check
+against. It still compiles in `load()`, `add()` and `has()`
 ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)).
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
