@@ -2012,3 +2012,19 @@ the measured value: budget = ceiling = ceil(measured × 1.05).
 - Option the owner has (contract 2.4): if the client row's +335 B for the browser write is not
   worth it, that one row becomes named difference No. 2 ("a link that bypasses Comvi's API does not
   update the cookie in Next until the next document load").
+
+## 2026-12-01: lot A, review fixes (items 1–20), Node v24.22.1
+
+No budget moved (every row within the lot A budgets). Provisional, owner 30.11.2026 — final
+ceilings are set by the owner at release. Before: `bf14d33a`; after: the review's last commit.
+
+| Row                     | Before |  After | What moved it                                                                                                                                                                                    |
+| ----------------------- | -----: | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| fw-next-middleware-edge |  3,517 |  2,561 | item 9: the option and pathnames checks run in the development build only (−1,151 measured on that change alone: 3,712 → 2,561); items 1–3 (query sync on a redirect, document-only cookie) +195 |
+| fw-next-client-default  |  7,294 |  7,403 | item 4: the committed locale outside the provider, basePath, isAppNavigation, one Secure policy +99; item 15 (prefetch options forwarded) +10                                                    |
+| fw-nuxt-client          | 10,718 | 10,518 | item 6: the in-memory click target and the link's click handler removed; items 1, 2, 5 added (query sync, leading `\`, the commit-time write)                                                    |
+| fw-nuxt-server          | 11,191 | 10,979 | the same, and item 3 (isDocumentRequest)                                                                                                                                                         |
+| fw-nuxt-module          | 15,888 | 16,093 | items 10–12: defaultLocale membership, `true` values, explicitly-off values, the runtime-config check (Node tooling)                                                                             |
+
+The edge row (2,561) is now under the owner's working ceiling of 3,000; its JSON budget (3,693)
+was left as lot A set it, for the owner to set at release.
