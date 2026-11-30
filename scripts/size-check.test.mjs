@@ -255,3 +255,44 @@ test("a `files` entry must be a client reference of the package's production ser
   );
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a `files` entry may be a runtime file its package's module registers by a relative path (Nuxt)", async () => {
+  const { moduleRegistered } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.mkdirSync(path.join(dir, "dist/runtime/utils"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "@comvi/x",
+      files: ["dist"],
+      exports: { ".": { import: "./dist/module.mjs" } },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "dist/module.mjs"),
+    'addPlugin({ src: resolve("./runtime/plugin") });\nexport default {};\n',
+  );
+  fs.writeFileSync(path.join(dir, "dist/runtime/plugin.js"), "export default 1;\n");
+  fs.writeFileSync(path.join(dir, "dist/runtime/utils/x.js"), "export {};\n");
+  const roots = { "@comvi/x": dir };
+  assert.equal(moduleRegistered("@comvi/x/dist/runtime/plugin.js", roots), true);
+  // An internal file the module does not register is no entry of any app.
+  assert.equal(moduleRegistered("@comvi/x/dist/runtime/utils/x.js", roots), false);
+  const results = runSizeCheck({
+    budgets: {
+      fixtures: [
+        {
+          ...row({ name: "internal" }),
+          entry: ["@comvi/x/dist/runtime/utils/x.js"],
+          files: ["@comvi/x/dist/runtime/utils/x.js"],
+        },
+      ],
+    },
+    fixturesDir: dir,
+    packageRoots: roots,
+  });
+  await assert.rejects(results, /registered by no module/);
+  fs.rmSync(dir, { recursive: true });
+});

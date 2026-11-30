@@ -14,7 +14,7 @@
 //   declared, and every declared value is in at least one build.
 //
 // `export *` from another package hides names from this comparison, so it is a failure: entries
-// use named re-exports only. Patterns (`./runtime/*`) name no one entry and are left out.
+// use named re-exports only. A subpath pattern (`./x/*`) names no one entry and is left out.
 //
 // `node scripts/check-export-names.mjs` skips a package with no dist and says so, because
 // `pnpm test:release-tools` also runs in the CI job that builds nothing; `--require-dist` (the

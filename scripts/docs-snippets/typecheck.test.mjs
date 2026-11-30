@@ -920,7 +920,7 @@ test("the shim declares exactly the Nuxt globals the module registers — both w
     "utf8",
   );
   const declared = new Set(
-    [...shim.matchAll(/const ([A-Za-z0-9_]+): typeof import\("@comvi\/nuxt[^"]*"\)/g)].map(
+    [...shim.matchAll(/const ([A-Za-z0-9_]+): typeof import\("comvi-nuxt-runtime\/[^"]*"\)/g)].map(
       (match) => match[1],
     ),
   );

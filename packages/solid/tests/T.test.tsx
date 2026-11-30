@@ -91,6 +91,13 @@ describe("<T components>", () => {
     );
   });
 
+  it("a scalar param keeps its value over a `components` entry of its name (parity with React, Svelte, Vue)", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
+    expect(
+      html(i18n, () => <T i18nKey="m" count={3} components={{ b: "strong", count: "em" }} />),
+    ).toBe("3 new <strong>now</strong>");
+  });
+
   it.each(["constructor", "toString"])("a tag called %s is a tag, not an inherited member", (n) => {
     const { i18n } = make({ locale: "en", messages: { en: { m: `<${n}>x</${n}>` } } });
     expect(html(i18n, () => <T i18nKey="m" components={{ [n]: "b" }} />)).toBe("<b>x</b>");

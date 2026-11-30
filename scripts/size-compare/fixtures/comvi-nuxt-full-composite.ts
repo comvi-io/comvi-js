@@ -1,10 +1,10 @@
-// Framework size fixture: the UPPER BOUND of a nuxt app's comvi graph — the same
+// Framework size fixture (runtime files by PATH: @comvi/nuxt exports no runtime subpath): the UPPER BOUND of a nuxt app's comvi graph — the same
 // runtime plugin, `useI18n` composable and server translation loader as the other two
 // nuxt rows, on a `i18nModule` host that composed EVERY capability: ICU, loader, plugin
 // host and devtools discovery.
-import plugin from "@comvi/nuxt/runtime/plugin.js";
-import { useI18n } from "@comvi/nuxt/runtime/composables/useI18n.js";
-import { loadMessages } from "@comvi/nuxt/runtime/server/utils/loadMessages.js";
+import plugin from "../node_modules/@comvi/nuxt/dist/runtime/plugin.js";
+import { useI18n } from "../node_modules/@comvi/nuxt/dist/runtime/composables/useI18n.js";
+import { loadMessages } from "../node_modules/@comvi/nuxt/dist/runtime/server/utils/loadMessages.js";
 import { createI18n } from "@comvi/core";
 import { icuCompiler } from "@comvi/core/icu";
 import { attachLoader } from "@comvi/core/loader";

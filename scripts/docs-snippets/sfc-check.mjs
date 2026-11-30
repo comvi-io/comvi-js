@@ -35,6 +35,8 @@ import { buildProjects, mapPosition } from "./project.mjs";
 import {
   EXPECT_ERROR_MISSING,
   FIXTURE_ROOT,
+  NUXT_RUNTIME_ALIAS,
+  NUXT_RUNTIME_DIR,
   SYNTHETIC_CATALOG,
   SYNTHETIC_PACKAGE_JSON,
   hasNodeTypes,
@@ -131,7 +133,7 @@ function copyFixtures(from, to, skip = new Set()) {
  * kept the LAST, so `@/i18n` in the first tab resolved into the final tab's
  * directory. A path map with one owner cannot have a last one.
  */
-function tsconfigFor(nodeTypes) {
+function tsconfigFor(nodeTypes, sdkRoot) {
   return {
     compilerOptions: {
       strict: true,
@@ -158,6 +160,7 @@ function tsconfigFor(nodeTypes) {
         "~/*": ["./src/*", "./*"],
         "$lib/*": ["./src/lib/*"],
         $lib: ["./src/lib/index.ts", "./src/lib/i18n.ts"],
+        [NUXT_RUNTIME_ALIAS]: [path.join(sdkRoot, NUXT_RUNTIME_DIR, "*")],
       },
     },
     include: ["**/*"],
@@ -235,7 +238,7 @@ function materialize(pageDir, projects, sdkRoot, nodeTypes) {
     writeSyntheticCatalogs(dir, project);
     fs.writeFileSync(
       path.join(dir, "tsconfig.json"),
-      JSON.stringify(tsconfigFor(nodeTypes), null, 2),
+      JSON.stringify(tsconfigFor(nodeTypes, sdkRoot), null, 2),
     );
   }
   return { written, dirs };

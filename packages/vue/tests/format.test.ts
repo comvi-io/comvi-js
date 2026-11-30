@@ -108,23 +108,76 @@ describe("useFormat()", () => {
       const app = createSSRApp(App).use(client);
       const warnings = await vueWarnings(async () => {
         app.mount(el);
+        // The hydration kept what the server rendered; the mount's re-render is still queued.
+        expect(el.querySelector("#a")!.textContent).toBe("1 minute ago");
         await nextTick();
-        expect(el.querySelector("#a")!.textContent).toBe("1 minute ago"); // what the server rendered
         resolve(Ago);
         await new Promise((y) => setTimeout(y, 0));
         await nextTick();
       });
-      // No hydration mismatch: each component's hydration matched the server's text.
+      // No hydration mismatch: each component's hydration matched the server's text, the
+      // async one's too; each has re-rendered at its mount onto the browser's clock (C8).
       expect(warnings).toEqual([]);
-      expect(el.querySelector("#later")!.textContent).toBe("1 minute ago");
-      // After mount, a re-render counts from the browser's clock.
+      expect(el.querySelector("#later")!.textContent).toBe("2 minutes ago");
+      // After mount, every re-render reads the browser's clock again: a third value.
+      clockNow = 1_060_000;
       tick.value++;
       await nextTick();
-      expect(el.querySelector("#a")!.textContent).toBe("2 minutes ago");
+      expect(el.querySelector("#a")!.textContent).toBe("3 minutes ago");
       // A component mounted after the hydration is live at its first render.
       late.value = true;
       await nextTick();
-      expect(el.querySelector("#late")!.textContent).toBe("2 minutes ago");
+      expect(el.querySelector("#late")!.textContent).toBe("3 minutes ago");
+      app.unmount();
+    } finally {
+      Date.now = real;
+    }
+  });
+
+  it("a hydrated component that called relative() re-renders once at its mount, onto the browser's clock (C8, as React, Solid, Svelte)", async () => {
+    const real = Date.now;
+    let clockNow = 940_000;
+    Date.now = () => clockNow;
+    try {
+      const renders = { ago: 0, num: 0, fixed: 0 };
+      const Ago = defineComponent({
+        setup() {
+          const f = useFormat();
+          return () => (renders.ago++, h("i", { id: "a" }, f.relative(880_000)));
+        },
+      });
+      // Formats, but no relative time: nothing of its output depends on the clock.
+      const Num = defineComponent({
+        setup() {
+          const f = useFormat();
+          return () => (renders.num++, h("b", f.number(1)));
+        },
+      });
+      // Relative time from an explicit `now`: no clock either.
+      const Fixed = defineComponent({
+        setup() {
+          const f = useFormat();
+          return () => (renders.fixed++, h("u", f.relative(880_000, { now: 940_000 })));
+        },
+      });
+      const App = defineComponent({ setup: () => () => [h(Ago), h(Num), h(Fixed)] });
+      const server = createI18n({ locale: "en", timeZone: "UTC" });
+      const html = await renderToString(createSSRApp(App).use(server));
+      const payload = JSON.parse(JSON.stringify(handover(server)));
+      // The browser hydrates a minute later.
+      clockNow = 1_000_000;
+      const el = document.createElement("div");
+      el.innerHTML = html;
+      renders.ago = renders.num = renders.fixed = 0;
+      const app = createSSRApp(App).use(createI18n({ locale: "en", ...payload }));
+      const warnings = await vueWarnings(async () => {
+        app.mount(el);
+        await nextTick();
+      });
+      expect(warnings).toEqual([]);
+      // The hydration render matched the server; the mount re-rendered it once, live.
+      expect(el.querySelector("#a")!.textContent).toBe("2 minutes ago");
+      expect(renders).toEqual({ ago: 2, num: 1, fixed: 1 });
       app.unmount();
     } finally {
       Date.now = real;

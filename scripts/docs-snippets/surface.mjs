@@ -135,9 +135,9 @@ function exportsEntries(pkgJson) {
  * (an entry built from `src/<name>/index.ts`).
  *
  * `null` is a first-class answer — the entry is OPAQUE and the rule will not
- * flag a single name against it. That is the correct verdict for
- * `@comvi/nuxt`'s `./runtime/*` pointing at a file nobody wrote, and for any
- * future entry built some way this inversion does not model.
+ * flag a single name against it. That is the correct verdict for a subpath
+ * pattern (`./x/*`) pointing at a file nobody wrote, and for any future entry
+ * built some way this inversion does not model.
  */
 export function entrySourceFile(pkgDir, target) {
   if (typeof target !== "string" || !target.startsWith("./")) return null;
@@ -500,7 +500,7 @@ export function loadRepoSurface(root) {
 
   /**
    * Every named entry point, as the specifier a document writes. Wildcard keys
-   * are excluded: `@comvi/nuxt/runtime/*` is a FAMILY, not an entry, and has no
+   * are excluded: a pattern (`@comvi/x/y/*`) is a FAMILY, not an entry, and has no
    * name set until a concrete subpath picks a member.
    */
   function entrySpecifiers() {
