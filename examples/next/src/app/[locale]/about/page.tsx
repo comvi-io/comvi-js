@@ -1,7 +1,5 @@
-import { Link } from "@comvi/next/navigation";
+import { Link, I18nProvider } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
-import { I18nProvider } from "@comvi/next/server";
-import { WithBrowserOptions } from "@/i18n/client";
 import { Footer } from "../Footer";
 import { Header } from "../Header";
 import { Namespaces } from "../cards/Namespaces";
@@ -11,7 +9,8 @@ import { Account } from "./Account";
  * The second page, with a namespace of its own. `getI18n({ locale, ns: "account" })`
  * loads `account` for the locale and its fallback chain; the page hands its
  * payload to its client components with a provider of its own, so a page
- * outside this route never receives the `account` catalog.
+ * outside this route never receives the `account` catalog. Same locale as the
+ * layout, so that provider joins the layout's browser instance and its options.
  */
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -30,7 +29,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
         <p className="widget" data-testid="account-devices">
           {account.t("profile.devices", { count: 3 })}
         </p>
-        <I18nProvider i18n={account.i18n} client={WithBrowserOptions}>
+        <I18nProvider i18n={account.i18n}>
           <Account />
         </I18nProvider>
         <p className="widget">

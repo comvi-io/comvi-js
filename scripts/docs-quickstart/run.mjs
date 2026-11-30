@@ -252,7 +252,7 @@ export function packageName(spec) {
 }
 
 /** Write the page's files, the local-tarball overrides and the install deps. */
-function prepareProject(dir, fw, plan, packages, cdnUrl) {
+export function prepareProject(dir, fw, plan, packages, cdnUrl) {
   for (const rel of SCAFFOLD_DELETES[fw] ?? []) {
     fs.rmSync(path.join(dir, rel), { force: true });
   }
@@ -282,13 +282,9 @@ function prepareProject(dir, fw, plan, packages, cdnUrl) {
     if (pkg) manifest.dependencies[name] = `file:${tarballFor(pkg)}`;
     else manifest.dependencies[name] ??= spec.slice(name.length + 1) || "latest";
   }
-  // `@comvi/core` as a direct dependency. npm hoists the binding's core to the
-  // root, where `@comvi/plugin-fetch-loader`'s core PEER finds it. pnpm instead
-  // auto-installs the peer as its own resolution, which `pnpm.overrides` does
-  // not reach: the first run of this gate pulled `@comvi/core@0.4.0` off the
-  // registry for exactly that peer, and the provenance check caught it.
-  const core = packages.find((entry) => entry.name === "@comvi/core");
-  if (core) manifest.dependencies["@comvi/core"] = `file:${tarballFor(core)}`;
+  // Exactly what the page installs: one package per framework (lot 0a), so `@comvi/core`
+  // arrives as the binding's dependency, never injected beside it. The overrides below still
+  // pin it (and every other `@comvi/*`) to a local tarball, and the provenance check proves it.
   manifest.devDependencies = { ...manifest.devDependencies, ...plan.extraDevDeps };
   const overrides = {};
   for (const pkg of packages) overrides[pkg.name] = `file:${tarballFor(pkg)}`;

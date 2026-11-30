@@ -1,7 +1,4 @@
-import { createI18n, type Loader } from "@comvi/react";
-import { cdn } from "@comvi/core/cdn";
-import { devtools } from "@comvi/core/devtools";
-import { detect, persist } from "@comvi/core/plugins";
+import { createI18n, cdn, devtools, detect, persist, type Loader } from "@comvi/react";
 
 export const locales = ["en", "uk", "de", "ar"] as const;
 

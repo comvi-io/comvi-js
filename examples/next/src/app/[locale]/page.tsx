@@ -1,4 +1,4 @@
-import { Link } from "@comvi/next/navigation";
+import { Link } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { StartGreeting } from "./StartGreeting";

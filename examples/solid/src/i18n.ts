@@ -1,8 +1,5 @@
 import { createSignal } from "solid-js";
-import { createI18n, type Loader } from "@comvi/solid";
-import { cdn } from "@comvi/core/cdn";
-import { devtools } from "@comvi/core/devtools";
-import { detect, persist } from "@comvi/core/plugins";
+import { createI18n, cdn, devtools, detect, persist, type Loader } from "@comvi/solid";
 
 export const locales = ["en", "uk", "de", "ar"] as const;
 export type Locale = (typeof locales)[number];

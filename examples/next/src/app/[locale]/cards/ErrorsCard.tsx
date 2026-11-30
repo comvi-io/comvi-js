@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 import { missingKeys } from "@/i18n/client";
 import { Card } from "./Card";
 

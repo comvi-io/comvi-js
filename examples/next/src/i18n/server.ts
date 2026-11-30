@@ -1,6 +1,4 @@
-import { cdn } from "@comvi/core/cdn";
-import type { Loader } from "@comvi/core";
-import { createGetI18n } from "@comvi/next/server";
+import { cdn, createGetI18n, type Loader } from "@comvi/next";
 import { options, routing } from "./routing";
 
 // One dynamic `import()` per catalog, read the first time a request needs it. A
@@ -26,8 +24,8 @@ const fromBundle: Loader = async (locale, ns) => {
 // the catalogs come from the CDN, with the local files as the offline fallback.
 const cdnUrl: string | undefined = process.env.NEXT_PUBLIC_COMVI_CDN_URL;
 
-// Server only (`@comvi/next/server` imports "server-only"): each request gets
-// its own instance, with the catalogs the page asked for.
+// Server only (`createGetI18n` exists only in the server build of `@comvi/next`):
+// each request gets its own instance, with the catalogs the page asked for.
 export const getI18n = createGetI18n({
   ...routing,
   ...options,

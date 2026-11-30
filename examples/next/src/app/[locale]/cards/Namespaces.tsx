@@ -1,6 +1,6 @@
 "use client";
 
-import { useI18n } from "@comvi/react";
+import { useI18n } from "@comvi/next";
 
 /** One key per namespace, to ask the instance which namespaces this page carries. */
 const PROBES = { default: "app.title", account: "profile.signed_in" } as const;

@@ -1,6 +1,6 @@
 "use client";
 
-import { T, useI18n } from "@comvi/react";
+import { T, useI18n } from "@comvi/next";
 import { Card } from "./Card";
 
 export function TagsCard() {

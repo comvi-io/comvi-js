@@ -10,7 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1",
     "@comvi/svelte": "^0.7.1"
   },
   "devDependencies": {

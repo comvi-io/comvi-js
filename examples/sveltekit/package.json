@@ -11,7 +11,6 @@
     "typecheck": "comvi typegen --from src/locales --source-locale en && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1",
     "@comvi/svelte": "^0.7.1"
   },
   "devDependencies": {

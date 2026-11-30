@@ -35,4 +35,4 @@ npm run dev
 
 ## Connect your Comvi project
 
-The catalogs in `src/locales` are bundled and load through `loader()`. To read them from your Comvi project instead, return `cdn(cdnUrl)` from `@comvi/core/cdn` (it comes with `@comvi/core`) in `catalogLoader`, as the recipe does.
+The catalogs in `src/locales` are bundled and load through `loader()`. To read them from your Comvi project instead, return `cdn(cdnUrl)` from `@comvi/svelte` in `catalogLoader`, as the recipe does.

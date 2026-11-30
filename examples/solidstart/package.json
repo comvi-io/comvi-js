@@ -10,7 +10,6 @@
     "typecheck": "comvi typegen --from src/locales --source-locale en && tsc --noEmit"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1",
     "@comvi/solid": "^0.7.1",
     "@solidjs/router": "^1.0.0",
     "@solidjs/start": "^2.0.0",

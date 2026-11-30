@@ -35,4 +35,4 @@ npm run dev
 
 ## Connect your Comvi project
 
-The catalogs in `src/locales` are bundled and load through a loader function. To read them from your Comvi project instead, pass `cdn(cdnUrl)` from `@comvi/core/cdn` (it comes with `@comvi/core`) as `loader` in `src/lib/i18n.ts`, as the recipe does.
+The catalogs in `src/locales` are bundled and load through a loader function. To read them from your Comvi project instead, pass `cdn(cdnUrl)` from `@comvi/solid` as `loader` in `src/lib/i18n.ts`, as the recipe does.
