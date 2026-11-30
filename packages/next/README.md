@@ -298,6 +298,37 @@ client that sends no locale cookie and no `Accept-Language`
 ([limit](https://comvi.io/docs/i18n/limitations#next-as-needed-default);
 [Locale routing](https://comvi.io/docs/i18n/guides/next-routing)).
 
+## Routing configuration errors
+
+`defineRouting` checks the routing on the server in every build, so a bad option fails
+`next build`; `createMiddleware` and the browser check it in development only. A development
+build names the option and says what is wrong
+(``[@comvi/next] `pathname` is not an option.``); a production build gives the code instead
+(``[@comvi/next] `pathname` (unknown_key).``). Options only the middleware sees
+(`localeDetection`, `detectLocale`) and a config passed to `createMiddleware` without
+`defineRouting` are checked in development only, as is every option of an app built with
+`output: "export"`, which has no middleware. The codes:
+
+| Code              | The option or `pathnames` entry …                           |
+| ----------------- | ----------------------------------------------------------- |
+| `unknown_key`     | is not an option                                            |
+| `invalid_value`   | must be one of                                              |
+| `default_locale`  | must be one of `locales`                                    |
+| `later`           | is not available yet: it arrives in a later 0.8 release     |
+| `not_absolute`    | must start with "/"                                         |
+| `trailing_slash`  | must not end with "/"                                       |
+| `root`            | cannot be "/": the root path is not translated              |
+| `query_or_hash`   | must not contain "?" or "#"                                 |
+| `encoded`         | must be readable text, not percent-encoded: it contains "%" |
+| `empty_segment`   | must not contain "//"                                       |
+| `reserved_char`   | must not contain "(", ")", ":" or "*"                       |
+| `page_not_object` | must be an object of locales                                |
+| `locale_value`    | must be a non-empty string                                  |
+| `unknown_locale`  | names a locale that is not in `locales`                     |
+| `locale_segment`  | must not start with a locale code                           |
+| `duplicate`       | is the same path as another page in this locale             |
+| `value_is_key`    | is the key of another page                                  |
+
 ## Troubleshooting
 
 - **Do not add `@comvi/react` next to `@comvi/next`.** `@comvi/next` brings its own; a second
