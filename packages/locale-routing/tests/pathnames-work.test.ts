@@ -1,14 +1,17 @@
 /**
- * Performance by counting work, not time (routing contract §6): a `pathnames`
- * map is compiled once per object, and a call after that makes no pass over it.
+ * Performance by counting work, never time (routing contract §6, design note F.2 #2, #19):
+ * a map is compiled once per object and grammar; a literal-only map does zero pattern
+ * tests and no pass over the map per call; no map compiles nothing.
  */
 import { describe, expect, it } from "vitest";
 import {
   compilePathnames,
-  prefixPath,
+  formatUrl,
+  resolveHref,
   resolvePath,
   routingWork,
   slugLocale,
+  toCanonical,
   toLocalized,
   type PathnamesMap,
 } from "../src/index";
@@ -29,34 +32,62 @@ function counted(map: PathnamesMap) {
   return { proxy, reads };
 }
 
-describe("pathnames: compiled once, no pass over the map per call", () => {
-  it("1,000 calls of each lookup compile the map once and never read it again", () => {
+const ROUTING = { defaultLocale: "en", localePrefix: "as-needed" } as const;
+
+describe("pathnames: work per call, counted", () => {
+  it("a literal-only map: 1,000 mixed calls compile once, test no pattern, never read the map again", () => {
     const { proxy, reads } = counted({
       "/about": { de: "/ueber-uns", uk: "/про-нас" },
       "/contact": { de: "/kontakt" },
     });
     const before = { ...routingWork };
-    const url = (href: string, locale: string) =>
-      prefixPath(
-        toLocalized(compilePathnames(proxy, false), href, locale),
-        locale,
-        "en",
-        "as-needed",
-      );
-
-    url("/about", "de");
+    compilePathnames(proxy, false);
     const afterFirst = { ...reads };
 
     for (let i = 0; i < 1000; i++) {
       const c = compilePathnames(proxy, false)!;
-      url("/about", "de");
-      url("/elsewhere", "uk");
+      formatUrl(c, ROUTING, "/about?x=1", "de");
+      formatUrl(c, ROUTING, "/elsewhere", "uk");
       resolvePath(c, "/ueber-uns", "de");
       resolvePath(c, "/kontakt", "uk");
+      resolvePath(c, "/missing/deep/path", "de");
+      resolveHref(c, "/про-нас");
+      toCanonical(c, "/about/", "de");
+      toLocalized(c, "/contact", "de");
       slugLocale(c, "/про-нас");
     }
 
     expect(routingWork.compile - before.compile).toBe(1);
+    expect(routingWork.tests - before.tests).toBe(0);
     expect(reads).toEqual(afterFirst);
+  });
+
+  it("no map, or an empty one: zero compile calls, the URL still prefixed", () => {
+    const before = routingWork.compile;
+    for (let i = 0; i < 100; i++) {
+      expect(compilePathnames(undefined, false)).toBeUndefined();
+      expect(compilePathnames({}, true)).toBeUndefined();
+      expect(formatUrl(compilePathnames({}, false), ROUTING, "/about", "de")).toBe("/de/about");
+    }
+    expect(routingWork.compile).toBe(before);
+  });
+
+  it("a map with templates: compiled once per grammar; a call tests at most each pattern of two lists", () => {
+    const map = {
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+      "/docs/[...path]": { de: "/doku/[...path]" },
+      "/about": { de: "/ueber-uns" },
+    };
+    const before = { ...routingWork };
+    for (let i = 0; i < 100; i++) {
+      compilePathnames(map, false);
+      compilePathnames(map, true);
+    }
+    expect(routingWork.compile - before.compile).toBe(2);
+    const c = compilePathnames(map, false)!;
+    const tests = routingWork.tests;
+    resolvePath(c, "/artikel/x", "de");
+    // two patterns in the locale's list, then the fixed point: one owner lookup (two keys)
+    expect(routingWork.tests - tests).toBeLessThanOrEqual(4);
   });
 });
