@@ -1919,3 +1919,11 @@ The entry-locale fix alone measures +786; the `then` check adds the rest. Every 
 inside its limit (`core-icu-cdn` 5,616 → 5,617, `react-icu-cdn` +621 → +629 of +635,
 `solid-icu-cdn` +875 → +876 of +899, `svelte-icu-cdn` +1,355 → +1,358 of +1,387,
 `fw-next-client-default` 6,836 → 6,842 of 6,860).
+
+## 2026-11-30: lot 0a (one package per framework) — provisional working ceiling
+
+Owner's word of 2026-11-30: `fw-next-client-default` gets a provisional working ceiling of
+7,116 B (was 6,860; measured 6,842 on `integration/stage-d` @ e9b93524) for the work of lot 0a
+(COM-220: `@comvi/next` root export, Next provider, binding roots). This is not a final budget:
+at release the ceiling is recomputed as the final measurement × 1.02. No other row moves.
+`node --version` v24.22.1.

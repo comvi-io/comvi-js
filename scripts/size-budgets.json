@@ -373,7 +373,7 @@
       "entry": ["@comvi/next/client"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "gzipBudgetBytes": 6860,
+      "gzipBudgetBytes": 7116,
       "baseline": {
         "minBytes": 13900,
         "gzipBytes": 6533,
