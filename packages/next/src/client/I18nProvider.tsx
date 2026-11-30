@@ -1,7 +1,14 @@
 "use client";
 
 import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
-import { createI18n, I18nHandover, I18nProvider as Provider, type I18nOptions } from "@comvi/react";
+import {
+  createI18n,
+  I18nHandover,
+  I18nProvider as Provider,
+  type I18nOptions,
+  type Plugin,
+} from "@comvi/react";
+import { VER } from "@comvi/core/internal";
 import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider } from "../routing/context";
@@ -79,8 +86,10 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
     };
     try {
       for (const p of use)
-        // The locale is the URL's: Next detects it in middleware, not in the browser.
-        if (p.name != "detect") downs.push(p.setup(own));
+        // The locale is the URL's: Next detects it in middleware, not in the browser. The
+        // built-in detector is told by its mark, not its name: a plugin of the app named
+        // "detect" is set up, the detector renamed is not.
+        if (!(p as Plugin & { [VER]?: 1 })[VER]) downs.push(p.setup(own));
         else if (__DEV__ && !warnedDetect) {
           warnedDetect = true;
           console.warn(

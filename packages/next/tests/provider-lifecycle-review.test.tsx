@@ -9,6 +9,7 @@
  * - a payload back to the published locale supersedes the handover's switch still in flight;
  * - plugins of `<I18nClientOptions>` are set up on the OUTERMOST provider's instance only;
  * - plugins are set up before descendants' passive effects (their loads, their switches);
+ * - the built-in `detect()` is left out by its identity, not by its name;
  * - construction reports of an owner reach `onError` only once it commits.
  *
  * Work is counted (loader calls, cookie writes, setups), never timed.
@@ -24,7 +25,7 @@ import {
   type I18nError,
   type Plugin,
 } from "@comvi/react";
-import { persist } from "@comvi/core/plugins";
+import { detect, persist } from "@comvi/core/plugins";
 import type { Handover } from "@comvi/core/ssr";
 import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary } from "../src/client/I18nProvider";
@@ -231,6 +232,39 @@ describe("plugins are set up before descendants' passive effects (item 5)", () =
     await act(async () => {});
     expect(calls(load, "en", "lazy")).toBe(1);
     expect(starts).toContain("en\0lazy");
+  });
+});
+
+describe("the built-in detector is recognised by identity, not name (item 6)", () => {
+  it("a custom plugin named `detect` is set up", async () => {
+    const { on } = counting();
+    const mine: Plugin = { name: "detect", setup: (i) => void on.push(i) };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <I18nClientOptions plugins={[mine]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" } } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(on).toEqual([seen.get("p")]);
+  });
+
+  it("the built-in detector under another name is not set up", async () => {
+    document.cookie = "comvi_locale=de; path=/";
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const renamed = { ...detect({ locales: ["en", "de"] }), name: "app-detector" };
+    render(
+      <I18nClientOptions plugins={[renamed]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(text("p")).toBe("en|Hi");
+    expect(seen.get("p")!.locale).toBe("en");
   });
 });
 
