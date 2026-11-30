@@ -127,6 +127,16 @@ describe("detect() — a plugin (design §3.3)", () => {
   });
 });
 
+describe("detect() carries the built-in detector's mark (lot 0e item 6)", () => {
+  const mark = Symbol.for("comvi");
+  it("under Symbol.for('comvi'), kept through a spread that renames it; persist() has none", () => {
+    const d = detect({ locales: ["en"] });
+    expect((d as unknown as Record<symbol, unknown>)[mark]).toBe(1);
+    expect(({ ...d, name: "x" } as unknown as Record<symbol, unknown>)[mark]).toBe(1);
+    expect((persist() as unknown as Record<symbol, unknown>)[mark]).toBeUndefined();
+  });
+});
+
 describe("detect() acts on the switch's outcome", () => {
   const locales = ["en", "de", "fr"];
   it("a detected locale overtaken by the app's setLocale() starts no recovery", async () => {

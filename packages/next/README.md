@@ -64,9 +64,9 @@ export const getI18n = createGetI18n({
 });
 ```
 
-What only the browser instance may have — functions such as `onError`, `plugins`, a `loader`,
-`missing` — goes into `<I18nClientOptions>` in a `"use client"` module, `src/i18n/client.tsx` (a
-hook may compute them there):
+The browser instance's own functions — its `onError`, `plugins`, `loader` and `missing`, apart from
+the server's above — go into `<I18nClientOptions>` in a `"use client"` module,
+`src/i18n/client.tsx` (a hook may compute them there):
 
 ```tsx title="src/i18n/client.tsx" check=group=next-1
 "use client";
@@ -115,8 +115,8 @@ settings, which win over the browser's. The server's loader and `onError` stay o
 naming it. They are read once, by the provider that creates the browser instance, when it creates
 it; a development build warns once when `<I18nClientOptions>` is rendered below a provider.
 A component that wraps `<I18nProvider>` types its props with `I18nProviderProps` (either provider),
-`ServerI18nProviderProps` (the request's instance and `routing`) or `ClientI18nProviderProps` (any
-instance, no `routing`). The server `<I18nProvider>` takes no `loading` or `suspense`: its payload
+`ServerI18nProviderProps` (the request's instance and `routing`) or `ClientI18nProviderProps` (a
+browser instance, not the request's; `loading`, `suspense`, no `routing`). The server `<I18nProvider>` takes no `loading` or `suspense`: its payload
 renders at once, and a namespace still loading shows its own placeholder through
 `useI18n(ns).isLoading`.
 
@@ -148,31 +148,47 @@ export function Title() {
 
 A nested `<I18nProvider>` JOINS the instance of the provider above it while its locale is the one
 that provider renders now: it hands its catalogs into that instance, never a locale, and shares its
-options. Otherwise it has an instance of its own, isolated. The rule holds on every render:
+options. Otherwise it OWNS an instance of its own, isolated. The rule holds on every render, and
+only a change between joining and owning remounts the nested provider's subtree:
 
-- the nested provider moves to another locale: its subtree remounts with an instance of its own;
-  the ancestor's instance, its locale and the locale cookie do not change;
-- it moves back to the ancestor's locale: its instance is released and its subtree remounts inside
-  the ancestor's;
-- the ancestor moves and the nested one does not: the nested one becomes isolated;
-- a whole-app switch (both payloads change together): nothing remounts, component state is kept.
+- joined → own (it moves to another locale, or the ancestor moves and it does not): its subtree
+  remounts with an instance of its own;
+- own → joined (it reaches the locale the ancestor renders): its instance is released and its
+  subtree remounts inside the ancestor's. With the root on `en` and a nested provider on `de`,
+  both moving to `fr` is this case: the nested subtree remounts;
+- own → own (with the root on `en`, a nested provider `de` → `fr`) and joined → joined (a
+  whole-app switch, both payloads together): the provider remounts nothing; the owner switches its
+  instance's locale.
 
-A remount loses the subtree's local state, focus and scroll. Two payloads with the same slot
-(locale, namespace): the one that arrived later wins; arriving together (the first load,
-`router.refresh()`), the inner provider's wins. A `null` slot of a joined provider keeps a catalog
-the instance already has. Catalogs a joined provider handed in stay in the shared instance after it
+A remount loses the subtree's local state, focus and scroll. Next.js itself remounts the `[locale]`
+layout when the segment's param changes (seen on Next 15 and 16), so on a whole-app switch by URL
+the state under it resets anyway; that the provider remounts nothing shows with locale routing by
+cookie and on `router.refresh()`. Two payloads with the same slot (locale, namespace): the one that
+arrived later wins; arriving together (the first load, `router.refresh()`), the inner provider's
+wins. A `null` slot of a joined provider (a catalog that failed on the server) keeps a catalog the
+instance already has: after a `router.refresh()` in which a joined page's namespace failed, Server
+Components show the fallback text while Client Components keep the catalog they had until a full
+reload. With no catalog in the instance, the pair counts as failed and the browser does not request
+it until `i18n.load(ns)`. Catalogs a joined provider handed in stay in the shared instance after it
 unmounts, so the catalogs of visited pages accumulate there.
 
-An instance belongs to the provider that created it. Its plugins are set up after that provider
-commits and torn down when React disconnects its effects (Strict Mode in development and
-`<Activity>` set them up again on the same instance); a render React discards sets up nothing and
-loads nothing; plugins never run on the server. The browser instance pins no namespace: a namespace
+An instance belongs to the provider that created it. The plugins of `<I18nClientOptions>` are set
+up on the OUTERMOST provider's instance only: a nested provider that owns an instance (a preview in
+another locale) gets `onError`, `loader` and `missing` but no plugin, so its switches never write
+the locale cookie through `persist()`. Plugins are set up when that provider commits, before the
+effects of the components below it, and torn down when React disconnects its effects (Strict Mode
+in development and `<Activity>` set them up again on the same instance); a render React discards
+sets up nothing and loads nothing; plugins never run on the server. The instance itself is created in render, so what
+its creation reports — an invalid server `fallbackLocale` — reaches the browser `onError` from that
+render, also from one React then discards. The browser instance pins no namespace: a namespace
 loads when a component holds it with `useI18n(ns)`, and only with a `loader`. A load in flight when
 the provider unmounts may finish; nothing reads it.
 
 In Next.js the locale is the URL: switch it by navigating. `detect()` in `<I18nClientOptions
 plugins>` is not set up (a development build warns once): detect in middleware, `localeDetection`
-in `defineRouting()`. `persist()` and `devtools()` work as usual. `setLocale()` on the instance a
+in `defineRouting()`. The built-in detector is told by its identity, not its name: renamed it is
+still left out, and a plugin of your own named `detect` is set up. `persist()` and `devtools()`
+work as usual. `setLocale()` on the instance a
 Next provider owns switches that instance only, and a development build warns once.
 
 A Client Component of the layout (a sibling of the page) that reads a namespace only the page's

@@ -2140,3 +2140,41 @@ set. Measured after each typegen commit of the review fixes, from `375a5efa`:
   option).
 - **Error code**: `PlatformError.code` and `.route`, read from the error answer's body.
 - **Project id**: the lookup requires a positive safe integer.
+
+## 2026-12-01: lot 0e (second review round: provider, handover, types, gates), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured against
+`0e45e9e6`. Three rows would fail and are rebaselined to what was measured (budget = ceiling =
+the measured size; the cap of `core-icu-devtools` to the measured increment):
+
+| Row                    | Before | After | Budget / ceiling / cap           |
+| ---------------------- | -----: | ----: | -------------------------------- |
+| fw-next-client-default |  7,114 | 7,255 | 7,116 → 7,255 / 7,116 → 7,255    |
+| core-devtools          |    639 |   669 | 644 → 669 / 644 → 669            |
+| core-icu-devtools      |  5,597 | 5,625 | 5,650 unchanged; cap +463 → +465 |
+
+Rows that moved within their budgets: `fw-react-full-composite` 8,818 → 9,000,
+`react-icu-cdn` 6,240 → 6,249 (+9; +628 over `core-icu-cdn` within its +635 cap),
+`fw-react-default` 5,752 → 5,773, `core-plugins` 5,739 → 5,745, `fw-solid-full-composite`
+8,639 → 8,669, `fw-svelte-full-composite` 9,069 → 9,096, `fw-vue-full-composite` 8,606 → 8,629
+(the composites carry `devtools()`: item 7), and ±1–4 B on `core-icu` (5,163 → 5,160) and the
+rows built on it (the `VER` export of item 6 moves the chunking).
+
+What each item cost, measured commit by commit (each row rebuilt from that commit's sources):
+
+| Item                                                                     | fw-next-client-default | fw-react-full-composite | other                                    |
+| ------------------------------------------------------------------------ | ---------------------: | ----------------------: | ---------------------------------------- |
+| 1 a joined boundary passes its keep policy explicitly                    |                    +16 |                     +13 |                                          |
+| 2 the owner's switch honours a joined page's failure of the same commit  |                    +75 |                     +77 |                                          |
+| 3 a payload back to the published locale supersedes a switch in flight   |                    +40 |                     +40 |                                          |
+| 4 plugins on the outermost provider only                                 |                     +3 |                       0 |                                          |
+| 5 plugins set up in the commit (the handover's `useCommit`, re-exported) |                     −4 |                       0 |                                          |
+| 6 `detect()` marked with `Symbol.for("comvi")`, filtered by it           |                     −4 |                      +5 | core-plugins +6, react-icu-cdn +4        |
+| 7 a `devtools()` teardown clears the marking hook it set                 |                      0 |                     +28 | core-devtools +30, core-icu-devtools +28 |
+| 9 a provider of the same instance keeps the handover chain               |                    +15 |                     +19 | react-icu-cdn +5, fw-react-default +15   |
+| 10 (development only), 11 (types), 14 (texts)                            |                      0 |                       0 |                                          |
+| total                                                                    |                   +141 |                    +182 |                                          |
+
+Item 8 (deliver an owner's construction reports after the commit) was tried in two forms and
+measured +41 B on `fw-next-client-default` (7,240 → 7,281), over the ~30 B the brief allows: not
+done, the README states the limit instead.

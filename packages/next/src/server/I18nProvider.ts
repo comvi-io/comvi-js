@@ -21,18 +21,16 @@ const settings = (i18n: ServerInstance): ServerSettings => {
   };
 };
 
+/**
+ * The server provider's props. No `loading` or `suspense`: the payload renders at once, so there
+ * is no first paint to gate; a lazy namespace shows its own placeholder through
+ * `useI18n(ns).isLoading`.
+ */
 export interface ServerI18nProviderProps {
   /** The request's instance: `getI18n({ locale, ns? })`'s `i18n`. It stays on the server. */
   i18n: ServerInstance;
   /** The routing of `defineRouting()`, for `<Link>` and the navigation hooks. */
   routing?: RoutingConfig;
-  /**
-   * Removed (lot 0d): the payload renders at once, so there is no first paint to gate; a lazy
-   * namespace shows its own placeholder through `useI18n(ns).isLoading`.
-   */
-  loading?: never;
-  /** Removed with `loading`. */
-  suspense?: never;
   children?: ReactNode;
 }
 
@@ -60,7 +58,7 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
       );
     // `loading` / `suspense` gated a client render's first paint; this provider's never waits.
     for (const k of ["loading", "suspense"] as const)
-      if (props[k] !== undefined)
+      if ((props as { [P in typeof k]?: unknown })[k] !== undefined)
         throw new TypeError(
           `[@comvi/next] <I18nProvider ${k}> is removed: the server provider renders its payload at once, so there is no first paint to gate. A lazy namespace shows its own placeholder: \`const { isLoading } = useI18n(ns)\``,
         );

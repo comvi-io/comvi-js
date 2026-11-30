@@ -482,35 +482,65 @@ export const MIDDLEWARE_FORBIDDEN = [
 ];
 
 /**
- * The files of a built Next app's middleware: the Edge middleware's `files` of
- * `.next/server/middleware-manifest.json` (Next 15, webpack), or `.next/server/middleware.js`
- * and the chunks it loads (`R.c("…")`, Next 16's Node `proxy.ts`, Turbopack). Paths are
- * relative to `.next`.
+ * The files of a built Next app's middleware, paths relative to `.next`, and what is wrong with
+ * finding them. Two layouts are recognised:
+ * - Edge (Next 15, webpack): the `files` of `.next/server/middleware-manifest.json`, one bundle;
+ * - Node (`server/middleware.js`, Next 16's `proxy.ts`, Turbopack): a stub that `require`s the
+ *   runtime and loads chunks with `R.c("…")`. Its whole chunk graph is followed — every chunk a
+ *   loaded chunk loads too — and every app chunk of `server/middleware.js.nft.json` (the trace
+ *   Next writes of what the middleware reads) is added. At least one chunk besides the stub and
+ *   the runtime it requires must be found, or the layout is not one this scan understands.
  */
 export function middlewareFiles(nextDir) {
   const files = new Set();
+  const problems = [];
   const manifest = path.join(nextDir, "server/middleware-manifest.json");
   if (fs.existsSync(manifest))
     for (const m of Object.values(JSON.parse(fs.readFileSync(manifest, "utf8")).middleware ?? {}))
       for (const f of m.files ?? []) files.add(f);
-  const node = path.join(nextDir, "server/middleware.js");
-  if (fs.existsSync(node)) {
-    files.add("server/middleware.js");
-    for (const [, chunk] of fs.readFileSync(node, "utf8").matchAll(/R\.c\("([^"]+)"\)/g))
-      files.add(chunk);
+  const stub = "server/middleware.js";
+  if (fs.existsSync(path.join(nextDir, stub))) {
+    const read = (f) => fs.readFileSync(path.join(nextDir, f), "utf8");
+    const runtime = new Set(
+      [...read(stub).matchAll(/require\("\.\/([^"]+)"\)/g)].map(([, f]) => `server/${f}`),
+    );
+    const nft = path.join(nextDir, `${stub}.nft.json`);
+    if (fs.existsSync(nft))
+      for (const f of JSON.parse(fs.readFileSync(nft, "utf8")).files ?? []) {
+        const p = path.posix.normalize(`server/${f}`);
+        if (!p.startsWith("..") && p.endsWith(".js") && fs.existsSync(path.join(nextDir, p)))
+          files.add(p);
+      }
+    files.add(stub);
+    // The whole chunk graph: from the stub and the traced chunks, every chunk a chunk loads.
+    const todo = [...files];
+    while (todo.length)
+      for (const [, chunk] of read(todo.pop()).matchAll(/R\.c\("([^"]+)"\)/g))
+        if (!files.has(chunk)) {
+          if (!fs.existsSync(path.join(nextDir, chunk)))
+            problems.push(`the middleware loads ${chunk}, which is not in the build`);
+          else {
+            todo.push(chunk);
+            files.add(chunk);
+          }
+        }
+    if (![...files].some((f) => f !== stub && !runtime.has(f)))
+      problems.push(
+        `unrecognised middleware layout under ${nextDir}: ${stub} loads no chunk besides its runtime`,
+      );
   }
-  return [...files];
+  return { files: [...files], problems };
 }
 
 /**
  * Problems with a built Next app's middleware chunk: a forbidden text in it, or no middleware
- * file found. Control: each forbidden text is somewhere in the server build (the app uses the
- * server helper), so a text that stops matching the build is a problem, not a pass.
+ * file found, or a layout the scan does not recognise. Control: each forbidden text is
+ * somewhere in the server build (the app uses the server helper), so a text that stops
+ * matching the build is a problem, not a pass.
  */
 export function middlewareChunkProblems(nextDir) {
-  const files = middlewareFiles(nextDir);
+  const { files, problems } = middlewareFiles(nextDir);
   if (files.length === 0) return [`no middleware chunk under ${nextDir}`];
-  const problems = [];
   const read = (f) => fs.readFileSync(path.join(nextDir, f), "utf8");
   for (const { what, text } of MIDDLEWARE_FORBIDDEN) {
     const hits = files.filter((f) => text.test(read(f)));

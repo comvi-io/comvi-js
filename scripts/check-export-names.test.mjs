@@ -216,6 +216,41 @@ test("conditions resolve in the map's order: a react-server build after `default
       defaultFirst: true,
     }),
   ]);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /in the \.d\.ts, not in the dist: onServer/);
+  assert.equal(failures.length, 2);
+  // The server file is in the map but shadowed by `default`, and its names are in no build.
+  assert.match(failures[0], /\.\/dist\/index\.server\.js .*no combination of conditions reaches/);
+  assert.match(failures[1], /in the \.d\.ts, not in the dist: onServer/);
+});
+
+test("a target of the exports map that no combination of conditions reaches fails (lot 0e)", async () => {
+  // `react-server.default` before `react-server.development`: the development RSC build is in
+  // the map, built, and never resolved — RSC development silently runs the production build.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-export-names-"));
+  fs.mkdirSync(path.join(dir, "dist"));
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "@fixture/pkg",
+      exports: {
+        ".": {
+          types: "./dist/root.d.ts",
+          "react-server": {
+            default: "./dist/index.server.js",
+            development: "./dist/index.server.dev.js",
+          },
+          development: "./dist/index.dev.js",
+          default: "./dist/index.js",
+        },
+      },
+    }),
+  );
+  for (const f of ["index.server.js", "index.server.dev.js", "index.dev.js", "index.js"])
+    fs.writeFileSync(path.join(dir, "dist", f), "export const both = 1;\n");
+  fs.writeFileSync(path.join(dir, "dist", "root.d.ts"), "export declare const both: number;\n");
+  const { failures } = await checkPackages([dir]);
+  assert.equal(failures.length, 1, failures.join("\n"));
+  assert.match(
+    failures[0],
+    /\.\/dist\/index\.server\.dev\.js .*no combination of conditions reaches/,
+  );
 });

@@ -9,7 +9,13 @@
  *   exports every declared value but the ones only the other build has: the hooks and `<T>`
  *   (default build only) and `createGetI18n` (`react-server` build only). A shared export
  *   missing from one build fails;
- * - the development twin of each build exports what the production one does.
+ * - the development twin of each build exports what the production one does;
+ * - under each of the four condition combinations an app's bundler or Node uses (react-server
+ *   or not, development or not) the map RESOLVES — first matching key, in its order — to a build
+ *   of its own that exports that build's contract (lot 0e: a `default` above `development`
+ *   would silently give RSC development the production build);
+ * - the public names an app imports are pinned here, apart from the declarations, so a name
+ *   deleted from the builds and the declarations together fails too.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -97,6 +103,56 @@ const contract = {
   default: rootTypes.values.filter((n) => !SERVER_ONLY.has(n)),
 };
 
+/**
+ * The file `node` resolves to under `active`, as Node and the bundlers resolve: the FIRST key in
+ * the map's order that is active (`default` always is, `types` never).
+ */
+const resolve = (node: unknown, active: Set<string>): string | undefined => {
+  if (typeof node === "string") return node;
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "types" || (k !== "default" && !active.has(k))) continue;
+    const f = resolve(v, active);
+    if (f !== undefined) return f;
+  }
+  return undefined;
+};
+const COMBINATIONS: [string, string[]][] = [
+  ["react-server + development", ["react-server", "development", "import"]],
+  ["react-server", ["react-server", "import"]],
+  ["development", ["development", "import"]],
+  ["production", ["import"]],
+];
+
+/** The values an app imports from the root, pinned apart from the declarations. */
+const PINNED = {
+  both: [
+    "I18nClientOptions",
+    "I18nProvider",
+    "Link",
+    "api",
+    "cdn",
+    "createCatalogStore",
+    "createGetPathname",
+    "createI18n",
+    "defineRouting",
+    "detect",
+    "devtools",
+    "displayName",
+    "formatCurrency",
+    "formatDate",
+    "formatDateRange",
+    "formatList",
+    "formatNumber",
+    "formatRelativeTime",
+    "getAlternates",
+    "hasLocale",
+    "negotiate",
+    "persist",
+  ],
+  client: ["T", "useFormat", "useI18n", "useLocale", "useLocalizedRouter", "usePathname"],
+  server: ["createGetI18n"],
+};
+
 describe("the @comvi/next root", () => {
   it("has a `types` target, a react-server build and a default build", () => {
     expect(Object.keys(root).sort()).toEqual(
@@ -131,6 +187,23 @@ describe("the @comvi/next root", () => {
     expect(contract["react-server"].filter((n) => SERVER_ONLY.has(n))).toEqual([
       ...SERVER_ONLY,
     ]);
+  });
+
+  it.each(COMBINATIONS)(
+    "under %s the map resolves to a build of its own, which exports exactly its contract",
+    (_, conds) => {
+      const files = COMBINATIONS.map(([, c]) => resolve(pkg.exports["."], new Set(c)));
+      // Four combinations, four builds: none shadowed by a key above it.
+      expect(new Set(files).size).toBe(4);
+      const f = resolve(pkg.exports["."], new Set(conds))!;
+      const want = conds.includes("react-server") ? contract["react-server"] : contract.default;
+      expect(runtime(f)).toEqual(want);
+    },
+  );
+
+  it("exports the pinned public names: the shared ones from both builds, each build its own", () => {
+    expect(contract.default).toEqual([...PINNED.both, ...PINNED.client].sort());
+    expect(contract["react-server"]).toEqual([...PINNED.both, ...PINNED.server].sort());
   });
 
   it("each development build exports what its production build does", () => {

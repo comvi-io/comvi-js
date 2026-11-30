@@ -47,7 +47,11 @@ export type Loader = (
   signal: AbortSignal,
 ) => Promise<CatalogInput | Catalog>;
 
-/** A plugin: set up once by `createI18n`; the returned function runs on `destroy()`. */
+/**
+ * A plugin: `createI18n` sets it up; the returned function runs on `destroy()`. A binding may also
+ * tear it down while the instance lives and call `setup` again on the same instance afterwards
+ * (Strict Mode, `<Activity>` in `@comvi/next`): each `setup` call is undone by its own teardown.
+ */
 export interface Plugin {
   name: string;
   setup(i18n: I18n): void | (() => void);

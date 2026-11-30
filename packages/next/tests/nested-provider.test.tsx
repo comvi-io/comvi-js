@@ -91,12 +91,12 @@ describe("a nested provider", () => {
       </I18nClientOptions>,
     );
     await act(async () => {});
-    expect(made).toHaveLength(2);
     expect(screen.getByTestId("layout").textContent).toBe("en|Hi");
     expect(screen.getByTestId("mixed").textContent).toBe("de|Hallo");
     expect(seen.get("mixed")![0]).not.toBe(seen.get("layout")![0]);
-    // Set up after commit, the nested provider's effect first: the order is not the contract.
-    expect(made.map((i) => i.locale).sort()).toEqual(["de", "en"]);
+    expect(seen.get("mixed")![0].locale).toBe("de");
+    // Plugins are the outermost provider's (lot 0e item 4): the isolated one has none.
+    expect(made).toEqual([seen.get("layout")![0]]);
   });
 
   it("decides on every render (lot 0d): a later payload of another locale isolates it; the ancestor keeps its locale", async () => {
@@ -111,12 +111,16 @@ describe("a nested provider", () => {
       </I18nClientOptions>
     );
     const { rerender } = render(tree("en"));
+    await act(async () => {});
+    const shared = seen.get("page")![0];
     await act(async () => rerender(tree("de")));
-    // Joined at mount, isolated now: an instance of its own for the new locale; the shared one stays.
-    expect(made).toHaveLength(2);
-    expect(made[0].locale).toBe("en");
+    // Joined at mount, isolated now: an instance of its own for the new locale; the shared one
+    // stays, and keeps the only plugin registration (the outermost provider's, lot 0e item 4).
+    expect(made).toEqual([shared]);
+    expect(shared.locale).toBe("en");
     expect(screen.getByTestId("page").textContent).toBe("de|de");
-    expect(seen.get("page")![0]).toBe(made[1]);
+    expect(seen.get("page")![0]).not.toBe(shared);
+    expect(seen.get("page")![0].locale).toBe("de");
   });
 });
 
