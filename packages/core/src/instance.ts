@@ -932,14 +932,16 @@ export const createI18n = (o: I18nOptions): I18n => {
         if (c != S.c) pub(S.locale, c);
       }
     },
-    has: (key, q = {}) => {
-      const ch = chain(loc(q.locale, S.locale));
+    // Options are read from the object's OWN properties, as `t()` reads its params (lot K1
+    // review item 6).
+    has: (key, q) => {
+      const ch = chain(loc(arg(q, "locale") as string, S.locale));
       return (
         look(
           S,
           key,
-          q.ns || D,
-          q.fallback === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
+          (arg(q, "ns") as string) || D,
+          arg(q, "fallback") === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
         ) >= 0
       );
     },

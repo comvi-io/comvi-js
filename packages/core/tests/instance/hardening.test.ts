@@ -248,6 +248,28 @@ describe("fallbackLocale is read as given", () => {
     );
   });
 
+  it("has() reads its options from OWN properties, as t() does (lot K1 review item 6)", () => {
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "de",
+      messages: { en: {}, de: { k: "K" } },
+      catalogs: { shop: { en: { s: "S" } } },
+    });
+    const inherited = <T extends object>(o: T) => Object.create(o) as T;
+    expect(i18n.has("k", inherited({ locale: "de", fallback: false }))).toBe(true);
+    expect(i18n.has("s", inherited({ ns: "shop" }))).toBe(false);
+    expect(i18n.t("s", inherited({ ns: "shop" }) as never)).toBe("s");
+    expect(i18n.has("k", { fallback: false })).toBe(false);
+  });
+
+  it("has() called FIRST on a fresh instance with an invalid locale reports invalid_locale itself", () => {
+    const { i18n, errors } = make({ locale: "en", messages: { en: { a: "A" } } });
+    expect(i18n.has("a", { locale: "x_y_!!" })).toBe(true);
+    expect(errors.map((e: I18nError) => [e.code, e.locale])).toEqual([
+      ["invalid_locale", "x_y_!!"],
+    ]);
+  });
+
   it("has() with an invalid locale reports invalid_locale and answers for the locale t() renders in (lot K1 C7)", () => {
     const { i18n, errors } = make({
       locale: "de",
