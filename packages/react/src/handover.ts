@@ -147,25 +147,28 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
     [i, base, catalogs, loc, up],
   );
   useCommit(put, [i, catalogs]);
+  /** This handover's switch in flight (0: none). */
+  const q = useRef<unknown>(0);
   // The locale is decided when the instance, the target or the payload changes, by the CURRENT
   // payload — while the target is still pursued: a new payload never undoes a setLocale() made
   // since. Runs after the catalogs effect, so the switch finds the handed-over catalogs in place.
   useCommit(() => {
     // The core's switch of a handover: a pair the current payload carries as `null` is the
     // server's result (not asked for again, no reason to stay), where `setLocale()` retries it —
-    // so is one a nested payload committed in this same commit carries (a joined page's).
-    if (go && target != i.locale) {
+    // so is one a nested payload committed in this same commit carries (a joined page's). A
+    // target back to the published locale while this handover's switch is still in flight
+    // supersedes that switch, or it would land under the new target.
+    if (go ? target != i.locale : q.current && target == h[2]) {
       let p = catalogs;
       for (const c of x) for (const n of Object.keys(c)) (p = N(p))[n] = N(p[n], c[n]);
-      void core(i)
-        .L(target, p)
-        .then(
-          (f) =>
-            // Refused (reported through onError already: load_failed; the render refused an
-            // invalid tag): give the target up for this payload, so the subtree renders the
-            // instance's locale instead of keys in the target. Overtaken: nothing to give up.
-            f && setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h)),
-        );
+      const r = (q.current = core(i).L(target!, p));
+      void r.then((f) => {
+        if (q.current == r) q.current = 0;
+        // Refused (reported through onError already: load_failed; the render refused an
+        // invalid tag): give the target up for this payload, so the subtree renders the
+        // instance's locale instead of keys in the target. Overtaken: nothing to give up.
+        if (f) setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h));
+      });
     }
   }, [i, target, catalogs]);
   return provide(v, children);
