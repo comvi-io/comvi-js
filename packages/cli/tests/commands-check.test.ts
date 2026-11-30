@@ -660,6 +660,8 @@ describe("comvi check", () => {
         syntax: [],
         unclosedTag: [],
         unsupportedIcu: [],
+        reserved: [],
+        tagParam: [],
         identical: [],
         localeUnknown: false,
       };
@@ -673,6 +675,7 @@ describe("comvi check", () => {
           unclosedTag: [],
           unsupportedIcu: [],
           reserved: [],
+          tagParam: [],
           localeUnknown: false,
         },
         translationsPath: "./src/locales",
@@ -698,6 +701,7 @@ describe("comvi check", () => {
           unclosedTag: 0,
           unsupportedIcu: 0,
           reserved: 0,
+          tagParam: 0,
           identical: 0,
         },
         errors: 2,
@@ -725,6 +729,7 @@ describe("comvi check", () => {
         "unclosedTag",
         "unsupportedIcu",
         "reserved",
+        "tagParam",
         "localeUnknown",
       ]);
       expect(output.stdout).toBe(JSON.stringify(report, null, 2));
@@ -742,6 +747,7 @@ describe("comvi check", () => {
         x: "{p, number}",
         y: "{p}",
         z: "{ns} <key>x</key>",
+        q: "{n} <n>x</n>",
       });
       await write("src/locales/de.json", {
         v: "<b>x</i>",
@@ -768,6 +774,7 @@ describe("comvi check", () => {
         "syntax  de:v  `</i>` closes no open tag",
         "unsupported ICU  de:y  time",
         "reserved name  en:z  key, ns: used by t() or <T>, never a message param — rename it",
+        "tag and param  en:q  n: a {param} and a <tag> of one name — rename one",
       ]) {
         expect(output.stdout).toContain(line);
       }

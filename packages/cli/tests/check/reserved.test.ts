@@ -26,12 +26,12 @@ describe("check rule: reserved (COM-214)", () => {
       {},
       {},
       {
-        translations: { en: { shop: { k: "{ns} {locale} <ns>x</ns>" } }, de: { shop: {} } },
+        translations: { en: { shop: { k: "{ns} {locale} <key>x</key>" } }, de: { shop: {} } },
         namespaces: ["shop"],
       },
     );
 
-    expect(report.source.reserved).toEqual([{ key: "shop:k", names: ["locale", "ns"] }]);
+    expect(report.source.reserved).toEqual([{ key: "shop:k", names: ["key", "locale", "ns"] }]);
     expect(report.errors).toBe(2); // the reserved names, and the missing de translation
   });
 
@@ -43,5 +43,28 @@ describe("check rule: reserved (COM-214)", () => {
 
     expect(report.source.reserved).toEqual([]);
     expect(report.ok).toBe(true);
+  });
+
+  it("reports reserved names in target messages too: a target-only tag, a target-only key (B7)", () => {
+    const report = check(
+      { a: "Hello", b: "Bye" },
+      { a: "Hallo <key>x</key>", b: "Tschüss", extra: "{ref}" },
+    );
+
+    expect(report.source.reserved).toEqual([]);
+    expect(report.locales.de.reserved).toEqual([
+      { key: "a", names: ["key"] },
+      { key: "extra", names: ["ref"] },
+    ]);
+    expect(report.summary.reserved).toBe(2);
+    expect(report.ok).toBe(false);
+  });
+
+  it("reports a target that uses the source's reserved name too, per locale", () => {
+    const report = check({ a: "{ns}" }, { a: "{ns}" });
+
+    expect(report.source.reserved).toEqual([{ key: "a", names: ["ns"] }]);
+    expect(report.locales.de.reserved).toEqual([{ key: "a", names: ["ns"] }]);
+    expect(report.summary.reserved).toBe(2);
   });
 });

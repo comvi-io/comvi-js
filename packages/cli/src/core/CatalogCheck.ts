@@ -77,6 +77,12 @@ export interface CatalogCheckReservedFinding {
   names: string[];
 }
 
+export interface CatalogCheckTagParamFinding {
+  key: string;
+  /** Each name the message uses both as a `{param}` and as a `<tag>`, once, sorted. */
+  names: string[];
+}
+
 export interface CatalogCheckUnsupportedIcuFinding {
   key: string;
   argumentType: string;
@@ -101,12 +107,10 @@ export interface CatalogCheckSourceReport {
   unclosedTag: CatalogCheckUnclosedTagFinding[];
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
-  /**
-   * Error: a param or tag with a name `t()` or `<T>` keeps for itself (`ns`, `locale`,
-   * `i18nKey`, `key`, …: the list the type generator refuses, COM-214). It never receives a
-   * value, and the types cannot be generated.
-   */
+  /** Error: a param or tag with a reserved name ({@link CatalogCheckLocaleReport.reserved}). */
   reserved: CatalogCheckReservedFinding[];
+  /** Error: a name that is both a param and a tag ({@link CatalogCheckLocaleReport.tagParam}). */
+  tagParam: CatalogCheckTagParamFinding[];
   /** `Intl` does not know the source locale: only `other` was checked. */
   localeUnknown: boolean;
 }
@@ -132,6 +136,17 @@ export interface CatalogCheckLocaleReport {
   unclosedTag: CatalogCheckUnclosedTagFinding[];
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
+  /**
+   * Error: a param or tag with a reserved name (COM-214: `ns`, `locale`, `markers`,
+   * `default`, `i18nKey`, `components`, `key`, …), the list the type generator refuses. Each
+   * message of the locale is judged on its own, a key the source lacks included.
+   */
+  reserved: CatalogCheckReservedFinding[];
+  /**
+   * Error: a name the message uses both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`):
+   * the type generator refuses it, one value cannot be a value and a tag handler.
+   */
+  tagParam: CatalogCheckTagParamFinding[];
   /** Warning (opt-in): the target message equals the source message. */
   identical: string[];
   /** `Intl` does not know the locale: only `other` and exact selectors were checked. */
@@ -151,6 +166,7 @@ export interface CatalogCheckSummary {
   unclosedTag: number;
   unsupportedIcu: number;
   reserved: number;
+  tagParam: number;
   identical: number;
 }
 
@@ -288,6 +304,7 @@ export class CatalogCheck {
       unclosedTag: [],
       unsupportedIcu: [],
       reserved: [],
+      tagParam: [],
       localeUnknown: pluralCategories(source, "cardinal") === undefined,
     };
     const sourceShapes = new Map<string, Shape>();
@@ -316,8 +333,7 @@ export class CatalogCheck {
         if (shape.unclosed.length > 0) {
           sourceReport.unclosedTag.push({ key: id, tags: shape.unclosed });
         }
-        const reserved = sorted([...shape.params, ...shape.tags].filter(reservedReason));
-        if (reserved.length > 0) sourceReport.reserved.push({ key: id, names: reserved });
+        judgeNames(id, shape, sourceReport);
       }
     }
 
@@ -333,13 +349,15 @@ export class CatalogCheck {
       unclosedTag: sourceReport.unclosedTag.length,
       unsupportedIcu: sourceReport.unsupportedIcu.length,
       reserved: sourceReport.reserved.length,
+      tagParam: sourceReport.tagParam.length,
       identical: 0,
     };
     let errors =
       sourceReport.emptySource.length +
       sourceReport.unsupportedIcu.length +
       sourceReport.syntax.length +
-      sourceReport.reserved.length;
+      sourceReport.reserved.length +
+      sourceReport.tagParam.length;
     let warnings = sourceReport.unclosedTag.length;
     for (const plural of sourceReport.plural) {
       if (plural.problem === "missing-category") warnings++;
@@ -359,6 +377,8 @@ export class CatalogCheck {
         syntax: [],
         unclosedTag: [],
         unsupportedIcu: [],
+        reserved: [],
+        tagParam: [],
         identical: [],
         localeUnknown: pluralCategories(target, "cardinal") === undefined,
       };
@@ -367,8 +387,16 @@ export class CatalogCheck {
         const sourceMessages = sourceCatalog(namespace);
         const targetMessages = translations[target]?.[namespace] ?? {};
 
+        // Each target message is scanned once, here.
+        const targetShapes = new Map<string, Shape>();
         for (const key of Object.keys(targetMessages).sort()) {
           if (!hasOwnKey(sourceMessages, key)) report.stale.push(label(namespace, key));
+          // Every message the locale has, a key the source lacks included: the names a
+          // translator wrote are judged where they were written.
+          if (isBlank(targetMessages[key])) continue;
+          const shape = shapeOf(targetMessages[key]);
+          targetShapes.set(key, shape);
+          judgeNames(label(namespace, key), shape, report);
         }
 
         for (const key of Object.keys(sourceMessages).sort()) {
@@ -383,7 +411,7 @@ export class CatalogCheck {
             continue;
           }
 
-          compareMessages(id, sourceShape, shapeOf(targetValue!), target, report, {
+          compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
           });
 
@@ -401,7 +429,9 @@ export class CatalogCheck {
         report.select.length +
         report.tags.length +
         report.syntax.length +
-        report.unsupportedIcu.length;
+        report.unsupportedIcu.length +
+        report.reserved.length +
+        report.tagParam.length;
       warnings += report.stale.length + report.unclosedTag.length + report.identical.length;
 
       summary.missing += report.missing.length;
@@ -413,6 +443,8 @@ export class CatalogCheck {
       summary.syntax += report.syntax.length;
       summary.unclosedTag += report.unclosedTag.length;
       summary.unsupportedIcu += report.unsupportedIcu.length;
+      summary.reserved += report.reserved.length;
+      summary.tagParam += report.tagParam.length;
       summary.identical += report.identical.length;
       locales[target] = report;
     }
@@ -427,6 +459,18 @@ export class CatalogCheck {
       ok: errors === 0 && (!strict || warnings === 0),
     };
   }
+}
+
+/** The names a message may not use: reserved ones, and one both a param and a tag. */
+function judgeNames(
+  key: string,
+  shape: Shape,
+  report: Pick<CatalogCheckLocaleReport, "reserved" | "tagParam">,
+): void {
+  const reserved = sorted([...shape.params, ...shape.tags].filter(reservedReason));
+  if (reserved.length > 0) report.reserved.push({ key, names: reserved });
+  const both = sorted(shape.tags.filter((tag) => shape.params.includes(tag)));
+  if (both.length > 0) report.tagParam.push({ key, names: both });
 }
 
 function compareMessages(
