@@ -15,6 +15,7 @@ import {
   POLICY_LOCALES,
   RESPONSE_CASES,
   type PolicyRequest,
+  type PolicyResponse,
   type ResponseSettings,
 } from "@comvi/test-utils/routingPolicyContract";
 import { ACCEPT_LANGUAGE_CASES } from "@comvi/test-utils/acceptLanguageTable";
@@ -163,27 +164,58 @@ describe("routing-policy contract (nuxt): B8 cookie control", () => {
 let ran = 0;
 const named = RESPONSE_CASES.filter((row) => row.differs?.nuxt);
 
+/** One request of a row, as the route middleware answers it (on the server or in the browser). */
+async function respond(
+  settings: ResponseSettings,
+  request: PolicyRequest,
+  kind: string,
+  from: string | undefined,
+  expected: PolicyResponse,
+): Promise<PolicyResponse> {
+  // A document load runs the middleware on the server; a client navigation runs it in
+  // the browser, on an app that shows the locale of the page it comes from.
+  vi.stubGlobal("__COMVI_TEST_SERVER__", !(kind === "client" || kind === "switch"));
+  // A request the browser makes without navigating reaches the server with
+  // `Sec-Fetch-Dest` other than `document`.
+  if (kind === "fetch")
+    request = { ...request, headers: { ...request.headers, "sec-fetch-dest": "empty" } };
+  const comvi = runtimeComvi(settings);
+  const start = from ? (from.split("/")[1] ?? "") : "";
+  const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
+  const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
+  const answer: PolicyResponse = {
+    status: result ? (result.redirectCode as 307) : 200,
+    location: result ? result.path : null,
+    locale,
+    cookie: written ? (written.value ?? null) : null,
+  };
+  if (expected.then && result) {
+    const target = new URL(result.path, "https://example.com");
+    const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
+    answer.then = await respond(
+      settings,
+      {
+        ...request,
+        path: target.pathname,
+        query: Object.fromEntries(target.searchParams),
+        cookies: {
+          ...request.cookies,
+          ...(name && answer.cookie ? { [name]: answer.cookie } : {}),
+        },
+      },
+      kind === "switch" ? "client" : kind,
+      request.path,
+      expected.then,
+    );
+  }
+  return answer;
+}
+
 describe("routing-policy contract (nuxt): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
     "$kind: $why",
     async ({ settings, request, kind, from, expected }) => {
-      // A document load runs the middleware on the server; a client navigation runs it in
-      // the browser, on an app that shows the locale of the page it comes from.
-      if (kind === "client" || kind === "switch") vi.stubGlobal("__COMVI_TEST_SERVER__", false);
-      // A request the browser makes without navigating reaches the server with
-      // `Sec-Fetch-Dest` other than `document`.
-      if (kind === "fetch")
-        request = { ...request, headers: { ...request.headers, "sec-fetch-dest": "empty" } };
-      const comvi = runtimeComvi(settings);
-      const start = from ? (from.split("/")[1] ?? "") : "";
-      const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
-      const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
-      expect({
-        status: result ? result.redirectCode : 200,
-        location: result ? result.path : null,
-        locale,
-        cookie: written ? written.value : null,
-      }).toEqual(expected);
+      expect(await respond(settings, request, kind, from, expected)).toEqual(expected);
       ran++;
     },
   );

@@ -9,7 +9,6 @@ import {
 import {
   splitPathAndSuffix,
   stripLocalePrefix,
-  extractLocaleFromPath,
   buildLocalizedPath,
   setQueryParamInSuffix,
 } from "../utils/locale-path";
@@ -113,10 +112,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   );
   if (localized !== pathname) {
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
+    // A locale query parameter the request carries names the locale the redirect goes
+    // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
-      extractLocaleFromPath(pathname, locales) !== undefined &&
-      queryParam !== undefined &&
-      Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
+      queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
     // This redirect ends a link's switch here: the redirected run must not take it again.
     delete state._comviTarget;
     return navigateTo(

@@ -775,7 +775,8 @@ describe("i18n middleware", () => {
         query: { lang: "xx" },
       });
 
-      expect(result).toEqual({ path: "/de?lang=xx", redirectCode: 307 });
+      // The redirect names the locale it goes to (review item 1).
+      expect(result).toEqual({ path: "/de?lang=de", redirectCode: 307 });
       const localeState = rendered();
       expect(localeState.value).toBe("de");
     });

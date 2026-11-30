@@ -21,6 +21,7 @@ import {
   POLICY_LOCALES,
   RESPONSE_CASES,
   type PolicyRequest,
+  type PolicyResponse,
   type ResponseSettings,
 } from "@comvi/test-utils/routingPolicyContract";
 import { createMiddleware } from "../src/middleware/createMiddleware";
@@ -103,34 +104,58 @@ describe("routing-policy contract (next): B8 cookie control", () => {
 let ran = 0;
 const named = RESPONSE_CASES.filter((row) => row.differs?.next);
 
+/** One request of a row, as the adapter and (in Next) the browser answer it. */
+function respond(
+  settings: ResponseSettings,
+  req: PolicyRequest,
+  kind: Kind,
+  from: string | undefined,
+  expected: PolicyResponse,
+): PolicyResponse {
+  const result = run(settings, req, kind);
+  let cookie = result.written ? result.written.value : null;
+  if (kind === "switch" && isAppNavigation(req.path)) {
+    // `<Link locale>` / `push(href, { locale })` record the named locale in the browser.
+    cookie = extractLocaleFromPath(req.path, result.config.locales) ?? null;
+  }
+  if (kind === "client" && result.status === 200 && cookie === null) {
+    // What the routing provider writes in the browser once the page has landed.
+    const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
+    const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
+    const previous = from ? run(settings, { ...req, path: from }).locale : expected.locale;
+    cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
+  }
+  const answer: PolicyResponse = {
+    status: result.status as PolicyResponse["status"],
+    location: result.location,
+    locale: result.locale,
+    cookie,
+  };
+  if (expected.then && result.location) {
+    // Follow the redirect once, as the browser would: its URL and the cookie it now holds.
+    const target = new URL(result.location, ORIGIN);
+    const name = cookieName(settings);
+    answer.then = respond(
+      settings,
+      {
+        ...req,
+        path: target.pathname,
+        query: Object.fromEntries(target.searchParams),
+        cookies: { ...req.cookies, ...(name && cookie ? { [name]: cookie } : {}) },
+      },
+      kind === "switch" ? "client" : kind,
+      req.path,
+      expected.then,
+    );
+  }
+  return answer;
+}
+
 describe("routing-policy contract (next): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
     "$kind: $why",
     ({ settings, request: req, kind, from, expected }) => {
-      const result = run(settings, req, kind);
-      let cookie = result.written ? result.written.value : null;
-      if (kind === "switch" && isAppNavigation(req.path)) {
-        // `<Link locale>` / `push(href, { locale })` record the named locale in the browser.
-        cookie = extractLocaleFromPath(req.path, result.config.locales) ?? null;
-      }
-      if (kind === "client" && result.status === 200 && cookie === null) {
-        // What the routing provider writes in the browser once the page has landed.
-        const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
-        const routing: Routing = defineRouting({
-          locales,
-          defaultLocale,
-          localePrefix,
-          localeCookie,
-        });
-        const previous = from ? run(settings, { ...req, path: from }).locale : expected.locale;
-        cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
-      }
-      expect({
-        status: result.status,
-        location: result.location,
-        locale: result.locale,
-        cookie,
-      }).toEqual(expected);
+      expect(respond(settings, req, kind, from, expected)).toEqual(expected);
       ran++;
     },
   );

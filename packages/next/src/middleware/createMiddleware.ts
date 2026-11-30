@@ -7,6 +7,7 @@ import {
   normalizeRoutingOptions,
   resolveAcceptLanguage,
   selectLocale,
+  setQueryParamInSuffix,
   validatePathnames,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
@@ -155,6 +156,12 @@ export function createMiddleware(config: MiddlewareConfig) {
     if (isRedirect) {
       const url = request.nextUrl.clone();
       url.pathname = publicPathname;
+      // A locale query parameter the request carries names the locale the redirect
+      // goes to, or the next request would select the stale one again. Other
+      // parameters stay as they were written.
+      if (queryParam && url.searchParams.has(queryParam)) {
+        url.search = setQueryParamInSuffix(url.search, queryParam, locale);
+      }
       response = NextResponse.redirect(url);
     } else {
       const internalPathname = getInternalPathname(locale, canonicalPathname);

@@ -434,6 +434,12 @@ export interface PolicyResponse {
   locale: string;
   /** The locale cookie the response (or, in Next, the browser) writes; `null`: none. */
   cookie: string | null;
+  /**
+   * For a redirect: the answer to following its `Location` once, as the same kind of
+   * request, with the cookie the first response wrote. A redirect that undoes the locale
+   * its own URL named would show here as a second redirect.
+   */
+  then?: PolicyResponse;
 }
 
 export interface ResponseCase {
@@ -549,8 +555,25 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     kind: "document",
     settings: { ...AS_NEEDED, localeDetection: { order: ["cookie", "query"], queryParam: "lang" } },
     request: { path: "/about", query: { lang: "fr" }, cookies: { [DEFAULT_COOKIE]: "de" } },
-    root: to("/fr/about?lang=fr", "fr", "fr"),
-    all: to("/de/about?lang=fr", "de"),
+    root: { ...to("/fr/about?lang=fr", "fr", "fr"), then: page("fr") },
+    // The redirect names de: the stale `lang=fr` would select fr on the next request.
+    all: { ...to("/de/about?lang=de", "de"), then: page("de") },
+  }),
+  ...underEach({
+    why: "/en/about?lang=de&x=1 (the prefix wins): the redirect sets lang=en, keeps x",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: { queryParam: "lang" } },
+    request: { path: "/en/about", query: { lang: "de", x: "1" } },
+    root: { ...to("/about?lang=en&x=1", "en", "en"), then: page("en") },
+    all: { ...to("/about?lang=en&x=1", "en", "en"), then: page("en") },
+  }),
+  ...underEach({
+    why: "/about?x=1 with a de cookie: a query without the locale parameter is kept as it is",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: { queryParam: "lang" } },
+    request: { path: "/about", query: { x: "1" }, cookies: { [DEFAULT_COOKIE]: "de" } },
+    root: page("en"),
+    all: { ...to("/de/about?x=1", "de"), then: page("de") },
   }),
   ...underEach({
     why: "a plain link from /de/about to /about with a de cookie",
