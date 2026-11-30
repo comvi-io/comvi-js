@@ -978,7 +978,10 @@ describe("nuxt module setup", () => {
         '[@comvi/nuxt] `comvi.timeZone` is required: the server and the browser must format dates in one zone. Add it to nuxt.config, e.g. `comvi: { timeZone: "UTC" }`.',
       );
       await expect(
-        definition.setup({ locales: ["en"], timeZone: "Mars/Olympus" }, createNuxtStub()),
+        definition.setup(
+          { locales: ["en"], defaultLocale: "en", timeZone: "Mars/Olympus" },
+          createNuxtStub(),
+        ),
       ).rejects.toThrow('[@comvi/nuxt] `comvi.timeZone` "Mars/Olympus" is not a time zone.');
     });
 

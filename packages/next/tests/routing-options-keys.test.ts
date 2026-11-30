@@ -74,3 +74,17 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
     ).not.toThrow();
   });
 });
+
+describe("defaultLocale must be one of locales (review item 10)", () => {
+  it("createMiddleware (development build) throws, naming it", () => {
+    expect(() => createMiddleware({ locales: ["de"], defaultLocale: "en" } as never)).toThrow(
+      '[@comvi/next] `defaultLocale` ("en") must be one of `locales`.',
+    );
+  });
+
+  it("defineRouting throws too", () => {
+    expect(() => defineRouting({ locales: ["de"], defaultLocale: "en" } as never)).toThrow(
+      "must be one of `locales`",
+    );
+  });
+});

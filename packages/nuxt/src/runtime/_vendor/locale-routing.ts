@@ -371,6 +371,7 @@ function lookupPathname(path: string, locale: string, pathnames: PathnamesMap): 
 export const ROUTING_ERRORS = {
   unknown_key: "is not an option",
   invalid_value: "must be one of",
+  default_locale: "must be one of `locales`",
   later: "is not available yet: it arrives in a later 0.8 release",
   not_absolute: 'must start with "/"',
   trailing_slash: 'must not end with "/"',
@@ -495,6 +496,15 @@ export function checkRoutingOptions(
     if (LATER_KEYS.includes(key) && record[key] !== undefined) {
       throw routingError(pkg, "later", where);
     }
+  }
+  const locales = record.locales;
+  const codes = Array.isArray(locales)
+    ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
+    : [];
+  const defaultLocale = record.defaultLocale;
+  if (codes.length > 0 && !codes.includes(defaultLocale as string)) {
+    const where = "`" + prefix + "defaultLocale` (" + JSON.stringify(defaultLocale) + ")";
+    throw routingError(pkg, "default_locale", where);
   }
   const mode = record.localePrefix;
   if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {

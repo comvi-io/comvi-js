@@ -133,3 +133,17 @@ describe("locales repeated after layers merge (2.1)", () => {
     expect(localeObjects).toEqual({ en: { code: "en", name: "English" }, de: { code: "de" } });
   });
 });
+
+describe("defaultLocale must be one of locales (review item 10)", () => {
+  it("a build error that names it", async () => {
+    await expect(setup({ locales: ["de"], defaultLocale: "en" })).rejects.toThrow(
+      '[@comvi/nuxt] `comvi.defaultLocale` ("en") must be one of `locales`.',
+    );
+  });
+
+  it("locale objects count by their code", async () => {
+    await expect(
+      setup({ locales: [{ code: "de" }, { code: "en" }], defaultLocale: "en" }),
+    ).resolves.toBeUndefined();
+  });
+});
