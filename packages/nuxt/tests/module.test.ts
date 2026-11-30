@@ -1136,12 +1136,15 @@ describe("nuxt module setup", () => {
       const setup = async (nuxt: unknown, extra: Record<string, unknown>) =>
         (await importModule()).setup({ locales: ["en"], defaultLocale: "en", ...extra }, nuxt);
 
-      it("names the typo and lists the namespaces of a catalogs directory", async () => {
+      it("names every unknown name at once, the source it read, what it has and the fix", async () => {
         const { nuxt } = appWithCatalogs();
         await expect(
-          setup(nuxt, { types: { from: "./i18n/locales" }, namespaces: ["account", "acount"] }),
+          setup(nuxt, {
+            types: { from: "./i18n/locales" },
+            namespaces: ["account", "acount", "admn"],
+          }),
         ).rejects.toThrow(
-          '[@comvi/nuxt] `comvi.namespaces` names "acount", which the catalogs in ./i18n/locales do not have. They have: account, admin, default.',
+          '[@comvi/nuxt] `comvi.namespaces` names "acount", "admn", which the catalogs in ./i18n/locales (`comvi.types.from`) do not have; they have: account, admin, default. Fix the name in `comvi.namespaces`, or add the namespace\'s catalogs to ./i18n/locales.',
         );
       });
 
@@ -1152,7 +1155,40 @@ describe("nuxt module setup", () => {
         ).resolves.toBeUndefined();
       });
 
-      it("reads the namespaces of a wire schema file", async () => {
+      it("a namespace with a catalog for one locale only is a namespace", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        mkdirSync(join(root, "i18n/locales/shop"));
+        writeFileSync(join(root, "i18n/locales/shop/de.json"), '{"d":"D"}');
+        await expect(
+          setup(nuxt, { types: { from: "./i18n/locales" }, namespaces: ["shop"] }),
+        ).resolves.toBeUndefined();
+      });
+
+      it("follows a custom fileTemplate", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        const dir = join(root, "by-locale");
+        mkdirSync(join(dir, "en"), { recursive: true });
+        writeFileSync(join(dir, "en/shop.json"), '{"s":"S"}');
+        const types = { from: "./by-locale", fileTemplate: "{languageTag}/{namespace}.json" };
+        await expect(setup(nuxt, { types, namespaces: ["shop"] })).resolves.toBeUndefined();
+        await expect(setup(nuxt, { types, namespaces: ["account"] })).rejects.toThrow(
+          'names "account", which the catalogs in ./by-locale (`comvi.types.from`) do not have; they have: shop.',
+        );
+      });
+
+      it("inline comvi.messages provide `default`", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        const dir = join(root, "shop-only");
+        mkdirSync(join(dir, "shop"), { recursive: true });
+        writeFileSync(join(dir, "shop/en.json"), '{"s":"S"}');
+        const options = { types: { from: "./shop-only" }, namespaces: ["default", "shop"] };
+        await expect(
+          setup(nuxt, { ...options, messages: { en: { a: "A" } } }),
+        ).resolves.toBeUndefined();
+        await expect(setup(nuxt, options)).rejects.toThrow('names "default", which');
+      });
+
+      it("reads the namespaces of a wire schema file; the fix names `comvi pull`", async () => {
         const { root, nuxt } = appWithCatalogs();
         mkdirSync(join(root, ".comvi"));
         writeFileSync(
@@ -1162,8 +1198,37 @@ describe("nuxt module setup", () => {
         const types = { from: ".comvi/schema.json" };
         await expect(setup(nuxt, { types, namespaces: ["shop"] })).resolves.toBeUndefined();
         await expect(setup(nuxt, { types, namespaces: ["shpo"] })).rejects.toThrow(
-          '`comvi.namespaces` names "shpo", which the catalogs in .comvi/schema.json do not have. They have: default, shop.',
+          '`comvi.namespaces` names "shpo", which the schema .comvi/schema.json (`comvi.types.from`) does not have; it has: default, shop. Fix the name in `comvi.namespaces`, or update the schema (`comvi pull`) if the namespace is new.',
         );
+      });
+
+      it("a source read successfully with no namespaces is an inventory: every name fails", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        mkdirSync(join(root, ".comvi"));
+        writeFileSync(
+          join(root, ".comvi/empty.json"),
+          JSON.stringify({ v: 2, sourceLocale: "en", namespaces: {} }),
+        );
+        await expect(
+          setup(nuxt, { types: { from: ".comvi/empty.json" }, namespaces: ["shpo"] }),
+        ).rejects.toThrow('names "shpo", which the schema .comvi/empty.json');
+        mkdirSync(join(root, "empty"));
+        await expect(
+          setup(nuxt, { types: { from: "./empty" }, namespaces: ["a"] }),
+        ).rejects.toThrow(
+          'names "a", which the catalogs in ./empty (`comvi.types.from`) do not have; they have: none.',
+        );
+      });
+
+      it("skips an unreadable or missing source: typegen reports it", async () => {
+        const { root, nuxt } = appWithCatalogs();
+        writeFileSync(join(root, "broken.json"), "{ not json");
+        await expect(
+          setup(nuxt, { types: { from: "./broken.json" }, namespaces: ["a"] }),
+        ).resolves.toBeUndefined();
+        await expect(
+          setup(nuxt, { types: { from: "./missing-dir" }, namespaces: ["a"] }),
+        ).resolves.toBeUndefined();
       });
 
       it("checks nothing without a catalog at build time (texts from the CDN only)", async () => {

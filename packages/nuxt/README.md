@@ -131,9 +131,13 @@ const { t } = useI18n();
 ```
 
 A param the message uses is required too. A misspelt namespace is an error in `useI18n(ns)` and
-`t(key, { ns })`. In `comvi.namespaces` it stops the build with an error that names it and lists the
-namespaces the `types.from` catalogs have; without `types` the module has no catalog to check
-against. It still compiles in `load()`, `add()` and `has()`
+`t(key, { ns })`, and in `comvi.namespaces` it stops the module: with `types`, every name there must
+exist in the `types.from` source (inline `comvi.messages` count as `default`), the same thing the
+type checker says for `useI18n("name")`. The error lists every unknown name, the source it read
+and what that source has; fix the name, or add the catalogs (update a schema with `comvi pull`).
+The check runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`,
+`nuxt typecheck`); the dev watcher does not repeat it after a catalog edit. Without `types` there
+is no check. A misspelt namespace still compiles in `load()`, `add()` and `has()`
 ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)).
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
