@@ -102,8 +102,10 @@ npx tsc --noEmit
 With the default `fileTemplate`, `<locale>.json` holds the namespace named `default` and
 `<ns>/<locale>.json` namespace `ns`, as the Comvi CDN publishes them and `typegen --from` reads
 them: a project whose default namespace is called `common` keeps it in `common/<locale>.json`.
-`default/<locale>.json` beside `<locale>.json` is the same catalog twice and an error for every
-command.
+`default/<locale>.json` beside `<locale>.json` is the same catalog twice: every command refuses
+it, and none writes it. When a root `<locale>.json` exists and the project has no namespace named
+`default` (a tree an older CLI wrote for a renamed default namespace), `push` and `translate` exit
+`4` and name the move, and `pull` leaves the file and prints the move.
 
 `pull` writes flat files with dotted keys, in the existing file's indentation, line endings and
 final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and

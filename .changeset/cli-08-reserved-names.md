@@ -1,5 +1,7 @@
 ---
 "@comvi/cli": minor
+"@comvi/next": minor
+"@comvi/nuxt": minor
 "@comvi/vite-plugin": minor
 ---
 
