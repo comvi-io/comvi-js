@@ -4,7 +4,10 @@
 // manifests, by the FRAMEWORK they depend on, not by a binding (an example that swapped its
 // binding for `@comvi/core` must fail here, not drop out) and not from a list of directories:
 // a new example is covered the day it is added. The vanilla example (no framework) and Nuxt
-// (its own module, not decided yet) are not binding examples.
+// (its own module, not decided yet) are not binding examples. Each example has ONE primary
+// framework (a meta-framework over the library it builds on: Next over React), installs exactly
+// that framework's binding among the SDK's packages, and imports only that binding's public
+// entry points (tooling such as `@comvi/cli` is not an SDK package).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,14 +16,21 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-/** Each framework package, and the bindings an example of it may install. */
-const FRAMEWORKS = {
-  next: ["@comvi/next"],
-  react: ["@comvi/react", "@comvi/next"],
-  vue: ["@comvi/vue"],
-  "solid-js": ["@comvi/solid"],
-  svelte: ["@comvi/svelte"],
-};
+/**
+ * Each framework package and its ONE SDK binding, the meta-framework first: an example's
+ * PRIMARY framework is the first of these it depends on (a Next example depends on `react` too).
+ */
+const FRAMEWORKS = [
+  ["next", "@comvi/next"],
+  ["react", "@comvi/react"],
+  ["vue", "@comvi/vue"],
+  ["solid-js", "@comvi/solid"],
+  ["svelte", "@comvi/svelte"],
+];
+/** The SDK's runtime packages (an app installs one); other `@comvi/*` packages are tooling. */
+const SDK = new Set(
+  ["core", "react", "next", "vue", "solid", "svelte", "nuxt"].map((d) => `@comvi/${d}`),
+);
 
 const deps = (name) => {
   const pkg = JSON.parse(
@@ -28,6 +38,21 @@ const deps = (name) => {
   );
   return { ...pkg.dependencies, ...pkg.devDependencies };
 };
+
+/** The public entry points of a binding: its `exports` keys but `./internal`, as specifiers. */
+const entries = (binding) => {
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "packages", binding.split("/")[1], "package.json"), "utf8"),
+  );
+  return Object.keys(pkg.exports)
+    .filter((k) => k !== "./internal" && k !== "./package.json")
+    .map((k) => (k === "." ? binding : `${binding}/${k.slice(2)}`));
+};
+
+const tracked = (name) =>
+  execFileSync("git", ["ls-files", "--", `examples/${name}`], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
 
 const examples = fs
   .readdirSync(path.join(ROOT, "examples"), { withFileTypes: true })
@@ -37,7 +62,7 @@ const examples = fs
   .map((e) => e.name)
   .filter((name) => {
     const d = deps(name);
-    return !("nuxt" in d) && Object.keys(FRAMEWORKS).some((f) => f in d);
+    return !("nuxt" in d) && FRAMEWORKS.some(([f]) => f in d);
   });
 
 test("finds the binding examples it checks", () => {
@@ -45,24 +70,35 @@ test("finds the binding examples it checks", () => {
 });
 
 for (const name of examples) {
-  test(`examples/${name} installs the binding of its framework`, () => {
-    const d = deps(name);
-    for (const [framework, bindings] of Object.entries(FRAMEWORKS))
-      if (framework in d)
-        assert.ok(
-          bindings.some((b) => b in d),
-          `examples/${name} depends on ${framework} and on none of ${bindings.join(", ")}`,
-        );
+  const d = deps(name);
+  const [framework, binding] = FRAMEWORKS.find(([f]) => f in d);
+
+  test(`examples/${name} installs exactly the binding of its primary framework (${framework})`, () => {
+    assert.deepEqual(
+      Object.keys(d).filter((p) => SDK.has(p)),
+      [binding],
+      `examples/${name} is a ${framework} example: it installs ${binding} and no other SDK package`,
+    );
+  });
+
+  test(`examples/${name} imports only the public entry points of ${binding}`, () => {
+    const allowed = new Set(entries(binding));
+    const hits = tracked(name).flatMap((file) =>
+      fs
+        .readFileSync(path.join(ROOT, file), "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          [...line.matchAll(/["'](@comvi\/[\w-]+(?:\/[\w./-]+)?)["']/g)]
+            .map((m) => m[1])
+            .filter((spec) => SDK.has(spec.split("/").slice(0, 2).join("/")) && !allowed.has(spec))
+            .map((spec) => `${file}:${i + 1} ${spec}`),
+        ),
+    );
+    assert.deepEqual(hits, [], `allowed: ${[...allowed].join(", ")}`);
   });
 
   test(`examples/${name} never names @comvi/core`, () => {
-    const files = execFileSync("git", ["ls-files", "--", `examples/${name}`], {
-      cwd: ROOT,
-      encoding: "utf8",
-    })
-      .split("\n")
-      .filter(Boolean);
-    const hits = files.flatMap((file) =>
+    const hits = tracked(name).flatMap((file) =>
       fs
         .readFileSync(path.join(ROOT, file), "utf8")
         .split("\n")
