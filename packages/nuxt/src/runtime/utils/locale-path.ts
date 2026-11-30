@@ -10,10 +10,7 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import {
-  buildLocalizedPath as buildLocalizedPathShared,
-  splitPathAndSuffix,
-} from "../_vendor/locale-routing";
+import { prefixPath, splitPathAndSuffix } from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -59,7 +56,7 @@ export function buildLocalizedPath(
   defaultLocale: string,
   localePrefix: "always" | "as-needed" | "never",
 ): string {
-  return buildLocalizedPathShared(path, locale, { defaultLocale, localePrefix });
+  return prefixPath(path, locale, defaultLocale, localePrefix);
 }
 
 /**

@@ -389,6 +389,9 @@ export const ROUTING_ERRORS = {
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
 
+/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
+declare const __DEV__: boolean | undefined;
+
 /**
  * An `Error` with the table's `code`, opening with the adapter's package name (the
  * repo's message-prefix rule): `where` names the option, `detail` ends the sentence.
@@ -399,9 +402,11 @@ export function routingError(
   where: string,
   detail = "",
 ): Error {
-  const error = new Error(
-    "[" + pkg + "] " + where + " " + ROUTING_ERRORS[code] + detail + ".",
-  ) as Error & {
+  // The full sentence where `__DEV__` is unset (Nuxt's module, tests) or true (Next's
+  // development build); the code alone in Next's production build (routing contract 5.12),
+  // where this table would otherwise ship to the Edge.
+  const text = typeof __DEV__ === "undefined" || __DEV__ ? ROUTING_ERRORS[code] : "(" + code + ")";
+  const error = new Error("[" + pkg + "] " + where + " " + text + detail + ".") as Error & {
     code: RoutingErrorCode;
   };
   error.code = code;
@@ -419,9 +424,16 @@ export const DEFINE_ROUTING_KEYS = [
   "localePrefixes",
   "trailingSlash",
 ] as const;
-/** `createMiddleware` (server only): the same plus the server's own. */
+/** `createMiddleware` (server only): the same plus the server's own (written out, not spread: a spread keeps the list in a bundle that does not use it). */
 export const MIDDLEWARE_KEYS = [
-  ...DEFINE_ROUTING_KEYS,
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
   "detectLocale",
   "localeDetection",
   "redirectStatusCode",
@@ -434,7 +446,14 @@ export const MIDDLEWARE_KEYS = [
  * module key `alternateLinks` (owner, 30.11.2026: the one named difference).
  */
 export const NUXT_ROUTING_KEYS = [
-  ...DEFINE_ROUTING_KEYS,
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
   "localeDetection",
   "redirectStatusCode",
   "trustForwardedHost",
@@ -590,22 +609,26 @@ export function buildLocalizedPath(
   options: BuildLocalizedPathOptions,
 ): string {
   const { defaultLocale, localePrefix, pathnames } = options;
-
   const mapped = (pathnames && lookupPathname(path, locale, pathnames)) ?? path;
-  const normalizedPath = mapped === "" || mapped.startsWith("/") ? mapped || "/" : `/${mapped}`;
+  return prefixPath(mapped, locale, defaultLocale, localePrefix);
+}
 
+/**
+ * {@link buildLocalizedPath} without a `pathnames` map: leading-slash normalization, then
+ * the locale prefix the mode asks for. For an adapter without a map, which then ships
+ * none of the map's code.
+ */
+export function prefixPath(
+  path: string,
+  locale: string,
+  defaultLocale: string,
+  localePrefix: LocalePrefixMode,
+): string {
+  const normalizedPath = path === "" || path.startsWith("/") ? path || "/" : `/${path}`;
   const needsPrefix =
     localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale);
-
-  if (!needsPrefix) {
-    return normalizedPath;
-  }
-
-  if (normalizedPath === "/") {
-    return `/${locale}`;
-  }
-
-  return `/${locale}${normalizedPath}`;
+  if (!needsPrefix) return normalizedPath;
+  return normalizedPath === "/" ? `/${locale}` : `/${locale}${normalizedPath}`;
 }
 
 // ---------------------------------------------------------------------------

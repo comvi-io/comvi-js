@@ -79,3 +79,14 @@ describe("normalizeRoutingOptions: repeated locales", () => {
     );
   });
 });
+
+describe("the allowed-key lists", () => {
+  it("createMiddleware and the Nuxt module each start from defineRouting's keys", async () => {
+    const { DEFINE_ROUTING_KEYS, MIDDLEWARE_KEYS, NUXT_ROUTING_KEYS } =
+      await import("../src/index");
+    for (const key of DEFINE_ROUTING_KEYS) {
+      expect(MIDDLEWARE_KEYS).toContain(key);
+      expect(NUXT_ROUTING_KEYS).toContain(key);
+    }
+  });
+});
