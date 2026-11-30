@@ -449,7 +449,8 @@ test("6e: after a cancelled <NuxtLinkLocale locale> click, the root resolves fro
   await page.waitForLoadState("networkidle");
   await expect(id(page, "nav-locale")).toHaveText("en");
   await expect(id(page, "title")).toHaveText(EN["home.title"]);
-  expect(await cookieOf(page)).toBe("en");
+  // Every page here is the default locale's unprefixed URL: nothing records a cookie.
+  expect(await cookieOf(page)).toBeUndefined();
 });
 
 // The user's own code navigating while a switch loads: every way an app navigates is an
@@ -620,7 +621,8 @@ test("8: a switch that fails (no catalog of the target): the locale on screen st
   await expect(id(page, "nav-locale")).toHaveText("en");
   await expect(id(page, "admin-title")).toHaveText(EN_ADMIN.welcome_admin);
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
-  expect(await cookieOf(page)).toBe("en");
+  // The failed switch recorded nothing, and /admin is the default locale's unprefixed URL.
+  expect(await cookieOf(page)).toBeUndefined();
 });
 
 test("9: a direct setLocale() in a prefix mode changes the text and the cookie, not the URL; the next navigation applies the URL's locale", async ({
