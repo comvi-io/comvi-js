@@ -66,3 +66,12 @@ const alternates = getAlternates(routing, { locale: "de", href: "/about" });
 // @ts-expect-error -- possibly undefined.
 alternates.canonical.toUpperCase();
 alternates.canonical?.toUpperCase();
+
+// Next's own options pass through (review item 15): prefetch's `onInvalidate` and `kind`,
+// push's `scroll` (and on Next 16, `transitionTypes`).
+function Prefetching() {
+  const router = useLocalizedRouter();
+  router.prefetch("/about", { locale: "de", onInvalidate: () => {} });
+  return null;
+}
+void Prefetching;

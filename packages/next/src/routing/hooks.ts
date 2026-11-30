@@ -41,19 +41,23 @@ export function usePathname(): string {
   return pathname;
 }
 
-/** The options of `push` and `replace`: Next's own (`scroll`) plus the target `locale`. */
-export interface LocalizedNavigateOptions {
+type NextRouter = ReturnType<typeof useRouter>;
+/** Next's own options of `push` / `replace`: `scroll` (Next 15 and 16), `transitionTypes` (16). */
+export type NextNavigateOptions = NonNullable<Parameters<NextRouter["push"]>[1]>;
+/** Next's own options of `prefetch`: `kind`, `onInvalidate`. */
+export type NextPrefetchOptions = NonNullable<Parameters<NextRouter["prefetch"]>[1]>;
+
+/** The options of `push` and `replace`: Next's own, passed through, plus the target `locale`. */
+export type LocalizedNavigateOptions = NextNavigateOptions & {
   /** Navigate to this locale's URL; it is recorded in the locale cookie. */
   locale?: string;
-  /** Next's `scroll`: scroll to the top of the new page. @default true */
-  scroll?: boolean;
-}
+};
 
-/** The options of `prefetch`. */
-export interface LocalizedPrefetchOptions {
+/** The options of `prefetch`: Next's own, passed through, plus the target `locale`. */
+export type LocalizedPrefetchOptions = Partial<NextPrefetchOptions> & {
   /** Prefetch this locale's URL. @default the current locale */
   locale?: string;
-}
+};
 
 export interface LocalizedRouter {
   /** Navigate to a localized path */
@@ -147,9 +151,9 @@ export function useLocalizedRouter(): LocalizedRouter {
 
   const prefetch = useCallback(
     (href: string, value?: LocalizedPrefetchOptions) => {
-      const resolvedLocale = options("prefetch", value).locale ?? locale;
-      const localizedHref = localizeHref(href, resolvedLocale, routing ?? undefined);
-      router.prefetch(localizedHref);
+      const { locale: target, ...rest } = options("prefetch", value);
+      const localizedHref = localizeHref(href, target ?? locale, routing ?? undefined);
+      router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },
     [router, locale, routing],
   );

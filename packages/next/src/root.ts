@@ -73,6 +73,8 @@ export type {
   LocalizedRouter,
   LocalizedNavigateOptions,
   LocalizedPrefetchOptions,
+  NextNavigateOptions,
+  NextPrefetchOptions,
 } from "./routing/hooks";
 export type {
   BoundT,
