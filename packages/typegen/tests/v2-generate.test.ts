@@ -153,7 +153,52 @@ describe("generate()", () => {
     write(root, "en.json", { hello: "Hi {locale}" });
     await expect(
       generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
-    ).rejects.toThrow(/\{locale\}, but `locale` is a per-call option/);
+    ).rejects.toThrow(/the parameter \{locale\} has a reserved name/);
+    expect(out(root)).toBe(before);
+  });
+
+  it("reads the CLI's spellings of the default template the same way (A3)", async () => {
+    for (const fileTemplate of [
+      "{namespace}/{languageTag}.{extension}",
+      "{namespace}\\{languageTag}.json",
+    ]) {
+      const root = app(CATALOGS);
+      const r = await generate({
+        from: "locales",
+        out: "comvi.d.ts",
+        root,
+        sourceLocale: "en",
+        fileTemplate,
+      });
+      const plain = await generate({ from: "locales", out: "b.d.ts", root, sourceLocale: "en" });
+      expect(r.content).toBe(plain.content);
+      expect(r.content).toContain('"default": {');
+    }
+  });
+
+  it("<locale>.json and default/<locale>.json are one catalog twice: an error naming both", async () => {
+    // The root file IS the `default` namespace (the CDN's layout, core's `cdn()` root):
+    // with both on disk one would be dropped silently; `comvi pull`/`push` refuse it too.
+    const root = app(CATALOGS);
+    await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });
+    const before = out(root);
+    write(root, "default/en.json", { other: "Other" });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
+    ).rejects.toThrow(
+      'Two catalogs of namespace "default", locale "en": default/en.json and en.json',
+    );
+    expect(out(root)).toBe(before);
+  });
+
+  it("a tag named like a param of its message fails generation and keeps the old file", async () => {
+    const root = app(CATALOGS);
+    await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });
+    const before = out(root);
+    write(root, "en.json", { items: "{n, plural, one {# item} other {# items}} <n>more</n>" });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" }),
+    ).rejects.toThrow(/"items": `n` is both a parameter \(\{n, plural\}\) and a tag \(<n>\)/);
     expect(out(root)).toBe(before);
   });
 

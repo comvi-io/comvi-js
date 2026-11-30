@@ -2105,3 +2105,38 @@ from the commit that holds it, so they do not add up exactly):
 - **Item 4, `api()` without Web Crypto bypasses the store: +1 B** on core-icu-api, 0 elsewhere.
 - **Item 7, a non-compiling `has()`: not shipped.** Its smallest form (a finder passed to
   `look()`) measured **+33 B** (5,390 B), a separate loop +36 B, over the ~20 B the review allowed.
+
+## 2026-11-30: lot K3 (typegen and CLI contracts), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Two Node-tooling
+rows that inline `@comvi/typegen` moved; no browser row moved. Measured on `ee1dd24a` and after
+each typegen commit of the lot:
+
+| Row                 | Before | Reserved names | Tag = param | Bad response | Catalog twice |  After | Budget = ceiling        |
+| ------------------- | -----: | -------------: | ----------: | -----------: | ------------: | -----: | ----------------------- |
+| fw-next-plugin-node | 11,926 |           +184 |         +71 |          +21 |           +60 | 12,262 | 11,955 → 12,876 (×1.05) |
+| fw-nuxt-module      | 14,796 |           +166 |         +79 |          +24 |           +63 | 15,128 | 15,068 → 15,885 (×1.05) |
+
+- **Reserved names** (COM-214): the list of 17 names with the reason each one never reaches a
+  message, and the error that names the param or tag (`emit.ts`).
+- **Tag = param** (C4): the emitter's check that a tag is not also a param of its message.
+- **Bad response** (C9): `PlatformError.config`, which tells a configuration error from a bad
+  platform answer.
+- **Catalog twice** (C1): the directory scan's error for `<locale>.json` beside
+  `default/<locale>.json`.
+
+## 2026-12-01: lot K3 review fixes, Node v24.22.1
+
+Provisional, owner 30.11.2026. No budget moved: both rows stay under the budgets the lot K3 entry
+set. Measured after each typegen commit of the review fixes, from `375a5efa`:
+
+| Row                 | Before | Template (A3) | Wording (B8) | Error code (C10) | Project id (C13) |  After | Budget |
+| ------------------- | -----: | ------------: | -----------: | ---------------: | ---------------: | -----: | -----: |
+| fw-next-plugin-node | 12,262 |           +12 |          +62 |              +68 |              +31 | 12,435 | 12,876 |
+| fw-nuxt-module      | 15,128 |           +12 |          +70 |              +94 |              +29 | 15,333 | 15,885 |
+
+- **Template**: `.{extension}` read as `.json` in the directory reader.
+- **Wording**: the reasons a reserved name is refused (a portability rule, `default` a future
+  option).
+- **Error code**: `PlatformError.code` and `.route`, read from the error answer's body.
+- **Project id**: the lookup requires a positive safe integer.

@@ -76,8 +76,9 @@ export function platformSource(config: ComviConfig): { platform: PlatformSourceO
 export function toCliError(error: unknown): unknown {
   if (error instanceof TypegenError || !(error instanceof Error)) return error;
   if (error instanceof PlatformError) {
-    // The project was found (the key's project lookup passed), the route was not.
-    if (error.status === 404 && error.message.includes("typegen schema v2"))
+    // The project was found (the key's project lookup passed), the route was not; a
+    // deleted project says PROJECT_NOT_FOUND on either request (exit 3).
+    if (error.status === 404 && error.route === "schema" && error.code !== "PROJECT_NOT_FOUND")
       return new TypegenError(
         `${error.message}: this platform predates the typegen schema v2 route`,
         ErrorCodes.API_UNSUPPORTED,
@@ -87,16 +88,18 @@ export function toCliError(error: unknown): unknown {
     if (error.status !== undefined)
       return new TypegenError(error.message, ErrorCodes.API_FETCH_FAILED, error, {
         status: error.status,
+        ...(error.code !== undefined && { code: error.code }),
       });
     // The CLI's own timeout, raised inside fetch.
     const cause = (error as { cause?: unknown }).cause;
     if (cause instanceof TypegenError) return cause;
-    if (/ is not JSON$/.test(error.message))
-      return new TypegenError(error.message, ErrorCodes.API_INVALID_RESPONSE, error);
+    // The key is missing or the base URL is not a URL: the configuration.
+    if (error.config) return new TypegenError(error.message, ErrorCodes.CONFIG_INVALID, error);
     if (/^Cannot reach /.test(error.message))
       return new TypegenError(error.message, ErrorCodes.API_CONNECTION_FAILED, error);
-    // The key is missing or the base URL is not a URL: the configuration.
-    return new TypegenError(error.message, ErrorCodes.CONFIG_INVALID, error);
+    // Anything else is an answer that is not what the route promises (not JSON, a project
+    // without an id): the platform's (2), never the user's configuration.
+    return new TypegenError(error.message, ErrorCodes.API_INVALID_RESPONSE, error);
   }
   if (/^Invalid typegen schema v2 /.test(error.message))
     return new TypegenError(

@@ -107,9 +107,10 @@ the handler that renders it. `cart.items` is one key, written flat or nested
 
 ### How it works
 
-`vite build` generates once and fails the build when it cannot: broken JSON, a param named `ns`,
-`locale` or `markers` (per-call options of `t()`), or a `package.json` that declares no Comvi
-package. `vite dev` follows the catalogs until the server closes: a burst of saves is generated
+`vite build` generates once and fails the build when it cannot: broken JSON, a param or tag
+with a reserved name (an option of `t()` such as `ns`, `locale`, `markers` or `default`, a prop
+of `<T>` such as `i18nKey` or `components`, or `key`/`ref`), or a `package.json` that declares no
+Comvi package. `vite dev` follows the catalogs until the server closes: a burst of saves is generated
 once, only the namespace that changed is read again, a file whose content is unchanged is not
 rewritten, and broken JSON is reported once while the previous declaration stays. Writes are
 atomic. Two dev servers of one app write the file from one of them.

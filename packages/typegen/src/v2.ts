@@ -11,7 +11,7 @@ export type {
   WatchOptions,
   Watcher,
 } from "./v2/generate";
-export { emitCatalogs, EmitError, RESERVED_PARAMS } from "./v2/emit";
+export { emitCatalogs, EmitError, RESERVED_PARAMS, reservedReason } from "./v2/emit";
 export type { EmitCatalogsOptions } from "./v2/emit";
 export { parseWireSchema, serializeWireSchema, PARAM_KINDS, WIRE_VERSION } from "./v2/wire";
 export type { ParamKind, WireKey, WireParam, WireSchema } from "./v2/wire";

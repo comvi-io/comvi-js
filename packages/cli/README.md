@@ -74,7 +74,9 @@ A filled-in `.comvirc.json`:
 `namespaces`, which means all of them; add a filter by hand. The file is looked up by walking up
 from the working directory and stopping at the first `package.json`, so in a monorepo a command
 run in `apps/web` does not inherit a config at the workspace root; point at it with
-`--config ../../.comvirc.json`.
+`--config ../../.comvirc.json`. Paths in the file (`translationsPath`, `outputPath`) are relative
+to the file's directory, as is `.comvi/schema.json`, wherever the command starts; a path given as
+a flag (`--path`, `--out`, `--from`) is relative to the working directory.
 
 ## Commands
 
@@ -97,6 +99,14 @@ npx comvi typegen --check
 npx tsc --noEmit
 ```
 
+With the default `fileTemplate`, `<locale>.json` holds the namespace named `default` and
+`<ns>/<locale>.json` namespace `ns`, as the Comvi CDN publishes them and `typegen --from` reads
+them: a project whose default namespace is called `common` keeps it in `common/<locale>.json`.
+`default/<locale>.json` beside `<locale>.json` is the same catalog twice: every command refuses
+it, and none writes it. When a root `<locale>.json` exists and the project has no namespace named
+`default` (a tree an older CLI wrote for a renamed default namespace), `push` and `translate` exit
+`4` and name the move, and `pull` leaves the file and prints the move.
+
 `pull` writes flat files with dotted keys, in the existing file's indentation, line endings and
 final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and
 `push` accepts either shape: nested objects are
@@ -111,19 +121,29 @@ fails, both are put back as they were. It skips the file with a warning when the
 `schema:read` scope or the platform predates the schema route; the catalogs are pulled all the
 same. `--no-schema` never asks for it.
 
-`typegen` writes `outputPath` (or `--out`). The declaration augments `@comvi/core` when
-`package.json` declares it, otherwise the first framework binding it declares (`augment` in
+`typegen` writes `outputPath` (or `--out`). The declaration augments `@comvi/core` when the
+app's `package.json` declares it, otherwise the first framework binding it declares; the app is
+the nearest directory with a `package.json` from where the command runs, not the config's
+directory, so a workspace's shared config or `-c config/ci.json` does not change it (`augment` in
 `.comvirc.json` names another module); every param a message uses is required in `t()`. With
 `--from`, `sourceLocale` (or
 `--source-locale`) picks the locale the types come from. A file whose content would not change
 is not rewritten, and a second `--watch` of the same file waits while the first one writes.
 
 `check` compares every other catalog with the source locale (`--source`, or `sourceLocale` in the
-config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, tag names that differ where the source uses tags, and a message `@comvi/core` cannot compile (a closing tag that closes nothing, a select without `other`, a `{x, number}`). Warnings: a key the source does not have, a plural
+config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, tag names that differ where the source uses tags, and a message `@comvi/core` cannot compile (a closing tag that closes nothing, a select without `other`, a `{x, number}`), a param or tag with a reserved name, and a name used both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`) — these two in every locale, the source's and each target's own messages, keys the source lacks included, since the type generator refuses them. Warnings: a key the source does not have, a plural
 category the locale has and the message omits, an opening tag that is never closed (core renders it
 as text: `<br>` where `<br/>` was meant), and a translation equal to its source with
 `--identical`. Errors exit `1`; warnings do too only with `--strict`; `--no-fail` exits `0`
 either way, and `--format json` prints the report as JSON.
+
+Reserved names are a portability rule: a message works the same through `t()` and `<T>`, so
+`check` reports and `typegen` refuses a param or tag named like an option of `t()` (`ns`,
+`locale`, `markers`, which never reach a message, and `default`, kept for a future option), a
+prop of `<T>` (`i18nKey`, `i18n-key` as Vue spells it, `components`) or what React and Vue take
+from `<T>` for themselves (`key`, `ref`, `ref_for`, `ref_key`, `onVnode…` hooks). An app that
+only calls `t()` is affected too: `t("k", { key: "K" })` renders `{key}`, but `<T>` could not.
+Rename the param or tag.
 
 ## Machine translation
 
@@ -152,7 +172,9 @@ Every command uses the same codes, so CI can act on the code alone.
 | `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                           | Fix the key or the plan |
 | `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl`                  | Fix the input           |
 
-`comvi init` still writes the config and only warns when the key cannot be validated.
+`comvi init` still writes the config and only warns when the key cannot be validated. A
+`comvi translate` run that met several outcomes exits with the first of `3`, `4`, `1`, `2`: what
+you must fix before what may pass by running again.
 
 ## Read next
 

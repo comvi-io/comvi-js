@@ -1,4 +1,4 @@
-import path from "node:path";
+import path, { join } from "node:path";
 import { Command } from "commander";
 import { promises as fs } from "node:fs";
 import { PlatformSource, serializeWireSchema } from "@comvi/typegen";
@@ -6,12 +6,13 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { platformSource, toCliError } from "../core/typegen";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { describeStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync, type PullFileDiff } from "../core/TranslationSync";
 import {
   DEFAULT_FILE_TEMPLATE,
   DEFAULT_TRANSLATIONS_PATH,
   SCHEMA_FILE,
-  isDefaultFileTemplate,
+  DEFAULT_NAMESPACE,
 } from "../defaults";
 import type { ComviConfig } from "../types";
 import { ErrorCodes, exitCodeFor, isTypegenError } from "../utils/errors";
@@ -51,8 +52,12 @@ export function createPullCommand(): Command {
         });
 
         const fileTemplate = config.fileTemplate || DEFAULT_FILE_TEMPLATE;
+        const translationsPath =
+          options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
         const sync = new TranslationSync({
-          translationsPath: options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+          translationsPath,
+          // A path from the config belongs to the config's project; a --path to the shell's.
+          project: options.path ? process.cwd() : ConfigLoader.dirOf(config),
           fileTemplate,
           format: config.format || "json",
         });
@@ -91,16 +96,33 @@ export function createPullCommand(): Command {
         // The whole project's typegen schema v2, read before anything is written: a pull
         // that cannot finish writes nothing. `comvi typegen --from .comvi/schema.json`
         // generates the same declaration from it as from the platform, offline.
-        const schema = options.schema === false ? undefined : await fetchSchema(config);
+        // Beside the config; named by its path from where the command runs.
+        const schemaPath = path.resolve(ConfigLoader.dirOf(config), SCHEMA_FILE);
+        const schemaShown = path.relative(process.cwd(), schemaPath) || schemaPath;
+        const schema =
+          options.schema === false ? undefined : await fetchSchema(config, schemaShown);
 
-        const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-          ? await apiClient.fetchDefaultNamespace()
-          : undefined;
+        // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+        // whichever namespace the project marks as its default (C1).
+        const defaultNamespace = DEFAULT_NAMESPACE;
 
         // Judge every name and every resolved path before the clear: the clear
         // runs first, so a name the CLI refuses mid-write would delete the
         // catalog and restore only part of it.
         await sync.assertWritable(translations, { defaultNamespace });
+
+        // A root file 0.7 wrote for a renamed default namespace (A1): pull writes that
+        // namespace to its own directory and leaves the old file, with any local edits, as it
+        // is — `--empty-dir` included — and says where it goes.
+        const stranded = await strandedRootFiles(sync, apiClient, {
+          translationsPath,
+          fileTemplate,
+        });
+        if (stranded) {
+          console.error(
+            `⚠  ${describeStranded(stranded)}. Pull leaves ${stranded.files.length === 1 ? "it" : "them"} as ${stranded.files.length === 1 ? "it is" : "they are"}.`,
+          );
+        }
 
         // The clear runs only once the fetch has returned everything that was
         // asked for, and only over the locales that came back and the
@@ -115,6 +137,7 @@ export function createPullCommand(): Command {
             .filter((locale): locale is string => locale !== undefined),
           namespaces: nss.value,
           defaultNamespace,
+          keep: stranded?.files.map(({ file }) => join(sync.directory, file)),
         };
 
         if (options.dryRun) {
@@ -136,7 +159,7 @@ export function createPullCommand(): Command {
               console.log(`    … and ${diff.removed.length - LISTED_KEYS} more`);
             }
           }
-          if (schema !== undefined) console.log(`  ${SCHEMA_FILE} (the typegen schema)`);
+          if (schema !== undefined) console.log(`  ${schemaShown} (the typegen schema)`);
           process.exit(0);
         }
 
@@ -149,7 +172,6 @@ export function createPullCommand(): Command {
 
         // The schema file is written with the catalogs, as one operation: a failure on
         // either side puts both back (never new catalogs beside an old schema).
-        const schemaPath = path.resolve(SCHEMA_FILE);
         const schemaChanged = schema !== undefined && (await readText(schemaPath)) !== schema;
         const alongside = schemaChanged ? [{ filePath: schemaPath, content: schema! }] : [];
 
@@ -176,8 +198,8 @@ export function createPullCommand(): Command {
         if (schema !== undefined) {
           console.log(
             schemaChanged
-              ? `📝 Wrote the typegen schema → ${SCHEMA_FILE}`
-              : `✓ The typegen schema is unchanged (${SCHEMA_FILE})`,
+              ? `📝 Wrote the typegen schema → ${schemaShown}`
+              : `✓ The typegen schema is unchanged (${schemaShown})`,
           );
         }
 
@@ -200,7 +222,7 @@ export function createPullCommand(): Command {
  * The project's typegen schema v2, canonically serialized; `undefined` when the key may
  * not read it (scope `schema:read`), which a pull of translations does not need.
  */
-async function fetchSchema(config: ComviConfig): Promise<string | undefined> {
+async function fetchSchema(config: ComviConfig, shown: string): Promise<string | undefined> {
   try {
     const source = new PlatformSource(platformSource(config).platform);
     return serializeWireSchema(await source.schema());
@@ -208,12 +230,12 @@ async function fetchSchema(config: ComviConfig): Promise<string | undefined> {
     const cliError = toCliError(error);
     if (isTypegenError(cliError) && cliError.details?.status === 403) {
       console.error(
-        `⚠  ${SCHEMA_FILE} not written: the API key may not read the schema (scope schema:read)`,
+        `⚠  ${shown} not written: the API key may not read the schema (scope schema:read)`,
       );
       return undefined;
     }
     if (isTypegenError(cliError, ErrorCodes.API_UNSUPPORTED)) {
-      console.error(`⚠  ${SCHEMA_FILE} not written: ${cliError.message}`);
+      console.error(`⚠  ${shown} not written: ${cliError.message}`);
       return undefined;
     }
     throw cliError;

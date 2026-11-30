@@ -174,6 +174,11 @@ export interface TranslationSyncOptions {
   translationsPath: string;
   fileTemplate: string;
   format: "json";
+  /**
+   * The project the translations belong to: a clear never leaves it. The config file's
+   * directory for a path from the config, else the working directory. @default cwd
+   */
+  project?: string;
 }
 
 export interface PullResult {

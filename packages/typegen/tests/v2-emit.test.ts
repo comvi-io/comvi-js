@@ -4,6 +4,7 @@ import {
   EmitError,
   emitCatalogs,
   parseWireSchema,
+  RESERVED_PARAMS,
   serializeWireSchema,
   type WireSchema,
 } from "../src/index";
@@ -115,10 +116,76 @@ export {};
     }
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).problems).toEqual([
-      '"default" "a": the message uses {ns}, but `ns` is a per-call option of t() (ns, locale, markers) and never reaches a message — rename the param',
-      '"default" "b": the message uses {locale}, but `locale` is a per-call option of t() (ns, locale, markers) and never reaches a message — rename the param',
-      '"default" "c": the message uses {markers}, but `markers` is a per-call option of t() (ns, locale, markers) and never reaches a message — rename the param',
+      '"default" "a": the parameter {ns} has a reserved name: `ns` is an option of t(), which never passes it to the message — rename the parameter',
+      '"default" "b": the parameter {locale} has a reserved name: `locale` is an option of t(), which never passes it to the message — rename the parameter',
+      '"default" "c": the tag <markers> has a reserved name: `markers` is an option of t(), which never passes it to the message — rename the tag',
     ]);
+  });
+
+  it("refuses every reserved name, as a parameter and as a tag (COM-214)", () => {
+    // Walks the one list: a name added to it is covered here without a new case.
+    for (const name of RESERVED_PARAMS) {
+      expect(() =>
+        emitCatalogs(schema({ default: { k: { params: { [name]: { kind: "string" } } } } })),
+      ).toThrow(`"default" "k": the parameter {${name}} has a reserved name: \`${name}\``);
+      expect(() => emitCatalogs(schema({ default: { k: { tags: [name] } } }))).toThrow(
+        `"default" "k": the tag <${name}> has a reserved name: \`${name}\``,
+      );
+    }
+    // The names of 0.8.0: t() options, a future default text, <T>'s own props (Vue's kebab
+    // spelling too) and the attributes React and Vue take for themselves.
+    expect([...RESERVED_PARAMS].sort()).toEqual(
+      [
+        ...["ns", "locale", "markers", "default", "i18nKey", "i18n-key", "components"],
+        ...["key", "ref", "ref_for", "ref_key"],
+        ...["BeforeMount", "Mounted", "BeforeUpdate", "Updated", "BeforeUnmount", "Unmounted"].map(
+          (hook) => `onVnode${hook}`,
+        ),
+      ].sort(),
+    );
+  });
+
+  it("refuses a tag named like a param of the same message: one name cannot be both", () => {
+    // `{n, plural, …} <n>items</n>` was typed `n: Tag` — the count's `number` overwritten.
+    let error: unknown;
+    try {
+      emitCatalogs(
+        schema({
+          default: {
+            items: { params: { n: { kind: "plural" } }, tags: ["n"] },
+            link: { params: { link: { kind: "string" } }, tags: ["link"] },
+            ok: { params: { n: { kind: "plural" } }, tags: ["b"] },
+          },
+        }),
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(EmitError);
+    expect((error as EmitError).problems).toEqual([
+      '"default" "items": `n` is both a parameter ({n, plural}) and a tag (<n>) — rename the tag or the parameter',
+      '"default" "link": `link` is both a parameter ({link}) and a tag (<link>) — rename the tag or the parameter',
+    ]);
+  });
+
+  it("says why each kind of name is reserved, and that t() alone would pass a <T> name (B8)", () => {
+    const problems = (name: string) => {
+      try {
+        emitCatalogs(schema({ default: { k: { params: { [name]: { kind: "string" } } } } }));
+        return "";
+      } catch (e) {
+        return (e as EmitError).problems[0];
+      }
+    };
+    expect(problems("default")).toContain(
+      "`default` is reserved for a future option of t() (a default text)",
+    );
+    for (const name of ["key", "ref", "i18nKey", "components"]) {
+      expect(problems(name)).toContain(
+        "<T> cannot pass it to the message (t() can, but a message must work with both)",
+      );
+      expect(problems(name)).not.toContain("never");
+    }
   });
 
   it("refuses an augment that is not a module specifier", () => {

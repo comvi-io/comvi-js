@@ -232,6 +232,20 @@ describe("ApiClient", () => {
       );
     });
 
+    it.each([0, -1, 1.5, 2 ** 53])(
+      "refuses a project id of %s as a response not in the expected shape (C13)",
+      async (id) => {
+        fetchMock.mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ ...mockProjectInfo, id }),
+        } as Response);
+
+        await expect(apiClient.validateApiKey()).rejects.toMatchObject({
+          code: ErrorCodes.API_INVALID_RESPONSE,
+        });
+      },
+    );
+
     it("should throw error for invalid API key", async () => {
       fetchMock.mockResolvedValueOnce({
         ok: false,
@@ -391,108 +405,6 @@ describe("ApiClient", () => {
         message: expect.stringContaining("Access denied to project namespaces"),
         code: ErrorCodes.API_AUTH_FAILED,
       });
-    });
-  });
-
-  describe("fetchDefaultNamespace", () => {
-    it("should fetch the backend default namespace", async () => {
-      fetchMock
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockProjectInfo,
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [
-            {
-              id: 1,
-              projectId: 123,
-              namespace: "common",
-              description: null,
-              isDefault: true,
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-            {
-              id: 2,
-              projectId: 123,
-              namespace: "admin",
-              description: null,
-              isDefault: false,
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          ],
-        } as Response);
-
-      await expect(apiClient.fetchDefaultNamespace()).resolves.toBe("common");
-      expect(fetchMock).toHaveBeenCalledWith(
-        "https://api.test.com/v1/projects/123/namespaces",
-        expect.objectContaining({
-          method: "GET",
-        }),
-      );
-    });
-
-    it("should reject when the backend does not return exactly one default namespace", async () => {
-      fetchMock
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockProjectInfo,
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [
-            {
-              id: 1,
-              projectId: 123,
-              namespace: "common",
-              description: null,
-              isDefault: false,
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          ],
-        } as Response);
-
-      await expect(apiClient.fetchDefaultNamespace()).rejects.toThrow(
-        "Project has no default namespace",
-      );
-    });
-
-    it("should reject when the backend returns multiple default namespaces", async () => {
-      fetchMock
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockProjectInfo,
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [
-            {
-              id: 1,
-              projectId: 123,
-              namespace: "common",
-              description: null,
-              isDefault: true,
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-            {
-              id: 2,
-              projectId: 123,
-              namespace: "default",
-              description: null,
-              isDefault: true,
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          ],
-        } as Response);
-
-      await expect(apiClient.fetchDefaultNamespace()).rejects.toThrow(
-        "Project has multiple default namespaces",
-      );
     });
   });
 

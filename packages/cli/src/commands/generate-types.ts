@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { generate, watch, type GenerateMessage, type GenerateOptions } from "@comvi/typegen";
@@ -72,15 +73,31 @@ export function createTypegenCommand(): Command {
 
 function generateOptions(config: ComviConfig, flags: TypegenFlags): GenerateOptions {
   return {
-    from: flags.from ?? platformSource(config),
-    out: flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH,
-    root: process.cwd(),
+    // Flags and the config's paths (ConfigLoader) are relative to the working directory,
+    // so both arrive absolute; the root only names the app whose package.json says which
+    // module to augment (or `augment` in the config does).
+    from: flags.from === undefined ? platformSource(config) : path.resolve(flags.from),
+    out: path.resolve(flags.out ?? config.outputPath ?? DEFAULT_OUTPUT_PATH),
+    root: appRoot(),
     sourceLocale: flags.sourceLocale ?? config.sourceLocale,
-    // `.{extension}` is the CLI's spelling of the one format it writes.
-    fileTemplate: config.fileTemplate?.replace("{extension}", "json"),
+    fileTemplate: config.fileTemplate,
     augment: config.augment,
     onMessage: print,
   };
+}
+
+/**
+ * The app the command runs in: the nearest directory with a package.json, walking up from
+ * the working directory (a subdirectory of the app, or the app beside a workspace's shared
+ * config), else the working directory. Not the config's directory: `-c config/ci.json` or a
+ * workspace root's config does not move the app.
+ */
+function appRoot(): string {
+  const start = path.resolve(process.cwd());
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, "package.json"))) return dir;
+    if (path.dirname(dir) === dir) return start;
+  }
 }
 
 function print({ level, text }: GenerateMessage): void {
@@ -91,7 +108,7 @@ function print({ level, text }: GenerateMessage): void {
 const shown = (file: string) => path.relative(process.cwd(), path.resolve(file)) || file;
 
 async function runOnce(options: GenerateOptions, check: boolean): Promise<void> {
-  const source = typeof options.from === "string" ? options.from : "the platform";
+  const source = typeof options.from === "string" ? shown(options.from) : "the platform";
   console.log(`🔄 Reading the schema from ${source}...`);
   const result = await generate({ ...options, check });
   const counts = `${result.keys} keys, ${result.namespaces} namespaces`;
@@ -104,7 +121,7 @@ async function runOnce(options: GenerateOptions, check: boolean): Promise<void> 
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
     console.error(
-      `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${options.from}` : ""}' to update.`,
+      `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${shown(options.from)}` : ""}' to update.`,
     );
     process.exit(EXIT_FAILURE);
   }
