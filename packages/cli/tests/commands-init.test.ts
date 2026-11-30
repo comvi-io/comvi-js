@@ -185,7 +185,7 @@ describe("comvi init", () => {
       [
         "--api-url",
         "https://tms.example.com",
-        "--output",
+        "--out",
         "types/keys.d.ts",
         "--translations-path",
         "./locales",
@@ -267,6 +267,25 @@ describe("comvi init", () => {
     });
     expect(output.stderr).toContain("✗ Failed to initialize: Failed to create config file");
   });
+  it("refuses the 0.7 flag --output, naming --out, and writes nothing", async () => {
+    await expect(
+      createInitCommand().parseAsync(["--output", "types/keys.d.ts"], { from: "user" }),
+    ).rejects.toMatchObject({ exitCode: 4 });
+
+    expect(output.stderr).toContain("--output was renamed --out");
+    await expect(nodeFs.access(join(cwd, ".comvirc.json"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("ships one binary, comvi", async () => {
+    const manifest = JSON.parse(
+      await nodeFs.readFile(join(__dirname, "..", "package.json"), "utf-8"),
+    ) as { bin: Record<string, string> };
+
+    expect(manifest.bin).toEqual({ comvi: "./bin/comvi.js" });
+  });
+
   it("documents every option and default in its --help output", () => {
     const command = createInitCommand();
 
@@ -279,8 +298,8 @@ describe("comvi init", () => {
       "API key for TMS (prefer COMVI_API_KEY env var)",
       "-u, --api-url <url>",
       "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
-      "-o, --output <path>",
-      "Output path for generated types",
+      "-o, --out <file>",
+      "Declaration file comvi typegen writes",
       '(default: "src/types/i18n.d.ts")',
       "--translations-path <path>",
       "Local translations folder",
