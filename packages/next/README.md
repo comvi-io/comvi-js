@@ -166,7 +166,9 @@ unmounts, so the catalogs of visited pages accumulate there.
 An instance belongs to the provider that created it. Its plugins are set up after that provider
 commits and torn down when React disconnects its effects (Strict Mode in development and
 `<Activity>` set them up again on the same instance); a render React discards sets up nothing and
-loads nothing; plugins never run on the server. The browser instance pins no namespace: a namespace
+loads nothing; plugins never run on the server. The instance itself is created in render, so what
+its creation reports — an invalid server `fallbackLocale` — reaches the browser `onError` from that
+render, also from one React then discards. The browser instance pins no namespace: a namespace
 loads when a component holds it with `useI18n(ns)`, and only with a `loader`. A load in flight when
 the provider unmounts may finish; nothing reads it.
 

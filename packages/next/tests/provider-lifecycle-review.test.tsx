@@ -10,7 +10,7 @@
  * - plugins of `<I18nClientOptions>` are set up on the OUTERMOST provider's instance only;
  * - plugins are set up before descendants' passive effects (their loads, their switches);
  * - the built-in `detect()` is left out by its identity, not by its name;
- * - construction reports of an owner reach `onError` only once it commits.
+ * - construction reports of an owner reach `onError` from its render (a documented limit).
  *
  * Work is counted (loader calls, cookie writes, setups), never timed.
  */
@@ -268,33 +268,35 @@ describe("the built-in detector is recognised by identity, not name (item 6)", (
   });
 });
 
-describe("construction reports reach onError once committed (item 8)", () => {
-  it("a render that never commits calls no onError; a committed one calls it once", async () => {
+describe("construction reports of an owner (item 8: documented limit, not buffered)", () => {
+  // Buffering them until the commit measured +41 B gzip on fw-next-client-default (budget for
+  // the item: ~30 B), so the README states the limit instead: the owner's instance is created
+  // in render, and what its construction reports (an invalid server `fallbackLocale`) reaches
+  // `onError` from that render, also one React then discards. Nothing is set up or loaded.
+  it("a render that never commits reports its construction errors, and sets up and loads nothing", async () => {
     const codes: string[] = [];
     const onError = (e: I18nError) => void codes.push(e.code);
+    const loader = vi.fn(async () => ({}));
+    const { on, plugin } = counting();
     const Never = (): never => {
       throw new Promise(() => {});
     };
-    const settings = { fallbackLocale: "!!" };
     render(
       <Suspense fallback={null}>
-        <I18nClientOptions onError={onError}>
-          <Boundary payload={payload("en", { default: { en: {} } })} settings={settings}>
+        <I18nClientOptions onError={onError} loader={loader} plugins={[plugin]}>
+          <Boundary
+            payload={payload("en", { default: { en: {} } })}
+            settings={{ fallbackLocale: "!!" }}
+          >
             <Never />
           </Boundary>
         </I18nClientOptions>
       </Suspense>,
     );
     await act(async () => {});
-    expect(codes).toEqual([]);
-    render(
-      <I18nClientOptions onError={onError}>
-        <Boundary payload={payload("en", { default: { en: {} } })} settings={settings}>
-          <Probe id="p" k="hi" />
-        </Boundary>
-      </I18nClientOptions>,
-    );
-    await act(async () => {});
-    expect(codes).toEqual(["invalid_locale"]);
+    expect(codes.length).toBeGreaterThan(0);
+    expect(new Set(codes)).toEqual(new Set(["invalid_locale"]));
+    expect(on).toEqual([]);
+    expect(loader).toHaveBeenCalledTimes(0);
   });
 });
