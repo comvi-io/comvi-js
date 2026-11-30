@@ -650,6 +650,25 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
     expected: page("en"),
   },
+  {
+    why: 'a plain link to /about, redirectOn "all", no cookie source, Accept-Language de',
+    kind: "client",
+    from: "/",
+    settings: {
+      ...AS_NEEDED,
+      localeCookie: false,
+      localeDetection: { order: ["accept-language"], redirectOn: "all" },
+    },
+    request: { path: "/about", headers: { "accept-language": "de" } },
+    expected: to("/de/about", "de"),
+    differs: {
+      nuxt:
+        "named difference: Nuxt's route middleware runs a client navigation in the browser, " +
+        "which cannot read request headers (Accept-Language, a custom header); under " +
+        '`redirectOn: "all"` a client navigation is decided by the cookie and the query only. ' +
+        "It shows only when the cookie source is off or absent; a document load reads them.",
+    },
+  },
   // `always` and `never`: `redirectOn` is accepted and changes nothing.
   ...underEach({
     why: "always: /about with a de cookie",
