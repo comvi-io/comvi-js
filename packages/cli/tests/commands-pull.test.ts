@@ -43,6 +43,8 @@ const WIRE_SCHEMA = {
 /** Answers the project lookup and the typegen schema every pull writes to `.comvi/schema.json`. */
 const DEFAULT_NAMESPACE_ROUTES: Routes = {
   [PATHS.project]: { body: { id: PROJECT_ID } },
+  // A root <locale>.json is the namespace named "default": the CLI checks the project has it.
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
   [PATHS.schema]: { body: WIRE_SCHEMA },
 };
 

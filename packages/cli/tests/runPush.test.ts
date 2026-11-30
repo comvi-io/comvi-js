@@ -26,6 +26,7 @@ const COMMIT = "/v1/projects/123/import/commit";
 
 const ROUTES: Routes = {
   "/v1/project": { body: { id: 123, sourceLocale: "en" } },
+  "/v1/projects/123/namespaces": { body: [{ namespace: "default", isDefault: true }] },
   "/v1/project/locales": { body: { locales: [{ code: "en" }, { code: "de" }] } },
 };
 

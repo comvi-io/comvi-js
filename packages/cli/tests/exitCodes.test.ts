@@ -41,6 +41,7 @@ const BASE: Routes = {
     body: { sourceLocale: "en", locales: [{ code: "en" }, { code: "pt-BR" }] },
   },
   [PATHS.schema]: { body: { v: 2, sourceLocale: "en", namespaces: {} } },
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
 };
 
 const COMMIT_OK = {

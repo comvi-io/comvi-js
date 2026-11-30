@@ -38,6 +38,8 @@ const PATHS = {
 /** Answers the project lookup. */
 const DEFAULT_NAMESPACE_ROUTES: Routes = {
   [PATHS.project]: { body: { id: PROJECT_ID } },
+  // A root <locale>.json is the namespace named "default": the CLI checks the project has it.
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
   // The locales push checks local files against before it writes.
   "/v1/project/locales": {
     body: {
@@ -299,7 +301,12 @@ describe("comvi push", () => {
     const exitCode = await runPush(["-c", configPath, "--force-mode", "override"]);
 
     expect(exitCode).toBe(0);
-    expect(http.paths()).toEqual(["/v1/project/locales", PATHS.project, PATHS.importCommit]);
+    expect(http.paths()).toEqual([
+      PATHS.project,
+      `/v1/projects/${PROJECT_ID}/namespaces`,
+      "/v1/project/locales",
+      PATHS.importCommit,
+    ]);
   });
 
   it("--dry-run reports the diff against remote and sends no import commit", async () => {

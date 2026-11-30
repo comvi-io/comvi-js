@@ -48,6 +48,8 @@ export interface ClearScope {
   locales?: string[];
   namespaces?: string[];
   defaultNamespace?: string;
+  /** Files never removed (absolute): a 0.7 root file the pull did not write. */
+  keep?: string[];
 }
 
 /** One file a response resolves to, in the order `writeTranslations` writes them. */
@@ -80,6 +82,11 @@ export class TranslationSync {
   private translationsPath: string;
   private fileTemplate: string;
   private format: "json";
+
+  /** The translations directory, absolute. */
+  get directory(): string {
+    return this.translationsPath;
+  }
 
   constructor(options: TranslationSyncOptions) {
     this.translationsPath = resolve(options.translationsPath);
@@ -611,9 +618,10 @@ export class TranslationSync {
 
     return files
       .filter(
-        ({ locale, namespace }) =>
+        ({ locale, namespace, filePath }) =>
           (scope.locales === undefined || scope.locales.includes(locale)) &&
-          (scope.namespaces === undefined || scope.namespaces.includes(namespace)),
+          (scope.namespaces === undefined || scope.namespaces.includes(namespace)) &&
+          !scope.keep?.includes(resolve(filePath)),
       )
       .map(({ filePath }) => filePath)
       .sort();

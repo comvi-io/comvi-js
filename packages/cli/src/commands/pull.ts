@@ -1,4 +1,4 @@
-import path from "node:path";
+import path, { join } from "node:path";
 import { Command } from "commander";
 import { promises as fs } from "node:fs";
 import { PlatformSource, serializeWireSchema } from "@comvi/typegen";
@@ -6,6 +6,7 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { platformSource, toCliError } from "../core/typegen";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { describeStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync, type PullFileDiff } from "../core/TranslationSync";
 import {
   DEFAULT_FILE_TEMPLATE,
@@ -51,8 +52,10 @@ export function createPullCommand(): Command {
         });
 
         const fileTemplate = config.fileTemplate || DEFAULT_FILE_TEMPLATE;
+        const translationsPath =
+          options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
         const sync = new TranslationSync({
-          translationsPath: options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+          translationsPath,
           fileTemplate,
           format: config.format || "json",
         });
@@ -102,6 +105,19 @@ export function createPullCommand(): Command {
         // catalog and restore only part of it.
         await sync.assertWritable(translations, { defaultNamespace });
 
+        // A root file 0.7 wrote for a renamed default namespace (A1): pull writes that
+        // namespace to its own directory and leaves the old file, with any local edits, as it
+        // is — `--empty-dir` included — and says where it goes.
+        const stranded = await strandedRootFiles(sync, apiClient, {
+          translationsPath,
+          fileTemplate,
+        });
+        if (stranded) {
+          console.error(
+            `⚠  ${describeStranded(stranded)}. Pull leaves ${stranded.files.length === 1 ? "it" : "them"} as ${stranded.files.length === 1 ? "it is" : "they are"}.`,
+          );
+        }
+
         // The clear runs only once the fetch has returned everything that was
         // asked for, and only over the locales that came back and the
         // namespaces being pulled: a failed request, a missing namespace, or a
@@ -115,6 +131,7 @@ export function createPullCommand(): Command {
             .filter((locale): locale is string => locale !== undefined),
           namespaces: nss.value,
           defaultNamespace,
+          keep: stranded?.files.map(({ file }) => join(sync.directory, file)),
         };
 
         if (options.dryRun) {

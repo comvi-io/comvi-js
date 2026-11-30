@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { refuseStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync } from "../core/TranslationSync";
 import { assertMergePaths, mergeMissing, type MergeReport } from "../core/MissingMerge";
 import {
@@ -142,7 +143,7 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
     forceMode,
     allowEmpty: true,
   };
-  const pushDeps = { config, apiClient: api, log: say };
+  const pushDeps = { config, apiClient: api, log: say, layoutChecked: true };
 
   if (options.dryRun) {
     try {
@@ -615,6 +616,15 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
   });
   // Only the source was read: any file found is its catalog.
   const sourceLocale = local.locales[0];
+
+  // A root file 0.7 wrote for a renamed default namespace: neither pushed into a new
+  // `default` namespace nor filled from it (A1). Before any push or MT.
+  const stranded = await strandedRootFiles(sync, api, {
+    translationsPath: config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+    fileTemplate,
+    namespaces: nss.value,
+  });
+  if (stranded) refuseStranded(stranded);
 
   // Every file the run may write is judged now, before any push or MT: two
   // catalogs in one file, or a path out of the tree, exits 4 here.
