@@ -647,26 +647,11 @@ describe("middleware detection sources", () => {
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
   });
 
-  it("detects nothing from an unrecognized source and keeps going", () => {
+  it("an unrecognized source is a configuration error (0.7 skipped it)", () => {
     const order = ["bogus", "accept-language"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("fr");
-  });
-
-  it("falls back to the default locale when the only source is unrecognized", () => {
-    const order = ["bogus"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("en");
+    expect(() => trilingual({ order })).toThrow(
+      '[@comvi/next] `localeDetection.order: "bogus"` is not an option.',
+    );
   });
 });
 

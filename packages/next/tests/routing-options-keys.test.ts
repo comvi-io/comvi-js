@@ -1,0 +1,76 @@
+/**
+ * Routing contract 2.1 in `@comvi/next`: an unknown key is an error at the top
+ * level and inside `localeDetection` / `localeCookie`, an allowed key whose
+ * release has not come yet throws `later`, and `alternateLinks` points to `use`.
+ * `createMiddleware` checks in every build; `defineRouting` in the dev build.
+ */
+import { describe, expect, it } from "vitest";
+import { createMiddleware } from "../src/middleware/createMiddleware";
+import { defineRouting } from "../src/routing/defineRouting";
+
+const BASE = { locales: ["en", "de"], defaultLocale: "en" } as const;
+const middleware = (extra: Record<string, unknown>) => () =>
+  createMiddleware({ ...BASE, ...extra } as never);
+const routing = (extra: Record<string, unknown>) => () =>
+  defineRouting({ ...BASE, ...extra } as never);
+
+describe("createMiddleware rejects what the contract does not have", () => {
+  it("a misspelt key inside localeDetection", () => {
+    expect(middleware({ localeDetection: { redirecton: "all" } })).toThrow(
+      "[@comvi/next] `localeDetection.redirecton` is not an option.",
+    );
+  });
+
+  it("a key inside localeCookie, with the key that replaced it", () => {
+    expect(middleware({ localeCookie: { cookieName: "x" } })).toThrow(
+      "[@comvi/next] `localeCookie.cookieName` is not an option: use `localeCookie.name`.",
+    );
+  });
+
+  it("an unknown top-level key", () => {
+    expect(middleware({ pathname: {} })).toThrow("[@comvi/next] `pathname` is not an option.");
+  });
+
+  it("alternateLinks as a boolean, pointing to use", () => {
+    expect(middleware({ alternateLinks: true })).toThrow(
+      "[@comvi/next] `alternateLinks` is not an option: use `use: [alternateLinks]`.",
+    );
+  });
+
+  it("a localePrefix outside the three modes", () => {
+    expect(middleware({ localePrefix: "sometimes" })).toThrow(
+      '[@comvi/next] `localePrefix` must be one of "always", "as-needed", "never".',
+    );
+  });
+
+  it.each([
+    "domains",
+    "localePrefixes",
+    "trailingSlash",
+    "redirectStatusCode",
+    "trustForwardedHost",
+    "use",
+  ])("%s arrives later and throws until then", (key) => {
+    expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
+      `[@comvi/next] \`${key}\` is not available yet: it arrives in a later 0.8 release.`,
+    );
+  });
+});
+
+describe("defineRouting (dev build) rejects keys of the server and unknown keys", () => {
+  it("localeDetection belongs to createMiddleware", () => {
+    expect(routing({ localeDetection: false })).toThrow(
+      "[@comvi/next] `localeDetection` is not an option.",
+    );
+  });
+
+  it.each(["domains", "localePrefixes", "trailingSlash"])("%s arrives later", (key) => {
+    expect(routing({ [key]: true })).toThrow(`\`${key}\` is not available yet`);
+  });
+
+  it("the routing it returns is accepted by createMiddleware as it is", () => {
+    expect(() =>
+      createMiddleware({ ...defineRouting(BASE), localeDetection: false }),
+    ).not.toThrow();
+  });
+});

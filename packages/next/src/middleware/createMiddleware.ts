@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  checkRoutingOptions,
   encodePath,
+  MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
   resolveAcceptLanguage,
@@ -51,7 +53,9 @@ const LOCALE_HEADER = "x-comvi-locale";
  * ```
  */
 export function createMiddleware(config: MiddlewareConfig) {
-  // Names, shapes and defaults come from the one schema `@comvi/nuxt` uses too.
+  // Names, shapes and defaults come from the one schema `@comvi/nuxt` uses too;
+  // what that schema does not have is an error here, in every build.
+  checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
   const {
     locales,
     defaultLocale,

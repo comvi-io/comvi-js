@@ -369,6 +369,8 @@ function lookupPathname(path: string, locale: string, pathnames: PathnamesMap): 
 // ---------------------------------------------------------------------------
 
 export const ROUTING_ERRORS = {
+  unknown_key: "is not an option",
+  invalid_value: "must be one of",
   later: "is not available yet: it arrives in a later 0.8 release",
   not_absolute: 'must start with "/"',
   trailing_slash: 'must not end with "/"',
@@ -398,12 +400,92 @@ export function routingError(
   detail = "",
 ): Error {
   const error = new Error(
-    "[" + pkg + "] " + where + " " + ROUTING_ERRORS[code] + detail,
+    "[" + pkg + "] " + where + " " + ROUTING_ERRORS[code] + detail + ".",
   ) as Error & {
     code: RoutingErrorCode;
   };
   error.code = code;
   return error;
+}
+
+/** `defineRouting` (seen by the client too): the keys of routing contract 2.1. */
+export const DEFINE_ROUTING_KEYS = [
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
+] as const;
+/** `createMiddleware` (server only): the same plus the server's own. */
+export const MIDDLEWARE_KEYS = [
+  ...DEFINE_ROUTING_KEYS,
+  "detectLocale",
+  "localeDetection",
+  "redirectStatusCode",
+  "trustForwardedHost",
+  "use",
+] as const;
+/**
+ * The routing keys of the Nuxt module: the same names but the functions (`use`,
+ * `detectLocale`: a function does not serialize in `nuxt.config`), plus the
+ * module key `alternateLinks` (owner, 30.11.2026: the one named difference).
+ */
+export const NUXT_ROUTING_KEYS = [
+  ...DEFINE_ROUTING_KEYS,
+  "localeDetection",
+  "redirectStatusCode",
+  "trustForwardedHost",
+  "alternateLinks",
+] as const;
+/** Allowed by the contract, implemented by a later 0.8 release: each throws `later` until then. */
+export const LATER_KEYS: readonly string[] = [
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
+  "redirectStatusCode",
+  "trustForwardedHost",
+  "use",
+  "alternateLinks",
+];
+const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never"];
+/** A key one adapter has under another shape, and what to write there instead. */
+const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };
+
+/**
+ * Reject what the contract does not have: a top-level key outside `allowed`, an
+ * allowed key whose release has not come yet (`later`), a `localePrefix` outside
+ * the three modes, and an unknown key inside `localeCookie` / `localeDetection`.
+ * `prefix` is how the app wrote the options' place (`"comvi."` in Nuxt).
+ */
+export function checkRoutingOptions(
+  input: object,
+  allowed: readonly string[],
+  pkg: string,
+  prefix = "",
+): void {
+  const record = input as Record<string, unknown>;
+  for (const key in record) {
+    const where = "`" + prefix + key + "`";
+    if (!allowed.includes(key)) {
+      const use = TOP_REPLACED[key];
+      throw routingError(pkg, "unknown_key", where, use ? ": use " + use : "");
+    }
+    if (LATER_KEYS.includes(key) && record[key] !== undefined) {
+      throw routingError(pkg, "later", where);
+    }
+  }
+  const mode = record.localePrefix;
+  if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {
+    const where = "`" + prefix + "localePrefix`";
+    throw routingError(pkg, "invalid_value", where, ' "always", "as-needed", "never"');
+  }
+  for (const { key, use } of findUnknownRoutingOptionKeys(record)) {
+    const hint = use ? ": use `" + prefix + use + "`" : "";
+    throw routingError(pkg, "unknown_key", "`" + prefix + key + "`", hint);
+  }
 }
 
 /**

@@ -5,14 +5,52 @@
  * a code added to the table without a fixture that throws it fails the last test.
  */
 import { describe, expect, it } from "vitest";
-import { ROUTING_ERRORS, validatePathnames, type RoutingErrorCode } from "../src/index";
+import {
+  checkRoutingOptions,
+  MIDDLEWARE_KEYS,
+  NUXT_ROUTING_KEYS,
+  ROUTING_ERRORS,
+  validatePathnames,
+  type RoutingErrorCode,
+} from "../src/index";
 
 const LOCALES = ["en", "de", "uk"];
 const PKG = "@comvi/next";
 
 /** One or more fixtures per code: a function that must throw exactly that code. */
 export const FIXTURES: Record<string, Array<{ why: string; run: () => void; message: RegExp }>> = {
+  unknown_key: [
+    {
+      why: "an unknown top-level key",
+      run: () => checkRoutingOptions({ pathname: {} }, MIDDLEWARE_KEYS, PKG),
+      message: /`pathname` is not an option\.$/,
+    },
+    {
+      why: "an unknown key inside localeDetection",
+      run: () =>
+        checkRoutingOptions({ localeDetection: { redirecton: "all" } }, MIDDLEWARE_KEYS, PKG),
+      message: /`localeDetection\.redirecton` is not an option\.$/,
+    },
+    {
+      why: "alternateLinks where the adapter takes use",
+      run: () => checkRoutingOptions({ alternateLinks: true }, MIDDLEWARE_KEYS, PKG),
+      message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
+    },
+  ],
+  invalid_value: [
+    {
+      why: "a localePrefix outside the three modes",
+      run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
+      message: /`localePrefix` must be one of "always", "as-needed", "never"\.$/,
+    },
+  ],
   later: [
+    {
+      why: "an allowed key whose release has not come (alternateLinks in Nuxt)",
+      run: () => checkRoutingOptions({ alternateLinks: true }, NUXT_ROUTING_KEYS, PKG, "comvi."),
+      message:
+        /`comvi\.alternateLinks` is not available yet: it arrives in a later 0\.8 release\.$/,
+    },
     {
       why: "a [param] segment in a key",
       run: () => validatePathnames({ "/blog/[slug]": { de: "/artikel/[slug]" } }, LOCALES, PKG),

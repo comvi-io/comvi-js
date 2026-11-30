@@ -1,5 +1,7 @@
 import {
   buildLocalizedPath,
+  checkRoutingOptions,
+  DEFINE_ROUTING_KEYS,
   DEFAULT_LOCALE_COOKIE,
   DEFAULT_LOCALE_PREFIX,
   validatePathnames,
@@ -31,7 +33,10 @@ export function defineRouting<T extends string>(
 ): Required<RoutingConfig<T>> {
   // `createMiddleware` always checks the map; here only the development build
   // does, so the check stays out of the production client bundle.
-  if (__DEV__) validatePathnames(config.pathnames, config.locales, "@comvi/next");
+  if (__DEV__) {
+    checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+    validatePathnames(config.pathnames, config.locales, "@comvi/next");
+  }
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
   return {
