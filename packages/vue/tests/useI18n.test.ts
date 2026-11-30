@@ -6,7 +6,7 @@
  * activeNamespaces, isInitializing, the formatters (→ @comvi/vue/format), useI18nLoader
  * (`i18n.load(ns)`), the capability composables.
  */
-import { defineComponent, h, nextTick, ref, shallowRef } from "vue";
+import { defineComponent, h, nextTick, ref, shallowRef, watchEffect } from "vue";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n, useI18n, type UseI18n } from "../src";
@@ -25,16 +25,16 @@ const capture = (i18n: ReturnType<typeof createI18n>, ns?: string) => {
 };
 
 describe("useI18n()", () => {
-  it("returns t, T, locale, dir, isLoading, setLocale and the instance", () => {
+  it("returns t, T, locale, dir, isLoading, isFetching, setLocale and the instance", () => {
     const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi {name}" } } });
     const u = capture(i18n).get();
     expect(Object.keys(u).sort()).toEqual(
-      ["T", "dir", "i18n", "isLoading", "isReady", "locale", "setLocale", "t"].sort(),
+      ["T", "dir", "i18n", "isFetching", "isLoading", "isReady", "locale", "setLocale", "t"].sort(),
     );
     expect(u.t("hi", { name: "Ann" })).toBe("Hi Ann");
     expect(u.locale.value).toBe("en");
     expect(u.dir.value).toBe("ltr");
-    expect(u.isLoading.value).toBe(false);
+    expect(u.isFetching.value).toBe(false);
     expect(u.i18n).toBe(i18n);
     expect(u.setLocale).toBe(i18n.setLocale);
   });
@@ -61,7 +61,7 @@ describe("useI18n()", () => {
     u.locale.value = "de";
     expect(l.requested).toEqual(["de:default"]);
     expect(u.locale.value).toBe("en");
-    expect(u.isLoading.value).toBe(true);
+    expect(u.isFetching.value).toBe(true);
     await l.answer("de:default");
     expect(u.locale.value).toBe("de");
     expect(u.t("hi")).toBe("Hallo");
@@ -80,6 +80,60 @@ describe("useI18n()", () => {
     await settle();
     expect(u.locale.value).toBe("en");
     expect(errors.map((e) => e.code)).toContain("invalid_locale");
+  });
+
+  it("a switch through the locale ref whose loader rejects with a revoked proxy rejects nothing and re-runs its readers", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: {} }, loader: l.load });
+    const u = capture(i18n).get();
+    const runs: string[] = [];
+    watchEffect(() => void runs.push(u.locale.value), { flush: "sync" });
+    // `instanceof` of a revoked proxy throws: the core must wrap it, not reject.
+    const r = Proxy.revocable(new Error("revoked"), {});
+    r.revoke();
+    const seen: unknown[] = [];
+    const own = process.listeners("unhandledRejection");
+    const on = (e: unknown) => void seen.push(e);
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", on);
+    try {
+      u.locale.value = "de";
+      await l.fail("de:default", r.proxy);
+      await new Promise((y) => setTimeout(y, 0));
+    } finally {
+      process.off("unhandledRejection", on);
+      for (const x of own) process.on("unhandledRejection", x);
+    }
+    expect(seen).toEqual([]);
+    expect(runs).toEqual(["en", "en"]);
+  });
+
+  it("a failed switch through the locale ref re-runs its readers, which read the locale on screen", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: {} }, loader: l.load });
+    const u = capture(i18n).get();
+    const runs: string[] = [];
+    watchEffect(() => void runs.push(u.locale.value), { flush: "sync" });
+    u.locale.value = "de";
+    await l.fail("de:default");
+    expect(runs).toEqual(["en", "en"]);
+    u.locale.value = "!!";
+    await settle();
+    expect(runs).toEqual(["en", "en", "en"]);
+  });
+
+  it("a switch through the locale ref that a newer one overtakes re-runs no reader", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: {} }, loader: l.load });
+    const u = capture(i18n).get();
+    const runs: string[] = [];
+    watchEffect(() => void runs.push(u.locale.value), { flush: "sync" });
+    u.locale.value = "de";
+    u.locale.value = "fr";
+    await settle();
+    expect(runs).toEqual(["en"]);
+    await l.answer("fr:default");
+    expect(runs).toEqual(["en", "fr"]);
   });
 
   it("reports rtl for a right-to-left locale", () => {
@@ -224,11 +278,11 @@ describe("useI18n(ns)", () => {
     const requestedInRender: string[][] = [];
     const C = defineComponent({
       setup() {
-        const { t, isLoading } = useI18n("shop");
+        const { t, isFetching } = useI18n("shop");
         requestedInSetup.push([...l.requested]);
         return () => {
           requestedInRender.push([...l.requested]);
-          return h("p", `${isLoading.value}:${t("title")}`);
+          return h("p", `${isFetching.value}:${t("title")}`);
         };
       },
     });
@@ -256,7 +310,7 @@ describe("useI18n(ns)", () => {
         return () =>
           h(
             "p",
-            `${shop.isLoading.value}:${shop.t("title")}|${cart.isLoading.value}:${cart.t("n")}`,
+            `${shop.isFetching.value}:${shop.t("title")}|${cart.isFetching.value}:${cart.t("n")}`,
           );
       },
     });
@@ -273,7 +327,7 @@ describe("useI18n(ns)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { i18n, errors } = make({ locale: "en", messages: { en: {} } });
     const u = capture(i18n, "shop").get();
-    expect(u.isLoading.value).toBe(false);
+    expect(u.isFetching.value).toBe(false);
     expect(u.t("title")).toBe("title");
     expect(errors).toEqual([]);
     expect(i18n.t("nope")).toBe("nope");
@@ -284,7 +338,7 @@ describe("useI18n(ns)", () => {
     ]);
   });
 
-  it("isLoading is per namespace and covers a switch in flight", async () => {
+  it("isFetching is per namespace and covers a switch in flight", async () => {
     const l = manualLoader({ "de:default": { hi: "Hallo" }, "de:shop": {} });
     const { i18n } = make({
       locale: "en",
@@ -292,12 +346,12 @@ describe("useI18n(ns)", () => {
       namespaces: ["default", "shop"],
       loader: l.load,
     });
-    let a!: UseI18n["isLoading"];
-    let b!: UseI18n["isLoading"];
+    let a!: UseI18n["isFetching"];
+    let b!: UseI18n["isFetching"];
     const C = defineComponent({
       setup() {
-        a = useI18n("default").isLoading;
-        b = useI18n("shop").isLoading;
+        a = useI18n("default").isFetching;
+        b = useI18n("shop").isFetching;
         return () => h("p", `${a.value}/${b.value}`);
       },
     });

@@ -59,7 +59,7 @@ export interface I18nHandoverProps {
    * `createI18n({ catalogs })`: the load failed on the server — the subtree renders without
    * it (the fallback the server rendered), and at commit the instance drops a catalog it held
    * for it and does not ask for it until `i18n.load(ns)` or a switch to its locale. A render
-   * with that payload knows the load failed: translation, `isReady` and `isLoading` read the pair
+   * with that payload knows the load failed: translation, `isReady` and `isFetching` read the pair
    * as failed, as the server did (a hydration takes the server's branch) — no load predicted, a
    * client load of it already in flight not shown (the commit aborts it), and the same in a
    * nested handover whose payload does not mention the pair. An explicit retry shows its flight.
@@ -129,13 +129,14 @@ export const I18nHandover = ({
     // The core's switch of a handover: a pair the current payload carries as `null` is the
     // server's result (not asked for again, no reason to stay), where `setLocale()` retries it.
     if (go && target != i.locale)
-      core(i)
+      void core(i)
         .L(target, catalogs)
-        .catch(() =>
-          // Reported through onError already (load_failed; the render refused an invalid tag):
-          // give the target up for this payload, so the subtree renders the instance's locale
-          // instead of keys in the target.
-          setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h)),
+        .then(
+          (f) =>
+            // Refused (reported through onError already: load_failed; the render refused an
+            // invalid tag): give the target up for this payload, so the subtree renders the
+            // instance's locale instead of keys in the target. Overtaken: nothing to give up.
+            f && setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h)),
         );
   }, [i, target, catalogs]);
   return provide(v, children);

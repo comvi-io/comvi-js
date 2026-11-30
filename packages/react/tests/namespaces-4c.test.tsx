@@ -1,9 +1,9 @@
 /**
  * Lot 4c (owner brief 29.10, R3-26) through React components: `useI18n(ns)` reads, loads and
- * holds `ns` from commit to cleanup; `<T>` reads only; `isReady` / `isLoading` from the render
+ * holds `ns` from commit to cleanup; `<T>` reads only; `isReady` / `isFetching` from the render
  * snapshot, with no "unavailable" frame before the commit; the first-paint gate on the core's
  * `isReady` (the owner's review of e5a3788d); the key scenario; SSR hydration with a branch on
- * `isReady`. Contract: `.lot1-pending-tests.md` "Lot 4c contract".
+ * `isReady`. Contract: `docs/design/namespaces.md`.
  */
 import { startTransition, StrictMode, Suspense, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
@@ -14,13 +14,13 @@ import { createI18n, I18nProvider, T, useI18n, type I18n } from "../src";
 import { handover } from "../../core/src/internal";
 import { make, manualLoader, settle, tick } from "./helpers";
 
-/** Every render's `isReady/isLoading` of `ns`, and its text. */
+/** Every render's `isReady/isFetching` of `ns`, and its text. */
 const probe = (ns: string, key = "title") => {
   const frames: string[] = [];
   const P = () => {
-    const { t, isReady, isLoading } = useI18n(ns);
-    frames.push(`${isReady}/${isLoading}`);
-    return <p>{isReady ? (t(key) as string) : isLoading ? "…" : "unavailable"}</p>;
+    const { t, isReady, isFetching } = useI18n(ns);
+    frames.push(`${isReady}/${isFetching}`);
+    return <p>{isReady ? (t(key) as string) : isFetching ? "…" : "unavailable"}</p>;
   };
   return { P, frames };
 };
@@ -71,7 +71,7 @@ describe("first-paint gate on the core's isReady (owner's review of e5a3788d, HI
   );
 });
 
-describe("isReady / isLoading from the render snapshot (brief §2)", () => {
+describe("isReady / isFetching from the render snapshot (brief §2)", () => {
   it("first load: not ready and loading from the first render (before the commit) to the catalog", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const l = manualLoader();
@@ -137,7 +137,7 @@ describe("consumers (brief §3)", () => {
     expect(l.requested).toEqual(["en:shop"]);
     await l.answer("en:shop", { title: "Shop" });
     act(() => setN(1));
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     expect(l.requested).toEqual(["en:shop", "de:default", "de:shop"]);
     await l.answer("de:default");
@@ -159,7 +159,7 @@ describe("consumers (brief §3)", () => {
     const { container } = render(app(i18n, <Page />));
     await l.answer("en:shop", { title: "Shop" });
     act(() => show(false));
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     await l.answer("de:default");
     await act(() => sw);
@@ -188,7 +188,7 @@ describe("consumers (brief §3)", () => {
     );
     expect(l.requested).toEqual(["en:shop"]); // one flight for the two setups
     await l.answer("en:shop");
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     expect(l.requested).toEqual(["en:shop", "de:default", "de:shop"]); // still held
     await l.answer("de:default");
@@ -243,7 +243,7 @@ describe("consumers (brief §3)", () => {
     await l.answer("en:a");
     act(() => setNs("b"));
     await l.answer("en:b");
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     expect(l.requested).toEqual(["en:a", "en:b", "de:default", "de:b"]);
     await l.answer("de:default");
@@ -563,7 +563,7 @@ describe("setLocale() and the active need (brief §4, §7)", () => {
     await l.answer("en:account", { title: "Account" });
     expect(container.textContent).toBe("Account");
     act(() => go("home"));
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     await l.answer("de:default", { home: "Start" });
     await act(() => sw);
@@ -590,7 +590,7 @@ describe("setLocale() and the active need (brief §4, §7)", () => {
       return on ? <P /> : null;
     };
     const { container } = render(app(i18n, <Page />));
-    let sw!: Promise<void>;
+    let sw!: Promise<Error | undefined>;
     act(() => void (sw = i18n.setLocale("de")));
     act(() => show());
     expect(l.requested).toEqual(["de:default", "en:shop"]);
@@ -604,8 +604,8 @@ describe("setLocale() and the active need (brief §4, §7)", () => {
 
 describe("SSR hydration with a branch on isReady (brief §5)", () => {
   const Account = () => {
-    const { t, isReady, isLoading } = useI18n("account");
-    return <p>{isReady ? (t("title") as string) : isLoading ? "loading" : "unavailable"}</p>;
+    const { t, isReady, isFetching } = useI18n("account");
+    return <p>{isReady ? (t("title") as string) : isFetching ? "loading" : "unavailable"}</p>;
   };
   /** The browser instance: the app's options (the same `fallbackLocale`) + the payload. */
   const hydrate = async (server: I18n, options: { fallbackLocale?: string } = {}) => {
@@ -672,7 +672,7 @@ describe("SSR hydration with a branch on isReady (brief §5)", () => {
         throw new Error("404");
       },
     });
-    await server.load("account").catch(() => {});
+    await server.load("account");
     const h = await hydrate(server);
     expect(h.html).toContain("unavailable");
     expect([h.hydrated, h.errors, h.l.requested]).toEqual(["unavailable", [], []]);
@@ -691,7 +691,7 @@ describe("SSR hydration with a branch on isReady (brief §5)", () => {
         return { title: "Account" };
       },
     });
-    await server.load("account").catch(() => {});
+    await server.load("account");
     const h = await hydrate(server, { fallbackLocale: "en" });
     expect([h.hydrated, h.errors, h.l.requested]).toEqual(["Account", [], []]);
     act(() => h.root.unmount());

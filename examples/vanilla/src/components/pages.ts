@@ -18,7 +18,7 @@ import {
   selectCard,
   tagsCard,
 } from "./cards";
-import { footer, header, switcher } from "./header";
+import { footer, header, loadError, switcher } from "./header";
 
 /** The whole integration on one screen: a title, a switcher, one translated line. */
 export function startPage(): Node[] {
@@ -61,27 +61,37 @@ export function featuresPage(): Node[] {
 // the page renders in a locale it has not loaded `account` for (a switch, or a
 // visit after one), it loads it again and shows the loading row meanwhile —
 // never the previous language's rows.
-let account: string | null = null;
+/** Whether `locale`'s own `account` catalog is in the instance. */
+const loaded = (locale: string) =>
+  i18n.has("profile.signed_in", { ns: "account", locale, fallback: false });
 let loading: string | null = null;
-function loadAccount(): void {
+/**
+ * The locale whose `account` load failed; `load()` resolves with the Error then, and asks again
+ * when called.
+ */
+let failed: string | null = null;
+async function loadAccount(): Promise<void> {
   const locale = i18n.locale;
-  if (account === locale || loading === locale) return;
+  if (loaded(locale) || loading === locale || failed === locale) return;
   loading = locale;
-  // A failed catalog is reported to `onError`; the page still renders, with the
-  // fallback language's rows (or the keys).
-  void i18n
-    .load("account")
-    .catch(() => {})
-    .then(() => {
-      if (loading !== locale) return;
-      loading = null;
-      account = locale;
-      update({});
-    });
+  const failure = await i18n.load("account");
+  if (loading !== locale) return;
+  loading = null;
+  // A load a switch aborted resolves with nothing and loads nothing: `loaded()` stays false
+  // and the render asks again.
+  if (failure !== undefined) failed = locale;
+  update({});
+}
+
+function retryAccount(): void {
+  failed = null;
+  void loadAccount();
+  update({});
 }
 
 function accountRows(): HTMLElement[] {
-  if (account !== i18n.locale) return [h("p", { class: "body" }, i18n.t("app.loading"))];
+  if (failed === i18n.locale) return [loadError(retryAccount)];
+  if (!loaded(i18n.locale)) return [h("p", { class: "body" }, i18n.t("app.loading"))];
   // Without a framework there is no `useI18n("account")`: each call names its namespace.
   return [
     h(
@@ -104,7 +114,7 @@ function accountRows(): HTMLElement[] {
 }
 
 export function aboutPage(): Node[] {
-  loadAccount();
+  void loadAccount();
   return [
     header(),
     h(

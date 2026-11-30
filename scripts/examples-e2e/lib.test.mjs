@@ -527,6 +527,7 @@ const allSteps = (entry) => Object.fromEntries(STEPS.map((step) => [step, entry]
 test("STEPS: a column per scenario, k2/k3 beside k, g2 beside g", () => {
   assert.deepEqual(STEPS.slice(STEPS.indexOf("j"), STEPS.indexOf("l") + 1), [
     "j",
+    "j2",
     "k",
     "k2",
     "k3",
@@ -541,6 +542,7 @@ test("STEPS: a column per scenario, k2/k3 beside k, g2 beside g", () => {
     // The `account` namespace, after every step that predates it.
     "w",
     "w2",
+    "w3",
     "x",
     "y",
     "z",
@@ -633,14 +635,14 @@ const REPO = path.resolve(import.meta.dirname, "../..");
 
 test("CI shards every gallery example in both modes, the SSR recipes in the default mode", async () => {
   const { exampleDirs } = await import("../examples-verify.mjs");
-  // The matrix lives in tooling/migration-pending.mjs (EXAMPLES_E2E_MATRIX): CI runs its
-  // ACTIVE shards, read through `migration-pending.mjs --github-output`.
-  const { EXAMPLES_E2E_MATRIX } = await import("../../tooling/migration-pending.mjs");
+  // The matrix is the static `include:` list of the examples-e2e job in ci.yml.
   const ci = fs.readFileSync(path.join(REPO, ".github/workflows/ci.yml"), "utf8");
-  assert.match(
-    ci,
-    /include: \$\{\{ fromJSON\(needs\.migration-pending\.outputs\.examples_e2e_matrix\) \}\}/,
+  const job = ci.slice(ci.indexOf("\n  examples-e2e:\n"));
+  const include = job.slice(job.indexOf("include:"), job.indexOf("\n    steps:"));
+  const EXAMPLES_E2E_MATRIX = [...include.matchAll(/- framework: (\S+)\n\s+mode: (\S+)/g)].map(
+    ([, framework, mode]) => ({ framework, mode }),
   );
+  assert.equal(EXAMPLES_E2E_MATRIX.length, include.split("- framework:").length - 1);
   const frameworks = (mode) =>
     EXAMPLES_E2E_MATRIX.filter((e) => e.mode === mode).map((e) => e.framework);
   // A new example with no shard would never run in CI, and nothing else says so.
@@ -720,9 +722,11 @@ test("allowedSkips: SSR-only steps for vite, CDN steps without --cdn, s with --c
     "t2",
     "y",
   ]);
-  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })], ["s"]);
+  // next's browser loads no catalog; a nuxt switch is a navigation (steps j2, w3).
+  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })].sort(), ["j2", "s", "w3"]);
   assert.deepEqual([...allowedSkips({ kind: "nuxt", cdn: false })].sort(), [
     "g2",
+    "j2",
     "k",
     "k2",
     "k3",

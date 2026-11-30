@@ -46,10 +46,18 @@ Each card on the page is one feature, in the same order in all seven:
 - **A missing parameter** renders as its own placeholder, `{name}`.
 - **The `onError` hook**, wired to a counter of distinct missing keys you could send to your
   tracker.
+- **A failed load:** a language whose catalog cannot be loaded leaves the page in the language it
+  shows, with an error and a **Try again** button; so does the Account page when its namespace
+  cannot be loaded. The button calls `setLocale()` or `load()` again, which asks the loader again.
 - **A second page**, Account, that loads the `account` namespace and keeps the chosen language on
   the way there and back.
 - **Right-to-left:** pick Arabic in the switcher and the page turns RTL through the library's
   `dir`.
+
+Every example also has **typed keys**: a declaration generated from the English catalogs makes
+`t()` reject a key no catalog has and a call that leaves out a parameter its message uses. The
+fallback and missing-parameter cards make exactly those two calls on purpose, under
+`@ts-expect-error`, so the example's `typecheck` fails if the types are not in place.
 
 Each example has its own README with the file where the setup lives.
 
@@ -99,6 +107,37 @@ export const i18n = createI18n({
 });
 ```
 
+### Typed keys
+
+The five Vite examples and the two SSR recipes add `comviTypes()` from `@comvi/vite-plugin` to
+`vite.config.ts`; it writes `src/types/i18n.d.ts` on `vite build` and on every catalog change in
+`vite dev`. Next passes `types` to `withComvi()` in `next.config.ts`; Nuxt sets `comvi.types` in
+`nuxt.config.ts`, which writes the file under `.nuxt/` before `nuxt typecheck`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { comviTypes } from "@comvi/vite-plugin";
+
+export default defineConfig({
+  plugins: [comviTypes({ from: "./src/locales", sourceLocale: "en" }), react()],
+});
+```
+
+The file is generated, so it is not committed. `npm run typecheck` writes the same bytes with
+`comvi typegen --from src/locales --source-locale en` first, so it checks a fresh clone too.
+
+### A failed load
+
+`setLocale()` resolves with an `Error` when no catalog of the new locale or its parents (`de` for
+`de-AT`) can be loaded and keeps the current locale on screen; `load("account")` resolves with an
+`Error` when the namespace's catalog of the locale on screen fails and no parent's is usable. Both
+report the error through `onError` first; every other call resolves with nothing. The examples
+read that value (`const failure = await setLocale(code)`), show `app.load_failed` with an
+`app.retry` button when it is an `Error`, and call the same function again on a click. With the CDN variable set, the retry fetches
+the catalog again. A bundled catalog is a dynamic `import()`, and Chromium keeps a failed `import()`
+failed until the page reloads, so there the retry fails again until then.
+
 ## Run locally
 
 Every example installs from npm and starts with one command:
@@ -109,9 +148,11 @@ npm install
 npm run dev
 ```
 
-The examples depend on the published names (`"@comvi/react": "^0.7.1"`), never on `workspace:*`,
-so a StackBlitz link works once the version it asks for is published. During a release candidate,
-point the manifests at the `next` tag:
+The examples depend on the published names, never on `workspace:*`, at the range of the latest
+release (`"@comvi/react": "^0.7.1"`). The release commit moves the manifests and this page to the
+new version, so a StackBlitz link works once that version is published. Before that commit, the
+examples of a development branch can use API that range does not have: run them against a release
+candidate by pointing the manifests at the `next` tag:
 
 ```sh
 pnpm examples:use-tag next      # "@comvi/react": "next"
