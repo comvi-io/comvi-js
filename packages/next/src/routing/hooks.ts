@@ -5,7 +5,7 @@ import { useLocale } from "@comvi/react";
 import { useCallback } from "react";
 import { useRoutingConfig } from "./context";
 import { getCanonicalPathname, localizeHref, stripLocalePrefix } from "./utils";
-import { getSwitchRouting, writeLocaleCookie } from "./localeSwitch";
+import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 /**
  * Get pathname without locale prefix.
@@ -118,7 +118,7 @@ export function useLocalizedRouter(): LocalizedRouter {
       if (targetLocale === undefined) {
         return localizeHref(href, locale, routing ?? undefined);
       }
-      writeLocaleCookie(routing, targetLocale);
+      if (isAppNavigation(href)) writeLocaleCookie(routing, targetLocale);
       const isSwitch = routing !== null && targetLocale !== locale;
       return localizeHref(
         href,

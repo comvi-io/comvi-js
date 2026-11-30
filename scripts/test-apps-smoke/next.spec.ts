@@ -550,6 +550,29 @@ test("11d: readable slugs: the canonical path redirects (307) to the encoded slu
   expect(umlaut.text).toMatch(/<html lang="de"/);
 });
 
+test("11e: a plain next/link to another locale's prefixed URL records it; back and forward record theirs", async ({
+  page,
+}) => {
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
+  await page.goto("/uk/admin");
+  await hydrated(page);
+  await expect.poll(cookie).toBe("uk");
+  // The [locale] layout remounts on a locale change: the provider's memory must survive it.
+  await text(page, "raw-de-admin").click();
+  await expect(page).toHaveURL(/\/de\/admin$/);
+  await expect(text(page, "nav-locale")).toHaveText("de");
+  await expect.poll(cookie).toBe("de");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/uk\/admin$/);
+  await expect(text(page, "nav-locale")).toHaveText("uk");
+  await expect.poll(cookie).toBe("uk");
+  await page.goForward();
+  await expect(page).toHaveURL(/\/de\/admin$/);
+  await expect(text(page, "nav-locale")).toHaveText("de");
+  await expect.poll(cookie).toBe("de");
+});
+
 test("11b: the no-reload check of scenario 11 fails on a full reload or a full navigation", async ({
   page,
 }) => {

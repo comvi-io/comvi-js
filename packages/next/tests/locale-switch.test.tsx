@@ -291,6 +291,65 @@ describe("the switch records the choice in the cookie before any request", () =>
   });
 });
 
+describe("a named navigation that does not reach a page of this app writes nothing", () => {
+  it.each(["https://example.de/about", "//cdn.example.com/a", "#team", "?tab=1"])(
+    "<Link href=%j locale='de'>",
+    (href) => {
+      document.cookie = "comvi_locale=en; Path=/";
+      renderLink(
+        <Link href={href} locale="de">
+          Deutsch
+        </Link>,
+        AS_NEEDED,
+        "en",
+      );
+
+      fireEvent.click(screen.getByTestId("next-link"));
+
+      expect(readCookies()).toEqual({ comvi_locale: "en" });
+    },
+  );
+
+  it.each(["#top", "?tab=1", "https://example.de/"])("push(%j, { locale: 'de' })", (href) => {
+    document.cookie = "comvi_locale=en; Path=/";
+    const { result } = renderRouter(AS_NEEDED, "en");
+
+    act(() => {
+      result.current.push(href, { locale: "de" });
+    });
+
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
+  });
+
+  it("an external UrlObject", () => {
+    document.cookie = "comvi_locale=en; Path=/";
+    renderLink(
+      <Link href={{ protocol: "https:", host: "example.de", pathname: "/a" }} locale="de">
+        Deutsch
+      </Link>,
+      AS_NEEDED,
+      "en",
+    );
+
+    fireEvent.click(screen.getByTestId("next-link"));
+
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
+  });
+});
+
+describe("one cookie policy for the browser and the middleware", () => {
+  it("Secure as configured outside development, whatever the page's protocol", async () => {
+    const { writeLocaleCookie } = await import("../src/routing/localeSwitch");
+    const set = vi.spyOn(document, "cookie", "set");
+    writeLocaleCookie(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }), "de");
+    expect(set.mock.calls.at(-1)![0]).toMatch(/; Secure$/);
+
+    vi.stubEnv("NODE_ENV", "development");
+    writeLocaleCookie(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }), "de");
+    expect(set.mock.calls.at(-1)![0]).not.toMatch(/Secure/);
+  });
+});
+
 describe("explicit switch under never without pathnames, where no URL names a locale", () => {
   const NEVER: RoutingConfig = { ...AS_NEEDED, localePrefix: "never" };
 
