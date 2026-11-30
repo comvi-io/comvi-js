@@ -76,7 +76,7 @@ describe("two copies of the binding", () => {
   });
 
   it("evaluating the module again (HMR) does not grow the page-wide registry", async () => {
-    const key = Symbol.for("@comvi/react");
+    const key = Symbol.for("@comvi/react.anyCopy:context");
     const size = () => {
       const r = (globalThis as Record<symbol, unknown>)[key];
       return Array.isArray(r) ? r.length : r ? 1 : 0;
@@ -96,6 +96,34 @@ describe("two copies of the binding", () => {
         </last.I18nProvider>,
       ),
     ).toMatch(/^\[@comvi\/react\] two copies of @comvi\/react/);
+  });
+
+  it("a value another generation left under the old shared key breaks nothing (lot 0e item 10)", async () => {
+    // An unreleased generation kept an array under Symbol.for("@comvi/react"); the key of the
+    // shared context names its shape, so neither reads the other's value.
+    const g = globalThis as Record<symbol, unknown>;
+    const old = Symbol.for("@comvi/react");
+    const had = old in g;
+    const was = g[old];
+    g[old] = [];
+    try {
+      const other = (await import(
+        "../src/binding.ts?legacy" as string
+      )) as typeof import("../src/binding");
+      const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+      const Probe = () => <p>{other.useI18n().t("hi") as string}</p>;
+      expect(
+        renderToStaticMarkup(
+          <other.I18nProvider i18n={i18n}>
+            <Probe />
+          </other.I18nProvider>,
+        ),
+      ).toBe("<p>Hi</p>");
+      expect(g[old]).toEqual([]);
+    } finally {
+      if (had) g[old] = was;
+      else delete g[old];
+    }
   });
 
   it("with no provider of either copy above, the hook says there is no provider", async () => {

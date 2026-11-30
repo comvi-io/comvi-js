@@ -105,9 +105,14 @@ const L = createContext("");
  * have two contexts: a hook of one copy under the provider of the other sees none of its own
  * above it, but sees this one, which tells that from a missing provider. One context, not a
  * list of every copy's: a module evaluated again (HMR) adds nothing.
+ *
+ * The value under this key is a contract between VERSIONS of the binding (two copies are
+ * usually two versions): its shape — a React context of `boolean`, provided `true` — is FROZEN.
+ * A different shape takes a different key, named after it, as this one is (an unreleased
+ * generation kept an array under `Symbol.for("@comvi/react")`).
  */
 const anyCopy: Context<boolean> = __DEV__
-  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= createContext(false))
+  ? ((globalThis as any)[Symbol.for("@comvi/react.anyCopy:context")] ||= createContext(false))
   : (0 as never);
 
 /**
