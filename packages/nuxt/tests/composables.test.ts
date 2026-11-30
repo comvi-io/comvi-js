@@ -497,6 +497,21 @@ describe("useLocaleHead", () => {
     ]);
   });
 
+  it.each(["https://example.com/shop", "https://example.com/shop/"])(
+    "a baseUrl that already ends with app.baseURL (%s) gets it once (review item 16)",
+    (baseUrl) => {
+      setMockRoute({ path: "/about", fullPath: "/about" });
+      mockRuntimeConfig.app.baseURL = "/shop/";
+      mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+      useState<string>("i18n-locale", () => "en");
+
+      const head = useLocaleHead({ baseUrl }).value as Record<string, unknown>;
+      const canonical = (head.link as Array<Record<string, string>>)[0]!.href;
+
+      expect(canonical).toBe("https://example.com/shop/about");
+    },
+  );
+
   it("emits OpenGraph locale meta for the current locale and every alternate", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");

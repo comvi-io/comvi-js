@@ -10,7 +10,8 @@ import { stripLocalePrefix, buildLocalizedPath } from "../utils/locale-path";
 export interface LocaleHeadOptions {
   /**
    * The site's origin for canonical and alternate links; the app's `app.baseURL` is
-   * appended to it, as to the request's origin when this is unset.
+   * appended to it, as to the request's origin when this is unset. A `baseUrl` that already
+   * ends with that base path is taken as it is (the path is added once).
    * @example 'https://example.com'
    */
   baseUrl?: string;
@@ -84,7 +85,9 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const basePath = (config.app?.baseURL ?? "/").replace(/\/+$/, "");
   const getBaseUrl = () => {
     if (options.baseUrl) {
-      return options.baseUrl.replace(/\/$/, "") + basePath;
+      // The base path once: a `baseUrl` written with it already (`https://x.com/shop`) keeps it.
+      const base = options.baseUrl.replace(/\/+$/, "");
+      return basePath && base.endsWith(basePath) ? base : base + basePath;
     }
     try {
       const requestUrl = useRequestURL();
