@@ -17,8 +17,8 @@
 
 ---
 
-`@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with an i18n instance
-per request, a provider that hands the server's catalogs to Client Components, the hooks those
+`@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with request-scoped
+i18n instances, a provider that hands the server's catalogs to Client Components, the hooks those
 components read with, and locale routing. Define the routing, create `getI18n()`, and wrap the
 layout in `<I18nProvider>`.
 
@@ -106,7 +106,8 @@ export default async function Layout(props: {
 ```
 
 `getI18n({ locale })` answers `notFound()` for a locale outside `locales`, reads no request API and
-returns this request's i18n instance with its catalogs loaded. The server `<I18nProvider>` hands the
+returns this request's i18n instance for that locale and set of namespaces, its catalogs loaded: a
+call with other namespaces in the same request gets another instance. The server `<I18nProvider>` hands the
 browser data only: the catalogs, the locale, the time zone and the `fallbackLocale` and `formats`
 settings, which win over the browser's. The server's loader and `onError` stay on the server.
 `<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>`, and its options are read once, when
@@ -121,8 +122,9 @@ A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })
 it needs; a tag handler goes to `t()` as a param,
 `t("terms", { link: (text) => <a href="/terms">{text}</a> })`. A page that needs more namespaces
 than its layout wraps its content in its own `<I18nProvider i18n={i18n}>`. A Client Component reads
-with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and the browser loads nothing: it reads
-the catalogs the server handed over
+with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and reads the catalogs the server
+handed over without loading them again. A namespace no server provider handed over loads in the
+browser through the `loader` of `<I18nClientOptions>`, and without one it is not ready
 ([Server and Client Components](https://comvi.io/docs/i18n/guides/next-server-client)).
 
 ```tsx title="src/app/[locale]/account/Title.tsx" check=group=next-1
@@ -292,6 +294,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 client that sends no locale cookie and no `Accept-Language`
 ([limit](https://comvi.io/docs/i18n/limitations#next-as-needed-default);
 [Locale routing](https://comvi.io/docs/i18n/guides/next-routing)).
+
+## Troubleshooting
+
+- **Do not add `@comvi/react` next to `@comvi/next`.** `@comvi/next` brings its own; a second
+  install of another version is a second copy of the binding, whose hooks do not see the
+  provider of the first.
+- **`TypeError: c is not iterable` in production** (the letter varies with the build) is that
+  case: a hook of one copy of `@comvi/react` under the `<I18nProvider>` of another. The
+  development build names the two copies. Install one version (`npm ls @comvi/react`) and import
+  everything from `@comvi/next`.
 
 ## Limits
 

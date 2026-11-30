@@ -228,7 +228,10 @@ asks the loader for nothing the server sent. `<I18nHandover catalogs locale>` ha
 to a running instance. On a client render, an `<I18nHandover>` under a shut `loading` or `suspense`
 gate hands nothing over until the gate opens, so the order is data, then gate, then content. With
 two `<I18nHandover>` on one instance, the last payload applied wins for each pair of locale and
-namespace ([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
+namespace ([Server-side rendering](https://comvi.io/docs/i18n/ssr)). This is classic server
+rendering: every module of `@comvi/react` starts with `"use client"`, so in a React Server
+Components framework `handover` imported from it is a client reference, not a function a Server
+Component can call. In Next.js, `@comvi/next` does the handover.
 
 ## Limits
 

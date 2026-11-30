@@ -38,9 +38,18 @@ i18n instance and call `t()` in components.
 
 ## Install
 
-Pick the line for your framework: one package, and the app imports everything from its root
-(`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters). Vanilla JavaScript uses
-`@comvi/core` and its subpaths.
+Pick the line for your framework: a framework app installs that one package, and `@comvi/core`
+comes with it. Vanilla JavaScript installs `@comvi/core` and imports its subpaths.
+
+Where a framework app imports from:
+
+- **React, Vue, Svelte, Solid:** the package root (`createI18n`, `cdn`, `detect`, `persist`,
+  `devtools`, the formatters); the formatter hook `useFormat` is at `/format`
+  (`@comvi/react/format`).
+- **Next.js:** `@comvi/next`, `useFormat` included; the middleware from `@comvi/next/middleware`
+  (`/proxy` on Next 16), the config plugin from `@comvi/next/plugin`.
+- **Nuxt:** the module `@comvi/nuxt` goes into `modules` of `nuxt.config`; the options file
+  `comvi.i18n.ts` imports `cdn`, `devtools` and the formatters from `@comvi/nuxt/i18n`.
 
 ```bash
 npm install @comvi/react
