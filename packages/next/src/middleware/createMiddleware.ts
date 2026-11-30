@@ -5,7 +5,7 @@ import {
   resolveAcceptLanguage,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { createGetPathname, NEXT_LOCALE_COOKIE } from "../routing/defineRouting";
+import { createGetPathname } from "../routing/defineRouting";
 import type { RoutingConfig } from "../routing/types";
 import { getCanonicalPathname, getSlugLocale, stripLocalePrefix } from "../routing/utils";
 
@@ -56,7 +56,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     localePrefix,
     localeCookie: cookie,
     localeDetection: detection,
-  } = normalizeRoutingOptions(config, { cookieNameDefault: NEXT_LOCALE_COOKIE });
+  } = normalizeRoutingOptions(config);
   const { detectLocale: customDetector } = config;
 
   const detectionOrder = detection ? detection.order : [];

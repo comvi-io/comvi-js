@@ -18,10 +18,11 @@ export function runtimeLocaleKeys(
     localeDetection?: false | LocaleDetectionConfig;
   } = {},
 ): RuntimeLocaleKeys {
-  const { localeCookie, localeDetection } = normalizeRoutingOptions(
-    { locales: [], defaultLocale: "en", ...settings },
-    { cookieNameDefault: "i18n_locale" },
-  );
+  const { localeCookie, localeDetection } = normalizeRoutingOptions({
+    locales: [],
+    defaultLocale: "en",
+    ...settings,
+  });
   if (!localeDetection) return { localeCookie, localeDetection: false };
   const { resolveAcceptLanguage: _function, ...json } = localeDetection;
   return { localeCookie, localeDetection: json };

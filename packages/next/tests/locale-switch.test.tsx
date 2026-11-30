@@ -154,7 +154,7 @@ describe("explicit switch to the default locale under as-needed", () => {
   it.each(["push", "replace"] as const)(
     "router.%s(href, defaultLocale) from de with a de cookie → lands on en at the unprefixed URL",
     (method) => {
-      document.cookie = "NEXT_LOCALE=de; Path=/";
+      document.cookie = "comvi_locale=de; Path=/";
       const { result } = renderRouter(AS_NEEDED, "de");
 
       act(() => {
@@ -168,7 +168,7 @@ describe("explicit switch to the default locale under as-needed", () => {
   );
 
   it("a clicked <Link locale={defaultLocale}> from de with a de cookie → lands on en at the unprefixed URL", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     renderLink(
       <Link href="/about" locale="en">
         English
@@ -185,7 +185,7 @@ describe("explicit switch to the default locale under as-needed", () => {
   });
 
   it("the root path: router.push('/', defaultLocale) from de with a de cookie → lands on en at /", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
@@ -198,7 +198,7 @@ describe("explicit switch to the default locale under as-needed", () => {
   });
 
   it("the choice survives: after the switch, a later visit to / stays on en", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
     act(() => {
       result.current.push("/about", "en");
@@ -264,18 +264,18 @@ describe("the switch records the choice in the cookie before any request", () =>
   // Next answers a navigation it has cached without a request: the middleware
   // never runs, so its own cookie write cannot be what records the choice.
   it("router.push(href, 'en') with a de cookie → the cookie already says en", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
       result.current.push("/about", "en");
     });
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "en" });
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
   });
 
   it("a clicked <Link locale='en'> with a de cookie → the cookie already says en", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     renderLink(
       <Link href="/about" locale="en">
         English
@@ -286,7 +286,7 @@ describe("the switch records the choice in the cookie before any request", () =>
 
     fireEvent.click(screen.getByTestId("next-link"));
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "en" });
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
   });
 });
 
@@ -294,7 +294,7 @@ describe("explicit switch under never without pathnames, where no URL names a lo
   const NEVER: RoutingConfig = { ...AS_NEEDED, localePrefix: "never" };
 
   it("router.push(href, 'de') from en with an en cookie → lands on de at the unprefixed URL", () => {
-    document.cookie = "NEXT_LOCALE=en; Path=/";
+    document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderRouter(NEVER, "en");
 
     act(() => {
@@ -319,7 +319,7 @@ describe("visits that are not a switch behave as before", () => {
   });
 
   it("a direct visit to an unprefixed URL with a de cookie → still redirected to the cookie's locale", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
 
     const landed = navigate(AS_NEEDED, "/about");
 
@@ -329,38 +329,38 @@ describe("visits that are not a switch behave as before", () => {
 
 describe("what names no locale leaves the cookie alone", () => {
   it("router.push(href) without a locale → the stored preference is untouched", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "en");
 
     act(() => {
       result.current.push("/about");
     });
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
   it("router.prefetch(href, locale) → the stored preference is untouched", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     const { result } = renderRouter(AS_NEEDED, "de");
 
     act(() => {
       result.current.prefetch("/about", "en");
     });
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
   it("a clicked <Link> without a locale → the stored preference is untouched", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     renderLink(<Link href="/about">About</Link>, AS_NEEDED, "en");
 
     fireEvent.click(screen.getByTestId("next-link"));
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
   it("a <Link locale> whose own onClick prevents the navigation → the stored preference is untouched", () => {
-    document.cookie = "NEXT_LOCALE=de; Path=/";
+    document.cookie = "comvi_locale=de; Path=/";
     renderLink(
       <Link href="/about" locale="en" onClick={(event) => event.preventDefault()}>
         English
@@ -371,7 +371,7 @@ describe("what names no locale leaves the cookie alone", () => {
 
     fireEvent.click(screen.getByTestId("next-link"));
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
   it("a locale outside routing.locales → nothing is written", () => {
@@ -386,7 +386,7 @@ describe("what names no locale leaves the cookie alone", () => {
 });
 
 describe("the cookie the switch writes is the one the middleware reads", () => {
-  it("localeCookie: a custom name → that cookie is written, NEXT_LOCALE is not", () => {
+  it("localeCookie: a custom name → that cookie is written, comvi_locale is not", () => {
     const routing: RoutingConfig = { ...AS_NEEDED, localeCookie: "MY_LOCALE" };
     const { result } = renderRouter(routing, "de");
 
@@ -450,8 +450,8 @@ describe("a switch through the hooks without a routing config", () => {
     });
   };
 
-  it("router.push(href, 'de') → NEXT_LOCALE records de", () => {
-    document.cookie = "NEXT_LOCALE=en; Path=/";
+  it("router.push(href, 'de') → comvi_locale records de", () => {
+    document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderBareRouter("en");
 
     act(() => {
@@ -459,11 +459,11 @@ describe("a switch through the hooks without a routing config", () => {
     });
 
     expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about");
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 
-  it("a clicked <Link locale='de'> → NEXT_LOCALE records de", () => {
-    document.cookie = "NEXT_LOCALE=en; Path=/";
+  it("a clicked <Link locale='de'> → comvi_locale records de", () => {
+    document.cookie = "comvi_locale=en; Path=/";
     render(
       <I18nProvider payload={payloadFor("en")}>
         <Link href="/about" locale="de">
@@ -474,7 +474,7 @@ describe("a switch through the hooks without a routing config", () => {
 
     fireEvent.click(screen.getByTestId("next-link"));
 
-    expect(readCookies()).toEqual({ NEXT_LOCALE: "de" });
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 });
 
@@ -487,7 +487,7 @@ describe("the routing defineRouting returns carries the cookie the middleware wr
     });
   };
 
-  it("localeCookie: 'MY_LOCALE' → the switch writes MY_LOCALE, not NEXT_LOCALE", () => {
+  it("localeCookie: 'MY_LOCALE' → the switch writes MY_LOCALE, not comvi_locale", () => {
     switchThrough("MY_LOCALE");
     expect(readCookies()).toEqual({ MY_LOCALE: "en" });
   });
@@ -495,5 +495,10 @@ describe("the routing defineRouting returns carries the cookie the middleware wr
   it("localeCookie: false → the switch writes no cookie", () => {
     switchThrough(false);
     expect(readCookies()).toEqual({});
+  });
+
+  it("localeCookie: { name: 'NEXT_LOCALE' } (an app migrating from next-intl) → the switch writes NEXT_LOCALE", () => {
+    switchThrough({ name: "NEXT_LOCALE" });
+    expect(readCookies()).toEqual({ NEXT_LOCALE: "en" });
   });
 });

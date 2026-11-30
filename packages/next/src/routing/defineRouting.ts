@@ -1,8 +1,9 @@
-import { buildLocalizedPath, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import {
+  buildLocalizedPath,
+  DEFAULT_LOCALE_COOKIE,
+  DEFAULT_LOCALE_PREFIX,
+} from "@comvi/locale-routing";
 import type { RoutingConfig } from "./types";
-
-/** next's default locale cookie name, what next-intl apps already have. */
-export const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
 
 /**
  * Define routing configuration for your app: used by both the middleware and
@@ -30,7 +31,7 @@ export function defineRouting<T extends string>(
   return {
     ...config,
     localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
-    localeCookie: config.localeCookie ?? NEXT_LOCALE_COOKIE,
+    localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
   };
 }

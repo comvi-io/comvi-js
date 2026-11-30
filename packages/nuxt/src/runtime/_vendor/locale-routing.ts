@@ -306,7 +306,7 @@ export function buildLocalizedPath(
 // Names, shapes and defaults live here and nowhere else: next normalizes its
 // `defineRouting` / `createMiddleware` options through `normalizeRoutingOptions`,
 // nuxt normalizes its module options through the same function at build time.
-// The only per-framework input is the default cookie name. See
+// Nothing in it differs between the frameworks, the cookie name included. See
 // `docs/design/next-nuxt-parity.md`.
 // ---------------------------------------------------------------------------
 
@@ -395,6 +395,13 @@ export const DEFAULT_DETECTION_ORDER: readonly LocaleDetectionSource[] = [
 ];
 /** One year, in seconds. */
 export const DEFAULT_COOKIE_MAX_AGE = 31_536_000;
+/**
+ * The locale cookie's name in both frameworks: the name `detect()` and `persist()` of the
+ * core read and write (its `LOCALE_KEY`), so one cookie serves the router and the plugins.
+ * A copy, not an import: the Edge middleware graph stays core-free. The next and nuxt
+ * tests pin the two equal.
+ */
+export const DEFAULT_LOCALE_COOKIE = "comvi_locale";
 
 /**
  * Drop `undefined` values: nuxt's runtime config turns one into `""`, and a
@@ -407,14 +414,13 @@ function definedOnly<T extends object>(record: T): T {
 /** `localeCookie` with its defaults applied, or `false` for no cookie at all. */
 export function normalizeLocaleCookie(
   cookie: LocaleCookieConfig | undefined,
-  cookieNameDefault: string,
 ): ResolvedLocaleCookie | false {
   if (cookie === false) return false;
   const { name, maxAge, secure, sameSite, domain }: LocaleCookieOptions =
     typeof cookie === "string" ? { name: cookie } : cookie || {};
   // An unset `domain` stays absent rather than `undefined`.
   const resolved: ResolvedLocaleCookie = {
-    name: name ?? cookieNameDefault,
+    name: name ?? DEFAULT_LOCALE_COOKIE,
     maxAge: maxAge ?? DEFAULT_COOKIE_MAX_AGE,
     secure: secure ?? true,
     sameSite: sameSite ?? "lax",
@@ -464,19 +470,15 @@ export function normalizeLocaleDetection(
 
 /**
  * The shared routing options with every default applied — the one place a
- * name or a default is decided. `cookieNameDefault` is the framework's own
- * cookie name (`NEXT_LOCALE`, `i18n_locale`), the only input that differs.
- * Built from the two per-option normalizers above.
+ * name or a default is decided, the same for both frameworks. Built from the
+ * two per-option normalizers above.
  */
-export function normalizeRoutingOptions(
-  input: RoutingOptions,
-  { cookieNameDefault }: { cookieNameDefault: string },
-): NormalizedRoutingOptions {
+export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutingOptions {
   return definedOnly({
     locales: [...input.locales],
     defaultLocale: input.defaultLocale,
     localePrefix: input.localePrefix ?? DEFAULT_LOCALE_PREFIX,
-    localeCookie: normalizeLocaleCookie(input.localeCookie, cookieNameDefault),
+    localeCookie: normalizeLocaleCookie(input.localeCookie),
     localeDetection: normalizeLocaleDetection(input.localeDetection),
     ns: input.ns ? [...input.ns] : undefined,
   });

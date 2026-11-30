@@ -31,7 +31,7 @@ describe("known Next/Nuxt difference: prefixless path vs stored locale", () => {
   });
 
   it("serves the default locale for /about even though the cookie says de", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await middleware({ params: {}, path: "/about", fullPath: "/about" });
 
@@ -41,19 +41,19 @@ describe("known Next/Nuxt difference: prefixless path vs stored locale", () => {
   });
 
   it("keeps the de cookie rather than overwriting it with the served locale", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await middleware({ params: {}, path: "/about", fullPath: "/about" });
 
     // The preference survives: the next visit to `/` still goes to `/de`.
     // Both halves matter — the value is still `de`, and `en` was never written,
     // so this cannot pass merely because nothing touched the cookie at all.
-    expect(useCookie("i18n_locale").value).toBe("de");
-    expect(getMockCookieWrites("i18n_locale")).not.toContain("en");
+    expect(useCookie("comvi_locale").value).toBe("de");
+    expect(getMockCookieWrites("comvi_locale")).not.toContain("en");
   });
 
   it("still honours the cookie on the root path, which has no implied default", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await middleware({ params: {}, path: "/", fullPath: "/" });
 

@@ -46,7 +46,7 @@ describe("i18n middleware", () => {
   });
 
   it("respects cookie locale on root path and preserves query/hash", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/",
@@ -60,7 +60,7 @@ describe("i18n middleware", () => {
   });
 
   it("treats non-root path with no prefix as default locale in as-needed mode, ignoring cookie", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/about",
@@ -105,7 +105,7 @@ describe("i18n middleware", () => {
 
   it("ignores cookies when useCookie is false", async () => {
     setLocaleOptions({ localeCookie: false });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/about",
@@ -129,7 +129,7 @@ describe("i18n middleware", () => {
       },
       setLocale,
     });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({
       path: "/",
@@ -234,7 +234,7 @@ describe("i18n middleware", () => {
 
   it("redirects the root path to the locale the cookie holds", async () => {
     setLocaleOptions();
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
 
     const result = await runMiddleware({
       path: "/",
@@ -281,7 +281,7 @@ describe("i18n middleware", () => {
 
   it("handles the cookie and detection both turned off", async () => {
     setLocaleOptions({ localeCookie: false, localeDetection: false });
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
 
     const result = await runMiddleware({
       path: "/about",
@@ -308,7 +308,7 @@ describe("i18n middleware", () => {
   });
 
   it("redirects non-default locale to prefixed path in as-needed mode for root", async () => {
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
 
     const result = await runMiddleware({
       path: "/",
@@ -348,7 +348,7 @@ describe("i18n middleware", () => {
       locale: "en",
       setLocale,
     });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/",
@@ -361,7 +361,7 @@ describe("i18n middleware", () => {
 
     const localeState = rendered();
     expect(localeState.value).toBe("en");
-    const localeCookie = useCookie("i18n_locale");
+    const localeCookie = useCookie("comvi_locale");
     expect(localeCookie.value).toBe("en");
   });
 
@@ -384,13 +384,13 @@ describe("i18n middleware", () => {
     expect(warnSpy).not.toHaveBeenCalled();
     const localeState = rendered();
     expect(localeState.value).toBe("en");
-    const localeCookie = useCookie("i18n_locale");
+    const localeCookie = useCookie("comvi_locale");
     expect(localeCookie.value).toBe("en");
   });
 
   it("handles trailing slashes in paths", async () => {
     mockRuntimeConfig.public.comvi.localePrefix = "always";
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/about/",
@@ -411,7 +411,7 @@ describe("i18n middleware", () => {
       },
       setLocale,
     });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     const result = await runMiddleware({
       path: "/plurals",
@@ -435,14 +435,14 @@ describe("i18n middleware", () => {
       },
       setLocale,
     });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({
       path: "/plurals",
       fullPath: "/plurals",
     });
 
-    const localeCookie = useCookie("i18n_locale");
+    const localeCookie = useCookie("comvi_locale");
     expect(localeCookie.value).toBe("de");
     const localeState = rendered();
     expect(localeState.value).toBe("en");
@@ -459,7 +459,7 @@ describe("i18n middleware", () => {
       },
       setLocale,
     });
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
 
     await runMiddleware({
       path: "/plurals",
@@ -467,7 +467,7 @@ describe("i18n middleware", () => {
     });
 
     expect(setLocale).not.toHaveBeenCalled();
-    const localeCookie = useCookie("i18n_locale");
+    const localeCookie = useCookie("comvi_locale");
     expect(localeCookie.value).toBe("en");
   });
 
@@ -482,7 +482,7 @@ describe("i18n middleware", () => {
       },
       setLocale,
     });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({
       path: "/uk/about",
@@ -490,7 +490,7 @@ describe("i18n middleware", () => {
     });
 
     expect(setLocale).toHaveBeenCalledWith("uk");
-    const localeCookie = useCookie("i18n_locale");
+    const localeCookie = useCookie("comvi_locale");
     expect(localeCookie.value).toBe("uk");
   });
 
@@ -502,7 +502,7 @@ describe("i18n middleware", () => {
 
       await runMiddleware({ path: "/", fullPath: "/" });
 
-      expect(getMockCookieOptions("i18n_locale")).toEqual({
+      expect(getMockCookieOptions("comvi_locale")).toEqual({
         maxAge: 600,
         path: "/",
         sameSite: "strict",
@@ -516,7 +516,7 @@ describe("i18n middleware", () => {
 
       await runMiddleware({ path: "/", fullPath: "/" });
 
-      expect(getMockCookieOptions("i18n_locale")).toEqual({
+      expect(getMockCookieOptions("comvi_locale")).toEqual({
         maxAge: 31536000,
         path: "/",
         sameSite: "lax",
@@ -531,23 +531,37 @@ describe("i18n middleware", () => {
 
       await runMiddleware({ path: "/", fullPath: "/" });
 
-      expect(getMockCookieOptions("i18n_locale")).toMatchObject({ secure: false });
+      expect(getMockCookieOptions("comvi_locale")).toMatchObject({ secure: false });
     });
 
     it("creates no cookie at all when browser detection is disabled", async () => {
       setLocaleOptions({ localeCookie: false, localeDetection: false });
-      setMockCookie("i18n_locale", "uk");
+      setMockCookie("comvi_locale", "uk");
 
       const result = await runMiddleware({ path: "/", fullPath: "/" });
 
       expect(result).toBeUndefined();
-      expect(getMockCookieOptions("i18n_locale")).toBeUndefined();
+      expect(getMockCookieOptions("comvi_locale")).toBeUndefined();
       expect(rendered().value).toBe("en");
+    });
+
+    it("reads and writes nuxt-i18n's i18n_locale with localeCookie: { name: 'i18n_locale' }", async () => {
+      setLocaleOptions({ localeCookie: { name: "i18n_locale" } });
+      setMockCookie("i18n_locale", "de");
+
+      expect(await runMiddleware({ path: "/", fullPath: "/" })).toEqual({
+        path: "/de",
+        redirectCode: 302,
+      });
+
+      await runMiddleware({ path: "/uk/about", fullPath: "/uk/about" });
+      expect(getMockCookieWrites("i18n_locale").at(-1)).toBe("uk");
+      expect(getMockCookieWrites("comvi_locale")).toEqual([]);
     });
 
     it("ignores a stored preference at the root path when useCookie is disabled", async () => {
       setLocaleOptions({ localeCookie: false });
-      setMockCookie("i18n_locale", "uk");
+      setMockCookie("comvi_locale", "uk");
 
       const result = await runMiddleware({ path: "/", fullPath: "/" });
 
@@ -603,22 +617,22 @@ describe("i18n middleware", () => {
   });
 
   it("does not rewrite the cookie that already holds the rendered locale", async () => {
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({ path: "/de/about", fullPath: "/de/about" });
 
     // Only the value the test itself seeded: the middleware added no Set-Cookie.
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["de"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
 
   it("does not rewrite the cookie when the preserved preference is still intact", async () => {
     const setLocale = vi.fn(async () => {});
     setMockI18n({ locale: "de", setLocale });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({ path: "/plurals", fullPath: "/plurals" });
 
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["de"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["de"]);
   });
 
   it("stores the locale that actually rendered when switching to the path-implied default fails", async () => {
@@ -626,14 +640,14 @@ describe("i18n middleware", () => {
     // The core's contract: a refused switch resolves with the Error, the locale stays.
     const setLocale = vi.fn(async () => new Error("Network error"));
     setMockI18n({ locale: "de", setLocale });
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
 
     const result = await runMiddleware({ path: "/plurals", fullPath: "/plurals" });
 
     expect(result).toEqual({ path: "/de/plurals", redirectCode: 302 });
     // Reported through the instance's `onError`: the middleware adds no console output.
     expect(warnSpy).not.toHaveBeenCalled();
-    expect(useCookie("i18n_locale").value).toBe("de");
+    expect(useCookie("comvi_locale").value).toBe("de");
   });
 
   describe("query parameter detection", () => {
@@ -663,7 +677,7 @@ describe("i18n middleware", () => {
 
     it("prefers the query locale over the cookie", async () => {
       withQueryParam({ cookie: true });
-      setMockCookie("i18n_locale", "de");
+      setMockCookie("comvi_locale", "de");
 
       const result = await runMiddleware({
         path: "/",
@@ -751,7 +765,7 @@ describe("i18n middleware", () => {
 
     it("ignores query values outside the locale allowlist", async () => {
       withQueryParam({ cookie: true });
-      setMockCookie("i18n_locale", "de");
+      setMockCookie("comvi_locale", "de");
 
       const result = await runMiddleware({
         path: "/",
@@ -787,7 +801,7 @@ describe("i18n middleware", () => {
 
     it("updates the cookie to the query-selected locale instead of preserving the stored one", async () => {
       withQueryParam({ cookie: true });
-      setMockCookie("i18n_locale", "uk");
+      setMockCookie("comvi_locale", "uk");
 
       const result = await runMiddleware({
         path: "/about",
@@ -796,7 +810,7 @@ describe("i18n middleware", () => {
       });
 
       expect(result).toEqual({ path: "/de/about?lang=de", redirectCode: 302 });
-      expect(useCookie("i18n_locale").value).toBe("de");
+      expect(useCookie("comvi_locale").value).toBe("de");
     });
 
     it("ignores the query parameter when not configured", async () => {
@@ -832,7 +846,7 @@ describe("i18n middleware: localeCookie and localeDetection, the shared vocabula
 
   it("walks localeDetection.order: Accept-Language before the cookie when asked", async () => {
     detection({ order: ["accept-language", "cookie"] });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
     setMockRequestHeaders({ "accept-language": "uk" });
 
     await runMiddleware({ path: "/", fullPath: "/" });
@@ -851,7 +865,7 @@ describe("i18n middleware: localeCookie and localeDetection, the shared vocabula
 
   it("reads the locale from headerName when header is in the order", async () => {
     detection({ order: ["header", "cookie"], headerName: "x-locale" });
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
     setMockRequestHeaders({ "x-locale": "uk" });
 
     await runMiddleware({ path: "/", fullPath: "/" });
@@ -881,12 +895,12 @@ describe("i18n middleware: localeCookie and localeDetection, the shared vocabula
 
   it("localeCookie: false neither reads nor writes the cookie", async () => {
     mockRuntimeConfig.public.comvi.localeCookie = false;
-    setMockCookie("i18n_locale", "de");
+    setMockCookie("comvi_locale", "de");
 
     await runMiddleware({ path: "/", fullPath: "/" });
 
     expect(rendered().value).toBe("en");
-    expect(getMockCookieOptions("i18n_locale")).toBeUndefined();
+    expect(getMockCookieOptions("comvi_locale")).toBeUndefined();
   });
 
   it("writes the cookie a localeCookie object names, with its attributes", async () => {
@@ -921,7 +935,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
   it("a navigation in the locale on screen supersedes a pending switch: it asks for that locale, the stale run records nothing", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
 
     const first = runMiddleware({ path: "/uk/admin", fullPath: "/uk/admin" });
     await tick();
@@ -936,27 +950,27 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     expect(await first).toBeUndefined();
     expect(await second).toBeUndefined();
     expect(i18n.locale).toBe("en");
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["en"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
   it("a switch that fails redirects to the URL of the locale on screen and records it", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
 
     const run = runMiddleware({ path: "/uk/admin", fullPath: "/uk/admin?x=1" });
     await tick();
     i18n.fail(0);
 
     expect(await run).toEqual({ path: "/admin?x=1", redirectCode: 302 });
-    expect(useCookie("i18n_locale").value).toBe("en");
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["en"]);
+    expect(useCookie("comvi_locale").value).toBe("en");
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
   it("a superseded switch that FAILS after a navigation in the locale on screen redirects and records nothing", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
 
     const first = runMiddleware({ path: "/uk/admin", fullPath: "/uk/admin" });
     await tick();
@@ -967,13 +981,13 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     expect(await first).toBeUndefined();
     i18n.land(1);
     expect(await second).toBeUndefined();
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["en"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
   it("a <NuxtLinkLocale locale> switch superseded by a navigation in the locale on screen records that locale", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "en");
+    setMockCookie("comvi_locale", "en");
     // The link's click: its locale for the navigation it started; no cookie write.
     setTarget(useNuxtApp(), useRouter(), "uk", "/uk/admin");
 
@@ -986,14 +1000,14 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await first;
     await second;
 
-    expect(useCookie("i18n_locale").value).toBe("en");
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["en"]);
+    expect(useCookie("comvi_locale").value).toBe("en");
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
   it("a real stored preference survives an unrelated cancelled switch (en on screen, cookie uk)", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
 
     const first = runMiddleware({ path: "/de/admin", fullPath: "/de/admin" });
     await tick();
@@ -1004,13 +1018,13 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await first;
     await second;
 
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 
   it("a real stored preference survives a cancelled switch away from it (uk on screen, cookie uk)", async () => {
     const i18n = deferredInstance("uk");
     setMockI18n(i18n);
-    setMockCookie("i18n_locale", "uk");
+    setMockCookie("comvi_locale", "uk");
 
     const first = runMiddleware({ path: "/plurals", fullPath: "/plurals" });
     await tick();
@@ -1021,6 +1035,6 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await first;
     await second;
 
-    expect(getMockCookieWrites("i18n_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 });

@@ -15,8 +15,8 @@ export interface LocaleObject {
 }
 
 // The routing options are ONE schema, shared with `@comvi/next` through the
-// vendored locale-routing source: same names, same shapes, same defaults except
-// the cookie name. Type-only, 0 B.
+// vendored locale-routing source: same names, same shapes, same defaults, the
+// cookie name `comvi_locale` included. Type-only, 0 B.
 export type {
   LocaleCookieConfig,
   LocaleCookieOptions,
@@ -65,7 +65,10 @@ export interface NuxtI18nOptions {
    */
   head?: boolean;
 
-  /** The locale cookie: a name, its options, or `false` to persist nothing. */
+  /**
+   * The locale cookie: a name, its options, or `false` to persist nothing.
+   * @default 'comvi_locale'
+   */
   localeCookie?: LocaleCookieConfig;
 
   /** Where a URL that names no locale reads it from, or `false` for none. */

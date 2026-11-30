@@ -76,7 +76,7 @@ describe("Accept-Language stays in its place in next's detection order", () => {
     const request = new NextRequest("https://example.com/", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     expect(middleware(request).headers.get("x-comvi-locale")).toBe("de");
   });
@@ -85,7 +85,7 @@ describe("Accept-Language stays in its place in next's detection order", () => {
     const request = new NextRequest("https://example.com/", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "ja");
+    request.cookies.set("comvi_locale", "ja");
 
     expect(middleware(request).headers.get("x-comvi-locale")).toBe("fr");
   });

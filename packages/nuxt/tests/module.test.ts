@@ -440,6 +440,20 @@ describe("nuxt module setup", () => {
       const comvi = await setupWith({ localeDetection: false });
 
       expect(comvi.localeDetection).toBe(false);
+      expect(comvi.localeCookie).toMatchObject({ name: "comvi_locale" });
+    });
+
+    it("names the cookie comvi_locale, the name @comvi/core/plugins' detect() and persist() use", async () => {
+      const { LOCALE_KEY } = await import("@comvi/core/plugins");
+      const comvi = await setupWith({});
+
+      expect(comvi.localeCookie).toMatchObject({ name: LOCALE_KEY });
+      expect(LOCALE_KEY).toBe("comvi_locale");
+    });
+
+    it("keeps nuxt-i18n's cookie with localeCookie: { name: 'i18n_locale' }", async () => {
+      const comvi = await setupWith({ localeCookie: { name: "i18n_locale" } });
+
       expect(comvi.localeCookie).toMatchObject({ name: "i18n_locale" });
     });
 
@@ -593,7 +607,7 @@ describe("nuxt module setup", () => {
     const { locales, defaultLocale, localePrefix, localeCookie, localeDetection } =
       nuxt.options.runtimeConfig.public.comvi;
     expect({ locales, defaultLocale, localePrefix, localeCookie, localeDetection }).toEqual(
-      normalizeRoutingOptions(input, { cookieNameDefault: "i18n_locale" }),
+      normalizeRoutingOptions(input),
     );
   });
 

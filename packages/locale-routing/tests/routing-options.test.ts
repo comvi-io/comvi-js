@@ -6,49 +6,20 @@ import {
 } from "../src/index";
 
 const BASE: RoutingOptions = { locales: ["en", "de"], defaultLocale: "en" };
-const NEXT = { cookieNameDefault: "NEXT_LOCALE" };
-const NUXT = { cookieNameDefault: "i18n_locale" };
 
 describe("normalizeRoutingOptions", () => {
   it("applies every default", () => {
-    expect(normalizeRoutingOptions(BASE, NEXT)).toEqual({
+    expect(normalizeRoutingOptions(BASE)).toEqual({
       locales: ["en", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
-      localeCookie: { name: "NEXT_LOCALE", maxAge: 31536000, secure: true, sameSite: "lax" },
+      localeCookie: { name: "comvi_locale", maxAge: 31536000, secure: true, sameSite: "lax" },
       localeDetection: { order: ["query", "cookie", "accept-language"] },
     });
   });
 
-  const inputs: Array<[string, RoutingOptions]> = [
-    ["nothing set", BASE],
-    ["a cookie name", { ...BASE, localeCookie: "LANG" }],
-    ["cookie attributes", { ...BASE, localeCookie: { maxAge: 60, sameSite: "none" } }],
-    ["no cookie", { ...BASE, localeCookie: false }],
-    ["no detection", { ...BASE, localeDetection: false }],
-    [
-      "a query and an order",
-      { ...BASE, localeDetection: { queryParam: "lang", order: ["query"] } },
-    ],
-    ["a prefix mode and ns", { ...BASE, localePrefix: "always", ns: ["common"] }],
-  ];
-
-  it.each(inputs)(
-    "differs between the frameworks only in the default cookie name: %s",
-    (_, input) => {
-      const next = normalizeRoutingOptions(input, NEXT);
-      const nuxt = normalizeRoutingOptions(input, NUXT);
-      const withoutDefaultName = (options: ReturnType<typeof normalizeRoutingOptions>) =>
-        options.localeCookie && ["NEXT_LOCALE", "i18n_locale"].includes(options.localeCookie.name)
-          ? { ...options, localeCookie: { ...options.localeCookie, name: "<default>" } }
-          : options;
-
-      expect(withoutDefaultName(next)).toEqual(withoutDefaultName(nuxt));
-    },
-  );
-
   it("leaves no key set to undefined", () => {
-    const normalized = normalizeRoutingOptions(BASE, NUXT);
+    const normalized = normalizeRoutingOptions(BASE);
     const values = [
       ...Object.values(normalized),
       ...Object.values(normalized.localeCookie || {}),
@@ -59,7 +30,7 @@ describe("normalizeRoutingOptions", () => {
 
   it("copies arrays rather than sharing them with the input", () => {
     const order: ["cookie"] = ["cookie"];
-    const normalized = normalizeRoutingOptions({ ...BASE, localeDetection: { order } }, NUXT);
+    const normalized = normalizeRoutingOptions({ ...BASE, localeDetection: { order } });
     expect(normalized.localeDetection && normalized.localeDetection.order).not.toBe(order);
   });
 });

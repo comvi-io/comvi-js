@@ -517,10 +517,10 @@ test("11c: the default locale's unprefixed URL: the default locale without a pre
   expect(plain.text).toMatch(/<html lang="en"/);
   expect(seoLinks(plain.text).canonical).toEqual([`${SITE}/admin`]);
 
-  const preferring = await get("/admin", { cookie: "NEXT_LOCALE=uk" });
+  const preferring = await get("/admin", { cookie: "comvi_locale=uk" });
   expect(preferring.status).toBe(307);
   expect(preferring.location).toMatch(/^(https?:\/\/[^/]+)?\/uk\/admin$/);
-  const target = await get(preferring.location!, { cookie: "NEXT_LOCALE=uk" });
+  const target = await get(preferring.location!, { cookie: "comvi_locale=uk" });
   expect(target.status).toBe(200);
   const languages = new Map(seoLinks(target.text).alternates);
   expect(languages.get("en")).toBe(`${SITE}/admin`);

@@ -21,7 +21,6 @@ import type {
   ResolvedLocaleDetection,
   LocaleObject,
 } from "./types";
-import { DEFAULT_COOKIE_NAME } from "./runtime/defaults";
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
 import {
@@ -210,18 +209,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     }
 
-    // The ONE schema `@comvi/next` normalizes through too; only the cookie name's
-    // default is ours.
-    const routing = normalizeRoutingOptions(
-      {
-        locales: localeCodes,
-        defaultLocale: options.defaultLocale,
-        localePrefix: options.localePrefix,
-        localeCookie: localeCookieInput,
-        localeDetection: localeDetectionInput,
-      },
-      { cookieNameDefault: DEFAULT_COOKIE_NAME },
-    );
+    // The ONE schema `@comvi/next` normalizes through too, defaults included.
+    const routing = normalizeRoutingOptions({
+      locales: localeCodes,
+      defaultLocale: options.defaultLocale,
+      localePrefix: options.localePrefix,
+      localeCookie: localeCookieInput,
+      localeDetection: localeDetectionInput,
+    });
     // A function cannot travel through runtime config: it goes into
     // `#build/comvi.detection` as source, and the rest into runtime config.
     let localeDetection: ResolvedLocaleDetection | false = false;
