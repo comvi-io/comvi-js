@@ -9,12 +9,22 @@ import * as server from "../src/index.server";
 import * as client from "../src/index";
 import { detect } from "@comvi/core/plugins";
 
-describe.each(["detect", "persist", "devtools"] as const)("%s() in the server build", (name) => {
-  it("throws a clear error naming where it belongs", () => {
+// The call each message shows must compile as written: `detect()` requires `locales`.
+describe.each([
+  ["detect", "detect({ locales })"],
+  ["persist", "persist()"],
+  ["devtools", "devtools()"],
+] as const)("%s() in the server build", (name, call) => {
+  it("throws a clear error naming where it belongs, with a call that compiles", () => {
     expect(() => (server[name] as () => unknown)()).toThrow(
-      `[@comvi/next] ${name}() runs in the browser, not in a Server Component: pass it in <I18nClientOptions plugins={[${name}()]}> from a "use client" module`,
+      `[@comvi/next] ${name}() runs in the browser, not in a Server Component: pass it in <I18nClientOptions plugins={[${call}]}> from a "use client" module`,
     );
   });
+});
+
+it("the calls the messages show type-check", () => {
+  const locales = ["en"];
+  expect([client.detect({ locales }), client.persist(), client.devtools()]).toHaveLength(3);
 });
 
 describe("the default build", () => {

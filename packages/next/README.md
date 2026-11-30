@@ -155,7 +155,9 @@ builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks
 build has no such export: Turbopack fails `next build`; webpack only warns
 (`Attempted import error: 'useI18n' is not exported from '@comvi/next'`) and the page fails when
 it renders. `createGetI18n` imported into a Client Component fails the same way. `detect()`, `persist()` and `devtools()` called in a Server Component
-throw an error that says to pass them to `<I18nClientOptions plugins>`.
+throw an error that says to pass them to `<I18nClientOptions plugins>`. So does a shared module
+without `"use client"` that calls `detect()` or `persist()` at module level: when the server
+imports it, the import fails.
 
 ## Report errors with `onError`
 
