@@ -44,7 +44,7 @@
       "types": "./dist/runtime/i18n.d.ts",
       "import": "./dist/runtime/i18n.js"
     },
-    "./runtime/plugin.js": "./dist/runtime/plugin.js",
+    "./runtime/plugin.*": "./dist/runtime/plugin.*",
     "./runtime/components/*": "./dist/runtime/components/*",
     "./runtime/composables/*": "./dist/runtime/composables/*",
     "./runtime/middleware/*": "./dist/runtime/middleware/*",
