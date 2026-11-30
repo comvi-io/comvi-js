@@ -24,6 +24,7 @@ import { useI18n, type I18n, type I18nError, type Plugin } from "@comvi/react";
 import { detect, persist } from "@comvi/core/plugins";
 import { devtools } from "@comvi/core/devtools";
 import type { Handover } from "@comvi/core/ssr";
+import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary } from "../src/client/I18nProvider";
 import { I18nClientOptions } from "../src/client/I18nClientOptions";
 
@@ -240,23 +241,29 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
 
   it("D6b: <StrictMode> runs setup → teardown → setup on one instance: persist() writes a switch once, nothing after unmount", async () => {
     const writes = cookieWrites();
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { unmount } = render(
+    const tree = (l: string) => (
       <StrictMode>
         <I18nClientOptions plugins={[persist()]}>
-          <Boundary payload={payload("en", both)}>
+          <Boundary payload={payload(l, both)}>
             <Probe id="p" k="hi" />
           </Boundary>
         </I18nClientOptions>
-      </StrictMode>,
+      </StrictMode>
     );
+    const { rerender, unmount } = render(tree("en"));
     await act(async () => {});
     const root = seen.get("p")![0];
     writes.mockClear();
-    await act(async () => void (await root.setLocale("de")));
+    // A switch as Next makes it: a payload of another locale.
+    await act(async () => rerender(tree("de")));
+    await act(async () => {});
+    expect(root.locale).toBe("de");
     expect(writes).toHaveBeenCalledTimes(1);
     unmount();
-    await root.setLocale("en");
+    // Switched after unmount through the core's own switch (setLocale() would spend the
+    // once-per-page-load development warning D20 checks).
+    await core(root).L("en");
+    expect(root.locale).toBe("en");
     expect(writes).toHaveBeenCalledTimes(1);
   });
 
