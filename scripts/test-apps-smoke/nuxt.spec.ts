@@ -1102,8 +1102,9 @@ const PATHNAMES: Array<{
     final: "/de/doku/a",
     redirects: 1,
   },
-  // fix round A3: /de/ is the index page's URL
-  { url: "/de/", page: null, params: {}, final: "/de", redirects: 1 },
+  // fix round A3, lot D2 (5.7): /de/ is the index page, answered where it stands (no redirect
+  // for a slash alone)
+  { url: "/de/", page: null, params: {}, final: "/de/", redirects: 0 },
 ];
 
 /** The innermost page mark (a nested child renders inside its parent's). */
