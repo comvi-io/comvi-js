@@ -17,7 +17,8 @@ export const ROUTING_ERRORS = {
   query_or_hash: 'must not contain "?" or "#"',
   encoded: 'must be readable text, not percent-encoded: it contains "%"',
   empty_segment: 'must not contain "//"',
-  reserved_char: 'must not contain "(", ")", ":" or "*"',
+  reserved_char: 'must not contain "(", ")", ":", "*" or a backslash',
+  key_chars: 'may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment',
   page_not_object: "must be an object of locales",
   locale_value: "must be a non-empty string",
   unknown_locale: "names a locale that is not in `locales`",
@@ -44,6 +45,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   segment:
     ": a parameter is a whole segment, `[name]` or `[...name]`, plus `[[...name]]` in Next or `[[name]]` in Nuxt, each name used once",
   shape: ". A translation may only rename literal segments",
+  key_chars: ": rename the folder and write the readable text in the locale's value",
   overlap: ": change a literal segment of one of them so that one URL belongs to one page",
   optional_shadow: ": drop the optional segment or give the two pages different literal segments",
   unprefixed_overlap:
@@ -121,7 +123,7 @@ export function validatePathnames(
     throw routingError(pkg, "page_not_object", "`pathnames`");
   }
   const map = pathnames as Record<string, unknown>;
-  const parse = (path: string, where: string): Template => {
+  const parse = (path: string, where: string, key?: boolean): Template => {
     if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
     if (path === "/") throw routingError(pkg, "root", where);
     if (path.endsWith("/")) throw routingError(pkg, "trailing_slash", where);
@@ -131,8 +133,13 @@ export function validatePathnames(
     if (!opts && /[[\]]/.test(path)) {
       throw routingError(pkg, "later", where, ": `[param]` segments in `pathnames`");
     }
-    if (/[():*]/.test(path)) throw routingError(pkg, "reserved_char", where);
+    if (/[():*\\]/.test(path)) throw routingError(pkg, "reserved_char", where);
     const segments = path.split("/");
+    // A key is a folder name and the path Next's file router dispatches: its literal
+    // segments stay in the characters our encoded rewrite and Next's route regex read alike
+    // (B1r item 5). Values stay free (`/über-uns`).
+    const odd = key && segments.find((s) => !/[[\]]/.test(s) && /[^\w.~-]/.test(s));
+    if (odd) throw routingError(pkg, "key_chars", where, ` ("${odd}")`);
     if (segments.some((s) => s === "." || s === ".."))
       throw routingError(pkg, "dot_segment", where);
     const first = segments[1]!;
@@ -149,7 +156,7 @@ export function validatePathnames(
   const recordOf = (key: string, locale: string): string =>
     (map[key] as Record<string, string | undefined>)[locale] ?? key;
   for (const key of keys) {
-    const keyT = parse(key, keyAt(key));
+    const keyT = parse(key, keyAt(key), true);
     tpl.set(key, keyT);
     const byLocale = map[key];
     if (byLocale === false)

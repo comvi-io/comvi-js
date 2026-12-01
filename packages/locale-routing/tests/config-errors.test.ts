@@ -152,7 +152,13 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     {
       why: "a colon (a vue-router param written by hand)",
       run: () => validatePathnames({ "/blog/:slug": { de: "/artikel" } }, LOCALES, PKG),
-      message: /pathnames\["\/blog\/:slug"\]` must not contain "\(", "\)", ":" or "\*"/,
+      message:
+        /pathnames\["\/blog\/:slug"\]` must not contain "\(", "\)", ":", "\*" or a backslash/,
+    },
+    {
+      why: "a raw backslash in a value (vue-router reads it as an escape)",
+      run: () => validatePathnames({ "/about": { de: "/über\\uns" } }, LOCALES, PKG),
+      message: /\["de"\]` must not contain .* or a backslash/,
     },
     {
       why: "a route group in parentheses",
@@ -163,6 +169,24 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "an asterisk",
       run: () => validatePathnames({ "/about": { de: "/ueber*" } }, LOCALES, PKG),
       message: /\["de"\]` must not contain/,
+    },
+  ],
+  key_chars: [
+    {
+      why: "a non-ASCII letter in a key (a folder name of the app)",
+      run: () => validatePathnames({ "/über": { de: "/über-uns" } }, LOCALES, PKG),
+      message:
+        /pathnames\["\/über"\]` may use only A–Z, a–z, 0–9 and "\.", "_", "~", "-" in a literal segment \("über"\): rename the folder and write the readable text in the locale's value\.$/,
+    },
+    {
+      why: "a comma in a key",
+      run: () => check({ "/a,b/[x]": {} }),
+      message: /\["\/a,b\/\[x\]"\]` may use only .* \("a,b"\)/,
+    },
+    {
+      why: "an @ in a key",
+      run: () => check({ "/@team": {} }),
+      message: /\("@team"\)/,
     },
   ],
   page_not_object: [

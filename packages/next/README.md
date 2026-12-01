@@ -366,7 +366,8 @@ build names the option and says what is wrong
 | `query_or_hash`      | must not contain "?" or "#"                                                                    |
 | `encoded`            | must be readable text, not percent-encoded: it contains "%"                                    |
 | `empty_segment`      | must not contain "//"                                                                          |
-| `reserved_char`      | must not contain "(", ")", ":" or "*"                                                          |
+| `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                             |
+| `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                         |
 | `page_not_object`    | must be an object of locales                                                                   |
 | `locale_value`       | must be a non-empty string                                                                     |
 | `unknown_locale`     | names a locale that is not in `locales`                                                        |
