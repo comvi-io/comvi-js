@@ -682,7 +682,7 @@ Named limits:
 - `switchLocalePath()` can return an absolute URL: `navigateTo(url)` needs `{ external: true }` for it.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
   domain overwrite the choice made on another.
-- `nuxt generate` with `domains` stops the build (`domains_generate`): a static site has no host
+- `nuxt generate` with `domains` stops the build (`domain_static`): a static site has no host
   to choose a domain by.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
   `defaultLocale` or a domain's default it stops the build (`domain_default_false`).
@@ -726,7 +726,7 @@ header buffer may need raising. Under `prefix_and_default` the header carries no
 | `domain_duplicate`     | two entries have one host (without case)                                                                                                   |
 | `domain_missing`       | a locale is in no domain                                                                                                                   |
 | `domain_default_false` | a page is `false` for the top default or a domain's default                                                                                |
-| `domains_generate`     | `nuxt generate` with `domains`                                                                                                             |
+| `domain_static`        | `nuxt generate` with `domains`                                                                                                             |
 | `link_origin`          | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
 | `invalid_value`        | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
 | `layer_merge`          | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |

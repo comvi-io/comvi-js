@@ -182,7 +182,7 @@ describe("routing configuration checks in the built files", () => {
     },
   );
 
-  it('domain_export: domains with next.config output: "export" fails the build', async () => {
+  it('domain_static: domains with next.config output: "export" fails the build', async () => {
     const plugins = await builtPlugins();
     duringBuild();
     vi.stubEnv("__NEXT_CONFIG_OUTPUT", "export");
@@ -193,7 +193,7 @@ describe("routing configuration checks in the built files", () => {
       use: [plugins.domains],
     };
     expect(await call("index.server.js", "defineRouting", config)).toBe(
-      "[@comvi/next] `domains` (domain_export).",
+      '[@comvi/next] `domains` (domain_static) (next.config `output: "export"`).',
     );
   });
 

@@ -210,8 +210,8 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - `getPathname`, `createRedirect` take `domain` (the request's host) on the server; without it,
     as without domains.
   - `alternateLinks`' `origin` (middleware-only) is checked in development only: `next build`
-    never evaluates the middleware. `output: "export"` with domains is `domain_export` (Next's
-    own code; Nuxt's `nuxt generate` has the same rule).
+    never evaluates the middleware. `output: "export"` with domains is `domain_static`, the
+    shared code Nuxt's `nuxt generate` with domains throws too (the command named in the message).
 
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,

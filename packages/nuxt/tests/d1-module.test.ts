@@ -290,14 +290,14 @@ describe("5.4 the module key domains", () => {
     expect(data.unprefixed).toEqual(["en", "de"]);
   });
 
-  it("`nuxt generate` with domains is a build error (domains_generate)", async () => {
+  it("`nuxt generate` with domains is a build error (the shared domain_static)", async () => {
     const error = await setup(
       { domains: DOMAINS },
       nuxtStub({ _generate: true, nitro: { static: true } }),
     ).catch((e: Error & { code?: string }) => e);
-    expect((error as { code?: string }).code).toBe("domains_generate");
+    expect((error as { code?: string }).code).toBe("domain_static");
     expect((error as Error).message).toBe(
-      "[@comvi/nuxt] `comvi.domains` cannot be used with `nuxt generate`: each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
+      "[@comvi/nuxt] `comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`): build for a server, or remove the domains.",
     );
     await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
   });

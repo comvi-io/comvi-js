@@ -846,7 +846,7 @@ Limits:
 - With domains the links depend on the host, so the server `<I18nProvider>` reads the request:
   pages under it render per request. A page Next.js renders without the middleware (a static
   export, `force-static`) has the links of an unknown host. `output: "export"` with domains is a
-  build error (`domain_export`): static files have no middleware to read the host.
+  build error (`domain_static`): static files have no middleware to read the host.
 - The routing object holds `use`, a list of functions: a Client Component cannot receive it as a
   prop. `<I18nProvider routing>` hands the browser the routing without it; pass a Client
   Component only the fields it reads.
@@ -950,16 +950,11 @@ to the wrong page. The codes:
 | `domain_duplicate`     | is the host of another domain (compared without case)                                                                                                             |
 | `domain_missing`       | is in no domain: with `domains`, every locale is served by one                                                                                                    |
 | `domain_default_false` | cannot be `false`: the locale is a default without a prefix, and with `domains` those defaults share one unprefixed route table                                   |
+| `domain_static`        | cannot be used with a static build, which has no server to read the request's host                                                                                |
 | `use_place`            | is middleware-only: put it in `createMiddleware`'s `use`, not the routing's (the client would ship its code)                                                      |
 | `link_origin`          | must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers                   |
 | `use_missing`          | is set, but `use` does not have the function that implements it: import it from the same entry and add it                                                         |
 | `no_url`               | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
-
-One code is this package's own:
-
-| Code            | `domains` …                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `domain_export` | needs a server: next.config `output: "export"` serves static files, where no middleware reads the host |
 
 ## Troubleshooting
 

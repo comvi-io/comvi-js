@@ -509,7 +509,7 @@ const domainStand = (from, major, pins, { overrides = {}, trust = false, ...extr
           {
             command: ["exec", "nuxi", "generate"],
             env: {},
-            text: "`comvi.domains` cannot be used with `nuxt generate`",
+            text: "`comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`)",
           },
         ],
   },

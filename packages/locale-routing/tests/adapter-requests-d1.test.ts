@@ -7,10 +7,12 @@ import {
   ADAPTER_LATER_KEYS,
   ADAPTER_LATER_VALUES,
   checkRoutingOptions,
+  checkStaticBuild,
   DEFINE_ROUTING_KEYS,
   LATER_KEYS,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
+  ROUTING_ERRORS,
 } from "../src/index";
 
 const BASE = { locales: ["en", "de"], defaultLocale: "en" };
@@ -112,5 +114,30 @@ describe("(b) Next 2: `use` is a key of the routing object", () => {
     expect(() =>
       checkRoutingOptions({ ...BASE, use: [] }, DEFINE_ROUTING_KEYS, "@comvi/next"),
     ).not.toThrow();
+  });
+});
+
+describe("(c) Next 3: one code for domains in a static build, both adapters", () => {
+  const DOMAINS = [{ domain: "a.test", defaultLocale: "en", locales: ["en"] }];
+  it("domain_static, the framework's command passed in", () => {
+    expect(ROUTING_ERRORS).toHaveProperty("domain_static");
+    expect(() =>
+      checkStaticBuild(DOMAINS, "@comvi/next", "", 'next.config `output: "export"`'),
+    ).toThrow(
+      expect.objectContaining({
+        code: "domain_static",
+        message:
+          '[@comvi/next] `domains` cannot be used with a static build, which has no server to read the request\'s host (next.config `output: "export"`): build for a server, or remove the domains.',
+      }),
+    );
+    expect(() => checkStaticBuild(DOMAINS, "@comvi/nuxt", "comvi.", "`nuxt generate`")).toThrow(
+      "[@comvi/nuxt] `comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`): build for a server, or remove the domains.",
+    );
+  });
+  it("no domains, or an empty list: nothing to say", () => {
+    for (const domains of [undefined, []])
+      expect(() =>
+        checkStaticBuild(domains, "@comvi/nuxt", "comvi.", "`nuxt generate`"),
+      ).not.toThrow();
   });
 });

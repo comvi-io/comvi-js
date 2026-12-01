@@ -2,6 +2,7 @@ import {
   checkFrameworkSlash,
   checkLocalePrefixes,
   checkRoutingOptions,
+  checkStaticBuild,
   checkUse,
   compilePathnames,
   DEFINE_ROUTING_KEYS,
@@ -13,7 +14,6 @@ import {
   type PluginRouting,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
-import { checkExport } from "./options";
 
 declare const __DEV__: boolean;
 
@@ -33,7 +33,9 @@ export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   // `next build` runs: the entries are checked here too, so a bad `domains` fails the build
   // (core request 4 of the lot D1-Next report).
   if (config.domains !== undefined) validateDomains(config.domains, config.locales, "@comvi/next");
-  checkExport(config.domains);
+  // 5.4: Next inlines next.config `output` under this name; "export" is a static build
+  if (String(process.env.__NEXT_CONFIG_OUTPUT as unknown) === "export")
+    checkStaticBuild(config.domains, "@comvi/next", "", 'next.config `output: "export"`');
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined

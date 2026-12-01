@@ -25,6 +25,7 @@ import {
   intersects,
   localeFreeSegment,
   catchAllPattern,
+  checkStaticBuild,
   parseTemplate,
   hasPrefixes,
   domainsUnprefixed,
@@ -56,7 +57,6 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
-  domains_generate: "cannot be used with `nuxt generate`",
   false_nested:
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
   layer_merge:
@@ -551,12 +551,8 @@ export function checkGenerate(
   options: { _generate?: boolean; nitro?: { static?: boolean } },
   domains: readonly unknown[] | undefined,
 ): void {
-  if ((options._generate || options.nitro?.static) && domains?.length)
-    throw routeError(
-      "domains_generate",
-      "`comvi.domains`",
-      ": each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
-    );
+  if (options._generate || options.nitro?.static)
+    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", "`nuxt generate`");
 }
 
 /**

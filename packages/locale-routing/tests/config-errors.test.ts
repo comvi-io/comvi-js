@@ -9,6 +9,7 @@ import {
   checkFrameworkSlash,
   checkLocalePrefixes,
   checkUse,
+  checkStaticBuild,
   alternateLinks,
   validateDomains,
   checkRoutingOptions,
@@ -136,6 +137,14 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         }),
       message:
         /`pathnames\["\/about"\]\["de"\]` cannot be `false`: the locale is a default without a prefix, and with `domains` those defaults share one unprefixed route table \(the default of `b\.test`\)\.$/,
+    },
+  ],
+  domain_static: [
+    {
+      why: "domains in a static build (5.4; the adapter names its command)",
+      run: () => checkStaticBuild([{ domain: "a.test" }], PKG, "comvi.", "`nuxt generate`"),
+      message:
+        /`comvi\.domains` cannot be used with a static build, which has no server to read the request's host \(`nuxt generate`\): build for a server, or remove the domains\.$/,
     },
   ],
   use_place: [
