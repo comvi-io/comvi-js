@@ -150,8 +150,6 @@ export interface FinishOptions {
   op?: UrlOp;
   /** where the URL goes (the domains plugin's) */
   dest?: Dest;
-  /** the logical path is "/" (remembered before prefixing; stage 5 reads the path itself) */
-  root?: boolean;
 }
 
 /**
@@ -446,7 +444,7 @@ export function formatUrl(
         { ...o, slash: pathname.length > 1 && pathname.endsWith("/") },
         !!o.values,
       )
-    : finishUrl(routing, pathname, locale, { ...o, root: pathname === "/" });
+    : finishUrl(routing, pathname, locale, o);
   return url && url + suffixFor(split.suffix, o.op || 0, o.queryParam, locale);
 }
 

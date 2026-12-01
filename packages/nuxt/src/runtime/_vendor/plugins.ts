@@ -48,7 +48,7 @@ export interface RequestScope {
   /**
    * the `domains` plugin's: the request's configured origin (the protocol and the CONFIGURED
    * host, never request text), `""` on a host that is no domain; absent without domains. What
-   * an adapter hands its server rendering (Next's `x-comvi-origin`).
+   * an adapter hands its server rendering (Next's `x-comvi-domain` token).
    */
   readonly origin?: string;
 }
