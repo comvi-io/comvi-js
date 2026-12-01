@@ -1,4 +1,4 @@
-import { isHttpUrl } from "../core/apiBaseUrl";
+import { API_URL_RULE, isApiUrl, shownUrl } from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
 import { promises as fs } from "fs";
 import { ConfigLoader } from "../core/ConfigLoader";
@@ -47,10 +47,10 @@ export function createInitCommand(): Command {
         // was validated against production and the config pointed there.
         const apiUrl: string =
           options.apiUrl || process.env.COMVI_API_BASE_URL || "https://api.comvi.io";
-        if (!isHttpUrl(apiUrl)) {
+        if (!isApiUrl(apiUrl)) {
           const fromEnv = !options.apiUrl && process.env.COMVI_API_BASE_URL;
           console.error(
-            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : ""}: ${apiUrl}`,
+            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : ""}: ${shownUrl(apiUrl)} (it must be ${API_URL_RULE})`,
           );
           process.exit(EXIT_VALIDATION);
         }

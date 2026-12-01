@@ -79,6 +79,11 @@ run in `apps/web` does not inherit a config at the workspace root; point at it w
 to the file's directory, as is `.comvi/schema.json`, wherever the command starts; a path given as
 a flag (`--path`, `--out`, `--from`) is relative to the working directory.
 
+`apiBaseUrl` (a self-hosted platform; `COMVI_API_BASE_URL` overrides it) is where the API key is
+sent: it must be `https:`, or `http:` to `localhost`, `127.0.0.1` or `[::1]`, with no user or
+password in it. When the file names another origin than `https://api.comvi.io`, every command
+that sends the key says so once on stderr.
+
 ## Commands
 
 | Command                       | What it does                                                                       |

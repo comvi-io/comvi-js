@@ -63,22 +63,34 @@ export class PlatformSource {
       );
     this.key = key;
     const base = options.apiBaseUrl ?? process.env.COMVI_API_BASE_URL ?? "https://api.comvi.io";
-    let url: URL;
+    // The key goes to this URL (release security review M1): https, or http to this machine
+    // only; never a URL with credentials, which the message leaves out.
+    let url: URL | undefined;
     try {
       url = new URL(base);
     } catch {
+      // refused below
+    }
+    if (
+      !url ||
+      url.username ||
+      url.password ||
+      !(
+        url.protocol === "https:" ||
+        (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+      )
+    ) {
+      let shown = base;
+      if (url && (url.username || url.password)) {
+        url.username = url.password = "";
+        shown = url.href;
+      }
       throw new PlatformError(
-        `apiBaseUrl must be an http(s) URL, received ${JSON.stringify(base)}`,
+        `apiBaseUrl must be an https URL (http only for localhost), without user:password, received ${JSON.stringify(shown)}`,
         undefined,
         { config: true },
       );
     }
-    if (url.protocol !== "http:" && url.protocol !== "https:")
-      throw new PlatformError(
-        `apiBaseUrl must be an http(s) URL, received ${JSON.stringify(base)}`,
-        undefined,
-        { config: true },
-      );
     this.baseUrl = base.replace(/\/+$/, "");
     this.doFetch = options.fetch ?? globalThis.fetch;
   }

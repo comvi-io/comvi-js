@@ -386,11 +386,23 @@ describe("PlatformSource errors", () => {
     await expect(source(noId).schema()).rejects.toThrow("has no valid id (a positive integer)");
   });
 
-  it("refuses a base URL that is not http(s)", () => {
-    expect(() => source(fetch, "ftp://x")).toThrow(
-      'apiBaseUrl must be an http(s) URL, received "ftp://x"',
+  // Release security review M1: the key goes to this URL; https, or http to this machine only,
+  // and never a URL with credentials (the message leaves them out).
+  it("refuses a base URL that is not https (http for localhost only) or carries credentials", () => {
+    const rule = "apiBaseUrl must be an https URL (http only for localhost), without user:password";
+    expect(() => source(fetch, "ftp://x")).toThrow(`${rule}, received "ftp://x"`);
+    expect(() => source(fetch, "not a url")).toThrow(rule);
+    expect(() => source(fetch, "http://evil.test")).toThrow(rule);
+    expect(() => source(fetch, "https://u:secret@tms.test")).toThrow(
+      `${rule}, received "https://tms.test/"`,
     );
-    expect(() => source(fetch, "not a url")).toThrow("apiBaseUrl must be an http(s) URL");
+    for (const ok of [
+      "https://tms.test",
+      "http://localhost:3000",
+      "http://127.0.0.1",
+      "http://[::1]:8080",
+    ])
+      expect(() => source(fetch, ok)).not.toThrow();
   });
 
   it("the stream: 401 stops for good through onFatal; a dropped stream reconnects", async () => {

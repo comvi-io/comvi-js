@@ -1,13 +1,37 @@
 /**
- * The one definition of a usable API base URL: it parses and speaks http or
- * https. `init`, the config loader and the API client all ask it, so a value
- * one of them accepts cannot be refused by another later.
+ * The one definition of a usable API base URL (`init`, the config loader and the API client all
+ * ask it, so a value one of them accepts cannot be refused by another later). The API key is
+ * sent to it, and a committed `.comvirc.json` may set it: `https:`, or `http:` to this machine
+ * only (`localhost`, `127.0.0.1`, `[::1]`, a local server in development); never a URL with
+ * credentials in it.
  */
-export function isHttpUrl(value: string): boolean {
+export function isApiUrl(value: string): boolean {
   try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    return (
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+    );
   } catch {
     return false;
   }
+}
+
+/** What a refused value is told it must be. */
+export const API_URL_RULE = "an https URL (http only for localhost), without user:password";
+
+/** A refused value as an error message shows it: user and password, if any, left out. */
+export function shownUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) {
+      url.username = "";
+      url.password = "";
+      return url.href;
+    }
+  } catch {
+    // not a URL: shown as written
+  }
+  return value;
 }

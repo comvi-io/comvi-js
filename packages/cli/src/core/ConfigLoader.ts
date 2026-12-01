@@ -9,7 +9,7 @@ import {
 import type { ComviConfig } from "../types";
 import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
-import { isHttpUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl, shownUrl } from "./apiBaseUrl";
 import { isModuleSpecifier } from "@comvi/typegen";
 
 async function fileExists(path: string): Promise<boolean> {
@@ -217,11 +217,14 @@ export class ConfigLoader {
 
       // A command that never talks to the TMS does not read the API
       // variables, so a stale or malformed one cannot fail it.
+      const fromFile = config.apiBaseUrl;
       if (requireApiKey) {
         this.applyEnvironmentOverrides(config);
       }
 
       this.validateConfig(config, requireApiKey);
+      if (requireApiKey && fromFile !== undefined && config.apiBaseUrl === fromFile)
+        noticeApiOrigin(fromFile);
 
       const dir = dirname(filePath);
       this.resolvePaths(config, dir);
@@ -315,9 +318,9 @@ export class ConfigLoader {
     }
 
     this.assertOptionalNonEmptyString(config.apiBaseUrl, "apiBaseUrl");
-    if (config.apiBaseUrl !== undefined && !isHttpUrl(config.apiBaseUrl)) {
+    if (config.apiBaseUrl !== undefined && !isApiUrl(config.apiBaseUrl)) {
       throw new TypegenError(
-        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be an http(s) URL, received ${describe(config.apiBaseUrl)}`,
+        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}, received ${describe(shownUrl(config.apiBaseUrl))}`,
         ErrorCodes.CONFIG_INVALID,
       );
     }
@@ -563,4 +566,23 @@ export class ConfigLoader {
       throw error;
     }
   }
+}
+
+let noticed = false;
+
+/**
+ * The API key goes to `apiBaseUrl`. When the config FILE (committed: anyone who can change the
+ * repository can change it) points it at another origin than the default, say where, on stderr,
+ * once per run. COMVI_API_BASE_URL is the developer's own and prints nothing.
+ */
+function noticeApiOrigin(apiBaseUrl: string): void {
+  const origin = new URL(apiBaseUrl).origin;
+  if (noticed || origin === "https://api.comvi.io") return;
+  noticed = true;
+  console.error(`ℹ  The API key is sent to ${origin} (apiBaseUrl in .comvirc.json)`);
+}
+
+/** Tests: a new run. */
+export function resetApiOriginNotice(): void {
+  noticed = false;
 }

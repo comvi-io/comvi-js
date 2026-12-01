@@ -949,7 +949,7 @@ describe("ConfigLoader", () => {
 
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toBe(
-        'Invalid configuration: "apiBaseUrl" must be an http(s) URL, received string "ftp://api.comvi.io"',
+        'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password, received string "ftp://api.comvi.io"',
       );
     });
 
