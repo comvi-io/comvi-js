@@ -529,3 +529,28 @@ describe("fix round S4: mutants the matrix let live", () => {
     expect((await useTranslation(event as never)).locale).toBe("fr");
   });
 });
+
+describe("owner 02.12, case 8: the cookie rule with domains", () => {
+  it("the cookie's locale served by another host: hasUrl asks at that locale's home; the page has a URL there, so this host's prefixed URL writes as before, on this host only", async () => {
+    setMockCookie("comvi_locale", "fr");
+    expect(
+      await visit("a.test", "/de/ueber", { headers: { "sec-fetch-dest": "document" } }),
+    ).toMatchObject({ location: null, cookie: "de", external: false });
+  });
+
+  it("the page with no URL in the cookie's locale on any host keeps it (a map where fr is off is refused for a domain default, so the rule meets it through `keepsCookie` alone)", async () => {
+    const { keepsCookie } = await import("./mocks/comvi-pathnames");
+    const pages = PAGES();
+    const { map, tables } = generateRoutes(pages, OPTIONS, {});
+    setPathnames(structuredClone(map), { unprefixed: U, names: tables.names });
+    setHosts({ domains: DOMAINS }, true);
+    const config = {
+      locales: LOCALES,
+      defaultLocale: "en",
+      localePrefix: "as-needed" as const,
+      destOf: (l: string) => (l === "fr" ? "https://c.test:8080" : undefined),
+    };
+    const page = { key: "/about", captures: {} } as never;
+    expect(keepsCookie("de", "fr", page, config as never)).toBe(false);
+  });
+});
