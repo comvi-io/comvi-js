@@ -8,18 +8,20 @@ import { data, setData } from "./comvi-pathnames-data";
  * else `no-map`, as the module chooses at build time. Each function calls the current one.
  */
 const impl = () => (data.pathnames ? withMap : noMap) as typeof withMap;
-const routing = {
-  pageOf: (...a: Parameters<typeof withMap.pageOf>) => impl().pageOf(...a),
-  publicPath: (...a: Parameters<typeof withMap.publicPath>) => impl().publicPath(...a),
-  sameUrl: (...a: Parameters<typeof withMap.sameUrl>) => impl().sameUrl(...a),
-  sameIdentity: (...a: Parameters<typeof withMap.sameIdentity>) => impl().sameIdentity(...a),
-  routeNameIn: (name: string, locale: string, config: Parameters<typeof noMap.routeNameIn>[2]) =>
-    data.pathnames ? withMap.routeNameIn(name, locale) : noMap.routeNameIn(name, locale, config),
-  currentPath: (...a: Parameters<typeof withMap.currentPath>) => impl().currentPath(...a),
-  alternatePath: (...a: Parameters<typeof withMap.alternatePath>) => impl().alternatePath(...a),
-  localizeHref: (...a: Parameters<typeof withMap.localizeHref>) => impl().localizeHref(...a),
-};
-export default routing;
+export const pageOf = (...a: Parameters<typeof withMap.pageOf>) => impl().pageOf(...a);
+export const publicPath = (...a: Parameters<typeof withMap.publicPath>) => impl().publicPath(...a);
+export const settle = (...a: Parameters<typeof withMap.settle>) => impl().settle(...a);
+export const routeNameIn = (
+  name: string,
+  locale: string,
+  config: Parameters<typeof noMap.routeNameIn>[2],
+) => (data.pathnames ? withMap.routeNameIn(name, locale) : noMap.routeNameIn(name, locale, config));
+export const currentPath = (...a: Parameters<typeof withMap.currentPath>) =>
+  impl().currentPath(...a);
+export const alternatePath = (...a: Parameters<typeof withMap.alternatePath>) =>
+  impl().alternatePath(...a);
+export const localizeHref = (...a: Parameters<typeof withMap.localizeHref>) =>
+  impl().localizeHref(...a);
 
 /**
  * A test's app: a map (`undefined`: no map) with the locales sharing the unprefixed table and

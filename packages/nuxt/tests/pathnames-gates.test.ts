@@ -115,7 +115,7 @@ describe("the client graph (item 8, fix round D1)", () => {
         "h3",
         "@comvi/*",
       ],
-      // The module's template: the implementation's namespace as the default export.
+      // The module's template: the implementation's exports.
       plugins: [
         {
           name: "comvi-pathnames-template",
@@ -125,7 +125,7 @@ describe("the client graph (item 8, fix round D1)", () => {
               namespace: "comvi",
             }));
             b.onLoad({ filter: /.*/, namespace: "comvi" }, () => ({
-              contents: `import * as routing from ${JSON.stringify(`${RUNTIME}/routing/${impl}.ts`)}; export default routing;`,
+              contents: `export * from ${JSON.stringify(`${RUNTIME}/routing/${impl}.ts`)};`,
               resolveDir: RUNTIME,
               loader: "ts",
             }));

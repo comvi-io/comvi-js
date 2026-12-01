@@ -2,7 +2,7 @@ import { useRuntimeConfig, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
-import routing from "#build/comvi.pathnames";
+import { routeNameIn, localizeHref, currentPath } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/types";
 import { finishUrl } from "../_vendor/locale-routing";
 
@@ -153,7 +153,7 @@ export function useLocalePath() {
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
       resolvedPath = {
         ...path,
-        name: routing.routeNameIn(String(path.name), targetLocale, settings),
+        name: routeNameIn(String(path.name), targetLocale, settings),
       };
       try {
         const route = router.resolve(resolvedPath);
@@ -161,9 +161,10 @@ export function useLocalePath() {
         return (
           finishUrl(
             settings,
-            routing
-              .currentPath(route as unknown as RouteLike, route.path, targetLocale, settings)
-              .replace(/^[/\\]+/, "/"),
+            currentPath(route as unknown as RouteLike, route.path, targetLocale, settings).replace(
+              /^[/\\]+/,
+              "/",
+            ),
             targetLocale,
           ) + (q < 0 ? "" : route.fullPath.slice(q))
         );
@@ -204,11 +205,7 @@ export function useLocalePath() {
       pathname.startsWith("/") ? pathname : `/${pathname}`,
       locales,
     ).replace(/^[/\\]+/, "/");
-    return routing.localizeHref(
-      cleanPath + (q < 0 ? "" : fullPath.slice(q)),
-      targetLocale,
-      settings,
-    );
+    return localizeHref(cleanPath + (q < 0 ? "" : fullPath.slice(q)), targetLocale, settings);
   }
 
   return localePath;

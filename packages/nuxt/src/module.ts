@@ -369,8 +369,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     addTemplate({
       filename: "comvi.pathnames.mjs",
       getContents: () =>
-        `import * as routing from ${JSON.stringify(resolve(pathnames ? "./runtime/routing/with-map" : "./runtime/routing/no-map"))};\n` +
-        `export default routing;\n`,
+        `export * from ${JSON.stringify(resolve(pathnames ? "./runtime/routing/with-map" : "./runtime/routing/no-map"))};\n`,
     });
     // With a map: the effective map (the app's, plus the pages the module lists) and the
     // route name table, once the pages are known. Nuxt 3.7 resolves the pages inside its own

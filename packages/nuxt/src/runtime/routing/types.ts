@@ -24,10 +24,17 @@ export interface RoutingApi {
   pageOf(rest: string, decode: string, render: string): PageRef | undefined;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string;
-  /** Two pathnames are one URL. */
-  sameUrl(a: string, b: string): boolean;
-  /** vue-router matched the page the map resolved (or the path is not the map's to judge). */
-  sameIdentity(route: RouteLike, page: PageRef | undefined, pathname: string): boolean;
+  /**
+   * The request `pathname` against the public URL `localized` and the page the map resolved:
+   * `undefined` it is the page's URL; `true` redirect to `localized`; anything else ends the
+   * navigation with that answer (a 404 rather than another page).
+   */
+  settle(
+    route: RouteLike,
+    page: PageRef | undefined,
+    pathname: string,
+    localized: string,
+  ): true | undefined | unknown;
   /** The route of the page a route name names, in a locale. */
   routeNameIn(name: string, locale: string, config: RoutingConfig): string;
   /** The prefix-less path of the route on screen in a locale. */

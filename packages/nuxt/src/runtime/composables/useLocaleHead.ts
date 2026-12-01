@@ -6,7 +6,7 @@ import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { collectAlternates, finishUrl } from "../_vendor/locale-routing";
-import routing from "#build/comvi.pathnames";
+import { alternatePath } from "#build/comvi.pathnames";
 
 export interface LocaleHeadOptions {
   /**
@@ -165,7 +165,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         localePrefix !== "never",
         (locale) => {
           // `undefined`: the page's path there is another page's (fix round B5).
-          const path = routing.alternatePath(route, route.path, locale, settings);
+          const path = alternatePath(route, route.path, locale, settings);
           return path === undefined
             ? undefined
             : baseUrl + finishUrl(settings, path, locale, { op: 2 });

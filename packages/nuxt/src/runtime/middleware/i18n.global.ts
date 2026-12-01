@@ -1,6 +1,4 @@
 import {
-  abortNavigation,
-  createError,
   defineNuxtRouteMiddleware,
   useRuntimeConfig,
   navigateTo,
@@ -14,7 +12,7 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import routingApi from "#build/comvi.pathnames";
+import { pageOf, publicPath, settle } from "#build/comvi.pathnames";
 import { finishUrl, splitLocalePrefix } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
@@ -68,7 +66,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Without a map `#build/comvi.pathnames` is the prefix-only implementation.
   const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
   const decode = urlLocale ?? detected.locale;
-  let page = routingApi.pageOf(rest, decode, detected.locale);
+  let page = pageOf(rest, decode, detected.locale);
 
   const state = nuxtApp as unknown as Navigating;
   // The locale of the page on screen when this navigation started (kept across its own
@@ -124,26 +122,17 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // keeps the locale on screen, and the page's URL is that locale's. A leading run of `/` and
   // `\` left by the prefix (`/en//evil.com`) would be another origin to the browser and an
   // external URL `navigateTo` refuses: the core's `finishUrl` makes it one `/`.
-  if (rendered !== detected.locale) page = routingApi.pageOf(rest, decode, rendered);
+  if (rendered !== detected.locale) page = pageOf(rest, decode, rendered);
   const localized = finishUrl(
     { defaultLocale, localePrefix },
-    routingApi.publicPath(page, rest, rendered),
+    publicPath(page, rest, rendered),
     rendered,
   );
-  // One page whatever the spelling (fix round A1): a URL that names the map's page in another
-  // spelling (`%6E`, another case of an escape), or one vue-router answers with another page,
-  // goes to the page's own URL, on the server and in the browser alike.
-  const samePage = routingApi.sameIdentity(to, page, pathname);
-  if (!routingApi.sameUrl(localized, pathname) || !samePage) {
-    if (localized === pathname) {
-      // vue-router matched another page at the very URL the map gives the page: a defect of
-      // the generated table. Never the wrong page: development says so, production a 404.
-      if (import.meta.dev)
-        throw new Error(
-          `[@comvi/nuxt] ${pathname} matched the route "${String(to.name)}", but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
-        );
-      return abortNavigation(createError({ statusCode: 404, statusMessage: "Page not found" }));
-    }
+  // One page whatever the spelling (fix round A1): `settle` says whether the request is the
+  // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
+  const verdict = settle(to, page, pathname, localized);
+  if (verdict !== undefined) {
+    if (verdict !== true) return verdict;
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
     // A locale query parameter the request carries names the locale the redirect goes
     // to, or the next request would select the stale one again (as in `@comvi/next`).

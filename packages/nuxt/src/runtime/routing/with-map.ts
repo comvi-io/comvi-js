@@ -3,6 +3,7 @@
  * effective map (`#build/comvi.pathnames-data`, written once the pages are known) and the
  * route name table, compiled once per side (the core caches per map object).
  */
+import { abortNavigation, createError } from "#app";
 import { pathnames, unprefixed, names } from "#build/comvi.pathnames-data";
 import {
   compilePathnames,
@@ -59,7 +60,7 @@ const malformed = (path: string) =>
  * path: probe #4) compared in the encoded form; every other segment as written, so `%6E`, a
  * lower-case escape or a backslash is another spelling the middleware redirects.
  */
-export function sameUrl(a: string, b: string): boolean {
+function sameUrl(a: string, b: string): boolean {
   const norm = (p: string) =>
     p
       .split("/")
@@ -112,6 +113,27 @@ export function sameIdentity(
   if (!page) return !entry || !entry[1];
   const ref = identityOf(route);
   return !!ref && ref.key === page.key && normalized(ref.captures) === normalized(page.captures);
+}
+
+/**
+ * One page whatever the spelling (fix round A1): a URL that names the page in another
+ * spelling (`%6E`, an escape's case), or one vue-router answers with another page, goes to the
+ * page's URL; another page at that very URL is a defect of the generated table: development
+ * says so, production answers 404, never the wrong page.
+ */
+export function settle(
+  route: RouteLike,
+  page: PageRef | undefined,
+  pathname: string,
+  localized: string,
+) {
+  if (sameUrl(localized, pathname) && sameIdentity(route, page, pathname)) return undefined;
+  if (localized !== pathname) return true;
+  if (import.meta.dev)
+    throw new Error(
+      `[@comvi/nuxt] ${pathname} matched the route "${String(route.name)}", but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
+    );
+  return abortNavigation(createError({ statusCode: 404, statusMessage: "Page not found" }));
 }
 
 export function routeNameIn(name: string, locale: string): string {

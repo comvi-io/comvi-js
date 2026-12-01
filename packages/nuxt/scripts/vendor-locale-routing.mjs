@@ -59,7 +59,11 @@ export function header(name) {
  * development, and `undefined` (so true) in the module, which runs in Node at build time.
  */
 export const DEV_TEST = 'typeof __DEV__ === "undefined" || __DEV__';
-export const rewrite = (code) => code.replaceAll(DEV_TEST, "import.meta.dev !== false");
+export const rewrite = (code) =>
+  code
+    // Prettier's form: `(test) && x` needs no parentheses once the test is one comparison.
+    .replaceAll(`(${DEV_TEST}) &&`, "import.meta.dev !== false &&")
+    .replaceAll(DEV_TEST, "import.meta.dev !== false");
 
 export function vendorLocaleRouting() {
   mkdirSync(VENDOR_DIR, { recursive: true });
