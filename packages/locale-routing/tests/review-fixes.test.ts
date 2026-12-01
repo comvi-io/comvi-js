@@ -71,3 +71,55 @@ describe("1. captures are prototype-safe", () => {
     expect(canonicalOf(c, { key: "/t/[[...toString]]", captures: {} })).toBe("/t");
   });
 });
+
+describe("2. decode locale and render locale: one call", () => {
+  /**
+   * A custom detector (Next's `detectLocale`) answers `fr` for `/de/d/k/z`. The path is
+   * DECODED in `de` (page `/a/[p]/[q]`, `p = k, q = z`), but the response is French. The
+   * fixed point in `de` is that page; in `fr` its path `/f/k/z` is won by `/c/k/[r]`, whose
+   * canonical path `/c/k/z` is owned by `/c/k/z`, public in French as `/sale`. Stabilized
+   * in the decode locale the answer was `/fr/f/k/z`, which then redirected to `/fr/sale`.
+   */
+  const MAP = {
+    "/a/[p]/[q]": { de: "/d/[p]/[q]", fr: "/f/[p]/[q]" },
+    "/c/k/[r]": { fr: "/f/k/[r]" },
+    "/c/k/z": { fr: "/sale" },
+  };
+
+  it("the identity is stabilized for the render locale: one redirect to /fr/sale", () => {
+    const c = compiled(MAP, false);
+    const r = resolvePath(c, "/d/k/z", "de", undefined, "fr");
+    expect(r && r.t === 0 && { key: r.key, path: pathOf(c, r, "fr") }).toEqual({
+      key: "/c/k/z",
+      path: "/sale",
+    });
+    // The French URL of that identity is itself a fixed point: no second redirect.
+    const again = resolvePath(c, "/sale", "fr");
+    expect(again && again.t === 0 && again.key).toBe("/c/k/z");
+  });
+
+  it("a path the decode locale does not know is decoded in the render locale", () => {
+    // The gate's counterexample: `/en/d/m/n` with a detector answering `de` passed through
+    // to `/de/d/m/n`, which German then redirected to `/de/t`.
+    const c = compiled(
+      {
+        "/k/[x]/[y]": { de: "/d/[x]/[y]" },
+        "/q/m/[y]": { de: "/d/m/[y]" },
+        "/q/m/n": { de: "/t" },
+      },
+      false,
+    );
+    expect(resolvePath(c, "/d/m/n", "en")).toBeUndefined();
+    const r = resolvePath(c, "/d/m/n", "en", undefined, "de");
+    expect(r && r.t === 0 && pathOf(c, r, "de")).toBe("/t");
+  });
+
+  it("without a render locale the decode locale renders, as before", () => {
+    const c = compiled(MAP, false);
+    const r = resolvePath(c, "/d/k/z", "de");
+    expect(r && r.t === 0 && { key: r.key, captures: { ...r.captures } }).toEqual({
+      key: "/a/[p]/[q]",
+      captures: { p: "k", q: "z" },
+    });
+  });
+});

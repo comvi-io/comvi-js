@@ -336,8 +336,12 @@ export function enabledIn(_c: CompiledPathnames, _key: string, _locale: string):
 }
 
 /**
- * An incoming URL read in locale `locale`: the table of design note A.1 (routing contract
- * 2.4), then the fixed point of B.3. `path` is a pathname without the locale prefix.
+ * An incoming URL: DECODED in locale `locale` (the table of design note A.1, routing
+ * contract 2.4), then moved to the fixed point of B.3 in the RENDER locale `render`, the
+ * locale the response is for (default: `locale`). The two differ when the app's own
+ * detector overrides the prefix: `/de/…` read in German, answered in French. The result
+ * is the identity whose `render` URL needs no further redirect, so an adapter redirects
+ * once, to `pathOf(result, render)`. `path` is a pathname without the locale prefix.
  * `shared`: the locales of `U` (B.1), only for a request WITHOUT a locale prefix on a
  * route table those locales share (`never`), so another locale's template is tried.
  */
@@ -346,6 +350,7 @@ export function resolvePath(
   path: string,
   locale: string,
   shared?: readonly string[],
+  render: string = locale,
 ): Resolved {
   const c = cp as never as Compiled;
   const s = split(path);
@@ -362,16 +367,19 @@ export function resolvePath(
       if (h && (!hit || (hit.r && (!h.r || compareRank(h.r, hit.r) < 0)))) hit = h;
     }
   }
-  // 5: another locale's literal value, of exactly one page.
+  // 5: another locale's literal value, of exactly one page. 6: a path the decode locale
+  // does not know is decoded in the render locale (the answer's own table).
   if (!hit) {
     const owners = c.o.get(s.k);
-    if (!owners || owners.size !== 1) return;
+    if (!owners || owners.size !== 1)
+      return render !== locale ? resolvePath(cp, path, render, shared) : undefined;
     hit = { key: [...owners][0]!, captures: {} };
     via = 3;
   }
-  // The fixed point (B.3): the canonical owner among the keys, then the public winner
-  // among the locale's records, until neither changes. A literal page is its own.
-  let known = via === 1;
+  // The fixed point (B.3) in the render locale: the canonical owner among the keys, then
+  // the public winner among `render`'s records, until neither changes. A literal page is
+  // its own. The public winner is known already only for the decode locale's own record.
+  let known = via === 1 && render === locale;
   for (let n = c.b; ;) {
     if (isLiteral(c.p.get(hit.key)!.k)) break;
     if (n-- === 0) {
@@ -387,8 +395,8 @@ export function resolvePath(
       known = false;
     }
     if (known) break;
-    const localized = split(pathOf(cp, hit, locale)!);
-    const pub = localized && winner(c, locale, localized);
+    const localized = split(pathOf(cp, hit, render)!);
+    const pub = localized && winner(c, render, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;

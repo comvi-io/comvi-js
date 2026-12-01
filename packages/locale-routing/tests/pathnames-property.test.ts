@@ -205,6 +205,22 @@ export const NEVER_PREFIXED: Config = {
   },
 };
 
+/**
+ * B1r item 2: a detector answers `fr` for `/de/d/k/z`. Decoded in German, the page is
+ * `/a/[p]/[q]`; stabilized in German it rendered `/fr/f/k/z`, which redirected again to
+ * `/fr/sale`. Stabilized in the render locale, one redirect.
+ */
+export const DETECTOR_SPLIT: Config = {
+  grammar: "next",
+  locales: ["en", "de", "fr"],
+  mode: "as-needed",
+  map: {
+    "/a/[p]/[q]": { de: "/d/[p]/[q]", fr: "/f/[p]/[q]" },
+    "/c/k/[r]": { fr: "/f/k/[r]" },
+    "/c/k/z": { fr: "/sale" },
+  },
+};
+
 // ---------------------------------------------------------------------------
 // A brute-force reference, written independently of the core: string templates,
 // a regex-free segment matcher, the rank of design note B.1.
@@ -290,17 +306,20 @@ function middleware(
   path: string,
   cookie: string,
   asWritten = false,
+  detector?: string,
 ): Answer {
   const { locales, mode } = config;
   const routing = { defaultLocale: locales[0]!, localePrefix: mode };
   const { locale: urlLocale, rest } = splitLocalePrefix(path, locales);
-  const locale = urlLocale ?? (mode === "as-needed" ? routing.defaultLocale : cookie);
+  // `detector`: the app's own `detectLocale` (Next), which may disagree with the prefix:
+  // the path is decoded in the prefix's locale and answered in the detector's.
+  const locale = detector ?? urlLocale ?? (mode === "as-needed" ? routing.defaultLocale : cookie);
   // Amended D.1 step 4 (counterexample of this gate, see the B1 report): `shared` goes with
   // every request whose ANSWER is an unprefixed URL on the shared table, so under `never`
   // with a prefix too. Without it, `/en/a/a/d` passed through to `/a/a/d`, which step 4
   // then redirected a second time.
   const shared = mode === "never" && (!asWritten || !urlLocale) ? locales : undefined;
-  const r = resolvePath(c, rest, urlLocale ?? locale, shared);
+  const r = resolvePath(c, rest, urlLocale ?? locale, shared, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
   return want === path
@@ -484,12 +503,17 @@ function defects(config: Config, result?: GateResult): string[] {
   }
 
   for (const cookie of locales) {
+    // A detector that disagrees with the prefix `/${cookie}` of the second request.
+    const other = locales[(locales.indexOf(cookie) + 1) % locales.length]!;
     for (const u of all) {
       const rest = "/" + u.join("/");
       const requests = [rest, `/${cookie}${u.length ? rest : ""}`];
-      for (const path of requests) {
+      for (const [path, detector] of [
+        ...requests.map((p) => [p, undefined] as const),
+        [requests[1]!, other] as const,
+      ]) {
         if (result) result.requests++;
-        const first = middleware(config, c, path, cookie);
+        const first = middleware(config, c, path, cookie, false, detector);
         if (first.status === 200) continue;
         const want = first.location!;
         // E2: the target carries no prefix and its first segment is a locale code.
@@ -498,10 +522,10 @@ function defects(config: Config, result?: GateResult): string[] {
           if (result) result.e2++;
           continue;
         }
-        const second = middleware(config, c, want, first.locale);
+        const second = middleware(config, c, want, first.locale, false, detector);
         if (second.status !== 200) {
           out.push(
-            `(a) ${path} [cookie ${cookie}] -> 307 ${want} -> 307 ${second.location}: a second redirect`,
+            `(a) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] -> 307 ${want} -> 307 ${second.location}: a second redirect`,
           );
           continue;
         }
@@ -707,7 +731,7 @@ function witness(config: Config, code: string): string | undefined {
 
 export function corpus(): Config[] {
   const rng = mulberry32(SEED);
-  const out: Config[] = [CODEX_LOOP, OWNER_CHAIN, NEVER_PREFIXED];
+  const out: Config[] = [CODEX_LOOP, OWNER_CHAIN, NEVER_PREFIXED, DETECTOR_SPLIT];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
   }
