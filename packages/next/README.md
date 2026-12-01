@@ -37,6 +37,18 @@ Client Component import the same names from it and get the build for their side 
 
 ## Setup
 
+From a new `create-next-app` project (Next.js 16 or 15, App Router, `src/` directory): the
+scaffold pins an older React than this package's peer, so update React first, and the scaffold's
+root layout and home page move under `src/app/[locale]`:
+
+```bash title="Terminal"
+npx create-next-app@latest my-app --ts --app --src-dir
+cd my-app
+npm install react@^19.3.1 react-dom@^19.3.1
+npm install @comvi/next
+rm src/app/layout.tsx src/app/page.tsx
+```
+
 The locales, in `src/i18n/routing.ts` (plain data: the middleware imports it too):
 
 ```ts title="src/i18n/routing.ts" check=group=next-1
@@ -85,6 +97,11 @@ import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 
+// Every locale's pages are prerendered (required under `cacheComponents`, the Next.js 16 default).
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
 export default async function Layout(props: {
   children: React.ReactNode;
   params: Promise<{ locale: string }>;
@@ -104,6 +121,45 @@ export default async function Layout(props: {
   );
 }
 ```
+
+A first page, `src/app/[locale]/page.tsx`, and its catalogs:
+
+```tsx title="src/app/[locale]/page.tsx" check=group=next-1
+import { getI18n } from "@/i18n/server";
+
+export default async function Home(props: { params: Promise<{ locale: string }> }) {
+  const { locale } = await props.params;
+  const { t } = await getI18n({ locale });
+  return <h1>{t("home.title")}</h1>;
+}
+```
+
+```json title="src/locales/en.json"
+{ "home": { "title": "Hello" } }
+```
+
+```json title="src/locales/uk.json"
+{ "home": { "title": "Привіт" } }
+```
+
+The proxy picks the locale of each request and keeps the URL in step with it: `src/proxy.ts` on
+Next.js 16. Its `matcher` keeps files (`/favicon.ico`, `/robots.txt`, everything in `public/`),
+`/api` and Next's own paths out of it; without one they are rewritten to a locale and answer 404:
+
+```ts title="src/proxy.ts" check=group=next-1
+import { createMiddleware } from "@comvi/next/proxy";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware(routing); // getI18n() without `locale` reads the locale it sets
+
+export const config = { matcher: ["/((?!api|_next|_vercel|.*\\..*).*)"] };
+```
+
+On Next.js 15 the same file is `src/middleware.ts`, importing from `@comvi/next/middleware`.
+
+With `cacheComponents` (the Next.js 16 default), a Client Component that reads the URL
+(`usePathname()`, `useSwitchLocalePath()`, and `<Link>` with a `locale`) on a page that is
+rendered per request goes inside `<Suspense>`; Next.js names the component when it is missing.
 
 `getI18n({ locale })` answers `notFound()` for a locale outside `locales`, reads no request API and
 returns this request's i18n instance for that locale and set of namespaces, its catalogs loaded: a
@@ -306,14 +362,7 @@ locale in a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@com
 Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
 `localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
 next-intl does. An unknown option is an error (where it is checked: "Routing configuration
-errors" below):
-
-```ts title="src/middleware.ts" check=group=next-1
-import { createMiddleware } from "@comvi/next/middleware";
-import { routing } from "./i18n/routing";
-
-export default createMiddleware(routing); // getI18n() without `locale` reads the locale it sets
-```
+errors" below). The proxy (or middleware) file is the one from Setup.
 
 ## SEO: canonical and hreflang
 

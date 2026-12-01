@@ -117,3 +117,6 @@ docs/reviews/
 scripts/typegen-e2e/.next-apps
 # scripts/typegen-e2e/nuxt.test.mjs: throwaway Nuxt apps (inside the repo, for the workspace's packages)
 scripts/typegen-e2e/.nuxt-apps
+
+# The README Setup gate builds its app here (scripts/next-readme-setup)
+test-apps/next16/.readme-setup
