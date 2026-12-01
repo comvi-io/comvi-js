@@ -12,6 +12,9 @@ import {
   localizedRef,
   templateRef,
   pageUrl,
+  resolvePath,
+  toCanonical,
+  toLocalized,
   validatePathnames,
   type PathnamesMap,
 } from "../src/index";
@@ -179,5 +182,28 @@ describe("N3, N4: translated values name only the page's parameters; undefined k
 
   it("undefined in a locale's record keeps the current value", () => {
     expect(localizedRef(c, post, { de: { slug: undefined } }, "de")).toEqual(post);
+  });
+});
+
+describe("N9: no helper bypasses the identity rule", () => {
+  const c = compiled({
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/blog/new": { de: "/artikel/neu" },
+    "/about": { de: false },
+  });
+
+  it("toLocalized goes through pathIn: \"\" where the page's URL is another page's", () => {
+    expect(toLocalized(c, "/blog/neu", "de")).toBe("");
+    expect(toLocalized(c, "/blog/x/", "de")).toBe("/artikel/x/");
+  });
+
+  it("toCanonical of a page switched off in the locale is its canonical path (usePathname)", () => {
+    expect(resolvePath(c, "/about", "de")?.t).toBe(1);
+    expect(toCanonical(c, "/about", "de")).toBe("/about");
+  });
+
+  it("t 2 at another URL through the public-winner hop", () => {
+    const hop = compiled({ "/c/b/b": false, "/b/c/[z]": { en: "/c/b/[z]" } });
+    expect(resolvePath(hop, "/b/c/b", "en")).toEqual({ t: 2, key: "/c/b/b", captures: {} });
   });
 });

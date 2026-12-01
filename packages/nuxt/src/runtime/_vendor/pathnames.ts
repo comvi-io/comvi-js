@@ -183,9 +183,10 @@ export interface CompiledPathnames {
  *   undefined`), the page kept (`key`, `captures`), the path not read again; no candidate: 404.
  * - `t: 2` the page is `false` (outside i18n): with a locale prefix 404. Without one, at the
  *   page's own URL (`pathOf`, any locale; one trailing slash ignored) the request bypasses
- *   i18n entirely (no locale, no cookie, no rewrite, no redirect); at another URL (the
- *   canonical owner of what the request named is that page) ONE redirect to the page's URL,
- *   unprefixed, writing no cookie.
+ *   i18n entirely (no locale, no cookie, no rewrite, no redirect); at another URL (the fixed
+ *   point moved to that page: the canonical owner of what the request named, or the public
+ *   winner of its path in the locale, as `/b/c/b` → `/c/b/b`) ONE redirect to the page's
+ *   URL, unprefixed, writing no cookie.
  */
 export type Resolved =
   | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
@@ -584,7 +585,11 @@ export function slugLocale(cp: CompiledPathnames, path: string): string | undefi
 
 const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
 
-/** The canonical concrete path of a locale-free path read in `locale`; off the map: `path`. Trailing slash kept. */
+/**
+ * The canonical concrete path of a locale-free path read in `locale`; off the map, or a page
+ * outside i18n: `path`. Trailing slash kept. A page `false` in `locale` (`t: 1`) IS that
+ * page: its canonical path, which is what `usePathname()` shows (the response is a 404).
+ */
 export function toCanonical(
   c: CompiledPathnames | undefined,
   path: string,
@@ -594,14 +599,18 @@ export function toCanonical(
   return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
 }
 
-/** The public prefix-less path of an href in `locale`; off the map: `path`; `""` where the page is `false`. Trailing slash kept. */
+/**
+ * The public prefix-less path of an href in `locale` ({@link pathIn}: `""` where the page is
+ * `false` there or its URL there is another page's); off the map: `path`. Trailing slash
+ * kept. A test convenience: no adapter calls it.
+ */
 export function toLocalized(
   c: CompiledPathnames | undefined,
   path: string,
   locale: string,
 ): string {
   const r = c && resolveHref(c, path);
-  const p = r && pathOf(c!, r, locale);
+  const p = r && pathIn(c!, r, locale);
   return r ? (p === undefined ? "" : p + trailing(path)) : path;
 }
 
