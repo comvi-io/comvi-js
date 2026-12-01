@@ -1,5 +1,5 @@
 /**
- * @comvi/typegen — the generator of 0.8 typed translations (design rev 3 §3.8, R3-18):
+ * @comvi/typegen — the generator of 0.8 typed translations:
  * the wire schema v2, the one `Catalogs` emitter, and the Node API `generate()` /
  * `watch()` that `comvi typegen`, `@comvi/vite-plugin`, the Nuxt module and
  * `withComvi({ types })` of `@comvi/next` wrap. One emitter, so every wrapper writes the

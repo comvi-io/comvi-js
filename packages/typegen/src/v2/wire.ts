@@ -1,5 +1,5 @@
 /**
- * Typegen wire schema v2 (design rev 3 §3.8) — the one input the emitter reads, from
+ * Typegen wire schema v2 — the one input the emitter reads, from
  * every source: the platform route `GET /v1/projects/:id/schema/v2`, and a local
  * directory of JSON catalogs read by `local.ts`.
  *

@@ -4,9 +4,10 @@
 // Those comments reach a user's editor tooltips through every `.d.ts` in the tarball.
 //
 // This gate packs every publishable `packages/*` package with `pnpm pack` (the same
-// tarball a user installs), reads each `.d.ts` / `.d.mts` / `.d.cts` inside it and
-// fails on any match of DTS_INTERNAL_REF, printing package, file:line and the text.
-// Other packed files (JS, maps, READMEs) are not scanned.
+// tarball a user installs), reads each `.d.ts` / `.d.mts` / `.d.cts` inside it and its
+// README.md (the npm page), and fails on any match of DTS_INTERNAL_REF, DOC_INTERNAL_REF or
+// DTS_PROCESS_LABEL, printing package, file:line and the text. Other packed files (JS, maps,
+// the manifest) are not scanned.
 //
 //   node scripts/check-dts-internal-refs.mjs           # every publishable package
 //   node scripts/check-dts-internal-refs.mjs core vue  # only the named packages
@@ -39,6 +40,16 @@ export const DTS_PROCESS_LABEL =
   /\b[Ll]ot[\s*]+[A-Z][A-Za-z0-9-]*\b|\breview [A-Z][0-9]+\b|\breview round\b|\bcore request\b|\bfix round\b|\bthe brief\b|(?<![%\w-])(?!H3\b)[A-K][0-9](?:-(?:Next|Nuxt|core))?\b/g;
 
 /**
+ * Plan, contract and review references the release review (R) found shipping (`routing contract
+ * 5.4`, `B1r2 item 2`, `Lot 6a:`, `owner, 30.11.2026`, `plan rev 14`, `design note D.7`, a plan
+ * section number in parentheses such as `(5.3)`, `a later 0.8 release`, `workspace-private`), and
+ * any section sign. Not a version or a size: `(5.3)` alone in parentheses is a section, `Next 15.5
+ * (webpack)` and `(5.6 or newer)` are not.
+ */
+export const DOC_INTERNAL_REF =
+  /\bcontract\s+[0-9]+\.[0-9]+|§|\bplan rev\b|\bplan [0-9]+\.[0-9]+|\bdesign note\b|\blater 0\.[0-9]+ release\b|\b[Ww]orkspace-private\b|\b[Ll]ot\s+[0-9]|\b[A-Z][0-9]+r[0-9]*\b|\bowner,?\s+[0-9]{1,2}\.[0-9]{1,2}\b|\(\s*[1-9][0-9]?\.[0-9]{1,2}[a-z]?\s*\)|\bdecision\s+[0-9]+\.[0-9]+|\bround [0-9]+\b/g;
+
+/**
  * Packages whose declarations still carry process labels another lot removes, with the reason;
  * the release plan's pattern above still applies to them. An entry is removed with its cleanup.
  */
@@ -48,6 +59,9 @@ export function isDeclarationFile(file) {
   return /\.d\.(ts|mts|cts)$/.test(file);
 }
 
+/** What a user reads: every declaration file and the package's README (npm's page). */
+const isScanned = (file) => isDeclarationFile(file) || file === "README.md";
+
 /**
  * Every match of DTS_INTERNAL_REF in the declaration files of `files`
  * (a Map of package-relative path → text), as { file, line, text }.
@@ -55,14 +69,19 @@ export function isDeclarationFile(file) {
 export function scanDeclarations(files, { labels = true } = {}) {
   const matches = [];
   for (const [file, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
-    if (!isDeclarationFile(file)) continue;
+    if (!isScanned(file)) continue;
     // The whole text, not line by line: a reference may be wrapped across two lines.
     const lines = text.split("\n");
     const found = [
       ...text.matchAll(DTS_INTERNAL_REF),
+      ...text.matchAll(DOC_INTERNAL_REF),
       ...(labels ? text.matchAll(DTS_PROCESS_LABEL) : []),
     ];
-    for (const match of found) {
+    // One match per stretch of text: two patterns that hit one reference report it once.
+    let end = -1;
+    for (const match of found.sort((a, b) => a.index - b.index)) {
+      if (match.index < end) continue;
+      end = match.index + match[0].length;
       const line = text.slice(0, match.index).split("\n").length;
       matches.push({ file, line, text: match[0], source: lines[line - 1].trim() });
     }

@@ -77,10 +77,74 @@ test("scanTarball: every alternative of the pattern is caught", async () => {
   }
 });
 
-test("scanTarball: a clean tarball passes; a match outside a declaration file is ignored", async () => {
+test("scanTarball: every process reference the release review found is caught, in a declaration and in the README", async () => {
+  // One per file, so a sample that matches nothing shows by its file name.
+  const samples = [
+    "(routing contract 5.4)",
+    "(B1r2 item 2)",
+    "B1r item 17",
+    "Lot 6a: the provider",
+    "owner, 30.11.2026",
+    "plan rev 14",
+    "design note D.7",
+    "a page switched off (5.3)",
+    "it arrives in a later 0.8 release",
+    "Workspace-private: nothing names it",
+    "review N7",
+    "lot K1 D2",
+    "the brief §2",
+    "fix round 3",
+    "contract §5.4",
+    "decision 7.24",
+    "(plan 8.48)",
+    "since round 2",
+  ];
+  const files = Object.fromEntries(samples.map((s, i) => [`dist/s${i}.d.ts`, `/** ${s} */\n`]));
+  const { tgz, cleanup } = await fixtureTarball({
+    ...files,
+    "README.md": samples.join("\n\n"),
+  });
+  try {
+    const matches = await scanTarball(tgz);
+    const missed = samples.filter((_, i) => !matches.some((m) => m.file === `dist/s${i}.d.ts`));
+    assert.deepEqual(missed, []);
+    const readme = new Set(matches.filter((m) => m.file === "README.md").map((m) => m.line));
+    assert.deepEqual(
+      samples.map((_, i) => i * 2 + 1).filter((line) => !readme.has(line)),
+      [],
+      "README lines without a match",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("scanTarball: user-facing text a README and a declaration need is not a process reference", async () => {
+  const text = [
+    "Peers: next ^15.5.29 || ^16.4.5, react ^19.3.1; Node 22.20.0 (or newer).",
+    "`@comvi/core` 0.8.0 and Nuxt's server framework H3; a percent-encoding %C3%A9.",
+    "Returns the key (default: `missing`), 5 B smaller, RFC 5646 tags such as en-US.",
+    "The owner of the instance; items 1 to 3 of the list; a round trip.",
+    "Opens in Next 16 (Turbopack) and Next 15.5 (webpack); TypeScript (5.6 or newer).",
+  ].join("\n");
+  const { tgz, cleanup } = await fixtureTarball({
+    "README.md": text,
+    "dist/index.d.ts": `/** ${text} */`,
+  });
+  try {
+    assert.deepEqual(
+      (await scanTarball(tgz)).map((m) => `${m.file}:${m.line} ${m.text}`),
+      [],
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("scanTarball: a clean tarball passes; a match in JS, a map or the manifest is ignored", async () => {
   const { tgz, cleanup } = await fixtureTarball({
     "package.json": '{"description": "see COM-1"}',
-    "README.md": "Decided in review A (owner decision, lot 3).",
+    "README.md": "Translates a key.",
     "dist/index.js": "// R3-18 COM-12 Codex\nexport const a = 1;\n",
     "dist/index.d.ts.map": '{"sources":["lot 1"]}',
     "dist/index.d.ts": "/** Translates a key. Returns the key when it is missing. */\nexport {};\n",

@@ -1,5 +1,5 @@
 /**
- * The one Node API of 0.8 typegen (design rev 3 R3-18): `generate()` once, `watch()` for
+ * The one Node API of 0.8 typegen: `generate()` once, `watch()` for
  * development. The CLI (`comvi typegen --from`), the Vite plugin, the Nuxt module and
  * `withComvi({ types })` of `@comvi/next/plugin` are thin wrappers over these two, so
  * every one of them writes the same bytes for the same catalogs.
