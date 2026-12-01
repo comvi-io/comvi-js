@@ -1,0 +1,168 @@
+/**
+ * Routing contract 5.10, layers (lot D2): `comvi.i18n` is looked up in `nuxt.options._layers`
+ * in Nuxt's order (the app first); the first layer that has it wins, factories are not merged.
+ * `comvi` options from layers reach the module merged by Nuxt (`defu`: the app's value first,
+ * arrays concatenated, objects merged key by key); a list or a map set in two layers would be a
+ * value neither layer wrote, so the module refuses it by the layers' names: a list
+ * (`locales`, `domains`) comes from one layer, a map (`pathnames`, `localePrefixes`) is merged
+ * by key with no key in two layers.
+ */
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const templates = new Map<string, () => string | Promise<string>>();
+vi.mock("@nuxt/kit", () => ({
+  defineNuxtModule: (definition: unknown) => definition,
+  createResolver: () => ({ resolve: (path: string) => `/resolved/${path}` }),
+  // Nuxt's own lookup, as far as the module uses it: a file with an extension it resolves.
+  findPath: vi.fn(async (specifier: string, o: { cwd: string }) => {
+    for (const ext of [".ts", ".mts", ".js", ".mjs"]) {
+      const file = join(o.cwd, specifier + ext);
+      if (existsSync(file)) return file;
+    }
+    return undefined;
+  }),
+  addPlugin: vi.fn(),
+  addTemplate: vi.fn((t: { filename: string; getContents: () => string }) =>
+    templates.set(t.filename, t.getContents),
+  ),
+  addImports: vi.fn(),
+  addComponent: vi.fn(),
+  addServerImports: vi.fn(),
+  addServerPlugin: vi.fn(),
+  addRouteMiddleware: vi.fn(),
+  extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
+}));
+
+let root: string | undefined;
+afterEach(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+  root = undefined;
+  templates.clear();
+});
+
+/** A layer directory with `srcDir` (`app/`), optionally its own `comvi.i18n.ts`. */
+function layer(name: string, file: boolean, comvi?: Record<string, unknown>) {
+  root ??= mkdtempSync(join(tmpdir(), "comvi-layers-"));
+  const dir = join(root, name);
+  mkdirSync(join(dir, "app"), { recursive: true });
+  if (file) writeFileSync(join(dir, "app", "comvi.i18n.ts"), "export default () => ({})\n");
+  return {
+    cwd: dir,
+    config: { rootDir: dir, srcDir: join(dir, "app"), ...(comvi ? { comvi } : {}) },
+  };
+}
+
+async function setup(layers: ReturnType<typeof layer>[], options: Record<string, unknown> = {}) {
+  const definition = (await import("../src/module")).default as unknown as {
+    setup(options: unknown, nuxt: unknown): Promise<void>;
+  };
+  const [app] = layers;
+  await definition.setup(
+    { locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC", ...options },
+    {
+      hook: vi.fn(),
+      options: {
+        runtimeConfig: { public: {} },
+        srcDir: app!.config.srcDir,
+        rootDir: app!.config.rootDir,
+        build: { transpile: [] },
+        vite: { optimizeDeps: { include: [] } },
+        _layers: layers,
+      },
+    },
+  );
+  return String(await templates.get("comvi.options.mjs")!());
+}
+
+describe("comvi.i18n in layers: the first one found wins", () => {
+  it("the app's own file wins over a layer's", async () => {
+    const out = await setup([layer("app", true), layer("base", true)]);
+    expect(out).toContain(join(root!, "app", "app", "comvi.i18n.ts"));
+    expect(out).not.toContain(join(root!, "base"));
+  });
+
+  it("without one in the app, the first layer that has it, in Nuxt's order", async () => {
+    const out = await setup([
+      layer("app", false),
+      layer("ui", false),
+      layer("base", true),
+      layer("deeper", true),
+    ]);
+    expect(out).toContain(join(root!, "base", "app", "comvi.i18n.ts"));
+    expect(out).not.toContain(join(root!, "deeper"));
+  });
+
+  it("factories are not merged: the template imports one file", async () => {
+    const out = await setup([layer("app", true), layer("base", true)]);
+    expect(out.match(/^import /gm)).toHaveLength(1);
+  });
+
+  it("a layer whose file sits at its root (srcDir = rootDir, Nuxt 3) is found", async () => {
+    const base = layer("base", false);
+    writeFileSync(join(base.cwd, "comvi.i18n.ts"), "export default () => ({})\n");
+    const out = await setup([
+      layer("app", false),
+      { cwd: base.cwd, config: { rootDir: base.cwd } } as never,
+    ]);
+    expect(out).toContain(join(root!, "base", "comvi.i18n.ts"));
+  });
+
+  it("none anywhere: the app runs without a factory", async () => {
+    expect(await setup([layer("app", false), layer("base", false)])).toContain(
+      "export const options = () => ({});",
+    );
+  });
+
+  it("an explicit comvi.i18nModule is the app's, not looked up in layers", async () => {
+    const app = layer("app", false);
+    writeFileSync(join(app.config.srcDir, "mine.ts"), "export default () => ({})\n");
+    const out = await setup([app, layer("base", true)], { i18nModule: "./mine" });
+    expect(out).toContain(join(root!, "app", "app", "mine.ts"));
+  });
+});
+
+describe("comvi options from two layers", () => {
+  it.each(["locales", "domains"])(
+    "%s set in two layers: a build error naming both",
+    async (key) => {
+      const value = key === "locales" ? ["en", "de"] : [];
+      await expect(
+        setup([layer("app", false, { [key]: value }), layer("base", false, { [key]: value })]),
+      ).rejects.toThrow(
+        new RegExp(
+          `^\\[@comvi/nuxt\\] \`comvi\\.${key}\` is set in more than one layer, .* \\(.*app, .*base\\)`,
+        ),
+      );
+    },
+  );
+
+  it("pathnames: keys merge across layers; one key in two layers is a build error", async () => {
+    await expect(
+      setup([
+        layer("app", false, { pathnames: { "/about": { de: "/ueber-uns" } } }),
+        layer("base", false, { pathnames: { "/layered": { de: "/geschichtet" } } }),
+      ]),
+    ).resolves.toBeDefined();
+    await expect(
+      setup([
+        layer("app", false, { pathnames: { "/about": { de: "/ueber-uns" } } }),
+        layer("base", false, { pathnames: { "/about": { fr: "/a-propos" } } }),
+      ]),
+    ).rejects.toThrow(
+      /^\[@comvi\/nuxt\] `comvi\.pathnames\["\/about"\]` is set in more than one layer, .* \(.*app, .*base\)/,
+    );
+  });
+
+  it("a scalar set in a layer only builds (Nuxt's merge: the app's value first)", async () => {
+    await expect(
+      setup([
+        layer("app", false),
+        layer("base", false, { trailingSlash: true, redirectStatusCode: 308 }),
+      ]),
+    ).resolves.toBeDefined();
+  });
+});

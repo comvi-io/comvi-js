@@ -53,6 +53,8 @@ export const NUXT_ROUTE_ERRORS = {
   early404: "cannot be used with `comvi.pathnames`",
   false_nested:
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
+  layer_merge:
+    "is set in more than one layer, and Nuxt would merge the values into one neither layer wrote",
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
 } as const;
@@ -533,6 +535,51 @@ export function checkRouterSlash(
       "`comvi.trailingSlash` (true)",
       ": turn `router.options.strict` off, or set `comvi.trailingSlash: false`.",
     );
+}
+
+/** The part of a Nuxt layer the module reads (`nuxt.options._layers`, the app first). */
+export interface NuxtLayer {
+  cwd?: string;
+  config?: { srcDir?: string; rootDir?: string; comvi?: Record<string, unknown> };
+}
+
+/** `comvi` keys whose value is a list: taken from one layer. */
+const LAYER_LISTS = ["locales", "domains"];
+/** `comvi` keys whose value is a map: merged by key, a key from one layer. */
+const LAYER_MAPS = ["pathnames", "localePrefixes"];
+
+/**
+ * Routing contract 5.10: Nuxt merges the `comvi` options of the layers with `defu` (the app's
+ * value first, arrays concatenated, objects merged key by key), so a list or a map set in two
+ * layers reaches the module as one value neither layer wrote (a locale list with another
+ * layer's codes appended; one page's translations from two layers). A list must come from one
+ * layer; a map is merged by its keys, each key from one layer. Scalars and the small option
+ * objects (`localeCookie`, `localeDetection`) follow Nuxt's merge.
+ */
+export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
+  const name = (l: NuxtLayer) => l.config?.rootDir ?? l.cwd ?? "?";
+  const fail = (where: string, owners: NuxtLayer[]) => {
+    throw routeError(
+      "layer_merge",
+      where,
+      ` (${owners.map(name).join(", ")}): set it in one layer${where.includes("[") ? ", or remove the key from all but one" : ""}.`,
+    );
+  };
+  const set = (l: NuxtLayer, key: string) => l.config?.comvi?.[key] !== undefined;
+  for (const key of LAYER_LISTS) {
+    const owners = layers.filter((l) => set(l, key));
+    if (owners.length > 1) fail("`comvi." + key + "`", owners);
+  }
+  for (const key of LAYER_MAPS) {
+    const seen = new Map<string, NuxtLayer[]>();
+    for (const l of layers) {
+      const map = l.config?.comvi?.[key];
+      if (map && typeof map === "object")
+        for (const k of Object.keys(map)) seen.set(k, [...(seen.get(k) ?? []), l]);
+    }
+    for (const [k, owners] of seen)
+      if (owners.length > 1) fail("`comvi." + key + "[" + JSON.stringify(k) + "]`", owners);
+  }
 }
 
 /** What one pass keeps for the next: the source set, and the records it generated. */

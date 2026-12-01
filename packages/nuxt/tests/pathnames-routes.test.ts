@@ -17,6 +17,7 @@ import { join } from "node:path";
 import {
   NUXT_ROUTE_ERRORS,
   checkExperimental,
+  checkLayerOptions,
   checkPageMeta,
   checkRouterSlash,
   generateRoutes,
@@ -451,6 +452,12 @@ describe("the module's build errors: every code has a fixture", () => {
     false_nested: () => generate({ pathnames: { ...MAP, "/team": false } }),
     // 5.7 (lot D2): a strict router matches no URL with a slash to a record without one.
     slash_strict: () => checkRouterSlash(true, { options: { strict: true } }),
+    // 5.10 (lot D2): a list from two layers would be one neither layer wrote.
+    layer_merge: () =>
+      checkLayerOptions([
+        { cwd: "/app", config: { comvi: { locales: ["en"] } } },
+        { cwd: "/base", config: { comvi: { locales: ["de"] } } },
+      ]),
   };
 
   it.each(Object.keys(NUXT_ROUTE_ERRORS) as (keyof typeof NUXT_ROUTE_ERRORS)[])("%s", (code) => {

@@ -2,9 +2,9 @@
  * Routing contract 2.1 in `@comvi/nuxt`: an unknown `comvi` key is a build error,
  * an allowed key whose release has not come yet throws `later`, `pathnames` is
  * checked by the shared grammar (and throws `later` with `localePrefix: "never"` until
- * lot C1), and an options file in a layer throws `later`.
+ * lot C1). Layers (5.10): `layers.test.ts`.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -98,15 +98,6 @@ describe("comvi keys (2.1)", () => {
     await expect(
       setup({ localePrefix: "never", pathnames: { "/about": { de: "/ueber-uns" } } }),
     ).resolves.toBeUndefined();
-  });
-
-  it("comvi.i18n in a layer arrives later and throws until then", async () => {
-    dir = mkdtempSync(join(tmpdir(), "comvi-layer-"));
-    mkdirSync(join(dir, "app"));
-    writeFileSync(join(dir, "app", "comvi.i18n.ts"), "export default () => ({})\n");
-    await expect(
-      setup({}, [{ cwd: dir, config: { srcDir: join(dir, "app"), rootDir: dir } }]),
-    ).rejects.toThrow(/comvi\.i18n\.ts` \(comvi\.i18n in a layer\) is not available yet/);
   });
 
   it("a layer without an options file builds", async () => {

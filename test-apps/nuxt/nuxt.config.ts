@@ -10,7 +10,16 @@ const tailwindVitePlugin = tailwindcss() as unknown as NuxtVitePlugin;
 /** comvi-e2e: the `never` variant (lot C1), as in test-apps/nuxt4 (`COMVI_E2E_NEVER=1`). */
 const NEVER = process.env.COMVI_E2E_NEVER === "1";
 
+/**
+ * comvi-e2e: lot D2 (the `*-d2` stands of the smoke runner, `COMVI_E2E_D2=1`): the app extends
+ * `./layer`, which gives the i18n factory (the stand removes `app/comvi.i18n.ts`), the page
+ * `/layered` and the module options `trailingSlash: true`, `redirectStatusCode: 308` and a
+ * `pathnames` key, merged into this config by Nuxt.
+ */
+const D2 = process.env.COMVI_E2E_D2 === "1";
+
 export default defineNuxtConfig({
+  extends: D2 ? ["./layer"] : [],
   modules: ["@comvi/nuxt"],
   srcDir: "app/",
   // Nuxt 3 looks for `server/` in `srcDir`; the source is shared with the Nuxt 4 app.
@@ -78,7 +87,8 @@ export default defineNuxtConfig({
         },
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.
-    i18nModule: "./comvi.i18n.ts",
+    // Under D2 the layer's factory is the one: looked up through the layers (5.10).
+    i18nModule: D2 ? undefined : "./comvi.i18n.ts",
   },
 
   // comvi-e2e: no root catch-all. This app (Nuxt 3, and the 3.7.0 floor) keeps a path that no

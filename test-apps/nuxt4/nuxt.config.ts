@@ -18,7 +18,16 @@ const ALL = process.env.COMVI_E2E_ALL === "1";
 /** comvi-e2e: no `comvi.pathnames` (the `nuxt4-nomap` stand: `useLocaleParams` without a map). */
 const NOMAP = process.env.COMVI_E2E_NOMAP === "1";
 
+/**
+ * comvi-e2e: lot D2 (the `*-d2` stands of the smoke runner, `COMVI_E2E_D2=1`): the app extends
+ * `./layer`, which gives the i18n factory (the stand removes `app/comvi.i18n.ts`), the page
+ * `/layered` and the module options `trailingSlash: true`, `redirectStatusCode: 308` and a
+ * `pathnames` key, merged into this config by Nuxt.
+ */
+const D2 = process.env.COMVI_E2E_D2 === "1";
+
 export default defineNuxtConfig({
+  extends: D2 ? ["./layer"] : [],
   modules: ["@comvi/nuxt"],
   css: ["~/assets/css/main.css"],
   sourcemap: false,
