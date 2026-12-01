@@ -21,6 +21,7 @@ import {
   compilePathnames,
   intersects,
   localeFreeSegment,
+  catchAllPattern,
   parseTemplate,
   prefixUse,
   rootTail,
@@ -94,13 +95,16 @@ export function toTemplate(path: string): string | undefined {
 }
 
 /**
- * A parameter at the start of an UNPREFIXED record matches no locale code, in any case
- * (`localeFreeSegment`); a root catch-all also needs a first segment that is not empty, so
- * `/de/` stays the index page's (fix round A3: `[^/].*` per repetition, the first one taking
- * the whole rest, so the lookahead reads the first segment only).
+ * A root catch-all (fix round A2/A3): one or more NON-EMPTY segments, the core's
+ * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's); on an UNPREFIXED record
+ * the FIRST segment is also no locale code in any case: the core's `localeFreeSegment`, its
+ * lookahead read only where the segment starts the path (`(?<=^/)`, vue-router applies a
+ * repeated parameter's pattern to every segment).
  */
-const tailRe = (first: boolean, locales: readonly string[]) =>
-  first ? localeFreeSegment(locales).replace(/\[\^\/\]\+$/, "[^/].*") : "[^/].*";
+const rootTailPattern = (first: boolean, locales: readonly string[], template: string) =>
+  first
+    ? `(${localeFreeSegment(locales).replace(/^\(\?!\(\?:/, "(?!(?<=^/\\)(?:")})+`
+    : catchAllPattern(template);
 
 /**
  * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
@@ -125,7 +129,7 @@ export function keyToRoutePath(
       if (s.startsWith("[["))
         return first ? `:${name}(${localeFreeSegment(locales)})?` : `:${name}?`;
       if (s.startsWith("[..."))
-        return root ? `:${name}(${tailRe(first, locales)})+` : `:${name}(.*)*`;
+        return `:${name}${root ? rootTailPattern(first, locales, template) : catchAllPattern(template)}`;
       return first ? `:${name}(${localeFreeSegment(locales)})` : `:${name}()`;
     })
     .join("/");
@@ -475,7 +479,7 @@ export function generateRoutes(
       path: path
         .replace(/^\/:(\w+)\(\)(?=\/|$)/, `/:$1(${free})`)
         .replace(/^\/:(\w+)\?(?=\/|$)/, `/:$1(${free})?`)
-        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1(${tailRe(true, locales)})+`),
+        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, locales, "/[...x]")}`),
     };
   };
   const redirectIn = (
