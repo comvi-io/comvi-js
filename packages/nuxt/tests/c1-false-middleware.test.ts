@@ -179,6 +179,15 @@ describe("t 1: the page is switched off in the selected locale", () => {
     }
   });
 
+  it("fix S9: the 5.3 branches and the slug read live in #build/comvi.pathnames (an app without a map ships none)", () => {
+    const dir = join(__dirname, "../src/runtime");
+    for (const file of ["middleware/i18n.global.ts", "plugin.ts"])
+      expect([
+        file,
+        /\.t === [12]|slugLocale|hasUrl\(/.test(readFileSync(join(dir, file), "utf8")),
+      ]).toEqual([file, false]);
+  });
+
   it("fix S3: no runtime file asserts a URL the core may not have (pathOf/pathIn/pageUrl(...)!)", () => {
     const dir = join(__dirname, "../src/runtime");
     const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter(
