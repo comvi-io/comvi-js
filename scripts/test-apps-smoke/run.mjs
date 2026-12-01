@@ -109,6 +109,24 @@ function nextChecks() {
       status: 200,
       json: { home: "Startseite" },
     },
+    // Release review (x-comvi-locale): a client's own header is never the locale of a Server
+    // Component as written: the middleware removes it where it continues without i18n, and the
+    // server reader takes a configured locale only (a matcher-skipped path never meets the
+    // middleware).
+    {
+      name: "a matcher-skipped path: a hostile x-comvi-locale is no locale (the default)",
+      path: "/api/t?h",
+      headers: { "x-comvi-locale": "<evil>" },
+      status: 200,
+      json: { locale: "en" },
+    },
+    {
+      name: "a page outside i18n: the middleware drops a client's x-comvi-locale",
+      path: "/outside",
+      headers: { "x-comvi-locale": "<evil>" },
+      status: 200,
+      has: ['data-locale-header="none"'],
+    },
     {
       name: "createRedirect in a Route Handler that also calls createGetI18n",
       path: "/api/t?go",

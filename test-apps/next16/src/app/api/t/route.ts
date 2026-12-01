@@ -8,6 +8,10 @@ import { redirect } from "../../../i18n/navigation";
 export async function GET(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.has("go"))
     return redirect({ href: "/p/about", locale: "de" });
+  // The request's locale as the server reads it (the middleware's header; this path is skipped
+  // by the matcher, so only a client could have sent one).
+  if (new URL(request.url).searchParams.has("h"))
+    return Response.json({ locale: (await getI18n()).locale });
   const { t } = await getI18n({ locale: "de" });
   return Response.json({ home: t("nav.home") });
 }
