@@ -220,7 +220,7 @@ describe("composables with pathnames (C.5)", () => {
 
   it("useLocaleHead: canonical and hreflang of the page in every locale", () => {
     onRoute("/de/artikel/hello", "de");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([
@@ -238,7 +238,7 @@ describe("useLocaleHead under never: one URL serves every locale, no alternates 
     setPathnames(undefined);
     mockRuntimeConfig.public.comvi.localePrefix = "never";
     setMockRoute({ path: "/about", fullPath: "/about", params: {} });
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([{ rel: "canonical", href: "https://x.test/about" }]);

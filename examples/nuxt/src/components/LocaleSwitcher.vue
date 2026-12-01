@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { t, locale, isFetching } = useI18n();
-const { locales } = useRouteConfig();
+const locales = useLocales();
 
 // The locale is part of the URL, so switching is a navigation to this same page under
 // another prefix: the URL, the text, the cookie and <html lang> move together. The old
@@ -14,7 +14,7 @@ const switchLocalePath = useSwitchLocalePath();
     <span class="switcher-label">{{ t("app.language") }}</span>
     <div class="segmented">
       <button
-        v-for="code in locales"
+        v-for="{ code } in locales"
         :key="code"
         :data-testid="`locale-${code}`"
         :aria-pressed="locale === code"

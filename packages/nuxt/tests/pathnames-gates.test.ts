@@ -65,7 +65,7 @@ describe("useLocaleHead: one URL per locale (item 5)", () => {
     mockRuntimeConfig.public.comvi.locales = ["en", "de", "uk"];
     setMockRoute({ path: "/de/about", fullPath: "/de/about", params: {} });
     urlOfCalls = 0;
-    void useLocaleHead({ baseUrl: "https://x.test" }).value;
+    void useLocaleHead({ origin: "https://x.test" }).value;
     expect(urlOfCalls).toBe(3);
   });
 });

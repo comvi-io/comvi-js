@@ -192,7 +192,7 @@ describe("5.11 helpers: links, canonical, hreflang and x-default unprefixed; the
 
   it("useLocaleHead on /en/about: canonical and x-default are /about", () => {
     onPage("en", "about___en", "/en/about");
-    const head = useLocaleHead({ baseUrl: "https://a.test" }).value as {
+    const head = useLocaleHead({ origin: "https://a.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([

@@ -524,6 +524,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeDetection,
       trailingSlash: options.trailingSlash,
       redirectStatusCode: options.redirectStatusCode,
+      // `comvi.alternateLinks.origin`: `useLocaleHead()`'s origin when it is given none
+      origin: typeof links === "object" ? links.origin : undefined,
     });
     const routingContents = () => `export const routing = ${JSON.stringify(routingData)};\n`;
     addTemplate({ filename: "comvi.routing.mjs", getContents: routingContents });
@@ -607,7 +609,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       { name: "useLocaleParams", from: resolve("./runtime/composables/useLocaleParams") },
       { name: "useLocalePath", from: resolve("./runtime/composables/useLocalePath") },
       { name: "useLocaleRoute", from: resolve("./runtime/composables/useLocaleRoute") },
-      { name: "useRouteConfig", from: resolve("./runtime/composables/useRouteConfig") },
+      { name: "useLocales", from: resolve("./runtime/composables/useLocales") },
       { name: "useSwitchLocalePath", from: resolve("./runtime/composables/useSwitchLocalePath") },
     ]);
 

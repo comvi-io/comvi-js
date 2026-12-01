@@ -518,7 +518,7 @@ describe("B5: alternates never name another page", () => {
       params: { slug: "neu" },
     });
     useState("i18n-locale", () => "en").value = "en";
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link.map((l) => l.hreflang ?? l.rel)).toEqual(["canonical", "en", "x-default"]);

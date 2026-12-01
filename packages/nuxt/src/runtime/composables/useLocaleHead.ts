@@ -1,4 +1,4 @@
-import { useHead, useRuntimeConfig, useRoute, useRequestURL, useRouter } from "#app";
+import { useHead, useRuntimeConfig, useRoute, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 // The core's direction of a tag (the one the instance derives `dir` from), applied to
 // the tag `lang` uses.
@@ -13,12 +13,14 @@ import { routing as baked } from "#build/comvi.routing";
 
 export interface LocaleHeadOptions {
   /**
-   * The site's origin for canonical and alternate links; the app's `app.baseURL` is
-   * appended to it, as to the request's origin when this is unset. A `baseUrl` that already
-   * ends with that base path is taken as it is (the path is added once).
+   * The site's origin (`https://example.com`) for the canonical and hreflang URLs; the app's
+   * `app.baseURL` is appended (an origin that already ends with it gets it once). Unset: the
+   * `comvi.alternateLinks.origin`; neither: no canonical and no hreflang. Never the request's
+   * host (a reflected `Host` behind a shared cache would set the URLs others get). Not read with
+   * `comvi.domains`: each URL is on its locale's domain.
    * @example 'https://example.com'
    */
-  baseUrl?: string;
+  origin?: string;
 
   /**
    * Add OpenGraph locale meta tags
@@ -64,9 +66,7 @@ export interface LocaleHeadOptions {
  * @example
  * ```vue
  * <script setup>
- * useLocaleHead({
- *   baseUrl: 'https://example.com',
- * })
+ * useLocaleHead({ origin: "https://example.com" })
  * </script>
  * ```
  */
@@ -90,29 +90,25 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
   // The app's base path sits between the origin and every route path: a route's
   // `path` never carries it.
   const basePath = (config.app?.baseURL ?? "/").replace(/\/+$/, "");
-  // With `comvi.domains` the origins are the configured domains: `baseUrl` is not read.
-  if (import.meta.dev && options.baseUrl && settings.destOf)
+  if ((options as { baseUrl?: unknown }).baseUrl !== undefined)
+    throw new Error("[@comvi/nuxt] useLocaleHead({ baseUrl }) is not an option: use `origin`.");
+  // With `comvi.domains` the origins are the configured domains: `origin` is not read.
+  if (import.meta.dev && options.origin && settings.destOf)
     console.warn(
-      "[@comvi/nuxt] useLocaleHead({ baseUrl }) is not read with `comvi.domains`: canonical and hreflang are on each locale's domain.",
+      "[@comvi/nuxt] useLocaleHead({ origin }) is not read with `comvi.domains`: canonical and hreflang are on each locale's domain.",
     );
-  const getBaseUrl = () => {
-    if (options.baseUrl) {
-      // The base path once: a `baseUrl` written with it already (`https://x.com/shop`) keeps it.
-      const base = options.baseUrl.replace(/\/+$/, "");
-      return basePath && base.endsWith(basePath) ? base : base + basePath;
-    }
-    try {
-      const requestUrl = useRequestURL();
-      return `${requestUrl.protocol}//${requestUrl.host}${basePath}`;
-    } catch {
-      return "";
-    }
-  };
+  const origin = (options.origin ?? baked.origin ?? "").replace(/\/+$/, "");
+  // The base path once: an origin written with it already (`https://x.com/shop`) keeps it.
+  const siteUrl = !origin || (basePath && origin.endsWith(basePath)) ? origin : origin + basePath;
+  if (import.meta.dev && !origin && !settings.destOf && (options.addCanonical ?? true))
+    console.warn(
+      "[@comvi/nuxt] useLocaleHead() writes no canonical and no hreflang without an origin: pass useLocaleHead({ origin }) or set `comvi.alternateLinks: { origin }`.",
+    );
 
   const headConfig = computed(() => {
     const currentLocale = current.value || defaultLocale;
     const localeObj = localeObjects[currentLocale];
-    const baseUrl = settings.destOf ? "" : getBaseUrl();
+    const baseUrl = settings.destOf ? "" : siteUrl;
 
     const head: Record<string, unknown> = {};
 
@@ -213,7 +209,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         }
       }
       // With `comvi.domains` every URL is absolute on its locale's home, and no head URL takes its
-      // origin from the request (or `baseUrl`): one that is not absolute is left out.
+      // origin from the request (or `origin`): one that is not absolute is left out.
       const at = (href: string) =>
         /^[a-z][a-z\d+.-]*:/i.test(href) ? href : settings.destOf ? undefined : baseUrl + href;
       const canonical = alternates.canonical && at(alternates.canonical);

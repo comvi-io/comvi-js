@@ -18,7 +18,6 @@ import { generateRoutes } from "../src/routes";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 import {
@@ -196,7 +195,7 @@ describe("5.6 helpers: every public URL writes the prefix; hreflang and names ke
 
   it("useLocaleHead: hreflang keeps the code, the URL carries the prefix", () => {
     onPage("en-GB", "about___en-GB", "/uk/about");
-    const head = useLocaleHead({ baseUrl: "https://a.test" }).value as {
+    const head = useLocaleHead({ origin: "https://a.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([
@@ -206,9 +205,5 @@ describe("5.6 helpers: every public URL writes the prefix; hreflang and names ke
       { rel: "alternate", hreflang: "en-GB", href: "https://a.test/uk/about" },
       { rel: "alternate", hreflang: "x-default", href: "https://a.test/about" },
     ]);
-  });
-
-  it("useRouteConfig().getPathname", () => {
-    expect(useRouteConfig().getPathname({ locale: "en-GB", href: "/x?q=1" })).toBe("/uk/x?q=1");
   });
 });

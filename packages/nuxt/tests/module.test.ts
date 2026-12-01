@@ -822,7 +822,7 @@ describe("nuxt module setup", () => {
         { name: "useLocaleParams", from: "/resolved/./runtime/composables/useLocaleParams" },
         { name: "useLocalePath", from: "/resolved/./runtime/composables/useLocalePath" },
         { name: "useLocaleRoute", from: "/resolved/./runtime/composables/useLocaleRoute" },
-        { name: "useRouteConfig", from: "/resolved/./runtime/composables/useRouteConfig" },
+        { name: "useLocales", from: "/resolved/./runtime/composables/useLocales" },
         {
           name: "useSwitchLocalePath",
           from: "/resolved/./runtime/composables/useSwitchLocalePath",

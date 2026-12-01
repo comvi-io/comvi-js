@@ -109,7 +109,7 @@ describe("a locale where the page is switched off", () => {
 
   it("the alternates leave the locale out", () => {
     on("/about");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([
@@ -148,7 +148,7 @@ describe("a page outside i18n: one URL, its unprefixed key path; no switch", () 
 
   it("no canonical, no alternates", () => {
     on("/admin", "de");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as { link?: unknown[] };
+    const head = useLocaleHead({ origin: "https://x.test" }).value as { link?: unknown[] };
     expect(head.link).toBeUndefined();
   });
 });

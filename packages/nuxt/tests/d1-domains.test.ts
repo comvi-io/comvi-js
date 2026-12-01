@@ -20,7 +20,6 @@ import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -172,13 +171,6 @@ describe("5.4 helpers: the destination first, then the prefix by its default", (
     expect(useLocaleRoute()("/about", "de")?.path).toBe("/de/ueber");
   });
 
-  it("useRouteConfig().getPathname", () => {
-    onPage("a.test", "en", "about", "/about");
-    expect(useRouteConfig().getPathname({ locale: "fr", href: "/x" })).toBe(
-      "https://c.test:8080/x",
-    );
-  });
-
   it("<NuxtLinkLocale> to a locale on another domain: an external absolute link", () => {
     onPage("a.test", "en", "about", "/about");
     const away = mount(NuxtLinkLocale, { props: { to: "/about", locale: "fr" } });
@@ -195,7 +187,7 @@ describe("5.4 helpers: the destination first, then the prefix by its default", (
 
   it("useLocaleHead: canonical and hreflang on each locale's home, absolute (x-default the top default's)", () => {
     onPage("b.test", "de", "about___de___default", "/ueber");
-    const head = useLocaleHead({ baseUrl: "https://ignored.test" }).value as {
+    const head = useLocaleHead({ origin: "https://ignored.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([
@@ -457,9 +449,8 @@ describe("fix round S1: useLocaleHead with domains, a page off the map with useL
     });
     useLocaleParams({ de: { item: "x-de" }, en: { item: "x-en" }, fr: { item: "x-fr" } });
   };
-  const links = (baseUrl?: string) =>
-    (useLocaleHead(baseUrl ? { baseUrl } : {}).value as { link: Array<Record<string, string>> })
-      .link;
+  const links = (origin?: string) =>
+    (useLocaleHead(origin ? { origin } : {}).value as { link: Array<Record<string, string>> }).link;
 
   it("canonical and every hreflang on each locale's home, prefixed by that home's default", () => {
     shop("b.test");
@@ -473,12 +464,12 @@ describe("fix round S1: useLocaleHead with domains, a page off the map with useL
   });
 
   it.each(["evil.test", "b.test@evil.test", "", "a.test"])(
-    "no head URL takes its origin from the request (Host %j), with or without baseUrl",
+    "no head URL takes its origin from the request (Host %j), with or without origin",
     (host) => {
-      for (const baseUrl of [undefined, "https://example.com"]) {
+      for (const given of [undefined, "https://example.com"]) {
         shop(host);
         const configured = new Set(DOMAINS.map((d) => "https://" + d.domain));
-        const all = links(baseUrl).map((l) => new URL(l.href).origin);
+        const all = links(given).map((l) => new URL(l.href).origin);
         expect(all.length).toBeGreaterThan(0);
         for (const origin of all) expect(configured).toContain(origin);
       }

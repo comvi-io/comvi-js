@@ -258,6 +258,8 @@ export interface RoutingData {
   trailingSlash?: boolean;
   /** `comvi.redirectStatusCode`; absent: 307. */
   redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+  /** `comvi.alternateLinks.origin`, normalized; absent without it. */
+  origin?: string;
 }
 
 declare module "@nuxt/schema" {

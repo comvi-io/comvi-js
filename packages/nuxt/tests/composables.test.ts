@@ -11,7 +11,6 @@ import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocaleP
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { htmlAttrsOf } from "../src/runtime/utils/html-attrs";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import { useState } from "#app";
 import type { RouteLocationRaw } from "vue-router";
 
@@ -381,7 +380,7 @@ describe("useLocaleHead", () => {
     mockRuntimeConfig.public.comvi.localeObjects.de = { code: "de", language: "de-DE" };
     useState<string>("i18n-locale", () => "brand-x");
 
-    const head = useLocaleHead({ baseUrl: "https://example.com" }).value as Record<string, unknown>;
+    const head = useLocaleHead({ origin: "https://example.com" }).value as Record<string, unknown>;
 
     expect(head.htmlAttrs).toStrictEqual({ lang: "ar-SA", dir: "rtl" });
     expect(htmlAttrsOf("brand-x", mockRuntimeConfig.public.comvi.localeObjects)).toStrictEqual({
@@ -408,7 +407,7 @@ describe("useLocaleHead", () => {
     mockRuntimeConfig.public.comvi.locales = ["en", "de"];
     useState<string>("i18n-locale", () => "de");
 
-    const head = useLocaleHead({ baseUrl: "https://example.com" }).value as Record<string, unknown>;
+    const head = useLocaleHead({ origin: "https://example.com" }).value as Record<string, unknown>;
     const links = head.link as Array<Record<string, string>>;
 
     expect(links.map((link) => link.href)).toEqual([
@@ -420,14 +419,14 @@ describe("useLocaleHead", () => {
   });
 
   it.each(["https://example.com/shop", "https://example.com/shop/"])(
-    "a baseUrl that already ends with app.baseURL (%s) gets it once (review item 16)",
-    (baseUrl) => {
+    "an origin that already ends with app.baseURL (%s) gets it once (review item 16)",
+    (origin) => {
       setMockRoute({ path: "/about", fullPath: "/about" });
       mockRuntimeConfig.app.baseURL = "/shop/";
       mockRuntimeConfig.public.comvi.locales = ["en", "de"];
       useState<string>("i18n-locale", () => "en");
 
-      const head = useLocaleHead({ baseUrl }).value as Record<string, unknown>;
+      const head = useLocaleHead({ origin }).value as Record<string, unknown>;
       const canonical = (head.link as Array<Record<string, string>>)[0]!.href;
 
       expect(canonical).toBe("https://example.com/shop/about");
@@ -439,7 +438,7 @@ describe("useLocaleHead", () => {
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
 
     expect(head.meta).toEqual([
@@ -460,7 +459,7 @@ describe("useLocaleHead", () => {
       language: "zh-Hant-TW",
     };
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
 
     expect(head.meta).toContainEqual({ property: "og:locale:alternate", content: "zh_Hant_TW" });
@@ -472,7 +471,7 @@ describe("useLocaleHead", () => {
     withMixedLocaleObjects();
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com",
+      origin: "https://example.com",
       addCanonical: false,
     });
     const links = (headConfig.value as Record<string, unknown>).link as Array<
@@ -599,24 +598,12 @@ describe("useLocaleHead", () => {
     expect(head.htmlAttrs).toBeUndefined();
   });
 
-  it("derives the base URL from the request URL when no baseUrl is configured", () => {
-    setMockRoute({ path: "/de/about", fullPath: "/de/about" });
-    useState<string>("i18n-locale", () => "de");
-
-    const headConfig = useLocaleHead({ addAlternateLinks: false });
-    const links = (headConfig.value as Record<string, unknown>).link as Array<
-      Record<string, string>
-    >;
-
-    expect(links).toEqual([{ rel: "canonical", href: "https://example.com/de/about" }]);
-  });
-
   it("trims a trailing slash from the configured base URL", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://shop.example.com/",
+      origin: "https://shop.example.com/",
       addAlternateLinks: false,
     });
     const links = (headConfig.value as Record<string, unknown>).link as Array<
@@ -644,7 +631,7 @@ describe("useLocaleHead", () => {
     const useHeadSpy = vi.spyOn(nuxtAppMocks, "useHead");
     setMockRoute({ path: "/about", fullPath: "/about" });
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
 
     expect(useHeadSpy).toHaveBeenCalledWith(headConfig);
   });
@@ -653,7 +640,7 @@ describe("useLocaleHead", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
     const links = head.link as Array<Record<string, string>>;
 
@@ -666,7 +653,7 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it("supports language/dir html attrs and trimming baseUrl slash", () => {
+  it("supports language/dir html attrs and trimming the origin's slash", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     mockRuntimeConfig.public.comvi.localeObjects.de = {
@@ -677,7 +664,7 @@ describe("useLocaleHead", () => {
     };
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com/",
+      origin: "https://example.com/",
       addCanonical: false,
       addAlternateLinks: false,
     });
@@ -695,7 +682,7 @@ describe("useLocaleHead", () => {
     useState<string>("i18n-locale", () => "en");
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com",
+      origin: "https://example.com",
       addOgLocale: false,
       addCanonical: false,
       addAlternateLinks: false,
@@ -704,38 +691,5 @@ describe("useLocaleHead", () => {
 
     expect(head.meta).toBeUndefined();
     expect(head.link).toBeUndefined();
-  });
-});
-
-describe("useRouteConfig", () => {
-  beforeEach(() => {
-    resetMocks();
-  });
-
-  it("builds localized paths for as-needed mode", () => {
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "en", href: "about" })).toBe("/about");
-    expect(routeConfig.getPathname({ locale: "de", href: "/about" })).toBe("/de/about");
-    expect(routeConfig.getAllLocalizedPaths("/about")).toEqual([
-      { locale: "en", path: "/about" },
-      { locale: "de", path: "/de/about" },
-      { locale: "uk", path: "/uk/about" },
-    ]);
-  });
-
-  it("prefixes all locales in always mode", () => {
-    mockRuntimeConfig.public.comvi.localePrefix = "always";
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "en", href: "/about" })).toBe("/en/about");
-    expect(routeConfig.getPathname({ locale: "de", href: "/" })).toBe("/de");
-  });
-
-  it("does not prefix locale in never mode", () => {
-    mockRuntimeConfig.public.comvi.localePrefix = "never";
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "de", href: "/about" })).toBe("/about");
   });
 });

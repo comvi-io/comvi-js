@@ -298,7 +298,12 @@ mode, the default locale's included (`/en/about`; `/de/about` under `never`), wh
 choice and redirects to the public path; the locale on screen gets its public path. An
 unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
-`useLocaleHead()` adds canonical, hreflang and `og:locale`
+`useLocaleHead({ origin })` adds canonical, hreflang and `og:locale` (it calls `useHead()` itself;
+call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`); without it,
+the `comvi.alternateLinks.origin`; with neither, no canonical and no hreflang (a development
+warning says so), because the request's own host could be set by any client. With `domains` each
+URL is on its locale's domain. `useLocales()` lists the configured locales (each `{ code, name?,
+language?, dir? }`) for a language switcher
 ([Nuxt guide](https://comvi.io/docs/i18n/nuxt)). A locale object's `language` (`{ code: "en",
 language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
 header, is the locale's code.
