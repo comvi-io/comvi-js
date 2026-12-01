@@ -15,6 +15,8 @@ import {
   type TagComponent,
   type UseI18n,
 } from "./lib";
+// @ts-expect-error -- not a public name: no prop or option takes it (release review R)
+import type { ProviderCatalogs as _ProviderCatalogs } from "../../src";
 
 declare module "@comvi/core" {
   interface Catalogs {

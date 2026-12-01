@@ -32,16 +32,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type {
-  BoundTFor,
-  Catalog,
-  I18n,
-  NsArg,
-  NsOf,
-  TComponentFor,
-  TFor,
-  UntypedT,
-} from "@comvi/core";
+import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
 import {
   core,
   N,
@@ -63,9 +54,6 @@ declare module "@comvi/core" {
     react: ReactNode;
   }
 }
-
-/** Catalogs by namespace, then locale (the shape of `createI18n({ catalogs })`). */
-export type ProviderCatalogs = Readonly<Record<string, Readonly<Record<string, Catalog>>>>;
 
 export interface I18nProviderProps {
   i18n: I18n;
