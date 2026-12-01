@@ -360,3 +360,45 @@ describe("review N3, N4: no loop on an unvalidated config; an empty forwarded va
     expect(requestHost("a.test", " ", true)).toBe("a.test");
   });
 });
+
+describe("review S1: `false` with domains", () => {
+  const u = domainsUnprefixed("as-needed", LOCALES, "en", DOMAINS);
+  const check = (map: object) => () =>
+    validatePathnames(map, LOCALES, "@comvi/next", {
+      emptyRest: false,
+      unprefixed: u,
+      domains: DOMAINS,
+      defaultLocale: "en",
+    });
+  it("a domain default switched off is rejected, naming the domain and why", () => {
+    expect(check({ "/about": { de: false } })).toThrow(
+      expect.objectContaining({
+        code: "domain_default_false",
+        message: expect.stringMatching(
+          /\["de"\]`.*share one unprefixed route table.*the default of `b\.test`/,
+        ),
+      }),
+    );
+    expect(check({ "/about": { en: false } })).toThrow(
+      expect.objectContaining({
+        code: "domain_default_false",
+        message: expect.stringMatching(/the top `defaultLocale`, the default of `a\.test`/),
+      }),
+    );
+  });
+  it("a locale that is no domain's default may be false", () => {
+    const four = [...LOCALES, "uk"];
+    const d = [
+      ...DOMAINS.slice(0, 2),
+      { domain: "c.test:8080", defaultLocale: "fr", locales: ["fr", "uk"] },
+    ];
+    expect(() =>
+      validatePathnames({ "/about": { uk: false } }, four, "@comvi/next", {
+        emptyRest: false,
+        unprefixed: domainsUnprefixed("as-needed", four, "en", d),
+        domains: d,
+        defaultLocale: "en",
+      }),
+    ).not.toThrow();
+  });
+});

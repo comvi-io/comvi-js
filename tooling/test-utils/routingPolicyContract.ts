@@ -770,6 +770,42 @@ function D1_ROWS(): ResponseCase[] {
         link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/about>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://c.test:8080/uk/about>; rel="alternate"; hreflang="uk", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
       },
     },
+    // review S1: `false` for a locale that is no domain's default works with domains
+    {
+      why: "5.4 × 5.3: { uk: false } (uk is no domain's default): /uk/about on c.test is 404",
+      kind: "document",
+      settings: { domains: DOMAINS, pathnames: { "/about": { uk: false } } },
+      request: { path: "/uk/about", host: "c.test:8080" },
+      expected: notFound("uk"),
+    },
+    {
+      why: "5.4 × 5.3: /uk/about on a.test (which does not serve uk) is 404 too, not a redirect",
+      kind: "document",
+      settings: { domains: DOMAINS, pathnames: { "/about": { uk: false } } },
+      request: { path: "/uk/about", host: "a.test" },
+      expected: notFound("uk"),
+    },
+    {
+      why: '5.4 × 5.3: under "all" a uk cookie on c.test reselects among the domain\'s locales: fr',
+      kind: "document",
+      settings: {
+        domains: DOMAINS,
+        pathnames: { "/about": { uk: false } },
+        localeDetection: { redirectOn: "all" },
+      },
+      request: { path: "/about", host: "c.test:8080", cookies: { [DEFAULT_COOKIE]: "uk" } },
+      expected: page("fr"),
+    },
+    {
+      why: "5.4 × 5.3 × 5.9: the Link header leaves out the locale that is false",
+      kind: "document",
+      settings: { domains: DOMAINS, alternateLinks: true, pathnames: { "/about": { uk: false } } },
+      request: { path: "/about", host: "c.test:8080" },
+      expected: {
+        ...page("fr"),
+        link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/about>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
+      },
+    },
   ];
   return rows.map((row) => ({ ...row, differs: PENDING_D1 }));
 }

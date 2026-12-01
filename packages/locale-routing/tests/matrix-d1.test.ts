@@ -19,6 +19,7 @@ import {
 import {
   alternateLinks,
   checkLocalePrefixes,
+  hasUrl,
   checkUse,
   compilePathnames,
   domainRedirectUrl,
@@ -90,25 +91,32 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
       : source === "accept-language" && request.headers?.["accept-language"]
         ? resolveAcceptLanguage(request.headers["accept-language"], candidates)
         : undefined;
-  const selected = selectLocale(
-    {
-      locales,
-      defaultLocale: "en",
-      localePrefix: mode,
-      localePrefixes: prefixes,
-      localeDetection: normalizeLocaleDetection(settings.localeDetection),
-    },
-    request.path,
-    read,
-    undefined,
-    { scope: scope.scope },
-  );
-  const locale = selected.locale;
+  const config = {
+    locales,
+    defaultLocale: "en",
+    localePrefix: mode,
+    localePrefixes: prefixes,
+    localeDetection: normalizeLocaleDetection(settings.localeDetection),
+  };
+  const selected = selectLocale(config, request.path, read, undefined, { scope: scope.scope });
+  let locale = selected.locale;
+  let reselected = false;
   const r = c && resolvePath(c, rest, urlLocale ?? locale, plugins.unprefixed, locale);
+  if (r && r.t === 2) throw new Error("no D1 row has a page outside i18n");
   // the routing's own 404 (5.3): a page switched off in the prefix's locale; no Link header
   if (r && r.t === 1 && urlLocale)
     return { status: 404, location: null, locale, cookie: null, link: null };
-  const page = r && r.t === 0 ? r : undefined;
+  let page = r && r.t === 0 ? r : undefined;
+  if (r && r.t === 1) {
+    // ONE reselection among the host's locales, a candidate kept where the page has a URL at
+    // its destination (review S1, S2)
+    const ok = (l: string) => hasUrl(c!, routing, r, l, 0, scope.destOf && scope.destOf(l, 0));
+    const again = selectLocale(config, request.path, read, undefined, { ok, scope: scope.scope });
+    if (!ok(again.locale)) return { status: 404, location: null, locale, cookie: null, link: null };
+    locale = again.locale;
+    page = { t: 0, key: r.key, captures: r.captures, via: 2 };
+    reselected = true;
+  }
   const path = page ? pathOf(c!, page, locale)! : rest;
   const dest = scope.destOf && scope.destOf(locale, 0);
   if (dest && dest.o)
@@ -125,6 +133,7 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
   });
   const writes =
     kind !== "fetch" &&
+    !reselected &&
     selected.via !== "implied" &&
     settings.localeCookie !== false &&
     cookie !== locale;
@@ -139,7 +148,11 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
     };
   }
   const drops = !!urlLocale && !splitLocalePrefix(want, locales, prefixes).locale;
-  const status = redirectStatus(selected.via, writes || drops, settings.redirectStatusCode);
+  const status = redirectStatus(
+    reselected ? "detected" : selected.via,
+    writes || drops,
+    settings.redirectStatusCode,
+  );
   return { status, location: want, locale, cookie: writes ? locale : null, link: null };
 }
 

@@ -121,6 +121,23 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         /`domains` is set, but `use` does not have the function that implements it: import it from the same entry and add it: `use: \[domains\]`\.$/,
     },
   ],
+  domain_default_false: [
+    {
+      why: "a domain's default switched off for a page (review S1)",
+      run: () =>
+        validatePathnames({ "/about": { de: false } }, LOCALES, PKG, {
+          emptyRest: false,
+          unprefixed: ["en", "de"],
+          domains: [
+            { domain: "a.test", defaultLocale: "en" },
+            { domain: "b.test", defaultLocale: "de" },
+          ],
+          defaultLocale: "en",
+        }),
+      message:
+        /`pathnames\["\/about"\]\["de"\]` cannot be `false`: the locale is a default without a prefix, and with `domains` those defaults share one unprefixed route table \(the default of `b\.test`\)\.$/,
+    },
+  ],
   use_place: [
     {
       why: "alternateLinks in the routing's use (review S3: middleware-only)",

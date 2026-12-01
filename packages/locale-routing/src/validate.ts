@@ -69,6 +69,8 @@ export const ROUTING_ERRORS = {
   domain_host: "must be a host name with an optional port, without a scheme or a path",
   domain_duplicate: "is the host of another domain (compared without case)",
   domain_missing: "is in no domain: with `domains`, every locale is served by one",
+  domain_default_false:
+    "cannot be `false`: the locale is a default without a prefix, and with `domains` those defaults share one unprefixed route table",
   use_place:
     "is middleware-only: put it in `createMiddleware`'s `use`, not the routing's (the client would ship its code)",
   link_origin:
@@ -139,6 +141,12 @@ export interface ValidateOptions {
    * stay forbidden too: `/en-GB/…` with `{ "en-GB": "/uk" }` is no page path.
    */
   prefixes?: Readonly<Record<string, string>>;
+  /**
+   * 5.4 (review S1): the domains and the top `defaultLocale`, so that a `false` for a default
+   * without a prefix names the domain(s) it is the default of (`domain_default_false`).
+   */
+  domains?: readonly { readonly domain: string; readonly defaultLocale: string }[];
+  defaultLocale?: string;
 }
 
 /** The URL lengths (in segments) a template matches; the root (length 0) is never matched. */
@@ -291,8 +299,24 @@ export function validatePathnames(
       if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at(key, locale));
       const value = (byLocale as Record<string, unknown>)[locale];
       if (value === false) {
-        if (opts && opts.unprefixed && opts.unprefixed.includes(locale))
+        if (opts && opts.unprefixed && opts.unprefixed.includes(locale)) {
+          // with domains: a default without a prefix, named (a locale that is no domain's or the
+          // top default may be `false`; under `never` every locale shares the table)
+          const owners = [
+            ...(locale === opts.defaultLocale ? ["the top `defaultLocale`"] : []),
+            ...(opts.domains || [])
+              .filter((d) => d.defaultLocale === locale)
+              .map((d) => "the default of `" + d.domain + "`"),
+          ];
+          if (opts.domains && opts.domains.length && owners.length)
+            throw routingError(
+              pkg,
+              "domain_default_false",
+              at(key, locale),
+              " (" + owners.join(", ") + ")",
+            );
           throw routingError(pkg, "unprefixed_false", at(key, locale));
+        }
         off++;
         continue;
       }
