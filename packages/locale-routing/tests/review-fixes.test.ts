@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalOf,
   compilePathnames,
+  finishUrl,
+  formatUrl,
   normalizeRoutingOptions,
   pathOf,
   resolveHref,
@@ -222,5 +224,46 @@ describe("8. slugLocale walks each locale once; a failing slug does not swallow 
       via: "detected",
     });
     expect(selectLocale(config, "/x", read, "de")).toEqual({ locale: "de", via: "detected" });
+  });
+});
+
+describe("9. generated relative URLs stay on the origin (parsed, not compared as text)", () => {
+  const BASE = "https://app.test/de/page";
+  const origin = (url: string) => new URL(url, BASE).origin;
+  const AS_NEEDED = { defaultLocale: "en", localePrefix: "as-needed" } as const;
+  const ALWAYS = { defaultLocale: "en", localePrefix: "always" } as const;
+
+  it.each([
+    "/\t/evil.com",
+    "/\n/evil.com",
+    "/\r/evil.com",
+    "\t//evil.com",
+    "/\t\t/evil.com/x",
+    "/\t\\evil.com",
+    "/\\\t/evil.com",
+    "//\t/evil.com",
+  ])("TAB, CR and LF before the leading-slash collapse: %j", (path) => {
+    for (const routing of [AS_NEEDED, ALWAYS]) {
+      expect(origin(finishUrl(routing, path, "en"))).toBe("https://app.test");
+      // An href the app wrote that starts with `//` is external by formatUrl's stage 0.
+      if (!path.startsWith("//"))
+        expect(origin(formatUrl(undefined, routing, path, "en"))).toBe("https://app.test");
+    }
+  });
+
+  it.each(["/evil.com", "//evil.com", "\\evil.com", "\t/evil.com", "de/../../evil.com"])(
+    "a locale prefix is one safe segment: %j",
+    (locale) => {
+      for (const path of ["/x", "/"]) {
+        const url = finishUrl(ALWAYS, path, locale);
+        expect(origin(url)).toBe("https://app.test");
+        expect(new URL(url, BASE).pathname.split("/").length).toBe(path === "/" ? 2 : 3);
+      }
+    },
+  );
+
+  it("an ordinary locale and path are unchanged", () => {
+    expect(finishUrl(ALWAYS, "/x/y", "pt-BR")).toBe("/pt-BR/x/y");
+    expect(finishUrl(AS_NEEDED, "/über", "en")).toBe("/über");
   });
 });
