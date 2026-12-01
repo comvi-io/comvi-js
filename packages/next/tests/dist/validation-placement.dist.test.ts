@@ -226,44 +226,43 @@ describe("routing configuration checks in the built files", () => {
     ).toBe("no error");
   });
 
-  // Fix round 9: a malformed origin in production fails safe: no header (development throws).
-  it("alternateLinks with a malformed origin in production sends no Link header", async () => {
+  // Fix round 9 kept production fail-safe (never a reflected host); the release review made it
+  // loud: `alternateLinks` with no usable origin and no `domains` (absent or malformed) throws
+  // `link_origin` at creation in every build, the production one with the short code.
+  it("alternateLinks without a usable origin throws link_origin at creation, in production too", async () => {
     const prod = await builtPlugins();
+    const base = { locales: ["en", "de"], defaultLocale: "en" };
+    for (const origin of [undefined, "x.test", "https://x.test/", "https://x.test/base", "javascript:x"])
+      expect(
+        await call("middleware.js", "createMiddleware", {
+          ...base,
+          use: [prod.alternateLinks(origin === undefined ? undefined : { origin })],
+        }),
+        String(origin),
+      ).toBe("[@comvi/next] `alternateLinks({ origin })` (link_origin).");
     const { createMiddleware } = (await import(path.join(packageRoot, "dist/middleware.js"))) as {
       createMiddleware: (c: unknown) => (r: unknown) => Response;
     };
     const { NextRequest } = await import("next/server");
-    for (const origin of ["x.test", "https://x.test/", "https://x.test/base", "javascript:x"]) {
-      const mw = createMiddleware({
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        use: [prod.alternateLinks({ origin })],
-      });
-      const response = mw(new NextRequest("https://x.test/about"));
-      expect(response.headers.get("link"), origin).toBeNull();
-    }
     const good = createMiddleware({
-      locales: ["en", "de"],
-      defaultLocale: "en",
+      ...base,
       use: [prod.alternateLinks({ origin: "https://x.test" })],
     });
     expect(good(new NextRequest("https://x.test/about")).headers.get("link")).toContain(
       "<https://x.test/about>",
     );
-  });
-
-  // A middleware-only option: `next build` never evaluates the middleware, so like
-  // `localeDetection` and `detectLocale` it is checked in development only (README).
-  it("link_origin: the development middleware checks alternateLinks' origin; production never", async () => {
-    const dev = await builtPlugins(".dev");
-    const config = { locales: ["en", "de"], defaultLocale: "en", use: [dev.alternateLinks()] };
-    expect(await call("middleware.dev.js", "createMiddleware", config)).toContain(
-      "`alternateLinks({ origin })` must be the app's origin",
-    );
-    const prod = await builtPlugins();
+    // with domains no origin is needed (each URL is on its locale's configured host)
     expect(
-      await call("middleware.js", "createMiddleware", { ...config, use: [prod.alternateLinks()] }),
+      await call("middleware.js", "createMiddleware", {
+        ...base,
+        domains: DOMAINS,
+        use: [prod.domains, prod.alternateLinks()],
+      }),
     ).toBe("no error");
+    const dev = await builtPlugins(".dev");
+    expect(
+      await call("middleware.dev.js", "createMiddleware", { ...base, use: [dev.alternateLinks()] }),
+    ).toContain("`alternateLinks({ origin })` must be the app's origin");
   });
 
   it("a valid bracketed map passes the build check", async () => {
