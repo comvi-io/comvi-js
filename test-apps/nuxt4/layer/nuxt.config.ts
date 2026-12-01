@@ -13,7 +13,8 @@ export default {
     ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
       ? { localeDetection: { order: ["query", "cookie", "accept-language"] } }
       : {}),
-    trailingSlash: true,
+    // comvi-e2e (fix N9, `COMVI_E2E_SLASH_FALSE=1`): the `false` policy on a built stand.
+    trailingSlash: process.env.COMVI_E2E_SLASH_FALSE !== "1",
     redirectStatusCode: 308,
     pathnames: { "/layered": { de: "/geschichtet" } },
   },

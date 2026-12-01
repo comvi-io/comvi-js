@@ -271,6 +271,41 @@ function d2Checks() {
   ];
 }
 
+/** Fix N9: the D2 stand under `trailingSlash: false`. */
+function noSlashChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "5.7 false: links carry no slash; canonical and hreflang neither",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'href="/de"',
+        'rel="canonical" href="https://example.com/de/ueber-uns"',
+        'hreflang="en-US" href="https://example.com/about"',
+      ],
+      hasNot: ['href="/de/"', 'href="https://example.com/de/ueber-uns/"'],
+    },
+    {
+      name: "5.7 false: the URL with a slash is answered where it stands",
+      path: "/de/ueber-uns/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.9 + 5.7 false: the path-locale redirect is 308 to the URL without the slash",
+      path: "/de/about/",
+      headers: DOC,
+      redirect: "/de/ueber-uns",
+      status: 308,
+      noSetCookie: true,
+    },
+  ];
+}
+
 /** A D2 stand: the D2 variant of `from`, installed like a floor. */
 const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   kind: "nuxt",
@@ -415,6 +450,20 @@ const APPS = {
       overrides: { nitropack: "2.12.9" },
     },
   ),
+  // Fix N9: the same stand with `trailingSlash: false` (the layer reads COMVI_E2E_SLASH_FALSE).
+  "nuxt4-d2-noslash": (() => {
+    const stand = d2Stand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } });
+    return {
+      ...stand,
+      spec: "nuxt-d2-noslash.spec.ts",
+      floor: {
+        ...stand.floor,
+        env: { ...stand.floor.env, COMVI_E2E_SLASH_FALSE: "1" },
+        mustFail: [],
+      },
+      checks: noSlashChecks(),
+    };
+  })(),
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
