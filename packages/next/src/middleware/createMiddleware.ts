@@ -65,10 +65,12 @@ const LOCALE_HEADER = "x-comvi-locale";
 export function createMiddleware(config: MiddlewareConfig) {
   // Names, shapes and defaults come from the one schema `@comvi/nuxt` uses too. What
   // that schema does not have is an error here in the development build only, which
-  // keeps the validator out of the production Edge bundle; the production guarantee is
-  // `defineRouting` on the server, which a bad config fails `next build` with. Options
-  // only this function sees (`localeDetection.*`, `detectLocale`, `use`) and a config
-  // passed here without `defineRouting` are therefore checked in development only.
+  // keeps it from running at production runtime; the guarantee is `defineRouting` on the
+  // server, which checks during `next build` (an app's routing module from `defineRouting`
+  // carries that check into this bundle, where it never runs). Options only this function
+  // sees (`localeDetection.*`, `detectLocale`, `use`) and a config passed here without
+  // `defineRouting` are therefore checked in development only: in production such an
+  // invalid map may throw here, throw on a request, or route to the wrong page.
   if (__DEV__) checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
   const {
     locales,

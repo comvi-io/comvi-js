@@ -17,9 +17,11 @@ export interface Alternates {
  * The `alternates` of a page for `generateMetadata`: its canonical URL in this
  * locale and, per locale, the hreflang URL. Every path is what `getPathname`
  * returns for that locale, without the query and the hash. `href` is the page's
- * canonical path with concrete values (`/blog/hello` for `/blog/[slug]`) or a slug
- * of exactly one page, without a locale prefix. Returns paths: set
- * `metadataBase` in the root layout, or Next leaves them relative. An unknown
+ * canonical path with concrete values (`/blog/hello` for `/blog/[slug]`); another
+ * locale's path is read as its page only when it has no parameters and exactly one page
+ * has it (`/ueber-uns`), never a pattern (`/artikel/hello`: use the key). An external,
+ * `?`/`#`-only or relative href has no alternates: `{}` (a development warning). Returns
+ * paths: set `metadataBase` in the root layout, or Next leaves them relative. An unknown
  * `locale` warns and is not rejected: validate it first.
  *
  * @example

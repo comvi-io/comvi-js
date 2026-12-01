@@ -35,8 +35,10 @@ export interface RoutingConfig<T extends string = string> {
    */
   localeCookie?: LocaleCookieConfig;
   /**
-   * Checked when the middleware is created (and by `defineRouting` in development): a key
-   * or value that breaks the grammar throws, naming the key and the locale.
+   * Checked by `defineRouting` in development and during `next build` (never at production
+   * runtime), and by `createMiddleware` in development: a key or value that breaks the
+   * grammar, or a map that gives one URL two pages, throws, naming the entries. In
+   * production a map passed to `createMiddleware` without `defineRouting` is not checked.
    */
   pathnames?: Pathnames<T>;
 }
