@@ -310,3 +310,13 @@ describe("B12 (R2b S6, R1 O-7): error sentences that are true and lead to no sec
     ).toBe("invalid_type: [@comvi/next] `locales` must be a non-empty list of locale codes.");
   });
 });
+
+describe("B13 (R1): a pathnames value is a string or false, never undefined (the type and the check agree)", () => {
+  it("validatePathnames throws locale_value for undefined, and the type rejects it", () => {
+    // @ts-expect-error `undefined` is not a value of a pathnames entry
+    const map: PathnamesMap = { "/about": { de: undefined } };
+    expect(() => validatePathnames(map, ["en", "de"], "@comvi/next", { emptyRest: false })).toThrow(
+      expect.objectContaining({ code: "locale_value" }),
+    );
+  });
+});

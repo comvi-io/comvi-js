@@ -263,7 +263,11 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
 
     it("falls back to the canonical path when a pathnames entry is undefined", () => {
       expect(
-        buildLocalizedPath("/about", "de", { ...base, pathnames: { "/about": { de: undefined } } }),
+        // from JavaScript only: the type has no `undefined` (review R1, the check's locale_value)
+        buildLocalizedPath("/about", "de", {
+          ...base,
+          pathnames: { "/about": { de: undefined as never } },
+        }),
       ).toBe("/de/about");
     });
   });

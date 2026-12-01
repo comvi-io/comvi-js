@@ -4,7 +4,7 @@ import { routingError } from "./validate";
  * Locale-specific slug overrides per canonical path,
  * e.g. `{ "/about": { de: "/ueber-uns" } }`.
  */
-export type PathnamesMap = Record<string, Record<string, string | false | undefined> | false>;
+export type PathnamesMap = Record<string, Record<string, string | false> | false>;
 
 // ---------------------------------------------------------------------------
 // `pathnames`: one compiled form per map object (2.2–2.4 of the routing contract).
