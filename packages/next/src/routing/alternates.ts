@@ -1,12 +1,7 @@
-import {
-  compilePathnames,
-  prefixPath,
-  resolvePath,
-  toLocalized,
-  type PathnamesMap,
-} from "@comvi/locale-routing";
+import { collectAlternates } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { Routing } from "./types";
+import { hrefOf } from "./utils";
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
@@ -18,9 +13,10 @@ export interface Alternates {
 
 /**
  * The `alternates` of a page for `generateMetadata`: its canonical URL in this
- * locale and, per locale, the hreflang URL. Every path is exactly what
- * `getPathname` returns for that locale. `href` is the page's `pathnames` key
- * (its canonical path): no locale prefix, no query, no hash. Returns paths: set
+ * locale and, per locale, the hreflang URL. Every path is what `getPathname`
+ * returns for that locale, without the query and the hash. `href` is the page's
+ * canonical path with concrete values (`/blog/hello` for `/blog/[slug]`) or a slug
+ * of exactly one page, without a locale prefix. Returns paths: set
  * `metadataBase` in the root layout, or Next leaves them relative. An unknown
  * `locale` warns and is not rejected: validate it first.
  *
@@ -37,30 +33,18 @@ export function getAlternates<T extends string>(
   routing: Routing<T>,
   { locale, href }: GetPathnameOptions,
 ): Alternates {
-  const { locales, defaultLocale, localePrefix, pathnames } = routing;
-  const compiled = compilePathnames(pathnames as PathnamesMap, false);
-  // `href` is a key: read in no locale, only a key resolves with `via: 1`, so a localized
-  // slug is not mapped back to its page here.
-  const found = compiled && resolvePath(compiled, href, "");
-  const isKey = !!found && found.t === 0 && found.via === 1;
-  const pathIn = (l: string) =>
-    prefixPath(isKey ? toLocalized(compiled, href, l) : href, l, defaultLocale, localePrefix);
-
+  const { locales, defaultLocale, localePrefix } = routing;
   if (!locales.includes(locale as T)) {
     console.warn(
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
     );
   }
-
-  const canonical = pathIn(locale);
-  // No URL belongs to one locale for every visitor: without `pathnames` one URL
-  // serves each visitor's locale (cookie, Accept-Language). With them, a slug of
-  // one locale answers in it to a visitor without a cookie, and the middleware
-  // redirects a visitor whose cookie selects another locale to that locale's URL.
-  if (localePrefix === "never") return { canonical };
-
-  const languages: Record<string, string> = {};
-  for (const l of locales) languages[l] = pathIn(l);
-  languages["x-default"] = languages[defaultLocale];
-  return { canonical, languages };
+  // Each locale's SEO URL once (the navigation helper, SEO operation: no query, no hash),
+  // for `canonical`, `languages` and `x-default`. Under `never` there is no hreflang: no
+  // URL belongs to one locale for every visitor (without `pathnames` one URL serves each
+  // visitor's locale; with them, the middleware redirects a visitor whose cookie selects
+  // another locale to that locale's URL).
+  return collectAlternates(locales, defaultLocale, locale, localePrefix !== "never", (l) =>
+    hrefOf(routing, href, l, 2),
+  );
 }
