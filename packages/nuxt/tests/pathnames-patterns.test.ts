@@ -19,7 +19,6 @@ const SCAN = (): NuxtPage[] => [
   { name: "about", path: "/about" },
   { name: "blog-slug", path: "/blog/:slug()" },
   { name: "section-help", path: "/:section()/help" },
-  { name: "opt", path: "/:o?/x" },
   { name: "slug", path: "/:slug(.*)*" },
   { name: "team", path: "/team", children: [{ name: "team-m", path: ":m()" }] },
 ];

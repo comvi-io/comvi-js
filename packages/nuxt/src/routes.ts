@@ -142,19 +142,27 @@ export function keyToRoutePath(
  */
 function loose(path: string): Template | undefined {
   if (path === "/") return undefined;
-  const out = path
-    .split("/")
-    .slice(1)
-    .map((s, i) => {
-      if (/^:\w+\?$/.test(s)) return `[[p${i}]]`;
-      if (/[*+]$/.test(s) && s.includes(":")) return `[...p${i}]`;
-      if (s.includes(":")) return `[p${i}]`;
+  const segments = path.split("/").slice(1);
+  const out: string[] = [];
+  for (const [i, s] of segments.entries()) {
+    const variable = /^:\w+\?$/.test(s) || (/[*+?]$/.test(s) && s.includes(":"));
+    // A variable-length segment that is not the last (fix round 2, B-2): from here on the
+    // path is read as a catch-all, an over-approximation of what it matches.
+    if (variable && i < segments.length - 1) {
+      out.push(`[...p${i}]`);
+      break;
+    }
+    if (/^:\w+\?$/.test(s)) out.push(`[[p${i}]]`);
+    else if (/[*+]$/.test(s) && s.includes(":")) out.push(`[...p${i}]`);
+    else if (s.includes(":")) out.push(`[p${i}]`);
+    else {
       try {
-        return decodeURIComponent(s).toLowerCase();
+        out.push(decodeURIComponent(s).toLowerCase());
       } catch {
-        return s.toLowerCase();
+        out.push(s.toLowerCase());
       }
-    });
+    }
+  }
   const t = parseTemplate("/" + out.join("/"), true);
   return Array.isArray(t) ? undefined : t;
 }
@@ -195,6 +203,10 @@ interface Source {
 
 const isLocaleRoute = (page: NuxtPage) =>
   /(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || !!page.file?.includes("[locale]");
+
+/** A template the core reads (a non-final variable segment is not one: B-2). */
+const readable = (t: string | undefined): t is string =>
+  t !== undefined && !Array.isArray(parseTemplate(t, true));
 
 function sources(pages: NuxtPage[], parent: string): Source[] {
   return pages.map((page) => {
@@ -267,8 +279,26 @@ export function checkPages(
     }
     named.set(name, s);
   }
+  // Listed until nothing more overlaps: a page that overlaps a listed page is registered
+  // case-sensitive like it, or vue-router's bonus for a case-sensitive static segment would
+  // rank the listed page above it.
+  const effective: PathnamesMap = { ...pathnames };
+  const listed: Record<string, Source> = {};
+  for (let more = true; more;) {
+    more = false;
+    for (const s of all) {
+      const t = s.template;
+      if (!readable(t) || t === "/" || t in effective || !overlaps(looseTemplate(t))) continue;
+      effective[t] = {};
+      listed[t] = s;
+      add(t);
+      more = true;
+    }
+  }
+  // After listing: a page the module cannot read beside a listed one (a root catch-all) is
+  // judged too (fix round 2, B-2).
   for (const s of all) {
-    if (s.template === undefined && s.path !== "/" && overlaps(loose(s.path))) {
+    if (!readable(s.template) && s.path !== "/" && overlaps(loose(s.path))) {
       const entry = keys.find((k) => {
         const l = loose(s.path);
         return (
@@ -290,22 +320,6 @@ export function checkPages(
         `${relPath(s.page.file)} ("${s.template}")`,
         `: it would also answer the index page's URL. Write \`[${s.template.slice(3, -2)}].vue\`.`,
       );
-    }
-  }
-  // Listed until nothing more overlaps: a page that overlaps a listed page is registered
-  // case-sensitive like it, or vue-router's bonus for a case-sensitive static segment would
-  // rank the listed page above it.
-  const effective: PathnamesMap = { ...pathnames };
-  const listed: Record<string, Source> = {};
-  for (let more = true; more;) {
-    more = false;
-    for (const s of all) {
-      const t = s.template;
-      if (!t || t === "/" || t in effective || !overlaps(looseTemplate(t))) continue;
-      effective[t] = {};
-      listed[t] = s;
-      add(t);
-      more = true;
     }
   }
   for (const key of keys) {

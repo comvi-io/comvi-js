@@ -164,7 +164,6 @@ describe("A2: a locale prefix in another case never reaches an unprefixed dynami
     { name: "help", path: "/help" },
     { name: "blog-slug", path: "/blog/:slug()" },
     { name: "section", path: "/:section()" },
-    { name: "opt", path: "/:o?/x" },
     // a page outside the map that overlaps nothing of it: not listed, still locale-free
     { name: "deep", path: "/:id()/zz/qq" },
     // a root catch-all whose record redirects (record redirects run before guards)
@@ -190,7 +189,7 @@ describe("A2: a locale prefix in another case never reaches an unprefixed dynami
       const r = router.resolve(url);
       // No unprefixed dynamic record answers it (the catch-all's redirect included).
       expect([url, r.name, r.redirectedFrom?.fullPath]).not.toEqual(
-        expect.arrayContaining(["section", "slug", "opt", "deep"]),
+        expect.arrayContaining(["section", "slug", "deep"]),
       );
       expect(
         r.matched.some((m) => ["section", "slug", "opt"].includes(String(m.name))),
@@ -575,4 +574,42 @@ describe("C1: the identity rule knows aliases and malformed paths", () => {
     expect((await visit(router, "/de/artikel/%FF", "de")).page).toBe("blog-slug___de");
     expect((await visit(router, "/de/artikel/%ZZ", "de")).page).toBe("blog-slug___de");
   });
+});
+
+describe("fix round 2, B-2: a non-final optional or catch-all segment beside the map", () => {
+  it.each([
+    ["/:opt?/faq", "[[opt]]/faq.vue"],
+    ["/shop/:opt?/list", "shop/[[opt]]/list.vue"],
+    ["/:x(.*)*/edit", "[...x]/edit.vue"],
+  ])("%s (%s) is unsupported_page beside a map and a root catch-all", (path, file) => {
+    expect(() =>
+      generateRoutes(
+        [
+          { name: "index", path: "/" },
+          { name: "about", path: "/about" },
+          { name: "slug", path: "/:slug(.*)*" },
+          { name: "odd", path, file: `/app/pages/${file}` },
+        ],
+        opts({ "/about": { de: "/ueber" } }),
+        {},
+      ),
+    ).toThrow(expect.objectContaining({ code: "unsupported_page" }));
+  });
+
+  it.each([5, 4] as const)(
+    "vue-router %d: such a page that overlaps nothing still works",
+    (major) => {
+      const { router } = app(
+        [
+          { name: "index", path: "/" },
+          { name: "about", path: "/about" },
+          { name: "odd", path: "/shop/:opt?/list" },
+        ],
+        { "/about": { de: "/ueber" } },
+        major,
+      );
+      expect(router.resolve("/de/shop/x/list").name).toBe("odd___de");
+      expect(router.resolve("/shop/list").name).toBe("odd");
+    },
+  );
 });
