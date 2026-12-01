@@ -151,18 +151,14 @@ describe("routing helpers", () => {
     ).toThrow('`pathnames["/team"]["de"]` ("/about") is the key of another page');
   });
 
-  it("localizes a UrlObject without routing config and defaults a missing pathname to root", () => {
+  it("localizes a UrlObject; an object without a pathname keeps the current page (fix round N5)", () => {
     expect(localizeUrlObject({ pathname: "/about", query: { x: "1" } }, "de")).toEqual({
       pathname: "/de/about",
       query: { x: "1" },
     });
     expect(localizeUrlObject({ pathname: "about" }, "de")).toEqual({ pathname: "/de/about" });
-    expect(localizeUrlObject({ query: { x: "1" } }, "de")).toEqual({
-      pathname: "/de",
-      query: { x: "1" },
-    });
+    expect(localizeUrlObject({ query: { x: "1" } }, "de")).toEqual({ query: { x: "1" } });
     expect(localizeUrlObject({ query: { x: "1" } }, "de", ROUTING_DE_ONLY)).toEqual({
-      pathname: "/de",
       query: { x: "1" },
     });
   });
@@ -501,8 +497,8 @@ describe("getAlternates: canonical and hreflang for generateMetadata", () => {
     }
   });
 
-  // `href` is a concrete path the map reads like a link's (lot B-Next item 4): no locale
-  // prefix is stripped; the query and the hash are dropped (the SEO operation of the
+  // `href` is a concrete path the map reads like a link's (lot B-Next item 4): a leading
+  // locale code is stripped; the query and the hash are dropped (the SEO operation of the
   // core's URL generator, design note A.3 stage 7); a slug of exactly one page is that page.
   describe("an href that is not a pathnames key", () => {
     const routing = config("as-needed");
@@ -518,17 +514,11 @@ describe("getAlternates: canonical and hreflang for generateMetadata", () => {
       );
     });
 
-    it("a locale prefix is not stripped: it is prefixed again", async () => {
+    it("a leading locale code is stripped, as in a link (fix round N4)", async () => {
       const { getAlternates } = await load();
-      expect(getAlternates(routing, { locale: "de", href: "/uk/admin" })).toStrictEqual({
-        canonical: "/de/uk/admin",
-        languages: {
-          en: "/uk/admin",
-          uk: "/uk/uk/admin",
-          de: "/de/uk/admin",
-          "x-default": "/uk/admin",
-        },
-      });
+      expect(getAlternates(routing, { locale: "de", href: "/uk/admin" })).toStrictEqual(
+        getAlternates(routing, { locale: "de", href: "/admin" }),
+      );
     });
 
     it("a localized slug of one page is that page, as in a link", async () => {

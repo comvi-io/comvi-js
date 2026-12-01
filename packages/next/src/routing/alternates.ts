@@ -3,6 +3,8 @@ import type { GetPathnameOptions } from "./defineRouting";
 import type { Routing } from "./types";
 import { hrefOf } from "./utils";
 
+declare const __DEV__: boolean;
+
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
   /** The page's URL in this locale; absent when the page has none there (a page switched off in a locale, a later 0.8 release). */
@@ -38,6 +40,15 @@ export function getAlternates<T extends string>(
     console.warn(
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
     );
+  }
+  // Not a path of this app (an external URL, a `?`/`#`-only or relative href): no page, so
+  // no alternates.
+  if (!/^[/\\]/.test(href) && href !== "") {
+    if (__DEV__)
+      console.warn(
+        `[@comvi/next] getAlternates: href "${href}" is not a path of this app; it has no alternates.`,
+      );
+    return {};
   }
   // Each locale's SEO URL once (the navigation helper, SEO operation: no query, no hash),
   // for `canonical`, `languages` and `x-default`. Under `never` there is no hreflang: no

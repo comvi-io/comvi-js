@@ -146,7 +146,10 @@ describe("D.7: <Link> (current locale de, default en, as-needed)", () => {
     ).toBe("/en/about");
   });
 
-  it("<Link href='/blog/hello' locale='en'>: the switch is prefixed, the key as the en path", () => {
+  // Another locale's PATTERN path is not read as its page (only a parameter-less slug of one
+  // page is): it goes as written, prefixed, and is a 404; a development warning names it
+  // (fix round S4, tests/fix-navigation.test.tsx). Write the canonical path.
+  it("<Link href='/artikel/hello' locale='en'>: another locale's pattern path goes as written", () => {
     expect(
       linkHref(
         <Link href="/artikel/hello" locale="en">
@@ -236,20 +239,5 @@ describe("D.7: getPathname", () => {
     ["de", "https://example.org/x", "https://example.org/x"],
   ])("{ locale: %j, href: %j } -> %j", (locale, href, expected) => {
     expect(getPathname({ locale, href })).toBe(expected);
-  });
-});
-
-describe("a bracketed href is lot C1 (a template with params): it throws later until then", () => {
-  it.each(["/blog/[slug]", "/docs/[...path]"])("%s", (href) => {
-    const getPathname = createGetPathname(defineRouting(ROUTING));
-    expect(() => getPathname({ locale: "de", href })).toThrow(
-      "is not available yet: it arrives in a later 0.8 release",
-    );
-    expect(() => render(<Link href={href}>x</Link>, { wrapper: wrapper() })).toThrow(
-      "is not available yet",
-    );
-    expect(() => render(<Link href={{ pathname: href }}>x</Link>, { wrapper: wrapper() })).toThrow(
-      "is not available yet",
-    );
   });
 });

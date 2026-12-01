@@ -1,15 +1,20 @@
 import type { UrlObject } from "url";
 import {
+  canonicalOf,
   compilePathnames,
   formatUrl,
-  routingError,
+  resolveHref,
+  resolvePath,
   slugLocale,
   splitPathAndSuffix,
   toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
+  type CompiledPathnames,
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
+
+declare const __DEV__: boolean;
 
 const isExternalHref = (href: string): boolean => {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
@@ -59,31 +64,73 @@ export const getCanonicalPathname = (
   );
 };
 
+/** `.` and `..` segments, also percent-encoded, as a URL parser reads them. */
+const DOT = /^(?:\.|%2e){1,2}$/i;
+
+/**
+ * Remove dot segments from a path the way a URL parser does, so a prefix put in front can
+ * never be left by `..` (`/de` + `/../x` would be `/x`).
+ */
+const withoutDots = (path: string): string => {
+  const out: string[] = [];
+  const segments = path.split("/");
+  for (let i = 1; i < segments.length; i++) {
+    const s = segments[i]!;
+    if (!DOT.test(s)) out.push(s);
+    else if (s.replace(/%2e/gi, ".") === "..") out.pop();
+    else if (i === segments.length - 1) out.push("");
+  }
+  return "/" + out.join("/");
+};
+
+/** Development only: the hrefs already warned about (once each). */
+const warned = new Set<string>();
+
 /**
  * THE navigation helper (design note D.7): an href the app wrote, as the URL of the page in
- * `locale`. `<Link>`, the router, `getPathname` and `getAlternates` all localize through it.
- * A path the map knows (a key, or a literal value of one page in any locale) becomes the
- * page's path in `locale`; any other path goes as written; then the prefix of the mode (of
- * `routing`, which a switch passes with every locale prefixed), the query and the hash by
- * the operation (`op` 2, SEO: dropped). An external, `?`- or `#`-only href is returned
- * unchanged. A bracketed pathname is a template with `params`: lot C1, `later` until then.
+ * `locale`. `<Link>`, the router, `getPathname` and `getAlternates` all localize through it,
+ * so they agree on every href:
+ *
+ * - an external URL, a `?`/`#`-only href and a relative path (`about`, `./x`, `../x`) are
+ *   returned unchanged: the browser resolves a relative one against the current, already
+ *   localized URL (next-intl `isLocalizableHref`, next-intl@4.16.2 `src/shared/utils.tsx`);
+ * - a leading configured locale code is the app's spelling of a locale, not a path segment,
+ *   and is stripped (`/en/about` in `de` is `/de/ueber-uns`); a leading run of `/` and `\` is
+ *   one `/`; dot segments are resolved before the prefix is added;
+ * - a path the map knows (a key, or a parameter-less slug of exactly one page in any
+ *   locale) becomes the page's path in `locale`; any other path goes as written. A string
+ *   href is concrete text: brackets in it are literal characters, never a template;
+ * - then the prefix of the mode (of `routing`, which a switch passes with every locale
+ *   prefixed), and the query and the hash by the operation (`op` 2, SEO: dropped).
  */
 export function hrefOf(routing: Routing, href: string, locale: string, op?: 0 | 1 | 2): string {
-  if (/[[\]]/.test(splitPathAndSuffix(href).pathname)) {
-    throw routingError(
-      "@comvi/next",
-      "later",
-      `\`href\` ("${href}")`,
-      ": a `[param]` pathname with `params`",
-    );
-  }
-  return formatUrl(
-    compilePathnames(routing.pathnames as PathnamesMap, false),
-    routing,
-    href,
-    locale,
-    op ? { op } : undefined,
+  if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return href;
+  if (href !== "" && href[0] !== "/" && href[0] !== "\\") return href;
+  const { pathname, suffix } = splitPathAndSuffix(href);
+  const path = withoutDots(
+    stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/"),
   );
+  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
+  if (__DEV__ && compiled && !resolveHref(compiled, path))
+    warnForeignPattern(compiled, routing, path);
+  return formatUrl(compiled, routing, path + suffix, locale, op ? { op } : undefined);
+}
+
+/**
+ * Development only: an href that is another locale's PATTERN path is not read as its page
+ * (only a parameter-less slug of one page is); it goes as written and is likely a 404.
+ */
+function warnForeignPattern(compiled: CompiledPathnames, routing: Routing, path: string) {
+  for (const l of routing.locales) {
+    const found = resolvePath(compiled, path, l);
+    if (found && found.t === 0 && found.via === 1 && !warned.has(path)) {
+      warned.add(path);
+      console.warn(
+        `[@comvi/next] "${path}" is the "${l}" path of the page "${found.key}"; a link reads the page's canonical path ("${canonicalOf(compiled, found)}") and uses any other path as written.`,
+      );
+      return;
+    }
+  }
 }
 
 export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
@@ -93,13 +140,7 @@ export const localizeHref = (href: string, locale: string, routing?: Routing): s
     const normalized = normalizePath(href);
     return `/${locale}${normalized === "/" ? "" : normalized}`;
   }
-  // A locale prefix the href carries is the app's spelling of a locale, not part of the path:
-  // `/en/about` in `de` is `/de/ueber-uns`. A leading run of `/` and `\` left after it is
-  // stripped (`/en//evil.com`) is one `/`: the rest is a path of this app, never a
-  // protocol-relative URL (design note D.5).
-  const { pathname, suffix } = splitPathAndSuffix(href);
-  const path = stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/");
-  return hrefOf(routing, path + suffix, locale);
+  return hrefOf(routing, href, locale);
 };
 
 export const localizeUrlObject = (
@@ -107,10 +148,12 @@ export const localizeUrlObject = (
   locale: string,
   routing?: Routing,
 ): UrlObject => {
-  if (href.protocol) {
+  // An object with an origin is external; one without a pathname keeps the current page
+  // (Next resolves a query-only object against it).
+  if (href.protocol || href.host || href.hostname || typeof href.pathname !== "string") {
     return href;
   }
-  const pathname = typeof href.pathname === "string" ? href.pathname : "/";
+  const pathname = href.pathname;
   // The same guard `localizeHref` applies. A `//host/path` pathname is a
   // protocol-relative URL, not a path to prefix: without this it came back
   // with a doubled locale prefix (`//de/about` -> `/de//de/about`).
