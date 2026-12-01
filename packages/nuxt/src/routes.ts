@@ -29,6 +29,7 @@ import {
   prefixUse,
   rootTail,
   splitLocalePrefix,
+  unprefixedLocales,
   validatePathnames,
   type LocalePrefixMode,
   type PathnamesMap,
@@ -50,6 +51,7 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
+  false_nested: "is `false` on a page with child pages, or on a child page as a whole",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -325,6 +327,23 @@ export function checkPages(
       );
     }
   }
+  // 5.3 (lot C1): a page outside i18n is one top-level record, and a locale switched off
+  // takes the page's record out of that locale; a nested record shares its parent's, so
+  // neither can carry children, and a child cannot leave i18n alone.
+  for (const s of all) {
+    const entry = s.template === undefined ? undefined : pathnames[s.template];
+    const off =
+      entry === false
+        ? s.children.length > 0 || s.parent !== "/"
+        : !!entry && s.children.length > 0 && Object.values(entry).includes(false);
+    if (off) {
+      throw routeError(
+        "false_nested",
+        `${relPath(s.page.file)} ("${s.template}")`,
+        `: nested pages share their parent's route. Write \`false\` for a top-level page without child pages, or switch the child pages off one by one.`,
+      );
+    }
+  }
   for (const key of keys) {
     if (!all.some((s) => s.template === key)) {
       throw routeError(
@@ -537,7 +556,7 @@ export function generateRoutes(
   const { locales, defaultLocale, localePrefix } = o;
   const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
   state.sources = input;
-  const unprefixed = localePrefix === "as-needed" ? [defaultLocale] : [];
+  const unprefixed = unprefixedLocales(localePrefix, locales) ?? [];
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;
@@ -552,7 +571,7 @@ export function generateRoutes(
     const t = toTemplate(path);
     const page = t && t !== "/" ? map[t] : undefined;
     if (page) {
-      const record = (page && page[locale]) || t!;
+      const record = page[locale] || t!;
       return {
         path: prefix + keyToRoutePath(record, !prefix, locales, false),
         readable: prefix + keyToRoutePath(record, !prefix, locales, true),
@@ -591,7 +610,10 @@ export function generateRoutes(
     }
     return redirect;
   };
-  const clone = (s: Source, locale: string, prefix: string): NuxtPage => {
+  const clone = (s: Source, locale: string, prefix: string): NuxtPage | undefined => {
+    // A locale `false` gets no route of the page (5.3).
+    const entry = s.template === undefined || s.template === "/" ? undefined : map[s.template];
+    if (entry && entry[locale] === false) return;
     const { path, key, readable } = pathIn(s.path, locale, prefix);
     const source = s.page.name;
     let name: string | undefined;
@@ -618,23 +640,55 @@ export function generateRoutes(
         : {}),
       meta: { ...s.page.meta, comvi: { src: s.path, locale, ...(key ? { key } : {}) } },
       ...(key ? { sensitive: true } : {}),
-      children: s.children.map((child) => clone(child, locale, prefix)),
+      children: s.children.flatMap((child) => {
+        const page = clone(child, locale, prefix);
+        return page ? [page] : [];
+      }),
+    } as NuxtPage;
+    state.generated!.add(page);
+    return page;
+  };
+  // A page `false` (5.3) is ONE record at its key path in every mode, never cloned: an
+  // unprefixed record of the map (case-sensitive, the core's first-segment and tail rules),
+  // named by its source name, its alias and redirect as written.
+  const outside = (s: Source): NuxtPage => {
+    const key = s.template!;
+    const source = s.page.name;
+    if (source) tables.names.push([source, [source, key, defaultLocale]]);
+    const page = {
+      ...s.page,
+      path: keyToRoutePath(key, true, locales, false),
+      meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
+      sensitive: true,
     } as NuxtPage;
     state.generated!.add(page);
     return page;
   };
   const clones: [Source, NuxtPage][] = [];
+  const out: NuxtPage[] = [];
+  for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
   for (const locale of locales) {
     const prefix = prefixUse(localePrefix, locale === defaultLocale) === 1 ? `/${locale}` : "";
-    for (const s of roots) clones.push([s, clone(s, locale, prefix)]);
+    for (const s of roots) {
+      if (s.template && map[s.template] === false) continue;
+      const page = clone(s, locale, prefix);
+      if (page) clones.push([s, page]);
+    }
   }
-  // Redirects last: a `{ name }` target needs every clone's name.
+  // Redirects last: a `{ name }` target needs every clone's name. A child switched off in
+  // the clone's locale has no record there: the source children are matched by source path.
   const fix = (s: Source, page: NuxtPage) => {
     const { locale } = page.meta!.comvi as { locale: string };
     if (s.page.redirect !== undefined) page.redirect = redirectIn(s.page.redirect, locale, s.path);
-    s.children.forEach((child, i) => fix(child, page.children![i]!));
+    for (const child of page.children ?? []) {
+      const src = (child.meta!.comvi as { src: string }).src;
+      fix(
+        s.children.find((c) => c.path === src)!,
+        child,
+      );
+    }
   };
   for (const [s, page] of clones) fix(s, page);
-  pages.splice(0, pages.length, ...clones.map(([, page]) => page));
+  pages.splice(0, pages.length, ...out, ...clones.map(([, page]) => page));
   return { map, tables };
 }

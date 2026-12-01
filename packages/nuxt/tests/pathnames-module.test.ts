@@ -142,6 +142,40 @@ describe("build-time validation of comvi.pathnames", () => {
   });
 });
 
+describe("5.3 in the module (lot C1): `false` validated with the core's table U", () => {
+  const codeOf = (options: Record<string, unknown>) =>
+    setup(options).then(
+      () => undefined,
+      (e: Error & { code?: string }) => e.code ?? e.message,
+    );
+
+  it("the default locale switched off under as-needed is a page, not an error (U is empty there)", async () => {
+    expect(await codeOf({ pathnames: { "/about": { en: false } } })).toBeUndefined();
+    expect(
+      await codeOf({ localePrefix: "always", pathnames: { "/admin": false } }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["all_false", { pathnames: { "/about": { en: false, de: false } } }],
+    ["false_param", { pathnames: { "/[x]": false } }],
+    ["unprefixed_false", { localePrefix: "never", pathnames: { "/about": { de: false } } }],
+  ])("%s fails the build", async (code, options) => {
+    expect(await codeOf(options)).toBe(code);
+  });
+
+  it("the data template carries the core's U: every locale under never, none otherwise", async () => {
+    for (const [mode, u] of [
+      ["as-needed", []],
+      ["always", []],
+    ] as const) {
+      await setup({ localePrefix: mode, pathnames: { "/about": { de: "/ueber" } } });
+      pagesHook!([{ name: "about", path: "/about", file: "/app/pages/about.vue" }]);
+      expect((await runtimeData()).unprefixed).toEqual(u);
+    }
+  });
+});
+
 describe("the runtime templates (fix round D1, A8, B4)", () => {
   const impl = async () => templates.get("comvi.pathnames.mjs")!();
 
@@ -170,7 +204,8 @@ describe("the runtime templates (fix round D1, A8, B4)", () => {
     const t = await runtimeData();
     expect(t.pathnames).toEqual({ "/blog/[slug]": { de: "/artikel/[slug]" }, "/blog/new": {} });
     expect(t.names.get("blog-slug___de")).toEqual(["blog-slug", "/blog/[slug]", "de"]);
-    expect(t.unprefixed).toEqual(["en"]);
+    // The core's U (lot C1): none under as-needed (lot B wrote the default locale here).
+    expect(t.unprefixed).toEqual([]);
   });
 
   it("a route named like an Object.prototype member survives the table", async () => {

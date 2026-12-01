@@ -32,6 +32,7 @@ import {
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
   routingError,
+  unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
 } from "./runtime/_vendor/locale-routing";
@@ -354,12 +355,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `pathnames` (routing contract 2.2, design note B.2): the EFFECTIVE options, the same list
     // of locales sharing the unprefixed route table the runtime passes to `resolvePath`.
     const pathnames = input.pathnames as PathnamesMap | undefined;
-    const unprefixed =
-      routing.localePrefix === "never"
-        ? localeCodes
-        : routing.localePrefix === "as-needed"
-          ? [options.defaultLocale]
-          : [];
+    // `U` of the routing contract, the core's own list (lot C1): every locale under `never`,
+    // none otherwise (the default locale under `as-needed` has its own records).
+    const unprefixed = unprefixedLocales(routing.localePrefix, localeCodes) ?? [];
     validatePathnames(pathnames, localeCodes, "@comvi/nuxt", { emptyRest: true, unprefixed });
     if (pathnames !== undefined && routing.localePrefix === "never")
       throw routingError("@comvi/nuxt", "later", '`comvi.pathnames` with `localePrefix: "never"`');

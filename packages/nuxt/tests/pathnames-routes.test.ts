@@ -446,6 +446,8 @@ describe("the module's build errors: every code has a fixture", () => {
       ]),
     page_meta: () => checkPageMeta([{ name: "old", path: "/old", file: META_PAGE }]),
     early404: () => checkExperimental({ early404: true }),
+    // 5.3 (lot C1): the team page has a child; `false` cannot take the parent's record away.
+    false_nested: () => generate({ pathnames: { ...MAP, "/team": false } }),
   };
 
   it.each(Object.keys(NUXT_ROUTE_ERRORS) as (keyof typeof NUXT_ROUTE_ERRORS)[])("%s", (code) => {
