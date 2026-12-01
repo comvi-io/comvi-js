@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/i18n/routing": ["./src/i18n/routing-d1.ts"],
+      "@/i18n/middleware-variant": ["./src/i18n/middleware-variant-d1.ts"],
+      "@/*": ["./src/*"]
+    }
+  }
+}

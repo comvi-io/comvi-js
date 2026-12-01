@@ -33,7 +33,9 @@ export default async function LocaleLayout({
         <ClientOptions>
           <I18nProvider i18n={i18n} routing={routing}>
             <Navigation />
-            <RoutingProbe routing={routing} />
+            {/* the map only: a routing with `use` holds functions (lot D1 variant), which a
+                Client Component cannot receive */}
+            <RoutingProbe routing={{ pathnames: routing.pathnames }} />
             <main>{children}</main>
           </I18nProvider>
         </ClientOptions>

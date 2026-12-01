@@ -139,6 +139,7 @@ const PINNED = {
     "detect",
     "devtools",
     "displayName",
+    "domains",
     "formatCurrency",
     "formatDate",
     "formatDateRange",

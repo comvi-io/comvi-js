@@ -1,14 +1,17 @@
 import {
   checkFrameworkSlash,
-  checkRoutingOptions,
+  checkLocalePrefixes,
+  checkUse,
   compilePathnames,
-  DEFINE_ROUTING_KEYS,
   resolvePath,
-  unprefixedLocales,
+  routingPlugins,
+  validateDomains,
   validatePathnames,
   type PathnamesMap,
+  type PluginRouting,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
+import { checkExport, checkOptions, ROUTING_KEYS } from "./options";
 
 declare const __DEV__: boolean;
 
@@ -16,8 +19,19 @@ declare const __DEV__: boolean;
  * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
  * A module of its own: the production client build never imports it (lot B-Next fix S3).
  */
-export function checkRouting(config: Routing): void {
-  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+export function checkRouting(config: Routing, localePrefixes?: unknown): void {
+  checkOptions(config, ROUTING_KEYS);
+  // 5.6: the map as written (the routing drops it under `never`, where it is inert)
+  checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
+  // 5.4, 5.12: each entry of `use` a built-in plugin, none middleware-only (`use_place`), the
+  // `domains` data with its plugin (`use_missing`), then the plugins' own checks (the domains)
+  const routing = config as unknown as PluginRouting;
+  checkUse(routing, config.use, "@comvi/next", "routing");
+  // The plugin's own check is folded out of the production build (`__DEV__`), which is what
+  // `next build` runs: the entries are checked here too, so a bad `domains` fails the build
+  // (core request 4 of the lot D1-Next report).
+  if (config.domains !== undefined) validateDomains(config.domains, config.locales, "@comvi/next");
+  checkExport(config.domains);
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined
@@ -33,7 +47,11 @@ export function checkRouting(config: Routing): void {
   warnDottedPaths(config);
   validatePathnames(config.pathnames, config.locales, "@comvi/next", {
     emptyRest: false,
-    unprefixed: unprefixedLocales(config.localePrefix, config.locales),
+    // `U`: under `never` every locale, with domains also the domains' defaults (the plugin's)
+    unprefixed: routingPlugins(routing.use, routing, undefined).unprefixed,
+    prefixes: config.localePrefixes,
+    domains: config.domains,
+    defaultLocale: config.defaultLocale,
   });
   warnDisplacedKeys(config);
 }

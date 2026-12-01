@@ -37,20 +37,22 @@ describe("createMiddleware rejects what the contract does not have", () => {
     );
   });
 
-  it("a localePrefix outside the three modes", () => {
+  // (the shared check lists the modes the core does not keep `later` for this adapter: core
+  // request 1 of lot D1-Next adds "prefix_and_default", which the adapter takes since D1 A)
+  it("a localePrefix outside the modes", () => {
     expect(middleware({ localePrefix: "sometimes" })).toThrow(
       '[@comvi/next] `localePrefix` must be one of "always", "as-needed", "never".',
     );
   });
 
-  it.each(["domains", "localePrefixes", "trustForwardedHost", "use"])(
-    "%s arrives later and throws until then",
-    (key) => {
-      expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
-        `[@comvi/next] \`${key}\` is not available yet: it arrives in a later 0.8 release.`,
-      );
-    },
-  );
+  it("trustForwardedHost is a boolean; use an array of the built-in plugins (lot D1)", () => {
+    expect(middleware({ trustForwardedHost: true })).not.toThrow();
+    expect(middleware({ trustForwardedHost: 1 })).toThrow(
+      "[@comvi/next] `trustForwardedHost` must be one of true, false.",
+    );
+    expect(middleware({ use: [] })).not.toThrow();
+    expect(middleware({ use: true })).toThrow(expect.objectContaining({ code: "invalid_value" }));
+  });
 });
 
 describe("defineRouting (dev build) rejects keys of the server and unknown keys", () => {
@@ -60,8 +62,22 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
     );
   });
 
-  it.each(["domains", "localePrefixes"])("%s arrives later", (key) => {
-    expect(routing({ [key]: true })).toThrow(`\`${key}\` is not available yet`);
+  it("domains is checked by its own rule (5.4)", () => {
+    expect(routing({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
+    expect(middleware({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
+    expect(
+      routing({ domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }] }),
+    ).toThrow(expect.objectContaining({ code: "use_missing" }));
+  });
+
+  it("localePrefixes is checked by its own rule in both (5.6)", () => {
+    expect(routing({ localePrefixes: true })).toThrow(
+      "[@comvi/next] `localePrefixes` must be an object of locales.",
+    );
+    expect(middleware({ localePrefixes: true })).toThrow(
+      "[@comvi/next] `localePrefixes` must be an object of locales.",
+    );
+    expect(middleware({ localePrefixes: { de: "/d" } })).not.toThrow();
   });
 
   it("the routing it returns is accepted by createMiddleware as it is", () => {

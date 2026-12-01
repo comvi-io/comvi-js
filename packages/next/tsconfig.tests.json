@@ -27,6 +27,7 @@
     "tests/types-next15/**",
     "tests/types-typed/**",
     "tests/types-nodefault/**",
+    "tests/types-d1/**",
     "tests/dist/**"
   ]
 }

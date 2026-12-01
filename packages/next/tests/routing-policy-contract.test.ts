@@ -24,7 +24,8 @@ import {
   type PolicyResponse,
   type ResponseSettings,
 } from "@comvi/test-utils/routingPolicyContract";
-import { createMiddleware } from "../src/middleware/createMiddleware";
+import { alternateLinks, createMiddleware } from "../src/middleware";
+import { domains } from "../src/routing/domains";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { isAppNavigation } from "../src/routing/localeSwitch";
@@ -69,10 +70,18 @@ const cookieName = (settings: ResponseSettings) => {
 
 type Kind = "document" | "client" | "switch" | "fetch";
 
+/** The request's origin: its `Host` (5.4, the `host` column), else the matrix's default. */
+const originOf = (req: PolicyRequest) => (req.host ? `https://${req.host}` : ORIGIN);
+
 function request(path: string, req: PolicyRequest, kind: Kind) {
   const query = new URLSearchParams(req.query ?? {}).toString();
-  const nextRequest = new NextRequest(`${ORIGIN}${path}${query ? `?${query}` : ""}`, {
-    headers: { ...req.headers, "sec-fetch-dest": kind === "document" ? "document" : "empty" },
+  const nextRequest = new NextRequest(`${originOf(req)}${path}${query ? `?${query}` : ""}`, {
+    headers: {
+      // `Host` first: a row's own headers (`X-Forwarded-Host`) come after it
+      ...(req.host ? { host: req.host } : {}),
+      ...req.headers,
+      "sec-fetch-dest": kind === "document" ? "document" : "empty",
+    },
   });
   // `cookie` is a forbidden header under happy-dom.
   for (const [name, value] of Object.entries(req.cookies ?? {}))
@@ -89,24 +98,38 @@ let detectFor: string | undefined;
 
 function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "document") {
   const answer = detectFor;
+  // D1: the matrix's `domains` is the routing's data with `use: [domains]`; `alternateLinks`
+  // is the middleware's `alternateLinks({ origin })` (`true`: with domains, no origin).
+  const { alternateLinks: links, ...rest } = settings;
+  const use = [
+    ...(settings.domains ? [domains] : []),
+    ...(links ? [alternateLinks(links === true ? undefined : links)] : []),
+  ];
   const config = {
     locales: [...POLICY_LOCALES] as string[],
     defaultLocale: POLICY_DEFAULT_LOCALE as string,
-    ...settings,
+    ...rest,
+    ...(use.length ? { use } : {}),
     ...(answer === undefined ? {} : { detectLocale: () => answer }),
   };
-  // (D1's rows, with `prefix_and_default`, domains or custom prefixes, are pending here)
   const response = createMiddleware(config as Parameters<typeof createMiddleware>[0])(
     request(req.path, req, kind),
   );
   const header = response.headers.get("location");
   let location: string | null = null;
   if (header) {
-    // The origin, the path and the query of the redirect, each checked: a foreign origin
-    // of the same length must not pass as a path.
+    // The origin, the path and the query of the redirect, each checked by PARSING it: the
+    // request's own origin gives the path and query; any other origin must be a configured
+    // domain (5.4), and stays absolute in the answer.
     const url = new URL(header);
-    expect(url.origin).toBe(ORIGIN);
-    location = url.pathname + url.search;
+    if (url.origin === originOf(req)) location = url.pathname + url.search;
+    else {
+      expect(
+        (settings.domains ?? []).map((d) => `https://${d.domain}`),
+        `${header}: another origin is a configured domain`,
+      ).toContain(url.origin);
+      location = url.origin + url.pathname + url.search;
+    }
   }
   const name = cookieName(settings);
   // The complete set of cookie writes: one the row does not expect fails it.
@@ -121,6 +144,7 @@ function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "docum
     location,
     // `null`: i18n bypassed (5.3), no locale header.
     locale: response.headers.get("x-comvi-locale"),
+    link: response.headers.get("link"),
     written: (name && response.cookies.get(name)) || undefined,
     config,
   };
@@ -215,9 +239,11 @@ function respond(
   }
   const result = run(settings, req, kind);
   let cookie = result.written ? result.written.value : null;
+  // 5.6: a prefix the mode uses names the code (inert under `never`)
+  const prefixes = settings.localePrefix === "never" ? undefined : settings.localePrefixes;
   if (kind === "switch" && isAppNavigation(req.path)) {
     // `<Link locale>` / `push(href, { locale })` record the named locale in the browser.
-    cookie = extractLocaleFromPath(req.path, result.config.locales) ?? null;
+    cookie = extractLocaleFromPath(req.path, result.config.locales, prefixes) ?? null;
   }
   if (kind === "client" && result.status === 200 && cookie === null) {
     // What the routing provider writes in the browser once the page has landed.
@@ -242,6 +268,7 @@ function respond(
       location: result.location,
       locale: result.locale,
       cookie: result.written ? result.written.value : null,
+      ...(expected.link === undefined ? {} : { link: result.link }),
     };
   }
   if (result.status === 200 && result.locale === null) {
@@ -252,7 +279,7 @@ function respond(
     // Fix round C7: the page a 200 dispatches to, not only status and locale. The internal
     // path Next's file router gets is `/<locale>` + the page's canonical path, here from the
     // core's `toCanonical` (not the middleware's own call); `next()` leaves the request path.
-    const rest = stripLocalePrefix(req.path, result.config.locales);
+    const rest = stripLocalePrefix(req.path, result.config.locales, prefixes);
     const map = compilePathnames(settings.pathnames as PathnamesMap | undefined, false);
     const canonical = toCanonical(map, rest, result.locale!);
     const want = `/${result.locale}${canonical === "/" ? "" : canonical}`;
@@ -267,18 +294,23 @@ function respond(
     location: result.location,
     locale: result.locale,
     cookie,
+    // 5.9: the `Link` header, where the row states it
+    ...(expected.link === undefined ? {} : { link: result.link }),
   };
   if (expected.then && result.location) {
-    // Follow the redirect once, as the browser would: its URL and the cookie it now holds.
-    const target = new URL(result.location, ORIGIN);
+    // Follow the redirect once, as the browser would: its URL and the cookie it now holds; on
+    // another domain (5.4) that domain's own jar, empty, and its host.
+    const target = new URL(result.location, originOf(req));
+    const cross = target.origin !== originOf(req);
     const name = cookieName(settings);
     answer.then = respond(
       settings,
       {
         ...req,
+        ...(cross ? { host: target.host, headers: {} } : {}),
         path: target.pathname,
         query: Object.fromEntries(target.searchParams),
-        cookies: { ...req.cookies, ...(name && cookie ? { [name]: cookie } : {}) },
+        cookies: cross ? {} : { ...req.cookies, ...(name && cookie ? { [name]: cookie } : {}) },
       },
       kind === "switch" ? "client" : kind,
       req.path,

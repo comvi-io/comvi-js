@@ -9,6 +9,7 @@ import {
   clientChunkProblems,
   evaluate,
   middlewareChunkProblems,
+  pluginChunkProblems,
   preflight,
   readiness,
   stopGroup,
@@ -415,4 +416,53 @@ test("evaluate: responseHeaders (lot D2) names a header that differs or is missi
     'header x-other is null, expected "1"',
   ]);
   assert.deepEqual(evaluate({ responseHeaders: { "x-comvi-factory": "app" } }, base), []);
+});
+
+/** A built Next app with an Edge middleware chunk and one browser chunk, by their texts. */
+function builtApp({ middleware, browser }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "d1-zero-"));
+  fs.mkdirSync(path.join(dir, "server/edge"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "static/chunks"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "server/middleware-manifest.json"),
+    JSON.stringify({ middleware: { "/": { files: ["server/edge/mw.js"] } } }),
+  );
+  fs.writeFileSync(path.join(dir, "server/edge/mw.js"), middleware);
+  fs.writeFileSync(path.join(dir, "static/chunks/a.js"), browser);
+  return dir;
+}
+const PLUGINS = 'x={name:"domains"};y={name:"alternateLinks"}';
+
+test("lot D1 zero bytes: the main build without plugin code and the control with it pass", () => {
+  assert.deepEqual(
+    pluginChunkProblems(
+      builtApp({ middleware: "m", browser: "b" }),
+      builtApp({ middleware: PLUGINS, browser: "b" }),
+    ),
+    [],
+  );
+});
+
+test("lot D1 zero bytes: plugin code in the main middleware, in the browser, or a control without it fails", () => {
+  const control = builtApp({ middleware: PLUGINS, browser: "b" });
+  const leaked = pluginChunkProblems(
+    builtApp({ middleware: 'q={name: "domains"}', browser: "b" }),
+    control,
+  );
+  assert.equal(leaked.length, 1);
+  assert.match(leaked[0], /domains plugin is in an app that does not use it: server\/edge\/mw\.js/);
+  const browser = pluginChunkProblems(
+    builtApp({ middleware: "m", browser: "z={name:'alternateLinks'}" }),
+    control,
+  );
+  assert.match(
+    browser[0],
+    /Link header plugin \(alternateLinks\) is in an app that does not use it: static\/chunks\/a\.js/,
+  );
+  const noControl = pluginChunkProblems(
+    builtApp({ middleware: "m", browser: "b" }),
+    builtApp({ middleware: "m", browser: PLUGINS }),
+  );
+  assert.ok(noControl.some((p) => /^control: the domains plugin is not in the middleware/.test(p)));
+  assert.ok(noControl.some((p) => /reached the browser/.test(p)));
 });

@@ -6,8 +6,8 @@ import React, { forwardRef } from "react";
 import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "react";
 import type { UrlObject } from "url";
 import type { HrefObject, HrefPathname } from "./types";
-import { useRoutingConfig } from "./context";
-import { isNoUrl, localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
+import { useRoutingConfig, useRoutingDest } from "./context";
+import { crossDomain, isNoUrl, localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
 
 /** What the inert link drops besides `on*` handlers (design note D.6). */
 const INERT_DROPPED = new Set([
@@ -24,6 +24,17 @@ const INERT_DROPPED = new Set([
   "locale",
 ]);
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
+
+/** What only Next's `<Link>` takes: left off a plain `<a>` to another domain (5.4). */
+const NEXT_ONLY = new Set([
+  "replace",
+  "scroll",
+  "shallow",
+  "passHref",
+  "legacyBehavior",
+  "locale",
+  "onNavigate",
+]);
 
 export interface LocalizedLinkProps<K extends string = string> extends Omit<
   ComponentProps<typeof NextLink>,
@@ -65,6 +76,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   const currentLocale = useLocale();
   const locale = targetLocale ?? currentLocale;
   const routing = useRoutingConfig();
+  // 5.4: with domains, where each locale's URL goes from this page's domain (the server's data)
+  const destOf = useRoutingDest()?.destOf;
 
   // A link to ANOTHER locale is a locale switch (see `localeSwitch.ts`). It
   // goes to the locale-prefixed URL, and it is never prefetched: a prefetch is
@@ -77,8 +90,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   const op = isLocaleSwitch ? 1 : 0;
   const localizedHref =
     typeof href === "string"
-      ? localizeHref(href, locale, hrefRouting, op)
-      : localizeUrlObject(href as UrlObject, locale, hrefRouting, op);
+      ? localizeHref(href, locale, hrefRouting, op, destOf)
+      : localizeUrlObject(href as UrlObject, locale, hrefRouting, op, destOf);
 
   // No URL in this locale (`""`: its URL there is another page's, core round 3): the inert
   // link of design note D.6, a plain `<a>` without `href` that does nothing when activated.
@@ -98,6 +111,15 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
     for (const [key, value] of Object.entries(props))
       if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;
     return <a ref={ref} role="link" aria-disabled="true" data-comvi-disabled="" {...kept} />;
+  }
+
+  // 5.4: a page on another domain (an absolute URL the domains made): a plain `<a>`, a full
+  // navigation that Next neither prefetches nor routes, and no cookie (another domain's jar:
+  // the destination's middleware reads the locale from the prefix and records it).
+  if (typeof localizedHref === "string" && crossDomain(localizedHref, href)) {
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(props)) if (!NEXT_ONLY.has(key)) kept[key] = value;
+    return <a ref={ref} href={localizedHref} onClick={onClick} {...kept} />;
   }
 
   // A link that names a locale records it in the locale cookie when clicked.

@@ -1,9 +1,13 @@
+// Bare, as Next documents it (this module is in the `react-server` build only).
+import { headers } from "next/headers";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { handover } from "@comvi/core/ssr";
 import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nProvider";
 import type { RoutingConfig } from "../routing/types";
 import type { ServerInstance } from "./getI18n";
+import { destProps } from "./destProps";
+import { basePath, ORIGIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -63,13 +67,27 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
           `[@comvi/next] <I18nProvider ${k}> is removed: the server provider renders its payload at once, so there is no first paint to gate. A lazy namespace shows its own placeholder: \`const { isLoading } = useI18n(ns)\``,
         );
   }
-  return createElement(
-    Boundary,
-    {
-      payload: handover(i18n),
-      settings: settings(i18n),
-      ...(routing !== undefined && { routing }),
-    },
-    children,
-  );
+  const base = { payload: handover(i18n), settings: settings(i18n) };
+  if (routing === undefined) return createElement(Boundary, base, children);
+  // The routing as data (its `use` holds functions); with domains (5.4) the links depend on
+  // the request's domain, which the middleware hands over in a request header: read it (a
+  // dynamic read, so such a page renders per request) and give the browser the table.
+  const data = destProps(routing, undefined);
+  return data.dest
+    ? createElement(WithDomain, { base, routing, children })
+    : createElement(Boundary, { ...base, ...data }, children);
+}
+
+/** 5.4: the boundary with the destinations of the request's domain. */
+async function WithDomain({
+  base,
+  routing,
+  children,
+}: {
+  base: { payload: ReturnType<typeof handover>; settings: ServerSettings };
+  routing: RoutingConfig;
+  children?: ReactNode;
+}): Promise<ReactElement> {
+  const origin = (await headers()).get(ORIGIN_HEADER);
+  return createElement(Boundary, { ...base, ...destProps(routing, origin, basePath()) }, children);
 }

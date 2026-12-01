@@ -68,6 +68,15 @@ const NEXT_ENV = {
  * after the main scenarios and driven by `next-d2.spec.ts`.
  */
 const D2_ENV = { COMVI_E2E_D2: "1", NEXT_PUBLIC_COMVI_E2E_D2: "1" };
+/**
+ * Lot D1: the domains variant (`.next-d1`, `next-d1.spec.ts`): two hosts, `a.localhost` and
+ * `b.localhost`, on ONE fixed port (the configured domains carry it, inlined at build), a custom
+ * prefix and the `Link` header; and the `prefix_and_default` variant (`.next-d1p`,
+ * `next-d1p.spec.ts`) with `alternateLinks({ origin })`. A busy port is another run: wait.
+ */
+export const D1_PORT = 45871;
+const D1_ENV = { NEXT_PUBLIC_COMVI_E2E_D1: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
+const D1P_ENV = { NEXT_PUBLIC_COMVI_E2E_D1P: "1" };
 /** `createRedirect` (5.1) in the main build: a Server Component and a Route Handler. */
 function nextChecks() {
   return [
@@ -941,6 +950,43 @@ export function clientChunkProblems(nextDir) {
   return problems;
 }
 
+/**
+ * Lot D1, zero bytes for the unused, on REAL bundles: texts only the plugins' code has (their
+ * `name`, which no minifier renames). The main build (no `domains`, no `alternateLinks`) has
+ * none in its middleware or browser chunks; the control, the domains variant, has both in its
+ * middleware and still none in the browser (the browser gets the destinations as data).
+ */
+export const PLUGIN_MARKERS = [
+  { what: "the domains plugin", text: /name:\s*["']domains["']/ },
+  { what: "the Link header plugin (alternateLinks)", text: /name:\s*["']alternateLinks["']/ },
+];
+
+export function pluginChunkProblems(nextDir, controlDir) {
+  const problems = [];
+  const statics = (dir) =>
+    fs.existsSync(path.join(dir, "static"))
+      ? fs
+          .readdirSync(path.join(dir, "static"), { recursive: true })
+          .map((f) => path.join("static", String(f)))
+          .filter((f) => f.endsWith(".js"))
+      : [];
+  const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
+  const main = middlewareFiles(nextDir);
+  const control = middlewareFiles(controlDir);
+  problems.push(...main.problems, ...control.problems.map((p) => `control: ${p}`));
+  if (main.files.length === 0) problems.push(`no middleware chunk under ${nextDir}`);
+  if (control.files.length === 0) problems.push(`control: no middleware chunk under ${controlDir}`);
+  for (const { what, text } of PLUGIN_MARKERS) {
+    const hits = [...main.files, ...statics(nextDir)].filter((f) => text.test(read(nextDir, f)));
+    if (hits.length) problems.push(`${what} is in an app that does not use it: ${hits.join(", ")}`);
+    if (!control.files.some((f) => text.test(read(controlDir, f))))
+      problems.push(`control: ${what} is not in the middleware of the app that uses it`);
+    const shipped = statics(controlDir).filter((f) => text.test(read(controlDir, f)));
+    if (shipped.length) problems.push(`${what} reached the browser: ${shipped.join(", ")}`);
+  }
+  return problems;
+}
+
 /** The version of `dep` installed at the top of `dir`'s node_modules, or `undefined`. */
 function installedVersion(dir, dep) {
   const manifest = path.join(dir, "node_modules", dep, "package.json");
@@ -1257,6 +1303,49 @@ async function smoke(name) {
     } finally {
       await variant.stop();
     }
+    // Lot D1: the plugins' code only where they are used; the domains variant's middleware keeps
+    // the existing middleware rules too.
+    results.push({
+      name: "zero bytes for the unused: no domains/Link-header code in the main build's middleware and browser chunks (control: the domains variant)",
+      problems: pluginChunkProblems(path.join(dir, ".next"), path.join(dir, ".next-d1")),
+    });
+    results.push({
+      name: "the domains variant's middleware chunk has no core instance code and no next/headers",
+      problems: middlewareChunkProblems(path.join(dir, ".next-d1")),
+    });
+    for (const [label, env, spec, host, fixed] of [
+      ["D1 domains", D1_ENV, "next-d1.spec.ts", "a.localhost", true],
+      ["D1 prefix_and_default", D1P_ENV, "next-d1p.spec.ts", "localhost", false],
+    ]) {
+      let server;
+      try {
+        if (fixed) {
+          server = startServer(app, dir, D1_PORT, env);
+          await waitUntilUp(server, `http://127.0.0.1:${D1_PORT}`);
+        } else server = await startReady(app, dir, env);
+      } catch (error) {
+        if (server) await server.stop();
+        results.push({
+          name: `server start (${label} variant)`,
+          problems: [error.message, ...(error.log ?? server?.log ?? []).slice(-20)],
+        });
+        continue;
+      }
+      try {
+        results.push({
+          name: `${spec} (lot D1: ${label})`,
+          problems: await browserScenarios(
+            `${name}-${spec.replace(/\.spec\.ts$/, "")}`,
+            app,
+            dir,
+            `http://${host}:${server.port}`,
+            spec,
+          ),
+        });
+      } finally {
+        await server.stop();
+      }
+    }
   }
   return results;
 }
@@ -1388,6 +1477,24 @@ async function main() {
           `test-apps-smoke: next build of ${name} (D2 variant) failed (exit ${variant.status})`,
         );
         process.exit(1);
+      }
+      // Lot D1: the domains and prefix_and_default variants.
+      for (const [label, env, out] of [
+        ["D1 domains", D1_ENV, ".next-d1"],
+        ["D1 prefix_and_default", D1P_ENV, ".next-d1p"],
+      ]) {
+        fs.rmSync(path.join(dir, out), { recursive: true, force: true });
+        const built = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+          cwd: dir,
+          stdio: "inherit",
+          env: { ...process.env, ...NEXT_ENV, ...env },
+        });
+        if (built.status !== 0) {
+          console.error(
+            `test-apps-smoke: next build of ${name} (${label}) failed (exit ${built.status})`,
+          );
+          process.exit(1);
+        }
       }
     }
   }

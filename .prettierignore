@@ -5,6 +5,8 @@ coverage
 .turbo
 .next
 .next-d2
+.next-d1
+.next-d1p
 .nuxt
 .output
 .svelte-kit
