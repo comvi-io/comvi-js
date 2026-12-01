@@ -51,6 +51,8 @@ export const ROUTING_ERRORS = {
   unprefixed_false:
     'cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there',
   all_false: "is `false` in every locale",
+  false_param:
+    "is `false` and starts with a parameter: a page outside i18n starts with a literal segment, or the pages under the locale segment take its URLs",
   href_template: "is not a key of `pathnames`: a `pathname` with brackets names a page by its key",
   param_missing: "has no value for the required parameter",
   param_value:
@@ -243,7 +245,12 @@ export function validatePathnames(
     const keyT = parse(key, keyAt(key), true);
     tpl.set(key, keyT);
     const byLocale = map[key];
-    if (byLocale === false) continue;
+    // Next's `app/[locale]` is a dynamic first segment: it takes every URL a page outside it
+    // would match with a parameter first (a build error, or the locale's pages win).
+    if (byLocale === false) {
+      if (typeof keyT.f[0] !== "string") throw routingError(pkg, "false_param", keyAt(key));
+      continue;
+    }
     if (typeof byLocale !== "object" || byLocale === null || Array.isArray(byLocale)) {
       throw routingError(pkg, "page_not_object", keyAt(key));
     }
@@ -369,8 +376,13 @@ export function validatePathnames(
   // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`). The keys
   // (`""`) are a member of that table too: a key every locale displaces is still read
   // there (A.1 step 3), so it must not overlap another page's record in another locale
-  // (B1r item 4: else one unprefixed URL is two pages, by the cookie).
-  const shared = opts && opts.unprefixed && opts.unprefixed.length ? ["", ...opts.unprefixed] : [];
+  // (B1r item 4: else one unprefixed URL is two pages, by the cookie). A page outside i18n
+  // (5.3) has ONE unprefixed URL in every mode, read in whichever locale the request selects:
+  // in the other modes its pairs are checked over every locale (`only`).
+  const never = !!(opts && opts.unprefixed && opts.unprefixed.length);
+  const outside = new Set(keys.filter((k) => map[k] === false));
+  const only = !never && outside.size > 0;
+  const shared = never ? ["", ...opts!.unprefixed!] : only ? ["", ...locales] : [];
   const inNs = (ns: string) => (ns ? `in "${ns}"` : "as a key");
   // One index over the union of the shared namespaces (B1r3): per record of `l1`, its
   // compatible records in every other namespace at once. The violation reported is the one
@@ -380,23 +392,35 @@ export function validatePathnames(
   shared.forEach((l1, n1) => {
     let first: [number, number, number] | undefined;
     keys.forEach((k1, i1) => {
-      const a = tpl.get(rec(k1, l1)!)!;
+      const r1 = rec(k1, l1);
+      if (r1 === undefined) return;
+      const a = tpl.get(r1)!;
       for (const [i2, spaces] of near(a, union, shared.length)) {
         if (i2 === i1) continue;
         const k2 = keys[i2]!;
+        if (only && !outside.has(k1) && !outside.has(k2)) continue;
         for (const n2 of spaces) {
           if (n2 === n1) continue;
           const l2 = shared[n2]!;
+          const r2 = rec(k2, l2);
+          if (r2 === undefined) continue;
           // The same two texts meet the same way in every namespace pair: examined once.
-          const pair = rec(k1, l1) + "\n" + rec(k2, l2);
+          const pair = r1 + "\n" + r2;
           let order = met.get(pair);
           if (order === undefined) {
-            const b = tpl.get(rec(k2, l2)!)!;
+            const b = tpl.get(r2)!;
             met.set(pair, (order = intersects(a, b) ? compareRank(rankOf(a), rankOf(b)) : NaN));
           }
           if (Number.isNaN(order)) continue; // they do not meet
-          const winner = order < 0 ? k1 : k2;
-          if (order === 0 || encodePath(rec(winner, l1)!) !== encodePath(rec(winner, l2)!)) {
+          // the winner must be the same record in both (a locale `false` has none: it differs)
+          const w1 = rec(order < 0 ? k1 : k2, l1);
+          const w2 = rec(order < 0 ? k1 : k2, l2);
+          if (
+            order === 0 ||
+            w1 === undefined ||
+            w2 === undefined ||
+            encodePath(w1) !== encodePath(w2)
+          ) {
             const at: [number, number, number] = [n2, i1, i2];
             if (!first || (n2 - first[0] || i1 - first[1] || i2 - first[2]) < 0) first = at;
           }

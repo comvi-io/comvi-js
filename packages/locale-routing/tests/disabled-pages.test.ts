@@ -131,6 +131,46 @@ describe("validation of `false`", () => {
     ).not.toThrow();
   });
 
+  it("a page outside i18n starts with a literal segment (Next's [locale] folder takes the rest)", () => {
+    expect(
+      thrown(() =>
+        validatePathnames({ "/[x]/admin": false }, LOCALES, "@comvi/next", { emptyRest: false }),
+      )?.code,
+    ).toBe("false_param");
+    expect(() =>
+      validatePathnames({ "/admin/[x]": false }, LOCALES, "@comvi/next", { emptyRest: false }),
+    ).not.toThrow();
+  });
+
+  it("a page outside i18n has ONE unprefixed URL in every mode: a record that outranks it in one locale only is an error", () => {
+    const opts = { emptyRest: false } as const;
+    expect(
+      thrown(() =>
+        validatePathnames(
+          { "/b/[...x]": false, "/b/b/b": { en: "/b/a" } },
+          LOCALES,
+          "@comvi/next",
+          opts,
+        ),
+      )?.code,
+    ).toBe("unprefixed_overlap");
+    // switched off where it would win: still two pages by cookie
+    expect(
+      thrown(() =>
+        validatePathnames(
+          { "/b/[...x]": false, "/b/a": { de: false } },
+          LOCALES,
+          "@comvi/next",
+          opts,
+        ),
+      )?.code,
+    ).toBe("unprefixed_overlap");
+    // the same record in every locale and as the key: one page for every reader
+    expect(() =>
+      validatePathnames({ "/b/[...x]": false, "/b/a": {} }, LOCALES, "@comvi/next", opts),
+    ).not.toThrow();
+  });
+
   it("a page outside i18n has its key as its record in every locale", () => {
     // `/r/[y]: false` is the record `/r/[y]` in "de", which overlaps `/r/[x]`
     expect(
@@ -178,10 +218,22 @@ describe("resolvePath: the `Resolved` shapes of design note A.1 / B.4", () => {
   });
 
   it("a page outside i18n: t 2 in every locale; a deeper path inherits nothing", () => {
-    for (const l of LOCALES) expect(resolvePath(c, "/admin", l)).toEqual({ t: 2, key: "/admin" });
+    for (const l of LOCALES)
+      expect(resolvePath(c, "/admin", l)).toEqual({ t: 2, key: "/admin", captures: {} });
     expect(resolvePath(c, "/admin/users", "en")).toBeUndefined();
-    expect(resolvePath(c, "/tools/a/b", "de")).toEqual({ t: 2, key: "/tools/[...path]" });
+    expect(resolvePath(c, "/tools/a/b", "de")).toEqual({
+      t: 2,
+      key: "/tools/[...path]",
+      captures: { path: ["a", "b"] },
+    });
     expect(resolvePath(c, "/tools", "de")).toBeUndefined();
+  });
+
+  it("the canonical owner outside i18n: t 2 with the owner's identity, whose URL is another (one redirect there)", () => {
+    const own = compiled({ "/c/[x]": { de: "/k/[x]" }, "/c/admin": false });
+    const r = resolvePath(own, "/k/admin", "de");
+    expect(r).toEqual({ t: 2, key: "/c/admin", captures: {} });
+    expect(pathOf(own, r as never, "de")).toBe("/c/admin");
   });
 
   it("the canonical owner switched off in the locale stops the fixed point: t 1 for the owner", () => {
