@@ -124,6 +124,9 @@ export default defineNuxtConfig({
             "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
             "/internal": false,
             "/post/[slug]": { de: "/beitrag/[slug]" },
+            // A nested layout with its index page, translated (review R2d B1).
+            "/ops": { de: "/betrieb" },
+            "/ops/logs": { de: "/betrieb/protokolle" },
           }
         : {
             "/about": { de: "/ueber-uns", uk: "/про-нас" },

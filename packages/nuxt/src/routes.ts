@@ -816,7 +816,8 @@ function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
   const attach = (list: NuxtPage[], parent: string): NuxtPage[] =>
     list.map((p) => {
       const path = join(parent, p.path);
-      const extra = (added.get(path) ?? []).filter(
+      // An index child has its parent's path: the parent takes what was added there.
+      const extra = (p.path === "" ? [] : (added.get(path) ?? [])).filter(
         (c) => !(p.children ?? []).some((own) => own.path === c.path && own.name === c.name),
       );
       const children = p.children ? attach(p.children, path) : undefined;
@@ -1000,12 +1001,12 @@ export function generateRoutes(
   }
   // Where several locales share the unprefixed table, a cloned root's children keep no copy of
   // a path already in it (its child of the same path in an earlier locale answers it): no dead
-  // record (fix N6).
+  // record. Only a path an EARLIER root took counts: an index child has its own parent's path.
   if (shared.length > 1) {
     const taken = new Set<string>();
     const dropped = new Set<string>();
-    const prune = (page: NuxtPage, root: boolean): boolean => {
-      if (!root && taken.has(page.path)) {
+    const prune = (page: NuxtPage, root: boolean, before: ReadonlySet<string>): boolean => {
+      if (!root && before.has(page.path)) {
         const drop = (p: NuxtPage) => {
           if (p.name) dropped.add(p.name);
           (p.children ?? []).forEach(drop);
@@ -1014,10 +1015,10 @@ export function generateRoutes(
         return false;
       }
       taken.add(page.path);
-      if (page.children) page.children = page.children.filter((c) => prune(c, false));
+      if (page.children) page.children = page.children.filter((c) => prune(c, false, before));
       return true;
     };
-    for (const page of unprefixedClones) prune(page, true);
+    for (const page of unprefixedClones) prune(page, true, new Set(taken));
     tables.names = tables.names.filter(([name]) => !dropped.has(name));
   }
   // Redirects last: a `{ name }` target needs every clone's name. A child switched off in

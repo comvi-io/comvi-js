@@ -248,7 +248,43 @@ function neverChecks() {
     },
     { name: "a page outside i18n is served", path: "/internal", status: 200 },
     { name: "a page outside i18n with a prefix is a 404", path: "/de/internal", status: 404 },
+    ...nestedIndexChecks(),
     ...hostileChecks(),
+  ];
+}
+
+/**
+ * Review R2d B1: a nested layout keeps its index page where locales share one unprefixed table
+ * (`never`, domains): `/ops` (`ops.vue` + `ops/index.vue`) and its German path `/betrieb`.
+ */
+function nestedIndexChecks({ en = {}, de = {} } = {}) {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d B1 a nested layout's index page in the default locale",
+      path: "/ops",
+      ...en,
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
+    },
+    {
+      name: "R2d B1 the same index page at its translated path",
+      path: "/betrieb",
+      ...de,
+      headers: { ...DOC, "accept-language": "de" },
+      status: 200,
+      lang: "de-DE",
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
+    },
+    {
+      name: "R2d B1 the layout's other child at its translated path",
+      path: "/betrieb/protokolle",
+      ...de,
+      headers: { ...DOC, "accept-language": "de" },
+      status: 200,
+      has: ['data-page="/ops/logs"'],
+    },
   ];
 }
 
@@ -506,6 +542,7 @@ function domainChecks() {
         origins: HOMES,
       })),
     ),
+    ...nestedIndexChecks({ en: { host: DOMAIN("a") }, de: { host: DOMAIN("b") } }),
     ...hostileChecks({ host: DOMAIN("a") }),
   ];
 }
@@ -617,6 +654,7 @@ function neverDomainChecks() {
       redirectTo: `${b}/de/ueber-uns`,
       origins: HOMES,
     },
+    ...nestedIndexChecks({ en: { host: DOMAIN("a") }, de: { host: DOMAIN("b") } }),
     ...hostileChecks({ host: DOMAIN("a") }),
   ];
 }
@@ -653,6 +691,13 @@ function padChecks() {
       status: 200,
       linkHas: [LINK],
       origins: ["https://example.com"],
+    },
+    {
+      name: "R2d B1 a nested layout's index page (a section outside i18n) under prefix_and_default",
+      path: "/ops",
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
     },
     {
       name: "5.9 no Link header on a redirect",
