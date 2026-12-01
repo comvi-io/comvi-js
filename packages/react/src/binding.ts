@@ -42,7 +42,14 @@ import type {
   TFor,
   UntypedT,
 } from "@comvi/core";
-import { core, N, type State } from "@comvi/core/internal";
+import {
+  core,
+  N,
+  type BareCall,
+  type HookUndefined,
+  type HookNs,
+  type State,
+} from "@comvi/core/internal";
 
 declare const __DEV__: boolean;
 
@@ -227,9 +234,7 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => ReactNode
-  : NS extends NsOf
-    ? BoundTFor<NS, ReactNode, 2, Readonly<Record<string, TagComponent>>>
-    : never;
+  : BoundTFor<NS, ReactNode, 2, Readonly<Record<string, TagComponent>>>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -240,11 +245,13 @@ export interface UseI18n<NS extends string = "default"> {
    * missing, so such a call is typed `string | ReactElement`, with or without generated
    * catalogs: the message decides at run time.
    */
-  t: [NsOf] extends [never] ? UntypedT<ReactElement, UntypedParams> : TFor<NS, ReactElement>;
+  readonly t: [NsOf] extends [never]
+    ? UntypedT<ReactElement, UntypedParams>
+    : TFor<NS, ReactElement>;
   /** `<T>` bound to this namespace; the same component on every render. */
-  T: BoundT<NS>;
-  locale: string;
-  dir: "ltr" | "rtl";
+  readonly T: BoundT<NS>;
+  readonly locale: string;
+  readonly dir: "ltr" | "rtl";
   /**
    * `useI18n(ns)`: a catalog of `ns` is usable for the locale on screen: its own, a parent's
    * (`pt` for `pt-BR`) or an allowed fallback locale's — inline, cached, handed over or
@@ -260,14 +267,14 @@ export interface UseI18n<NS extends string = "default"> {
    * `false` means the text is unavailable and nothing is loading (a failed load, or no loader),
    * not necessarily an error: render the component's fallback content.
    */
-  isReady: boolean;
+  readonly isReady: boolean;
   /**
    * `!isReady && isFetching`: no usable catalog yet and one is loading, so render a placeholder
    * (`if (isLoading) return <Skeleton />`). True at a first load, again at a retry through
    * `i18n.load(ns)`, and during a switch when no usable catalog is on screen; `false` during a
    * switch beside usable text, which stays on screen.
    */
-  isLoading: boolean;
+  readonly isLoading: boolean;
   /**
    * `useI18n(ns)`: a catalog of `ns` is loading, for any locale (a switch in progress too, a
    * background load beside a usable catalog), or will load when this hook holds the
@@ -281,13 +288,13 @@ export interface UseI18n<NS extends string = "default"> {
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option; a namespace outside them changes nothing.
    */
-  isFetching: boolean;
+  readonly isFetching: boolean;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
    */
-  setLocale: (locale: string) => Promise<Error | undefined>;
-  i18n: I18n;
+  readonly setLocale: (locale: string) => Promise<Error | undefined>;
+  readonly i18n: I18n;
 }
 
 /**
@@ -305,7 +312,16 @@ const Ts = N<(props: object) => ReactNode>();
  * consumer left it stays cached but a switch does not load it. A failed load of it is not
  * asked again by a remount — `i18n.load(ns)` retries.
  */
-export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n: {
+  // No namespace: `default`. A bare call errs where the generated catalogs declare no `default`.
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): UseI18n;
+  // A declared namespace (`undefined` reads `default`): the type argument is the value's own, so
+  // it cannot promise another namespace than the one read. A wrapper forwards a namespace typed
+  // `N extends NsArg<string>`.
+  <A extends NsArg<string> | HookUndefined>(
+    ...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]
+  ): UseI18n<HookNs<A>>;
+} = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const c = useCtx();
   const [i, s] = c;
   const x = core(i);

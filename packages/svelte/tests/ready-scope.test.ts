@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { type I18n } from "../src";
 import { core, state } from "../../core/src/internal";
 import Bound from "./fixtures/Bound.svelte";
+import BoundNs from "./fixtures/BoundNs.svelte";
 import Global from "./fixtures/Global.svelte";
 import Probe from "./fixtures/Probe.svelte";
 import { make, manualLoader, mountWith, settle } from "./helpers";
@@ -213,5 +214,15 @@ describe("10: reading the flags requests, holds and publishes nothing", () => {
       { ...before.k, default: before.k.default + 1 },
       rev,
     ]);
+  });
+});
+
+describe("a bound <T> never re-targets (lot K2 review)", () => {
+  it('useI18n().T, useI18n("default").T and useI18n("shop").T read their own namespace whatever `ns` says', () => {
+    const { i18n } = make({
+      locale: "en",
+      catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
+    });
+    expect(mountWith(i18n, BoundNs).text()).toBe("Default|Default|Shop");
   });
 });

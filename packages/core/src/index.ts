@@ -18,6 +18,7 @@ export type {
   CoreUntypedParams,
   KeysOf,
   NsArg,
+  NsName,
   NsOf,
   OutOf,
   ParamsFor,

@@ -8,7 +8,8 @@ declare module "@comvi/vue" {
       title: never;
       items: { count: number };
       terms: { link: Tag };
+      shared: { m: string };
     };
-    shop: { "cart.title": { count: number } };
+    shop: { "cart.title": { count: number }; shared: { n: number } };
   }
 }

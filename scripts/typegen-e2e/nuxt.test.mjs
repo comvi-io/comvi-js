@@ -102,9 +102,18 @@ t("welcome", { ns: "nope", who: "Ada" });
 `;
 /** `file(line,…): error TSxxxx` for each wrong call of {@link WRONG_VUE}. */
 const WRONG_VUE_ERRORS = [
-  [3, /TS2345: Argument of type '"nope"'/],
+  // The error lists the declared namespaces (in either order: each project prints its own).
+  [
+    3,
+    /TS2345: Argument of type '"nope"' is not assignable to parameter of type '"(default|admin)" \| "(default|admin)" \| undefined'/,
+  ],
   [4, /TS2345: Argument of type '"helo"'/],
-  [5, /TS2349: This expression is not callable/],
+  // After the namespace's own error, `t` stays callable and takes a key every declared namespace
+  // has (K2: no more TS2349 "not callable" after a misspelt name).
+  [
+    5,
+    /TS2345: Argument of type 'string' is not assignable to parameter of type '\{ "a key every namespace it reads has": never; \}'/,
+  ],
   [6, /TS2554: Expected 2 arguments, but got 1/],
   [7, /TS2322: Type 'string' is not assignable to type 'number'/],
   [8, /TS2322: Type '"nope"' is not assignable to type/],
@@ -129,7 +138,8 @@ const WRONG_ROUTE = `export default defineEventHandler(async (event) => {
 const WRONG_ROUTE_ERRORS = [
   [3, /TS2345: Argument of type '"helo"'/],
   [4, /TS2554: Expected 2 arguments, but got 1/],
-  [5, /TS2322: Type '"nope"' is not assignable to type/],
+  // One diagnostic naming the declared namespaces, not "No overload matches this call".
+  [5, /TS2322: Type '"nope"' is not assignable to type '"(default|admin)" \| "(default|admin)"'/],
 ];
 
 const nuxtConfig = (major, extra = "") => `export default defineNuxtConfig({
@@ -250,15 +260,18 @@ function referenced(a) {
 function diagnostics(out, file) {
   const lines = [];
   const re = new RegExp(
-    `${file.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\((\\d+),\\d+\\): error (TS\\d+: .*)`,
+    `${file.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\((\\d+),(\\d+)\\): error ((TS\\d+): .*)`,
     "g",
   );
-  // A file in two of Nuxt 4's projects is reported once per project: one entry per line.
+  // A file in two of Nuxt 4's projects is reported once per project: one entry per position and
+  // code. Not per text: each project prints a union in its own member order
+  // (`'"admin" | "default"'` in one, `'"default" | "admin"'` in the other).
   const seen = new Set();
   for (const m of out.matchAll(re)) {
-    if (seen.has(m[0])) continue;
-    seen.add(m[0]);
-    lines.push([Number(m[1]), m[2]]);
+    const key = `${m[1]},${m[2]} ${m[4]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push([Number(m[1]), m[3]]);
   }
   return lines;
 }

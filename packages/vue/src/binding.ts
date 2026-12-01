@@ -47,12 +47,20 @@ import {
   type I18n,
   type I18nOptions,
   type NsArg,
+  type NsName,
   type NsOf,
   type TComponentFor,
   type TFor,
   type UntypedT,
 } from "@comvi/core";
-import { core, N, type State } from "@comvi/core/internal";
+import {
+  core,
+  N,
+  type BareCall,
+  type HookUndefined,
+  type HookNs,
+  type State,
+} from "@comvi/core/internal";
 
 declare const __DEV__: boolean;
 
@@ -110,7 +118,9 @@ const tr = (i: I18n, ns?: string) => (k: string, p?: object) =>
  * Creates the instance (core's `createI18n`, same options) and makes it a Vue plugin:
  * `createApp(App).use(i18n)`.
  */
-export const createI18n = (options: I18nOptions): VueI18n => {
+export const createI18n = <const NS extends readonly string[] = readonly string[]>(
+  options: I18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
+): VueI18n => {
   const i = create(options) as VueI18n;
   if (__DEV__ && !options.timeZone) zoneless.add(i);
   const x = core(i);
@@ -244,9 +254,7 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => VNodeChild
-  : NS extends NsOf
-    ? BoundTFor<NS, VNodeChild, 1, Readonly<Record<string, TagComponent>>>
-    : never;
+  : BoundTFor<NS, VNodeChild, 1, Readonly<Record<string, TagComponent>>>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -257,18 +265,18 @@ export interface UseI18n<NS extends string = "default"> {
    * handlers returned text or the key is missing, so such a call is typed
    * `string | VNodeArrayChildren`, with or without generated catalogs.
    */
-  t: [NsOf] extends [never]
+  readonly t: [NsOf] extends [never]
     ? UntypedT<VNodeArrayChildren, UntypedParams>
     : TFor<NS, VNodeArrayChildren>;
   /** `<T>` bound to this namespace; the same component for every caller. */
-  T: BoundT<NS>;
+  readonly T: BoundT<NS>;
   /**
    * The locale on screen. Setting it switches (`setLocale`): the value stays the old one
    * until the new locale's catalogs are in, and stays the old one when the switch fails
    * (a `v-model` control shows it again). Re-renders only on a locale change.
    */
-  locale: Ref<string>;
-  dir: ComputedRef<"ltr" | "rtl">;
+  readonly locale: Ref<string>;
+  readonly dir: ComputedRef<"ltr" | "rtl">;
   /**
    * `useI18n(ns)`: a catalog of `ns` is usable for the locale on screen: its own, a parent's
    * (`pt` for `pt-BR`) or an allowed fallback locale's — inline, cached, handed over or
@@ -284,14 +292,14 @@ export interface UseI18n<NS extends string = "default"> {
    * `false` means the text is unavailable and nothing is loading (a failed load, or no loader),
    * not necessarily an error: render the component's fallback content.
    */
-  isReady: ComputedRef<boolean>;
+  readonly isReady: ComputedRef<boolean>;
   /**
    * `!isReady && isFetching`: no usable catalog yet and one is loading, so render a placeholder
    * (`<Skeleton v-if="isLoading" />`). True at a first load, again at a retry through
    * `i18n.load(ns)`, and during a switch when no usable catalog is on screen; `false` during a
    * switch beside usable text, which stays on screen.
    */
-  isLoading: ComputedRef<boolean>;
+  readonly isLoading: ComputedRef<boolean>;
   /**
    * `useI18n(ns)`: a catalog of `ns` is loading, for any locale (a switch in progress too, a
    * background load beside a usable catalog), or will load when the component holds the
@@ -305,13 +313,13 @@ export interface UseI18n<NS extends string = "default"> {
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option; a namespace outside them changes nothing.
    */
-  isFetching: ComputedRef<boolean>;
+  readonly isFetching: ComputedRef<boolean>;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
    */
-  setLocale: (locale: string) => Promise<Error | undefined>;
-  i18n: I18n;
+  readonly setLocale: (locale: string) => Promise<Error | undefined>;
+  readonly i18n: I18n;
 }
 
 /** Development: (key, tag) pairs whose slot got markup, warned once each. */
@@ -378,7 +386,16 @@ export const render = (
  * `i18n.load(ns)` retries. Outside a component (a store, a router guard) it holds nothing:
  * call `i18n.load(ns)` there, or name the namespace in the `namespaces` option.
  */
-export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n: {
+  // No namespace: `default`. A bare call errs where the generated catalogs declare no `default`.
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): UseI18n;
+  // A declared namespace (`undefined` reads `default`): the type argument is the value's own, so
+  // it cannot promise another namespace than the one read. A wrapper forwards a namespace typed
+  // `N extends NsArg<string>`.
+  <A extends NsArg<string> | HookUndefined>(
+    ...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]
+  ): UseI18n<HookNs<A>>;
+} = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const i = use();
   const [s, locale, dir, Ts] = cell(i);
   const n = ns || "default";

@@ -12,5 +12,7 @@ export async function anyNamespace(): Promise<string> {
   const fromVariable: string = (await getI18n({ ns: name })).t("k");
   const listFromVariables: string = (await getI18n({ ns: [name, name, "c"] })).t("k");
   const either = await getI18n({ ns: more ? ["a", "b"] : "a" });
-  return one + list + fromVariable + listFromVariables + either.locale;
+  // No `ns` reads `default`: no restriction without catalogs (K2 review item 4).
+  const bare: string = (await getI18n()).t("k") + (await getI18n({ locale: "en" })).t("k");
+  return one + list + fromVariable + listFromVariables + either.locale + bare;
 }

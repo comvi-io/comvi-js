@@ -301,3 +301,25 @@ describe("<T> ≡ t() on generated messages (0.7 T-message-fuzz)", () => {
     }
   });
 });
+
+describe("a bound <T> never re-targets (lot K2 review)", () => {
+  it('useI18n().T, useI18n("default").T and useI18n("shop").T read their own namespace whatever `ns` says', () => {
+    const i18n = createI18n({
+      locale: "en",
+      catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
+    });
+    type Loose = (p: { i18nKey: string; ns?: string }) => ReactNode;
+    const App = () => {
+      const Bare = useI18n().T as unknown as Loose;
+      const Def = useI18n("default").T as unknown as Loose;
+      const ShopT = useI18n("shop").T as unknown as Loose;
+      return (
+        <>
+          <Bare i18nKey="title" ns="shop" />|<Def i18nKey="title" ns="shop" />|
+          <ShopT i18nKey="title" ns="default" />
+        </>
+      );
+    };
+    expect(mount(i18n, <App />).textContent).toBe("Default|Default|Shop");
+  });
+});

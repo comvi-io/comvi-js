@@ -37,7 +37,9 @@
     },
     "test": {
       "outputs": [],
-      "dependsOn": ["build", "^build"]
+      "dependsOn": ["build", "^build"],
+      // The type tests of the bindings run tooling/pin-diagnostics.mjs, outside any package.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tooling/pin-diagnostics.mjs"]
     },
     "@comvi/chrome-extension#test": {
       "outputs": [],
