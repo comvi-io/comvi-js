@@ -410,6 +410,22 @@ describe("comvi typegen", () => {
       expect(process.listenerCount("SIGINT")).toBe(0);
     });
 
+    it("exits 4 when the --from directory cannot be watched", async () => {
+      await createTypegenCommand()
+        .parseAsync(
+          ["-c", configPath, "--from", join(dir, "nope"), "--source-locale", "en", "--watch"],
+          {
+            from: "user",
+          },
+        )
+        .catch((error) => {
+          if (!(error instanceof ExitSignal)) throw error;
+        });
+      await vi.waitFor(() => expect(exits.codes).toEqual([4]));
+      expect(output.stderr).toContain("Cannot watch");
+      expect(process.listenerCount("SIGINT")).toBe(0);
+    });
+
     it("--watch with --check is a usage error (exit 4)", async () => {
       stubFetch({});
       expect(await run(["--watch", "--check"])).toBe(4);

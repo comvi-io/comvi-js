@@ -16,5 +16,6 @@ export type {
   WireKey,
   WireParam,
   ParamKind,
+  PlatformError,
 } from "@comvi/typegen";
 export type { ComviConfig } from "./types";

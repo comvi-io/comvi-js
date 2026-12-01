@@ -375,6 +375,14 @@ describe("watch()", { timeout: 60_000 }, () => {
     await w.idle();
   };
 
+  it("a directory that cannot be watched is terminal: onFatal hears it once", async () => {
+    const root = app(CATALOGS);
+    const fatal: Error[] = [];
+    const { w } = start(root, { from: "nope", onFatal: (e) => void fatal.push(e) });
+    await w.ready;
+    expect(fatal.map((e) => e.message)).toEqual([expect.stringMatching(/^Cannot watch .*nope/)]);
+  });
+
   it("re-reads ONLY the namespace whose file changed (counted files, not time)", async () => {
     const root = app(CATALOGS);
     const { w } = start(root);

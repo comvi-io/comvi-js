@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
-import { generate, watch, type GenerateMessage, type GenerateOptions } from "@comvi/typegen";
+import {
+  generate,
+  PlatformError,
+  watch,
+  type GenerateMessage,
+  type GenerateOptions,
+} from "@comvi/typegen";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { platformSource, toCliError } from "../core/typegen";
 import { DEFAULT_OUTPUT_PATH } from "../defaults";
@@ -153,11 +159,15 @@ function runWatch(options: GenerateOptions): void {
   };
   const watcher = watch({
     ...options,
-    // A refused key cannot recover: stop instead of watching nothing.
+    // A refused key or an unwatchable directory cannot recover: stop instead of watching nothing.
     onFatal: (error) => {
       close();
       console.error(`✗ Watch stopped: ${error.message}`);
-      process.exit(exitCodeFor(toCliError(error)));
+      // A refused key is the platform's answer; a directory that cannot be watched is the
+      // configuration's (4).
+      process.exit(
+        error instanceof PlatformError ? exitCodeFor(toCliError(error)) : EXIT_VALIDATION,
+      );
     },
   });
   process.on("SIGINT", stop);

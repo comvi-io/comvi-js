@@ -16,6 +16,8 @@ const ALLOWED = [
   "GenerateOptions",
   "GenerateResult",
   "ParamKind",
+  // The error `WatchOptions.onFatal` hears for a refused key (a type: `generate`'s errors are not a contract).
+  "PlatformError",
   "WatchOptions",
   "Watcher",
   "WireKey",
