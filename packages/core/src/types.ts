@@ -186,8 +186,7 @@ type ArgsWithNs<N, P> = [P] extends [never]
  * The type of `ns` in a call: N, one namespace. A union (`ns: "shop" | "admin"` from a variable)
  * errs on `ns`: the key and the params are checked against one catalog, and which one the call
  * reads is not known. (Checking a key against every member instead costs every call that passes
- * `ns` a per-key instantiation — measured +21 % per call in `check:types-bench`, K2 review item
- * 3 — so the union is refused; that can be loosened later without breaking code.) A property
+ * `ns` a per-key instantiation — measured +21 % per call in `check:types-bench` — so the union is refused; that can be loosened later without breaking code.) A property
  * type, resolved only for a call that passes `ns`, once per namespace.
  */
 type OneNs<N> = [N] extends [U2I<N>] ? N : N & { "ns must be one namespace, not a union": never };
@@ -234,7 +233,7 @@ type HandlerOut<V> = V extends Tag ? (Tag extends V ? (chunks: RichParts) => unk
  * `{ locale }` the locale and `{ markers: false }` opts out of editor marking; all are
  * optional members of the params object. `Rich` is what a rich key renders besides a string:
  * by default the instance's own (`i18n.t`, `RichParts`, its tag handlers given the parts,
- * whatever binding the program registered); a binding's `t` passes its node type (C2).
+ * whatever binding the program registered); a binding's `t` passes its node type.
  */
 export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   K extends KeysOf[N] | NotAKey,

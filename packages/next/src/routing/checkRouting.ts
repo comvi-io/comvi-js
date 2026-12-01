@@ -17,7 +17,7 @@ declare const __DEV__: boolean;
 
 /**
  * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
- * A module of its own: the production client build never imports it (lot B-Next fix S3).
+ * A module of its own: the production client build never imports it.
  */
 export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   checkOptions(config, ROUTING_KEYS);
@@ -58,7 +58,7 @@ export function checkRouting(config: Routing, localePrefixes?: unknown): void {
 }
 
 /**
- * Development only (fix round C2): the matcher the README documents skips a path whose last
+ * Development only: the matcher the README documents skips a path whose last
  * segment has a dot (an asset), so the middleware never sees such a `pathnames` URL. Not an
  * error: a wider matcher serves it. One warning per entry.
  */
@@ -79,7 +79,7 @@ export function warnDottedPaths(config: Routing): void {
 }
 
 /**
- * Development only (fix round C1, a named limit): a key displaced in a locale whose path is
+ * Development only (a named limit): a key displaced in a locale whose path is
  * ANOTHER page's URL in that locale. Next renders a prerendered page at its internal path
  * (`/de` + the key) and its `usePathname` gives that path on the server, where it reads as
  * the other page: the server's and the browser's `usePathname()` differ (a hydration

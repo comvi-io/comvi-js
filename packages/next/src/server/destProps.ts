@@ -35,7 +35,7 @@ export function destProps(
 }
 
 /**
- * The request's domain when it follows from the page's locale (fix round 5): every locale is
+ * The request's domain when it follows from the page's locale: every locale is
  * listed by exactly one domain, so a page in `locale` is served on that domain (the middleware
  * sends it there). Then the provider needs no request header and the page can stay static.
  * `undefined` when some locale is listed by several domains (or there are none).

@@ -12,7 +12,10 @@
 //   node scripts/check-dts-internal-refs.mjs core vue  # only the named packages
 //
 // The pattern may only be made stricter. On top of the release plan's pattern it also
-// catches `design §` wrapped across a comment line, `synthesis §n` and a dated `owner 30.10`.
+// catches `design §` wrapped across a comment line, `synthesis §n` and a dated `owner 30.10`,
+// and (lot D1-Next fix round) lot labels with a letter (`lot B`, `lot D1`), review items
+// (`review S3`, `review round`), `core request`, `fix round`, `the brief` and item labels such
+// as `D1`, `C1-Next`, `B1`.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +29,24 @@ import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
 export const DTS_INTERNAL_REF =
   /\bR[0-9]+-[0-9]+|\blot [0-9]|\breview [AB]\b|owner (decision|brief)|\bCodex\b|\bCOM-[0-9]+|\bMEDIUM [0-9]|\(H[0-9]+\)|design[\s*]+§|\bsynthesis §|\bowner [0-9]+\.[0-9]+/g;
 
+/**
+ * Process labels (lot D1-Next fix round): a lot with a letter (`lot B`, `lot D1`), a review item
+ * (`review S3`, `review round`), `core request`, `fix round`, `the brief`, and an item label such
+ * as `D1`, `C1-Next`, `B1` (not `%C3` in a percent-encoding, not Nuxt's server framework `H3`, not
+ * a size such as `5 B`).
+ */
+export const DTS_PROCESS_LABEL =
+  /\b[Ll]ot[\s*]+[A-Z][A-Za-z0-9-]*\b|\breview [A-Z][0-9]+\b|\breview round\b|\bcore request\b|\bfix round\b|\bthe brief\b|(?<![%\w-])(?!H3\b)[A-K][0-9](?:-(?:Next|Nuxt|core))?\b/g;
+
+/**
+ * Packages whose declarations still carry process labels another lot removes, with the reason;
+ * the release plan's pattern above still applies to them. An entry is removed with its cleanup.
+ */
+export const LABELS_PENDING = {
+  "@comvi/nuxt":
+    "its vendored routing core (`runtime/_vendor`, from packages/locale-routing/src) and module comments: cleaned with the core (request to the integration of lot D1)",
+};
+
 export function isDeclarationFile(file) {
   return /\.d\.(ts|mts|cts)$/.test(file);
 }
@@ -34,13 +55,17 @@ export function isDeclarationFile(file) {
  * Every match of DTS_INTERNAL_REF in the declaration files of `files`
  * (a Map of package-relative path → text), as { file, line, text }.
  */
-export function scanDeclarations(files) {
+export function scanDeclarations(files, { labels = true } = {}) {
   const matches = [];
   for (const [file, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
     if (!isDeclarationFile(file)) continue;
     // The whole text, not line by line: a reference may be wrapped across two lines.
     const lines = text.split("\n");
-    for (const match of text.matchAll(DTS_INTERNAL_REF)) {
+    const found = [
+      ...text.matchAll(DTS_INTERNAL_REF),
+      ...(labels ? text.matchAll(DTS_PROCESS_LABEL) : []),
+    ];
+    for (const match of found) {
       const line = text.slice(0, match.index).split("\n").length;
       matches.push({ file, line, text: match[0], source: lines[line - 1].trim() });
     }
@@ -75,12 +100,12 @@ export async function readTarball(tarballPath) {
  * Scan one tarball. A typed package (`requireDeclarations`) whose tarball holds no
  * declaration file is an error, not a pass: there would be nothing to scan.
  */
-export async function scanTarball(tarballPath, { requireDeclarations = true } = {}) {
+export async function scanTarball(tarballPath, { requireDeclarations = true, labels = true } = {}) {
   const files = await readTarball(tarballPath);
   if (requireDeclarations && ![...files.keys()].some(isDeclarationFile)) {
     throw new Error(`${path.basename(tarballPath)}: no declaration file in the tarball`);
   }
-  return scanDeclarations(files);
+  return scanDeclarations(files, { labels });
 }
 
 function packTarball(packageDir, destDir) {
@@ -118,7 +143,10 @@ async function main() {
       // `@comvi/editor` ships a script bundle without types; it is packed and scanned too.
       const matches = await scanTarball(packTarball(packageDir, tmp), {
         requireDeclarations: TYPED_PACKAGES.includes(path.basename(packageDir)),
+        labels: !LABELS_PENDING[name],
       });
+      if (LABELS_PENDING[name])
+        console.error(`${name}: process labels not checked yet: ${LABELS_PENDING[name]}`);
       total += matches.length;
       for (const m of matches) {
         console.log(`${name} ${m.file}:${m.line}  ${JSON.stringify(m.text)}  | ${m.source}`);

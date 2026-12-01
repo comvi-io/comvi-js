@@ -145,7 +145,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   /**
    * A redirect's URL: `pathname` (generated, no base path) and `search` on the request's
    * origin and base path. Without `trailingSlash` it is Next's own URL object, which keeps the
-   * slash the request carried (lot B, unchanged); with it, a plain URL, so the slash is the
+   * slash the request carried; with it, a plain URL, so the slash is the
    * policy's (Next's URL object would put back the request's).
    */
   const locationOf = (request: NextRequest, pathname: string, search: string): URL | string => {
@@ -464,8 +464,8 @@ function shouldSkipPath(pathname: string): boolean {
 
 /**
  * The 404 of routing contract 5.3: a rewrite to Next's own `/_not-found` route, the app's
- * root not-found with status 404 for a document, an RSC and a prefetch request (probe 1 of
- * lot C1-Next, Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
+ * root not-found with status 404 for a document, an RSC and a prefetch request (probed on
+ * Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
  * the locale header names the locale the request selected.
  */
 function notFound(request: NextRequest, locale: string): NextResponse {

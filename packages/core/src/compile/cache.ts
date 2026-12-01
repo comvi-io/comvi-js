@@ -41,7 +41,7 @@ const SYNTAX_START = /[{'<]/;
 /**
  * Compiles one template. `key` names the message in reports; a template that fails
  * to compile renders `key` (or the template itself without one) and hands a `syntax`
- * report to the env of every render; an instance reports it once (lot K1 D1), a render
+ * report to the env of every render; an instance reports it once, a render
  * without an env prints it each time in development.
  */
 export const compile = (template: string, key?: string): Compiled => {

@@ -224,7 +224,7 @@ function templateUrl(
 }
 
 /**
- * THE normalization of an object href (fix round item 6), for `<Link>`, the router,
+ * THE normalization of an object href, for `<Link>`, the router,
  * `getPathname` and `getAlternates` alike: the pathname without its own `?`/`#` part; the
  * suffix from that part, then `query` (or `search`) joined with `&`, then `hash` (else the
  * pathname's own); one trailing slash kept as written.
@@ -287,8 +287,8 @@ function formatQuery(query: HrefObject["query"]): string {
 }
 
 /**
- * `""` (a string, or an object href whose `pathname` is `""`) is "no URL" (lot D2 fix round
- * S5): what the path functions return where a page has none. It stays `""` through every API,
+ * `""` (a string, or an object href whose `pathname` is `""`) is "no URL":
+ * what the path functions return where a page has none. It stays `""` through every API,
  * so it never becomes the home page; the root is written `"/"`.
  */
 export const isNoUrl = (href: unknown): boolean =>

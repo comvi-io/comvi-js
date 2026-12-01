@@ -8,15 +8,14 @@ import {
 declare const __DEV__: boolean;
 
 /**
- * The keys of `defineRouting` (routing contract 2.1): the shared list plus `use` (review S3 of
- * lot D1: the plugins are a key of the ROUTING object, so every URL producer reads them; core
- * request 2 of the lot D1-Next report adds it to `DEFINE_ROUTING_KEYS`).
+ * The keys of `defineRouting` (routing contract 2.1): the shared list plus `use` (the plugins
+ * are a key of the ROUTING object, so every URL producer reads them).
  */
 export const ROUTING_KEYS: readonly string[] = [...DEFINE_ROUTING_KEYS, "use"];
 
 /**
- * Keys lot D1 implements in this adapter that the shared check still answers `later` for (core
- * request 1: `LATER_KEYS` keeps them for the adapter lots). Each is checked by its own function
+ * Keys this adapter implements that the shared check still answers `later` for. Each is checked
+ * by its own function
  * (`checkLocalePrefixes`, `checkUse` and the `domains` plugin's check) or below.
  */
 export const UNLOCKED: readonly string[] = [
@@ -28,9 +27,8 @@ export const UNLOCKED: readonly string[] = [
 
 /**
  * The shared schema check of the options (`allowed`: the keys of `defineRouting` or of
- * `createMiddleware`), with what lot D1 implements in this adapter accepted although the shared
- * check still answers `later` for it (core request 1 of the lot D1-Next report: `LATER_KEYS`
- * and `ADAPTER_LATER_VALUES["@comvi/next"]` keep them for the adapter lots), and
+ * `createMiddleware`), with what this adapter implements accepted although the shared check
+ * still answers `later` for it, and
  * `trustForwardedHost` a boolean. Development and build only (its callers fold it out).
  */
 export function checkOptions(config: object, allowed: readonly string[]): void {
@@ -52,8 +50,7 @@ export function checkOptions(config: object, allowed: readonly string[]): void {
 
 /**
  * Routing contract 5.4: `domains` with next.config `output: "export"` (static files, no
- * middleware to read the host) is a build error, `domain_export` (core request 3: the code joins
- * the shared table for `nuxt generate` too).
+ * middleware to read the host) is a build error, `domain_export`.
  */
 /** The sentence of `domain_export`, this package's own code (the README table lists it). */
 export const DOMAIN_EXPORT =
