@@ -1051,6 +1051,13 @@ const APPS = {
       pins: { nuxt: "4.6.2" },
       overrides: { vite: "8.3.5" },
       env: { COMVI_E2E_NEVER: "1" },
+      // case 9 (orchestrator 02.12): a page false in one locale under never stops the build
+      mustFail: [
+        {
+          env: { COMVI_E2E_NEVER_FALSE: "1" },
+          text: "where locales share one unprefixed route table",
+        },
+      ],
     },
     checks: neverChecks(),
   },

@@ -189,6 +189,8 @@ export default defineNuxtConfig({
             // A nested layout with its index page, translated (review R2d B1).
             "/ops": { de: "/betrieb" },
             "/ops/logs": { de: "/betrieb/protokolle" },
+            // case 9 (a build that must fail): a page switched off in one locale under never
+            ...(process.env.COMVI_E2E_NEVER_FALSE === "1" ? { "/plurals": { uk: false } } : {}),
           }
         : {
             "/about": { de: "/ueber-uns", uk: "/про-нас" },

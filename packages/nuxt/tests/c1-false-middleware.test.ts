@@ -65,7 +65,10 @@ function app(map: PathnamesMap = MAP) {
     {},
   );
   mockRuntimeConfig.public.comvi.localePrefix = MODE;
-  setPathnames(structuredClone(effective), { unprefixed: [], names: tables.names });
+  setPathnames(structuredClone(effective), {
+    unprefixed: MODE === "never" ? LOCALES : [],
+    names: tables.names,
+  });
   const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
   setRouterOverride(router);
   return router;
@@ -478,7 +481,7 @@ describe("owner 02.12: a page missing in the cookie's locale keeps the cookie", 
 });
 
 describe("owner 02.12, case 9: never", () => {
-  it("Nuxt accepts a page false in one locale under never; a prefixed URL there is a switch's transit, so the rule keeps nothing", async () => {
+  it("under never a prefixed URL is a switch's transit: the rule keeps nothing (defence; the module refuses such a map)", async () => {
     const pages = PAGES();
     const { map, tables } = generateRoutes(
       pages,
@@ -539,5 +542,22 @@ describe("a switch between two locales of the same page writes the cookie", () =
       locale: "uk",
       cookie: null,
     });
+  });
+});
+
+/**
+ * Parity question for the merge (orchestrator, 02.12 round 2): under `never` the MODULE refuses a
+ * page `false` in one locale at setup (the core's grammar, `unprefixed` = every locale), so a
+ * visitor never meets one; the route table builder alone does not check it (the module does it
+ * first). Pinned at the module and on the never stand (a build that must fail).
+ */
+describe("case 9: never with a page false in one locale", () => {
+  it("the module stops the build, naming the key and the locale", async () => {
+    const { checkPathnames } = await import("../src/routes");
+    expect(() =>
+      checkPathnames(MAP, LOCALES, "@comvi/nuxt", { emptyRest: true, unprefixed: LOCALES }),
+    ).toThrow(
+      '`comvi.pathnames["/about"]["de"]` cannot be `false` where locales share one unprefixed route table',
+    );
   });
 });
