@@ -7,7 +7,6 @@ import { abortNavigation, createError } from "#app";
 import { pathnames, unprefixed, names } from "#build/comvi.pathnames-data";
 import {
   alternatesOf,
-  pathAlternates,
   compilePathnames,
   encodeCaptures,
   encodeSegment,
@@ -32,6 +31,7 @@ import {
   type Resolved,
 } from "../_vendor/locale-routing";
 import { urlIn } from "../utils/locale-path";
+import { pathOnly } from "./no-map";
 import type { Current, RouteLike, RoutingConfig } from "./names";
 import type { Detected } from "../utils/detect";
 
@@ -382,7 +382,7 @@ export function alternates(
     return out;
   }
   const rest = splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
-  return pathAlternates(config, rest, locale, langs, config.destOf);
+  return pathOnly(config, rest, locale, langs);
 }
 
 /** An href the app wrote, in a locale (`sw`: a named switch; a page outside i18n has none). */

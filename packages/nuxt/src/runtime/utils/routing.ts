@@ -12,5 +12,8 @@ import type { RequestHosts } from "../routing/hosts";
 export function useRouting(): { routing: RoutingConfig; hosts: RequestHosts } {
   const base = routingOf(useRuntimeConfig().public.comvi);
   const hosts = useHosts(base, compiledMap());
-  return { routing: hosts.destOf ? { ...base, destOf: hosts.destOf } : base, hosts };
+  return {
+    routing: hosts.destOf ? { ...base, destOf: hosts.destOf, oneUrl: hosts.oneUrl } : base,
+    hosts,
+  };
 }

@@ -312,7 +312,8 @@ describe("5.9 the module key alternateLinks", () => {
     expect(app).toBe(
       'import { alternateLinks } from "/resolved/./runtime/_vendor/locale-routing";\n' +
         'import { appHosts } from "/resolved/./runtime/routing/use-hosts";\n' +
-        'export const useHosts = appHosts([...(import.meta.server ? [alternateLinks({"origin":"https://example.com"})] : [])], {});\n',
+        'import { useHosts as none } from "/resolved/./runtime/routing/no-hosts";\n' +
+        'export const useHosts = import.meta.server ? appHosts([alternateLinks({"origin":"https://example.com"})], {}) : none;\n',
     );
   });
 

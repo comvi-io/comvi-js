@@ -3,7 +3,7 @@
  * no name table: a clone's name is derived with the module's naming rule.
  */
 import {
-  pathAlternates,
+  collectAlternates,
   finishUrl,
   prefixUse,
   splitLocalePrefix,
@@ -58,13 +58,25 @@ export const routeUrl = (
   return finishUrl(at.routing, rest(pathname, c), locale, at.o);
 };
 
+/**
+ * The core's `pathAlternates` without its domains step unless the app has domains: each locale's
+ * SEO URL (`op` 2, on its home with `destOf`), one hreflang per URL through `oneUrl` (review N7),
+ * which only `#build/comvi.hosts` with domains supplies (an app without them ships none of it).
+ */
+export const pathOnly = (c: RoutingConfig, path: string, locale: string, langs: boolean) => {
+  const out = collectAlternates(c.locales, c.defaultLocale, locale, langs, (l) =>
+    finishUrl(c, path, l, { op: 2, dest: c.destOf && c.destOf(l, 2) }),
+  );
+  return c.oneUrl ? c.oneUrl(out) : out;
+};
+
 export const alternates = (
   _route: RouteLike,
   pathname: string,
   locale: string,
   c: RoutingConfig,
   langs: boolean,
-): Alternates => pathAlternates(c, rest(pathname, c), locale, langs, c.destOf);
+): Alternates => pathOnly(c, rest(pathname, c), locale, langs);
 
 export function localizeHref(href: string, locale: string, c: RoutingConfig, sw = false): string {
   const q = href.search(/[?#]/);

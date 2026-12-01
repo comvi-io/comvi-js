@@ -491,21 +491,22 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     if (options.alternateLinks !== false)
       checkLinks(options.alternateLinks, { ...routing, locales: localeCodes, domains });
     const hostsContents = () => {
-      if (!domains && !links)
-        return `export * from ${JSON.stringify(resolve("./runtime/routing/no-hosts"))};\n`;
-      const plugins = [
-        ...(domains ? ["domains"] : []),
-        ...(links
-          ? [
-              `...(import.meta.server ? [alternateLinks(${JSON.stringify(links === true ? {} : { origin: links.origin })})] : [])`,
-            ]
-          : []),
-      ];
-      return (
-        `import { ${[domains && "domains", links && "alternateLinks"].filter(Boolean).join(", ")} } from ${vendor};\n` +
-        `import { appHosts } from ${JSON.stringify(resolve("./runtime/routing/use-hosts"))};\n` +
-        `export const useHosts = appHosts([${plugins.join(", ")}], ${hostsData});\n`
-      );
+      const none = JSON.stringify(resolve("./runtime/routing/no-hosts"));
+      if (!domains && !links) return `export * from ${none};\n`;
+      const use = JSON.stringify(resolve("./runtime/routing/use-hosts"));
+      const link = links
+        ? `alternateLinks(${JSON.stringify(links === true ? {} : { origin: links.origin })})`
+        : "";
+      // `import.meta.server` is folded in each build: the browser's has no `alternateLinks` (and,
+      // without domains, nothing of the hosts code at all).
+      return domains
+        ? `import { domains${links ? ", alternateLinks" : ""} } from ${vendor};\n` +
+            `import { appHosts } from ${use};\n` +
+            `export const useHosts = appHosts([domains${links ? `, ...(import.meta.server ? [${link}] : [])` : ""}], ${hostsData});\n`
+        : `import { alternateLinks } from ${vendor};\n` +
+            `import { appHosts } from ${use};\n` +
+            `import { useHosts as none } from ${none};\n` +
+            `export const useHosts = import.meta.server ? appHosts([${link}], ${hostsData}) : none;\n`;
     };
     addTemplate({ filename: "comvi.hosts.mjs", getContents: hostsContents });
     const nitroHostsContents = () =>

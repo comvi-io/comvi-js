@@ -1,5 +1,13 @@
 import { request as http } from "@playwright/test";
-import { BASE, cookieOf, expect, hydrated, markOf, test } from "./nuxt-variant.helpers";
+import {
+  BASE,
+  cookieOf,
+  expect,
+  expectNoD1Code,
+  hydrated,
+  markOf,
+  test,
+} from "./nuxt-variant.helpers";
 
 /**
  * Lot D2 on a production build of the Nuxt apps with `COMVI_E2E_D2=1` (the `*-d2` stands): the
@@ -97,4 +105,8 @@ test("5.10: the layer's page, its pathnames key and its factory", async ({ page 
   await expect(page.getByTestId("page-mark")).toHaveAttribute("data-page", "/layered");
   // The layer's factory loads the catalogs in the browser too: the nav is translated.
   await expect(page.getByTestId("nav-home")).not.toHaveText("nav.home");
+});
+
+test("D1 (5.12): no code of comvi.domains or comvi.alternateLinks in the client or server build", () => {
+  expectNoD1Code(process.env.E2E_APP_DIR!);
 });

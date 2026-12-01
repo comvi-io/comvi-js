@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test as base, expect, type Page, type APIRequestContext } from "@playwright/test";
+import { expectNoD1Code } from "./nuxt-variant.helpers";
 
 /**
  * Lot 7 scenarios (owner brief 2026-11-11 §5) on a production build of `test-apps/nuxt4`
@@ -1265,6 +1266,9 @@ test("20: the production client build carries nothing of development or validati
     "the router is strict",
   ])
     expect(client, text).not.toContain(text);
+  // Lot D1 (5.12): an app without `comvi.domains` and `comvi.alternateLinks` ships none of their
+  // code, on either side (the domains stands are the control: they carry it).
+  expectNoD1Code(APP_DIR);
 });
 
 // ---------------------------------------------------------------------------------------------

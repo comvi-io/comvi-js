@@ -7,6 +7,8 @@
  */
 import {
   domainRedirectUrl,
+  oneLocalePerUrl,
+  type Alternates,
   requestHost,
   routingPlugins,
   type CompiledPathnames,
@@ -31,6 +33,8 @@ export interface RequestHosts {
   readonly scope?: { defaultLocale: string; locales: readonly string[] };
   /** the destination of a URL in a locale (`finishUrl`'s `dest`); absent: no domains */
   readonly destOf?: DestOf;
+  /** with domains, one hreflang per URL (the core's `oneLocalePerUrl`) */
+  readonly oneUrl?: (alternates: Alternates) => Alternates;
   /** the absolute, prefixed URL of a page on another domain (5.4), or `undefined`: this host */
   away?(path: string, locale: string): string | undefined;
   /** the headers of a continued response (5.9's one rule), on the server */
@@ -65,6 +69,7 @@ export function hostsFor(use: readonly RoutingPlugin[], data: HostsData) {
       return {
         scope: scope.scope,
         destOf,
+        oneUrl: destOf && ((alternates) => oneLocalePerUrl(alternates, destOf)),
         away(path, locale) {
           const dest = destOf && destOf(locale, 0);
           return dest && dest.o ? domainRedirectUrl(shape, path, locale, dest) : undefined;

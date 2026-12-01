@@ -67,6 +67,8 @@ export interface RoutingConfig {
   trailingSlash?: boolean;
   /** Routing contract 5.4 (`comvi.domains`): where a URL in a locale goes; absent without domains. */
   destOf?: DestOf;
+  /** With `comvi.domains`: one hreflang per URL (the core's `oneLocalePerUrl`, review N7). */
+  oneUrl?: (alternates: Alternates) => Alternates;
 }
 
 /** The routing every URL helper reads, from `runtimeConfig.public.comvi`. */
