@@ -2539,3 +2539,16 @@ Budgets: client 12,438 → 13,149; client-map 15,197 → 16,391; server 13,056 �
 esbuild graph gate and the client text checks are unchanged and green); what it pays is the
 middleware's 5.3 branches, `useLocaleParams` (consulted by the switch, the link and the head) and
 the `alternates`/`routeUrl` seam.
+
+After the table above (same day, same method, no budget changed):
+
+| Step (commit)                                                                                                                                     |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| docs-snippets and smoke only (`780c749b`)                                                                                                         |     12,522 |     15,610 |     13,068 |     16,145 |     28,389 |
+| core `hasUrl` merged (`fb19f8e6`)                                                                                                                 |          0 |        +26 |          0 |        +25 |        +23 |
+| values validated per locale (production: no URL; development: thrown where given), inert `to=""` (`18b9f131`, with `pageUrl` for the reselection) |        +24 |       +206 |        +20 |       +193 |          0 |
+| the reselection through the core's `hasUrl` instead of `pageUrl`                                                                                  |          0 |        +11 |          0 |        +15 |          0 |
+| **end**                                                                                                                                           | **12,546** | **15,853** | **13,088** | **16,378** | **28,412** |
+
+In the Nuxt graphs `pageUrl` stays (the links and the head need the URL string), so `hasUrl` adds its
+own small function rather than saving the encoder: +11 / +15 B on the map rows.
