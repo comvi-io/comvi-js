@@ -3,15 +3,9 @@
  * of 2.3, on literal maps, through the functions both adapters call.
  */
 import { describe, expect, it } from "vitest";
-import {
-  compilePathnames,
-  encodePath,
-  prefixPath,
-  resolvePath,
-  slugLocale,
-  toCanonical,
-  toLocalized,
-} from "../src/index";
+import { compilePathnames, encodePath, resolvePath, slugLocale, toCanonical } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
+import { toLocalized } from "./helpers/test-only";
 
 const MAP = {
   "/about": { de: "/über-uns", uk: "/про-нас", fr: "/info" },

@@ -12,10 +12,10 @@ import {
   routingWork,
   slugLocale,
   toCanonical,
-  toLocalized,
   validatePathnames,
   type PathnamesMap,
 } from "../src/index";
+import { toLocalized } from "./helpers/test-only";
 
 const LOCALES = ["en", "de", "fr"];
 /** A map the validator accepts for the grammar, compiled. */

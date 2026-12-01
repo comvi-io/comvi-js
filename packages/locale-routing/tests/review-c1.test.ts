@@ -14,10 +14,10 @@ import {
   pageUrl,
   resolvePath,
   toCanonical,
-  toLocalized,
   validatePathnames,
   type PathnamesMap,
 } from "../src/index";
+import { toLocalized } from "./helpers/test-only";
 
 const LOCALES = ["en", "de", "fr"];
 const AS_NEEDED = { defaultLocale: "en", localePrefix: "as-needed" } as const;

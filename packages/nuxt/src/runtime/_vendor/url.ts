@@ -515,20 +515,6 @@ export function setQueryParamInSuffix(
 }
 
 /**
- * The prefix of a path in a mode, without a map or a destination: {@link finishUrl} for
- * navigation. For the callers without a map (Nuxt's runtime, Next without `pathnames`).
- */
-export function prefixPath(
-  path: string,
-  locale: string,
-  defaultLocale: string,
-  localePrefix: LocalePrefixMode,
-  localePrefixes?: LocalePrefixes,
-): string {
-  return finishUrl({ defaultLocale, localePrefix, localePrefixes }, path, locale);
-}
-
-/**
  * THE `Location` of a redirect to another domain (`dest.o` set): absolute on the destination
  * and ALWAYS prefixed, whatever the mode (`never` included), because the destination has no
  * cookie for the locale and its `/` would detect again: the URL carries the locale, the

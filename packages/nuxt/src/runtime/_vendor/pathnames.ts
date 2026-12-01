@@ -619,21 +619,6 @@ export function toCanonical(
   return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
 }
 
-/**
- * The public prefix-less path of an href in `locale` ({@link pathIn}: `""` where the page is
- * `false` there or its URL there is another page's); off the map: `path`. Trailing slash
- * kept. A test convenience: no adapter calls it.
- */
-export function toLocalized(
-  c: CompiledPathnames | undefined,
-  path: string,
-  locale: string,
-): string {
-  const r = c && resolveHref(c, path);
-  const p = r && pathIn(c!, r, locale);
-  return r ? (p === undefined ? "" : p + trailing(path)) : path;
-}
-
 // ---------------------------------------------------------------------------
 // Values the app supplies (5.5, 5.2; the design stages 1 and 3): DECODED parameter
 // values, encoded once per segment into wire captures. Not in the middleware.

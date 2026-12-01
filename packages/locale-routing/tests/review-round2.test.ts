@@ -14,12 +14,12 @@ import {
   localeFreeSegment,
   localeOf,
   pathIn,
-  prefixPath,
   splitLocalePrefix,
   stripLocalePrefix,
   validatePathnames,
   type LocalePrefixMode,
 } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
 
 describe("r2-1. a runtime locale never makes a URL leave the origin or add a dot segment", () => {
   const BASE = "https://app.test/de/page";

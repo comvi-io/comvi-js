@@ -10,7 +10,6 @@ import {
   domainDestOf,
   domainOf,
   domains,
-  domainScope,
   domainsUnprefixed,
   finishUrl,
   homeOf,
@@ -24,6 +23,7 @@ import {
   type DomainConfig,
   type LocaleDetectionSource,
 } from "../src/index";
+import { domainScope } from "./helpers/test-only";
 
 const LOCALES = ["en", "de", "fr"];
 /** Codex's case (5.4): a.test (default en, also de), b.test (home of de), c.test (fr). */

@@ -12,9 +12,9 @@ import {
   routingWork,
   slugLocale,
   toCanonical,
-  toLocalized,
   type PathnamesMap,
 } from "../src/index";
+import { toLocalized } from "./helpers/test-only";
 
 /** The map behind a proxy that counts how often it is enumerated and read. */
 function counted(map: PathnamesMap) {

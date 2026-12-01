@@ -15,11 +15,11 @@ import {
   domainRedirectUrl,
   finishUrl,
   formatUrl,
-  prefixPath,
   type LocalePrefixMode,
   type RoutingShape,
   type UrlOp,
 } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
 
 const MODES: LocalePrefixMode[] = ["always", "as-needed", "never", "prefix-and-default"];
 const MAP = compilePathnames(

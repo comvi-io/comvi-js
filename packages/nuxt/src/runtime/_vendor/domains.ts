@@ -80,19 +80,6 @@ export function domainDestOf(
 }
 
 /**
- * The locales and the default a host serves (`selectLocale`'s `scope`): detection
- * chooses among them, step 4 gives the domain's default. An unknown host: `undefined` (the
- * configured ones).
- */
-export function domainScope(
-  domains: readonly DomainConfig[],
-  host: string | undefined,
-): { defaultLocale: string; locales: readonly string[] } | undefined {
-  const d = domainOf(domains, host);
-  return d && { defaultLocale: d.defaultLocale, locales: d.locales };
-}
-
-/**
  * `U` of the design with domains: the locales that share the one unprefixed route table.
  * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
  * `defaultLocale` and each domain's default (each once, the top first), when that is more than

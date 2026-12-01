@@ -8,8 +8,6 @@
 import { describe, expect, it } from "vitest";
 import {
   compilePathnames,
-  prefixPath,
-  toLocalized,
   type PathnamesMap,
   extractLocaleFromPath,
   setQueryParamInSuffix,
@@ -17,6 +15,8 @@ import {
   stripLocalePrefix,
 } from "../src/index";
 import type { LocalePrefixMode } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
+import { toLocalized } from "./helpers/test-only";
 
 const LOCALES = ["en", "de", "uk"] as const;
 

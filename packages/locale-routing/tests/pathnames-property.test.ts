@@ -98,7 +98,6 @@ import {
   customLocale,
   domainDestOf,
   domainRedirectUrl,
-  domainScope,
   domainsUnprefixed,
   type DomainConfig,
   type LocaleDetectionSource,
@@ -139,6 +138,7 @@ import {
 } from "../src/index";
 import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
 import { linearWork, routePatterns, type RoutePattern } from "@comvi/test-utils/regexSteps";
+import { domainScope } from "./helpers/test-only";
 
 export const SEED = 0x0c0ffee;
 const CONFIGS_PER_GRAMMAR = 260;

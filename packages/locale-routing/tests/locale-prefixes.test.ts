@@ -22,6 +22,7 @@ import {
   templateRef,
   validatePathnames,
 } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
 
 const LOCALES = ["en", "en-GB", "de"];
 const PREFIXES = { "en-GB": "/uk" };
@@ -160,8 +161,7 @@ describe("review N10, S4c: messages name a prefix as a prefix; prefixPath writes
       /`localePrefixes` must be an object of locales\.$/,
     );
   });
-  it("prefixPath takes the prefixes (Nuxt's lot A callers write the prefix, never the code)", async () => {
-    const { prefixPath } = await import("../src/index");
+  it("prefixPath takes the prefixes (callers write the prefix, never the code)", () => {
     expect(prefixPath("/about", "en-GB", "en", "as-needed", PREFIXES)).toBe("/uk/about");
     expect(prefixPath("/about", "en-GB", "en", "as-needed")).toBe("/en-GB/about");
   });
