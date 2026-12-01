@@ -2339,6 +2339,21 @@ with empty/dot prefixes skipped (B1r2 item 1, +16), the case-insensitive locale 
 the `__proto__` parameter rule in the parser), 5 (+17). The module row: validation rules
 (B1r 4, 5, 12, 15: +465; B1r2 2, 3, 4, 8: +289).
 
+## 2026-12-01: lot B1r3 (validator cost), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row            | before (`4ec3c616`) |  after | Budget                                    |
+| -------------- | ------------------: | -----: | ----------------------------------------- |
+| fw-nuxt-module |              18,649 | 19,111 | **18,793 → 20,067** = ceil(19,111 × 1.05) |
+
+What cost the bytes (+462): the bucketed pair search of `validatePathnames` (an index of
+records by first literal segment / exact literal text / leading parameter, the union index
+over the namespaces sharing the unprefixed table, a memo of template pairs, and the
+first-violation ordering that keeps the reported error unchanged). Measured on the validator
+alone (esbuild, min+gz): 3,526 → 3,995 (+469). Every other row is unchanged; the Next rows do
+not bundle the validator in production.
+
 ## 2026-12-01: lot B-Nuxt (localized pathnames in `@comvi/nuxt`), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before:

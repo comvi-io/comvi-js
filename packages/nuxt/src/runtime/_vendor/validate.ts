@@ -1,6 +1,13 @@
 // GENERATED from packages/locale-routing/src/validate.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { compareRank, encodePath, parseTemplate, rankOf, type Template } from "./pathnames";
+import {
+  compareRank,
+  encodePath,
+  parseTemplate,
+  rankOf,
+  routingWork,
+  type Template,
+} from "./pathnames";
 
 // ---------------------------------------------------------------------------
 // Configuration errors: ONE table of codes, the same texts in both frameworks.
@@ -125,6 +132,7 @@ const fillT = (t: Template, c: Record<string, string>): string[] => [
 
 /** Do two templates match at least one common URL (design note B.1)? */
 export function intersects(a: Template, b: Template): boolean {
+  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.pairs++;
   const [aLo, aHi] = lengths(a);
   const [bLo, bHi] = lengths(b);
   if (Math.max(aLo, bLo) > Math.min(aHi, bHi)) return false;
@@ -184,7 +192,16 @@ export function validatePathnames(
     if (segments.some((s) => s === "." || s === ".."))
       throw routingError(pkg, "dot_segment", where);
     const first = segments[1]!;
-    if (locales.includes(first)) throw routingError(pkg, "locale_segment", where, ` ("${first}")`);
+    // The prefix is read in any case (B1r2 item 5), in every mode (under `never` too, where a
+    // leading locale code is read as a prefix and removed): so is this rule (B1r3).
+    const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
+    if (code !== undefined)
+      throw routingError(
+        pkg,
+        "locale_segment",
+        where,
+        code === first ? ` ("${first}")` : ` ("${first}", the locale "${code}")`,
+      );
     const t = parseTemplate(path, !!opts && opts.emptyRest);
     if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
     // Nuxt's `/[[x]]` alone matches "/" (B1r item 12: no route can keep it off the index page
@@ -254,19 +271,63 @@ export function validatePathnames(
       }
     }
   }
+  const rec = (key: string, ns: string) => (ns ? recordOf(key, ns) : key);
+  // B1r3: pairs are examined only where two records CAN meet. A literal record meets a
+  // literal of the same encoded text or a pattern; two templates whose first segments are
+  // different literals never meet. So each namespace's records are bucketed by their first
+  // literal segment (a pattern with a leading parameter or catch-all goes to `*`, which meets
+  // everything), and a record is compared with its compatible buckets only, in the original
+  // order (the first error reported is unchanged).
+  type Ix = Map<string, Map<number, number[]>>;
+  const store = (t: Template): string[] =>
+    !t.t && t.f.every((x) => typeof x === "string")
+      ? ["=" + t.f.join("/"), "<" + t.f[0]]
+      : typeof t.f[0] === "string"
+        ? [">" + t.f[0]]
+        : ["*"];
+  const index = (spaces: readonly string[]): Ix => {
+    const ix: Ix = new Map();
+    spaces.forEach((ns, n) =>
+      keys.forEach((key, j) => {
+        for (const b of store(tpl.get(rec(key, ns))!)) {
+          let byKey = ix.get(b);
+          if (!byKey) ix.set(b, (byKey = new Map()));
+          let list = byKey.get(j);
+          if (!list) byKey.set(j, (list = []));
+          list.push(n);
+        }
+      }),
+    );
+    return ix;
+  };
+  /** The [key index, namespace indexes] that may meet template `t`, in key order. */
+  const near = (t: Template, ix: Ix, spaces: number): Array<[number, number[]]> => {
+    const lit = !t.t && t.f.every((x) => typeof x === "string");
+    const first = t.f[0];
+    if (typeof first !== "string") {
+      const every = Array.from({ length: spaces }, (_, n) => n);
+      return keys.map((_, j) => [j, every]);
+    }
+    const out: Array<[number, number[]]> = [];
+    for (const b of [lit ? "=" + t.f.join("/") : "<" + first, ">" + first, "*"])
+      for (const entry of ix.get(b) || []) out.push(entry);
+    return out.sort((x, y) => x[0] - y[0]);
+  };
   // Pairs in one namespace: the keys (`""`) and each locale's records.
   const seen = new Map<string, string>();
   for (const locale of ["", ...locales]) {
+    const ix = index([locale]);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!;
-      const path = locale ? recordOf(key, locale) : key;
+      const path = rec(key, locale);
       const where = locale ? `${keyAt(key)} in "${locale}" ("${path}")` : keyAt(key);
       const other = seen.get(`${locale}\n${encodePath(path)}`);
       if (other !== undefined) throw routingError(pkg, "duplicate", where, ` (${keyAt(other)})`);
       seen.set(`${locale}\n${encodePath(path)}`, key);
-      for (let j = 0; j < i; j++) {
+      for (const [j] of near(tpl.get(path)!, ix, 1)) {
+        if (j >= i) break;
         const otherKey = keys[j]!;
-        const otherPath = locale ? recordOf(otherKey, locale) : otherKey;
+        const otherPath = rec(otherKey, locale);
         checkPair(
           path,
           otherPath,
@@ -281,31 +342,49 @@ export function validatePathnames(
   // there (A.1 step 3), so it must not overlap another page's record in another locale
   // (B1r item 4: else one unprefixed URL is two pages, by the cookie).
   const shared = opts && opts.unprefixed && opts.unprefixed.length ? ["", ...opts.unprefixed] : [];
-  const rec = (key: string, ns: string) => (ns ? recordOf(key, ns) : key);
   const inNs = (ns: string) => (ns ? `in "${ns}"` : "as a key");
-  for (const l1 of shared) {
-    for (const l2 of shared) {
-      if (l1 === l2) continue;
-      for (const k1 of keys) {
-        for (const k2 of keys) {
-          if (k1 === k2) continue;
-          const a = tpl.get(rec(k1, l1))!;
-          const b = tpl.get(rec(k2, l2))!;
-          if (!intersects(a, b)) continue;
-          const order = compareRank(rankOf(a), rankOf(b));
+  // One index over the union of the shared namespaces (B1r3): per record of `l1`, its
+  // compatible records in every other namespace at once. The violation reported is the one
+  // the loops `l1, l2, k1, k2` (in that order) meet first, as before.
+  const union = index(shared);
+  const met = new Map<string, number>();
+  shared.forEach((l1, n1) => {
+    let first: [number, number, number] | undefined;
+    keys.forEach((k1, i1) => {
+      const a = tpl.get(rec(k1, l1))!;
+      for (const [i2, spaces] of near(a, union, shared.length)) {
+        if (i2 === i1) continue;
+        const k2 = keys[i2]!;
+        for (const n2 of spaces) {
+          if (n2 === n1) continue;
+          const l2 = shared[n2]!;
+          // The same two texts meet the same way in every namespace pair: examined once.
+          const pair = rec(k1, l1) + "\n" + rec(k2, l2);
+          let order = met.get(pair);
+          if (order === undefined) {
+            const b = tpl.get(rec(k2, l2))!;
+            met.set(pair, (order = intersects(a, b) ? compareRank(rankOf(a), rankOf(b)) : NaN));
+          }
+          if (Number.isNaN(order)) continue; // they do not meet
           const winner = order < 0 ? k1 : k2;
           if (order === 0 || encodePath(rec(winner, l1)) !== encodePath(rec(winner, l2))) {
-            throw routingError(
-              pkg,
-              "unprefixed_overlap",
-              `${keyAt(k1)} ${inNs(l1)} ("${rec(k1, l1)}")`,
-              ` (${keyAt(k2)} ${inNs(l2)}, "${rec(k2, l2)}")`,
-            );
+            const at: [number, number, number] = [n2, i1, i2];
+            if (!first || (n2 - first[0] || i1 - first[1] || i2 - first[2]) < 0) first = at;
           }
         }
       }
+    });
+    if (first) {
+      const [n2, i1, i2] = first;
+      const [k1, k2, l2] = [keys[i1]!, keys[i2]!, shared[n2]!];
+      throw routingError(
+        pkg,
+        "unprefixed_overlap",
+        `${keyAt(k1)} ${inNs(l1)} ("${rec(k1, l1)}")`,
+        ` (${keyAt(k2)} ${inNs(l2)}, "${rec(k2, l2)}")`,
+      );
     }
-  }
+  });
   // Under `never` the public-winner hop of the fixed point (B.3) runs in the cookie's
   // locale: where a page outranks another in a locale's records, it must outrank it among
   // the keys for the SAME parameter values, or one unprefixed URL is two pages by cookie
@@ -313,9 +392,11 @@ export function validatePathnames(
   // `/blog/neu` is the blog page in English and the "new" page in German). Checked on the
   // most general URL of the two records' intersection, one per length.
   for (const l of (opts && opts.unprefixed) || []) {
+    const ix = index([l]);
     for (const lowKey of keys) {
-      for (const highKey of keys) {
-        const low = tpl.get(recordOf(lowKey, l))!;
+      const low = tpl.get(recordOf(lowKey, l))!;
+      for (const [h] of near(low, ix, 1)) {
+        const highKey = keys[h]!;
         const high = tpl.get(recordOf(highKey, l))!;
         if (
           lowKey === highKey ||

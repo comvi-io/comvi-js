@@ -207,9 +207,10 @@ interface Compiled {
 
 /**
  * Work counters for the counting tests (routing contract §6: work, never time): maps
- * compiled, pattern tests run, fixed points that hit their bound (never, by design note B.3).
+ * compiled, pattern tests run, fixed points that hit their bound (never, by design note B.3),
+ * template pairs the validator examined (`pairs`, B1r3).
  */
-export const routingWork = { compile: 0, tests: 0, capped: 0 };
+export const routingWork = { compile: 0, tests: 0, capped: 0, pairs: 0 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
 declare const __DEV__: boolean | undefined;
