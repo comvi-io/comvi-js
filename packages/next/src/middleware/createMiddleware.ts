@@ -8,7 +8,7 @@ import {
   MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
-  pageUrl,
+  hasUrl,
   pathOf,
   resolveAcceptLanguage,
   resolvePath,
@@ -169,8 +169,8 @@ export function createMiddleware(config: MiddlewareConfig) {
         return NextResponse.redirect(url);
       }
       // One reselection: the same sources in the same order, a locale kept only where the
-      // page has a URL (the core's `pageUrl` with the locales, as its matrix runner does); the page and its captures stay, the path is not read again.
-      const ok = (l: string) => pageUrl(compiled!, routing, page, l) !== "";
+      // page has a URL (the core's `hasUrl` with the locales: the URL-level identity rule, no encoder); the page and its captures stay, the path is not read again.
+      const ok = (l: string) => hasUrl(compiled!, routing, page, l);
       const again = selectLocale(config, pathname, read, pathSlugLocale, { ok });
       if (!ok(again.locale)) return notFound(request, locale);
       locale = again.locale;
