@@ -355,3 +355,39 @@ it("a cookie the browser holds for another domain's locale is not this host's ch
   setMockCookie("comvi_locale", "fr");
   expect(await visit("b.test", "/")).toMatchObject({ location: null, locale: "de" });
 });
+
+describe("5.9 on the server Nuxt follows the middleware's redirect inside the same request", () => {
+  it("the run for the redirect's target sets no Link header on that redirect's response", async () => {
+    const pages = PAGES();
+    const { map, tables } = generateRoutes(pages, OPTIONS, {});
+    setPathnames(structuredClone(map), { unprefixed: U, names: tables.names });
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setHosts({ domains: DOMAINS, alternateLinks: true }, true);
+    setMockRequestHeaders({ host: "b.test" });
+    setMockI18n(fakeInstance("en"));
+    const headers: Record<string, string> = {};
+    // ONE request: one event, both runs
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: {
+        node: { res: { setHeader: (n: string, v: string) => (headers[n] = v) } },
+        context: {},
+      },
+    };
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    const run = async (url: string) => {
+      const r = router.resolve(url);
+      return (await middleware({
+        name: r.name,
+        path: r.path,
+        fullPath: url,
+        params: r.params as Record<string, string>,
+        matched: r.matched,
+        query: {},
+      })) as { path?: string } | undefined;
+    };
+    expect((await run("/about"))?.path).toBe("/ueber");
+    // Nuxt's router follows the redirect on the server: the target's run answers nothing new
+    expect(await run("/ueber")).toBeUndefined();
+    expect(headers).toEqual({});
+  });
+});

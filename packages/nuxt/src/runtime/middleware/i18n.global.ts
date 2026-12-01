@@ -99,6 +99,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const i18n = nuxtApp.$i18n;
   const cookie = useLocaleCookie();
+  /** The server's request, whose marks hold for every run of the middleware in it. */
+  const context = nuxtApp.ssrContext?.event?.context as
+    { _comviCookie?: string; _comviReselected?: string; _comviRedirected?: boolean } | undefined;
   const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales, localePrefixes);
   // 5.4: the host's scope and every URL's destination, BEFORE selection (`#build/comvi.hosts`:
   // nothing without `comvi.domains`).
@@ -134,6 +137,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // write it, which a cached permanent redirect would shortcut.
   const redirect = (url: string, via: LocaleVia, writesCookie: boolean, away = false) => {
     const redirectCode = redirectStatus(via, writesCookie || away, redirectStatusCode);
+    // The response is this redirect: the run Nuxt's server makes for its target in the same
+    // request sets no `Link` header on it (5.9).
+    if (import.meta.server && context) context._comviRedirected = true;
     return navigateTo(url, spelled || away ? { redirectCode, external: true } : { redirectCode });
   };
   // Routing contract 5.3, decided before `setLocale`, the cookie and the prefix. The 404 is
@@ -276,7 +282,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Written once per request (fix round 2): Nuxt's error render runs this middleware again
     // on the same request, which must not send a second Set-Cookie.
     if (import.meta.server) {
-      const context = nuxtApp.ssrContext?.event?.context as { _comviCookie?: string } | undefined;
       if (
         cookie &&
         !detected.implied &&
@@ -305,7 +310,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // branch by the core's one rule: the page in the locale it renders in (a reselected one
   // included) or the path off the map; never on a redirect or the routing's own 404 (they
   // returned above or return below), never for a page outside i18n (bypassed above).
-  if (import.meta.server && verdict === undefined && hosts.continued) {
+  if (
+    import.meta.server &&
+    verdict === undefined &&
+    hosts.continued &&
+    !context?._comviRedirected
+  ) {
     const res = nuxtApp.ssrContext?.event?.node?.res;
     const headers = hosts.continued({ locale: rendered, ref: page, path: rest });
     if (res) for (const name in headers) res.setHeader(name, headers[name]!);
