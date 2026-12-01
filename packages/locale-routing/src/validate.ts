@@ -62,7 +62,8 @@ export const ROUTING_ERRORS = {
   param_unknown: "translates a parameter its key does not have",
   slash_mismatch:
     "differs from the framework's own trailing-slash setting, which redirects every URL that disagrees",
-  prefix_value: 'must be one segment after "/": letters and digits, joined by single "-" or "_"',
+  prefix_value:
+    'must be one segment after "/": letters and digits, joined by single "-", "_" or "."',
   prefix_taken: "is the code or the prefix of another locale (compared without case)",
   domain_entry: "must be an object with `domain`, `defaultLocale` and a non-empty `locales`",
   domain_host: "must be a host name with an optional port, without a scheme or a path",
@@ -582,8 +583,11 @@ export function requireUrl(pkg: string, url: string, where: string): string {
   return url;
 }
 
-/** One URL segment, as a locale code is (`locale_chars`). */
-const SEGMENT = /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/;
+/**
+ * One URL segment: a locale code's characters (`locale_chars`) plus an inner `.` (5.7's
+ * `/v1.2`); never `.` or `..`, no dot at an edge.
+ */
+const SEGMENT = /^[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*$/;
 
 /**
  * Routing contract 5.6: `localePrefixes` maps a configured locale to ONE segment after `/`,

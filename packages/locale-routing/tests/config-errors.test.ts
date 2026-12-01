@@ -125,7 +125,7 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "a custom prefix of two segments (5.6)",
       run: () => checkLocalePrefixes({ de: "/de/x" }, LOCALES, PKG),
       message:
-        /`localePrefixes\["de"\]` \("\/de\/x"\) must be one segment after "\/": letters and digits, joined by single "-" or "_"\.$/,
+        /`localePrefixes\["de"\]` \("\/de\/x"\) must be one segment after "\/": letters and digits, joined by single "-", "_" or "\."\.$/,
     },
   ],
   prefix_taken: [

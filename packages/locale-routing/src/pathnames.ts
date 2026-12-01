@@ -134,9 +134,13 @@ export const catchAllPattern = (template: string): string =>
 export const localeFreeSegment = (locales: readonly string[]): string =>
   "(?!(?:" +
   // in any case (B1r2 item 5): `de` → `[dD][eE]`; a code is letters and digits joined by
-  // `-` or `_` (`locale_chars`), none of them special in a regex
+  // `-` or `_` (`locale_chars`), a custom prefix may also have an inner `.` (5.6), escaped
   locales
-    .map((l) => l.replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]"))
+    .map((l) =>
+      l
+        .replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]")
+        .replace(/\./g, "\\."),
+    )
     .join("|") +
   "\\)(?:/|$\\)\\)[^/]+";
 

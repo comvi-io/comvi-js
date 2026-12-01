@@ -2443,7 +2443,8 @@ export function corpus(): Config[] {
       out.push({ ...out[i]!, mode: "prefix_and_default" });
   // 5.6: copies of every fifth generated configuration of a mode with prefixes, with a custom
   // prefix for one locale, drawn from their own stream: a fresh segment, a literal of the
-  // keys (`locale_segment`), another locale's code in another case (`prefix_taken`)
+  // keys (`locale_segment`), another locale's code in another case (`prefix_taken`), a dotted
+  // prefix (review S6)
   const prefixRng = mulberry32(SEED ^ 0x9f1e);
   const withPrefixes = out.length;
   for (let i = 10; i < withPrefixes; i++) {
@@ -2452,7 +2453,7 @@ export function corpus(): Config[] {
     const pick = <T>(list: readonly T[]) => list[Math.floor(prefixRng() * list.length)]!;
     const locale = pick(config.locales);
     const others = config.locales.filter((l) => l !== locale);
-    const segment = pick(["p", "q", "zz", "a", "q", pick(others).toUpperCase()]);
+    const segment = pick(["p", "q", "zz", "a", "q", pick(others).toUpperCase(), "v1.2"]);
     const prefixes = { [locale]: "/" + segment };
     if (prefixRng() < 0.3) prefixes[pick(others)] = "/" + pick(["r", "p2", "x"]);
     out.push({ ...config, prefixes });
