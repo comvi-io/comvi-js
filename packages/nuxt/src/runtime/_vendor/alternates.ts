@@ -62,20 +62,58 @@ export function alternatesOf(
   values?: LocaleParams,
   destOf?: DestOf,
 ): Alternates {
-  return outsideI18n(c, ref.key)
-    ? {}
-    : oneLocalePerUrl(
-        collectAlternates(
-          routing.locales,
-          routing.defaultLocale,
-          locale,
-          langs,
-          (l) =>
-            pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) ||
-            undefined,
-        ),
-        destOf,
-      );
+  if (outsideI18n(c, ref.key)) return {};
+  return valueOwners(
+    oneLocalePerUrl(
+      collectAlternates(
+        routing.locales,
+        routing.defaultLocale,
+        locale,
+        langs,
+        (l) =>
+          pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) || undefined,
+      ),
+      destOf,
+    ),
+    c,
+    routing,
+    ref,
+    values,
+    destOf,
+  );
+}
+
+/**
+ * Under `never` with domains, translated parameter VALUES (5.2) give a locale a URL of its own
+ * that no request reads back in it: the unprefixed URL selects the domain's default, or the
+ * locale a translated LITERAL slug names (review R2b S5). So the locales that keep an hreflang
+ * are the ones that own their URL WITHOUT values ({@link oneLocalePerUrl}); the rest are left
+ * out. Anything else: as given.
+ */
+export function valueOwners(
+  alternates: Alternates,
+  c: CompiledPathnames,
+  routing: RoutingShape & { readonly locales: readonly string[] },
+  ref: PageRef,
+  values: LocaleParams | undefined,
+  destOf: DestOf | undefined,
+): Alternates {
+  const languages = alternates.languages;
+  if (!values || !destOf || !languages || routing.localePrefix !== "never") return alternates;
+  const plain = oneLocalePerUrl(
+    collectAlternates(
+      routing.locales,
+      routing.defaultLocale,
+      routing.defaultLocale,
+      true,
+      (l) => pageUrl(c, routing, ref, l, { op: 2, dest: destOf(l, 2) }) || undefined,
+    ),
+    destOf,
+  ).languages!;
+  const kept: Record<string, string> = {};
+  for (const [l, url] of Object.entries(languages))
+    if (l === "x-default" || plain[l] !== undefined) kept[l] = url;
+  return { ...alternates, languages: kept };
 }
 
 /**

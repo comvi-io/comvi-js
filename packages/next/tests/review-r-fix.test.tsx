@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
+import { getAlternates } from "../src/routing/alternates";
+import { domains } from "../src/routing/domains";
 import { switchLocalePath } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
 
@@ -46,5 +48,27 @@ describe("B2 (R2b S3): the option shapes that misrouted or threw per request are
   it("localeDetection: 7 in createMiddleware (a middleware key)", () => {
     const input = { locales: ["en"], defaultLocale: "en", localeDetection: 7 };
     expect(codeOf(() => createMiddleware(input as never))).toBe("invalid_value");
+  });
+});
+
+describe("B4 (R2b S5): never + domains + a translated value: hreflang only for the locales the URL selects", () => {
+  it("en-GB's own slug on example.com renders en without a cookie: no hreflang for it", () => {
+    const routing = defineRouting({
+      locales: ["en", "en-GB", "de"],
+      defaultLocale: "en",
+      localePrefix: "never",
+      domains: [
+        { domain: "example.com", defaultLocale: "en", locales: ["en", "en-GB"] },
+        { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+      ],
+      use: [domains],
+      pathnames: { "/blog/[slug]": {} },
+    } as RoutingConfig);
+    const out = getAlternates(routing, {
+      locale: "en",
+      href: { pathname: "/blog/[slug]", params: { slug: "color" } },
+      params: { "en-GB": { slug: "colour" } },
+    } as never);
+    expect(Object.keys(out.languages ?? {}).sort()).toEqual(["de", "en", "x-default"]);
   });
 });

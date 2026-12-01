@@ -6,6 +6,7 @@ import {
   compilePathnames,
   enabledIn,
   oneLocalePerUrl,
+  valueOwners,
   outsideI18n,
   formatUrl,
   routingDest,
@@ -390,12 +391,20 @@ export function alternatesWith(
   const c = compiled as CompiledPathnames;
   const bad = unusableLocales(c, ref, ref.key, values, false);
   // 5.4: each locale's SEO URL on its home, absolute; one hreflang per URL (N7)
-  return oneLocalePerUrl(
-    collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
-      bad.has(l)
-        ? undefined
-        : pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) || undefined,
+  return valueOwners(
+    oneLocalePerUrl(
+      collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
+        bad.has(l)
+          ? undefined
+          : pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) ||
+            undefined,
+      ),
+      destOf,
     ),
+    c,
+    routing,
+    ref,
+    values,
     destOf,
   );
 }

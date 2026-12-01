@@ -8,7 +8,9 @@ import {
   checkRoutingOptions,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
+  alternatesOf,
   compilePathnames,
+  domainDestOf,
   hasUrl,
   pageUrl,
   validatePathnames,
@@ -181,5 +183,32 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
         "toString",
       ),
     ).toBe("/toString/about");
+  });
+});
+
+describe("B4 (R2b S5): under never with domains, hreflang names only each domain's default", () => {
+  it("a translated value gives en-GB its own URL on example.com, which renders en without a cookie: left out", () => {
+    const locales = ["en", "en-GB", "de"];
+    const domains = [
+      { domain: "example.com", defaultLocale: "en", locales: ["en", "en-GB"] },
+      { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+    ];
+    const c = compiled({ "/blog/[slug]": {} }, locales);
+    const routing = { locales, defaultLocale: "en", localePrefix: "never" as const };
+    const destOf = domainDestOf(domains, "en", "example.com", "https:");
+    const out = alternatesOf(
+      c,
+      routing,
+      { key: "/blog/[slug]", captures: { slug: "color" } },
+      "en",
+      true,
+      { "en-GB": { slug: "colour" } },
+      destOf,
+    );
+    expect(out.languages).toEqual({
+      en: "https://example.com/blog/color",
+      de: "https://example.de/blog/color",
+      "x-default": "https://example.com/blog/color",
+    });
   });
 });
