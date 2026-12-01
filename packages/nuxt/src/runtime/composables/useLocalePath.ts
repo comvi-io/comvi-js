@@ -138,7 +138,7 @@ export function useLocaleUrl() {
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
     // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
-    // root is written "/" (lot D2, as in `@comvi/next`).
+    // root is written "/" (as in `@comvi/next`).
     if (
       path === "" ||
       (typeof path === "object" && path !== null && "path" in path && path.path === "")
@@ -172,7 +172,7 @@ export function useLocaleUrl() {
     let resolvedPath = path;
 
     // A switch link to the page on screen when it is off the map and set values: its values
-    // merged over its params through the router (fix S2), as `useSwitchLocalePath()`.
+    // merged over its params through the router, as `useSwitchLocalePath()`.
     if (now?.values && !isMapped(route)) {
       const nameOf = (n: unknown) => routeNameIn(String(n), targetLocale, settings);
       const same =
@@ -194,10 +194,10 @@ export function useLocaleUrl() {
 
     // A named route: the route of the same page in the target locale (the module's name
     // table, a name read from its end), and its URL from the page's identity, never by
-    // reading the router's localized path back through the map (fix round B1).
+    // reading the router's localized path back through the map.
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
       // A page of `comvi.pathnames`: the template form `{ name, params }` through the core's
-      // encoder (5.5), its errors the core's; the URL from the page's identity.
+      // encoder, its errors the core's; the URL from the page's identity.
       const named = namedUrl(
         String(path.name),
         ("params" in path && path.params ? path.params : {}) as Record<string, string>,
@@ -215,7 +215,7 @@ export function useLocaleUrl() {
         const route = router.resolve(resolvedPath);
         const q = route.fullPath.search(/[?#]/);
         const url = routeUrl(route as unknown as RouteLike, route.path, targetLocale, settings, sw);
-        // No URL in that locale (5.3): "" as `formatUrl` answers.
+        // No URL in that locale: "" as `formatUrl` answers.
         return url && url + (q < 0 ? "" : route.fullPath.slice(q));
       } catch (error) {
         // No route of that name, or a required parameter missing: no URL, as for a page of
@@ -238,7 +238,7 @@ export function useLocaleUrl() {
       if (typeof path === "object" && "path" in path && path.path) fullPath = path.path;
     }
 
-    // The path without a locale prefix, then the core's URL stages (design note A.3): a page
+    // The path without a locale prefix, then the core's URL stages: a page
     // of `comvi.pathnames` (the canonical form or any locale's literal) becomes its path in
     // the target locale; the prefix by mode. A leading run of `/` and `\` left by prefix
     // stripping (`/en//evil.com`) becomes one `/` in `finishUrl`; interior doubled slashes

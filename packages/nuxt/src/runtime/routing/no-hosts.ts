@@ -1,6 +1,6 @@
 /**
  * `#build/comvi.hosts` for an app WITHOUT `comvi.domains` and `comvi.alternateLinks`: no scope,
- * no destination, no header, and none of their code (5.12).
+ * no destination, no header, and none of their code.
  */
 import type { RequestHosts } from "./hosts";
 

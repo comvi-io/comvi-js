@@ -50,7 +50,7 @@ export default defineComponent({
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
       // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
-      // prefix (fix round B3).
+      // prefix.
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home.
@@ -59,12 +59,12 @@ export default defineComponent({
     });
 
     // No URL in that locale (the page's path there is another page's): an inert link, never a
-    // link to another page (design note D.6, the part this needs): a plain `<a>` without
+    // link to another page : a plain `<a>` without
     // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
     // slot gets NuxtLink's slot props, inert.
     return () => {
       const to = localizedTo.value;
-      // 5.4: a locale served on another domain is an absolute URL on its home: an external link
+      // a locale served on another domain is an absolute URL on its home: an external link
       // (a document load there, no client-side routing, no prefetch).
       if (to !== "")
         return h(

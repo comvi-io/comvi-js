@@ -135,7 +135,7 @@ export async function useTranslation<NS extends string = "default">(
         query: getQuery(event),
         cookie: localeCookie ? getCookie(event, localeCookie.name) : undefined,
         header: (name) => getHeader(event, name),
-        // 5.4: the locales of the request's host (`#comvi/hosts`: none without `comvi.domains`).
+        // the locales of the request's host (`#comvi/hosts`: none without `comvi.domains`).
         scope: hosts?.request(
           routing,
           hosts.host((name) => getHeader(event, name)),
@@ -154,7 +154,7 @@ export async function useTranslation<NS extends string = "default">(
     byLocale.set(target, i18n);
   }
   const n = (ns || "default") as NS;
-  // A failure is reported through `onError`, and fails the route too (review R5 F-NUXT-1): a
+  // A failure is reported through `onError`, and fails the route too: a
   // server route's answer is not a page that can show a fallback, so a loader that does not work
   // in Nitro must not answer keys without a word.
   // Once per instance (a request and locale): a second call reads the first one's answer, a

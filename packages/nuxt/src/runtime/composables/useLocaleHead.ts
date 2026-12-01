@@ -161,7 +161,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
     const link: Array<Record<string, string>> = [];
 
     if ((baseUrl || settings.destOf) && (addCanonical || addAlternateLinks)) {
-      // The page's SEO URL in each locale (design note A.4): a page of `comvi.pathnames` by its
+      // The page's SEO URL in each locale: a page of `comvi.pathnames` by its
       // identity through the core's `alternatesOf` (a locale where it has no URL left out, a
       // page outside i18n none at all, 5.3), any other by its path; one URL serves every locale
       // under `never`, so there are no alternates there.
@@ -172,12 +172,12 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
           route.path,
           currentLocale,
           settings,
-          // one URL serves every locale under `never`, unless domains spread them (5.4)
+          // one URL serves every locale under `never`, unless domains spread them
           hasPrefixes(localePrefix) || !!settings.destOf,
           values,
         ),
       };
-      // A page off the map: each locale's values through the router (fix S2); a locale whose
+      // A page off the map: each locale's values through the router; a locale whose
       // values cannot be used is left out.
       if (values && !isMapped(route)) {
         // The router's path in the locale, its prefix dropped, then the core's SEO URL (op 2): on

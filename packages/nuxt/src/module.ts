@@ -166,7 +166,7 @@ const MODULE_KEYS: readonly string[] = [
 ];
 
 /**
- * `comvi.alternateLinks` (5.9): `false` or unset (off), `{ origin }` without `comvi.domains`,
+ * `comvi.alternateLinks`: `false` or unset (off), `{ origin }` without `comvi.domains`,
  * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it.
  */
 function checkLinks(value: unknown, routing: PluginRouting): void {
@@ -199,7 +199,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     },
   },
 
-  // No `locales` and no `defaultLocale` here: both are required (fix N2), checked after Nuxt has
+  // No `locales` and no `defaultLocale` here: both are required, checked after Nuxt has
   // merged the layers.
   defaults: {
     localePrefix: "as-needed",
@@ -213,13 +213,13 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         throw new Error(`[@comvi/nuxt] \`comvi.${key}\` is not an option: use ${REMOVED[key]}.`);
       }
     }
-    // Layers (5.10): Nuxt has merged their `comvi` options into `options`; a list or a map from
+    // Layers: Nuxt has merged their `comvi` options into `options`; a list or a map from
     // two layers is refused by the layers' names before anything reads it.
     const layers = (nuxt.options as unknown as { _layers?: readonly NuxtLayer[] })._layers ?? [];
     checkLayerOptions(layers);
     checkRequired(options);
     checkRoutingOptions(input, MODULE_KEYS, "@comvi/nuxt", "comvi.");
-    // Fix N8: `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
+    // `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
     // the CLIs of Nuxt 3.7–4.6). Generated pages are `route/index.html`; a link without the slash
     // takes one redirect on a plain static host (probed with Python's http.server).
     const generating = nuxt.options as unknown as {
@@ -307,7 +307,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       return undefined;
     };
     // The directories `comvi.i18n` is looked up in, layer by layer in Nuxt's order (the app
-    // first: its srcDir, then its rootDir; a layer's the same). Routing contract 5.10: the first
+    // first: its srcDir, then its rootDir; a layer's the same). Routing contract the first
     // layer that has the file wins; factories are not merged.
     const lookup = [
       [nuxt.options.srcDir, nuxt.options.rootDir],
@@ -374,24 +374,24 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeCookie: localeCookieInput,
       localeDetection: localeDetectionInput,
     });
-    // `pathnames` (design note B.2): the EFFECTIVE options, the same list
+    // `pathnames`: the EFFECTIVE options, the same list
     // of locales sharing the unprefixed route table the runtime passes to `resolvePath`.
     const pathnames = input.pathnames as PathnamesMap | undefined;
-    // 5.6: one segment after `/`, unique, no other locale's code; under `never` accepted and
+    // one segment after `/`, unique, no other locale's code; under `never` accepted and
     // inert (no URL carries a prefix, so none is read either).
     checkLocalePrefixes(options.localePrefixes, localeCodes, "@comvi/nuxt", "comvi.");
     const localePrefixes = hasPrefixes(routing.localePrefix) ? options.localePrefixes : undefined;
-    // S2: the first segments that name a locale; none may be a path the middleware leaves alone
+    // The first segments that name a locale; none may be a path the middleware leaves alone
     const heads = prefixHeads({ locales: localeCodes, localePrefixes });
     checkPrefixHeads([], heads);
-    // 5.4: the domains (the module key selects their code into the build, below).
+    // the domains (the module key selects their code into the build, below).
     validateDomains(options.domains, localeCodes, "@comvi/nuxt", "comvi.");
     const domains = options.domains?.length ? options.domains : undefined;
     // an option that does nothing is an error, not a silent no-op
     checkTrust(options.trustForwardedHost, domains);
-    // `U` of the routing contract, the core's own list: every locale under `never` (lot C1); with
-    // domains, the top default and each domain's default where they have an unprefixed URL
-    // (D1); none otherwise (the default locale under `as-needed` has its own records).
+    // `U` of the routing contract, the core's own list: every locale under `never`; with
+    // domains, the top default and each domain's default where they have an unprefixed URL;
+    // none otherwise (the default locale under `as-needed` has its own records).
     const unprefixed = unprefixedOf({
       locales: localeCodes,
       defaultLocale: options.defaultLocale,
@@ -405,16 +405,16 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       domains,
       defaultLocale: options.defaultLocale,
     });
-    // 5.4 and 5.9, chosen at build time (5.12): `#build/comvi.hosts` imports the code of
+    // 5.4 and 5.9, chosen at build time: `#build/comvi.hosts` imports the code of
     // `domains` and `alternateLinks` only when the module keys are set; Nitro's `#comvi/hosts`
     // (`useTranslation`'s host scope) only `domains`.
     const vendor = JSON.stringify(resolve("./runtime/_vendor/locale-routing"));
     const hostsData = JSON.stringify(
       withoutUndefined({ domains, trustForwardedHost: options.trustForwardedHost }),
     );
-    // 5.9: the `Link` header (`{ origin }` without domains, `true` with them), server-only: the
+    // the `Link` header (`{ origin }` without domains, `true` with them), server-only: the
     // browser's build gets the plugin list without it (`import.meta.server` is folded there).
-    // N5: the origin as a URL writes it (lower case, no trailing slash), then the core's check
+    // The origin as a URL writes it (lower case, no trailing slash), then the core's check
     const given = options.alternateLinks as unknown;
     const normalized =
       given &&
@@ -457,7 +457,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         : `export const hosts = undefined;\n`;
     // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
     // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
-    // matcher and no name table (fix round D1).
+    // matcher and no name table.
     addTemplate({
       filename: "comvi.pathnames.mjs",
       getContents: () =>
@@ -466,7 +466,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // With a map: the effective map (the app's, plus the pages the module lists) and the
     // route name table, once the pages are known. Nuxt 3.7 resolves the pages inside its own
     // `routes.mjs` template, generated beside this one: this one waits for them. Pages that
-    // are switched off never come: then it is written at once (fix round A8). A later pass
+    // are switched off never come: then it is written at once. A later pass
     // with another table (a page added in development) regenerates it.
     let runtimeMap: PathnamesMap | undefined;
     let tables: RouteTables = { names: [] };
@@ -565,7 +565,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         ): void;
       }
     ).hook("nitro:config", (nitroConfig) => {
-      // B1/S6: no page rendered once for every host under domains (what the config shows)
+      // No page rendered once for every host under domains (what the config shows)
       checkStatic(nitroConfig as Parameters<typeof checkStatic>[0], domains);
       nitroConfig.virtual = {
         ...nitroConfig.virtual,
@@ -647,7 +647,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const localePrefix = routing.localePrefix;
     const defaultLocale = options.defaultLocale;
 
-    // Map records case-sensitive (design note C.3; probes of lot B-Nuxt #3): the page key
+    // Map records case-sensitive (probes of Nuxt 3.7 and 4): the page key
     // `sensitive` reaches vue-router on Nuxt 3.7–3.9, which serialize every key of a page;
     // from 3.10 the key is dropped and the router option `routes` (through
     // `pages:routerOptions`) sets it, chaining a `routes` an earlier options file defines.
@@ -666,7 +666,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 
     if (pathnames) {
       // The map's route table is built where the pages are final, `definePageMeta` included
-      // (fix round A7; the rule @nuxtjs/i18n 10.2.1 follows, `dist/module.mjs`): after Nuxt
+      // (the rule @nuxtjs/i18n 10.2.1 follows, `dist/module.mjs`): after Nuxt
       // has applied the page meta (`pages:resolved`, under `scanPageMeta: "after-resolve"`, the
       // default of Nuxt 4), else in `pages:extend`, which Nuxt calls after the meta it scans
       // (`scanPageMeta: true`). Without scanning (Nuxt 3.7–3.9, or switched off) a page's
@@ -675,7 +675,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       const experimental = (nuxt.options as unknown as { experimental?: Record<string, unknown> })
         .experimental;
       checkExperimental(experimental);
-      // By capability, not by the option alone (fix round 2, S-1 and the open question): Nuxt
+      // By capability, not by the option alone: Nuxt
       // scans page meta from 3.10 and has `pages:resolved` (with "after-resolve") from 3.14.
       const version = (nuxt as unknown as { _version?: string })._version ?? "4.0.0";
       const [major = 4, minor = 0] = version.split(".").map(Number);
@@ -714,7 +714,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];
 
-        // 5.6: a clone's path carries the locale's prefix; its name keeps the code.
+        // a clone's path carries the locale's prefix; its name keeps the code.
         const withLocalePrefix = (path: string, locale: string): string => {
           const head = `/${prefixOf(locale, localePrefixes)}`;
           if (path === "/") {
@@ -823,16 +823,16 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         checkLocalePages(pages);
         if (localePrefix === "never") return;
         const rootPages = pages.slice();
-        // S2: no page begins with a locale's prefix (the map's branch checks in generateRoutes)
+        // No page begins with a locale's prefix (the map's branch checks in generateRoutes)
         checkPrefixHeads(rootPages, heads);
         const clonedNames = collectNames(rootPages, new Set<string>());
 
-        // The table of design note C.1 by the core's policy (`prefixUse`): a prefixed clone for
+        // The table, by the core's policy (`prefixUse`): a prefixed clone for
         // every locale whose URL may carry its prefix (1 or 2: the default under
         // `prefix-and-default` has both), the source records kept unless the default's URL
         // must carry it (`always`).
         for (const locale of localeCodes) {
-          // 5.4: the table does not depend on the host, so with domains every locale has its
+          // the table does not depend on the host, so with domains every locale has its
           // prefixed clones (`/fr/…` reaches the middleware on any host).
           if (
             domains

@@ -58,7 +58,7 @@ const byLocale = (): Map<string, Map<string, string>> => {
   return map;
 };
 
-/** The page a request names (the core's `resolvePath`): `t` 1 switched off, 2 outside i18n (5.3). */
+/** The page a request names (the core's `resolvePath`): `t` 1 switched off, 2 outside i18n. */
 export const pageOf = (rest: string, decode: string, render: string): Resolved =>
   resolvePath(compiled(), rest, decode, unprefixed, render);
 
@@ -104,7 +104,7 @@ export function offPage(
   if (r.t === 2) {
     const path = publicPath(r, o.rest, o.detected.locale);
     if (path === undefined) return { answer: o.notFound() };
-    // Its one URL, never prefixed, with the slash policy (5.7).
+    // Its one URL, never prefixed, with the slash policy.
     const own = finishUrl({ ...o.config, localePrefix: "never" }, path, o.detected.locale);
     const verdict = settle(o.to, r, o.pathname, own, o.exact);
     return {
@@ -126,10 +126,10 @@ export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): bo
   coreHasUrl(compiled(), config, page, locale, 0, config.destOf && config.destOf(locale, 0));
 
 /**
- * Owner decision 02.12.2026: a page that has no URL in the stored cookie's locale (switched off
+ * A page that has no URL in the stored cookie's locale (switched off
  * there, or its URL there is another page's) does not change the visitor's language cookie when
  * a request or navigation lands on its prefixed URL. A client navigation from another locale of
- * the same page (`from`) is a switch and writes (orchestrator, 02.12 round 2); a hard document
+ * the same page (`from`) is a switch and writes; a hard document
  * load has no `from` and keeps it (named limit). Stateless: after the trunk merge this body is the
  * core's one call.
  */
@@ -292,7 +292,7 @@ export function namedUrl(
 ): string | undefined {
   const key = keyOfName(name);
   if (!key) return;
-  // Numbers, as vue-router and Nuxt's typed pages accept them, are written as strings (fix S8).
+  // Numbers, as vue-router and Nuxt's typed pages accept them, are written as strings.
   const text = (v: unknown) => (typeof v === "number" ? String(v) : v);
   const given: Record<string, unknown> = {};
   for (const n of Object.keys(params)) {
@@ -344,7 +344,7 @@ export function settle(
   // `exact`: `pathname` is the spelling the browser sent (a client navigation, or the server's
   // request line), so a redirect to another spelling lands on it. Otherwise (a server that
   // hands a decoded path) another page at a spelling of the map's URL is a table defect,
-  // never a redirect to the same URL, which the server would decode again (fix round 2).
+  // never a redirect to the same URL, which the server would decode again.
   if (exact ? bare(localized) !== bare(pathname) : !sameUrl(localized, pathname)) return true;
   if (import.meta.dev)
     throw new Error(
@@ -364,7 +364,7 @@ export function routeNameIn(name: string, locale: string): string {
  * the map by its identity through the core's `pageUrl` (`""` where it has none: switched off
  * there, or its URL there is another page's, 5.3); any other route by its path without the
  * prefix. `sw`: a named switch to that locale (a page outside i18n has none: `""`). `values`:
- * the page's translated parameter values (5.2).
+ * the page's translated parameter values.
  */
 export function routeUrl(
   route: RouteLike,

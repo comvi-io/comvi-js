@@ -2,7 +2,7 @@
  * The behaviour of `comvi.domains` and `comvi.alternateLinks`, set
  * up from the plugins the build template selects by the module keys: `#build/comvi.hosts` (the
  * app, `use-hosts.ts`) and `#comvi/hosts` (Nitro) import this file only when a key is set, so
- * an app without them ships none of it (5.12, zero bytes for the unused). No Nuxt composable
+ * an app without them ships none of it (zero bytes for the unused). No Nuxt composable
  * here: Nitro imports it too.
  */
 import {
@@ -35,9 +35,9 @@ export interface RequestHosts {
   readonly destOf?: DestOf;
   /** with domains, one hreflang per URL (the core's `oneLocalePerUrl`) */
   readonly oneUrl?: (alternates: Alternates) => Alternates;
-  /** the absolute, prefixed URL of a page on another domain (5.4), or `undefined`: this host */
+  /** the absolute, prefixed URL of a page on another domain, or `undefined`: this host */
   away?(path: string, locale: string): string | undefined;
-  /** the headers of a continued response (5.9's one rule), on the server */
+  /** the headers of a continued response (the core's one rule), on the server */
   continued?(info: ContinuedInfo): Record<string, string>;
 }
 

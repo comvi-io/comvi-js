@@ -9,7 +9,7 @@ import type {
   Resolved,
 } from "../_vendor/locale-routing";
 /**
- * THE naming rule of the routes the module generates (design note C.2) and its parse, from
+ * THE naming rule of the routes the module generates and its parse, from
  * the end. The module names its clones with it at build time; without `comvi.pathnames` the
  * runtime carries no name table and derives a clone's name with it too.
  */
@@ -100,18 +100,18 @@ export interface RoutingApi {
   pageOf(rest: string, decode: string, render: string): Resolved;
   /** The route is a page of the map (its translated values go through the core). */
   isMapped(route: RouteLike): boolean;
-  /** Development: throws the core's error for values the page on screen cannot use (5.2). */
+  /** Development: throws the core's error for values the page on screen cannot use. */
   checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void;
-  /** Under `never`: the one locale whose record a path without a prefix is (5.10). */
+  /** Under `never`: the one locale whose record a path without a prefix is. */
   slugOf(
     path: string,
     config: Pick<RoutingConfig, "locales" | "localePrefix" | "localePrefixes">,
   ): string | undefined;
   /** 5.3 for a page switched off or outside i18n (with a map only). */
   offPage: typeof import("./with-map").offPage;
-  /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
+  /** The page has a URL in `locale` (the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
-  /** Owner 02.12: the page has no URL in the stored cookie's locale, so landing on it keeps the cookie. */
+  /** The page has no URL in the stored cookie's locale, so landing on it keeps the cookie. */
   keepsCookie(
     rendered: string,
     stored: string | null | undefined,
@@ -136,9 +136,9 @@ export interface RoutingApi {
   /** The route of the page a route name names, in a locale. */
   routeNameIn(name: string, locale: string, config: RoutingConfig): string;
   /**
-   * The URL of a route in a locale, `""` where it has none (5.3). `sw`: a named switch (the
+   * The URL of a route in a locale, `""` where it has none. `sw`: a named switch (the
    * prefix named in every mode; none for a page outside i18n). `values`: translated parameter
-   * values (5.2).
+   * values.
    */
   routeUrl(
     route: RouteLike,
