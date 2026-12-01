@@ -806,6 +806,84 @@ function D1_ROWS(): ResponseCase[] {
         link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/about>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
       },
     },
+    // review N12, N1, N7: the crossings
+    {
+      why: '5.4 × redirectOn "all": a de cookie on a.test redirects to /de/about there',
+      kind: "document",
+      settings: { domains: DOMAINS, localeDetection: { redirectOn: "all" } },
+      request: { path: "/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: { ...to("/de/about", "de"), then: page("de") },
+    },
+    {
+      why: "5.4 × never: a de cookie on a.test shows German at /about",
+      kind: "document",
+      settings: { domains: DOMAINS, localePrefix: "never" },
+      request: { path: "/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: page("de"),
+    },
+    {
+      why: "5.4 × never × 5.9 (N7): one hreflang per URL, uk shares c.test's URL with its default fr and is left out",
+      kind: "document",
+      settings: { domains: DOMAINS, localePrefix: "never", alternateLinks: true },
+      request: { path: "/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: {
+        ...page("en"),
+        link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/about>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
+      },
+    },
+    {
+      why: "5.4 × 5.6: /ua/about on a.test (uk not served) goes to uk's home with the custom prefix",
+      kind: "document",
+      settings: { domains: DOMAINS, localePrefixes: { uk: "/ua" } },
+      request: { path: "/ua/about", host: "a.test" },
+      expected: { ...to("https://c.test:8080/ua/about", "uk"), then: page("uk", "uk") },
+    },
+    {
+      why: "5.4 × 5.11: on b.test /de/about (the domain's default with its prefix) is 200",
+      kind: "document",
+      settings: { domains: DOMAINS, localePrefix: "prefix_and_default" },
+      request: { path: "/de/about", host: "b.test" },
+      expected: page("de", "de"),
+    },
+    {
+      why: "5.4 × 5.9: the Link header of a mapped page, translated, with a locale false",
+      kind: "document",
+      settings: {
+        domains: DOMAINS,
+        alternateLinks: true,
+        pathnames: { "/about": { de: "/ueber", uk: false } },
+      },
+      request: { path: "/ueber", host: "b.test" },
+      expected: {
+        ...page("de"),
+        link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/ueber>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
+      },
+    },
+    {
+      why: "5.4: an X-Forwarded-Host list: its first value is the host (with trustForwardedHost)",
+      kind: "document",
+      settings: { domains: DOMAINS, trustForwardedHost: true },
+      request: {
+        path: "/about",
+        host: "a.test",
+        headers: { "x-forwarded-host": "b.test, a.test" },
+      },
+      expected: page("de"),
+    },
+    {
+      why: "5.4 (N4): an empty first X-Forwarded-Host value is Host",
+      kind: "document",
+      settings: { domains: DOMAINS, trustForwardedHost: true },
+      request: { path: "/about", host: "a.test", headers: { "x-forwarded-host": ", b.test" } },
+      expected: page("en"),
+    },
+    {
+      why: "5.4 × 5.9 (N1): a cross-domain redirect is 307 whatever redirectStatusCode says",
+      kind: "document",
+      settings: { domains: DOMAINS, redirectStatusCode: 308 },
+      request: { path: "/fr/about", host: "b.test" },
+      expected: to("https://c.test:8080/fr/about", "fr"),
+    },
   ];
   // review S4b: step 1 (Next's `detectLocale`) with domains, the HOST's default as its fallback
   const detector: Array<Omit<ResponseCase, "differs">> = [
