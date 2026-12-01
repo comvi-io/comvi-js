@@ -10,6 +10,7 @@ const rest = (pathname: string, config: RoutingConfig) =>
   splitLocalePrefix(pathname, config.locales).rest;
 
 export const pageOf = (): undefined => undefined;
+export const hasUrl = (): boolean => true;
 export const publicPath = (_page: unknown, path: string): string => path;
 export const settle = (
   _r: unknown,

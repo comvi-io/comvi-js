@@ -31,6 +31,7 @@ declare module "#build/comvi.pathnames" {
   // `runtime/routing/no-map` (the prefix only), chosen at build time.
   type Api = import("./routing/names").RoutingApi;
   export const pageOf: Api["pageOf"];
+  export const hasUrl: Api["hasUrl"];
   export const publicPath: Api["publicPath"];
   export const settle: Api["settle"];
   export const routeNameIn: Api["routeNameIn"];

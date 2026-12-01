@@ -1,0 +1,225 @@
+/**
+ * Routing contract 5.3 in the route middleware (lot C1; the core's `t: 1` / `t: 2`, design note
+ * B.4): every decision is made before `setLocale`, the cookie and the prefix. The module's table
+ * in a REAL vue-router; the middleware runs on what that router matched, on the server and in
+ * the browser.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NuxtPage } from "@nuxt/schema";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import middleware from "../src/runtime/middleware/i18n.global";
+import { generateRoutes } from "../src/routes";
+import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
+import {
+  endNavigation,
+  fakeInstance,
+  getMockCookieWrites,
+  mockRuntimeConfig,
+  resetMocks,
+  setLocaleOptions,
+  setMockCookie,
+  setMockI18n,
+  setMockRequestHeaders,
+  setRouterOverride,
+  useNuxtApp,
+} from "./mocks/nuxt-app";
+import { setPathnames } from "./mocks/comvi-pathnames";
+
+const LOCALES = ["en", "de", "uk"];
+
+const PAGES = (): NuxtPage[] => [
+  { name: "index", path: "/" },
+  { name: "about", path: "/about" },
+  { name: "admin", path: "/admin" },
+  { name: "admin-users", path: "/admin/users" },
+  { name: "x-id", path: "/x/:id()" },
+  { name: "x-admin", path: "/x/admin" },
+];
+const MAP: PathnamesMap = {
+  "/admin": false,
+  "/x/admin": false,
+  "/x/[id]": { en: "/y/[id]" },
+  "/about": { de: false, uk: "/pro-nas" },
+};
+
+const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
+  pages.map(
+    (p) =>
+      ({
+        path: p.path,
+        name: p.name,
+        component: {},
+        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+      }) as RouteRecordRaw,
+  );
+
+function app(map: PathnamesMap = MAP) {
+  const pages = PAGES();
+  const { map: effective, tables } = generateRoutes(
+    pages,
+    { pathnames: map, locales: LOCALES, defaultLocale: "en", localePrefix: "as-needed" },
+    {},
+  );
+  setPathnames(structuredClone(effective), { unprefixed: [], names: tables.names });
+  const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+  setRouterOverride(router);
+  return router;
+}
+
+/** The middleware for `url` as the router matched it: its answer, the locale calls, the cookie. */
+async function visit(
+  url: string,
+  o: { server?: boolean; raw?: string; start?: string; cookie?: string } = {},
+) {
+  const router = app();
+  vi.stubGlobal("__COMVI_TEST_SERVER__", o.server ?? true);
+  const instance = fakeInstance(o.start ?? "en");
+  const calls: string[] = [];
+  const setLocale = instance.setLocale;
+  instance.setLocale = (l: string) => (calls.push(l), setLocale(l));
+  setMockI18n(instance);
+  if (o.cookie) setMockCookie("comvi_locale", o.cookie);
+  const before = getMockCookieWrites("comvi_locale").length;
+  if (o.raw)
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: { node: { req: { url: o.raw } }, context: {} },
+    };
+  const r = router.resolve(url);
+  const result = (await middleware({
+    name: r.name,
+    path: r.path,
+    fullPath: url,
+    params: r.params as Record<string, string>,
+    matched: r.matched,
+    query: {},
+  })) as { path?: string; external?: boolean; aborted?: { statusCode: number } } | undefined;
+  if (result === undefined) endNavigation();
+  const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
+  return {
+    status: result?.aborted ? result.aborted.statusCode : result?.path ? 307 : 200,
+    location: result?.path ?? null,
+    external: !!result?.external,
+    setLocale: calls,
+    locale: instance.locale,
+    cookie: getMockCookieWrites("comvi_locale").slice(before).at(-1) ?? pending?.value ?? null,
+  };
+}
+
+beforeEach(() => {
+  resetMocks();
+  mockRuntimeConfig.public.comvi.locales = LOCALES;
+  mockRuntimeConfig.public.comvi.localeObjects = {};
+  setMockRequestHeaders({ "sec-fetch-dest": "document" });
+});
+afterEach(() => setRouterOverride(null));
+
+describe("t 2: a page outside i18n", () => {
+  it.each([true, false])(
+    "at its own URL i18n is bypassed (server %s): no locale, no cookie",
+    async (server) => {
+      expect(await visit("/admin", { server, cookie: "de" })).toMatchObject({
+        status: 200,
+        setLocale: [],
+        locale: "en",
+        cookie: null,
+      });
+    },
+  );
+
+  it("with a locale prefix: 404, rendered in that locale, no cookie", async () => {
+    expect(await visit("/de/admin", { cookie: "uk" })).toMatchObject({
+      status: 404,
+      locale: "de",
+      cookie: null,
+    });
+  });
+
+  it("deeper paths inherit nothing: /admin/users is the default locale's page", async () => {
+    expect(await visit("/admin/users", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "en",
+    });
+  });
+
+  it("reached through the canonical owner from another URL: ONE redirect, unprefixed, no cookie", async () => {
+    expect(await visit("/y/admin", { cookie: "de", start: "de" })).toMatchObject({
+      status: 307,
+      location: "/x/admin",
+      setLocale: [],
+      cookie: null,
+    });
+  });
+
+  it("the direct-entry rule: the request line in another spelling is ONE HTTP redirect to its URL", async () => {
+    expect(await visit("/admin", { raw: "/%61dmin" })).toMatchObject({
+      status: 307,
+      location: "/admin",
+      external: true,
+      setLocale: [],
+      cookie: null,
+    });
+    expect(await visit("/admin", { raw: "/admin" })).toMatchObject({ status: 200, setLocale: [] });
+  });
+});
+
+describe("t 1: the page is switched off in the selected locale", () => {
+  it.each([true, false])("the locale from the prefix: 404 (server %s)", async (server) => {
+    expect(await visit("/de/about", { server, cookie: "en" })).toMatchObject({
+      status: 404,
+      locale: "de",
+      cookie: null,
+    });
+  });
+
+  it('a detected locale: ONE reselection, the default locale\'s page, no cookie (redirectOn "all")', async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "en",
+      cookie: null,
+    });
+  });
+
+  it("the reselection reads the same sources in the same order: Accept-Language uk", async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 307,
+      location: "/uk/pro-nas",
+      locale: "uk",
+      cookie: null,
+    });
+  });
+
+  it("no locale left (the default switched off too): 404 in the locale first selected", async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    const pages = PAGES();
+    const { map, tables } = generateRoutes(
+      pages,
+      {
+        pathnames: { "/about": { de: false, en: false } },
+        locales: LOCALES,
+        defaultLocale: "en",
+        localePrefix: "as-needed",
+      },
+      {},
+    );
+    setPathnames(structuredClone(map), { unprefixed: [], names: tables.names });
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const instance = fakeInstance("en");
+    setMockI18n(instance);
+    setMockCookie("comvi_locale", "de");
+    const before = getMockCookieWrites("comvi_locale").length;
+    const result = (await middleware({
+      name: undefined,
+      path: "/about",
+      fullPath: "/about",
+      params: {},
+      matched: [],
+      query: {},
+    })) as { aborted?: { statusCode: number } } | undefined;
+    expect(result?.aborted?.statusCode).toBe(404);
+    expect(instance.locale).toBe("de");
+    expect(getMockCookieWrites("comvi_locale").length).toBe(before);
+  });
+});

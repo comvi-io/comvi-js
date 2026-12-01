@@ -1,4 +1,4 @@
-import type { LocalePrefixMode, PageRef } from "../_vendor/locale-routing";
+import type { LocalePrefixMode, PageRef, Resolved } from "../_vendor/locale-routing";
 /**
  * THE naming rule of the routes the module generates (design note C.2) and its parse, from
  * the end. The module names its clones with it at build time; without `comvi.pathnames` the
@@ -46,8 +46,13 @@ export interface RoutingConfig {
  * or `no-map` (the prefix only), so an app without a map ships no matcher.
  */
 export interface RoutingApi {
-  /** The page a request path (without its prefix) names, read in `decode`, answered in `render`. */
-  pageOf(rest: string, decode: string, render: string): PageRef | undefined;
+  /**
+   * The page a request path (without its prefix) names, read in `decode`, answered in `render`:
+   * the core's answer (`t` 0 a page, 1 switched off in `render`, 2 outside i18n).
+   */
+  pageOf(rest: string, decode: string, render: string): Resolved;
+  /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
+  hasUrl(page: PageRef, locale: string): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string;
   /**

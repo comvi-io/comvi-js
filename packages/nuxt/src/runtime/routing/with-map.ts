@@ -17,6 +17,7 @@ import {
   type Captures,
   type CompiledPathnames,
   type PageRef,
+  type Resolved,
 } from "../_vendor/locale-routing";
 import type { RouteLike, RoutingConfig } from "./names";
 
@@ -43,10 +44,13 @@ const byLocale = (): Map<string, Map<string, string>> => {
   return map;
 };
 
-export function pageOf(rest: string, decode: string, render: string): PageRef | undefined {
-  const r = resolvePath(compiled(), rest, decode, unprefixed, render);
-  return r && r.t === 0 ? r : undefined;
-}
+/** The page a request names (the core's `resolvePath`): `t` 1 switched off, 2 outside i18n (5.3). */
+export const pageOf = (rest: string, decode: string, render: string): Resolved =>
+  resolvePath(compiled(), rest, decode, unprefixed, render);
+
+/** The page has a URL in `locale` (the ONE reselection's test, 5.3). */
+export const hasUrl = (page: PageRef, locale: string): boolean =>
+  pathIn(compiled(), page, locale) !== undefined;
 
 export const publicPath = (page: PageRef | undefined, rest: string, render: string): string =>
   page ? pathOf(compiled(), page, render)! + trailing(rest) : rest;

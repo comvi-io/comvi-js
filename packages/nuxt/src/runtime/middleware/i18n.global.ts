@@ -1,4 +1,6 @@
 import {
+  abortNavigation,
+  createError,
   defineNuxtRouteMiddleware,
   useRuntimeConfig,
   navigateTo,
@@ -12,7 +14,7 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { pageOf, publicPath, settle } from "#build/comvi.pathnames";
+import { hasUrl, pageOf, publicPath, settle } from "#build/comvi.pathnames";
 import { finishUrl, splitLocalePrefix } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
@@ -81,25 +83,61 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const i18n = nuxtApp.$i18n;
   const cookie = useLocaleCookie();
-  const detected = detectLocale(
-    routing,
-    {
-      pathname,
-      query: to.query,
-      // A redirect of this navigation (a transit URL's 307 to its public path) reads the
-      // choice its first run made, which is written only when the navigation commits.
-      cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
-      header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
-    },
-    resolveAcceptLanguage,
-  );
+  const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
+  const input = {
+    pathname,
+    query: to.query,
+    // A redirect of this navigation (a transit URL's 307 to its public path) reads the
+    // choice its first run made, which is written only when the navigation commits.
+    cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
+    header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
+  };
+  let detected = detectLocale(routing, input, resolveAcceptLanguage);
 
   // `comvi.pathnames` (design note C.4): the page is resolved BEFORE any effect, the path read
   // in the locale its prefix names (else the selected one) and answered in the selected one.
   // Without a map `#build/comvi.pathnames` is the prefix-only implementation.
-  const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
   const decode = urlLocale ?? detected.locale;
-  let page = pageOf(rest, decode, detected.locale);
+  const r = pageOf(rest, decode, detected.locale);
+  let page = r && r.t === 0 ? r : undefined;
+  /** `pathname` is the spelling the browser sent (a client navigation, or the request line). */
+  const exact = !import.meta.server || spelled || exactRaw;
+  // To the same route in the router's (decoded) eyes: a router redirect would land on this
+  // route again and run this again; the response redirects instead (Nuxt's `external`).
+  const redirect = (url: string) =>
+    navigateTo(url, spelled ? { redirectCode: 307, external: true } : { redirectCode: 307 });
+  // Routing contract 5.3, decided before `setLocale`, the cookie and the prefix. The 404 is
+  // rendered in the locale first selected; nothing is written.
+  const notFound = async () => {
+    if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
+    return abortNavigation(createError({ statusCode: 404, statusMessage: "Page not found" }));
+  };
+  if (r && r.t === 2) {
+    // A page outside i18n: with a locale prefix 404; at its own URL i18n is bypassed (no
+    // locale, no cookie); at another URL (its canonical owner) ONE redirect to its URL,
+    // unprefixed, writing nothing.
+    if (urlLocale) return notFound();
+    const own = publicPath(r, rest, detected.locale);
+    const verdict = settle(to, r, pathname, own, exact);
+    if (verdict === undefined) return;
+    return verdict === true ? redirect(own + suffix) : verdict;
+  }
+  /** 5.3: a locale reselected for a page switched off records no choice. */
+  let reselected = false;
+  if (r && r.t === 1) {
+    // Switched off in the selected locale: from the prefix 404; else ONE reselection, the same
+    // sources in the same order, a locale kept only where the page has a URL.
+    if (urlLocale) return notFound();
+    const again = detectLocale(
+      routing,
+      { ...input, ok: (l) => hasUrl(r, l) },
+      resolveAcceptLanguage,
+    );
+    if (!hasUrl(r, again.locale)) return notFound();
+    detected = again;
+    page = { t: 0, key: r.key, captures: r.captures, via: 2 };
+    reselected = true;
+  }
 
   const state = nuxtApp as unknown as Navigating;
   // The locale of the page on screen when this navigation started (kept across its own
@@ -138,7 +176,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // keeps the locale on screen, and the page's URL is that locale's. A leading run of `/` and
   // `\` left by the prefix (`/en//evil.com`) would be another origin to the browser and an
   // external URL `navigateTo` refuses: the core's `finishUrl` makes it one `/`.
-  if (rendered !== detected.locale) page = pageOf(rest, decode, rendered);
+  if (rendered !== detected.locale && !reselected) {
+    const again = pageOf(rest, decode, rendered);
+    page = again && again.t === 0 ? again : undefined;
+  }
   const localized = finishUrl(
     { defaultLocale, localePrefix },
     publicPath(page, rest, rendered),
@@ -146,9 +187,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   );
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
-  const verdict = settle(to, page, pathname, localized, !import.meta.server || spelled || exactRaw);
-  // An answer that is not the page or a redirect (the 404 of a table defect) records nothing.
-  if (verdict === undefined || verdict === true) {
+  const verdict = settle(to, page, pathname, localized, exact);
+  // An answer that is not the page or a redirect (the 404 of a table defect) records nothing;
+  // nor does a reselected locale (5.3).
+  if ((verdict === undefined || verdict === true) && !reselected) {
     // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
     // records the locale it shows, except the default locale an unprefixed path names (an
     // opened link is not a choice of language). In the browser a navigation records it only
@@ -184,11 +226,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
-    return navigateTo(
+    return redirect(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
-      // To the same route in the router's (decoded) eyes: a router redirect would land on this
-      // route again and run this again; the response redirects instead (Nuxt's `external`).
-      spelled ? { redirectCode: 307, external: true } : { redirectCode: 307 },
     );
   }
 });
