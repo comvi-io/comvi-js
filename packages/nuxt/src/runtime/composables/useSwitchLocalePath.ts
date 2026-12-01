@@ -12,7 +12,7 @@ import { useRouting } from "../utils/routing";
  * For ANOTHER locale than the one on screen the URL always names it by its prefix, the
  * default locale under `as-needed` included (`/en/about`): the request records the choice
  * in the cookie and is redirected to the public path. For the locale on screen it is the
- * public path (`/about`), so the active link needs no redirect (routing contract 2.4).
+ * public path (`/about`), so the active link needs no redirect.
  *
  * @example
  * ```vue

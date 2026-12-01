@@ -14,7 +14,7 @@ export interface DetectInput {
   header?: (name: string) => string | undefined;
   /**
    * Under `never` with `comvi.pathnames`: the one locale whose record the locale-free path is
-   * (the core's `slugLocale`), a candidate just before Accept-Language (routing contract 2.4).
+   * (the core's `slugLocale`), a candidate just before Accept-Language.
    */
   slug?: string;
   /** A candidate that fails is skipped: the ONE reselection for a page switched off (5.3). */
@@ -28,7 +28,7 @@ export interface Detected {
   locale: string;
   /**
    * The default locale an unprefixed non-root path names under `as-needed` with
-   * `redirectOn: "root"` (routing contract 2.4, step 4): such a response writes no cookie.
+   * `redirectOn: "root"`: such a response writes no cookie.
    */
   implied: boolean;
   /** How it was chosen: only a `detected`, `implied` or `default` locale is reselected (5.3). */
@@ -36,7 +36,7 @@ export interface Detected {
 }
 
 /**
- * The ONE locale resolver, the shared `selectLocale` of routing contract 2.4 (the same
+ * The ONE locale resolver, the shared `selectLocale` (the same
  * steps as `@comvi/next`'s middleware): the URL path prefix, then `localeDetection.order`
  * (default: the query parameter, the cookie, the Accept-Language header) read in one pass,
  * then the default locale an unprefixed path names, then `defaultLocale`. Used by the

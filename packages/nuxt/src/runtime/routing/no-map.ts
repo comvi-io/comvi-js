@@ -28,7 +28,7 @@ export const namedUrl = (): undefined => undefined;
 export const checkParams = (): void => {};
 export const isMapped = (): boolean => false;
 export const publicPath = (_page: unknown, path: string): string => path;
-/** One trailing slash is no other URL (routing contract 5.7: never a redirect for a slash alone). */
+/** One trailing slash is no other URL (the routing contract: never a redirect for a slash alone). */
 const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 export const settle = (
   _r: unknown,
@@ -60,7 +60,7 @@ export const routeUrl = (
 
 /**
  * The core's `pathAlternates` without its domains step unless the app has domains: each locale's
- * SEO URL (`op` 2, on its home with `destOf`), one hreflang per URL through `oneUrl` (review N7),
+ * SEO URL (`op` 2, on its home with `destOf`), one hreflang per URL through `oneUrl`,
  * which only `#build/comvi.hosts` with domains supplies (an app without them ships none of it).
  */
 export const pathOnly = (c: RoutingConfig, path: string, locale: string, langs: boolean) => {

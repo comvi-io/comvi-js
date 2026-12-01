@@ -61,13 +61,13 @@ export interface RoutingConfig {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
-  /** Routing contract 5.6 (`comvi.localePrefixes`): every URL writes the prefix, never the code. */
+  /** `comvi.localePrefixes`: every URL writes the prefix, never the code. */
   localePrefixes?: LocalePrefixes;
-  /** Routing contract 5.7 (`comvi.trailingSlash`): unset, the slash as written. */
+  /** `comvi.trailingSlash`: unset, the slash as written. */
   trailingSlash?: boolean;
-  /** Routing contract 5.4 (`comvi.domains`): where a URL in a locale goes; absent without domains. */
+  /** `comvi.domains`: where a URL in a locale goes; absent without domains. */
   destOf?: DestOf;
-  /** With `comvi.domains`: one hreflang per URL (the core's `oneLocalePerUrl`, review N7). */
+  /** With `comvi.domains`: one hreflang per URL (the core's `oneLocalePerUrl`). */
   oneUrl?: (alternates: Alternates) => Alternates;
 }
 

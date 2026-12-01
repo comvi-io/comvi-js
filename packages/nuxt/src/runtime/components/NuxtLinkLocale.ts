@@ -46,7 +46,7 @@ export default defineComponent({
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
-    // in every mode (routing contract 2.4), so it works in a new tab and from a copied URL;
+    // in every mode, so it works in a new tab and from a copied URL;
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
       // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw

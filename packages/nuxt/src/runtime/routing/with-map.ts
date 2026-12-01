@@ -65,7 +65,7 @@ export const pageOf = (rest: string, decode: string, render: string): Resolved =
 
 /**
  * Under `never`: the one locale whose record a locale-free path is (the core's `slugLocale`), a
- * detection candidate just before Accept-Language (routing contract 2.4, 5.10).
+ * detection candidate just before Accept-Language.
  */
 export function slugOf(
   path: string,
@@ -91,7 +91,7 @@ export interface OffPageInput {
 }
 
 /**
- * Routing contract 5.3, before any effect: a page outside i18n (`t: 2`) is bypassed at its own
+ * before any effect: a page outside i18n (`t: 2`) is bypassed at its own
  * URL, 404 under a prefix, one unprefixed redirect elsewhere; a page switched off in the
  * selected locale (`t: 1`) is 404 from the prefix, else ONE reselection among the locales where
  * it has a URL. `{ answer }` ends the middleware with it; `{ detected, page }` goes on with the
@@ -148,7 +148,7 @@ const malformed = (path: string) =>
     }
   });
 
-/** One trailing slash is no other URL (routing contract 5.7: never a redirect for a slash alone). */
+/** One trailing slash is no other URL (the routing contract: never a redirect for a slash alone). */
 const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 
 /**
@@ -250,7 +250,7 @@ const valuesFor = (ref: PageRef, current?: Current): LocaleParams | undefined =>
 };
 
 /**
- * A named target `{ name, params }` of a page of the map, in a locale (routing contract 5.5,
+ * A named target `{ name, params }` of a page of the map, in a locale (the routing contract,
  * Nuxt's template form): its params through the core's `encodeCaptures`, so a missing or bad
  * value throws the core's error; `undefined` for a route off the map (the router resolves it).
  */
@@ -280,7 +280,7 @@ export function namedUrl(
 }
 
 /**
- * vue-router matched the page the core resolved (design note C.4, fix round A1). A route
+ * vue-router matched the page the core resolved. A route
  * matched through an alias (the app's own URL for its page, which the core does not know)
  * and a path that does not decode (off the map: passed through) are not judged.
  */
@@ -301,7 +301,7 @@ export function sameIdentity(
 }
 
 /**
- * One page whatever the spelling (fix round A1): a URL that names the page in another
+ * One page whatever the spelling: a URL that names the page in another
  * spelling (`%6E`, an escape's case), or one vue-router answers with another page, goes to the
  * page's URL; another page at that very URL is a defect of the generated table: development
  * says so, production answers 404, never the wrong page.

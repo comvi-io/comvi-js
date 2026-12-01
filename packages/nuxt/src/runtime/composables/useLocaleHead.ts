@@ -87,7 +87,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
   } = options;
 
   // The app's base path sits between the origin and every route path: a route's
-  // `path` never carries it (routing contract 2.5).
+  // `path` never carries it.
   const basePath = (config.app?.baseURL ?? "/").replace(/\/+$/, "");
   // With `comvi.domains` the origins are the configured domains: `baseUrl` is not read.
   if (import.meta.dev && options.baseUrl && settings.destOf)

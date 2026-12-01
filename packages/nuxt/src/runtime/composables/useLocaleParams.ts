@@ -73,7 +73,7 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
 }
 
 /**
- * Translated parameter values of the page on screen, per locale (routing contract 5.2): the
+ * Translated parameter values of the page on screen, per locale: the
  * language switch (`useSwitchLocalePath()`, a `<NuxtLinkLocale locale>` link to the page) and
  * `useLocaleHead()`'s hreflang and canonical name each locale's own value. Values are DECODED;
  * `undefined`, like a param a locale does not give, keeps the value on screen. Any page works:

@@ -52,8 +52,8 @@ export function isQueryOrFragmentOnly(target: string): boolean {
 }
 
 /**
- * The routing and the core's options of a URL in `locale`: a NAMED switch (`sw`, routing
- * contract 2.4) is the core's operation 1, which names the locale by its prefix wherever the
+ * The routing and the core's options of a URL in `locale`: a NAMED switch (`sw`) is the core's
+ * operation 1, which names the locale by its prefix wherever the
  * mode has prefixes (`/en/about` under `as-needed` and `prefix_and_default`); under `never` the
  * switch still names it (`/de/about`), the transit URL the route middleware answers with the
  * cookie and the unprefixed path. The route middleware answers a switch to the public path, or

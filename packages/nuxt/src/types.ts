@@ -2,7 +2,7 @@ import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
 
 /**
- * The shared schema's modes. `prefix_and_default` (routing contract 5.11): the default locale
+ * The shared schema's modes. `prefix_and_default`: the default locale
  * answers with and without its prefix; its unprefixed URL is the public one.
  */
 export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
@@ -247,14 +247,14 @@ export interface NuxtI18nRuntimeConfig {
     localeObjects: Record<string, LocaleObject>;
     defaultLocale: string;
     localePrefix: LocalePrefixMode;
-    /** `comvi.localePrefixes` (routing contract 5.6) where the mode has prefixes; absent: the codes. */
+    /** `comvi.localePrefixes` where the mode has prefixes; absent: the codes. */
     localePrefixes?: Record<string, string>;
     head?: boolean;
     localeCookie: ResolvedLocaleCookie | false;
     localeDetection: ResolvedLocaleDetection | false;
-    /** `comvi.trailingSlash` (routing contract 5.7); absent: as written. */
+    /** `comvi.trailingSlash`; absent: as written. */
     trailingSlash?: boolean;
-    /** `comvi.redirectStatusCode` (routing contract 5.9); absent: 307. */
+    /** `comvi.redirectStatusCode`; absent: 307. */
     redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
   };
 }

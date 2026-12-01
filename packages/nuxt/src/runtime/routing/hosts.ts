@@ -1,5 +1,5 @@
 /**
- * The behaviour of `comvi.domains` and `comvi.alternateLinks` (routing contract 5.4, 5.9), set
+ * The behaviour of `comvi.domains` and `comvi.alternateLinks`, set
  * up from the plugins the build template selects by the module keys: `#build/comvi.hosts` (the
  * app, `use-hosts.ts`) and `#comvi/hosts` (Nitro) import this file only when a key is set, so
  * an app without them ships none of it (5.12, zero bytes for the unused). No Nuxt composable

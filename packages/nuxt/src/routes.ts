@@ -10,7 +10,7 @@
  * - Each record's FULL source template is resolved through its parent chain; a record whose
  *   template is a key of the map (or a page the module lists, B.2) is cloned at the absolute
  *   path of its record in the locale, every other record at the absolute source path. Deeper
- *   paths inherit nothing (routing contract 2.5).
+ *   paths inherit nothing.
  * - Map records are registered case-sensitive (`sensitive: true`, aliases included).
  */
 import { readFileSync } from "node:fs";
@@ -548,7 +548,7 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
 }
 
 /**
- * Routing contract 5.4 (the plan: "`nuxt generate` with domains is a build error"): a static site
+ * the plan: "`nuxt generate` with domains is a build error": a static site
  * answers without a request, so there is no host to choose a domain by. `nuxi generate` sets
  * `_generate` and `nitro.static` (the same flags fix N8 reads).
  */

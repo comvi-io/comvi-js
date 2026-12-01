@@ -157,7 +157,7 @@ const REMOVED: Record<string, string> = {
   fallbackLanguage: "`fallbackLocale`",
 };
 
-/** `comvi` keys besides the routing ones (routing contract 2.1: unknown keys are errors). */
+/** `comvi` keys besides the routing ones (the routing contract: unknown keys are errors). */
 const MODULE_KEYS: readonly string[] = [
   ...NUXT_ROUTING_KEYS,
   "head",
@@ -449,7 +449,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeCookie: localeCookieInput,
       localeDetection: localeDetectionInput,
     });
-    // `pathnames` (routing contract 2.2, design note B.2): the EFFECTIVE options, the same list
+    // `pathnames` (design note B.2): the EFFECTIVE options, the same list
     // of locales sharing the unprefixed route table the runtime passes to `resolvePath`.
     const pathnames = input.pathnames as PathnamesMap | undefined;
     // 5.6: one segment after `/`, unique, no other locale's code; under `never` accepted and

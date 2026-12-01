@@ -142,7 +142,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (import.meta.server && context) context._comviRedirected = true;
     return navigateTo(url, spelled || away ? { redirectCode, external: true } : { redirectCode });
   };
-  // Routing contract 5.3, decided before `setLocale`, the cookie and the prefix. The 404 is
+  // decided before `setLocale`, the cookie and the prefix. The 404 is
   // rendered in the locale first selected; nothing is written.
   const notFound = async () => {
     // Inside the navigation count: the plugin records a change outside a navigation.
@@ -245,7 +245,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const dest = settings.destOf && settings.destOf(rendered, 0);
   const op = incomingOp(routing, urlLocale, rendered, dest);
   const localized = finishUrl(settings, path, rendered, { op, dest });
-  // One page whatever the spelling (fix round A1): `settle` says whether the request is the
+  // One page whatever the spelling: `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);
   // A reselection's redirect is followed in the same request (Nuxt's server) or navigation
@@ -274,7 +274,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // An answer that is not the page or a redirect (the 404 of a table defect) records nothing;
   // nor does a reselected locale (5.3).
   if ((verdict === undefined || verdict === true) && !reselected && !followed) {
-    // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
+    // the same rule as `@comvi/next`. On the server a document load
     // records the locale it shows, except the default locale an unprefixed path names (an
     // opened link is not a choice of language). In the browser a navigation records it only
     // when it lands on another locale's prefixed URL (a named switch goes to one), and only

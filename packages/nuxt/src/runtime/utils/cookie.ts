@@ -29,7 +29,7 @@ export function useLocaleCookie(): Ref<string | null | undefined> | null {
 /**
  * On the server: whether this request is a page the browser LOADS (`Sec-Fetch-Dest`
  * absent, as from a non-browser client, or `document`). Only such a request records the
- * locale cookie (routing contract 2.4): a fetch of a page without a navigation changes no
+ * locale cookie: a fetch of a page without a navigation changes no
  * language. The same rule as `@comvi/next`'s middleware.
  */
 export function isDocumentRequest(): boolean {
