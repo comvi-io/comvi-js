@@ -550,8 +550,11 @@ export function LocaleSwitcher() {
 
 `switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
 redirects to the public one) and the public URL for the current one; `""` where the page has no
-URL in that locale, which `<Link>` renders as the inert link (`href=""` is always "no URL", with
-or without `locale`; `push("")`, `replace("")` and `prefetch("")` do nothing). `<Link locale>` reads a path written with a locale's prefix in that locale,
+URL in that locale, which `<Link>` renders as the inert link. `""` means "no URL" everywhere:
+`<Link href="">` and `{ pathname: "" }` are the inert link with or without `locale`, `push`,
+`replace` and `prefetch` do nothing, `getPathname({ href: "" })` is `""` and `createRedirect`'s
+`redirect` throws `no_url`, so a switch path passed on never becomes the home page. Write the root
+as `"/"`. `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,

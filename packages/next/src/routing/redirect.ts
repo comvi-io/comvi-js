@@ -55,12 +55,10 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           "unknown_locale",
           "`redirect` locale (" + JSON.stringify(locale) + ")",
         );
-      const url =
-        href === ""
-          ? ""
-          : forcePrefix
-            ? urlOf(getSwitchRouting(routing), href, locale, 1)
-            : urlOf(routing, href, locale);
+      // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
+      const url = forcePrefix
+        ? urlOf(getSwitchRouting(routing), href, locale, 1)
+        : urlOf(routing, href, locale);
       const written = typeof href === "string" ? href : String(href.pathname);
       return nextRedirect(
         requireUrl(
