@@ -300,6 +300,11 @@ export function setNavigateToRouter(router: { push(to: string): Promise<unknown>
   navigateRouter = router;
 }
 
+/** Nuxt's: the navigation ends with this error (the middleware's 404). */
+export function abortNavigation(error?: Error) {
+  return { aborted: error ?? true };
+}
+
 export function navigateTo(path: string, options?: any) {
   if (navigateRouter && !(mockNuxtApp as Record<string, unknown>)._processingMiddleware) {
     navigations.push(path);

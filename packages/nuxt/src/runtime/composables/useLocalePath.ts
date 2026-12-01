@@ -2,8 +2,9 @@ import { useRuntimeConfig, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
-import { compiled, routeNameIn } from "../utils/pathnames";
-import { formatUrl } from "../_vendor/locale-routing";
+import routing from "#build/comvi.pathnames";
+import type { RouteLike } from "../routing/types";
+import { finishUrl } from "../_vendor/locale-routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -118,9 +119,18 @@ export function useLocalePath() {
   const current = useLocale();
   const router = useRouter();
 
-  /** @param locale - defaults to the current locale. */
+  const settings = { locales, defaultLocale, localePrefix };
+
+  /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string): string {
-    const targetLocale = locale || current.value || defaultLocale;
+    let targetLocale = locale || current.value || defaultLocale;
+    if (!locales.includes(targetLocale)) {
+      if (import.meta.dev)
+        console.warn(
+          `[@comvi/nuxt] localePath called with invalid locale "${targetLocale}". Available locales: ${locales.join(", ")}`,
+        );
+      targetLocale = defaultLocale;
+    }
 
     // Only an app-internal path is localized, and the check runs BEFORE the
     // router: vue-router resolves `{ path: "https://example.com/a" }` as a
@@ -137,10 +147,29 @@ export function useLocalePath() {
 
     let resolvedPath = path;
 
-    // A named route: the route of the same page in the target locale, from the module's
-    // build-time name table (a name with another locale's suffix is read from its end).
+    // A named route: the route of the same page in the target locale (the module's name
+    // table, a name read from its end), and its URL from the page's identity, never by
+    // reading the router's localized path back through the map (fix round B1).
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
-      resolvedPath = { ...path, name: routeNameIn(String(path.name), targetLocale) };
+      resolvedPath = {
+        ...path,
+        name: routing.routeNameIn(String(path.name), targetLocale, settings),
+      };
+      try {
+        const route = router.resolve(resolvedPath);
+        const q = route.fullPath.search(/[?#]/);
+        return (
+          finishUrl(
+            settings,
+            routing
+              .currentPath(route as unknown as RouteLike, route.path, targetLocale, settings)
+              .replace(/^[/\\]+/, "/"),
+            targetLocale,
+          ) + (q < 0 ? "" : route.fullPath.slice(q))
+        );
+      } catch {
+        // A partially mocked router in tests: below.
+      }
     }
 
     let fullPath = "/";
@@ -156,7 +185,7 @@ export function useLocalePath() {
         // Unresolvable named route (a partially mocked router in tests):
         // synthesize a path from the name of the page.
         const nameParams = resolvedPath.name
-          ? `/${routeNameIn(String(resolvedPath.name), "")}`
+          ? `/${String(path && typeof path === "object" && "name" in path ? path.name : "")}`
           : "";
         const queryStr = toQueryString(resolvedPath.query as QueryRecord | undefined);
         const hashStr = resolvedPath.hash ? String(resolvedPath.hash) : "";
@@ -175,11 +204,10 @@ export function useLocalePath() {
       pathname.startsWith("/") ? pathname : `/${pathname}`,
       locales,
     ).replace(/^[/\\]+/, "/");
-    return formatUrl(
-      compiled(),
-      { defaultLocale, localePrefix },
+    return routing.localizeHref(
       cleanPath + (q < 0 ? "" : fullPath.slice(q)),
       targetLocale,
+      settings,
     );
   }
 

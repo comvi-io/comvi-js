@@ -1,0 +1,530 @@
+/**
+ * The fix round of lot B-Nuxt (`.omc/handoffs/lotBXr-nuxt-fixes.md`), items A1–A9, B1–B5 and
+ * C1 at the unit level: the generated table in a REAL vue-router (5 and 4), the route
+ * middleware on what that router matched, and the composables.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NuxtPage } from "@nuxt/schema";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import {
+  createMemoryHistory as createMemoryHistory4,
+  createRouter as createRouter4,
+} from "vue-router-4";
+import middleware from "../src/runtime/middleware/i18n.global";
+import { useLocalePath } from "../src/runtime/composables/useLocalePath";
+import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
+import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
+import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
+import { switchPath } from "../src/runtime/utils/locale-path";
+import { generateRoutes, type GenerateState } from "../src/routes";
+import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
+import {
+  endNavigation,
+  fakeInstance,
+  mockRuntimeConfig,
+  resetMocks,
+  setMockI18n,
+  setMockRoute,
+  setRouterOverride,
+} from "./mocks/nuxt-app";
+import { setPathnames } from "./mocks/comvi-pathnames";
+import { useState } from "#app";
+import { mount } from "@vue/test-utils";
+
+const LOCALES = ["en", "de"];
+const opts = (pathnames: PathnamesMap) =>
+  ({ pathnames, locales: LOCALES, defaultLocale: "en", localePrefix: "as-needed" }) as const;
+
+const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
+  pages.map(
+    (p) =>
+      ({
+        path: p.path,
+        name: p.name,
+        component: {},
+        meta: p.meta,
+        ...(p.alias === undefined ? {} : { alias: p.alias }),
+        ...(p.redirect === undefined ? {} : { redirect: p.redirect }),
+        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+        ...(p.children ? { children: records(p.children) } : {}),
+      }) as RouteRecordRaw,
+  );
+
+/** An app: the module's table for `pages` and `map`, a real router over it, the runtime data. */
+function app(pages: NuxtPage[], map: PathnamesMap, major: 4 | 5 = 5) {
+  const { map: effective, tables } = generateRoutes(pages, opts(map), {});
+  setPathnames(structuredClone(effective), { unprefixed: ["en"], names: tables.names });
+  const router =
+    major === 5
+      ? createRouter({ history: createMemoryHistory(), routes: records(pages) })
+      : (createRouter4({
+          history: createMemoryHistory4(),
+          routes: records(pages) as never,
+        }) as unknown as ReturnType<typeof createRouter>);
+  setRouterOverride(router);
+  return { router, pages, tables };
+}
+
+/** The middleware on the route the router matched for `url`, with its own `matched` list. */
+async function visit(router: ReturnType<typeof createRouter>, url: string, start = "en") {
+  setMockI18n(fakeInstance(start));
+  const r = router.resolve(url);
+  const result = (await middleware({
+    name: r.name,
+    path: r.path,
+    fullPath: url,
+    params: r.params as Record<string, string>,
+    matched: r.matched,
+    query: {},
+  })) as { path?: string; aborted?: { statusCode: number } } | undefined;
+  if (result === undefined) endNavigation();
+  return result?.path !== undefined
+    ? { redirect: result.path }
+    : result?.aborted
+      ? { status: result.aborted.statusCode }
+      : { page: r.name === undefined ? undefined : String(r.name), params: { ...r.params } };
+}
+
+beforeEach(() => {
+  resetMocks();
+  mockRuntimeConfig.public.comvi.locales = LOCALES;
+  mockRuntimeConfig.public.comvi.localeObjects = {};
+});
+afterEach(() => setRouterOverride(null));
+
+const BLOG: NuxtPage[] = [
+  { name: "index", path: "/" },
+  { name: "blog-slug", path: "/blog/:slug()" },
+  { name: "blog-new", path: "/blog/new" },
+];
+const BLOG_MAP: PathnamesMap = {
+  "/blog/[slug]": { de: "/artikel/[slug]" },
+  "/blog/new": { de: "/artikel/neu" },
+};
+
+describe("A1: one page, whatever the spelling", () => {
+  it.each([true, false])(
+    "server %s: /de/artikel/%%6Eeu goes to the static page's URL",
+    async (server) => {
+      vi.stubGlobal("__COMVI_TEST_SERVER__", server);
+      const { router } = app(structuredClone(BLOG), BLOG_MAP);
+      // vue-router decodes %6E and matches the [slug] page with slug "neu"; the map's page is
+      // the static one: the navigation goes to its URL.
+      expect(router.resolve("/de/artikel/%6Eeu").name).toBe("blog-slug___de");
+      expect(await visit(router, "/de/artikel/%6Eeu", "de")).toEqual({
+        redirect: "/de/artikel/neu",
+      });
+      expect(await visit(router, "/de/artikel/neu", "de")).toEqual({
+        page: "blog-new___de",
+        params: {},
+      });
+    },
+  );
+
+  it("an encoded record and a readable alias across two segments: the mixed spelling goes to the page", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    const { router } = app(
+      [
+        { name: "index", path: "/" },
+        { name: "a", path: "/a" },
+        { name: "slug", path: "/:slug(.*)*" },
+      ],
+      { "/a": { de: "/über/öl" } },
+    );
+    expect(router.resolve("/de/über/%C3%B6l").name).toBe("slug___de");
+    expect(await visit(router, "/de/über/%C3%B6l", "de")).toEqual({
+      redirect: "/de/%C3%BCber/%C3%B6l",
+    });
+    expect(await visit(router, "/de/%C3%BCber/%C3%B6l", "de")).toEqual({
+      page: "a___de",
+      params: {},
+    });
+  });
+
+  it("another page at the very URL the map gives: development throws, production renders the 404", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router, tables } = app(structuredClone(BLOG), BLOG_MAP);
+    // A defect planted in the name table: the static page's route named as the [slug] page.
+    const names: [string, [string, string, string]][] = tables.names.map(([n, e]) =>
+      n === "blog-new___de" ? [n, ["blog-slug", "/blog/[slug]", "de"]] : [n, e],
+    );
+    setPathnames(structuredClone(BLOG_MAP), { unprefixed: ["en"], names });
+    expect(await visit(router, "/de/artikel/neu", "de")).toEqual({ status: 404 });
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    await expect(visit(router, "/de/artikel/neu", "de")).rejects.toThrow(
+      '[@comvi/nuxt] /de/artikel/neu matched the route "blog-new___de", but comvi.pathnames resolves it to "/blog/new".',
+    );
+  });
+});
+
+describe("A2: a locale prefix in another case never reaches an unprefixed dynamic record", () => {
+  const PAGES = (): NuxtPage[] => [
+    { name: "index", path: "/" },
+    { name: "about", path: "/about" },
+    { name: "help", path: "/help" },
+    { name: "blog-slug", path: "/blog/:slug()" },
+    { name: "section", path: "/:section()" },
+    { name: "opt", path: "/:o?/x" },
+    // a page outside the map that overlaps nothing of it: not listed, still locale-free
+    { name: "deep", path: "/:id()/zz/qq" },
+    // a root catch-all whose record redirects (record redirects run before guards)
+    { name: "slug", path: "/:slug(.*)*", redirect: "/help" },
+  ];
+  const MAP: PathnamesMap = {
+    "/about": { de: "/ueber" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+  };
+
+  it.each([5, 4] as const)("vue-router %d", async (major) => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router } = app(PAGES(), MAP, major);
+    for (const url of [
+      "/DE",
+      "/DE/",
+      "/DE/artikel/hello",
+      "/De/help",
+      "/DE/ueber",
+      "/DE/x",
+      "/DE/zz/qq",
+    ]) {
+      const r = router.resolve(url);
+      // No unprefixed dynamic record answers it (the catch-all's redirect included).
+      expect([url, r.name, r.redirectedFrom?.fullPath]).not.toEqual(
+        expect.arrayContaining(["section", "slug", "opt", "deep"]),
+      );
+      expect(
+        r.matched.some((m) => ["section", "slug", "opt"].includes(String(m.name))),
+        url,
+      ).toBe(false);
+    }
+    expect(await visit(router, "/DE/artikel/hello")).toEqual({ redirect: "/de/artikel/hello" });
+    expect(await visit(router, "/DE/ueber")).toEqual({ redirect: "/de/ueber" });
+    expect(await visit(router, "/De/help")).toEqual({ redirect: "/de/help" });
+    expect(await visit(router, "/DE")).toEqual({ redirect: "/de" });
+    // An ordinary unprefixed value still reaches them.
+    expect(router.resolve("/fr").name).toBe("section");
+    expect(router.resolve("/fr/zz/qq").name).toBe("deep");
+  });
+});
+
+describe("A2: a page outside the map with a dynamic first segment", () => {
+  it.each([5, 4] as const)("vue-router %d: /DE/zz/qq reaches no unprefixed record", (major) => {
+    const { router, pages } = app(
+      [
+        { name: "index", path: "/" },
+        { name: "about", path: "/about" },
+        { name: "deep", path: "/:id()/zz/qq" },
+      ],
+      { "/about": { de: "/ueber" } },
+      major,
+    );
+    expect(pages.find((p) => p.name === "deep")!.meta!.comvi).not.toHaveProperty("key");
+    expect(router.resolve("/DE/zz/qq").name).toBeUndefined();
+    expect(router.resolve("/fr/zz/qq").name).toBe("deep");
+  });
+});
+
+describe("A3: /de/ is the index page, with and without a map", () => {
+  it("the root catch-all refuses an empty tail; the middleware redirects /de/ to /de", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router } = app(
+      [
+        { name: "index", path: "/" },
+        { name: "about", path: "/about" },
+        { name: "slug", path: "/:slug(.*)*" },
+      ],
+      { "/about": { de: "/ueber" } },
+    );
+    expect(router.resolve("/de/").name).toBe("index___de");
+    expect(await visit(router, "/de/", "de")).toEqual({ redirect: "/de" });
+    // Without a map: the same rule.
+    resetMocks();
+    mockRuntimeConfig.public.comvi.locales = LOCALES;
+    setMockI18n(fakeInstance("de"));
+    const result = (await middleware({
+      path: "/de/",
+      fullPath: "/de/",
+      params: {},
+      query: {},
+    })) as {
+      path: string;
+    };
+    expect(result.path).toBe("/de");
+  });
+});
+
+describe("A4: pages the module cannot convert or would list wrongly", () => {
+  it("a page outside the map that differs only in case is listed, so the routers agree", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router } = app(
+      [
+        { name: "index", path: "/" },
+        { name: "section-help", path: "/:section()/help" },
+        { name: "support-HELP", path: "/support/HELP" },
+      ],
+      { "/[section]/help": { de: "/[section]/hilfe" } },
+    );
+    expect(await visit(router, "/support/help")).toEqual({
+      page: "section-help",
+      params: { section: "support" },
+    });
+    expect(await visit(router, "/support/HELP")).toEqual({ page: "support-HELP", params: {} });
+  });
+});
+
+describe("A5: every alias of every page is checked", () => {
+  it.each([
+    [
+      "a mapped page's alias on another page's URL",
+      { name: "about", path: "/about", alias: "/blog/sale" },
+    ],
+    ["an alias on a mapped page's key", { name: "contact", path: "/contact", alias: "/about" }],
+    [
+      "an alias on a mapped page's localized path",
+      { name: "contact", path: "/contact", alias: "/ueber" },
+    ],
+  ])("%s is a build error", (_, page) => {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      ...structuredClone(BLOG).slice(1),
+      ...(page.name === "about" ? [] : [{ name: "about", path: "/about" }]),
+      page,
+    ];
+    expect(() =>
+      generateRoutes(pages, opts({ ...BLOG_MAP, "/about": { de: "/ueber" } }), {}),
+    ).toThrow(expect.objectContaining({ code: "alias_overlap" }));
+  });
+
+  it("a locale-prefixed alias is a build error, not cloned into every locale", () => {
+    expect(() =>
+      generateRoutes(
+        [
+          { name: "index", path: "/" },
+          { name: "about", path: "/about", alias: "/de/legacy-about" },
+        ],
+        opts({ "/about": { de: "/ueber" } }),
+        {},
+      ),
+    ).toThrow(expect.objectContaining({ code: "alias_locale" }));
+  });
+});
+
+describe("A6: record redirects, followed through the router and the middleware", () => {
+  const PAGES = (): NuxtPage[] => [
+    { name: "index", path: "/" },
+    { name: "about", path: "/about" },
+    { name: "old", path: "/old", redirect: "about" },
+    { name: "root", path: "/root", redirect: "/de?x=1#h" },
+    { name: "evil", path: "/evil", redirect: "/de//evil.com" },
+    { name: "legal-imprint", path: "/legal/imprint" },
+    { name: "legal-old", path: "/legal/old", redirect: "imprint" },
+  ];
+  it.each([
+    ["/de/old", "/de/ueber-uns"],
+    ["/old", "/about"],
+    ["/de/root", "/de?x=1#h"],
+    ["/root", "/?x=1#h"],
+    ["/de/evil", "/de/evil.com"],
+    ["/de/legal/old", "/de/rechtliches/impressum"],
+  ])("%s → %s", async (from, to) => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    const { router } = app(PAGES(), {
+      "/about": { de: "/ueber-uns" },
+      "/legal/imprint": { de: "/rechtliches/impressum" },
+    });
+    await router.push(from);
+    expect(router.currentRoute.value.fullPath).toBe(to);
+    const done = await visit(
+      router,
+      router.currentRoute.value.path,
+      from.startsWith("/de") ? "de" : "en",
+    );
+    expect(done).not.toHaveProperty("status");
+  });
+});
+
+describe("A9: reruns", () => {
+  it("a child a later pass adds under a generated parent is kept", () => {
+    const state: GenerateState = {};
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "team", path: "/team", children: [] },
+    ];
+    const map = { "/team": { de: "/mannschaft" } };
+    generateRoutes(pages, opts(map), state);
+    for (const p of pages)
+      if (p.name?.startsWith("team")) p.children!.push({ name: "team-x", path: "x" });
+    generateRoutes(pages, opts(map), state);
+    expect(
+      pages.find((p) => p.name === "team___de")!.children!.map((c) => [c.name, c.path]),
+    ).toEqual([["team-x___de", "/de/team/x"]]);
+  });
+
+  it("a source page with its own truthy meta.comvi is not taken for a generated record", () => {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "a", path: "/a", meta: { comvi: { mine: true } } },
+    ];
+    generateRoutes(pages, opts({ "/a": { de: "/b" } }), {});
+    expect(pages.map((p) => p.path)).toEqual(["/", "/a", "/de", "/de/b"]);
+  });
+});
+
+describe("B1: a named target is built from the page's identity", () => {
+  it.each([
+    [
+      { "/blog/[slug]": { de: "/artikel/[slug]" }, "/artikel/[id]": { de: "/produkt/[id]" } },
+      [
+        { name: "index", path: "/" },
+        { name: "blog-slug", path: "/blog/:slug()" },
+        { name: "artikel-id", path: "/artikel/:id()" },
+      ],
+      { name: "blog-slug", params: { slug: "x" } },
+      "/de/artikel/x",
+    ],
+    [
+      { "/a/[x]": { de: "/b/[x]" }, "/b/[x]": { de: "/a/[x]" } },
+      [
+        { name: "index", path: "/" },
+        { name: "a-x", path: "/a/:x()" },
+        { name: "b-x", path: "/b/:x()" },
+      ],
+      { name: "a-x", params: { x: "1" }, query: { q: "1" }, hash: "#h" },
+      "/de/b/1?q=1#h",
+    ],
+  ] as const)("%j", (map, pages, target, expected) => {
+    app(structuredClone(pages) as unknown as NuxtPage[], map as PathnamesMap);
+    expect(useLocalePath()(target as never, "de")).toBe(expected);
+  });
+});
+
+describe("B2: params are encoded once", () => {
+  it.each([
+    ["100%", "/blog/100%25"],
+    ["%41", "/blog/%2541"],
+    ["a/b", "/blog/a%2Fb"],
+  ])("%s", (slug, expected) => {
+    app(structuredClone(BLOG), BLOG_MAP);
+    setMockRoute({
+      name: "blog-slug___de",
+      path: "/de/artikel/x",
+      fullPath: "/de/artikel/x",
+      params: { slug },
+    });
+    useState("i18n-locale", () => "de").value = "de";
+    expect(useSwitchLocalePath()("en")).toBe("/en" + expected);
+  });
+});
+
+describe("B2: rest params are encoded once, per element", () => {
+  it("a catch-all", () => {
+    app(
+      [
+        { name: "index", path: "/" },
+        { name: "docs-path", path: "/docs/:path(.*)*" },
+      ],
+      { "/docs/[...path]": { de: "/doku/[...path]" } },
+    );
+    setMockRoute({
+      name: "docs-path___de",
+      path: "/de/doku/x",
+      fullPath: "/de/doku/x",
+      params: { path: ["100%", "%41", "a/b"] },
+    });
+    useState("i18n-locale", () => "de").value = "de";
+    expect(useSwitchLocalePath()("en")).toBe("/en/docs/100%25/%2541/a%2Fb");
+  });
+});
+
+describe("B3: a locale outside `locales` is never a raw prefix", () => {
+  it.each(["", "/", "//x", "\\"])("switchPath %j", (locale) => {
+    for (const mode of ["never", "as-needed"] as const)
+      expect(new URL(switchPath("/about?x=1", locale, "en", mode), "https://app.test").origin).toBe(
+        "https://app.test",
+      );
+  });
+
+  it.each(["", "/", "//x", "\\"])("%j", (locale) => {
+    mockRuntimeConfig.public.comvi.localePrefix = "never";
+    for (const href of [useLocalePath()("/about", locale)]) {
+      expect(new URL(href, "https://app.test").origin).toBe("https://app.test");
+    }
+    const wrapper = mount(NuxtLinkLocale, { props: { to: "/about", locale } });
+    const to = wrapper.findComponent({ name: "NuxtLink" }).props("to") as string;
+    expect(new URL(to, "https://app.test").origin).toBe("https://app.test");
+  });
+});
+
+describe("B4: a route named like an Object.prototype member", () => {
+  it.each(["constructor", "__proto__", "toString"])("%s", (name) => {
+    app(
+      [
+        { name: "index", path: "/" },
+        { name, path: "/purchase" },
+      ],
+      { "/purchase": { de: "/kauf" } },
+    );
+    expect(useLocalePath()({ name }, "de")).toBe("/de/kauf");
+  });
+});
+
+describe("B5: alternates never name another page", () => {
+  const MAP: PathnamesMap = {
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/news": { de: "/artikel/neu" },
+  };
+  const PAGES = (): NuxtPage[] => [
+    { name: "index", path: "/" },
+    { name: "blog-slug", path: "/blog/:slug()" },
+    { name: "news", path: "/news" },
+  ];
+
+  it("/blog/neu in English has no German alternate (that URL is /news's)", () => {
+    app(PAGES(), MAP);
+    setMockRoute({
+      name: "blog-slug",
+      path: "/blog/neu",
+      fullPath: "/blog/neu",
+      params: { slug: "neu" },
+    });
+    useState("i18n-locale", () => "en").value = "en";
+    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+      link: Array<Record<string, string>>;
+    };
+    expect(head.link.map((l) => l.hreflang ?? l.rel)).toEqual(["canonical", "en", "x-default"]);
+  });
+
+  it("a switch to de that fails on /de/blog/neu answers /blog/neu (the render locale's fixed point)", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router } = app(PAGES(), MAP);
+    setMockI18n({ ...fakeInstance("en"), setLocale: async () => {} });
+    const r = router.resolve("/de/blog/neu");
+    const result = (await middleware({
+      name: r.name,
+      path: r.path,
+      fullPath: "/de/blog/neu",
+      params: r.params as Record<string, string>,
+      matched: r.matched,
+      query: {},
+    })) as { path: string };
+    expect(result.path).toBe("/blog/neu");
+  });
+});
+
+describe("C1: the identity rule knows aliases and malformed paths", () => {
+  it("an alias of a mapped page, %FF and %ZZ pass in development", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const { router } = app(
+      [
+        { name: "index", path: "/" },
+        { name: "about", path: "/about", alias: "/about-us" },
+        ...structuredClone(BLOG).slice(1),
+      ],
+      { "/about": { de: "/ueber-uns" }, ...BLOG_MAP },
+    );
+    expect(await visit(router, "/de/about-us", "de")).toEqual({ page: "about___de", params: {} });
+    expect((await visit(router, "/de/artikel/%FF", "de")).page).toBe("blog-slug___de");
+    expect((await visit(router, "/de/artikel/%ZZ", "de")).page).toBe("blog-slug___de");
+  });
+});

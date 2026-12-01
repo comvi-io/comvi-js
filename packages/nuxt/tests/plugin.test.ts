@@ -65,7 +65,7 @@ async function run({
 describe("the plugin on the server", () => {
   beforeEach(() => vi.stubGlobal("__COMVI_TEST_SERVER__", true));
 
-  it("resolves the request's locale BEFORE the instance exists and creates it in it; one cookie write", async () => {
+  it("resolves the request's locale BEFORE the instance exists and creates it in it; writes no cookie (the middleware does, after resolving the page)", async () => {
     const event = { context: {} };
     setMockRequestHeaders({ "accept-language": "uk" });
     const { i18n, calls, factory } = await run({ event, url: "/uk/admin?x=1" });
@@ -74,7 +74,7 @@ describe("the plugin on the server", () => {
     expect(factory).toHaveBeenCalledWith(event);
     // Started in its locale: no load of the default locale's own catalog first.
     expect(calls).toEqual(["uk:default", "en:default"]);
-    expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
+    expect(getMockCookieWrites("comvi_locale")).toEqual([]);
   });
 
   it("a fetch of the page without a navigation (Sec-Fetch-Dest: empty) renders uk and records nothing", async () => {

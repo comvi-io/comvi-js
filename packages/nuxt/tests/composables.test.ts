@@ -13,8 +13,6 @@ import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { htmlAttrsOf } from "../src/runtime/utils/html-attrs";
 import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import { useState } from "#app";
-import { setPathnames } from "./mocks/comvi-pathnames";
-import { namesOf } from "../src/routes";
 import type { RouteLocationRaw } from "vue-router";
 
 describe("useLocalePath", () => {
@@ -206,15 +204,7 @@ describe("useLocalePath - named routes", () => {
     "resolves the named route as $expectedName for $locale in $mode mode",
     ({ mode, locale, expectedName }) => {
       mockRuntimeConfig.public.comvi.localePrefix = mode;
-      // The name tables the module writes for the clones of `about` in this mode.
-      const clones = { "as-needed": ["de", "uk"], always: ["en", "de", "uk"], never: [] }[mode];
-      setPathnames(
-        undefined,
-        namesOf(
-          clones.map((l) => ({ name: `about___${l}`, path: "/" })),
-          ["en", "de", "uk"],
-        ),
-      );
+      // Without a map the clone's name follows the module's naming rule (no table ships).
       const seen = captureResolve();
       const localePath = useLocalePath();
 
@@ -225,16 +215,6 @@ describe("useLocalePath - named routes", () => {
   );
 
   it("replaces a manually supplied locale suffix with the target locale", () => {
-    setPathnames(
-      undefined,
-      namesOf(
-        [
-          { name: "about___de", path: "/de" },
-          { name: "about___uk", path: "/uk" },
-        ],
-        ["en", "de", "uk"],
-      ),
-    );
     const seen = captureResolve();
     const localePath = useLocalePath();
 

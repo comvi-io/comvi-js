@@ -1,24 +1,33 @@
 import type { PathnamesMap } from "../../src/runtime/_vendor/locale-routing";
+import * as withMap from "../../src/runtime/routing/with-map";
+import * as noMap from "../../src/runtime/routing/no-map";
+import { data, setData } from "./comvi-pathnames-data";
 
 /**
- * Stand-in for the build-time `#build/comvi.pathnames` template (src/module.ts): the map and
- * the route name tables. A test sets them with `setPathnames`; `undefined` is an app without a map.
+ * Stand-in for `#build/comvi.pathnames` (src/module.ts): `with-map` once a test sets a map,
+ * else `no-map`, as the module chooses at build time. Each function calls the current one.
  */
-export let pathnames: PathnamesMap | undefined;
-export let unprefixed: readonly string[] = [];
-export let names: Record<string, [string, string, string]> = {};
-export let routes: Record<string, Record<string, string>> = {};
+const impl = () => (data.pathnames ? withMap : noMap) as typeof withMap;
+const routing = {
+  pageOf: (...a: Parameters<typeof withMap.pageOf>) => impl().pageOf(...a),
+  publicPath: (...a: Parameters<typeof withMap.publicPath>) => impl().publicPath(...a),
+  sameUrl: (...a: Parameters<typeof withMap.sameUrl>) => impl().sameUrl(...a),
+  sameIdentity: (...a: Parameters<typeof withMap.sameIdentity>) => impl().sameIdentity(...a),
+  routeNameIn: (name: string, locale: string, config: Parameters<typeof noMap.routeNameIn>[2]) =>
+    data.pathnames ? withMap.routeNameIn(name, locale) : noMap.routeNameIn(name, locale, config),
+  currentPath: (...a: Parameters<typeof withMap.currentPath>) => impl().currentPath(...a),
+  alternatePath: (...a: Parameters<typeof withMap.alternatePath>) => impl().alternatePath(...a),
+  localizeHref: (...a: Parameters<typeof withMap.localizeHref>) => impl().localizeHref(...a),
+};
+export default routing;
 
+/**
+ * A test's app: a map (`undefined`: no map) with the locales sharing the unprefixed table and
+ * the name table the module would write.
+ */
 export function setPathnames(
   map: PathnamesMap | undefined,
-  options: {
-    unprefixed?: readonly string[];
-    names?: Record<string, [string, string, string]>;
-    routes?: Record<string, Record<string, string>>;
-  } = {},
+  options: { unprefixed?: readonly string[]; names?: [string, [string, string, string]][] } = {},
 ) {
-  pathnames = map;
-  unprefixed = options.unprefixed ?? [];
-  names = options.names ?? {};
-  routes = options.routes ?? {};
+  setData(map, options.unprefixed ?? [], new Map(options.names ?? []));
 }

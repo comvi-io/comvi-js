@@ -5,15 +5,19 @@
  * build errors (each code of its table has a fixture), the pages it lists itself (B.2,
  * F.2 #24) and the case rule (F.2 #23).
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import {
   createMemoryHistory as createMemoryHistory4,
   createRouter as createRouter4,
 } from "vue-router-4";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   NUXT_ROUTE_ERRORS,
+  checkExperimental,
+  checkPageMeta,
   generateRoutes,
   keyToRoutePath,
   parseRouteName,
@@ -24,6 +28,15 @@ import {
 import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 
 const LOCALES = ["en", "de", "uk"];
+
+/** A page file with a `definePageMeta` route field (the `page_meta` fixture). */
+const META_PAGE = join(__dirname, ".tmp-meta", "old.vue");
+afterAll(() => rmSync(join(__dirname, ".tmp-meta"), { recursive: true, force: true }));
+mkdirSync(join(__dirname, ".tmp-meta"), { recursive: true });
+writeFileSync(
+  META_PAGE,
+  '<script setup>\ndefinePageMeta({ layout: "x", redirect: "/about" });\n</script>\n',
+);
 
 const MAP: PathnamesMap = {
   "/about": { de: "/ueber-uns", uk: "/про-нас" },
@@ -112,7 +125,9 @@ describe("keyToRoutePath (the one translation into vue-router syntax)", () => {
     ["/blog/[slug]", false, "/blog/:slug()"],
     ["/blog/[[slug]]", false, "/blog/:slug?"],
     ["/docs/[...path]", false, "/docs/:path(.*)*"],
-    ["/[...slug]", false, "/:slug(.*)+"],
+    ["/[...slug]", false, "/:slug([^/].*)+"],
+    ["/[...slug]", true, "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/].*)+"],
+    ["/[[tab]]/x", true, "/:tab((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+)?/x"],
     ["/über-uns", false, "/%C3%BCber-uns"],
     [
       "/[section]/help",
@@ -148,8 +163,10 @@ describe("the route table (C.1–C.3)", () => {
     expect(byName["blog-slug___de"]!.path).toBe("/de/artikel/:slug()");
     expect(byName["docs-path___de"]!.path).toBe("/de/doku/:path(.*)*");
     // A root catch-all matches at least one segment (`rootTail`).
-    expect(byName["slug"]!.path).toBe("/:slug(.*)+");
-    expect(byName["slug___de"]!.path).toBe("/de/:slug(.*)+");
+    expect(byName["slug"]!.path).toBe(
+      "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/].*)+",
+    );
+    expect(byName["slug___de"]!.path).toBe("/de/:slug([^/].*)+");
     // The first parameter of an unprefixed record is never a locale code.
     expect(byName["section-help"]!.path).toBe(
       "/:section((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+)/help",
@@ -205,6 +222,8 @@ describe("the route table (C.1–C.3)", () => {
       ["/de/x/y", "slug___de", { slug: ["x", "y"] }],
       ["/x/y", "slug", { slug: ["x", "y"] }],
       ["/de", "index___de", {}],
+      // fix round A3: an empty tail is the index page's, with or without the slash
+      ["/de/", "index___de", {}],
       ["/", "index", {}],
       ["/de/shop/cart", "shop-cart___de", {}],
       ["/de/laden/cart", "shop-path___de", { path: ["cart"] }],
@@ -299,7 +318,7 @@ describe("aliases and redirects", () => {
   it("clones each alias (string, array, relative) through the same function", () => {
     const { pages } = generate(undefined, [
       { name: "index", path: "/" },
-      { name: "about", path: "/about", alias: ["/about-us", "/de/legacy-about"] },
+      { name: "about", path: "/about", alias: ["/about-us", "/legacy-about"] },
       { name: "team-x", path: "/team/:member()" },
       {
         name: "team",
@@ -315,6 +334,7 @@ describe("aliases and redirects", () => {
     ]);
     const byName = Object.fromEntries(pages.map((p) => [p.name, p]));
     expect(byName["about___de"]!.alias).toEqual(["/de/about-us", "/de/legacy-about"]);
+    expect(byName["about"]!.alias).toEqual(["/about-us", "/legacy-about"]);
     expect(byName["team___de"]!.children![0]!.alias).toBe("/de/team/m/:member()");
     expect(byName["about___uk"]!.alias).toEqual([
       "/uk/про-нас",
@@ -371,18 +391,13 @@ describe("route names (C.2, F.2 #16)", () => {
     expect(parseRouteName("a___b", LOCALES)).toEqual({ source: "a___b", unprefixed: false });
   });
 
-  it("the tables: route name → [source, key, locale] and source → locale → route name", () => {
-    const { tables } = generate();
-    expect(tables.names["blog-slug___de"]).toEqual(["blog-slug", "/blog/[slug]", "de"]);
-    expect(tables.names["blog-slug"]).toEqual(["blog-slug", "/blog/[slug]", "en"]);
-    expect(tables.names["help___de"]).toEqual(["help", "/help", "de"]);
-    expect(tables.names["index___de"]).toEqual(["index", "", "de"]);
-    expect(tables.routes["about"]).toEqual({ en: "about", de: "about___de", uk: "about___uk" });
-    expect(tables.routes["team-member"]).toEqual({
-      en: "team-member",
-      de: "team-member___de",
-      uk: "team-member___uk",
-    });
+  it("the table: route name → [source, key, locale] (one table: the inverse is derived)", () => {
+    const names = new Map(generate().tables.names);
+    expect(names.get("blog-slug___de")).toEqual(["blog-slug", "/blog/[slug]", "de"]);
+    expect(names.get("blog-slug")).toEqual(["blog-slug", "/blog/[slug]", "en"]);
+    expect(names.get("help___de")).toEqual(["help", "/help", "de"]);
+    expect(names.get("index___de")).toEqual(["index", "", "de"]);
+    expect(names.get("team-member___uk")).toEqual(["team-member", "/team/[member]", "uk"]);
   });
 });
 
@@ -410,6 +425,20 @@ describe("the module's build errors: every code has a fixture", () => {
         ...scan(),
         { name: "p-slug", path: "/blog/:other()", file: "/app/pages/blog/[other].vue" },
       ]),
+    alias_locale: () =>
+      generate(undefined, [...scan(), { name: "imp", path: "/imprint", alias: "/de/impressum" }]),
+    unsupported_page: () =>
+      generate(undefined, [
+        ...scan(),
+        { name: "blog-post-id", path: "/blog/post-:id()", file: "/app/pages/blog/post-[id].vue" },
+      ]),
+    root_optional: () =>
+      generate(undefined, [
+        ...scan().filter((p) => p.name !== "slug"),
+        { name: "x", path: "/:x?", file: "/app/pages/[[x]].vue" },
+      ]),
+    page_meta: () => checkPageMeta([{ name: "old", path: "/old", file: META_PAGE }]),
+    early404: () => checkExperimental({ early404: true }),
   };
 
   it.each(Object.keys(NUXT_ROUTE_ERRORS) as (keyof typeof NUXT_ROUTE_ERRORS)[])("%s", (code) => {
@@ -434,8 +463,15 @@ describe("the module's build errors: every code has a fixture", () => {
       '[@comvi/nuxt] The route name "p-id" of `pages/p/[[id]].vue` has the same route name as another page (`pages/p/[id].vue`): give one of them its own name with `definePageMeta({ name })`.',
     );
     expect(fixtures.alias_overlap).toThrow(
-      '[@comvi/nuxt] The alias "/artikel/help" of `pages/info.vue` is an alias of a page outside `comvi.pathnames` that matches the map\'s URLs: add the page to `comvi.pathnames` (with `{}`), or give the alias a path the map does not match.',
+      '[@comvi/nuxt] The alias "/artikel/help" of `pages/info.vue` is an alias that matches the URLs of `comvi.pathnames`: give the alias a path no page of the map has, or list the page under that path in `comvi.pathnames`.',
     );
+    expect(fixtures.unsupported_page).toThrow(
+      '[@comvi/nuxt] `pages/blog/post-[id].vue` ("/blog/post-:id()") has a path the module cannot read as a template, beside `comvi.pathnames` (`comvi.pathnames["/blog/[slug]"]` matches the same URLs): rename the page to whole-segment parameters (`[id].vue`), or give it a path the map does not match.',
+    );
+    expect(fixtures.root_optional).toThrow(
+      '[@comvi/nuxt] `pages/[[x]].vue` ("/[[x]]") is a root optional segment beside `comvi.pathnames`: it would also answer the index page\'s URL. Write `[x].vue`.',
+    );
+    expect(fixtures.page_meta).toThrow("(`redirect`) sets a route field in `definePageMeta`");
     expect(fixtures.listed_page).toThrow(
       /^\[@comvi\/nuxt\] `pages\/blog\/\[other\]\.vue` \("\/blog\/\[other\]"\) is outside `comvi\.pathnames` and overlaps the map, so the module lists it, and the map then fails: `pathnames\["\/blog\/\[other\]"\]` matches the same URLs as another page with the same rank/,
     );

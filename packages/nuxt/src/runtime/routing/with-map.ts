@@ -1,0 +1,158 @@
+/**
+ * `#build/comvi.pathnames` for an app WITH `comvi.pathnames`: the core's matcher over the
+ * effective map (`#build/comvi.pathnames-data`, written once the pages are known) and the
+ * route name table, compiled once per side (the core caches per map object).
+ */
+import { pathnames, unprefixed, names } from "#build/comvi.pathnames-data";
+import {
+  compilePathnames,
+  encodeSegment,
+  formatUrl,
+  pathOf,
+  resolvePath,
+  splitLocalePrefix,
+  type Captures,
+  type CompiledPathnames,
+  type PageRef,
+} from "../_vendor/locale-routing";
+import type { RouteLike, RoutingConfig } from "./types";
+
+const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
+const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
+
+/** source name → locale → route name: the inverse of the table, built once per table. */
+const forward = new WeakMap<object, Map<string, Map<string, string>>>();
+const byLocale = (): Map<string, Map<string, string>> => {
+  let map = forward.get(names);
+  if (!map) {
+    forward.set(names, (map = new Map()));
+    for (const [route, [source, , locale]] of names) {
+      let routes = map.get(source);
+      if (!routes) map.set(source, (routes = new Map()));
+      routes.set(locale, route);
+    }
+  }
+  return map;
+};
+
+export function pageOf(rest: string, decode: string, render: string): PageRef | undefined {
+  const r = resolvePath(compiled(), rest, decode, unprefixed, render);
+  return r && r.t === 0 ? r : undefined;
+}
+
+export const publicPath = (page: PageRef | undefined, rest: string, render: string): string =>
+  page ? pathOf(compiled(), page, render)! + trailing(rest) : rest;
+
+/** A segment that does not decode (`%ZZ`, `%FF`): such a path is off the map. */
+const malformed = (path: string) =>
+  path.split("/").some((s) => {
+    try {
+      decodeURIComponent(s);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+
+/**
+ * One URL: a segment outside ASCII (Nuxt 3.7 hands the router and the middleware a DECODED
+ * path: probe #4) compared in the encoded form; every other segment as written, so `%6E`, a
+ * lower-case escape or a backslash is another spelling the middleware redirects.
+ */
+export function sameUrl(a: string, b: string): boolean {
+  const norm = (p: string) =>
+    p
+      .split("/")
+      .map((s) => (/[^ -~]/.test(s) ? encodeSegment(s) : s))
+      .join("/");
+  return norm(a) === norm(b);
+}
+
+/** Wire captures in one form: each segment decoded and encoded again (escape case, `%6E`). */
+const normalized = (captures: Captures) =>
+  JSON.stringify(
+    Object.keys(captures)
+      .sort()
+      .map((k) => {
+        const v = captures[k]!;
+        return [k, typeof v === "string" ? encodeSegment(v) : v.map(encodeSegment)];
+      }),
+  );
+
+/** The page identity of a route: its key from the name table and its params, encoded once. */
+function identityOf(route: RouteLike): PageRef | undefined {
+  const entry =
+    route.name === undefined || route.name === null ? undefined : names.get(String(route.name));
+  if (!entry || !entry[1]) return;
+  const captures: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(route.params)) {
+    if (Array.isArray(value)) {
+      if (value.length) captures[name] = value.map(encodeURIComponent);
+    } else if (value) captures[name] = encodeURIComponent(value);
+  }
+  return { key: entry[1], captures };
+}
+
+/**
+ * vue-router matched the page the core resolved (design note C.4, fix round A1). A route
+ * matched through an alias (the app's own URL for its page, which the core does not know)
+ * and a path that does not decode (off the map: passed through) are not judged.
+ */
+export function sameIdentity(
+  route: RouteLike,
+  page: PageRef | undefined,
+  pathname: string,
+): boolean {
+  const record = route.matched && route.matched[route.matched.length - 1];
+  if ((record && record.aliasOf) || malformed(pathname)) return true;
+  const entry =
+    route.name === undefined || route.name === null ? undefined : names.get(String(route.name));
+  // No route at all: the framework's 404, never another page.
+  if (!record && !entry) return true;
+  if (!page) return !entry || !entry[1];
+  const ref = identityOf(route);
+  return !!ref && ref.key === page.key && normalized(ref.captures) === normalized(page.captures);
+}
+
+export function routeNameIn(name: string, locale: string): string {
+  const entry = names.get(name);
+  const source = entry ? entry[0] : name;
+  return byLocale().get(source)?.get(locale) ?? source;
+}
+
+export function currentPath(
+  route: RouteLike,
+  pathname: string,
+  locale: string,
+  config: RoutingConfig,
+): string {
+  const rest = splitLocalePrefix(pathname, config.locales).rest;
+  const ref = identityOf(route);
+  return ref ? pathOf(compiled(), ref, locale)! + trailing(rest) : rest;
+}
+
+/**
+ * An alternate of the page on screen in a locale: its path there, or `undefined` when that
+ * path is another page's in that locale (the core's fixed point moves it), so no alternate
+ * names a different page.
+ */
+export function alternatePath(
+  route: RouteLike,
+  pathname: string,
+  locale: string,
+  config: RoutingConfig,
+): string | undefined {
+  const ref = identityOf(route);
+  if (!ref) return splitLocalePrefix(pathname, config.locales).rest;
+  const path = pathOf(compiled(), ref, locale)!;
+  const there = resolvePath(compiled(), path, locale, unprefixed, locale);
+  return there &&
+    there.t === 0 &&
+    there.key === ref.key &&
+    normalized(there.captures) === normalized(ref.captures)
+    ? path
+    : undefined;
+}
+
+export const localizeHref = (href: string, locale: string, config: RoutingConfig): string =>
+  formatUrl(compiled(), config, href, locale);

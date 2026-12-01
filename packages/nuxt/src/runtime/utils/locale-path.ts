@@ -10,7 +10,7 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import { prefixPath, splitPathAndSuffix } from "../_vendor/locale-routing";
+import { finishUrl, prefixPath, splitPathAndSuffix } from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -77,5 +77,6 @@ export function switchPath(
     return localized;
   if (!localized.startsWith("/") || localized.startsWith("//")) return localized;
   const { pathname, suffix } = splitPathAndSuffix(localized);
-  return `/${locale}${pathname === "/" ? "" : pathname}${suffix}`;
+  // The core's prefix stage: the locale is one encoded segment (fix round B3).
+  return finishUrl({ defaultLocale, localePrefix: "always" }, pathname, locale) + suffix;
 }

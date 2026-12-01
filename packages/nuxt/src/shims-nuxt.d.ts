@@ -8,6 +8,7 @@ type ComviRuntimeConfig = {
 
 type NuxtRouteLike = {
   name?: unknown;
+  matched?: readonly { aliasOf?: unknown }[];
   path: string;
   fullPath: string;
   params: Record<string, string | string[] | undefined>;
@@ -84,6 +85,7 @@ declare module "#app" {
     },
   ): unknown;
   export function useRoute(): NuxtRouteLike;
+  export function abortNavigation(error?: Error): unknown;
   export function useRouter(): {
     resolve(to: import("vue-router").RouteLocationRaw): import("vue-router").RouteLocationResolved;
     afterEach(

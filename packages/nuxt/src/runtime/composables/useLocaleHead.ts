@@ -6,7 +6,7 @@ import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { collectAlternates, finishUrl } from "../_vendor/locale-routing";
-import { currentPath } from "../utils/pathnames";
+import routing from "#build/comvi.pathnames";
 
 export interface LocaleHeadOptions {
   /**
@@ -70,6 +70,7 @@ export interface LocaleHeadOptions {
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
   const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
+  const settings = { locales, defaultLocale, localePrefix };
   const current = useLocale();
   const route = useRoute();
 
@@ -162,14 +163,13 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         defaultLocale,
         currentLocale,
         localePrefix !== "never",
-        (locale) =>
-          baseUrl +
-          finishUrl(
-            { defaultLocale, localePrefix },
-            currentPath(route, route.path, locale, locales),
-            locale,
-            { op: 2 },
-          ),
+        (locale) => {
+          // `undefined`: the page's path there is another page's (fix round B5).
+          const path = routing.alternatePath(route, route.path, locale, settings);
+          return path === undefined
+            ? undefined
+            : baseUrl + finishUrl(settings, path, locale, { op: 2 });
+        },
       );
       if (addCanonical && alternates.canonical) {
         link.push({ rel: "canonical", href: alternates.canonical });

@@ -1,4 +1,6 @@
 import {
+  abortNavigation,
+  createError,
   defineNuxtRouteMiddleware,
   useRuntimeConfig,
   navigateTo,
@@ -9,19 +11,11 @@ import {
 import {
   extractLocaleFromPath,
   splitPathAndSuffix,
-  stripLocalePrefix,
-  buildLocalizedPath,
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { compiled, keyOf, unprefixed } from "../utils/pathnames";
-import {
-  encodeSegment,
-  finishUrl,
-  pathOf,
-  resolvePath,
-  splitLocalePrefix,
-} from "../_vendor/locale-routing";
+import routingApi from "#build/comvi.pathnames";
+import { finishUrl, splitLocalePrefix } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
@@ -71,11 +65,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // `comvi.pathnames` (design note C.4): the page is resolved BEFORE any effect, the path read
   // in the locale its prefix names (else the selected one) and answered in the selected one.
-  const c = compiled();
+  // Without a map `#build/comvi.pathnames` is the prefix-only implementation.
   const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
-  const resolve = (render: string) =>
-    c && resolvePath(c, rest, urlLocale ?? detected.locale, unprefixed, render);
-  let page = resolve(detected.locale);
+  const decode = urlLocale ?? detected.locale;
+  let page = routingApi.pageOf(rest, decode, detected.locale);
 
   const state = nuxtApp as unknown as Navigating;
   // The locale of the page on screen when this navigation started (kept across its own
@@ -127,30 +120,30 @@ export default defineNuxtRouteMiddleware(async (to) => {
     state._comviCookie = { ref: cookie, value: rendered };
   }
 
-  // Prefix modes are applied against the locale that actually rendered.
-  // A leading run of `/` and `\` left by the prefix (`/en//evil.com`) would be another
-  // origin to the browser and an external URL `navigateTo` refuses: the core's
-  // `finishUrl` (through `buildLocalizedPath`) makes it one `/`.
-  let localized: string;
-  if (c) {
-    // A switch that failed keeps the locale on screen: the page's URL is that locale's.
-    if (rendered !== detected.locale) page = resolve(rendered);
-    localized = finishUrl(
-      { defaultLocale, localePrefix },
-      page && page.t === 0
-        ? pathOf(c, page, rendered)! + (rest.length > 1 && rest.endsWith("/") ? "/" : "")
-        : rest,
-      rendered,
-    );
-  } else {
-    localized = buildLocalizedPath(
-      stripLocalePrefix(pathname, locales),
-      rendered,
-      defaultLocale,
-      localePrefix,
-    );
-  }
-  if (c ? !samePath(localized, pathname) : localized !== pathname) {
+  // Prefix modes are applied against the locale that actually rendered: a switch that failed
+  // keeps the locale on screen, and the page's URL is that locale's. A leading run of `/` and
+  // `\` left by the prefix (`/en//evil.com`) would be another origin to the browser and an
+  // external URL `navigateTo` refuses: the core's `finishUrl` makes it one `/`.
+  if (rendered !== detected.locale) page = routingApi.pageOf(rest, decode, rendered);
+  const localized = finishUrl(
+    { defaultLocale, localePrefix },
+    routingApi.publicPath(page, rest, rendered),
+    rendered,
+  );
+  // One page whatever the spelling (fix round A1): a URL that names the map's page in another
+  // spelling (`%6E`, another case of an escape), or one vue-router answers with another page,
+  // goes to the page's own URL, on the server and in the browser alike.
+  const samePage = routingApi.sameIdentity(to, page, pathname);
+  if (!routingApi.sameUrl(localized, pathname) || !samePage) {
+    if (localized === pathname) {
+      // vue-router matched another page at the very URL the map gives the page: a defect of
+      // the generated table. Never the wrong page: development says so, production a 404.
+      if (import.meta.dev)
+        throw new Error(
+          `[@comvi/nuxt] ${pathname} matched the route "${String(to.name)}", but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
+        );
+      return abortNavigation(createError({ statusCode: 404, statusMessage: "Page not found" }));
+    }
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
     // A locale query parameter the request carries names the locale the redirect goes
     // to, or the next request would select the stale one again (as in `@comvi/next`).
@@ -161,36 +154,4 @@ export default defineNuxtRouteMiddleware(async (to) => {
       { redirectCode: 307 },
     );
   }
-  // Development: the route vue-router matched is the page the map resolved (C.4).
-  // A malformed escape (`%ZZ`) is off the map and passes through, though vue-router may match
-  // it as a map parameter (a named case, B1r round 2 item 6).
-  if (
-    import.meta.dev &&
-    c &&
-    to.name !== undefined &&
-    to.name !== null &&
-    !/%(?![\da-f]{2})/i.test(pathname)
-  ) {
-    const key = keyOf(to.name);
-    if (key !== undefined && key !== (page ? page.key : "")) {
-      throw new Error(
-        `[@comvi/nuxt] ${pathname} matched the route "${String(to.name)}" (${key || "outside comvi.pathnames"}), but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
-      );
-    }
-  }
 });
-
-/**
- * Two paths name one URL: equal ignoring one trailing slash, a DECODED segment (Nuxt 3.7
- * hands the router and this middleware a decoded path: probe #4) compared in the one encoded
- * form. A segment with a lower-case escape is compared as written: the map's records are
- * registered in the encoded form, case-sensitive, so such a URL is redirected to it.
- */
-function samePath(a: string, b: string): boolean {
-  const norm = (p: string) =>
-    (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p)
-      .split("/")
-      .map((s) => (/%[\da-f]?[a-f]/.test(s) ? s : encodeSegment(s)))
-      .join("/");
-  return norm(a) === norm(b);
-}

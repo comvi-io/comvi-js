@@ -35,7 +35,13 @@ import {
   validatePathnames,
   type PathnamesMap,
 } from "./runtime/_vendor/locale-routing";
-import { generateRoutes, namesOf, type GenerateState, type RouteTables } from "./routes";
+import {
+  checkExperimental,
+  checkPageMeta,
+  generateRoutes,
+  type GenerateState,
+  type RouteTables,
+} from "./routes";
 
 /** The part of a Nuxt layer the module reads. */
 interface NuxtLayer {
@@ -357,35 +363,48 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     validatePathnames(pathnames, localeCodes, "@comvi/nuxt", { emptyRest: true, unprefixed });
     if (pathnames !== undefined && routing.localePrefix === "never")
       throw routingError("@comvi/nuxt", "later", '`comvi.pathnames` with `localePrefix: "never"`');
-    // What the runtime reads: the effective map (the app's, plus the pages the module lists)
-    // and the route name tables, written once the pages are known.
-    // The pages are known in `extendPages`, which Nuxt 3.7 calls from the getContents of its
-    // own `routes.mjs`, generated beside this template: so this one waits for it (Nuxt 4
-    // resolves the pages before any template). A later pass with other tables (a page added
-    // in development) regenerates it.
-    let runtimeMap: PathnamesMap | undefined;
-    let tables: RouteTables = { names: {}, routes: {} };
-    let pagesKnown!: () => void;
-    const known = new Promise<void>((resolve) => (pagesKnown = resolve));
-    if (routing.localePrefix === "never") pagesKnown();
-    let written: string | undefined;
-    const pathnamesContents = () =>
-      `export const pathnames = ${runtimeMap ? JSON.stringify(runtimeMap) : "undefined"};\n` +
-      `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
-      `export const names = ${JSON.stringify(tables.names)};\n` +
-      `export const routes = ${JSON.stringify(tables.routes)};\n`;
-    const pagesDone = () => {
-      pagesKnown();
-      if (written !== undefined && written !== pathnamesContents())
-        void updateTemplates({ filter: (t) => t.filename === "comvi.pathnames.mjs" });
-    };
+    // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
+    // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
+    // matcher and no name table (fix round D1).
     addTemplate({
       filename: "comvi.pathnames.mjs",
-      getContents: async () => {
-        await known;
-        return (written = pathnamesContents());
-      },
+      getContents: () =>
+        `import * as routing from ${JSON.stringify(resolve(pathnames ? "./runtime/routing/with-map" : "./runtime/routing/no-map"))};\n` +
+        `export default routing;\n`,
     });
+    // With a map: the effective map (the app's, plus the pages the module lists) and the
+    // route name table, once the pages are known. Nuxt 3.7 resolves the pages inside its own
+    // `routes.mjs` template, generated beside this one: this one waits for them. Pages that
+    // are switched off never come: then it is written at once (fix round A8). A later pass
+    // with another table (a page added in development) regenerates it.
+    let runtimeMap: PathnamesMap | undefined;
+    let tables: RouteTables = { names: [] };
+    let pagesKnown!: () => void;
+    const known = new Promise<void>((resolve) => (pagesKnown = resolve));
+    let written: string | undefined;
+    const dataContents = () =>
+      `export const pathnames = ${JSON.stringify(runtimeMap ?? {})};\n` +
+      `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
+      `export const names = new Map(${JSON.stringify(tables.names)});\n`;
+    const pagesDone = () => {
+      pagesKnown();
+      if (written !== undefined && written !== dataContents())
+        void updateTemplates({ filter: (t) => t.filename === "comvi.pathnames-data.mjs" });
+    };
+    if (pathnames) {
+      addTemplate({
+        filename: "comvi.pathnames-data.mjs",
+        getContents: async () => {
+          await known;
+          return (written = dataContents());
+        },
+      });
+      nuxt.hook("modules:done", () => {
+        const pages = (nuxt.options as unknown as { pages?: boolean | { enabled?: boolean } })
+          .pages;
+        if (pages === false || (typeof pages === "object" && pages.enabled === false)) pagesKnown();
+      });
+    }
 
     // A function cannot travel through runtime config: it goes into
     // `#build/comvi.detection` as source, and the rest into runtime config.
@@ -510,18 +529,33 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       });
     }
 
-    if (localePrefix !== "never") {
+    if (pathnames && localePrefix !== "never") {
+      // The map's route table is built where the pages are final, `definePageMeta` included
+      // (fix round A7; the rule @nuxtjs/i18n 10.2.1 follows, `dist/module.mjs`): after Nuxt
+      // has applied the page meta (`pages:resolved`, under `scanPageMeta: "after-resolve"`, the
+      // default of Nuxt 4), else in `pages:extend`, which Nuxt calls after the meta it scans
+      // (`scanPageMeta: true`). Without scanning (Nuxt 3.7–3.9, or switched off) a page's
+      // `name`, `path`, `alias` or `redirect` from `definePageMeta` is applied at runtime over
+      // every clone: a build error (`page_meta`).
+      const experimental = (nuxt.options as unknown as { experimental?: Record<string, unknown> })
+        .experimental;
+      checkExperimental(experimental);
+      const scan = experimental?.scanPageMeta;
       const state: GenerateState = {};
-      extendPages((pages) => {
-        if (pathnames) {
+      nuxt.hook(
+        scan === "after-resolve" ? "pages:resolved" : "pages:extend",
+        (pages: NuxtPage[]) => {
+          if (!scan) checkPageMeta(pages);
           ({ map: runtimeMap, tables } = generateRoutes(
             pages,
             { pathnames, locales: localeCodes, defaultLocale, localePrefix },
             state,
           ));
           pagesDone();
-          return;
-        }
+        },
+      );
+    } else if (localePrefix !== "never") {
+      extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];
 
         const withLocalePrefix = (path: string, locale: string): string => {
@@ -658,8 +692,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             pages.splice(i, 1);
           }
         }
-        tables = namesOf(pages, localeCodes);
-        pagesDone();
       });
     }
   },

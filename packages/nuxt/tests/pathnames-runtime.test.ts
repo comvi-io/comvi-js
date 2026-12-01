@@ -166,7 +166,7 @@ describe("the route middleware with pathnames (C.4)", () => {
         query: {},
       }),
     ).rejects.toThrow(
-      '[@comvi/nuxt] /de/artikel/neu matched the route "blog-slug___de" (/blog/[slug]), but comvi.pathnames resolves it to "/blog/new".',
+      '[@comvi/nuxt] /de/artikel/neu matched the route "blog-slug___de", but comvi.pathnames resolves it to "/blog/new".',
     );
     // The real router's own answer passes.
     expect(await visit("/de/artikel/neu", "de")).toEqual({ page: "blog-new___de" });

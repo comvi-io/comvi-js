@@ -5,7 +5,7 @@ import {
   setQueryParamInSuffix,
   switchPath,
 } from "../utils/locale-path";
-import { currentPath } from "../utils/pathnames";
+import routing from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -62,7 +62,11 @@ export function useSwitchLocalePath() {
     // and params), else the path without its prefix. A leading run of `/` and `\` left by
     // prefix stripping (`/en//evil.com`) becomes one `/` in the core's `finishUrl` (through
     // `buildLocalizedPath`).
-    const cleanPath = currentPath(route, pathname, locale, locales);
+    const cleanPath = routing.currentPath(route, pathname, locale, {
+      locales,
+      defaultLocale,
+      localePrefix,
+    });
 
     // Apply prefix based on mode and keep the configured locale query in sync.
     const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);

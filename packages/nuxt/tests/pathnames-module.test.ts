@@ -46,7 +46,11 @@ function nuxtStub(buildDir = "/absent-build") {
   return {
     hooks,
     nuxt: {
-      hook: (name: string, fn: (...args: unknown[]) => unknown) => hooks.set(name, fn),
+      hook: (name: string, fn: (...args: unknown[]) => unknown) => {
+        hooks.set(name, fn);
+        if (name === "pages:extend" || name === "pages:resolved")
+          pagesHook = fn as (pages: NuxtPage[]) => void;
+      },
       options: {
         runtimeConfig: { public: {} },
         srcDir: "/absent-src",
@@ -70,17 +74,21 @@ async function setup(options: Record<string, unknown>, nuxt = nuxtStub().nuxt) {
   );
 }
 
-/** The generated `#build/comvi.pathnames` module, evaluated. */
-async function runtimeTemplate() {
+/** The generated `#build/comvi.pathnames-data` module, evaluated. */
+async function runtimeData() {
   const dir = mkdtempSync(join(HERE, ".tmp-pathnames-"));
   dirs.push(dir);
-  const file = join(dir, "comvi.pathnames.mjs");
-  writeFileSync(file, await templates.get("comvi.pathnames.mjs")!());
+  const file = join(dir, "comvi.pathnames-data.mjs");
+  writeFileSync(file, await templates.get("comvi.pathnames-data.mjs")!());
   return import(/* @vite-ignore */ file);
 }
 
+/** The pages hook the module registered with a map (`pages:extend` by default). */
+let pagesHook: ((pages: NuxtPage[]) => void) | undefined;
+
 beforeEach(() => {
   templates.clear();
+  pagesHook = undefined;
   updateTemplates.mockReset();
   extendPagesHandler = undefined;
 });
@@ -128,84 +136,121 @@ describe("build-time validation of comvi.pathnames", () => {
   });
 });
 
-describe("the runtime template", () => {
-  it("waits for the pages (Nuxt 3.7 runs extendPages inside its own routes template)", async () => {
-    await setup({ pathnames: { "/a": { de: "/b" } } });
+describe("the runtime templates (fix round D1, A8, B4)", () => {
+  const impl = async () => templates.get("comvi.pathnames.mjs")!();
+
+  it("without a map: the prefix-only implementation and no data template", async () => {
+    await setup({});
+    expect(await impl()).toContain("/runtime/routing/no-map");
+    expect(templates.has("comvi.pathnames-data.mjs")).toBe(false);
+  });
+
+  it("with a map: the matcher, and the data once the pages are known", async () => {
+    await setup({ pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });
+    expect(await impl()).toContain("/runtime/routing/with-map");
     let done = false;
-    const contents = Promise.resolve(templates.get("comvi.pathnames.mjs")!()).then((c) => {
+    const contents = Promise.resolve(templates.get("comvi.pathnames-data.mjs")!()).then((c) => {
       done = true;
       return c;
     });
     await new Promise((r) => setImmediate(r));
     expect(done).toBe(false);
-    extendPagesHandler!([{ name: "a", path: "/a" }]);
-    expect(await contents).toContain('"/a":{"de":"/b"}');
-    expect(updateTemplates).not.toHaveBeenCalled();
-    // A later pass with other tables (a page added in development) regenerates it.
-    extendPagesHandler!([
-      { name: "a", path: "/a" },
-      { name: "c", path: "/c" },
-    ]);
-    expect(updateTemplates).toHaveBeenCalledTimes(1);
-    expect(updateTemplates.mock.calls[0]![0].filter({ filename: "comvi.pathnames.mjs" })).toBe(
-      true,
-    );
-    // The same tables again: nothing to regenerate.
-    await templates.get("comvi.pathnames.mjs")!();
-    extendPagesHandler!([
-      { name: "a", path: "/a" },
-      { name: "c", path: "/c" },
-    ]);
-    expect(updateTemplates).toHaveBeenCalledTimes(1);
-  });
-
-  it("never without a map: written at once (no extendPages)", async () => {
-    await setup({ localePrefix: "never" });
-    expect(await templates.get("comvi.pathnames.mjs")!()).toContain("export const names = {}");
-  });
-
-  it("without a map: no map, the clone name tables of lot A's generator", async () => {
-    await setup({});
-    const pages: NuxtPage[] = [
-      { name: "index", path: "/" },
-      { name: "about", path: "/about", children: [{ name: "about-team", path: "team" }] },
-    ];
-    extendPagesHandler!(pages);
-    // Lot A's generator, unchanged: relative child paths, sources kept under as-needed.
-    expect(pages.map((p) => [p.name, p.path, p.children?.map((c) => c.path)])).toEqual([
-      ["index", "/", undefined],
-      ["about", "/about", ["team"]],
-      ["index___de", "/de", undefined],
-      ["about___de", "/de/about", ["team"]],
-    ]);
-    const t = await runtimeTemplate();
-    expect(t.pathnames).toBeUndefined();
-    expect(t.unprefixed).toEqual(["en"]);
-    expect(t.routes).toEqual({
-      index: { de: "index___de" },
-      about: { de: "about___de" },
-      "about-team": { de: "about-team___de" },
-    });
-    expect(t.names["about-team___de"]).toEqual(["about-team", "", "de"]);
-  });
-
-  it("with a map: the effective map (the pages the module lists included) and the tables", async () => {
-    await setup({ pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });
-    extendPagesHandler!([
+    pagesHook!([
       { name: "index", path: "/" },
       { name: "blog-slug", path: "/blog/:slug()" },
       { name: "blog-new", path: "/blog/new" },
     ]);
-    const t = await runtimeTemplate();
+    await contents;
+    const t = await runtimeData();
     expect(t.pathnames).toEqual({ "/blog/[slug]": { de: "/artikel/[slug]" }, "/blog/new": {} });
-    expect(t.names["blog-slug___de"]).toEqual(["blog-slug", "/blog/[slug]", "de"]);
-    expect(t.routes["blog-new"]).toEqual({ en: "blog-new", de: "blog-new___de" });
+    expect(t.names.get("blog-slug___de")).toEqual(["blog-slug", "/blog/[slug]", "de"]);
+    expect(t.unprefixed).toEqual(["en"]);
+  });
+
+  it("a route named like an Object.prototype member survives the table", async () => {
+    await setup({ pathnames: { "/purchase": { de: "/kauf" } } });
+    pagesHook!([
+      { name: "index", path: "/" },
+      { name: "constructor", path: "/purchase" },
+      { name: "__proto__", path: "/x" },
+    ]);
+    const t = await runtimeData();
+    expect(t.names.get("constructor___de")).toEqual(["constructor", "/purchase", "de"]);
+    expect(t.names.get("__proto_____de")).toEqual(["__proto__", "", "de"]);
+    expect(t.names.get("__proto__")).toEqual(["__proto__", "", "en"]);
+    expect(t.names.get("constructor")).toEqual(["constructor", "/purchase", "en"]);
+  });
+
+  it("pages switched off: the data is written at once (no hang)", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    (nuxt as { options: { pages?: unknown } }).options.pages = false;
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    hooks.get("modules:done")!();
+    expect(await templates.get("comvi.pathnames-data.mjs")!()).toContain("export const names");
+    const second = nuxtStub();
+    (second.nuxt as { options: { pages?: unknown } }).options.pages = { enabled: false };
+    await setup({ pathnames: { "/a": { de: "/b" } } }, second.nuxt);
+    second.hooks.get("modules:done")!();
+    expect(await templates.get("comvi.pathnames-data.mjs")!()).toContain("export const names");
+  });
+
+  it("a later pass with another table regenerates the data", async () => {
+    await setup({ pathnames: { "/a": { de: "/b" } } });
+    pagesHook!([{ name: "a", path: "/a" }]);
+    await templates.get("comvi.pathnames-data.mjs")!();
+    expect(updateTemplates).not.toHaveBeenCalled();
+    pagesHook!([
+      { name: "a", path: "/a" },
+      { name: "c", path: "/c" },
+    ]);
+    expect(updateTemplates).toHaveBeenCalledTimes(1);
+    expect(updateTemplates.mock.calls[0]![0].filter({ filename: "comvi.pathnames-data.mjs" })).toBe(
+      true,
+    );
   });
 
   it("always: no unprefixed table", async () => {
     await setup({ localePrefix: "always", pathnames: { "/a": { de: "/b" } } });
-    extendPagesHandler!([{ name: "a", path: "/a" }]);
-    expect((await runtimeTemplate()).unprefixed).toEqual([]);
+    pagesHook!([{ name: "a", path: "/a" }]);
+    expect((await runtimeData()).unprefixed).toEqual([]);
+  });
+});
+
+describe("where the table is built (fix round A7)", () => {
+  it.each([
+    ["after-resolve", "pages:resolved"],
+    [true, "pages:extend"],
+    [undefined, "pages:extend"],
+  ])("scanPageMeta %s → %s", async (scan, hook) => {
+    const { nuxt, hooks } = nuxtStub();
+    (nuxt as { options: { experimental?: unknown } }).options.experimental = { scanPageMeta: scan };
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    expect(hooks.has(hook)).toBe(true);
+    expect(extendPagesHandler).toBeUndefined();
+  });
+
+  it("without scanning, a definePageMeta route field is a build error", async () => {
+    const dir = mkdtempSync(join(HERE, ".tmp-meta-"));
+    dirs.push(dir);
+    const file = join(dir, "old.vue");
+    writeFileSync(file, "<script setup>\ndefinePageMeta({ name: 'promo___de' })\n</script>\n");
+    const { nuxt, hooks } = nuxtStub();
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    expect(() =>
+      hooks.get("pages:extend")!([
+        { name: "a", path: "/a" },
+        { name: "old", path: "/old", file },
+      ]),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+  });
+
+  it("experimental.early404 with a map is a build error (fix round C3)", async () => {
+    const { nuxt } = nuxtStub();
+    (nuxt as { options: { experimental?: unknown } }).options.experimental = { early404: true };
+    await expect(setup({ pathnames: { "/a": { de: "/b" } } }, nuxt)).rejects.toThrow(
+      expect.objectContaining({ code: "early404" }),
+    );
+    await expect(setup({}, nuxtStub().nuxt)).resolves.toBeUndefined();
   });
 });
 

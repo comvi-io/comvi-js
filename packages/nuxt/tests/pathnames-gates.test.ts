@@ -75,8 +75,9 @@ describe("useLocaleHead: one URL per locale (item 5)", () => {
   });
 });
 
-describe("the client graph has no validator (item 8)", () => {
-  it("bundles the client files with the compiler and without validatePathnames", async () => {
+describe("the client graph (item 8, fix round D1)", () => {
+  /** The files `fw-nuxt-client` measures, with the implementation the template picks. */
+  const bundle = async (impl: "no-map" | "with-map") => {
     const { build } = await import("esbuild");
     const entries = [
       "plugin.ts",
@@ -101,7 +102,36 @@ describe("the client graph has no validator (item 8)", () => {
       format: "esm",
       platform: "browser",
       treeShaking: true,
-      external: ["#app", "#build/*", "#components", "vue", "vue-router", "h3", "@comvi/*"],
+      // Folds the development tests as a production build does; names stay readable.
+      minifySyntax: true,
+      external: [
+        "#app",
+        "#build/comvi.options",
+        "#build/comvi.detection",
+        "#build/comvi.pathnames-data",
+        "#components",
+        "vue",
+        "vue-router",
+        "h3",
+        "@comvi/*",
+      ],
+      // The module's template: the implementation's namespace as the default export.
+      plugins: [
+        {
+          name: "comvi-pathnames-template",
+          setup(b) {
+            b.onResolve({ filter: /^#build\/comvi\.pathnames$/ }, () => ({
+              path: "template",
+              namespace: "comvi",
+            }));
+            b.onLoad({ filter: /.*/, namespace: "comvi" }, () => ({
+              contents: `import * as routing from ${JSON.stringify(`${RUNTIME}/routing/${impl}.ts`)}; export default routing;`,
+              resolveDir: RUNTIME,
+              loader: "ts",
+            }));
+          },
+        },
+      ],
       define: {
         "import.meta.server": "false",
         "import.meta.client": "true",
@@ -109,9 +139,32 @@ describe("the client graph has no validator (item 8)", () => {
       },
       logLevel: "silent",
     });
-    const out = result.outputFiles[0]!.text;
+    return result.outputFiles[0]!.text;
+  };
+  /** Text only development or validation ships: error sentences, work counters, the validator. */
+  const DEV_ONLY = [
+    "validatePathnames",
+    "matches the same URLs",
+    "must keep the shape of its key",
+    "routingWork.tests++",
+    "routingWork.compile++",
+  ];
+
+  it("without a map: no matcher, no name table, nothing of development", async () => {
+    const out = await bundle("no-map");
+    for (const text of [
+      "function compilePathnames",
+      "function resolvePath",
+      "function resolveHref",
+      ...DEV_ONLY,
+    ])
+      expect(out, text).not.toContain(text);
+  });
+
+  it("with a map: the matcher, and nothing of development", async () => {
+    const out = await bundle("with-map");
     expect(out).toContain("function compilePathnames");
     expect(out).toContain("function resolvePath");
-    expect(out).not.toContain("validatePathnames");
+    for (const text of DEV_ONLY) expect(out, text).not.toContain(text);
   });
 });

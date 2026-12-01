@@ -38,7 +38,7 @@ export default defineComponent({
 
   setup(props, { slots, attrs }) {
     const localePath = useLocalePath();
-    const { defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
+    const { locales, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
@@ -46,7 +46,9 @@ export default defineComponent({
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
       const path = localePath(props.to, props.locale);
-      const { locale } = props;
+      // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
+      // prefix (fix round B3).
+      const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       return locale && locale !== current.value
         ? switchPath(path, locale, defaultLocale, localePrefix)
         : path;
