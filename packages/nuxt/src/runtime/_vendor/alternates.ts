@@ -10,6 +10,11 @@ export interface Alternates {
 }
 
 /**
+ * Adapters call {@link alternatesOf}. This is its URL-agnostic step, exported for an adapter
+ * that must finish each URL itself (an absolute base): `urlOf` must then be `pageUrl` or
+ * `formatUrl` with `op: 2`, which give `""` (→ `undefined`) for a page outside i18n and a
+ * locale where the page has no URL, so both ways give the same answer.
+ *
  * The alternates of one page in `locale`. `urlOf` is the page's SEO URL in a locale,
  * `undefined` where the page is disabled (C1); it is called once per locale. A page
  * disabled in `locale` gives `{}`; a disabled locale is left out; `x-default` is the

@@ -95,7 +95,9 @@ import {
   type Captures,
   type CompiledPathnames,
   type LocalePrefixMode,
+  type LocaleParams,
   type PathnamesMap,
+  type RoutingShape,
 } from "../src/index";
 import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
 
@@ -104,13 +106,14 @@ const CONFIGS_PER_GRAMMAR = 260;
 /** Configurations of the directed generator (page 2 = page 1 with a literal), per grammar. */
 const DIRECTED_PER_GRAMMAR = 60;
 /** Floors of item 15's counters (accepted configurations), set below the measured values. */
-const FLOORS = { ranked: 100, owner: 70, public: 70, withFalse: 60 };
+const FLOORS = { ranked: 100, owner: 70, public: 70, withFalse: 60, bypassRedirects: 100 };
 /** The gate fails if the validator accepts fewer configurations than this share. */
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
   "unprefixed_false",
   "all_false",
   "false_param",
+  "false_overlap",
   "segment",
   "optional_not_last",
   "dot_segment",
@@ -132,7 +135,17 @@ export interface Config {
   mode: LocalePrefixMode;
   /** `false` for a page outside i18n, a locale `false` for a page switched off there (5.3) */
   map: Record<string, Record<string, string | false> | false>;
+  /** `localeDetection.redirectOn` under `as-needed`; unset: `"root"` */
+  redirectOn?: "all";
 }
+
+/**
+ * The request's Accept-Language in the model: present with a cookie only (so the first
+ * selection, cookie first, is unchanged), naming the locale after the cookie's. Read when a
+ * reselection skips the cookie's locale (C1 review N10).
+ */
+const headerOf = (locales: readonly string[], cookie: string | undefined) =>
+  cookie && locales[(locales.indexOf(cookie) + 1) % locales.length];
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -212,7 +225,7 @@ function generate(rng: () => number, grammar: Grammar): Config {
     const values: Record<string, string> = {};
     for (const locale of locales) {
       if (!chance(0.55)) continue;
-      values[locale] = chance(0.85) ? translate(key) : template(VALUE_LITERALS);
+      values[locale] = chance(0.92) ? translate(key) : template(VALUE_LITERALS);
       // B1r3: rarely a first segment that is a locale code in another case (`/EN/b`), which
       // the prefix reader takes as a prefix: rejected (`locale_segment`), and (a) shows why.
       const v = values[locale]!.split("/");
@@ -260,6 +273,23 @@ function directed(rng: () => number, grammar: Grammar): Config {
       values[locale] = v.join("/");
     }
     config.map[twin] = source === false ? false : values;
+    return config;
+  }
+}
+
+/** Configurations of the directed generator whose literal twin is a page outside i18n, per grammar. */
+const DIRECTED_FALSE_PER_GRAMMAR = 40;
+/**
+ * The directed generator with the twin `false` (C1 review N10): the literal twin is the
+ * canonical owner of some identities of the pattern page, so a request naming such an
+ * identity reaches a page outside i18n at another URL (one redirect there).
+ */
+function directedFalse(rng: () => number, grammar: Grammar): Config {
+  for (;;) {
+    const config = directed(rng, grammar);
+    const twin = Object.keys(config.map).at(-1)!;
+    if (twin.startsWith("/[")) continue; // `false_param`
+    config.map[twin] = false;
     return config;
   }
 }
@@ -586,8 +616,8 @@ function refSelect(
       if (found.length === 1) slug = found[0];
     }
   }
-  const locale =
-    detector ?? urlLocale ?? (mode === "as-needed" ? locales[0]! : (cookie ?? slug ?? locales[0]!));
+  const implied = mode === "as-needed" && config.redirectOn !== "all";
+  const locale = detector ?? urlLocale ?? (implied ? locales[0]! : (cookie ?? slug ?? locales[0]!));
   return { urlLocale, rest, locale };
 }
 
@@ -714,8 +744,21 @@ function refOutcome(
   let locale = chosen.locale;
   if (hit.t === 1) {
     if (chosen.urlLocale || detector) return "404";
-    const candidates = config.mode === "as-needed" ? [] : [cookie];
-    const found = [...candidates, config.locales[0]].find((l) => l && refHasUrl(config, hit, l));
+    const implied = config.mode === "as-needed" && config.redirectOn !== "all";
+    const candidates = implied ? [] : [cookie, headerOf(config.locales, cookie)];
+    // the page has a URL in the candidate: read back as itself (refHasUrl), and not read as a
+    // locale prefix (S2: unprefixed in the candidate with a locale code first)
+    const usable = (l: string) => {
+      if (!refHasUrl(config, hit, l)) return false;
+      const text = refFill(recordText(config, hit.key, l)!, hit.captures);
+      const first = text.split("/")[1]!.toLowerCase();
+      const unprefixed = !(
+        config.mode === "always" ||
+        (config.mode === "as-needed" && l !== config.locales[0])
+      );
+      return !(unprefixed && config.locales.some((x) => x.toLowerCase() === first));
+    };
+    const found = [...candidates, config.locales[0]].find((l) => l && usable(l));
     if (!found) return "404";
     locale = found;
   }
@@ -740,8 +783,11 @@ interface Answer {
 }
 
 /** The model's ONE reselection (B.4): `ok` is "the page has a URL there"; a plant swaps it. */
-const reselectOk = (c: CompiledPathnames, ref: { key: string; captures: Captures }) => (l: string) =>
-  pathIn(c, ref, l) !== undefined;
+// eslint-disable-next-line prefer-const -- a plant swaps it
+let reselectOk =
+  (c: CompiledPathnames, ref: { key: string; captures: Captures }, routing: RoutingShape) =>
+  (l: string) =>
+    pageUrl(c, routing, ref, l) !== "";
 
 function middleware(
   config: Config,
@@ -761,7 +807,7 @@ function middleware(
   let locale =
     detector ??
     urlLocale ??
-    (mode === "as-needed"
+    (mode === "as-needed" && config.redirectOn !== "all"
       ? routing.defaultLocale
       : (cookie ?? slugLocale(c, rest) ?? routing.defaultLocale));
   // The adapter passes `U` (all locales under `never`) and the core decides (B1r item 3:
@@ -788,16 +834,22 @@ function middleware(
     r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   if (r && r.t === 1) {
     if (urlLocale || detector) return { status: 404, locale };
-    const ok = reselectOk(c, r);
+    // the adapter's recipe: `ok` = the page has a URL there (`pageUrl`, S2 included)
+    const ok = reselectOk(c, r, { ...routing, locales });
+    const header = headerOf(locales, cookie);
     const again = selectLocale(
       {
         locales,
         defaultLocale: routing.defaultLocale,
         localePrefix: mode,
-        localeDetection: { order: ["cookie"], redirectOn: "root" },
+        localeDetection: {
+          order: ["cookie", "accept-language"],
+          redirectOn: config.redirectOn ?? "root",
+        },
       },
       path,
-      (source) => (source === "cookie" ? cookie : undefined),
+      (source) =>
+        source === "cookie" ? cookie : source === "accept-language" ? header : undefined,
       mode === "never" ? slugLocale(c, rest) : undefined,
       { ok },
     );
@@ -1066,13 +1118,19 @@ export interface GateResult {
   bypassRedirects: number;
   notFound: number;
   reselected: number;
+  /** ... to the header source, past the cookie */
+  reselectedHeader: number;
+  /** accepted configurations with `redirectOn: "all"` */
+  withAll: number;
   /** (k) identities whose alternates were checked */
   alternates: number;
-  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, the named leading-locale limit */
+  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, URLs that S2 drops (read back as a locale prefix) */
   hrefs: number;
   hrefEmpty: number;
   hrefErrors: number;
   hrefLimit: number;
+  /** (l) URLs with translated values (5.2) read back as the page with the TRANSLATED params */
+  hrefTranslated: number;
   failures: string[];
 }
 
@@ -1107,11 +1165,14 @@ export function runGate(corpus: readonly Config[]): GateResult {
     bypassRedirects: 0,
     notFound: 0,
     reselected: 0,
+    reselectedHeader: 0,
+    withAll: 0,
     alternates: 0,
     hrefs: 0,
     hrefEmpty: 0,
     hrefErrors: 0,
     hrefLimit: 0,
+    hrefTranslated: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -1155,6 +1216,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     }
     result.accepted++;
     if (JSON.stringify(config.map).includes("false")) result.withFalse++;
+    if (config.redirectOn) result.withAll++;
     const hops = { ...refHops };
     const found = defects(config, result);
     if (refHops.owner > hops.owner) result.withOwnerHop++;
@@ -1262,7 +1324,11 @@ function defects(config: Config, result?: GateResult): string[] {
         if (result) {
           if (first.bypass) result[first.status === 307 ? "bypassRedirects" : "bypassed"]++;
           if (first.status === 404) result.notFound++;
-          if (first.page?.via === 0) result.reselected++;
+          if (first.page?.via === 0) {
+            result.reselected++;
+            // reselected to the Accept-Language source, past the cookie's switched-off locale
+            if (first.locale !== cookie && first.locale !== locales[0]) result.reselectedHeader++;
+          }
         }
         if (first.status === 404) continue;
         if (first.status === 200) {
@@ -1524,10 +1590,12 @@ function defects(config: Config, result?: GateResult): string[] {
           );
         continue;
       }
-      const got =
-        back && back.t === 0
-          ? { key: back.key, captures: back.captures, via: back.via }
-          : undefined;
+      // (t 1 / t 2 too: an E1 whose fixed point is switched off here or outside i18n)
+      const got = back && {
+        key: back.key,
+        captures: back.captures,
+        via: back.t === 0 ? back.via : 0,
+      };
       // (j) every emitted URL (alternates, switch links: `pathIn`) is the same page in its
       // locale; a page whose URL there is another page's emits none (B1r3).
       const itself = !!got && got.key === key && same(got.captures, captures);
@@ -1565,7 +1633,7 @@ function defects(config: Config, result?: GateResult): string[] {
   // (l) template hrefs (5.5): (key, decoded params) → the core's captures, checked against the
   // reference's own encoder, and each locale's URL, `""` exactly where the reference finds no
   // URL; a URL is requested and must render the same identity in that locale.
-  const routing = { defaultLocale: locales[0]!, localePrefix: mode };
+  const routing = { defaultLocale: locales[0]!, localePrefix: mode, locales };
   for (const key of keys) {
     const t = refOf(key);
     const names = t.f.flatMap((x) => (typeof x === "string" ? [] : [x.n]));
@@ -1596,39 +1664,80 @@ function defects(config: Config, result?: GateResult): string[] {
         continue;
       }
       const hit = { key, captures: want as Record<string, string | string[]> };
-      for (const locale of locales) {
-        const url = pageUrl(c, routing, ref, locale);
-        const expected = refHrefUrl(config, hit, locale);
-        if (url !== expected) {
-          out.push(
-            `(l) ${key} ${JSON.stringify(params)} in ${locale}: pageUrl gives "${url}"; the reference says "${expected}"`,
-          );
-          continue;
+      // Translated values (5.2): the second locale renames the first fixed parameter. The
+      // reference merges by name and encodes once itself; an empty value, `.` or `..` is the
+      // error it must be.
+      const runs: Array<[LocaleParams | undefined, (l: string) => RefHit | string]> = [
+        [undefined, () => hit],
+      ];
+      if (names.length) {
+        const n = names[0]!;
+        const v = HREF_SCALARS[(i + 5) % HREF_SCALARS.length]!;
+        const L = locales[1]!;
+        runs.push([
+          { [L]: { [n]: v } },
+          (l) =>
+            l !== L
+              ? hit
+              : v === ""
+                ? "param_missing"
+                : v === "." || v === ".."
+                  ? "param_value"
+                  : { key, captures: { ...hit.captures, [n]: encodeURIComponent(v) } },
+        ]);
+      }
+      for (const [values, hitIn] of runs) {
+        for (const locale of locales) {
+          const h = hitIn(locale);
+          let url: string | undefined;
+          let thrown: string | undefined;
+          try {
+            url = pageUrl(c, routing, ref, locale, values ? { values } : {});
+          } catch (error) {
+            thrown = (error as { code?: string }).code ?? String(error);
+          }
+          if (typeof h === "string" || thrown) {
+            if (thrown !== h)
+              out.push(
+                `(l) ${key} ${JSON.stringify(params)} values ${JSON.stringify(values)} in ${locale}: pageUrl throws ${thrown}; the reference says ${typeof h === "string" ? h : "no error"}`,
+              );
+            else if (result) result.hrefErrors++;
+            continue;
+          }
+          // S2, from the text: a URL without a prefix whose first segment is a locale code (any
+          // case) is read back as that prefix, so the identity has no URL there
+          const unprefixed =
+            refOutside(config, key) ||
+            !(mode === "always" || (mode === "as-needed" && locale !== locales[0]));
+          let expected = refHrefUrl(config, h, locale);
+          const first = expected.split("/")[1]?.toLowerCase();
+          if (expected && unprefixed && locales.some((l) => l.toLowerCase() === first)) {
+            expected = "";
+            if (result) result.hrefLimit++;
+          }
+          if (url !== expected) {
+            out.push(
+              `(l) ${key} ${JSON.stringify(params)} values ${JSON.stringify(values)} in ${locale}: pageUrl gives "${url}"; the reference says "${expected}"`,
+            );
+            continue;
+          }
+          if (!url) {
+            if (result) result.hrefEmpty++;
+            continue;
+          }
+          if (result) result[values ? "hrefTranslated" : "hrefs"]++;
+          const back = middleware(config, c, url, locale);
+          const ok = refOutside(config, key)
+            ? back.bypass === key
+            : back.status === 200 &&
+              back.locale === locale &&
+              back.page?.key === key &&
+              same(back.page.captures, h.captures);
+          if (!ok)
+            out.push(
+              `(l) ${key} ${JSON.stringify(params)} values ${JSON.stringify(values)} in ${locale} is ${url}, which answers ${outcome(back)}`,
+            );
         }
-        if (!url) {
-          if (result) result.hrefEmpty++;
-          continue;
-        }
-        if (result) result.hrefs++;
-        // The named leading-locale limit: an unprefixed URL whose first segment is a code.
-        const prefixed =
-          !refOutside(config, key) &&
-          (mode === "always" || (mode === "as-needed" && locale !== locales[0]));
-        if (!prefixed && splitLocalePrefix(url, locales).locale) {
-          if (result) result.hrefLimit++;
-          continue;
-        }
-        const back = middleware(config, c, url, locale);
-        const ok = refOutside(config, key)
-          ? back.bypass === key
-          : back.status === 200 &&
-            back.locale === locale &&
-            back.page?.key === key &&
-            same(back.page.captures, hit.captures);
-        if (!ok)
-          out.push(
-            `(l) ${key} ${JSON.stringify(params)} in ${locale} is ${url}, which answers ${outcome(back)}`,
-          );
       }
     }
   }
@@ -1769,6 +1878,29 @@ function witness(config: Config, code: string, message: string): string | undefi
       : undefined;
   if (code === "false_param")
     return page === false && first.key.split("/")[1]!.startsWith("[") ? first.key : undefined;
+  if (code === "false_overlap") {
+    // a prefixed mode: the page outside i18n named first meets the second page's record in
+    // the named locale at the same rank, or is outranked there by a record that is not the
+    // same in every locale and as the key
+    if (mode === "never" || page !== false || !second || second.ns === undefined) return undefined;
+    const b = second.ns ? recordText(config, second.key, second.ns) : second.key;
+    if (b === undefined) return undefined;
+    const w = (() => {
+      const ta = refParse(first.key, grammar);
+      const tb = refParse(b, grammar);
+      return urls([...literalsOf(config), "z"])
+        .filter((u) => u.length)
+        .find((u) => refMatch(ta, u) && refMatch(tb, u));
+    })();
+    if (!w) return undefined;
+    const order = refCompare(refRank(refParse(first.key, grammar)), refRank(refParse(b, grammar)));
+    const everywhere = ["", ...locales].every(
+      (ns) => (ns ? recordText(config, second.key, ns) : second.key) === b,
+    );
+    return order === 0 || (order < 0 && !everywhere)
+      ? `${first.key} and ${b} at /${w.join("/")}`
+      : undefined;
+  }
   if (code === "all_false")
     return first.value === undefined && page && locales.every((l) => page[l] === false)
       ? first.key
@@ -2031,6 +2163,14 @@ export function corpus(): Config[] {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
     for (let i = 0; i < DIRECTED_PER_GRAMMAR; i++) out.push(directed(rng, grammar));
   }
+  // appended after the corpus above (which they leave unchanged): N10 of the review
+  for (const grammar of ["next", "nuxt"] as const)
+    for (let i = 0; i < DIRECTED_FALSE_PER_GRAMMAR; i++) out.push(directedFalse(rng, grammar));
+  // `redirectOn: "all"` on every third generated as-needed configuration (the fixed ones above
+  // keep "root": their tests pin the root answers)
+  out.forEach((config, i) => {
+    if (i >= 10 && config.mode === "as-needed" && i % 3 === 0) config.redirectOn = "all";
+  });
   return out;
 }
 
@@ -2064,15 +2204,17 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.withPublicHop, summary).toBeGreaterThanOrEqual(FLOORS.public);
     // 5.3 and 5.5: disabled records in the corpus, every outcome met, template hrefs read back
     expect(result.withFalse, summary).toBeGreaterThanOrEqual(FLOORS.withFalse);
+    expect(result.bypassRedirects, summary).toBeGreaterThanOrEqual(FLOORS.bypassRedirects);
     for (const n of [
       "bypassed",
-      "bypassRedirects",
       "notFound",
       "reselected",
+      "reselectedHeader",
+      "withAll",
       "alternates",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
-    for (const n of ["hrefs", "hrefEmpty", "hrefErrors", "hrefLimit"] as const)
+    for (const n of ["hrefs", "hrefEmpty", "hrefErrors", "hrefLimit", "hrefTranslated"] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)
       (await import("node:fs")).writeFileSync(process.env.GATE_SUMMARY, summary);

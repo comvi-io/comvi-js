@@ -188,7 +188,10 @@ describe("translated parameter values (5.2)", () => {
     // own properties only: a locale named like an Object member, an inherited record
     expect(localizedRef(c, ref, VALUES, "constructor")).toEqual(ref);
     expect(localizedRef(c, ref, Object.create({ de: { slug: "evil" } }), "de")).toEqual(ref);
-    expect(localizedRef(c, ref, { de: JSON.parse('{"__proto__": {"x": 1}}') }, "de")).toEqual(ref);
+    // an own `__proto__` from JSON is a name the key does not have: an error, never a pollution
+    expect(
+      thrown(() => localizedRef(c, ref, { de: JSON.parse('{"__proto__": {"x": 1}}') }, "de"))?.code,
+    ).toBe("param_unknown");
   });
 
   it("pageUrl, formatUrl and alternatesOf take the same map", () => {
