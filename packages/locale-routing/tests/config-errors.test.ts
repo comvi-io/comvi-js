@@ -51,6 +51,41 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /`defaultLocale` \("en"\) must be one of `locales`\.$/,
     },
   ],
+  locale_chars: [
+    {
+      why: "a locale code that is not one URL segment as written (fr+CA)",
+      run: () =>
+        checkRoutingOptions(
+          { locales: ["en", "fr+CA"], defaultLocale: "en" },
+          MIDDLEWARE_KEYS,
+          PKG,
+        ),
+      message: /`locales` \("fr\+CA"\) must be letters and digits, joined by single "-" or "_"\.$/,
+    },
+    {
+      why: "a Nuxt locale object with a space in its code",
+      run: () =>
+        checkRoutingOptions(
+          { locales: [{ code: "en" }, { code: "pt BR" }], defaultLocale: "en" },
+          NUXT_ROUTING_KEYS,
+          PKG,
+          "comvi.",
+        ),
+      message: /`comvi\.locales` \("pt BR"\) must be letters/,
+    },
+  ],
+  locale_case: [
+    {
+      why: "two locales that differ only in case",
+      run: () =>
+        checkRoutingOptions(
+          { locales: ["en", "pt-BR", "pt-br"], defaultLocale: "en" },
+          MIDDLEWARE_KEYS,
+          PKG,
+        ),
+      message: /`locales` \("pt-br"\) differs from another locale only in case \("pt-BR"\)\.$/,
+    },
+  ],
   invalid_value: [
     {
       why: "a localePrefix outside the three modes",

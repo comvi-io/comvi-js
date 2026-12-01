@@ -358,6 +358,8 @@ build names the option and says what is wrong
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `unknown_key`        | is not an option                                                                                                            |
 | `invalid_value`      | must be one of                                                                                                              |
+| `locale_chars`       | must be letters and digits, joined by single "-" or "_"                                                                     |
+| `locale_case`        | differs from another locale only in case                                                                                    |
 | `default_locale`     | must be one of `locales`                                                                                                    |
 | `later`              | is not available yet: it arrives in a later 0.8 release                                                                     |
 | `not_absolute`       | must start with "/"                                                                                                         |

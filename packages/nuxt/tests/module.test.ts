@@ -987,11 +987,15 @@ describe("nuxt module setup", () => {
       const moduleDefinition = await importModule();
 
       await expect(
+        moduleDefinition.setup({ locales: ["en", "en_US"], defaultLocale: "en" }, createNuxtStub()),
+      ).rejects.toThrow('[@comvi/nuxt] locale "en_US" is not a BCP 47 language tag.');
+      // A code that is not one URL segment fails the shared check first (locale_chars).
+      await expect(
         moduleDefinition.setup(
           { locales: ["en", "en_US!"], defaultLocale: "en" },
           createNuxtStub(),
         ),
-      ).rejects.toThrow('[@comvi/nuxt] locale "en_US!" is not a BCP 47 language tag.');
+      ).rejects.toThrow(/`comvi\.locales` \("en_US!"\) must be letters and digits/);
     });
 
     it.each([

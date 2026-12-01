@@ -10,6 +10,8 @@ export const ROUTING_ERRORS = {
   unknown_key: "is not an option",
   invalid_value: "must be one of",
   default_locale: "must be one of `locales`",
+  locale_chars: 'must be letters and digits, joined by single "-" or "_"',
+  locale_case: "differs from another locale only in case",
   later: "is not available yet: it arrives in a later 0.8 release",
   not_absolute: 'must start with "/"',
   trailing_slash: 'must not end with "/"',
