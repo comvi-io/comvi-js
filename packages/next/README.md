@@ -502,15 +502,17 @@ declare module "@comvi/next" {
 
 A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`) renders
 `<LocaleParams value>` with its values; `useSwitchLocalePath()` gives a locale switcher the
-current page's URL in each locale with them (a parameter a locale does not name keeps its
-value), and `getAlternates()` takes the same map as `params`:
+current page's URL in each locale with them, and `getAlternates()` takes the same map as `params`.
+List every locale, the default included: a locale left out keeps the current page's value, so
+the English link of the German page would carry the German slug:
 
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
 import type { Metadata } from "next";
 import { getAlternates, LocaleParams } from "@comvi/next";
 import { routing } from "@/i18n/routing";
 
-const slugs = { de: { slug: "hallo" }, fr: { slug: "bonjour" } };
+// Every locale, the default included: a locale left out keeps the current page's value.
+const slugs = { en: { slug: "hello" }, de: { slug: "hallo" }, fr: { slug: "bonjour" } };
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
