@@ -223,12 +223,18 @@ export const NUXT_ROUTING_KEYS = [
 export const LATER_KEYS: readonly string[] = [
   "domains",
   "localePrefixes",
-  "trailingSlash",
   "redirectStatusCode",
   "trustForwardedHost",
   "use",
   "alternateLinks",
 ];
+/**
+ * Keys the core implements and an adapter does not yet, by the adapter's package name: each
+ * throws `later` there until that adapter's lot lands (and empties its entry).
+ */
+export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {
+  "@comvi/nuxt": ["trailingSlash"],
+};
 const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never"];
 /** A key one adapter has under another shape, and what to write there instead. */
 const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };
@@ -258,10 +264,15 @@ export function checkRoutingOptions(
       value === undefined ||
       (key === "alternateLinks" && value === false) ||
       (key === "domains" && Array.isArray(value) && value.length === 0);
-    if (LATER_KEYS.includes(key) && !off) {
+    const later = LATER_KEYS.includes(key) || (ADAPTER_LATER_KEYS[pkg] || []).includes(key);
+    if (later && !off) {
       throw routingError(pkg, "later", where);
     }
   }
+  // 5.7: a boolean, or unset ("as written").
+  const slash = record.trailingSlash;
+  if (slash !== undefined && typeof slash !== "boolean")
+    throw routingError(pkg, "invalid_value", "`" + prefix + "trailingSlash`", " true, false");
   const locales = record.locales;
   const codes = Array.isArray(locales)
     ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))

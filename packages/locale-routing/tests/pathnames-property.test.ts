@@ -139,6 +139,8 @@ export interface Config {
   map: Record<string, Record<string, string | false> | false>;
   /** `localeDetection.redirectOn` under `as-needed`; unset: `"root"` */
   redirectOn?: "all";
+  /** routing contract 5.7; unset: as written */
+  trailingSlash?: boolean;
 }
 
 /**
@@ -696,11 +698,31 @@ function refResolve(
   return { ...hit, via, t };
 }
 
+/**
+ * Stage 5 (5.7) from the text, written apart from the core: unset, as written; else the page's
+ * text without its slash, then one `/` under `true` unless its last segment has a dot; the
+ * root is `/` without a prefix and the bare prefix (`/de/` under `true`) with one.
+ */
+const refSlash = (config: Config, text: string, prefix: string) => {
+  const ts = config.trailingSlash;
+  if (ts === undefined) return prefix + text;
+  const page = text.endsWith("/") ? text.slice(0, -1) : text;
+  if (!page) return prefix ? prefix + (ts ? "/" : "") : "/";
+  return prefix + page + (ts && !page.split("/").pop()!.includes(".") ? "/" : "");
+};
+
+/** Two URLs a request answers alike: they differ in one trailing slash at most (D.1 step 7). */
+const sameUrl = (a: string, b: string) => a === b || a + "/" === b || a === b + "/";
+
 /** A URL in a locale under the mode, from the text: the prefix where the mode has one. */
 const refUrl = (config: Config, text: string, locale: string) =>
-  config.mode === "always" || (config.mode === "as-needed" && locale !== config.locales[0])
-    ? `/${locale}${text}`
-    : text;
+  refSlash(
+    config,
+    text,
+    config.mode === "always" || (config.mode === "as-needed" && locale !== config.locales[0])
+      ? `/${locale}`
+      : "",
+  );
 
 /**
  * Does the page have a URL in `l`, from the text: not `false` there, and its localized text,
@@ -738,10 +760,8 @@ function refOutcome(
   const id = JSON.stringify([hit.key, Object.entries(hit.captures).sort()]);
   if (hit.t === 2) {
     if (chosen.urlLocale) return "404";
-    const own = refFill(hit.key, hit.captures);
-    return own === chosen.rest || own + "/" === chosen.rest
-      ? `bypass ${hit.key}`
-      : `307 ${own} bypass ${hit.key}`;
+    const own = refSlash(config, refFill(hit.key, hit.captures), "");
+    return sameUrl(own, chosen.rest) ? `bypass ${hit.key}` : `307 ${own} bypass ${hit.key}`;
   }
   let locale = chosen.locale;
   if (hit.t === 1) {
@@ -765,7 +785,7 @@ function refOutcome(
     locale = found;
   }
   const want = refUrl(config, refFill(recordText(config, hit.key, locale)!, hit.captures), locale);
-  const status = want === path || want + "/" === path ? 200 : 307;
+  const status = sameUrl(want, path) ? 200 : 307;
   return `${status} ${status === 307 ? want : ""} ${locale} ${id}${hit.t === 0 ? ` via ${hit.via}` : ""}`;
 }
 
@@ -800,7 +820,11 @@ function middleware(
   detector?: string,
 ): Answer {
   const { locales, mode } = config;
-  const routing = { defaultLocale: locales[0]!, localePrefix: mode };
+  const routing = {
+    defaultLocale: locales[0]!,
+    localePrefix: mode,
+    trailingSlash: config.trailingSlash,
+  };
   const { locale: urlLocale, rest } = splitLocalePrefix(path, locales);
   // `detector`: the app's own `detectLocale` (Next), which may disagree with the prefix:
   // the path is decoded in the prefix's locale and answered in the detector's.
@@ -827,8 +851,8 @@ function middleware(
   if (r && r.t === 2) {
     if (urlLocale) return { status: 404, locale };
     // at the page's own URL: bypass; else ONE redirect there (the owner of what was named)
-    const own = pathOf(c, r, locale)!;
-    return own === rest || own + "/" === rest
+    const own = finishUrl({ ...routing, localePrefix: "never" }, pathOf(c, r, locale)!, locale);
+    return sameUrl(own, rest)
       ? { status: 200, locale, bypass: r.key }
       : { status: 307, location: own, locale, bypass: r.key };
   }
@@ -862,7 +886,7 @@ function middleware(
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
   // Both adapters compare ignoring one trailing slash (Next's middleware, Nuxt's C.4): a
   // request with one is answered where it stands (B1r3: the router then sees it).
-  return want === path || want + "/" === path
+  return sameUrl(want, path)
     ? { status: 200, page, locale }
     : { status: 307, location: want, page, locale };
 }
@@ -1135,6 +1159,9 @@ export interface GateResult {
   hrefTranslated: number;
   /** (m) identities × locales × ops where hasUrl was compared with pageUrl */
   hasUrlChecked: number;
+  /** 5.7: redirect targets and template URLs requested again, under `true` and `false` */
+  slashOn: number;
+  slashOff: number;
   failures: string[];
 }
 
@@ -1178,6 +1205,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     hrefLimit: 0,
     hrefTranslated: 0,
     hasUrlChecked: 0,
+    slashOn: 0,
+    slashOff: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -1381,6 +1410,8 @@ function defects(config: Config, result?: GateResult): string[] {
           continue;
         }
         const second = middleware(config, c, want, first.locale, false, detector);
+        if (result && config.trailingSlash !== undefined)
+          result[config.trailingSlash ? "slashOn" : "slashOff"]++;
         if (second.status !== 200) {
           out.push(
             `(a) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] -> 307 ${want} -> 307 ${second.location}: a second redirect`,
@@ -1648,7 +1679,12 @@ function defects(config: Config, result?: GateResult): string[] {
   // (l) template hrefs (5.5): (key, decoded params) → the core's captures, checked against the
   // reference's own encoder, and each locale's URL, `""` exactly where the reference finds no
   // URL; a URL is requested and must render the same identity in that locale.
-  const routing = { defaultLocale: locales[0]!, localePrefix: mode, locales };
+  const routing = {
+    defaultLocale: locales[0]!,
+    localePrefix: mode,
+    locales,
+    trailingSlash: config.trailingSlash,
+  };
   for (const key of keys) {
     const t = refOf(key);
     const names = t.f.flatMap((x) => (typeof x === "string" ? [] : [x.n]));
@@ -1746,6 +1782,8 @@ function defects(config: Config, result?: GateResult): string[] {
               `(m) hasUrl ${key} ${JSON.stringify(params)} in ${locale} is false; pageUrl gives ${url}`,
             );
           const back = middleware(config, c, url, locale);
+          if (result && config.trailingSlash !== undefined)
+            result[config.trailingSlash ? "slashOn" : "slashOff"]++;
           const ok = refOutside(config, key)
             ? back.bypass === key
             : back.status === 200 &&
@@ -1840,7 +1878,7 @@ function refHrefUrl(config: Config, hit: RefHit, locale: string): string {
   if (refOutside(config, hit.key)) {
     const path = refFill(hit.key, hit.captures);
     const back = refResolve(config, path, locale, undefined, locale);
-    return back && back.t === 2 && back.key === hit.key ? path : "";
+    return back && back.t === 2 && back.key === hit.key ? refSlash(config, path, "") : "";
   }
   return refHasUrl(config, hit, locale)
     ? refUrl(config, refFill(recordText(config, hit.key, locale)!, hit.captures), locale)
@@ -2189,6 +2227,9 @@ export function corpus(): Config[] {
   // keep "root": their tests pin the root answers)
   out.forEach((config, i) => {
     if (i >= 10 && config.mode === "as-needed" && i % 3 === 0) config.redirectOn = "all";
+    // 5.7 on two of every four generated configurations, every mode: true, false, unset
+    if (i >= 10 && i % 4 === 1) config.trailingSlash = true;
+    if (i >= 10 && i % 4 === 2) config.trailingSlash = false;
   });
   return out;
 }
@@ -2240,6 +2281,8 @@ describe("the property gate (design note F.2 #1)", () => {
       "hrefLimit",
       "hrefTranslated",
       "hasUrlChecked",
+      "slashOn",
+      "slashOff",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)
