@@ -26,14 +26,16 @@ that path today.
 
 ## 1. Before the cut
 
-- [ ] `pnpm test:release --node22 <dir of Node 22's bin>` locally, in the foreground. It is
+- [ ] `pnpm test:release --node22 <dir of Node 22's bin> --www <the platform repo's apps/www, built>`
+      locally, in the foreground. It is
       `scripts/release-gates.mjs`: every gate a release runs, in order, stopping at the first
       failure — the build first, then lint, typecheck, formatting, every package's unit and type
       tests, the release tooling's tests (among them the mutation registry, which may hold no
       stale entry, and the engines floor), export names on the fresh `dist`, the declarations'
       process references, package contracts, publint, types-exports, the inlined version, the
       Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the
-      strict consumer, the typegen e2e, the type benches, the extension's tests, and the test-app
+      strict consumer, the typegen e2e, the README links and the website guides' snippets (against
+      the `--www` app's build and sources), the type benches, the extension's tests, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
       Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them).
       `pnpm test:release --list --node22 <dir>` prints the plan. A root `check:*`, `test:*` or

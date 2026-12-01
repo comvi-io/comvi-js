@@ -5,7 +5,8 @@
  * test-app stands run on the Node of this run AND on Node 22 (the floor stands that prove
  * `@comvi/nuxt`'s lower peer range on its lower Node).
  *
- *   pnpm test:release --node22 <dir with node 22's bin>   (or COMVI_NODE22=<dir>)
+ *   pnpm test:release --node22 <dir with node 22's bin> --www <the www app's directory>
+ *     (or COMVI_NODE22=<dir>, COMVI_WWW=<dir>; the www app's `dist` must be built)
  *   pnpm test:release --list                              (print the plan, run nothing)
  *
  * Every root `check:*`, `test:*` and `audit:*` script is either a gate here or in
@@ -40,7 +41,10 @@ export const GATES = [
   { script: "bundler-matrix" },
   { script: "check:snippets" },
   { script: "check:snippets:types" },
-  { script: "check:readme-links" },
+  // The www app's build (`--www <dir>`): every comvi.io/docs link of the READMEs is a page.
+  { script: "check:readme-links", www: "dist" },
+  // The www app's guides (`--www <dir>`): their snippets against these packages.
+  { script: "check:snippets:content", www: "root" },
   { script: "check:strict-consumer" },
   { script: "typegen:e2e" },
   { script: "check:types-bench" },
@@ -59,21 +63,28 @@ export const NOT_RELEASE_GATES = {
   "test:nightly": "the nightly coverage run (test:coverage), not a release check",
   "audit:published":
     "reads what npm serves AFTER a publish (RELEASING.md, After GA); there is nothing to read before",
-  "check:snippets:content":
-    "reads the www app's guides (WWW_ROOT): it gates the website's repository, not this one",
 };
 
 /**
  * The steps to run. `node22`: the directory of Node 22's `bin`, put first on PATH for the
  * floor stands that need it; without one the plan refuses (a skipped floor is no gate).
  */
-export function plan({ node22 } = {}) {
+export function plan({ node22, www } = {}) {
   if (!node22)
     throw new Error(
       "test:release needs Node 22 for the floor stands: pass --node22 <dir of its bin> or set COMVI_NODE22",
     );
+  if (!www)
+    throw new Error(
+      "test:release needs the www app (its README links and guides): pass --www <dir> or set COMVI_WWW",
+    );
   const floors = floorStands();
-  const steps = GATES.map((g) => ({ ...g, args: g.args ?? [], node: "current", env: {} }));
+  const steps = GATES.map(({ www: needs, ...g }) => ({
+    ...g,
+    args: [...(g.args ?? []), ...(needs === "dist" ? [path.join(www, "dist")] : [])],
+    node: "current",
+    env: needs === "root" ? { WWW_ROOT: www } : {},
+  }));
   steps.push({
     script: "test-apps:smoke",
     args: ["--only", floors.current.join(",")],
@@ -92,7 +103,9 @@ export function plan({ node22 } = {}) {
 function main(argv) {
   const at = argv.indexOf("--node22");
   const node22 = at >= 0 ? argv[at + 1] : process.env.COMVI_NODE22;
-  const steps = plan({ node22 });
+  const w = argv.indexOf("--www");
+  const www = w >= 0 ? argv[w + 1] : process.env.COMVI_WWW;
+  const steps = plan({ node22, www });
   if (argv.includes("--list")) {
     for (const s of steps)
       console.log(`${s.script} ${s.args.join(" ")}${s.node === "22" ? "  (Node 22)" : ""}`);

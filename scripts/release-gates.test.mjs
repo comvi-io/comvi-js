@@ -43,6 +43,7 @@ test("the gates the lots ran by hand are all in it, export names on the fresh di
     "check:snippets",
     "check:snippets:types",
     "check:readme-links",
+    "check:snippets:content",
     "check:strict-consumer",
     "typegen:e2e",
     "audit:package-contracts",
@@ -58,7 +59,7 @@ test("the gates the lots ran by hand are all in it, export names on the fresh di
 });
 
 test("the stands run on both Node majors: the default set and every floor stand", () => {
-  const steps = plan({ node22: "/opt/node22/bin" });
+  const steps = plan({ node22: "/opt/node22/bin", www: "/w" });
   const smoke = steps.filter((s) => s.script === "test-apps:smoke");
   assert.ok(
     smoke.some((s) => s.node === "current" && s.args.length === 0),
@@ -70,5 +71,12 @@ test("the stands run on both Node majors: the default set and every floor stand"
 });
 
 test("without a Node 22 the plan refuses instead of skipping the floor stands", () => {
-  assert.throws(() => plan({}), /Node 22/);
+  assert.throws(() => plan({ www: "/w" }), /Node 22/);
+});
+
+test("the www app's links and guides are gates: they read its build and its root", () => {
+  assert.throws(() => plan({ node22: "/n" }), /www app/);
+  const steps = plan({ node22: "/n", www: "/w" });
+  assert.deepEqual(steps.find((s) => s.script === "check:readme-links").args, ["/w/dist"]);
+  assert.equal(steps.find((s) => s.script === "check:snippets:content").env.WWW_ROOT, "/w");
 });
