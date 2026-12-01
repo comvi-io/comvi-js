@@ -178,7 +178,9 @@ describe("routing configuration checks in the built files", () => {
       duringBuild();
       expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
       expect(await call("index.js", "defineRouting", config)).toBe("no error");
-      expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
+      // (`use_missing` is the one the production middleware throws too: fix round 2, below)
+      if (code !== "use_missing")
+        expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
     },
   );
 
@@ -195,6 +197,32 @@ describe("routing configuration checks in the built files", () => {
     expect(await call("index.server.js", "defineRouting", config)).toBe(
       "[@comvi/next] `domains` (domain_export).",
     );
+  });
+
+  // Fix round 2: a forgotten spread of the routing's `use` (`createMiddleware({ ...routing, use:
+  // [alternateLinks()] })`) would run production without the domains behaviour: it throws at
+  // creation in every build, the production one with the code.
+  it("domains without the domains plugin in the middleware's use throws at creation, in production too", async () => {
+    const prod = await builtPlugins();
+    const config = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      domains: DOMAINS,
+      use: [prod.alternateLinks()],
+    };
+    expect(await call("middleware.js", "createMiddleware", config)).toBe(
+      "[@comvi/next] `domains` (use_missing).",
+    );
+    const dev = await builtPlugins(".dev");
+    expect(
+      await call("middleware.dev.js", "createMiddleware", {
+        ...config,
+        use: [dev.alternateLinks()],
+      }),
+    ).toContain("`use` does not have the function that implements it");
+    expect(
+      await call("middleware.js", "createMiddleware", { ...config, use: [prod.domains] }),
+    ).toBe("no error");
   });
 
   // A middleware-only option: `next build` never evaluates the middleware, so like

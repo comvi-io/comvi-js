@@ -103,6 +103,14 @@ export function createMiddleware(config: MiddlewareConfig) {
   // `alternateLinks`), set up once; an app without them imports none of their code.
   const use = config.use as readonly RoutingPlugin[] | undefined;
   if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
+  // In every build (fix round 2): `domains` data without its plugin in the middleware's `use`
+  // (a forgotten `...(routing.use ?? [])`) would serve production without the domains.
+  else if (
+    config.domains &&
+    config.domains.length &&
+    !(use || []).some((p) => p.name === "domains")
+  )
+    throw new Error("[@comvi/next] `domains` (use_missing).");
   const plugins = routingPlugins(
     use,
     {
