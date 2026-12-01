@@ -784,7 +784,10 @@ hold an inner dot (`/v1.2`) and must not be another locale's code or prefix, in 
 ## Domains
 
 One host per group of locales: the data in the routing, the behaviour the `domains` function you
-add to its `use` (an app without it ships none of this code):
+add to its `use` (an app without it ships none of this code). Static rendering: when every locale
+is listed by exactly one domain, a page's domain follows from its locale and pages stay static;
+when a locale is listed by two domains, the links depend on the request's host, so no page under
+`<I18nProvider routing>` is static (it renders per request).
 
 ```ts title="src/i18n/routing.ts" check=group=next-d1
 import { defineRouting, domains } from "@comvi/next";
@@ -810,6 +813,9 @@ export default createMiddleware({
 });
 ```
 
+Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while the routing has
+`domains` data throws when it is created, in every build.
+
 - **The host.** `Host`, compared exactly with its port and without case. `X-Forwarded-Host` (its
   first value) only with `trustForwardedHost: true` in `createMiddleware`, behind a proxy that
   sets it; otherwise a client would choose its domain. A host that is no configured domain is
@@ -830,7 +836,9 @@ export default createMiddleware({
   plain `<a>`: Next.js neither prefetches nor routes it, and nothing writes the cookie (the
   destination's middleware does); `push` and `replace` to it are full navigations
   (`location.assign`). The server `<I18nProvider>` tells the browser the request's domain, as data,
-  so the server HTML and the hydrated page have the same hrefs.
+  so the server HTML and the hydrated page have the same hrefs. A plain `next/link` to another
+  domain's locale (`/de/…` on example.com) is prefetched across origins and Next.js logs "Failed to
+  fetch RSC payload" before a full navigation: link locales with Comvi's `<Link>`.
 - **Canonical, hreflang and `x-default`** (`getAlternates()`, the `Link` header) are always on the
   locale's home, absolute; `x-default` is the top default's home. Under `"never"` hreflang stays:
   a URL shared by two locales of one domain names only that domain's default.
@@ -850,8 +858,10 @@ export default createMiddleware({
 
   Absolute URLs are `https:` (`http:` from a development server).
 
-- `false` for the top default or a domain's default is `domain_default_false` (those defaults
-  share the unprefixed URLs); for another locale it works.
+- `false` is `domain_default_false` for a locale that is the top `defaultLocale` or a domain's
+  default when those defaults are two or more different locales (they then share the unprefixed
+  URLs); with one default for every domain (`{ en: false }` on a single-language setup) it is
+  accepted as without domains, and for any other locale it works.
 - `localePrefix` per domain is not available in 0.8 (`later`).
 
 Limits:
