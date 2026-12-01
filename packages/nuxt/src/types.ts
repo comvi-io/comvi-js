@@ -219,7 +219,11 @@ export interface NuxtI18nRuntimeConfig {
 
 declare module "@nuxt/schema" {
   interface NuxtConfig {
-    comvi?: NuxtI18nOptions;
+    /**
+     * Partial: a layer sets part of the options and Nuxt merges the layers (routing contract
+     * 5.10); the module's build checks what the merged options must have (`timeZone`).
+     */
+    comvi?: Partial<NuxtI18nOptions>;
   }
   interface NuxtOptions {
     comvi?: NuxtI18nOptions;
