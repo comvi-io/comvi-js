@@ -46,7 +46,6 @@ import {
   localeFreeSegment,
   parseTemplate,
   pathOf,
-  resolveHref,
   resolvePath,
   rootTail,
   routingWork,
@@ -285,10 +284,20 @@ function refParse(path: string, grammar: Grammar): Ref {
       ref.tail = tail;
       ref.n = name;
     } else if (s.startsWith("[")) ref.f.push({ n: name });
-    else ref.f.push(s);
+    else ref.f.push(encSafe(s));
   }
   return ref;
 }
+
+/** A segment in the one encoded form (throws on a malformed escape). */
+const enc = (s: string) => encodeURIComponent(decodeURIComponent(s));
+const encSafe = (s: string) => {
+  try {
+    return enc(s);
+  } catch {
+    return s;
+  }
+};
 
 function refMatch(t: Ref, url: string[]): Record<string, string | string[]> | undefined {
   if (url.length === 0) return undefined; // the root is reserved
@@ -297,11 +306,11 @@ function refMatch(t: Ref, url: string[]): Record<string, string | string[]> | un
   if (t.tail === 0 && url.length !== k) return undefined;
   if (t.tail === "opt" && url.length > k + 1) return undefined;
   if (t.tail === "rest1" && url.length < k + 1) return undefined;
-  const out: Record<string, string | string[]> = {};
+  const out: Record<string, string | string[]> = Object.create(null);
   for (let i = 0; i < k; i++) {
     const s = t.f[i]!;
     if (typeof s === "string") {
-      if (s !== url[i]) return undefined;
+      if (s !== encSafe(url[i]!)) return undefined;
     } else out[s.n] = url[i]!;
   }
   if (url.length > k) out[t.n] = t.tail === "opt" ? url[k]! : url.slice(k);
@@ -320,6 +329,115 @@ function refCompare(a: number[], b: number[]) {
 }
 
 const recordText = (config: Config, key: string, locale: string) => config.map[key]![locale] ?? key;
+
+// ---------------------------------------------------------------------------
+// The reference resolver (B1r item 13): the table of routing contract 2.4 and the fixed
+// point of design note B.3, written from the text by brute force over the pages, with no
+// compiled tables, no `resolveHref`, no `pathOf`. It is the oracle for the lookup steps,
+// the canonical owner, the localized text and the winning fixed point.
+// ---------------------------------------------------------------------------
+
+type RefHit = { key: string; captures: Record<string, string | string[]> };
+
+/** A prefix-less path as segments: duplicate and one trailing slash dropped; root or malformed → undefined. */
+function refSplit(path: string): string[] | undefined {
+  if (!path.startsWith("/")) return undefined;
+  const segments = path.split("/").filter((x) => x !== "");
+  if (!segments.length) return undefined;
+  try {
+    segments.forEach(enc);
+  } catch {
+    return undefined;
+  }
+  return segments;
+}
+
+/** The highest-ranked page at `url` among a namespace's templates (`""`: the keys). */
+function refWinner(config: Config, ns: string, url: string[]): RefHit | undefined {
+  let best: (RefHit & { rank: number[] }) | undefined;
+  for (const key of Object.keys(config.map)) {
+    const t = refParse(ns ? recordText(config, key, ns) : key, config.grammar);
+    const captures = refMatch(t, url);
+    if (!captures) continue;
+    const rank = refRank(t);
+    if (!best || refCompare(rank, best.rank) > 0) best = { key, captures, rank };
+  }
+  return best && { key: best.key, captures: best.captures };
+}
+
+/** A template's text filled with captures (own properties only), literals encoded. */
+function refFill(text: string, captures: Record<string, string | string[]>): string {
+  const own = (n: string) =>
+    Object.prototype.hasOwnProperty.call(captures, n) ? captures[n] : undefined;
+  const out: string[] = [];
+  for (const s of text.split("/").slice(1)) {
+    if (!s.startsWith("[")) out.push(encSafe(s));
+    else {
+      const v = own(s.replace(/[[\].]/g, ""));
+      if (v !== undefined) out.push(typeof v === "string" ? v : v.join("/"));
+    }
+  }
+  return "/" + out.join("/");
+}
+
+function refResolve(
+  config: Config,
+  path: string,
+  locale: string,
+  unprefixed: readonly string[] | undefined,
+  render: string,
+): (RefHit & { via: 1 | 2 | 3 }) | undefined {
+  const url = refSplit(path);
+  if (!url) return undefined;
+  let via: 1 | 2 | 3 = 1;
+  let hit = refWinner(config, locale, url);
+  if (!hit) {
+    via = 2;
+    hit = refWinner(config, "", url);
+  }
+  if (!hit && unprefixed?.includes(locale)) {
+    via = 3;
+    let rank: number[] | undefined;
+    for (const other of unprefixed) {
+      if (other === locale) continue;
+      const h = refWinner(config, other, url);
+      if (!h) continue;
+      const r = refRank(refParse(recordText(config, h.key, other), config.grammar));
+      if (!rank || refCompare(r, rank) > 0) [hit, rank] = [h, r];
+    }
+  }
+  if (!hit) {
+    const text = "/" + url.map(enc).join("/");
+    const owners = Object.keys(config.map).filter(
+      (k) =>
+        !k.includes("[") &&
+        Object.values(config.map[k]!).some((v) => !v.includes("[") && refFill(v, {}) === text),
+    );
+    if (owners.length !== 1)
+      return render !== locale ? refResolve(config, path, render, unprefixed, render) : undefined;
+    hit = { key: owners[0]!, captures: {} };
+    via = 3;
+  }
+  let known = via === 1 && render === locale;
+  for (let n = 0; n <= Object.keys(config.map).length; n++) {
+    if (!hit.key.includes("[")) break;
+    const canonical = refSplit(refFill(hit.key, hit.captures));
+    const owner = canonical && refWinner(config, "", canonical);
+    if (owner && owner.key !== hit.key) {
+      hit = owner;
+      via = 2;
+      known = false;
+    }
+    if (known) break;
+    const localized = refSplit(refFill(recordText(config, hit.key, render), hit.captures));
+    const pub = localized && refWinner(config, render, localized);
+    if (!pub || pub.key === hit.key) break;
+    hit = pub;
+    via = 2;
+    known = true;
+  }
+  return { ...hit, via };
+}
 
 // ---------------------------------------------------------------------------
 // The middleware, modelled on design note D.1 (no custom detector; the cookie names
@@ -531,6 +649,8 @@ export interface GateResult {
   neverLimit: number;
   /** Next: the root answered by a root optional catch-all, the app's index page */
   rootCatchAll: number;
+  /** first responses compared with the reference resolver (i) */
+  oracleChecked: number;
   failures: string[];
 }
 
@@ -550,6 +670,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     e2: 0,
     neverLimit: 0,
     rootCatchAll: 0,
+    oracleChecked: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -648,6 +769,27 @@ function defects(config: Config, result?: GateResult): string[] {
       ]) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
+        // The lookup-step oracle: key, params and `via` of the first response.
+        const { locale: urlLocale, rest: tail } = splitLocalePrefix(path, locales);
+        const expected = refResolve(
+          config,
+          tail,
+          urlLocale ?? first.locale,
+          mode === "never" ? locales : undefined,
+          first.locale,
+        );
+        if (result) result.oracleChecked++;
+        if (
+          expected
+            ? !first.page ||
+              first.page.key !== expected.key ||
+              !same(first.page.captures, expected.captures) ||
+              first.page.via !== expected.via
+            : first.page !== undefined
+        )
+          out.push(
+            `(i) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] resolves ${JSON.stringify(first.page)}; the reference says ${JSON.stringify(expected)}`,
+          );
         if (first.status === 200) {
           routers(path, first);
           continue;
@@ -766,43 +908,48 @@ function defects(config: Config, result?: GateResult): string[] {
     }
   }
 
-  // (f) round trip: every identity whose canonical path the keys give back to it.
+  // (f) round trip: every identity whose canonical owner (by the reference) is itself.
   for (const u of all) {
     if (!u.length) continue;
-    const canonical = "/" + u.join("/");
-    for (const key of keys) {
-      const captures = refMatch(refOf(key), u);
-      if (!captures) continue;
-      const owner = resolveHref(c, canonical);
-      if (!owner || owner.key !== key || !same(owner.captures, captures)) continue;
-      for (const locale of locales) {
-        if (result) result.roundTrips++;
-        const localized = pathOf(c, { key, captures }, locale)!;
-        const back = resolvePath(c, localized, locale);
-        if (
-          back &&
-          back.t === 0 &&
-          back.key === key &&
-          same(back.captures, captures) &&
-          back.via === 1
-        )
-          continue;
-        // E1, by its own definition: a higher-ranked record of another page matches.
-        const segments = localized.split("/").slice(1);
-        const mine = refRank(refOf(recordText(config, key, locale)));
-        const e1 = keys.some((other) => {
+    const owner = refWinner(config, "", u);
+    if (!owner) continue;
+    const { key, captures } = owner;
+    for (const locale of locales) {
+      if (result) result.roundTrips++;
+      // The localized text, from the reference; the core's `pathOf` must agree.
+      const localized = refFill(recordText(config, key, locale), captures);
+      const core = pathOf(c, { key, captures }, locale);
+      if (core !== localized) {
+        out.push(
+          `(f) pathOf ${key} ${JSON.stringify(captures)} in ${locale} is ${core}; the reference says ${localized}`,
+        );
+        continue;
+      }
+      const back = resolvePath(c, localized, locale);
+      const got =
+        back && back.t === 0
+          ? { key: back.key, captures: back.captures, via: back.via }
+          : undefined;
+      if (got && got.key === key && same(got.captures, captures) && got.via === 1) continue;
+      // E1, by its own definition: a higher-ranked record of another page matches; and the
+      // answer is then the ACTUAL winning fixed point (the reference's).
+      const segments = refSplit(localized);
+      const mine = refRank(refOf(recordText(config, key, locale)));
+      const e1 =
+        !!segments &&
+        keys.some((other) => {
           if (other === key) return false;
           const t = refOf(recordText(config, other, locale));
-          return refMatch(t, segments) !== undefined && refCompare(refRank(t), mine) > 0;
+          return refMatch(t, segments!) !== undefined && refCompare(refRank(t), mine) > 0;
         });
-        if (e1) {
-          if (result) result.e1++;
-          continue;
-        }
-        out.push(
-          `(f) ${key} ${JSON.stringify(captures)} in ${locale} is ${localized}, read back as ${JSON.stringify(back)}`,
-        );
+      const fixed = refResolve(config, localized, locale, undefined, locale);
+      if (e1 && got && fixed && got.key === fixed.key && same(got.captures, fixed.captures)) {
+        if (result) result.e1++;
+        continue;
       }
+      out.push(
+        `(f) ${key} ${JSON.stringify(captures)} in ${locale} is ${localized}, read back as ${JSON.stringify(got)}${e1 ? `; E1, the fixed point is ${JSON.stringify(fixed)}` : ""}`,
+      );
     }
   }
 
