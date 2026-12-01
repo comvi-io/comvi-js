@@ -2443,3 +2443,24 @@ inert link of `<NuxtLinkLocale>` and `pathIn` (with-map only) — about +120 on 
 The module row (+3,150 over the lot's) carries the fix round's build checks (aliases, unsupported
 and root-optional pages, case-insensitive listing, page meta, early404, reruns) and the core's
 round 3 (+462 on the integration branch).
+
+## 2026-12-01: lot B-Nuxt fix round 2 (re-review), Node v24.22.1
+
+Provisional, owner 30.11.2026. Measured after merging `routing/integration` @ `6c57c436` (the Next
+adapter, lot C1's core additions); every Nuxt row rebaselined: budget = ceiling = ceil(measured ×
+1.05). Also repaired: the merged JSON carried a B-Next note in the NAME of `fw-nuxt-client`
+(moved back to `fw-next-client-default`'s note).
+
+| Row                | Fix round 1 | Fix round 2 |    Budget → new |
+| ------------------ | ----------: | ----------: | --------------: |
+| fw-nuxt-client     |      11,678 |      11,845 | 12,262 → 12,438 |
+| fw-nuxt-client-map |      13,776 |      14,473 | 14,465 → 15,197 |
+| fw-nuxt-server     |      12,128 |      12,434 | 12,735 → 13,056 |
+| fw-nuxt-server-map |      14,189 |      15,019 | 14,899 → 15,770 |
+| fw-nuxt-module     |      26,159 |      27,548 | 27,467 → 28,926 |
+
+What moved: the direct-entry spelling check in the middleware (request line, external
+redirect), the cookie written once after the verdict, the inert link's custom slot and attribute
+filter (both rows); `pathIn`'s round-trip read and the exact/decoded verdict (map rows); the
+core's C1 additions on the integration branch (`unprefixedLocales`, new codes) in every row;
+the module's page-meta key reader, alias rule, unreadable-page check and hook choice.
