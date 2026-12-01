@@ -113,7 +113,7 @@ const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.s
  * prefixed by {@link finishUrl}; `""` when it has none there (the page is `false` in the
  * locale, 5.3, or its URL there is another page's, B1r3). A page outside i18n (`false`) has
  * one URL, its key path, never prefixed, for navigation (`op` 0); a named switch to it
- * (`op` 1) is `""`, inert: it is in no locale. `values`: translated parameter values (5.2,
+ * (`op` 1) and its SEO URL (`op` 2) are `""`: it is in no locale. `values`: translated parameter values (5.2,
  * {@link localizedRef}). `slash`: one trailing slash, as the href had it.
  */
 export function pageUrl(
@@ -124,8 +124,9 @@ export function pageUrl(
   o: FinishOptions & { slash?: boolean; values?: LocaleParams } = {},
 ): string {
   const outside = outsideI18n(c, ref.key);
-  // A page outside i18n has no locale to switch to: a named switch to it is inert (S1).
-  if (outside && o.op === 1) return "";
+  // A page outside i18n is in no locale: a named switch to it is inert (S1), and it has no
+  // SEO URL of a locale (S3: no canonical, no hreflang, whichever way alternates are built).
+  if (outside && o.op) return "";
   const path = pathIn(c, localizedRef(c, ref, o.values, locale), locale);
   if (path === undefined) return "";
   return finishUrl(
