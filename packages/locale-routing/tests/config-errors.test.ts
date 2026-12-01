@@ -109,8 +109,9 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /`trailingSlash` must be one of true, false\.$/,
     },
     {
-      why: "a localePrefix outside the three modes",
+      why: "a localePrefix outside the modes",
       run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
+      // the modes @comvi/next takes today (5.11 is `later` there until its lot)
       message: /`localePrefix` must be one of "always", "as-needed", "never"\.$/,
     },
   ],

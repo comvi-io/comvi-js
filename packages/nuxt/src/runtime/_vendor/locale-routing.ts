@@ -19,7 +19,7 @@
  */
 
 import { routingError } from "./validate";
-import type { LocalePrefixMode } from "./url";
+import { impliesDefault, type LocalePrefixMode } from "./url";
 import type { PathnamesMap } from "./pathnames";
 
 export * from "./pathnames";
@@ -236,7 +236,17 @@ export const LATER_KEYS: readonly string[] = [
 export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {
   "@comvi/nuxt": ["trailingSlash", "redirectStatusCode"],
 };
-const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never"];
+const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix_and_default"];
+/**
+ * Values the core implements and an adapter does not yet, by the adapter's package name and
+ * the key: each throws `later` there until that adapter's lot lands (and empties its entry).
+ */
+export const ADAPTER_LATER_VALUES: Readonly<
+  Record<string, Readonly<Record<string, readonly unknown[]>>>
+> = {
+  "@comvi/next": { localePrefix: ["prefix_and_default"] },
+  "@comvi/nuxt": { localePrefix: ["prefix_and_default"] },
+};
 /** A key one adapter has under another shape, and what to write there instead. */
 const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };
 
@@ -309,8 +319,23 @@ export function checkRoutingOptions(
   const mode = record.localePrefix;
   if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {
     const where = "`" + prefix + "localePrefix`";
-    throw routingError(pkg, "invalid_value", where, ' "always", "as-needed", "never"');
+    // the modes this adapter takes today (a later one is `later` below, not listed here)
+    const later = (ADAPTER_LATER_VALUES[pkg] || {}).localePrefix || [];
+    const modes = PREFIX_MODES.filter((m) => !later.includes(m));
+    throw routingError(
+      pkg,
+      "invalid_value",
+      where,
+      " " + modes.map((m) => '"' + m + '"').join(", "),
+    );
   }
+  for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES[pkg] || {}))
+    if (values.includes(record[key]))
+      throw routingError(
+        pkg,
+        "later",
+        "`" + prefix + key + "` (" + JSON.stringify(record[key]) + ")",
+      );
   // `true` is not a value of these two (the types say so; JavaScript does not).
   for (const key of ["localeCookie", "localeDetection"]) {
     if (record[key] === true) {
@@ -382,7 +407,7 @@ export interface LocaleDetectionConfig {
   /** Default: `["query", "cookie", "accept-language"]`. The URL path always comes first. */
   order?: LocaleDetectionSource[];
   /**
-   * Under `localePrefix: "as-needed"`: `"root"` detects (cookie, headers) on `/` only, and
+   * Under `localePrefix: "as-needed"` and `"prefix_and_default"`: `"root"` detects (cookie, headers) on `/` only, and
    * any other path without a prefix is the default locale's URL and shows it; `"all"`
    * detects on every path without a prefix. A `query` source in `order` acts on every
    * path either way. Accepted and without effect under `always` and `never`.
@@ -429,7 +454,8 @@ export interface NormalizedRoutingOptions {
   pathnames: PathnamesMap;
 }
 
-export const DEFAULT_LOCALE_PREFIX: LocalePrefixMode = "as-needed";
+/** The default mode (its literal type: an adapter's own narrower mode type accepts it). */
+export const DEFAULT_LOCALE_PREFIX = "as-needed" satisfies LocalePrefixMode;
 /** `query` is inert until `queryParam` is set, so this reads the cookie, then Accept-Language. */
 export const DEFAULT_DETECTION_ORDER: readonly LocaleDetectionSource[] = [
   "query",
@@ -612,7 +638,8 @@ export interface SelectOptions {
  * 3. the sources of `localeDetection.order`, read in one pass in the written order, a
  *    source that names nothing skipped; under `never` the `slug` locale stands just
  *    before `accept-language` and acts even with detection off;
- * 4. under `as-needed` with `redirectOn: "root"`, on an unprefixed path other than `/`,
+ * 4. under `as-needed` (and `prefix_and_default`, 5.11) with `redirectOn: "root"`, on an
+ *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
  *    default locale (`implied`);
  * 5. `defaultLocale`.
@@ -638,7 +665,7 @@ export function selectLocale(
     pathname === undefined ? undefined : extractLocaleFromPath(pathname, config.locales);
   if (prefixed) return { locale: prefixed, via: "path" };
   const implied =
-    localePrefix === "as-needed" &&
+    impliesDefault(localePrefix) &&
     pathname !== undefined &&
     pathname !== "/" &&
     pathname !== "" &&

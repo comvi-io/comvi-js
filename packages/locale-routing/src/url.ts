@@ -8,16 +8,51 @@ import {
   type PageRef,
 } from "./pathnames";
 
-/** Locale prefix strategy shared by all Comvi framework integrations. */
-export type LocalePrefixMode = "always" | "as-needed" | "never";
+/**
+ * Locale prefix strategy shared by all Comvi framework integrations. `prefix_and_default`
+ * (routing contract 5.11): the default locale answers with and without its prefix, the
+ * unprefixed URL public; every other locale is prefixed.
+ */
+export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
 
 /** 0 = no prefix; 1 = prefix required; 2 = both valid, the unprefixed URL is public (D1). */
 export type PrefixUse = 0 | 1 | 2;
 
-/** Does a URL in this mode carry the locale's prefix (design note A.2)? */
+/**
+ * Does a URL in this mode carry the locale's prefix (design note A.2)? THE policy: the one
+ * table of the modes, and the only place a mode string other than `"never"` is compared.
+ * `isDefault`: the locale is the one without a prefix at the destination ({@link impliedLocale}).
+ *
+ * | mode | default | other |
+ * |---|---|---|
+ * | `always` | 1 | 1 |
+ * | `as-needed` | 0 | 1 |
+ * | `prefix_and_default` | 2 | 1 |
+ * | `never` | 0 | 0 |
+ */
 export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse {
-  return mode === "always" || (mode === "as-needed" && !isDefault) ? 1 : 0;
+  return mode === "never"
+    ? 0
+    : mode === "always" || !isDefault
+      ? 1
+      : mode === "prefix_and_default"
+        ? 2
+        : 0;
 }
+
+/**
+ * Does the mode have prefixes at all (a named switch forces one only then)? Every mode
+ * but `never`: read from {@link prefixUse}, not from the mode string.
+ */
+export const hasPrefixes = (mode: LocalePrefixMode): boolean => prefixUse(mode, false) === 1;
+
+/**
+ * Step 4 of routing contract 2.4 and `redirectOn` apply: the mode has a public unprefixed
+ * default beside prefixed locales (`as-needed`, `prefix_and_default`). Read from
+ * {@link prefixUse}.
+ */
+export const impliesDefault = (mode: LocalePrefixMode): boolean =>
+  prefixUse(mode, true) !== 1 && hasPrefixes(mode);
 
 /**
  * `U` of design note B.1: the locales that share the one unprefixed route table, every locale
@@ -76,8 +111,28 @@ export interface FinishOptions {
 
 /** Stage 4's decision: does the URL carry the locale's prefix (a named switch forces it where the mode has prefixes)? */
 const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): boolean =>
-  (o.op === 1 && routing.localePrefix !== "never") ||
+  (o.op === 1 && hasPrefixes(routing.localePrefix)) ||
   prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1;
+
+/**
+ * The operation a request's OWN URL is judged by (design note A.2, "incoming prefix under use
+ * 2"): `1` keeps the prefix the request carries, so it is answered where it stands (200, no
+ * redirect), when the prefix names the selected locale and that locale has both URLs at the
+ * destination (`prefixUse` 2: the default under `prefix_and_default`); else `0`, the public
+ * URL. The adapter passes it to {@link finishUrl} for the URL it compares the request with:
+ * `finishUrl(routing, publicPath, locale, { op: incomingOp(routing, urlLocale, locale, dest), dest })`.
+ */
+export function incomingOp(
+  routing: RoutingShape,
+  urlLocale: string | undefined,
+  locale: string,
+  dest?: Dest,
+): UrlOp {
+  return urlLocale === locale &&
+    prefixUse(routing.localePrefix, locale === impliedLocale(routing, dest)) === 2
+    ? 1
+    : 0;
+}
 
 /**
  * Stages 4–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped

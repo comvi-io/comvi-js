@@ -80,6 +80,8 @@ import {
   finishUrl,
   resolveAcceptLanguage,
   hasUrl,
+  impliesDefault,
+  incomingOp,
   pageUrl,
   selectLocale,
   templateRef,
@@ -537,6 +539,18 @@ const recordText = (config: Config, key: string, locale: string): string | undef
 const refOutside = (config: Config, key: string) => config.map[key] === false;
 const refEnabled = (config: Config, key: string, locale: string) =>
   recordText(config, key, locale) !== undefined;
+/**
+ * From the text, not the core's policy: does the PUBLIC URL of `locale` carry a prefix?
+ * `prefix_and_default` (5.11) answers as `as-needed`: the default's public URL has none.
+ */
+const refPrefixed = (config: Config, locale: string) =>
+  config.mode === "always" ||
+  ((config.mode === "as-needed" || config.mode === "prefix_and_default") &&
+    locale !== config.locales[0]);
+/** Step 4 of 2.4 from the text: an unprefixed non-root path is the default's (`"root"`). */
+const refImplied = (config: Config) =>
+  (config.mode === "as-needed" || config.mode === "prefix_and_default") &&
+  config.redirectOn !== "all";
 
 // ---------------------------------------------------------------------------
 // The reference resolver (B1r item 13): the table of routing contract 2.4 and the fixed
@@ -629,7 +643,7 @@ function refSelect(
       if (found.length === 1) slug = found[0];
     }
   }
-  const implied = mode === "as-needed" && config.redirectOn !== "all";
+  const implied = refImplied(config);
   const locale = detector ?? urlLocale ?? (implied ? locales[0]! : (cookie ?? slug ?? locales[0]!));
   return { urlLocale, rest, locale };
 }
@@ -723,15 +737,12 @@ const refSlash = (config: Config, text: string, prefix: string) => {
 /** Two URLs a request answers alike: they differ in one trailing slash at most (D.1 step 7). */
 const sameUrl = (a: string, b: string) => a === b || a + "/" === b || a === b + "/";
 
-/** A URL in a locale under the mode, from the text: the prefix where the mode has one. */
-const refUrl = (config: Config, text: string, locale: string) =>
-  refSlash(
-    config,
-    text,
-    config.mode === "always" || (config.mode === "as-needed" && locale !== config.locales[0])
-      ? `/${locale}`
-      : "",
-  );
+/**
+ * A URL in a locale under the mode, from the text: the prefix where the mode has one. `kept`:
+ * the request carried the default's prefix under `prefix_and_default` (5.11), which stays.
+ */
+const refUrl = (config: Config, text: string, locale: string, kept = false) =>
+  refSlash(config, text, refPrefixed(config, locale) || kept ? `/${locale}` : "");
 
 /**
  * Does the page have a URL in `l`, from the text: not `false` there, and its localized text,
@@ -775,7 +786,7 @@ function refOutcome(
   let locale = chosen.locale;
   if (hit.t === 1) {
     if (chosen.urlLocale || detector) return "404";
-    const implied = config.mode === "as-needed" && config.redirectOn !== "all";
+    const implied = refImplied(config);
     const candidates = implied ? [] : [cookie, ...headerOf(config.locales, cookie)];
     // the page has a URL in the candidate: read back as itself (refHasUrl), and not read as a
     // locale prefix (S2: unprefixed in the candidate with a locale code first)
@@ -783,17 +794,24 @@ function refOutcome(
       if (!refHasUrl(config, hit, l)) return false;
       const text = refFill(recordText(config, hit.key, l)!, hit.captures);
       const first = text.split("/")[1]!.toLowerCase();
-      const unprefixed = !(
-        config.mode === "always" ||
-        (config.mode === "as-needed" && l !== config.locales[0])
-      );
+      const unprefixed = !refPrefixed(config, l);
       return !(unprefixed && config.locales.some((x) => x.toLowerCase() === first));
     };
     const found = [...candidates, config.locales[0]].find((l) => l && usable(l));
     if (!found) return "404";
     locale = found;
   }
-  const want = refUrl(config, refFill(recordText(config, hit.key, locale)!, hit.captures), locale);
+  // 5.11: the default's prefix the request carries stays (both its URLs answer 200)
+  const kept =
+    config.mode === "prefix_and_default" &&
+    chosen.urlLocale === locale &&
+    locale === config.locales[0];
+  const want = refUrl(
+    config,
+    refFill(recordText(config, hit.key, locale)!, hit.captures),
+    locale,
+    kept,
+  );
   const status = sameUrl(want, path) ? 200 : 307;
   return `${status} ${status === 307 ? want : ""} ${locale} ${id}${hit.t === 0 ? ` via ${hit.via}` : ""}`;
 }
@@ -842,7 +860,7 @@ function middleware(
   let locale =
     detector ??
     urlLocale ??
-    (mode === "as-needed" && config.redirectOn !== "all"
+    (impliesDefault(mode) && config.redirectOn !== "all"
       ? routing.defaultLocale
       : (cookie ?? slugLocale(c, rest) ?? routing.defaultLocale));
   // The adapter passes `U` (all locales under `never`) and the core decides (B1r item 3:
@@ -897,7 +915,10 @@ function middleware(
     locale = again.locale;
     page = { key: r.key, captures: r.captures, via: 0 };
   }
-  const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
+  // 5.11: a request that carries the prefix of a locale with both URLs keeps it (`incomingOp`)
+  const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale, {
+    op: incomingOp(routing, urlLocale, locale),
+  });
   // Both adapters compare ignoring one trailing slash (Next's middleware, Nuxt's C.4): a
   // request with one is answered where it stands (B1r3: the router then sees it).
   return sameUrl(want, path)
@@ -1028,8 +1049,19 @@ interface VueRoute {
 function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
   const { locales, mode, map } = config;
   const routes: VueRoute[] = [{ path: "/", name: "index", component: {} }];
-  const prefixes = mode === "never" ? [] : mode === "always" ? locales : locales.slice(1);
-  const unprefixed = mode === "never" ? locales : mode === "as-needed" ? [locales[0]!] : [];
+  // 5.11 (C.1): `prefix_and_default` clones every locale AND keeps the default's unprefixed records
+  const prefixes =
+    mode === "never"
+      ? []
+      : mode === "always" || mode === "prefix_and_default"
+        ? locales
+        : locales.slice(1);
+  const unprefixed =
+    mode === "never"
+      ? locales
+      : mode === "as-needed" || mode === "prefix_and_default"
+        ? [locales[0]!]
+        : [];
   for (const l of prefixes) routes.push({ path: `/${l}`, name: `index|${l}`, component: {} });
   const pages = (prefix: string) =>
     ordinary
@@ -1162,6 +1194,9 @@ export interface GateResult {
   reselectedHeader: number;
   /** accepted configurations with `redirectOn: "all"` */
   withAll: number;
+  /** 5.11: accepted `prefix_and_default` configurations; first responses that kept the default's prefix (200) */
+  withBoth: number;
+  keptPrefix: number;
   /** (k) identities whose alternates were checked */
   alternates: number;
   /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, URLs that S2 drops (read back as a locale prefix) */
@@ -1212,6 +1247,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     reselected: 0,
     reselectedHeader: 0,
     withAll: 0,
+    withBoth: 0,
+    keptPrefix: 0,
     alternates: 0,
     hrefs: 0,
     hrefEmpty: 0,
@@ -1265,6 +1302,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     result.accepted++;
     if (JSON.stringify(config.map).includes("false")) result.withFalse++;
     if (config.redirectOn) result.withAll++;
+    if (config.mode === "prefix_and_default") result.withBoth++;
     const hops = { ...refHops };
     const found = defects(config, result);
     if (refHops.owner > hops.owner) result.withOwnerHop++;
@@ -1380,12 +1418,20 @@ function defects(config: Config, result?: GateResult): string[] {
         }
         if (first.status === 404) continue;
         if (first.status === 200) {
+          if (
+            result &&
+            mode === "prefix_and_default" &&
+            first.page &&
+            cookie === locales[0] &&
+            path === prefixedPath
+          )
+            result.keptPrefix++;
           routers(path, first);
           continue;
         }
         const want = first.location!;
         // The target carries no prefix and its first segment is a locale code.
-        const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
+        const prefixed = refPrefixed(config, first.locale);
         // (in any case: the prefix is read case-insensitively, B1r2 item 5)
         if (!prefixed && localeOf(want.split("/")[1]!, locales)) {
           // The NAMED LEADING-LOCALE LIMIT (B1r item 10, B1r2 item 7): the target begins with
@@ -1771,9 +1817,7 @@ function defects(config: Config, result?: GateResult): string[] {
           }
           // S2, from the text: a URL without a prefix whose first segment is a locale code (any
           // case) is read back as that prefix, so the identity has no URL there
-          const unprefixed =
-            refOutside(config, key) ||
-            !(mode === "always" || (mode === "as-needed" && locale !== locales[0]));
+          const unprefixed = refOutside(config, key) || !refPrefixed(config, locale);
           let expected = refHrefUrl(config, h, locale);
           const first = expected.split("/")[1]?.toLowerCase();
           if (expected && unprefixed && locales.some((l) => l.toLowerCase() === first)) {
@@ -2245,6 +2289,13 @@ export function corpus(): Config[] {
     if (i >= 10 && i % 4 === 1) config.trailingSlash = true;
     if (i >= 10 && i % 4 === 2) config.trailingSlash = false;
   });
+  // 5.11: `prefix_and_default` copies of a third of the generated as-needed configurations,
+  // appended (the corpus above is unchanged), each with its original's `redirectOn` (half of
+  // them "all") and slash policy
+  const originals = out.length;
+  for (let i = 10; i < originals; i++)
+    if (out[i]!.mode === "as-needed" && (i % 6 === 0 || i % 6 === 2))
+      out.push({ ...out[i]!, mode: "prefix_and_default" });
   return out;
 }
 
@@ -2285,6 +2336,8 @@ describe("the property gate (design note F.2 #1)", () => {
       "reselected",
       "reselectedHeader",
       "withAll",
+      "withBoth",
+      "keptPrefix",
       "alternates",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);

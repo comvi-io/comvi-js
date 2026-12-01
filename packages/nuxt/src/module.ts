@@ -22,6 +22,7 @@ import type {
   ResolveAcceptLanguage,
   ResolvedLocaleDetection,
   LocaleObject,
+  LocalePrefixMode,
 } from "./types";
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
@@ -345,7 +346,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       locales: localeCodes,
       localeObjects,
       defaultLocale: options.defaultLocale,
-      localePrefix: routing.localePrefix,
+      // `prefix_and_default` (5.11) is `later` in this adapter (`checkRoutingOptions` above
+      // rejects it until the Nuxt lot of D1), so the mode is one of this module's three.
+      localePrefix: routing.localePrefix as LocalePrefixMode,
       head: existingPublicRuntimeConfig.head ?? options.head,
       localeCookie: routing.localeCookie,
       localeDetection,
