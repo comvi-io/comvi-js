@@ -2671,3 +2671,30 @@ commit on `routing/integration` (the core and the adapter checked out at each co
   within budget, not rebaselined.
 - `fw-next-plugin-node` was not walked per commit (the plugin is unchanged): the figure is the
   final run's.
+
+## 2026-12-01: lot D2-Nuxt (5.7 `trailingSlash`, 5.9 `redirectStatusCode`, layers, X1), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit (`packages/nuxt/src` at each commit, `pnpm --filter @comvi/nuxt build`,
+`node scripts/size-check.mjs`); start = the merge of `routing/integration` @ `cfba2c1d`
+(`0c7eb630`; +85/+85/+75/+72/0 over `f8fc11ca` from the vendored core). Every row within
+budget: nothing rebaselined.
+
+| Step (commit)                                                       |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`0c7eb630`)                                                  |     13,301 |     16,812 |     13,894 |     17,391 |     28,942 |
+| X1 the reader takes the core's candidates (`21ec522b`)              |         −2 |         −3 |          0 |         −3 |          0 |
+| A `trailingSlash` in every URL, settle ignores a slash (`c6d8cf77`) |        +66 |        +75 |        +70 |        +68 |       +195 |
+| `""` is no URL in `localePath` (`4564623c`)                         |         +4 |         +3 |         +5 |         +3 |          0 |
+| B `redirectStatus` for every redirect (`0c172eb2`)                  |        +93 |        +80 |        +92 |        +96 |        +29 |
+| B a path-locale redirect defers the cookie (`82c924cd`)             |        +27 |        +17 |        +15 |        +28 |          0 |
+| D layers: lookup in `_layers`, `layer_merge` (`e2a2f224`)           |          0 |          0 |          0 |          0 |       +283 |
+| **end**                                                             | **13,489** | **16,984** | **14,076** | **17,583** | **29,449** |
+
+- A (runtime): the policy threaded into every `RoutingShape` and `switchPath`, stage 5 on the
+  router's URLs of `useLocaleParams`, `bare()` in `settle` (both implementations), the outside-i18n
+  URL through `finishUrl`. A (module): the value check, `checkRouterSlash` and `slash_strict`.
+- B (runtime): `redirectStatus` and `LocaleVia` in the middleware, the `writes` record and
+  `dropsPrefix`; the deferral reuses the follow-up mark. B (module): the status value check.
+- D is build-time only (module row). An app without a map pays A and B in the middleware and the
+  link helpers (+188 B client), no map-only part.
