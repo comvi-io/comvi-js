@@ -111,6 +111,7 @@ const B2_CODES = [
   "unprefixed_false",
   "all_false",
   "false_param",
+  "false_overlap",
   "segment",
   "optional_not_last",
   "dot_segment",
@@ -1772,6 +1773,29 @@ function witness(config: Config, code: string, message: string): string | undefi
       : undefined;
   if (code === "false_param")
     return page === false && first.key.split("/")[1]!.startsWith("[") ? first.key : undefined;
+  if (code === "false_overlap") {
+    // a prefixed mode: the page outside i18n named first meets the second page's record in
+    // the named locale at the same rank, or is outranked there by a record that is not the
+    // same in every locale and as the key
+    if (mode === "never" || page !== false || !second || second.ns === undefined) return undefined;
+    const b = second.ns ? recordText(config, second.key, second.ns) : second.key;
+    if (b === undefined) return undefined;
+    const w = (() => {
+      const ta = refParse(first.key, grammar);
+      const tb = refParse(b, grammar);
+      return urls([...literalsOf(config), "z"])
+        .filter((u) => u.length)
+        .find((u) => refMatch(ta, u) && refMatch(tb, u));
+    })();
+    if (!w) return undefined;
+    const order = refCompare(refRank(refParse(first.key, grammar)), refRank(refParse(b, grammar)));
+    const everywhere = ["", ...locales].every(
+      (ns) => (ns ? recordText(config, second.key, ns) : second.key) === b,
+    );
+    return order === 0 || (order < 0 && !everywhere)
+      ? `${first.key} and ${b} at /${w.join("/")}`
+      : undefined;
+  }
   if (code === "all_false")
     return first.value === undefined && page && locales.every((l) => page[l] === false)
       ? first.key

@@ -50,7 +50,9 @@ export const ROUTING_ERRORS = {
     'cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there',
   all_false: "is `false` in every locale",
   false_param:
-    "is `false` and starts with a parameter: a page outside i18n starts with a literal segment, or the pages under the locale segment take its URLs",
+    "is `false` and starts with a parameter: a page outside i18n starts with a literal segment, so that neither a locale prefix nor a localized page can take its URLs",
+  false_overlap:
+    "is `false`: its one unprefixed URL is read in every locale, and another page's record meets it at the same rank or outranks it in some locales only",
   href_template: "is not a key of `pathnames`: a `pathname` with brackets names a page by its key",
   param_missing: "has no value for the required parameter",
   param_value:
@@ -78,6 +80,8 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   unprefixed_shadow:
     ": list the outranking page under the other page's key path, translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
   all_false: ": write `false` for the page to take it out of i18n, or remove the page",
+  false_overlap:
+    ": give that page the same path in every locale and as its key, or paths that do not meet",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -429,6 +433,16 @@ export function validatePathnames(
     if (first) {
       const [n2, i1, i2] = first;
       const [k1, k2, l2] = [keys[i1]!, keys[i2]!, shared[n2]!];
+      if (only) {
+        // a prefixed mode: the pair is a page outside i18n and a page whose record differs
+        const [other, ns] = outside.has(k1) ? [k2, l2] : [k1, l1];
+        throw routingError(
+          pkg,
+          "false_overlap",
+          keyAt(outside.has(k1) ? k1 : k2),
+          ` (${keyAt(other)} ${inNs(ns)}, "${rec(other, ns)}")`,
+        );
+      }
       throw routingError(
         pkg,
         "unprefixed_overlap",

@@ -481,12 +481,6 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /matches the same unprefixed URLs/,
     },
     {
-      why: "any mode: a page outside i18n outranked in one locale only (its one URL, two pages by cookie)",
-      run: () => check({ "/b/[...x]": false, "/b/b/b": { en: "/b/a" } }),
-      message:
-        /pathnames\["\/b\/\[\.\.\.x\]"\]` as a key \("\/b\/\[\.\.\.x\]"\) matches the same unprefixed URLs as another page in another locale that shares the route table \(`pathnames\["\/b\/b\/b"\]` in "en", "\/b\/a"\)/,
-    },
-    {
       why: "never: a key every locale displaces is another page's record in another locale",
       run: () =>
         check(
@@ -513,12 +507,20 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         /^\[@comvi\/next\] `pathnames\["\/about"\]` is `false` in every locale: write `false` for the page to take it out of i18n, or remove the page\.$/,
     },
   ],
+  false_overlap: [
+    {
+      why: "a page outside i18n outranked in one locale only (its one URL, two pages by cookie)",
+      run: () => check({ "/b/[...x]": false, "/b/b/b": { en: "/b/a" } }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/b\/\[\.\.\.x\]"\]` is `false`: its one unprefixed URL is read in every locale, and another page's record meets it at the same rank or outranks it in some locales only \(`pathnames\["\/b\/b\/b"\]` in "en", "\/b\/a"\): give that page the same path in every locale and as its key, or paths that do not meet\.$/,
+    },
+  ],
   false_param: [
     {
       why: "a page outside i18n that starts with a parameter (Next's [locale] folder takes its URLs)",
       run: () => check({ "/[...slug]": false }),
       message:
-        /^\[@comvi\/next\] `pathnames\["\/\[\.\.\.slug\]"\]` is `false` and starts with a parameter: a page outside i18n starts with a literal segment, or the pages under the locale segment take its URLs\.$/,
+        /^\[@comvi\/next\] `pathnames\["\/\[\.\.\.slug\]"\]` is `false` and starts with a parameter: a page outside i18n starts with a literal segment, so that neither a locale prefix nor a localized page can take its URLs\.$/,
     },
   ],
   href_template: [

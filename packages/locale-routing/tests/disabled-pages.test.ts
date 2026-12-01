@@ -153,7 +153,7 @@ describe("validation of `false`", () => {
           opts,
         ),
       )?.code,
-    ).toBe("unprefixed_overlap");
+    ).toBe("false_overlap");
     // switched off where it would win: still two pages by cookie
     expect(
       thrown(() =>
@@ -164,7 +164,7 @@ describe("validation of `false`", () => {
           opts,
         ),
       )?.code,
-    ).toBe("unprefixed_overlap");
+    ).toBe("false_overlap");
     // the same record in every locale and as the key: one page for every reader
     expect(() =>
       validatePathnames({ "/b/[...x]": false, "/b/a": {} }, LOCALES, "@comvi/next", opts),
