@@ -124,6 +124,12 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
         alternateLinks: true,
       }),
     ).resolves.toBeDefined();
+    // what the build baked and generated for them
+    expect((await template("comvi.routing.mjs")).routing).toMatchObject({
+      localePrefix: "prefix_and_default",
+      localePrefixes: { de: "/germany" },
+    });
+    expect(String(await templates.get("comvi.hosts.mjs")!())).toContain("domains");
   });
 });
 
@@ -296,6 +302,7 @@ describe("5.4 the module key domains", () => {
       "[@comvi/nuxt] `comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`): build for a server, or remove the domains.",
     );
     await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
+    expect((await template("comvi.routing.mjs")).routing.locales).toEqual(["en", "de"]);
   });
 
   it.each([
@@ -416,6 +423,8 @@ describe("5.9 the module key alternateLinks", () => {
     { alternateLinks: true, domains: DOMAINS },
   ])("builds: %j", async (options) => {
     await expect(setup(options)).resolves.toBeDefined();
+    // the Link writer is in the generated hosts module
+    expect(String(await templates.get("comvi.hosts.mjs")!())).toContain("alternateLinks");
   });
 });
 
@@ -637,6 +646,7 @@ describe("fix round N4, N5", () => {
     const error = await setup({ trustForwardedHost: true }).catch((e: { code?: string }) => e);
     expect((error as { code?: string }).code).toBe("trust_without_domains");
     await expect(setup({ trustForwardedHost: false })).resolves.toBeDefined();
+    expect(String(await templates.get("comvi.hosts.mjs")!())).toContain("no-hosts");
   });
 
   it("N5: the origin is written as a URL writes it (lower case, no trailing slash)", async () => {

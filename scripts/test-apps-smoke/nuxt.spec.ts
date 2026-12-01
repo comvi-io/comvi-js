@@ -920,13 +920,13 @@ const NUXT_VERSION: string = JSON.parse(
 ).version;
 
 test("18: a translated error page is unchanged", async ({ page, request, errors }) => {
-  for (const [url, locale] of [
-    ["/boom", "en"],
-    ["/uk/boom", "uk"],
-    ["/xx/nope", "en"],
+  for (const [url, locale, status] of [
+    ["/boom", "en", 500],
+    ["/uk/boom", "uk", 500],
+    ["/xx/nope", "en", 404],
   ] as const) {
     const r = await get(request, url, { accept: "text/html" });
-    if (url === "/xx/nope") expect(r.status(), url).toBe(404);
+    expect(r.status(), url).toBe(status);
     expect(testText(await r.text(), "error-title"), url).toBe(catalog(locale)["home.title"]);
   }
   await page.goto("/xx/nope");
