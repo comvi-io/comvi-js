@@ -211,11 +211,10 @@ const mk = (
         // (bytes): it fires once, on an aborted controller and a settled load, and does nothing.
         const a = (e?: unknown) => (c.abort(e), no(c.signal.reason));
         const tm = setTimeout(() => a(Error(P + `timeout ${timeout} ms: ${u}`)), timeout);
-        // The caller's abort rejects with an AbortError (as `fetch` does). The listener is
-        // not removed (bytes): it holds one closure per load until the signal is collected —
-        // the instance's signals are per flight; a long-lived signal passed by hand keeps one
-        // per load it was passed to.
-        s?.addEventListener("abort", () => a());
+        // The caller's abort rejects with an AbortError (as `fetch` does). Removed when the
+        // load settles: a long-lived signal (a server's, passed to every load) keeps none.
+        const k = () => a();
+        s?.addEventListener("abort", k);
         // An async IIFE that settles the load itself, not `fetch().then()`: one microtask
         // fewer per step, so a body that has settled wins over an abort that lands right
         // after (tests/cdn/loader).
@@ -232,7 +231,7 @@ const mk = (
           y([d, r]);
         })()
           .catch(no)
-          .finally(() => clearTimeout(tm));
+          .finally(() => (clearTimeout(tm), s?.removeEventListener("abort", k)));
       });
     try {
       return store ? await (store as unknown as Store).g(u, load) : (await load({}, signal))[0];

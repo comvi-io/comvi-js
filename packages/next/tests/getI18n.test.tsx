@@ -161,6 +161,21 @@ describe("createGetI18n", () => {
     }
   });
 
+  it("every load gets a signal of its own: no module-level signal collects a listener per load", async () => {
+    const signals: AbortSignal[] = [];
+    const get = createGetI18n({
+      locales: ["en", "uk"],
+      defaultLocale: "en",
+      timeZone: "UTC",
+      loader: async (_l, _n, signal) => (signals.push(signal), {}),
+    });
+    await get({ locale: "en" });
+    newRequest();
+    await get({ locale: "uk", ns: "admin" });
+    expect(signals.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(signals).size).toBe(signals.length);
+  });
+
   it("the app's own now wins over the request's clock", async () => {
     const get = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC", now: 5 });
     expect(handover((await get({ locale: "en" })).i18n).serverNow).toBe(5);

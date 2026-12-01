@@ -25,9 +25,6 @@ import type { UseI18n } from "@comvi/react";
 /** Set by the middleware on the requests it handles (`createMiddleware`). */
 const LOCALE_HEADER = "x-comvi-locale";
 
-/** A signal no server load is ever aborted through: nothing switches a server instance. */
-const KEEP = /* @__PURE__ */ new AbortController().signal;
-
 /** Rich parts → one React node (a Fragment), as `@comvi/react` joins them. */
 const node = (r: any): any => (r.map ? createElement(Fragment, null, ...r) : r);
 
@@ -191,8 +188,14 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
   options: NextI18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
 ): GetI18n {
   const { locales, defaultLocale, loader, ...rest } = options;
-  /** One load per (request, locale, namespace), shared by the request's instances. */
-  const fetch = cache((locale: string, ns: string) => loader!(locale, ns, KEEP));
+  /**
+   * One load per (request, locale, namespace), shared by the request's instances. Its own
+   * signal, never aborted (nothing switches a server instance) and collected with the load: a
+   * loader's listener on it does not outlive the request.
+   */
+  const fetch = cache((locale: string, ns: string) =>
+    loader!(locale, ns, new AbortController().signal),
+  );
   /** One instance per (request, locale, namespace set), its namespaces loaded. */
   const instance = cache((locale: string, nss: string): Promise<I18n> => {
     const i18n = createI18n({

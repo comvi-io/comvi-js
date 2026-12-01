@@ -2,6 +2,7 @@
  * cdn() against a stubbed `fetch`: the orderings a real worker cannot pin down
  * deterministically (size-pass review, 2026-10-27).
  */
+import { getEventListeners } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdn } from "../../src/cdn";
 import { createI18n } from "../../src";
@@ -34,6 +35,24 @@ describe("cdn() with a stubbed fetch", () => {
     ) => ReturnType<Loader>;
     await expect(load("en", "default")).resolves.toEqual({ a: "A" });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("cdn() and a long-lived signal", () => {
+  it("a settled load leaves no listener on the caller's signal (1,000 loads, ok and failed)", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () =>
+      n++ % 2
+        ? { ok: true, status: 200, json: async () => ({ a: "A" }) }
+        : { ok: false, status: 404 },
+    );
+    const signal = new AbortController().signal;
+    const load = cdn("https://cdn.example", { fallback: { en: async () => ({ a: "F" }) } });
+    for (let i = 0; i < 1000; i++) await load("en", "default", signal);
+    expect(n).toBe(1000);
+    // The last load's cleanup runs right after it settles.
+    await new Promise((r) => setTimeout(r));
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
   });
 });
 
