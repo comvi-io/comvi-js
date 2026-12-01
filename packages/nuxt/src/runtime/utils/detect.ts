@@ -67,7 +67,8 @@ export function detectLocale(
         return accept(Array.isArray(raw) ? raw[0] : raw);
       }
       if (source === "cookie") return accept(cookie);
-      if (!header) return undefined;
+      // The browser has no request header: the matcher stays out of its bundle.
+      if (import.meta.client || !header) return undefined;
       if (source === "header")
         return headerName ? accept(header(headerName.toLowerCase())) : undefined;
       if (source !== "accept-language") return undefined;

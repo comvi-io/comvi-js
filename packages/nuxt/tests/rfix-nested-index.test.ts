@@ -125,3 +125,26 @@ describe("a nested layout keeps its index page", () => {
     for (const c of index) expect(c.children ?? []).toEqual([]);
   });
 });
+
+describe("review R2d N5: no dead alias records in the shared unprefixed table", () => {
+  it("a literal alias is registered once under never, not on every locale's clone", () => {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "about", path: "/about", alias: "/info" },
+    ];
+    generateRoutes(
+      pages,
+      {
+        pathnames: { "/about": { de: "/ueber-uns", fr: "/a-propos" } },
+        locales: ["en", "de", "fr"],
+        defaultLocale: "en",
+        localePrefix: "never",
+      },
+      {},
+    );
+    const aliases = pages.flatMap((p) => [p.alias ?? []].flat());
+    expect(aliases.filter((a) => a === "/info")).toEqual(["/info"]);
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    expect(router.resolve("/info").name).toBe("about");
+  });
+});

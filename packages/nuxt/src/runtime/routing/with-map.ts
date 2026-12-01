@@ -13,7 +13,6 @@ import {
   finishUrl,
   formatUrl,
   hasUrl as coreHasUrl,
-  outsideI18n,
   pageUrl,
   resolveHref,
   splitPathAndSuffix,
@@ -272,7 +271,6 @@ export function namedUrl(
     given[n] = Array.isArray(v) ? v.map(text) : text(v);
   }
   const ref = { key, captures: encodeCaptures(compiled(), key, given as ParamValues) };
-  if (sw && outsideI18n(compiled(), key)) return "";
   const own = usable(ref, valuesFor(ref, current), config);
   if (own.bad.has(locale)) return "";
   const at = urlIn(config, sw, locale);
@@ -351,7 +349,6 @@ export function routeUrl(
   const ref = identityOf(route);
   const at = urlIn(config, sw, locale);
   if (!ref) return finishUrl(at.routing, rest, locale, at.o);
-  if (sw && outsideI18n(compiled(), ref.key)) return "";
   const own = usable(ref, values, config);
   if (own.bad.has(locale)) return "";
   return pageUrl(compiled(), at.routing, ref, locale, {
@@ -394,7 +391,6 @@ export function localizeHref(
   current?: Current,
 ): string {
   const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
-  if (sw && ref && outsideI18n(compiled(), ref.key)) return "";
   const own = ref ? usable(ref, valuesFor(ref, current), config) : { bad: new Set<string>() };
   if (own.bad.has(locale)) return "";
   const at = urlIn(config, sw, locale);

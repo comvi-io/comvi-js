@@ -41,6 +41,7 @@ import {
   type Template,
 } from "./runtime/_vendor/locale-routing";
 import { notPage, parseRouteName, routeNameOf } from "./runtime/routing/names";
+import { isExternalTarget } from "./runtime/utils/locale-path";
 
 export { parseRouteName };
 
@@ -218,7 +219,6 @@ function looseTemplate(template: string): Template | undefined {
   return Array.isArray(t) ? undefined : t;
 }
 
-const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 const join = (parent: string, child: string) =>
   child.startsWith("/") ? child : child ? (parent === "/" ? "" : parent) + "/" + child : parent;
 const toArray = <T>(v: T | T[] | undefined): T[] =>
@@ -435,7 +435,7 @@ export function checkPages(
   const c = compilePathnames(effective, true);
   for (const s of all) {
     for (const alias of toArray(s.page.alias)) {
-      if (typeof alias !== "string" || isExternal(alias)) continue;
+      if (typeof alias !== "string" || isExternalTarget(alias)) continue;
       const absolute = join(s.parent, alias);
       if (splitLocalePrefix(absolute, locales, o.localePrefixes).locale !== undefined) {
         throw routeError(
@@ -910,7 +910,7 @@ export function generateRoutes(
     // A relative target is read against the source record; the suffix is split off before
     // the prefix; a leading run of slashes left by the split is one slash (A6).
     const local = (href: string) => {
-      if (isExternal(href)) return href;
+      if (isExternalTarget(href)) return href;
       const url = new URL(href, "http://x" + from);
       const rest = splitLocalePrefix(url.pathname, locales, o.localePrefixes).rest.replace(
         /^[/\\]+/,
@@ -942,7 +942,9 @@ export function generateRoutes(
       tables.names.push([name, [source, key ?? "", locale]]);
     }
     const alias = toArray(s.page.alias).map((a) =>
-      typeof a !== "string" || isExternal(a) ? a : pathIn(join(s.parent, a), locale, prefix).path,
+      typeof a !== "string" || isExternalTarget(a)
+        ? a
+        : pathIn(join(s.parent, a), locale, prefix).path,
     );
     // A literal outside ASCII is registered encoded and, as an alias, readable: probe #4 saw
     // Nuxt 3.7.0 hand vue-router the DECODED path and Nuxt 4 the encoded one, on the same
@@ -1029,6 +1031,7 @@ export function generateRoutes(
   // record. Only a path an EARLIER root took counts: an index child has its own parent's path.
   if (shared.length > 1) {
     const taken = new Set<string>();
+    const aliases = new Set<string>();
     const dropped = new Set<string>();
     const prune = (page: NuxtPage, root: boolean, before: ReadonlySet<string>): boolean => {
       if (!root && before.has(page.path)) {
@@ -1040,6 +1043,13 @@ export function generateRoutes(
         return false;
       }
       taken.add(page.path);
+      // An alias an earlier record has is dead here (the first record answers it).
+      if (page.alias !== undefined) {
+        const own = [page.alias].flat().filter((a) => typeof a !== "string" || !aliases.has(a));
+        for (const a of own) if (typeof a === "string") aliases.add(a);
+        if (own.length) page.alias = Array.isArray(page.alias) || own.length > 1 ? own : own[0];
+        else delete page.alias;
+      }
       if (page.children) page.children = page.children.filter((c) => prune(c, false, before));
       return true;
     };

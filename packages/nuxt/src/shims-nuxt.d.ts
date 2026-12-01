@@ -16,6 +16,8 @@ type NuxtRouteLike = {
 interface ImportMeta {
   dev: boolean;
   server: boolean;
+  /** Vite's client build of the Nuxt app (`true` there; absent in Nitro) */
+  client?: boolean;
   /** Nitro's: the server build a prerender runs (`nuxi generate`, `routeRules` prerender) */
   prerender?: boolean;
   hot?: {
