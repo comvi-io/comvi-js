@@ -91,12 +91,9 @@ describe("t 2: a page outside i18n", () => {
   for (const path of ["/de/admin", "/en/admin", "/fr/admin/"]) {
     it(`${path}: a locale prefix in front of a page outside i18n is a 404, nothing written`, () => {
       const answer = hit({ ...BASE, pathnames: ADMIN }, path, { cookie: "fr" });
-      // Next's URL object keeps the request's trailing slash (Next 308s it away first unless
-      // `trailingSlash: true`, where `/_not-found/` is the route's own URL).
-      expect(answer).toMatchObject({
-        ...NOT_FOUND,
-        rewrite: path.endsWith("/") ? "/_not-found/" : "/_not-found",
-      });
+      // Fix round item 7: the target is `/_not-found` exactly, a trailing slash or not (a
+      // request may carry one under `skipTrailingSlashRedirect`).
+      expect(answer).toMatchObject(NOT_FOUND);
     });
   }
 
@@ -141,6 +138,11 @@ describe("t 1: a page false in the selected locale", () => {
   it("/de/about: the locale is the prefix's: 404, the cookie (en) not moved to de", () => {
     const answer = hit({ ...BASE, pathnames: ABOUT }, "/de/about", { cookie: "en" });
     expect(answer).toMatchObject({ ...NOT_FOUND, locale: "de" });
+  });
+
+  it("/de/about/ (a trailing slash): the 404 target has none", () => {
+    const answer = hit({ ...BASE, pathnames: ABOUT }, "/de/about/?x=1");
+    expect(answer).toMatchObject({ ...NOT_FOUND, rewrite: "/_not-found?x=1", locale: "de" });
   });
 
   it("/de/about under always: 404", () => {

@@ -321,8 +321,9 @@ function shouldSkipPath(pathname: string): boolean {
  * the locale header names the locale the request selected.
  */
 function notFound(request: NextRequest, locale: string): NextResponse {
-  const url = request.nextUrl.clone();
-  url.pathname = "/_not-found";
+  // A plain URL: Next's URL object would put back the request's trailing slash.
+  const { basePath, search } = request.nextUrl;
+  const url = new URL(basePath + "/_not-found" + search, request.url);
   const headers = new Headers(request.headers);
   headers.set(LOCALE_HEADER, locale);
   const response = NextResponse.rewrite(url, { request: { headers } });
