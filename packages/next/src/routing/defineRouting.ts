@@ -139,22 +139,13 @@ export interface GetPathnameOptions<K extends string = string> {
  * import { routing } from '@/i18n/routing';
  *
  * export default function sitemap() {
- *   const baseUrl = 'https://example.com';
  *   const pages = ['/', '/about', '/contact'];
- *
  *   return pages.flatMap((page) =>
- *     routing.locales.map((locale) => ({
- *       url: `${baseUrl}${getPathname({ locale, href: page })}`,
- *       lastModified: new Date(),
- *       alternates: {
- *         languages: Object.fromEntries(
- *           routing.locales.map((l) => [
- *             l,
- *             `${baseUrl}${getPathname({ locale: l, href: page })}`,
- *           ])
- *         ),
- *       },
- *     }))
+ *     routing.locales.flatMap((locale) => {
+ *       const path = getPathname({ locale, href: page });
+ *       // "" is "no URL in this locale"; with domains the result is absolute already
+ *       return path ? [{ url: new URL(path, 'https://example.com').href }] : [];
+ *     }),
  *   );
  * }
  * ```

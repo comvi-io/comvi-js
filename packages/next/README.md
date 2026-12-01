@@ -369,7 +369,7 @@ configuration errors" below).
 ## SEO: canonical and hreflang
 
 First, the site address, once: `metadataBase` in `src/app/[locale]/layout.tsx`. It is required:
-`getAlternates()` returns paths, and without `metadataBase` Next.js leaves them relative, with no
+`getAlternates()` returns paths (with `domains`, absolute URLs on each locale's home), and without `metadataBase` Next.js leaves them relative, with no
 error or warning ([limit](https://comvi.io/docs/i18n/limitations#next-metadatabase)). With a
 `basePath` in next.config, put it in `metadataBase` (`new URL("https://example.com/base")`):
 Next.js joins its path to the alternates, and Comvi adds no base path to a path.
@@ -668,9 +668,26 @@ Limits:
   is in their language again. A navigation from another locale of the same page is a language
   switch and records it (`<Link locale>`, the router, and a plain link alike); a switch link
   opened without JavaScript (a new tab, a crawler) is a page load and keeps the cookie.
-- The 404 of a page outside i18n or of a locale switched off is your root not-found
+- The 404 of a page outside i18n or of a locale switched off is your ROOT not-found
   (`app/not-found.tsx`), not `app/[locale]/not-found.tsx`, which Next.js renders only for
-  `notFound()` inside `[locale]`.
+  `notFound()` inside `[locale]`. It renders outside `[locale]/layout.tsx`, so it brings its own
+  `<html>`; the middleware's `x-comvi-locale` request header names the locale it is for:
+
+  ```tsx title="src/app/not-found.tsx" check=group=next-notfound
+  import { headers } from "next/headers";
+
+  export default async function NotFound() {
+    const lang = (await headers()).get("x-comvi-locale") ?? "en";
+    return (
+      <html lang={lang}>
+        <body>
+          <h1>404</h1>
+        </body>
+      </html>
+    );
+  }
+  ```
+
 - Next.js hands a page its params percent-encoded (`%C3%BC`, `a%2Fb`) and strips a leading
   `_NEXTSEP_` from a captured segment; decode them in the page.
 
@@ -788,7 +805,9 @@ export default async function Page({ params }: Props) {
   in a Server Action. The redirect writes no cookie itself.
 - Next.js adds `basePath` in a Server Component and a Server Action; Comvi does not. In a Route
   Handler Next.js adds none, to its own `redirect()` either: return
-  `NextResponse.redirect(new URL(basePath + getPathname({ href, locale }), request.url))` there.
+  `NextResponse.redirect(new URL(basePath + path, request.url))` with
+  `path = getPathname({ href, locale })`, after checking it: `""` means the page has no URL in
+  that locale, and with `domains` it may be an absolute URL already (then redirect to it as it is).
 - TypeScript ends the code path at a call of a function declared `never` only when its type is
   written out; `redirect` comes from a destructuring, so write `return redirect(...)` where the
   code after it must be unreachable.
@@ -1009,10 +1028,10 @@ checks in development only. A development build names the option and says what i
 (``[@comvi/next] `pathname` (unknown_key).``). Options only the middleware sees
 (`localeDetection`, `detectLocale`, `trustForwardedHost`, the middleware's `use` with
 `alternateLinks`' `origin`) are checked in development only. A config passed to
-`createMiddleware` without `defineRouting`, and every option of an app built with
-`output: "export"` (no middleware), are checked in development only: in production an invalid
-map is not reported and may throw when the middleware is created, throw on a request, or route
-to the wrong page. The codes:
+`createMiddleware` without `defineRouting` is checked in development only: in production an
+invalid map is not reported and may throw when the middleware is created, throw on a request, or
+route to the wrong page. An app built with `output: "export"` has no middleware; its
+`defineRouting` is checked during `next build` like any other. The codes:
 
 | Code                   | The option, `pathnames` entry or href `pathname` …                                                                                                                |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1076,6 +1095,12 @@ One code is this package's own:
 | `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next…`): the routing would never answer its URLs |
 
 ## Caching and security
+
+- **What stays stable (the compatibility promise).** The request and response header
+  `x-comvi-locale`, the request header `x-comvi-domain`, the `data-comvi-disabled` attribute of an
+  inert link, the locale cookie's default name (`comvi_locale`) and the error CODES are public:
+  a minor release keeps them. Error sentences may change; match on `error.code`. The unions are
+  open: a minor release may add an error code, an option value or a `localePrefix` mode.
 
 - **Caching.** A redirect of the middleware and its `Set-Cookie` depend on the locale cookie and
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
