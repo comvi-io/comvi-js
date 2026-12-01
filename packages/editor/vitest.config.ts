@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
@@ -18,6 +19,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
+    fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     // Run through Vite, not Node, so Solid resolves its reactive browser build.
     server: { deps: { inline: [/solid-js/, /@comvi\/solid/] } },
     globals: true,

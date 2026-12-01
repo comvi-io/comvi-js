@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 
@@ -25,6 +26,8 @@ const FUZZ = process.env.COMVI_MUTATION
 
 export default defineConfig({
   test: {
+    // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
+    fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     coverage: { provider: "v8", reporter: ["text", "json", "html"] },
     projects: [
       {

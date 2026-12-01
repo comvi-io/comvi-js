@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { createRequire } from "node:module";
@@ -31,6 +32,8 @@ export default defineConfig({
   },
   define: { __DEV__: JSON.stringify(true) },
   test: {
+    // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
+    fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     environment: "happy-dom",
     include: ["tests/**/*.test.{ts,tsx}"],
     globals: true,

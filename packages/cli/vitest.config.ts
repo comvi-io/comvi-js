@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { resolve } from "path";
 
 export default defineConfig({
   test: {
+    // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
+    fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     globals: true,
     restoreMocks: true,
     unstubEnvs: true,
