@@ -142,7 +142,12 @@ describe("matrix rows with pathnames, through the core", () => {
   it.each(rows.filter((row) => row.switchTo !== undefined))("$why", (row) => {
     // an inert link: the URL of the page the browser is on, in the named locale, is ""
     const c = compilePathnames(row.settings.pathnames as PathnamesMap, false)!;
-    const routing = { defaultLocale: "en", localePrefix: row.settings.localePrefix ?? "as-needed" };
+    // with `locales`: the locale-code rule reads them (review R2b N4)
+    const routing = {
+      locales: POLICY_LOCALES,
+      defaultLocale: "en",
+      localePrefix: row.settings.localePrefix ?? "as-needed",
+    };
     const ref = resolveHref(c, splitLocalePrefix(row.from!, POLICY_LOCALES).rest)!;
     expect(pageUrl(c, routing, ref, row.switchTo!, { op: 1 })).toBe("");
     expect(row.request.path).toBe("");
