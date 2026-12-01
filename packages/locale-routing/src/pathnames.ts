@@ -181,9 +181,10 @@ export interface CompiledPathnames {
  *   undefined`), the page kept (`key`, `captures`), the path not read again; no candidate: 404.
  * - `t: 2` the page is `false` (outside i18n): with a locale prefix 404. Without one, at the
  *   page's own URL (`pathOf`, any locale; one trailing slash ignored) the request bypasses
- *   i18n entirely (no locale, no cookie, no rewrite, no redirect); at another URL (the
- *   canonical owner of what the request named is that page) ONE redirect to the page's URL,
- *   unprefixed, writing no cookie.
+ *   i18n entirely (no locale, no cookie, no rewrite, no redirect); at another URL (the fixed
+ *   point moved to that page: the canonical owner of what the request named, or the public
+ *   winner of its path in the locale, as `/b/c/b` → `/c/b/b`) ONE redirect to the page's
+ *   URL, unprefixed, writing no cookie.
  */
 export type Resolved =
   | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
@@ -582,7 +583,11 @@ export function slugLocale(cp: CompiledPathnames, path: string): string | undefi
 
 const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
 
-/** The canonical concrete path of a locale-free path read in `locale`; off the map: `path`. Trailing slash kept. */
+/**
+ * The canonical concrete path of a locale-free path read in `locale`; off the map, or a page
+ * outside i18n: `path`. Trailing slash kept. A page `false` in `locale` (`t: 1`) IS that
+ * page: its canonical path, which is what `usePathname()` shows (the response is a 404).
+ */
 export function toCanonical(
   c: CompiledPathnames | undefined,
   path: string,
@@ -592,14 +597,18 @@ export function toCanonical(
   return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
 }
 
-/** The public prefix-less path of an href in `locale`; off the map: `path`; `""` where the page is `false`. Trailing slash kept. */
+/**
+ * The public prefix-less path of an href in `locale` ({@link pathIn}: `""` where the page is
+ * `false` there or its URL there is another page's); off the map: `path`. Trailing slash
+ * kept. A test convenience: no adapter calls it.
+ */
 export function toLocalized(
   c: CompiledPathnames | undefined,
   path: string,
   locale: string,
 ): string {
   const r = c && resolveHref(c, path);
-  const p = r && pathOf(c!, r, locale);
+  const p = r && pathIn(c!, r, locale);
   return r ? (p === undefined ? "" : p + trailing(path)) : path;
 }
 
@@ -621,8 +630,10 @@ const has = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n)
  * those `params` names (an override). Absent, `undefined`, `""` and `[]` are no value: an
  * error for `[name]` and a one-or-more catch-all (`param_missing`), absent for an optional
  * tail. Each value, and each element of a catch-all, is one segment: `encodeURIComponent`
- * once (`/` → `%2F`, `%` → `%25`); `.`, `..` or an empty element throw (`param_value`), a
- * list for `[name]`, a string for a catch-all or a non-string throw (`param_kind`).
+ * once (`/` → `%2F`, `%` → `%25`); `.`, `..`, an empty element or a hole of a sparse list, and
+ * a lone surrogate (no URL carries it) throw (`param_value`), a list for `[name]`, a string
+ * for a catch-all or a non-string throw (`param_kind`). No `params` at all is no value for
+ * each parameter.
  */
 function encodeInto(
   c: Compiled,
@@ -632,13 +643,33 @@ function encodeInto(
   all: boolean,
 ): void {
   const t = c.p.get(key)!.k;
-  const fail = (code: "param_missing" | "param_value" | "param_kind", detail: string) =>
-    routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
+  // no params at all (an href without them): every required parameter is missing (N5)
+  if (params == null) params = {};
+  const fail = (
+    code: "param_missing" | "param_value" | "param_kind" | "param_unknown",
+    detail: string,
+  ) => routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
   // [name, kind]: 0 `[name]`, then the tail's: 1 `[[name]]`, 2 one or more, 3 zero or more
   const names: [string, Tail][] = t.f.flatMap((s) => (typeof s === "string" ? [] : [[s.n, 0]]));
   if (t.t) names.push([t.n, t.t]);
+  // An override (translated values, N3) names only the key's parameters: a misspelt name
+  // would leave the untranslated value in hreflang without a word. A template's `params`
+  // may carry more (`useParams()` has `locale`): ignored.
+  if (!all)
+    for (const n in params)
+      if (has(params, n) && !names.some(([m]) => m === n))
+        throw fail(
+          "param_unknown",
+          ' ("' +
+            n +
+            '"; its parameters: ' +
+            (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
+            ")",
+        );
   for (const [n, kind] of names) {
-    if (!all && !has(params, n)) continue;
+    // in an override, `undefined` keeps the current value (N4)
+    const given = has(params, n) && (params as Record<string, unknown>)[n] !== undefined;
+    if (!all && !given) continue;
     const v = has(params, n) ? (params as Record<string, unknown>)[n] : undefined;
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
       if (!(kind & 1)) throw fail("param_missing", ' "' + n + '"');
@@ -646,13 +677,22 @@ function encodeInto(
       continue;
     }
     const list = kind > 1;
-    const parts: unknown[] = Array.isArray(v) ? v : [v];
+    // a hole of a sparse list is an empty element (S4): `[, "a"]` is never `/docs//a`
+    const parts: unknown[] = Array.isArray(v)
+      ? Array.from(v, (x) => (x === undefined ? "" : x))
+      : [v];
     if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
       throw fail("param_kind", ' ("' + n + '")');
     const bad = parts.find((x) => x === "" || x === "." || x === "..");
-    if (bad !== undefined)
-      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? v : bad) + ")");
-    const encoded = (parts as string[]).map(encodeURIComponent);
+    const value = ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")";
+    if (bad !== undefined) throw fail("param_value", value);
+    let encoded: string[];
+    try {
+      encoded = (parts as string[]).map(encodeURIComponent);
+    } catch {
+      // a lone surrogate: no URL carries it (S4)
+      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")");
+    }
     out[n] = list ? encoded : encoded[0]!;
   }
 }
@@ -660,7 +700,8 @@ function encodeInto(
 /**
  * The wire captures of page `key` from decoded `params` (an object href's `params`, Nuxt's
  * `route.params`): every parameter of the key, encoded once per segment (rules at
- * `encodeInto`). Names the key does not have are ignored. A null-prototype object.
+ * `encodeInto`). Names the key does not have are ignored (a template href's `params` may be
+ * `useParams()`, which carries `locale`). A null-prototype object.
  */
 export function encodeCaptures(c: CompiledPathnames, key: string, params: ParamValues): Captures {
   const out: Record<string, string | readonly string[]> = Object.create(null);
@@ -688,7 +729,8 @@ export function templateRef(c: CompiledPathnames, pathname: string, params: Para
 /**
  * The identity whose URL in `locale` uses the translated values (5.2): `ref`'s captures,
  * overridden by name with `values[locale]` (decoded, encoded once; the errors of
- * {@link encodeCaptures}); a parameter the locale does not give keeps its value. The
+ * {@link encodeCaptures}); a parameter the locale does not give, or gives as `undefined`,
+ * keeps its value; a name the page's key does not have throws `param_unknown`. The
  * middleware never reads values: it neither knows nor redirects to a translated slug.
  */
 export function localizedRef(

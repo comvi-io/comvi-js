@@ -111,6 +111,7 @@ const B2_CODES = [
   "unprefixed_false",
   "all_false",
   "false_param",
+  "false_overlap",
   "segment",
   "optional_not_last",
   "dot_segment",
@@ -740,8 +741,9 @@ interface Answer {
 }
 
 /** The model's ONE reselection (B.4): `ok` is "the page has a URL there"; a plant swaps it. */
-const reselectOk = (c: CompiledPathnames, ref: { key: string; captures: Captures }) => (l: string) =>
-  pathIn(c, ref, l) !== undefined;
+const reselectOk =
+  (c: CompiledPathnames, ref: { key: string; captures: Captures }) => (l: string) =>
+    pathIn(c, ref, l) !== undefined;
 
 function middleware(
   config: Config,
@@ -1068,7 +1070,7 @@ export interface GateResult {
   reselected: number;
   /** (k) identities whose alternates were checked */
   alternates: number;
-  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, the named leading-locale limit */
+  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, URLs that S2 drops (read back as a locale prefix) */
   hrefs: number;
   hrefEmpty: number;
   hrefErrors: number;
@@ -1565,7 +1567,7 @@ function defects(config: Config, result?: GateResult): string[] {
   // (l) template hrefs (5.5): (key, decoded params) → the core's captures, checked against the
   // reference's own encoder, and each locale's URL, `""` exactly where the reference finds no
   // URL; a URL is requested and must render the same identity in that locale.
-  const routing = { defaultLocale: locales[0]!, localePrefix: mode };
+  const routing = { defaultLocale: locales[0]!, localePrefix: mode, locales };
   for (const key of keys) {
     const t = refOf(key);
     const names = t.f.flatMap((x) => (typeof x === "string" ? [] : [x.n]));
@@ -1598,7 +1600,17 @@ function defects(config: Config, result?: GateResult): string[] {
       const hit = { key, captures: want as Record<string, string | string[]> };
       for (const locale of locales) {
         const url = pageUrl(c, routing, ref, locale);
-        const expected = refHrefUrl(config, hit, locale);
+        // S2, from the text: a URL without a prefix whose first segment is a locale code (any
+        // case) is read back as that prefix, so the identity has no URL there
+        const unprefixed =
+          refOutside(config, key) ||
+          !(mode === "always" || (mode === "as-needed" && locale !== locales[0]));
+        let expected = refHrefUrl(config, hit, locale);
+        const first = expected.split("/")[1]?.toLowerCase();
+        if (expected && unprefixed && locales.some((l) => l.toLowerCase() === first)) {
+          expected = "";
+          if (result) result.hrefLimit++;
+        }
         if (url !== expected) {
           out.push(
             `(l) ${key} ${JSON.stringify(params)} in ${locale}: pageUrl gives "${url}"; the reference says "${expected}"`,
@@ -1610,14 +1622,6 @@ function defects(config: Config, result?: GateResult): string[] {
           continue;
         }
         if (result) result.hrefs++;
-        // The named leading-locale limit: an unprefixed URL whose first segment is a code.
-        const prefixed =
-          !refOutside(config, key) &&
-          (mode === "always" || (mode === "as-needed" && locale !== locales[0]));
-        if (!prefixed && splitLocalePrefix(url, locales).locale) {
-          if (result) result.hrefLimit++;
-          continue;
-        }
         const back = middleware(config, c, url, locale);
         const ok = refOutside(config, key)
           ? back.bypass === key
@@ -1769,6 +1773,29 @@ function witness(config: Config, code: string, message: string): string | undefi
       : undefined;
   if (code === "false_param")
     return page === false && first.key.split("/")[1]!.startsWith("[") ? first.key : undefined;
+  if (code === "false_overlap") {
+    // a prefixed mode: the page outside i18n named first meets the second page's record in
+    // the named locale at the same rank, or is outranked there by a record that is not the
+    // same in every locale and as the key
+    if (mode === "never" || page !== false || !second || second.ns === undefined) return undefined;
+    const b = second.ns ? recordText(config, second.key, second.ns) : second.key;
+    if (b === undefined) return undefined;
+    const w = (() => {
+      const ta = refParse(first.key, grammar);
+      const tb = refParse(b, grammar);
+      return urls([...literalsOf(config), "z"])
+        .filter((u) => u.length)
+        .find((u) => refMatch(ta, u) && refMatch(tb, u));
+    })();
+    if (!w) return undefined;
+    const order = refCompare(refRank(refParse(first.key, grammar)), refRank(refParse(b, grammar)));
+    const everywhere = ["", ...locales].every(
+      (ns) => (ns ? recordText(config, second.key, ns) : second.key) === b,
+    );
+    return order === 0 || (order < 0 && !everywhere)
+      ? `${first.key} and ${b} at /${w.join("/")}`
+      : undefined;
+  }
   if (code === "all_false")
     return first.value === undefined && page && locales.every((l) => page[l] === false)
       ? first.key

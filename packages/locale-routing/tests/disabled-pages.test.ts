@@ -153,7 +153,7 @@ describe("validation of `false`", () => {
           opts,
         ),
       )?.code,
-    ).toBe("unprefixed_overlap");
+    ).toBe("false_overlap");
     // switched off where it would win: still two pages by cookie
     expect(
       thrown(() =>
@@ -164,7 +164,7 @@ describe("validation of `false`", () => {
           opts,
         ),
       )?.code,
-    ).toBe("unprefixed_overlap");
+    ).toBe("false_overlap");
     // the same record in every locale and as the key: one page for every reader
     expect(() =>
       validatePathnames({ "/b/[...x]": false, "/b/a": {} }, LOCALES, "@comvi/next", opts),
@@ -332,9 +332,7 @@ describe('URL functions: `""` / `undefined` / left out for a disabled locale, no
       expect(formatUrl(c, AS_NEEDED, "/a-propos", "de", { op: 1 })).toBe("");
       expect(formatUrl(c, AS_NEEDED, "/about", "fr")).toBe("/fr/a-propos");
       expect(formatUrl(c, AS_NEEDED, "/admin?x=1", "de")).toBe("/admin?x=1");
-      expect(
-        formatUrl(c, { ...AS_NEEDED, localePrefix: "always" }, "/admin", "en", { op: 1 }),
-      ).toBe("/admin");
+      expect(formatUrl(c, { ...AS_NEEDED, localePrefix: "always" }, "/admin", "en")).toBe("/admin");
       expect(pageUrl(c, AS_NEEDED, about, "de")).toBe("");
       expect(pageUrl(c, AS_NEEDED, post, "de", { op: 2 })).toBe("/de/artikel/x");
       expect(pageUrl(c, AS_NEEDED, { key: "/admin", captures: {} }, "fr")).toBe("/admin");

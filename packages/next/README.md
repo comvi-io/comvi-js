@@ -599,44 +599,46 @@ checks in development only. A development build names the option and says what i
 map is not reported and may throw when the middleware is created, throw on a request, or route
 to the wrong page. The codes:
 
-| Code                 | The option, `pathnames` entry or href `pathname` …                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unknown_key`        | is not an option                                                                                                                               |
-| `invalid_value`      | must be one of                                                                                                                                 |
-| `locale_chars`       | must be letters and digits, joined by single "-" or "_"                                                                                        |
-| `locale_case`        | differs from another locale only in case                                                                                                       |
-| `default_locale`     | must be one of `locales`                                                                                                                       |
-| `later`              | is not available yet: it arrives in a later 0.8 release                                                                                        |
-| `not_absolute`       | must start with "/"                                                                                                                            |
-| `trailing_slash`     | must not end with "/"                                                                                                                          |
-| `root`               | cannot be "/": the root path is not translated                                                                                                 |
-| `query_or_hash`      | must not contain "?" or "#"                                                                                                                    |
-| `encoded`            | must be readable text, not percent-encoded: it contains "%"                                                                                    |
-| `empty_segment`      | must not contain "//"                                                                                                                          |
-| `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                                                                             |
-| `unsafe_char`        | must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged                                |
-| `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                                                                         |
-| `page_not_object`    | must be an object of locales                                                                                                                   |
-| `locale_value`       | must be a non-empty string                                                                                                                     |
-| `unknown_locale`     | names a locale that is not in `locales`                                                                                                        |
-| `locale_segment`     | must not start with a locale code                                                                                                              |
-| `duplicate`          | is the same path as another page in this locale                                                                                                |
-| `value_is_key`       | is the key of another page                                                                                                                     |
-| `segment`            | has a segment outside the grammar                                                                                                              |
-| `optional_not_last`  | may have one variable-length segment, and only as the last one                                                                                 |
-| `dot_segment`        | must not have a "." or ".." segment                                                                                                            |
-| `shape`              | must keep the shape of its key                                                                                                                 |
-| `overlap`            | matches the same URLs as another page with the same rank                                                                                       |
-| `optional_shadow`    | is always outranked by another page that adds an optional last segment                                                                         |
-| `unprefixed_overlap` | matches the same unprefixed URLs as another page in another locale that shares the route table                                                 |
-| `unprefixed_shadow`  | outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages                    |
-| `unprefixed_false`   | cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there                  |
-| `all_false`          | is `false` in every locale                                                                                                                     |
-| `false_param`        | is `false` and starts with a parameter: a page outside i18n starts with a literal segment, or the pages under the locale segment take its URLs |
-| `href_template`      | is not a key of `pathnames`: a `pathname` with brackets names a page by its key                                                                |
-| `param_missing`      | has no value for the required parameter                                                                                                        |
-| `param_value`        | gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away                                                            |
-| `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                   |
+| Code                 | The option, `pathnames` entry or href `pathname` …                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unknown_key`        | is not an option                                                                                                                                                  |
+| `invalid_value`      | must be one of                                                                                                                                                    |
+| `locale_chars`       | must be letters and digits, joined by single "-" or "_"                                                                                                           |
+| `locale_case`        | differs from another locale only in case                                                                                                                          |
+| `default_locale`     | must be one of `locales`                                                                                                                                          |
+| `later`              | is not available yet: it arrives in a later 0.8 release                                                                                                           |
+| `not_absolute`       | must start with "/"                                                                                                                                               |
+| `trailing_slash`     | must not end with "/"                                                                                                                                             |
+| `root`               | cannot be "/": the root path is not translated                                                                                                                    |
+| `query_or_hash`      | must not contain "?" or "#"                                                                                                                                       |
+| `encoded`            | must be readable text, not percent-encoded: it contains "%"                                                                                                       |
+| `empty_segment`      | must not contain "//"                                                                                                                                             |
+| `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                                                                                                |
+| `unsafe_char`        | must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged                                                   |
+| `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                                                                                            |
+| `page_not_object`    | must be an object of locales                                                                                                                                      |
+| `locale_value`       | must be a non-empty string                                                                                                                                        |
+| `unknown_locale`     | names a locale that is not in `locales`                                                                                                                           |
+| `locale_segment`     | must not start with a locale code                                                                                                                                 |
+| `duplicate`          | is the same path as another page in this locale                                                                                                                   |
+| `value_is_key`       | is the key of another page                                                                                                                                        |
+| `segment`            | has a segment outside the grammar                                                                                                                                 |
+| `optional_not_last`  | may have one variable-length segment, and only as the last one                                                                                                    |
+| `dot_segment`        | must not have a "." or ".." segment                                                                                                                               |
+| `shape`              | must keep the shape of its key                                                                                                                                    |
+| `overlap`            | matches the same URLs as another page with the same rank                                                                                                          |
+| `optional_shadow`    | is always outranked by another page that adds an optional last segment                                                                                            |
+| `unprefixed_overlap` | matches the same unprefixed URLs as another page in another locale that shares the route table                                                                    |
+| `unprefixed_shadow`  | outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages                                       |
+| `unprefixed_false`   | cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there                                     |
+| `all_false`          | is `false` in every locale                                                                                                                                        |
+| `false_param`        | is `false` and starts with a parameter: a page outside i18n starts with a literal segment, so that neither a locale prefix nor a localized page can take its URLs |
+| `false_overlap`      | is `false`: its one unprefixed URL is read in every locale, and another page's record meets it at the same rank or outranks it in some locales only               |
+| `href_template`      | is not a key of `pathnames`: a `pathname` with brackets names a page by its key                                                                                   |
+| `param_missing`      | has no value for the required parameter                                                                                                                           |
+| `param_value`        | gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away                                                                               |
+| `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                                      |
+| `param_unknown`      | translates a parameter its key does not have                                                                                                                      |
 
 ## Troubleshooting
 
