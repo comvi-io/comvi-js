@@ -48,10 +48,19 @@ describe("the option", () => {
     expect(error?.message).toBe("[@comvi/next] `trailingSlash` must be one of true, false.");
   });
 
-  it("stays `later` in the Nuxt module until the Nuxt adapter lot implements it", () => {
+  it("the Nuxt module has it too, with the same check under its prefix", () => {
+    for (const value of [true, false, undefined])
+      expect(() =>
+        checkRoutingOptions({ trailingSlash: value }, NUXT_ROUTING_KEYS, "@comvi/nuxt", "comvi."),
+      ).not.toThrow();
     expect(() =>
-      checkRoutingOptions({ trailingSlash: true }, NUXT_ROUTING_KEYS, "@comvi/nuxt", "comvi."),
-    ).toThrow("[@comvi/nuxt] `comvi.trailingSlash` is not available yet");
+      checkRoutingOptions({ trailingSlash: "always" }, NUXT_ROUTING_KEYS, "@comvi/nuxt", "comvi."),
+    ).toThrow(
+      expect.objectContaining({
+        code: "invalid_value",
+        message: "[@comvi/nuxt] `comvi.trailingSlash` must be one of true, false.",
+      }),
+    );
   });
 });
 

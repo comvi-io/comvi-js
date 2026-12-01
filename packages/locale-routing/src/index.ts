@@ -231,9 +231,7 @@ export const LATER_KEYS: readonly string[] = [
  * Keys the core implements and an adapter does not yet, by the adapter's package name: each
  * throws `later` there until that adapter's lot lands (and empties its entry).
  */
-export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {
-  "@comvi/nuxt": ["trailingSlash", "redirectStatusCode"],
-};
+export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {};
 const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never"];
 /** A key one adapter has under another shape, and what to write there instead. */
 const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };

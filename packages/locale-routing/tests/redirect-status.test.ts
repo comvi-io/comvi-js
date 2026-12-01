@@ -59,10 +59,24 @@ describe("the option", () => {
     );
   });
 
-  it("stays `later` in the Nuxt module until the Nuxt adapter lot implements it", () => {
+  it("the Nuxt module has it too, with the same check under its prefix", () => {
+    for (const code of REDIRECT_STATUSES)
+      expect(() =>
+        checkRoutingOptions(
+          { redirectStatusCode: code },
+          NUXT_ROUTING_KEYS,
+          "@comvi/nuxt",
+          "comvi.",
+        ),
+      ).not.toThrow();
     expect(() =>
-      checkRoutingOptions({ redirectStatusCode: 308 }, NUXT_ROUTING_KEYS, "@comvi/nuxt", "comvi."),
-    ).toThrow("[@comvi/nuxt] `comvi.redirectStatusCode` is not available yet");
+      checkRoutingOptions({ redirectStatusCode: 300 }, NUXT_ROUTING_KEYS, "@comvi/nuxt", "comvi."),
+    ).toThrow(
+      expect.objectContaining({
+        code: "invalid_value",
+        message: "[@comvi/nuxt] `comvi.redirectStatusCode` must be one of 301, 302, 303, 307, 308.",
+      }),
+    );
   });
 });
 
