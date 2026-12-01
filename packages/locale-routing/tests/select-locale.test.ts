@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   normalizeRoutingOptions,
+  resolveAcceptLanguage,
   selectLocale,
   splitLocalePrefix,
   type LocaleDetectionSource,
@@ -98,5 +99,42 @@ describe("splitLocalePrefix: the one prefix parse (H1)", () => {
     ["", { rest: "/" }],
   ])("%s", (path, expected) => {
     expect(splitLocalePrefix(path, locales)).toEqual(expected);
+  });
+});
+
+describe("selectLocale: a multi-candidate source matches the locales that pass `ok` (X1)", () => {
+  const cfg = normalizeRoutingOptions({
+    locales: ["en", "de", "uk"],
+    defaultLocale: "en",
+    localePrefix: "as-needed",
+    localeDetection: { redirectOn: "all" },
+  });
+  /** An adapter's reader: Accept-Language matched against the candidates it is given. */
+  const header =
+    (value: string) =>
+    (source: LocaleDetectionSource, candidates: readonly string[] = cfg.locales) =>
+      source === "accept-language" ? resolveAcceptLanguage(value, candidates) : undefined;
+
+  it('{ en: false } with "en,de;q=0.5": de, not the default', () => {
+    const ok = (l: string) => l !== "en";
+    expect(selectLocale(cfg, "/only", header("en,de;q=0.5"), undefined, { ok })).toEqual({
+      locale: "de",
+      via: "detected",
+    });
+  });
+
+  it('{ de: false } with "de,uk;q=0.5": uk, not en', () => {
+    const ok = (l: string) => l !== "de";
+    expect(selectLocale(cfg, "/only", header("de,uk;q=0.5"), undefined, { ok })).toEqual({
+      locale: "uk",
+      via: "detected",
+    });
+  });
+
+  it("without ok the reader is given every locale (the first selection unchanged)", () => {
+    expect(selectLocale(cfg, "/only", header("de,uk;q=0.5"))).toEqual({
+      locale: "de",
+      via: "detected",
+    });
   });
 });

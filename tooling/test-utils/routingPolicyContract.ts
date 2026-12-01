@@ -511,6 +511,10 @@ const OUTSIDE_OWNER = {
   ...AS_NEEDED,
   pathnames: { "/news/[id]": { en: "/nachrichten/[id]", de: "/neu/[id]" }, "/news/sale": false },
 } as const;
+/** X1: the core's `selectLocale` passes the candidates; the Nuxt adapter's reader must use them. */
+const PENDING_X1 = {
+  nuxt: "pending: the Nuxt adapter lot (X1: its Accept-Language reader must match the `candidates` the core's selectLocale passes)",
+};
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
 
@@ -1129,6 +1133,24 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "", cookies: EN },
     expected: BYPASS,
     differs: PENDING_C1,
+  },
+  // X1 (the Nuxt lot's review): a reselection matches Accept-Language against the locales the
+  // page has, so one switched-off locale skips that locale, not the whole header.
+  {
+    why: '5.3 reselection (X1): { en: false } with Accept-Language "en,de;q=0.5" selects de, not a 404',
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/only": { en: false } } },
+    request: { path: "/only", headers: { "accept-language": "en,de;q=0.5" } },
+    expected: { ...to("/de/only", "de"), then: page("de", "de") },
+    differs: PENDING_X1,
+  },
+  {
+    why: '5.3 reselection (X1): { de: false } with Accept-Language "de,uk;q=0.5" selects uk, not en',
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/only": { de: false } } },
+    request: { path: "/only", headers: { "accept-language": "de,uk;q=0.5" } },
+    expected: { ...to("/uk/only", "uk"), then: page("uk", "uk") },
+    differs: PENDING_X1,
   },
   // Lot D2, 5.7: `trailingSlash` shapes every Location; a slash alone never redirects.
   ...([undefined, true, false] as const).map((trailingSlash): ResponseCase => ({

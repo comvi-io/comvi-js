@@ -78,6 +78,7 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  resolveAcceptLanguage,
   hasUrl,
   pageUrl,
   selectLocale,
@@ -145,11 +146,19 @@ export interface Config {
 
 /**
  * The request's Accept-Language in the model: present with a cookie only (so the first
- * selection, cookie first, is unchanged), naming the locale after the cookie's. Read when a
- * reselection skips the cookie's locale (C1 review N10).
+ * selection, cookie first, is unchanged), naming every other locale in q order, starting
+ * after the cookie's. Read when a reselection skips the cookie's locale (C1 review N10); its
+ * candidates are matched against the locales the page has a URL in (X1), so a switched-off
+ * first entry skips that entry, not the header.
  */
-const headerOf = (locales: readonly string[], cookie: string | undefined) =>
-  cookie && locales[(locales.indexOf(cookie) + 1) % locales.length];
+const headerOf = (locales: readonly string[], cookie: string | undefined): string[] => {
+  if (!cookie) return [];
+  const at = locales.indexOf(cookie);
+  return locales.map((_, i) => locales[(at + 1 + i) % locales.length]!).filter((l) => l !== cookie);
+};
+/** The model's header text: q 1, 0.9, 0.8, … in that order. */
+const headerText = (list: readonly string[]) =>
+  list.map((l, i) => (i ? `${l};q=${(1 - i / 10).toFixed(1)}` : l)).join(",");
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -767,7 +776,7 @@ function refOutcome(
   if (hit.t === 1) {
     if (chosen.urlLocale || detector) return "404";
     const implied = config.mode === "as-needed" && config.redirectOn !== "all";
-    const candidates = implied ? [] : [cookie, headerOf(config.locales, cookie)];
+    const candidates = implied ? [] : [cookie, ...headerOf(config.locales, cookie)];
     // the page has a URL in the candidate: read back as itself (refHasUrl), and not read as a
     // locale prefix (S2: unprefixed in the candidate with a locale code first)
     const usable = (l: string) => {
@@ -862,7 +871,7 @@ function middleware(
     if (urlLocale || detector) return { status: 404, locale };
     // the adapter's recipe: `ok` = the page has a URL there (`hasUrl`, S2 included)
     const ok = reselectOk(c, r, { ...routing, locales });
-    const header = headerOf(locales, cookie);
+    const header = headerText(headerOf(locales, cookie));
     const again = selectLocale(
       {
         locales,
@@ -874,8 +883,13 @@ function middleware(
         },
       },
       path,
-      (source) =>
-        source === "cookie" ? cookie : source === "accept-language" ? header : undefined,
+      // the adapter's reader: the header matched against the candidates it is given (X1)
+      (source, candidates = locales) =>
+        source === "cookie"
+          ? cookie
+          : source === "accept-language" && header
+            ? resolveAcceptLanguage(header, candidates)
+            : undefined,
       mode === "never" ? slugLocale(c, rest) : undefined,
       { ok },
     );

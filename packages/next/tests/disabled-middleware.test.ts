@@ -230,3 +230,25 @@ describe("t 1: a page false in the selected locale", () => {
     expect(answer).toMatchObject({ status: 200, rewrite: "/fr/about", cookie: "fr" });
   });
 });
+
+describe("X1: the reselection matches Accept-Language against the locales the page has", () => {
+  const ALWAYS = { ...BASE, localePrefix: "always" } as const;
+
+  it('{ en: false } with "en,de;q=0.5": de, not a 404', () => {
+    const config = { ...ALWAYS, pathnames: { "/only": { en: false as const } } };
+    expect(hit(config, "/only", { headers: { "accept-language": "en,de;q=0.5" } })).toMatchObject({
+      status: 307,
+      location: "/de/only",
+      cookie: null,
+    });
+  });
+
+  it('{ de: false } with "de,fr;q=0.5": fr, not the default', () => {
+    const config = { ...ALWAYS, pathnames: { "/only": { de: false as const } } };
+    expect(hit(config, "/only", { headers: { "accept-language": "de,fr;q=0.5" } })).toMatchObject({
+      status: 307,
+      location: "/fr/only",
+      cookie: null,
+    });
+  });
+});

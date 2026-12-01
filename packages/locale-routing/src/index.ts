@@ -567,8 +567,16 @@ export function findUnknownRoutingOptionKeys(
   return unknown;
 }
 
-/** A configured locale a detection source names, or `undefined` (the caller validates). */
-export type ReadSource = (source: LocaleDetectionSource) => string | undefined;
+/**
+ * A configured locale a detection source names, or `undefined` (the caller validates).
+ * `candidates`, when given, are the locales a reselection may still choose (C1, the ones that
+ * pass `ok`): a source with several candidates (`Accept-Language`) is matched against them, so
+ * one switched-off locale skips that locale, not the whole source. Absent: every locale.
+ */
+export type ReadSource = (
+  source: LocaleDetectionSource,
+  candidates?: readonly string[],
+) => string | undefined;
 
 /**
  * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
@@ -636,11 +644,16 @@ export function selectLocale(
   let found: string | undefined;
   const accept = (candidate: string | undefined) =>
     candidate && (!ok || ok(candidate)) ? candidate : undefined;
+  // X1: with `ok`, a source is read against the locales that pass it (an `Accept-Language` of
+  // `en,de;q=0.5` with `en` switched off answers `de`, not nothing).
+  const candidates = ok ? locales.filter(ok) : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
     if (implied && source !== "query") continue;
     // The slug is its own candidate just before `accept-language`: when it fails `ok`,
     // the header is still read (B1r item 8).
-    found = (source === "accept-language" && accept(slug)) || accept(read(source));
+    found =
+      (source === "accept-language" && accept(slug)) ||
+      accept(candidates ? read(source, candidates) : read(source));
     if (found) break;
   }
   if (!found) found = accept(slug);
