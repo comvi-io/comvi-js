@@ -31,7 +31,7 @@ import {
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
-  alternateLinks,
+  checkLinkOrigin,
   checkLocalePrefixes,
   domainsUnprefixed,
   hasPrefixes,
@@ -183,7 +183,7 @@ function checkLinks(value: unknown, routing: PluginRouting): void {
     if (key !== "origin")
       throw routingError("@comvi/nuxt", "unknown_key", "`comvi.alternateLinks." + key + "`");
   try {
-    alternateLinks(options).check?.(routing, "@comvi/nuxt");
+    checkLinkOrigin(options.origin, routing, "@comvi/nuxt");
   } catch (error) {
     (error as Error).message = (error as Error).message.replace(
       "`alternateLinks({ origin })`",

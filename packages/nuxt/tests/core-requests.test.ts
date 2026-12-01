@@ -7,15 +7,12 @@
  * When the check takes the place (or Nuxt's wording), drop the rewrite.
  */
 import { describe, expect, it } from "vitest";
-import { alternateLinks } from "../src/runtime/_vendor/locale-routing";
+import { checkLinkOrigin } from "../src/runtime/_vendor/locale-routing";
 
 describe("R2: the alternateLinks check names Next's place", () => {
   it("its message, which checkLinks rewrites", () => {
-    expect(() =>
-      alternateLinks({}).check!(
-        { locales: ["en"], defaultLocale: "en", localePrefix: "as-needed" },
-        "@comvi/nuxt",
-      ),
-    ).toThrow("[@comvi/nuxt] `alternateLinks({ origin })` must be");
+    expect(() => checkLinkOrigin(undefined, {}, "@comvi/nuxt")).toThrow(
+      "[@comvi/nuxt] `alternateLinks({ origin })` must be",
+    );
   });
 });

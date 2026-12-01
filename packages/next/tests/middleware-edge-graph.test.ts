@@ -237,7 +237,15 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
  * the built package inlines into one module, so this reads the shipped TEXT of a minified
  * production bundle for what only the validator has: its rule codes as arguments.
  */
-const VALIDATOR_ONLY = ["unprefixed_shadow", "optional_shadow", "unprefixed_overlap"];
+const VALIDATOR_ONLY = [
+  "unprefixed_shadow",
+  "optional_shadow",
+  "unprefixed_overlap",
+  // the plugins' configuration checks (lot D1 integration, Next request 4): `checkUse` runs them
+  // in the build phase too, still in neither production Edge nor production client bundle
+  "domain_duplicate",
+  "link_origin",
+];
 
 const shippedText = async (entry: Entry, conditions: string[]): Promise<string> => {
   const { outputFiles } = await esbuild.build({

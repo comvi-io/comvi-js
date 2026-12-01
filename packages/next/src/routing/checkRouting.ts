@@ -8,7 +8,6 @@ import {
   DEFINE_ROUTING_KEYS,
   resolvePath,
   routingPlugins,
-  validateDomains,
   validatePathnames,
   type PathnamesMap,
   type PluginRouting,
@@ -29,10 +28,6 @@ export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   // `domains` data with its plugin (`use_missing`), then the plugins' own checks (the domains)
   const routing = config as unknown as PluginRouting;
   checkUse(routing, config.use, "@comvi/next", "routing");
-  // The plugin's own check is folded out of the production build (`__DEV__`), which is what
-  // `next build` runs: the entries are checked here too, so a bad `domains` fails the build
-  // (core request 4 of the lot D1-Next report).
-  if (config.domains !== undefined) validateDomains(config.domains, config.locales, "@comvi/next");
   // 5.4: Next inlines next.config `output` under this name; "export" is a static build
   if (String(process.env.__NEXT_CONFIG_OUTPUT as unknown) === "export")
     checkStaticBuild(config.domains, "@comvi/next", "", 'next.config `output: "export"`');

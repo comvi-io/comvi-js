@@ -2,7 +2,7 @@
  * What the two adapter lots of D1 asked of the core (D1-Next requests 1–7, D1-Nuxt R1–R2), on
  * the core's own exports: each adapter then calls the core's check directly, with no stand-in.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADAPTER_LATER_KEYS,
   ADAPTER_LATER_VALUES,
@@ -139,5 +139,43 @@ describe("(c) Next 3: one code for domains in a static build, both adapters", ()
       expect(() =>
         checkStaticBuild(domains, "@comvi/nuxt", "comvi.", "`nuxt generate`"),
       ).not.toThrow();
+  });
+});
+
+describe("(d) Next 4: checkUse checks the plugins' configuration in a production build too", () => {
+  // Next's production build (what `next build` runs) defines `__DEV__` false: the build-phase
+  // check is checkUse, which the adapters call there; nothing of it is folded by `__DEV__`.
+  const dev = (globalThis as { __DEV__?: boolean }).__DEV__;
+  beforeEach(() => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    vi.resetModules();
+  });
+  afterEach(() => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = dev;
+  });
+
+  it("a bad domains entry and a missing Link origin are errors (their codes)", async () => {
+    const core = await import("../src/index");
+    const routing = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+    } as const;
+    expect(() =>
+      core.checkUse(
+        { ...routing, domains: [{ domain: "a.test" }] as never },
+        [core.domains],
+        "@comvi/next",
+        "routing",
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: "domain_entry",
+        message: expect.stringContaining("(domain_entry)."),
+      }),
+    );
+    expect(() => core.checkUse(routing, [core.alternateLinks()], "@comvi/next")).toThrow(
+      "[@comvi/next] `alternateLinks({ origin })` (link_origin).",
+    );
   });
 });
