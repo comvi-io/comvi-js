@@ -100,6 +100,31 @@ const switchLocalePath = useSwitchLocalePath();
 </template>
 ```
 
+A catalog is `locales/<ns>/<locale>.json`, `default` included (`locales/default/en.json`). Other
+Comvi READMEs keep the `default` catalog at `<locale>.json`: both layouts are valid, and the CLI
+reads either, but keep one per app (`en.json` beside `default/en.json` is the same catalog twice,
+which the CLI refuses). A plural is an ICU message:
+
+```json title="locales/default/en.json"
+{ "cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}" }
+```
+
+`t("cart", { count: 0 })` is `Your cart is empty`, `t("cart", { count: 1 })` is `1 item` and
+`t("cart", { count: 5 })` is `5 items`. A language switcher lists `useLocales()`:
+
+```vue title="app/components/LocaleSwitcher.vue" check=group=nuxt-app
+<script setup lang="ts">
+const locales = useLocales();
+const switchLocalePath = useSwitchLocalePath();
+</script>
+
+<template>
+  <NuxtLink v-for="l in locales" :key="l.code" :to="switchLocalePath(l.code)">
+    {{ l.name ?? l.code }}
+  </NuxtLink>
+</template>
+```
+
 `<T i18n-key="terms" :components="{ b: 'strong' }">` renders a message with markup: a tag renders
 through its `components` entry, else through a slot of its name (`<template #link="{ children }">`),
 else as its inner text, and a param is always text
