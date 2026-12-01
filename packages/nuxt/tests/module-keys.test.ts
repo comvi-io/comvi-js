@@ -86,14 +86,19 @@ describe("comvi keys (2.1)", () => {
     ).resolves.toBeUndefined();
   });
 
-  it.each([["alternateLinks", true]])(
-    "%s arrives later and throws until then",
-    async (key, value) => {
-      await expect(setup({ [key]: value })).rejects.toThrow(
-        `[@comvi/nuxt] \`comvi.${key}\` is not available yet: it arrives in a later 0.8 release.`,
-      );
-    },
-  );
+  it("the D1 keys build (lot D1-Nuxt): their checks are in d1-module.test.ts", async () => {
+    await expect(
+      setup({
+        localePrefixes: { de: "/deutsch" },
+        domains: [
+          { domain: "example.com", defaultLocale: "en", locales: ["en"] },
+          { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+        ],
+        trustForwardedHost: true,
+        alternateLinks: true,
+      }),
+    ).resolves.toBeUndefined();
+  });
 
   it("pathnames is checked by the shared grammar first", async () => {
     await expect(setup({ pathnames: { "/about/": { de: "/ueber-uns" } } })).rejects.toThrow(

@@ -301,6 +301,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
       state._comviCookie = { ref: cookie, value: rendered };
     }
   }
+  // 5.9 (`comvi.alternateLinks`): the `Link` header of a continued response, set in the server
+  // branch by the core's one rule: the page in the locale it renders in (a reselected one
+  // included) or the path off the map; never on a redirect or the routing's own 404 (they
+  // returned above or return below), never for a page outside i18n (bypassed above).
+  if (import.meta.server && verdict === undefined && hosts.continued) {
+    const res = nuxtApp.ssrContext?.event?.node?.res;
+    const headers = hosts.continued({ locale: rendered, ref: page, path: rest });
+    if (res) for (const name in headers) res.setHeader(name, headers[name]!);
+  }
   if (verdict !== undefined) {
     if (verdict !== true) return verdict;
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;

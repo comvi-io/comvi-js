@@ -6,12 +6,17 @@
  * (`LATER_KEYS`, `ADAPTER_LATER_VALUES`). The module checks the options without them
  * (`checkModuleOptions` in `src/module.ts`, `IMPLEMENTED_LATER_KEYS`). When the core drops the
  * Nuxt entries, delete that stand-in and this test.
+ *
+ * R2: the `alternateLinks` plugin's check names its place as Next writes it
+ * (`alternateLinks({ origin })`); the module rewrites it to `comvi.alternateLinks…` (`checkLinks`).
+ * When the check takes the place (or Nuxt's wording), drop the rewrite.
  */
 import { describe, expect, it } from "vitest";
 import {
   ADAPTER_LATER_KEYS,
   ADAPTER_LATER_VALUES,
   LATER_KEYS,
+  alternateLinks,
   checkRoutingOptions,
   NUXT_ROUTING_KEYS,
 } from "../src/runtime/_vendor/locale-routing";
@@ -25,7 +30,18 @@ describe("R1: the core still lists the D1 options as later for @comvi/nuxt", () 
   });
 
   /** The keys `IMPLEMENTED_LATER_KEYS` in `src/module.ts` takes out of the core's check. */
-  it.each(["localePrefixes", "domains", "trustForwardedHost"])("%s", (key) => {
+  it.each(["localePrefixes", "domains", "trustForwardedHost", "alternateLinks"])("%s", (key) => {
     expect([...LATER_KEYS, ...(ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [])]).toContain(key);
+  });
+});
+
+describe("R2: the alternateLinks check names Next's place", () => {
+  it("its message, which checkLinks rewrites", () => {
+    expect(() =>
+      alternateLinks({}).check!(
+        { locales: ["en"], defaultLocale: "en", localePrefix: "as-needed" },
+        "@comvi/nuxt",
+      ),
+    ).toThrow("[@comvi/nuxt] `alternateLinks({ origin })` must be");
   });
 });

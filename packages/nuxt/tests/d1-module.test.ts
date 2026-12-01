@@ -292,3 +292,95 @@ describe("5.4 the module key domains", () => {
     expect((error as Error).message).toMatch(/^\[@comvi\/nuxt\] `/);
   });
 });
+
+describe("5.9 the module key alternateLinks", () => {
+  // The test seam (vitest.config.ts) rewrites `import.meta.server` in src, the module's template
+  // text included; the build writes it as it stands.
+  const text = async () =>
+    String(await templates.get("comvi.hosts.mjs")!()).replaceAll(
+      "(globalThis.__COMVI_TEST_SERVER__ === true)",
+      "import.meta.server",
+    );
+  const DOMAINS = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+    { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  ];
+
+  it("{ origin } without domains: the template adds the plugin on the server only", async () => {
+    await setup({ alternateLinks: { origin: "https://example.com" } });
+    const app = await text();
+    expect(app).toBe(
+      'import { alternateLinks } from "/resolved/./runtime/_vendor/locale-routing";\n' +
+        'import { appHosts } from "/resolved/./runtime/routing/use-hosts";\n' +
+        'export const useHosts = appHosts([...(import.meta.server ? [alternateLinks({"origin":"https://example.com"})] : [])], {});\n',
+    );
+  });
+
+  it("true with domains: both plugins", async () => {
+    await setup({ alternateLinks: true, domains: DOMAINS });
+    const app = await text();
+    expect(app).toContain('import { domains, alternateLinks } from "');
+    expect(app).toContain(
+      "appHosts([domains, ...(import.meta.server ? [alternateLinks({})] : [])]",
+    );
+  });
+
+  it("false or unset: no plugin, no import", async () => {
+    for (const alternateLinks of [false, undefined]) {
+      await setup({ alternateLinks });
+      expect(String(await templates.get("comvi.hosts.mjs")!())).not.toContain("alternateLinks");
+    }
+  });
+
+  it.each([
+    [
+      "link_origin",
+      { alternateLinks: true },
+      "`comvi.alternateLinks` (true) must be the app's origin",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: {} },
+      "`comvi.alternateLinks.origin` must be the app's origin",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://example.com/shop" } },
+      '`comvi.alternateLinks.origin` ("https://example.com/shop")',
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://example.com:443" } },
+      "`comvi.alternateLinks.origin`",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "ftp://example.com" } },
+      "`comvi.alternateLinks.origin`",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://a.test" }, domains: DOMAINS },
+      "`comvi.alternateLinks.origin`",
+    ],
+    ["invalid_value", { alternateLinks: "yes" }, "`comvi.alternateLinks` must be one of"],
+    [
+      "unknown_key",
+      { alternateLinks: { origin: "https://a.test", base: "/x" } },
+      "`comvi.alternateLinks.base`",
+    ],
+  ])("a build error: %s %j", async (code, options, text) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
+  });
+
+  it.each([
+    { alternateLinks: { origin: "https://example.com" } },
+    { alternateLinks: { origin: "http://localhost:3000" } },
+    { alternateLinks: true, domains: DOMAINS },
+  ])("builds: %j", async (options) => {
+    await expect(setup(options)).resolves.toBeDefined();
+  });
+});

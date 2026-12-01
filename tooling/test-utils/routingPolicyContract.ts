@@ -539,7 +539,7 @@ const NUXT_D1 = {
   prefix_and_default: true,
   localePrefixes: true,
   domains: true,
-  alternateLinks: false,
+  alternateLinks: true,
 };
 const nuxtHasD1 = (s: ResponseSettings): boolean =>
   (s.localePrefix !== "prefix_and_default" || NUXT_D1.prefix_and_default) &&

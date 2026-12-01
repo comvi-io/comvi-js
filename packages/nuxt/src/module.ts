@@ -32,6 +32,7 @@ import {
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
+  alternateLinks,
   checkLocalePrefixes,
   domainsUnprefixed,
   hasPrefixes,
@@ -42,6 +43,7 @@ import {
   unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
+  type PluginRouting,
 } from "./runtime/_vendor/locale-routing";
 import {
   checkExperimental,
@@ -173,6 +175,7 @@ const IMPLEMENTED_LATER_KEYS: readonly string[] = [
   "localePrefixes",
   "domains",
   "trustForwardedHost",
+  "alternateLinks",
 ];
 const PREFIX_MODES = ["always", "as-needed", "never", "prefix_and_default"];
 
@@ -189,6 +192,35 @@ function checkModuleOptions(input: Record<string, unknown>): void {
   for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES["@comvi/nuxt"] ?? {}))
     if (values.includes(input[key])) delete rest[key];
   checkRoutingOptions(rest, MODULE_KEYS, "@comvi/nuxt", "comvi.");
+}
+
+/**
+ * `comvi.alternateLinks` (5.9): `false` or unset (off), `{ origin }` without `comvi.domains`,
+ * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it
+ * (core request R2: the check names Next's `alternateLinks({ origin })`).
+ */
+function checkLinks(value: unknown, routing: PluginRouting): void {
+  if (value === undefined) return;
+  if (value !== true && (typeof value !== "object" || value === null || Array.isArray(value)))
+    throw routingError(
+      "@comvi/nuxt",
+      "invalid_value",
+      "`comvi.alternateLinks`",
+      " true (with `domains`), `{ origin }`, false",
+    );
+  const options = value === true ? {} : (value as { origin?: string });
+  for (const key of Object.keys(options))
+    if (key !== "origin")
+      throw routingError("@comvi/nuxt", "unknown_key", "`comvi.alternateLinks." + key + "`");
+  try {
+    alternateLinks(options).check?.(routing, "@comvi/nuxt");
+  } catch (error) {
+    (error as Error).message = (error as Error).message.replace(
+      "`alternateLinks({ origin })`",
+      value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
+    );
+    throw error;
+  }
 }
 
 /** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */
@@ -450,27 +482,38 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const hostsData = JSON.stringify(
       withoutUndefined({ domains, trustForwardedHost: options.trustForwardedHost }),
     );
-    const hostsContents = () =>
-      domains
-        ? `import { domains } from ${vendor};
-` +
-          `import { appHosts } from ${JSON.stringify(resolve("./runtime/routing/use-hosts"))};
-` +
-          `export const useHosts = appHosts([domains], ${hostsData});
-`
-        : `export * from ${JSON.stringify(resolve("./runtime/routing/no-hosts"))};
-`;
+    // 5.9: the `Link` header (`{ origin }` without domains, `true` with them), server-only: the
+    // browser's build gets the plugin list without it (`import.meta.server` is folded there).
+    const links =
+      options.alternateLinks === true || typeof options.alternateLinks === "object"
+        ? options.alternateLinks
+        : undefined;
+    if (options.alternateLinks !== false)
+      checkLinks(options.alternateLinks, { ...routing, locales: localeCodes, domains });
+    const hostsContents = () => {
+      if (!domains && !links)
+        return `export * from ${JSON.stringify(resolve("./runtime/routing/no-hosts"))};\n`;
+      const plugins = [
+        ...(domains ? ["domains"] : []),
+        ...(links
+          ? [
+              `...(import.meta.server ? [alternateLinks(${JSON.stringify(links === true ? {} : { origin: links.origin })})] : [])`,
+            ]
+          : []),
+      ];
+      return (
+        `import { ${[domains && "domains", links && "alternateLinks"].filter(Boolean).join(", ")} } from ${vendor};\n` +
+        `import { appHosts } from ${JSON.stringify(resolve("./runtime/routing/use-hosts"))};\n` +
+        `export const useHosts = appHosts([${plugins.join(", ")}], ${hostsData});\n`
+      );
+    };
     addTemplate({ filename: "comvi.hosts.mjs", getContents: hostsContents });
     const nitroHostsContents = () =>
       domains
-        ? `import { domains } from ${vendor};
-` +
-          `import { hostsFor } from ${JSON.stringify(resolve("./runtime/routing/hosts"))};
-` +
-          `export const hosts = hostsFor([domains], ${hostsData});
-`
-        : `export const hosts = undefined;
-`;
+        ? `import { domains } from ${vendor};\n` +
+          `import { hostsFor } from ${JSON.stringify(resolve("./runtime/routing/hosts"))};\n` +
+          `export const hosts = hostsFor([domains], ${hostsData});\n`
+        : `export const hosts = undefined;\n`;
     // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
     // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
     // matcher and no name table (fix round D1).

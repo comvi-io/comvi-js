@@ -127,6 +127,15 @@ const runMiddleware = async (
   );
   // The host: the request's on the server, the one the server handed over in the browser.
   if (!server) useState("comvi:host", () => request.host ?? TEST_HOST);
+  // The server's response, whose headers the middleware sets (5.9: `Link`).
+  const headers: Record<string, string> = {};
+  if (server)
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: {
+        node: { res: { setHeader: (name: string, value: string) => (headers[name] = value) } },
+        context: {},
+      },
+    };
   let route: Record<string, unknown> = {};
   let router: ReturnType<typeof createRouter> | undefined;
   // The row's map as the module writes it into `#build/comvi.pathnames` (a copy, as the
@@ -231,6 +240,7 @@ const runMiddleware = async (
     result,
     calls,
     route,
+    headers,
   };
 };
 
@@ -370,6 +380,8 @@ async function respond(
     location: result && !result.aborted ? result.path : null,
     locale,
     cookie: written ? (written.value ?? null) : null,
+    // 5.9: asserted where the row names it
+    ...("link" in expected ? { link: run.headers.Link ?? null } : {}),
   };
   // 5.4: an absolute Location is another domain's, PARSED: its origin is a configured domain's,
   // on the scheme of production (`https:`), never a request header's.

@@ -111,6 +111,15 @@ export interface NuxtI18nOptions {
   trustForwardedHost?: boolean;
 
   /**
+   * The `Link` header (Google's localized versions: one `rel="alternate"; hreflang` per locale and
+   * `x-default`) on every page response the route middleware lets through on the server; never on
+   * its redirect or its own 404. Without `domains` it needs the app's origin, `{ origin:
+   * "https://example.com" }`: the header is never built from a request header. With `domains`,
+   * `true`: each URL is on its locale's home. Off by default.
+   */
+  alternateLinks?: boolean | { origin: string };
+
+  /**
    * Custom URL prefixes by locale code: the prefix a locale's URLs carry in place of its code.
    * One segment after `/`, unique, not another locale's code. The cookie, `hreflang` and route
    * names keep the code. Under `localePrefix: "never"` accepted and inert.
