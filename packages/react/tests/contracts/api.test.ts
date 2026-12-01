@@ -196,12 +196,14 @@ describe("the build", () => {
         .join("");
     // one exception, the stable production error of a missing provider (two copies): a code,
     // no sentence (release review)
+    // The package name is the reporter's (`[@comvi/react]`, or `[@comvi/next]` in a Next app).
     const prod = text(false);
-    expect(prod).toContain("[@comvi/react] two copies? (no_provider)");
-    expect(prod.split("[@comvi/react] two copies? (no_provider)").join("")).not.toContain(
-      "[@comvi/react]",
-    );
-    expect(text(true)).toContain("[@comvi/react] no <I18nProvider>");
+    expect(prod).toContain("] two copies? (no_provider)");
+    expect(prod).not.toContain("[@comvi/react]");
+    expect(prod).not.toContain("no <I18nProvider> above");
+    expect(prod).not.toContain("on the bound <T>");
+    expect(text(true)).toContain("] no <I18nProvider> above this component");
+    expect(text(true)).toContain("on the bound <T> of useI18n");
   });
 
   it("has no class and no #private in the binding (contract, as core)", () => {

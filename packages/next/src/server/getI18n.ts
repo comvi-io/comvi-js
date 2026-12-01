@@ -14,6 +14,7 @@ import { notFound } from "next/navigation";
 import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import {
   core,
+  reporter,
   type BareCall,
   type NotDeclared,
   type U2I,
@@ -21,6 +22,11 @@ import {
   type NsOf,
 } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
+
+// Every report (the core's too) names the package the app installed: set by the modules a
+// Next.js app runs (the client provider and options, the server helper), never by the root,
+// whose re-exports a middleware bundles.
+reporter("@comvi/next");
 
 /** Set by the middleware on the requests it handles (`createMiddleware`). */
 const LOCALE_HEADER = "x-comvi-locale";

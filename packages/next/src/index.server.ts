@@ -7,8 +7,6 @@
  * The neutral functions come from `@comvi/core` directly, never through a `"use client"`
  * module (that would make them client references).
  */
-import { reporter } from "@comvi/core/internal";
-
 export { createGetI18n } from "./server/getI18n";
 export { createRedirect } from "./routing/redirect";
 export { I18nProvider } from "./server/I18nProvider";
@@ -42,6 +40,3 @@ export {
   formatList,
   displayName,
 } from "@comvi/core/format";
-
-// Every report (the core's too) names the package the app installed.
-reporter("@comvi/next");

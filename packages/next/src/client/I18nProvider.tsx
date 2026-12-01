@@ -9,12 +9,16 @@ import {
   type I18nOptions,
   type Plugin,
 } from "@comvi/react";
-import { VER } from "@comvi/core/internal";
+import { reporter, VER } from "@comvi/core/internal";
 import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider, type DestTable } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
 import { BrowserOptionsContext } from "./context";
+// Every report (the core's too) names the package the app installed: set by the modules a
+// Next.js app runs (the client provider and options, the server helper), never by the root,
+// whose re-exports a middleware bundles.
+reporter("@comvi/next");
 
 declare const __DEV__: boolean;
 
