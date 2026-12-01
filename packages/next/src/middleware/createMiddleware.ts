@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   canonicalOf,
   checkLocalePrefixes,
+  checkRoutingOptions,
   checkUse,
   compilePathnames,
   customLocale,
@@ -29,7 +30,6 @@ import {
   type RoutingPlugin,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { checkOptions } from "../routing/options";
 import { ORIGIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
@@ -82,7 +82,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   // sees (`localeDetection.*`, `detectLocale`, `use`) and a config passed here without
   // `defineRouting` are therefore checked in development only: in production such an
   // invalid map may throw here, throw on a request, or route to the wrong page.
-  if (__DEV__) checkOptions(config, MIDDLEWARE_KEYS);
+  if (__DEV__) checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
   const {
     locales,
     defaultLocale,

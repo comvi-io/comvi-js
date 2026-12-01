@@ -139,19 +139,14 @@ describe("the option", () => {
     ).toBe("prefix_and_default");
   });
 
-  it("an adapter whose lot has not wired it yet throws `later` naming the value", () => {
+  it("both adapters take it (lots D1-Next and D1-Nuxt)", () => {
     for (const [pkg, keys] of [
       ["@comvi/next", MIDDLEWARE_KEYS],
       ["@comvi/nuxt", NUXT_ROUTING_KEYS],
     ] as const)
-      expect(() => checkRoutingOptions({ localePrefix: "prefix_and_default" }, keys, pkg)).toThrow(
-        expect.objectContaining({
-          code: "later",
-          message: expect.stringMatching(
-            /`localePrefix` \("prefix_and_default"\) is not available yet/,
-          ),
-        }),
-      );
+      expect(() =>
+        checkRoutingOptions({ localePrefix: "prefix_and_default" }, keys, pkg),
+      ).not.toThrow();
   });
 
   it("an unknown mode lists the four", () => {

@@ -227,17 +227,11 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     {
       why: "a localePrefix outside the modes",
       run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
-      // the modes @comvi/next takes today (5.11 is `later` there until its lot)
-      message: /`localePrefix` must be one of "always", "as-needed", "never"\.$/,
+      message:
+        /`localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default"\.$/,
     },
   ],
   later: [
-    {
-      why: "an allowed key whose release has not come (alternateLinks in Nuxt)",
-      run: () => checkRoutingOptions({ alternateLinks: true }, NUXT_ROUTING_KEYS, PKG, "comvi."),
-      message:
-        /`comvi\.alternateLinks` is not available yet: it arrives in a later 0\.8 release\.$/,
-    },
     {
       why: "a [param] segment in a key",
       run: () => validatePathnames({ "/blog/[slug]": { de: "/artikel/[slug]" } }, LOCALES, PKG),

@@ -90,6 +90,43 @@ beforeEach(() => {
   extendPagesHandler = undefined;
 });
 
+describe("the D1 options go straight to the core's check (core request R1)", () => {
+  it.each([
+    [
+      "invalid_value",
+      { localePrefix: "x" },
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+    ],
+    [
+      "invalid_value",
+      { trustForwardedHost: "yes" },
+      "`comvi.trustForwardedHost` must be one of true, false.",
+    ],
+    ["domain_entry", { domains: { domain: "a.test" } }, "`comvi.domains` must be an object"],
+    ["page_not_object", { localePrefixes: ["/x"] }, "`comvi.localePrefixes` "],
+    ["link_origin", { alternateLinks: { origin: "x" } }, "`comvi.alternateLinks"],
+  ])("%s: %j", async (code, options, text) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
+  });
+
+  it("each valid value builds, prefix_and_default included", async () => {
+    await expect(
+      setup({
+        localePrefix: "prefix_and_default",
+        localePrefixes: { de: "/germany" },
+        trustForwardedHost: true,
+        domains: [
+          { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+          { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+        ],
+        alternateLinks: true,
+      }),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe("5.11 without a map: every locale cloned, the default's records kept (C.1)", () => {
   it("prefix_and_default", async () => {
     await setup({ localePrefix: "prefix_and_default" });

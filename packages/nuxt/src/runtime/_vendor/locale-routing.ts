@@ -219,14 +219,11 @@ export const NUXT_ROUTING_KEYS = [
   "trustForwardedHost",
   "alternateLinks",
 ] as const;
-/** Allowed by the contract, implemented by a later 0.8 release: each throws `later` until then. */
-export const LATER_KEYS: readonly string[] = [
-  "domains",
-  "localePrefixes",
-  "trustForwardedHost",
-  "use",
-  "alternateLinks",
-];
+/**
+ * Allowed by the contract, implemented by a later 0.8 release: each throws `later` until then.
+ * Empty since lots D1-Next and D1-Nuxt (both adapters implement every routing key).
+ */
+export const LATER_KEYS: readonly string[] = [];
 /**
  * Keys the core implements and an adapter does not yet, by the adapter's package name: each
  * throws `later` there until that adapter's lot lands (and empties its entry).
@@ -239,10 +236,7 @@ const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix
  */
 export const ADAPTER_LATER_VALUES: Readonly<
   Record<string, Readonly<Record<string, readonly unknown[]>>>
-> = {
-  "@comvi/next": { localePrefix: ["prefix_and_default"] },
-  "@comvi/nuxt": { localePrefix: ["prefix_and_default"] },
-};
+> = {};
 /** A key one adapter has under another shape, and what to write there instead. */
 const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };
 
@@ -286,10 +280,15 @@ export function checkRoutingOptions(
       "`" + prefix + "redirectStatusCode`",
       " " + REDIRECT_STATUSES.join(", "),
     );
-  // 5.7: a boolean, or unset ("as written").
-  const slash = record.trailingSlash;
-  if (slash !== undefined && typeof slash !== "boolean")
-    throw routingError(pkg, "invalid_value", "`" + prefix + "trailingSlash`", " true, false");
+  // 5.7: a boolean, or unset ("as written"); 5.4: `trustForwardedHost` the same.
+  for (const key of ["trailingSlash", "trustForwardedHost"]) {
+    const flag = record[key];
+    if (flag !== undefined && typeof flag !== "boolean")
+      throw routingError(pkg, "invalid_value", "`" + prefix + key + "`", " true, false");
+  }
+  // 5.4: a list (its entries are the `domains` plugin's check, `validateDomains`).
+  if (record.domains !== undefined && !Array.isArray(record.domains))
+    throw routingError(pkg, "domain_entry", "`" + prefix + "domains`", ": write an array");
   const locales = record.locales;
   const codes = Array.isArray(locales)
     ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
