@@ -555,6 +555,44 @@ export function middlewareChunkProblems(nextDir) {
   return problems;
 }
 
+/**
+ * What must not reach a Next app's production BROWSER bundle (`.next/static`), by a text the
+ * build keeps: the `pathnames` validator, which checks in development and during `next
+ * build` only (lot B-Next fix S3: Turbopack shipped it to the browser when the client
+ * module that exported it was imported). Its rule codes are passed as string arguments.
+ */
+export const CLIENT_FORBIDDEN = [
+  { what: "the pathnames validator", text: /unprefixed_shadow|optional_shadow/ },
+];
+
+/**
+ * Problems with a built Next app's browser chunks: a forbidden text in `.next/static`.
+ * Control: each text is somewhere in the server build (the server `defineRouting` checks
+ * during `next build`), so a text that stops matching the build is a problem, not a pass.
+ */
+export function clientChunkProblems(nextDir) {
+  const list = (dir) =>
+    fs.existsSync(dir)
+      ? fs
+          .readdirSync(dir, { recursive: true })
+          .map((f) => path.join(dir, String(f)))
+          .filter((f) => f.endsWith(".js"))
+      : [];
+  const statics = list(path.join(nextDir, "static"));
+  if (statics.length === 0) return [`no browser chunk under ${nextDir}/static`];
+  const problems = [];
+  for (const { what, text } of CLIENT_FORBIDDEN) {
+    const hits = statics.filter((f) => text.test(fs.readFileSync(f, "utf8")));
+    if (hits.length)
+      problems.push(
+        `${what} is in the browser bundle: ${hits.map((f) => path.relative(nextDir, f)).join(", ")}`,
+      );
+    if (!list(path.join(nextDir, "server")).some((f) => text.test(fs.readFileSync(f, "utf8"))))
+      problems.push(`control: ${text} (${what}) is nowhere in the server build`);
+  }
+  return problems;
+}
+
 /** The version of `dep` installed at the top of `dir`'s node_modules, or `undefined`. */
 function installedVersion(dir, dep) {
   const manifest = path.join(dir, "node_modules", dep, "package.json");
@@ -753,6 +791,11 @@ async function smoke(name) {
       name: "the middleware chunk has no core instance code and no next/headers",
       problems: middlewareChunkProblems(path.join(dir, ".next")),
     });
+  if (app.kind === "next")
+    results.push({
+      name: "the browser bundle has no pathnames validator",
+      problems: clientChunkProblems(path.join(dir, ".next")),
+    });
 
   let server;
   try {
@@ -848,6 +891,23 @@ async function main() {
     }
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
       const dir = path.join(ROOT, "test-apps", name);
+      // `next build` fails on a bad `pathnames` map (the server `defineRouting` checks during
+      // the build only, lot B-Next fix S2): the app's routing adds a `shape` error when
+      // `COMVI_E2E_BAD_MAP` is set. Built first, so the good build below owns `.next`.
+      fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+      const bad = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        env: { ...process.env, ...NEXT_ENV, COMVI_E2E_BAD_MAP: "1" },
+      });
+      if (bad.status === 0 || !/\(shape\)/.test(bad.stdout + bad.stderr)) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with a bad pathnames map did not fail with (shape) (exit ${bad.status})\n${(bad.stdout + bad.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      console.log(
+        `test-apps-smoke: next build of ${name} with a bad pathnames map fails with (shape), as it must`,
+      );
       fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
       const next = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
         cwd: dir,

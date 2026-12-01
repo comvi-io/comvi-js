@@ -5,7 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { middlewareChunkProblems, preflight, readiness, stopGroup } from "./run.mjs";
+import {
+  clientChunkProblems,
+  middlewareChunkProblems,
+  preflight,
+  readiness,
+  stopGroup,
+} from "./run.mjs";
 
 const NEXT_LOG = [
   "   ▲ Next.js 16.4.3\n   - Local:         http://localhost:4102\n",
@@ -360,4 +366,26 @@ test("middleware chunk: no middleware file is a problem", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
   fs.mkdirSync(path.join(dir, "server"));
   assert.match(middlewareChunkProblems(dir)[0], /no middleware chunk/);
+});
+
+/** A built Next app with one browser chunk and one server chunk. */
+function builtStatic({ browser, server }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-static-"));
+  fs.mkdirSync(path.join(dir, "static/chunks"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "server/chunks"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "static/chunks/a.js"), browser);
+  fs.writeFileSync(path.join(dir, "server/chunks/b.js"), server);
+  return dir;
+}
+const VALIDATOR = 'r(p,"unprefixed_shadow",w);r(p,"optional_shadow",l);';
+
+test("browser bundle: the pathnames validator in .next/static is a problem", () => {
+  const problems = clientChunkProblems(builtStatic({ browser: VALIDATOR, server: VALIDATOR }));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /pathnames validator is in the browser bundle: static\/chunks\/a\.js/);
+});
+
+test("browser bundle: without it, passes; a server build without it fails the control", () => {
+  assert.deepEqual(clientChunkProblems(builtStatic({ browser: "x", server: VALIDATOR })), []);
+  assert.match(clientChunkProblems(builtStatic({ browser: "x", server: "y" }))[0], /^control: /);
 });

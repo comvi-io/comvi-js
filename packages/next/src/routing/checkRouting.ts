@@ -1,0 +1,71 @@
+import {
+  checkRoutingOptions,
+  compilePathnames,
+  DEFINE_ROUTING_KEYS,
+  resolvePath,
+  validatePathnames,
+  type PathnamesMap,
+} from "@comvi/locale-routing";
+import { unprefixedLocales } from "./defineRouting";
+import type { Routing } from "./types";
+
+declare const __DEV__: boolean;
+
+/**
+ * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
+ * A module of its own: the production client build never imports it (lot B-Next fix S3).
+ */
+export function checkRouting(config: Routing): void {
+  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+  warnDottedPaths(config);
+  validatePathnames(config.pathnames, config.locales, "@comvi/next", {
+    emptyRest: false,
+    unprefixed: unprefixedLocales(config.localePrefix, config.locales),
+  });
+  warnDisplacedKeys(config);
+}
+
+/**
+ * Development only (fix round C2): the matcher the README documents skips a path whose last
+ * segment has a dot (an asset), so the middleware never sees such a `pathnames` URL. Not an
+ * error: a wider matcher serves it. One warning per entry.
+ */
+export function warnDottedPaths(config: Routing): void {
+  if (!__DEV__) return;
+  const dotted = (path: string) => /\.[^/]*$/.test(path.slice(path.lastIndexOf("/")));
+  for (const [key, page] of Object.entries(config.pathnames)) {
+    const entries: [string, string][] = [[`\`pathnames["${key}"]\``, key]];
+    if (page)
+      for (const [l, v] of Object.entries(page))
+        if (typeof v === "string") entries.push([`\`pathnames["${key}"]["${l}"]\``, v]);
+    for (const [where, path] of entries)
+      if (dotted(path) && !path.slice(path.lastIndexOf("/")).startsWith("/["))
+        console.warn(
+          `[@comvi/next] ${where} ("${path}") ends in a segment with a dot: the documented middleware matcher skips such paths, so the middleware will not see this URL. Widen the matcher (README, "Localized pathnames") or rename it.`,
+        );
+  }
+}
+
+/**
+ * Development only (fix round C1, a named limit): a key displaced in a locale whose path is
+ * ANOTHER page's URL in that locale. Next renders a prerendered page at its internal path
+ * (`/de` + the key) and its `usePathname` gives that path on the server, where it reads as
+ * the other page: the server's and the browser's `usePathname()` differ (a hydration
+ * mismatch). Runs after validation, on a valid map.
+ */
+export function warnDisplacedKeys(config: Routing): void {
+  if (!__DEV__) return;
+  const compiled = compilePathnames(config.pathnames as PathnamesMap, false);
+  if (!compiled) return;
+  for (const [key, page] of Object.entries(config.pathnames)) {
+    if (!page) continue;
+    for (const [locale, value] of Object.entries(page)) {
+      if (typeof value !== "string" || value === key) continue;
+      const found = resolvePath(compiled, key, locale);
+      if (found && found.t === 0 && found.via === 1 && found.key !== key)
+        console.warn(
+          `[@comvi/next] \`pathnames["${key}"]\` is displaced in "${locale}" by "${value}", and "${key}" is the "${locale}" URL of \`pathnames["${found.key}"]\`: a prerendered page of "${key}" gets the other page's path from usePathname() on the server, which does not match the browser. Give one of the two pages another path.`,
+        );
+    }
+  }
+}

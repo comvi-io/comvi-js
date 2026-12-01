@@ -176,9 +176,9 @@ describe("a map with patterns: compiled once per map object", () => {
   });
 
   it("two middlewares and the server helpers over the same routing object: one compile", () => {
-    const routing = defineRouting(config(PATTERNS()));
     expect(
       delta(() => {
+        const routing = defineRouting(config(PATTERNS()));
         requests(routing, 10);
         requests({ ...routing }, 10);
         serverCalls(routing, 10);

@@ -464,9 +464,10 @@
     },
     {
       "name": "fw-next-middleware-edge",
-      "entry": ["@comvi/next/middleware"],
+      "entry": ["@comvi/next/middleware", "@comvi/next"],
       "fixture": "framework/next-middleware-edge.ts",
-      "external": ["next", "next/*"],
+      "external": ["next", "next/*", "react", "react/*"],
+      "conditions": ["react-server", "production", "import", "module", "browser"],
       "gzipBudgetBytes": 5819,
       "baseline": {
         "minBytes": 13587,

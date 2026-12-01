@@ -1,10 +1,5 @@
-import {
-  checkRoutingOptions,
-  DEFINE_ROUTING_KEYS,
-  DEFAULT_LOCALE_COOKIE,
-  DEFAULT_LOCALE_PREFIX,
-  validatePathnames,
-} from "@comvi/locale-routing";
+import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import { checkRouting } from "./checkRouting";
 import type { Pathnames, Routing, RoutingConfig } from "./types";
 import { hrefOf } from "./utils";
 
@@ -34,20 +29,12 @@ export function defineRouting<const C extends RoutingConfig>(
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > {
-  // The client build checks in development only, so the check stays out of the
-  // production client bundle; the server build (`./defineRouting.server`) always does.
+  // The client build checks in development only: `./checkRouting` is reached only from dead
+  // code in the production build, so no bundler (Turbopack included) ships the validator to
+  // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
   const routing = makeRouting(config);
   if (__DEV__) checkRouting(routing);
   return routing as never;
-}
-
-/** Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2). */
-export function checkRouting(config: Routing): void {
-  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
-  validatePathnames(config.pathnames, config.locales, "@comvi/next", {
-    emptyRest: false,
-    unprefixed: unprefixedLocales(config.localePrefix, config.locales),
-  });
 }
 
 /**
