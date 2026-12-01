@@ -221,6 +221,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
         !detected.implied &&
         cookie.value !== rendered &&
         context?._comviCookie !== rendered &&
+        // Nuxt renders an HTML error page in a second app, on an internal request with a fresh
+        // context: the page's own run has written the cookie already (fix N5).
+        !(nuxtApp.ssrContext as { error?: unknown } | undefined)?.error &&
         isDocumentRequest()
       ) {
         cookie.value = rendered;

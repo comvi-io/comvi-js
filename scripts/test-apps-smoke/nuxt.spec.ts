@@ -1321,6 +1321,14 @@ test("21a: false, direct entry: outside i18n bypassed (no cookie), 404 with a pr
   expect((await enter(request, "/internal", "de")).cookies).toEqual([]);
   expect((await enter(request, "/internal")).cookies).toEqual([]);
   expect((await enter(request, "/ops/logs", "de")).cookies).toEqual([]);
+  // fix N5: an HTML 404 (Nuxt renders its error page in a second app) carries ONE Set-Cookie.
+  for (const url of ["/de/zzz", "/de/promo"]) {
+    const r = await get(request, url, { accept: "text/html", "sec-fetch-dest": "document" });
+    const set = r
+      .headersArray()
+      .filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("comvi_locale="));
+    expect([url, r.status(), set.length <= 1]).toEqual([url, 404, true]);
+  }
   // The 404s write none either.
   expect((await enter(request, "/de/internal")).cookies).toEqual([]);
   expect((await enter(request, "/de/promo")).cookies).toEqual([]);

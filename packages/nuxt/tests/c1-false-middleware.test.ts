@@ -374,3 +374,24 @@ describe("fix S5: the reselection writes no cookie, the redirect it makes follow
     expect(await follow(server)).toEqual([]);
   });
 });
+
+describe("fix N5: Nuxt's error render of a 404 records no second cookie", () => {
+  it("the error app's run (ssrContext.error) writes nothing; the page's own run wrote it once", async () => {
+    app();
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockI18n(fakeInstance("de"));
+    // The HTML error page is rendered by a second Nuxt app on an internal request: a fresh
+    // event context, `ssrContext.error` set.
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = { error: true, event: { context: {} } };
+    const before = getMockCookieWrites("comvi_locale").length;
+    await middleware({
+      name: undefined,
+      path: "/de/zzz",
+      fullPath: "/de/zzz",
+      params: {},
+      matched: [],
+      query: {},
+    });
+    expect(getMockCookieWrites("comvi_locale").slice(before)).toEqual([]);
+  });
+});
