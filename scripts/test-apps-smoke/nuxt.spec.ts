@@ -897,24 +897,49 @@ test("17: the whole catalog route missing (under /api and outside it): the marke
   expect(asked).toEqual([]);
 });
 
-/*
- * Nuxt 3.7.0 and 4.0.0 print their own `[nuxt] error caught during app initialization … Page not
- * found` when a 404 page that NO route matches hydrates (packages/nuxt/README.md, Version notes).
- * The pathnames fixture's root catch-all (`[...slug].vue`, lot B-Nuxt) matches every path and
- * throws the app's own 404, so no version prints it here: test 18 requires no message at all.
+/**
+ * The app has the pathnames fixture's root catch-all (`[...slug].vue`) or not: the Nuxt 3 app
+ * removes it in its nuxt.config (fix round E3), so a path no page matches is still a 404
+ * through the route middleware there.
  */
-test("18: a translated error page is unchanged", async ({ page, request }) => {
+const HAS_CATCH_ALL = !fs
+  .readFileSync(path.join(APP_DIR, "nuxt.config.ts"), "utf8")
+  .includes("comvi-e2e: no root catch-all");
+/**
+ * Nuxt versions that print their own `[nuxt] error caught during app initialization … Page not
+ * found` when a 404 page that NO route matches hydrates: a plain Nuxt app without Comvi prints it
+ * on exactly these (the floors of the peer range; Nuxt 4.0.0 with nitropack 2.12.9), not on
+ * 3.21.11 or 4.6.2 (packages/nuxt/README.md, Version notes). Test 18 lets that one message
+ * through on them, and requires it, so the exclusion cannot outlive the defect unnoticed. With
+ * the root catch-all a route always matches and no version prints it.
+ */
+const NUXT_404_HYDRATION_MESSAGE = ["3.7.0", "4.0.0"];
+const NUXT_VERSION: string = JSON.parse(
+  fs.readFileSync(path.join(APP_DIR, "node_modules/nuxt/package.json"), "utf8"),
+).version;
+
+test("18: a translated error page is unchanged", async ({ page, request, errors }) => {
   for (const [url, locale] of [
     ["/boom", "en"],
     ["/uk/boom", "uk"],
     ["/xx/nope", "en"],
   ] as const) {
     const r = await get(request, url, { accept: "text/html" });
+    if (url === "/xx/nope") expect(r.status(), url).toBe(404);
     expect(testText(await r.text(), "error-title"), url).toBe(catalog(locale)["home.title"]);
   }
   await page.goto("/xx/nope");
   await hydrated(page);
   await expect(id(page, "error-title")).toHaveText(EN["home.title"]);
+  if (!HAS_CATCH_ALL && NUXT_404_HYDRATION_MESSAGE.includes(NUXT_VERSION)) {
+    const at = errors.findIndex((e) =>
+      /^error: \[nuxt\] error caught during app initialization \S+: Page not found: \/xx\/nope(\n|$)/.test(
+        e,
+      ),
+    );
+    expect(at, `Nuxt ${NUXT_VERSION}'s own 404 hydration message`).toBeGreaterThanOrEqual(0);
+    errors.splice(at, 1);
+  }
 });
 
 test("18b: an outside request carrying the catalog header gets a 404 and leaves a swr page intact", async ({
@@ -950,7 +975,10 @@ test("18b: an outside request carrying the catalog header gets a 404 and leaves 
 const UK_ABOUT = "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81";
 const PATHNAMES: Array<{
   url: string;
-  page: string;
+  /** the page's key (`null`: the index page, which shows no mark) */
+  page: string | null;
+  /** only in the app with the root catch-all */
+  catchAll?: boolean;
   params: Record<string, unknown>;
   final: string;
   redirects: number;
@@ -1009,6 +1037,7 @@ const PATHNAMES: Array<{
   },
   // a root catch-all outside the map beside translated routes (F.2 #24)
   {
+    catchAll: true,
     url: "/de/cms/x",
     page: "/[...slug]",
     params: { slug: ["cms", "x"] },
@@ -1016,6 +1045,7 @@ const PATHNAMES: Array<{
     redirects: 0,
   },
   {
+    catchAll: true,
     url: "/cms/x",
     page: "/[...slug]",
     params: { slug: ["cms", "x"] },
@@ -1042,6 +1072,36 @@ const PATHNAMES: Array<{
     final: "/de/artikel/a%2Fb",
     redirects: 0,
   },
+  // fix round A1: another spelling of the static page's URL goes to it (the [slug] page never
+  // renders). The server hands Nuxt the path decoded: served as asked.
+  {
+    url: "/de/artikel/%6Eeu",
+    page: "/blog/new",
+    params: {},
+    final: "/de/artikel/neu",
+    redirects: 1,
+    entry: { final: "/de/artikel/%6Eeu", redirects: 0 },
+  },
+  // fix round A2: a locale prefix in another case is one redirect to the configured case
+  { url: "/DE", page: null, params: {}, final: "/de", redirects: 1 },
+  { url: "/DE/", page: null, params: {}, final: "/de", redirects: 1 },
+  {
+    url: "/DE/artikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
+  },
+  { url: "/DE/ueber-uns", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 1 },
+  {
+    url: "/De/doku/a",
+    page: "/docs/[...path]",
+    params: { path: ["a"] },
+    final: "/de/doku/a",
+    redirects: 1,
+  },
+  // fix round A3: /de/ is the index page's URL
+  { url: "/de/", page: null, params: {}, final: "/de", redirects: 1 },
 ];
 
 /** The innermost page mark (a nested child renders inside its parent's). */
@@ -1052,19 +1112,23 @@ const markOf = (html: string) => {
   return m && { page: m[1]!, params: JSON.parse(m[2]!.replace(/&quot;/g, '"')) };
 };
 
+const ROWS = PATHNAMES.filter((row) => HAS_CATCH_ALL || !row.catchAll);
+
 test("19a: pathnames, direct entry: the page, its params, the final URL and the redirect count", async ({
   request,
 }) => {
-  for (const row of PATHNAMES) {
+  for (const row of ROWS) {
     let url = row.url;
     let redirects = 0;
     let r = await get(request, url, {
       cookie: `comvi_locale=${row.final.split("/")[1] === "de" ? "de" : row.final.startsWith("/uk") ? "uk" : "en"}`,
     });
+    // Every Location followed whole (path, query and hash), as a browser does.
     while (r.status() === 307 && redirects < 3) {
       redirects++;
-      url = new URL(r.headers()["location"]!, BASE).pathname;
-      r = await get(request, url);
+      const next = new URL(r.headers()["location"]!, new URL(url, BASE));
+      url = next.pathname;
+      r = await get(request, next.pathname + next.search + next.hash);
     }
     const want = row.entry ?? row;
     expect({
@@ -1078,10 +1142,10 @@ test("19a: pathnames, direct entry: the page, its params, the final URL and the 
       status: 200,
       final: want.final,
       redirects: want.redirects,
-      mark: { page: row.page, params: row.params },
+      mark: row.page === null ? undefined : { page: row.page, params: row.params },
     });
   }
-  // A path outside the CMS under the root catch-all is the app's 404, as before.
+  // A path outside the CMS (or no page at all) is the app's 404, as before.
   expect((await get(request, "/de/nope")).status()).toBe(404);
 });
 
@@ -1111,39 +1175,68 @@ test("19c: pathnames, client navigation: the page, its params, the final URL and
 }) => {
   await page.goto("/de");
   await hydrated(page);
-  for (const row of PATHNAMES) {
+  for (const row of ROWS) {
     const result = await page.evaluate(async (url) => {
+      const w = window as unknown as { __comviNav?: number };
       const app = (
         document.querySelector("#__nuxt") as unknown as {
           __vue_app__: { config: { globalProperties: { $router: any } } };
         }
       ).__vue_app__;
       const router = app.config.globalProperties.$router;
-      // Wait for the page the router lands on. The middleware redirects only to a URL that
-      // differs from the one asked: a final URL equal to it is no redirect, another one at
-      // least one (the direct entry above counts them exactly, through the same middleware).
-      await router.push(url);
+      // Every navigation the router starts runs the app's own global middleware first
+      // (`middleware/00.nav-count.global.ts`): the route middleware's redirects are counted.
+      // From an unrelated page: a redirect to the URL on screen would be a duplicate.
+      await router.push("/uk/plurals");
+      for (let i = 0; i < 100 && location.pathname !== "/uk/plurals"; i++)
+        await new Promise((r) => setTimeout(r, 20));
+      const before = w.__comviNav ?? 0;
+      const failure = await router.push(url);
       for (let i = 0; i < 100; i++) {
-        const mark = document.querySelector('[data-testid="page-mark"]');
-        if (router.currentRoute.value.fullPath === location.pathname + location.search && mark)
-          break;
+        if (router.currentRoute.value.fullPath === location.pathname + location.search) break;
         await new Promise((r) => setTimeout(r, 20));
       }
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
       // The innermost page: a nested child renders inside its parent's mark.
       const mark = [...document.querySelectorAll('[data-testid="page-mark"]')].pop();
       return {
+        ok:
+          !document.querySelector('[data-testid="error-title"]') &&
+          !(failure && failure.type !== 2 && failure.type !== 1),
         final: location.pathname,
-        redirects: location.pathname === url ? 0 : 1,
-        page: mark?.getAttribute("data-page"),
-        params: mark ? JSON.parse(mark.textContent!) : null,
+        redirects: (w.__comviNav ?? 0) - before - 1,
+        page: mark ? mark.getAttribute("data-page") : null,
+        params: mark ? JSON.parse(mark.textContent!) : {},
       };
     }, row.url);
     expect({ url: row.url, ...result }).toEqual({
       url: row.url,
+      ok: true,
+      failure: undefined,
       final: row.final,
       redirects: row.redirects,
       page: row.page,
       params: row.params,
     });
   }
+});
+
+test("20: the production client build carries nothing of development or validation (fix round D1)", async () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }))
+      if (e.isDirectory()) walk(path.join(dir, e.name));
+      else if (e.name.endsWith(".js")) files.push(path.join(dir, e.name));
+  };
+  walk(path.join(APP_DIR, ".output/public"));
+  const client = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  expect(client.length).toBeGreaterThan(1000);
+  for (const text of [
+    "validatePathnames",
+    "matches the same URLs",
+    "must keep the shape of its key",
+    "is not available yet",
+    "Please report this with your comvi.pathnames",
+  ])
+    expect(client, text).not.toContain(text);
 });

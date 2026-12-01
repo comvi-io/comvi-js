@@ -61,6 +61,16 @@ export default defineNuxtConfig({
     i18nModule: "./comvi.i18n.ts",
   },
 
+  // comvi-e2e: no root catch-all. This app (Nuxt 3, and the 3.7.0 floor) keeps a path that no
+  // page matches a 404 through the route middleware (fix round E3); the Nuxt 4 app keeps the
+  // fixture's root catch-all. Registered before the module's own hook, so it runs first.
+  hooks: {
+    "pages:extend"(pages) {
+      const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));
+      if (at >= 0) pages.splice(at, 1);
+    },
+  },
+
   devtools: { enabled: false },
   telemetry: false,
 
