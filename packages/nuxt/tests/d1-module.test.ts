@@ -465,3 +465,46 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     expect(plain.hooks.has("nitro:init")).toBe(false);
   });
 });
+
+describe("fix round S2: a locale's prefix is no page's first segment, nor a path the middleware skips", () => {
+  const code = async (fn: () => unknown) => {
+    try {
+      await fn();
+    } catch (e) {
+      return (e as { code?: string }).code;
+    }
+    return undefined;
+  };
+
+  it("without a map: a custom prefix equal to a page (any case)", async () => {
+    await setup({ localePrefixes: { de: "/About" } });
+    expect(await code(() => extendPagesHandler!(PAGES()))).toBe("prefix_page");
+  });
+
+  it("without a map: a locale code equal to a page", async () => {
+    await setup({ locales: ["en", "about"] });
+    expect(await code(() => extendPagesHandler!(PAGES()))).toBe("prefix_page");
+  });
+
+  it("with a map: a prefix equal to the first segment of a page outside the map", async () => {
+    const stub = await setup({
+      localePrefixes: { de: "/shop" },
+      pathnames: { "/about": { de: "/ueber" } },
+    });
+    const pages = [...PAGES(), { name: "shop-id", path: "/shop/:id()" }];
+    expect(await code(() => stub.hooks.get("pages:extend")!(pages))).toBe("prefix_page");
+  });
+
+  it.each([
+    [{ localePrefixes: { de: "/api" } }],
+    [{ localePrefixes: { de: "/API" } }],
+    [{ locales: ["en", "api"] }],
+  ])("a prefix the middleware leaves alone: %j", async (options) => {
+    expect(await code(() => setup(options))).toBe("prefix_reserved");
+  });
+
+  it("a page beside the prefixes builds", async () => {
+    await setup({ localePrefixes: { de: "/deutsch" } });
+    expect(await code(() => extendPagesHandler!(PAGES()))).toBeUndefined();
+  });
+});

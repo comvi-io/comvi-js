@@ -56,6 +56,9 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
+  prefix_page:
+    "is the first segment of a page's path, so the page's URLs would be read as that locale's prefix",
+  prefix_reserved: "is a path the route middleware leaves alone (`/api`, `/_nuxt`)",
   domains_generate:
     "cannot be used with a page rendered once for every host (`nuxt generate`, a prerendered or cached page)",
   false_nested:
@@ -560,6 +563,48 @@ export function checkGenerate(
     );
 }
 
+/**
+ * Fix round S2: the first segment of a URL names a locale when it is the locale's prefix (its
+ * code, or its custom prefix), in any case. So no page's path, nor an alias, may begin with one
+ * (its URLs would be read as that locale's), and no prefix may be a path the route middleware
+ * leaves alone (`/api…`, `/_nuxt…`): its pages would never be routed. `pages` are the source
+ * records (children by their absolute paths). Aliases keep their own rules.
+ */
+export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly string[]): void {
+  for (const h of heads)
+    if (/^(api$|_nuxt)/i.test(h))
+      throw routeError(
+        "prefix_reserved",
+        `The locale prefix "/${h}"`,
+        ": give the locale a custom prefix in `comvi.localePrefixes`.",
+      );
+  const byHead = new Map(heads.map((h) => [h.toLowerCase(), h]));
+  const visit = (list: readonly NuxtPage[], parent: string) => {
+    for (const page of list) {
+      if (isLocaleRoute(page)) continue;
+      const path = join(parent, page.path);
+      // (an alias that begins with a locale's prefix has its own rules: `alias_locale` with a
+      // map, re-prefixed for each locale without one)
+      const first = path.split("/")[1] ?? "";
+      let text = first;
+      try {
+        text = decodeURIComponent(first);
+      } catch {
+        // as written
+      }
+      const head = !first.includes(":") && byHead.get(text.toLowerCase());
+      if (head)
+        throw routeError(
+          "prefix_page",
+          `The path "${path}" of ${relPath(page.file)}`,
+          ` ("/${head}" names a locale): move the page, or give the locale another prefix in \`comvi.localePrefixes\`.`,
+        );
+      visit(page.children ?? [], path);
+    }
+  };
+  visit(pages, "/");
+}
+
 /** A route that renders no page of the app (a server route, Nuxt's and Nitro's internals). */
 const notPage = (path: string) => /^\/(api(\/|$)|_|__)/.test(path);
 
@@ -805,6 +850,7 @@ export function generateRoutes(
   const { locales, defaultLocale, localePrefix } = o;
   const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
   state.sources = input;
+  checkPrefixHeads(input, prefixHeads(o));
   const unprefixed =
     (o.domains && domainsUnprefixed(localePrefix, locales, defaultLocale, o.domains)) ??
     unprefixedLocales(localePrefix, locales) ??

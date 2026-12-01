@@ -19,6 +19,7 @@ import {
   checkExperimental,
   checkGenerate,
   checkLayerOptions,
+  checkPrefixHeads,
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
@@ -455,6 +456,13 @@ describe("the module's build errors: every code has a fixture", () => {
     // 5.7 (lot D2): a strict router matches no URL with a slash to a record without one.
     slash_strict: () => checkRouterSlash(true, { options: { strict: true } }),
     // 5.10 (lot D2): a list from two layers would be one neither layer wrote.
+    // S2: a page whose path begins with a locale's prefix (a code here)
+    prefix_page: () =>
+      generate(undefined, [
+        ...scan(),
+        { name: "de-x", path: "/de/x", file: "/app/pages/de/x.vue" },
+      ]),
+    prefix_reserved: () => checkPrefixHeads([], ["en", "api"]),
     // 5.4 (lot D1): a static site has no host to choose a domain by.
     domains_generate: () =>
       checkGenerate({ _generate: true }, [

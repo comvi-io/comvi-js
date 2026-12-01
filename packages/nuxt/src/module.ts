@@ -52,8 +52,10 @@ import {
   checkRequired,
   checkRouterSlash,
   checkGenerate,
+  checkPrefixHeads,
   checkPrerendered,
   checkStatic,
+  prefixHeads,
   generateRoutes,
   type GenerateState,
   type NuxtLayer,
@@ -453,6 +455,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // inert (no URL carries a prefix, so none is read either).
     checkLocalePrefixes(options.localePrefixes, localeCodes, "@comvi/nuxt", "comvi.");
     const localePrefixes = hasPrefixes(routing.localePrefix) ? options.localePrefixes : undefined;
+    // S2: the first segments that name a locale; none may be a path the middleware leaves alone
+    const heads = prefixHeads({ locales: localeCodes, localePrefixes });
+    checkPrefixHeads([], heads);
     // 5.4: the domains (the module key selects their code into the build, below).
     validateDomains(options.domains, localeCodes, "@comvi/nuxt", "comvi.");
     const domains = options.domains?.length ? options.domains : undefined;
@@ -883,6 +888,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         const rootPages = pages.filter(
           (page) => !isLocaleParamRoute(page.path) && !page.file?.includes("[locale]"),
         );
+        // S2: no page begins with a locale's prefix (the map's branch checks in generateRoutes)
+        checkPrefixHeads(rootPages, heads);
         const clonedNames = collectNames(rootPages, new Set<string>());
 
         // The table of design note C.1 by the core's policy (`prefixUse`): a prefixed clone for
