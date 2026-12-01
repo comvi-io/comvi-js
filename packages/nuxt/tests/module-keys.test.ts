@@ -181,12 +181,12 @@ describe("comvi.redirectStatusCode (5.9, lot D2)", () => {
  */
 describe("the set-aside of the core's ADAPTER_LATER_KEYS (temporary, core request)", () => {
   it("names exactly the keys the core still lists as later for @comvi/nuxt", async () => {
-    const { SET_ASIDE } = await import("../src/module");
+    const { SET_ASIDE } = await import("../src/routes");
     const { ADAPTER_LATER_KEYS } = await import("../src/runtime/_vendor/locale-routing");
     const later = ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [];
     expect(
       later.length,
-      "the core empties it: remove SET_ASIDE from src/module.ts",
+      "the core empties it: remove SET_ASIDE (src/routes.ts) and its use in src/module.ts",
     ).toBeGreaterThan(0);
     expect([...SET_ASIDE].sort()).toEqual([...later].filter((k) => SET_ASIDE.includes(k)).sort());
   });
