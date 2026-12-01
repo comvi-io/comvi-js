@@ -714,10 +714,13 @@ export class TranslationSync {
       return this.assertContained(join(this.translationsPath, `${locale}.${extension}`));
     }
 
-    const relativePath = this.fileTemplate
-      .replace("{languageTag}", locale)
-      .replace("{namespace}", namespace)
-      .replace("{extension}", extension);
+    // One pass, a function replacer: the names are text (`$'`, `$&` are no patterns), and a
+    // name holding a placeholder (`{namespace}`) is not filled in again.
+    const values: Record<string, string> = { languageTag: locale, namespace, extension };
+    const relativePath = this.fileTemplate.replace(
+      /\{(languageTag|namespace|extension)\}/g,
+      (_, name: string) => values[name]!,
+    );
 
     return this.assertContained(join(this.translationsPath, relativePath));
   }

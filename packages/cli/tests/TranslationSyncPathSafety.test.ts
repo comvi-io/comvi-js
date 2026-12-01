@@ -434,3 +434,28 @@ describe("TranslationSync path containment", () => {
     expect(await listFiles(real)).toEqual(["en.json"]);
   });
 });
+
+/**
+ * A locale or namespace name from the API is put into the file template as TEXT: `$'`, `$&`,
+ * `$1` are not replacement patterns, and a name holding another placeholder (`{namespace}`)
+ * is not filled in again (release security review L1).
+ */
+describe("TranslationSync fills the file template with names as text", () => {
+  afterEach(removeTempDirs);
+  it.each([
+    ["en", "a$'b"],
+    ["en", "a$&b"],
+    ["en$`", "x$1"],
+    ["x{namespace}", "y"],
+    ["en", "{languageTag}"],
+  ])("locale %j, namespace %j", async (locale, namespace) => {
+    const root = await makeTempDir("comvi-cli-template");
+    const sync = new TranslationSync({
+      translationsPath: join(root, "locales"),
+      fileTemplate: "{languageTag}/{namespace}.{extension}",
+      format: "json",
+    });
+    await sync.writeTranslations(responseFor(locale, namespace));
+    expect(await listFiles(join(root, "locales"))).toEqual([`${locale}/${namespace}.json`]);
+  });
+});
