@@ -186,6 +186,109 @@ function neverChecks() {
   ];
 }
 
+/**
+ * The D2 stands (`COMVI_E2E_D2=1`): the app extends `./layer`, whose module options are
+ * `trailingSlash: true` and `redirectStatusCode: 308`, and whose factory is the app's. Over plain
+ * HTTP, without a cookie unless named (a crawler, a first visit), each redirect class's status.
+ */
+function d2Checks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "the layer's factory renders the page (5.10)",
+      path: "/",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+      responseHeaders: { "x-comvi-factory": "layer" },
+      has: ['href="/de/"'],
+    },
+    {
+      name: "5.9 a path-locale redirect without a cookie: the configured 308, no Set-Cookie (5.7 slash)",
+      path: "/de/about",
+      headers: DOC,
+      redirect: "/de/ueber-uns/",
+      status: 308,
+      noSetCookie: true,
+    },
+    {
+      name: "5.7 the page's URL without the slash is answered where it stands",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.7 canonical and hreflang carry the slash",
+      path: "/de/ueber-uns/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'rel="canonical" href="https://example.com/de/ueber-uns/"',
+        'hreflang="en-US" href="https://example.com/about/"',
+      ],
+    },
+    {
+      name: "5.7 the dot rule on a dotted parameter value: no slash",
+      path: "/de/artikel/node.js",
+      headers: DOC,
+      status: 200,
+      has: [
+        'rel="canonical" href="https://example.com/de/artikel/node.js"',
+        'hreflang="en-US" href="https://example.com/blog/node.js"',
+      ],
+    },
+    {
+      name: "5.9 the default's prefix dropped (the named switch): 307",
+      path: "/en/about",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      redirect: "/about/",
+      status: 307,
+    },
+    {
+      name: "5.9 the locale from the cookie: 307",
+      path: "/",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      redirect: "/de/",
+      status: 307,
+    },
+    {
+      name: "5.10 a layer's page with the layer's pathnames key: 308 to its German path",
+      path: "/de/layered",
+      headers: DOC,
+      redirect: "/de/geschichtet/",
+      status: 308,
+    },
+    {
+      name: "5.10 the layer's page in German",
+      path: "/de/geschichtet/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ['data-page="/layered"'],
+    },
+  ];
+}
+
+/** A D2 stand: the D2 variant of `from`, installed like a floor. */
+const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-d2.spec.ts",
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_D2: "1" },
+    dropFiles: ["app/comvi.i18n.ts"],
+  },
+  checks: d2Checks(),
+});
+
 const APPS = {
   next: {
     kind: "next",
@@ -292,6 +395,20 @@ const APPS = {
     },
     checks: [{ name: "/ is English", path: "/", status: 200, lang: "en-US" }],
   },
+  // Lot D2: trailingSlash + redirectStatusCode 308 + the layer (factory, page, options), on both
+  // majors and both floors.
+  "nuxt4-d2": d2Stand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-d2": d2Stand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
+  "nuxt-floor-d2": d2Stand("nuxt", 3, { nuxt: "3.7.0", "@nuxt/schema": "3.7.0" }, { node: 22 }),
+  "nuxt4-floor-d2": d2Stand(
+    "nuxt4",
+    4,
+    { nuxt: "4.0.0" },
+    {
+      node: 22,
+      overrides: { nitropack: "2.12.9" },
+    },
+  ),
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
@@ -515,6 +632,11 @@ export function evaluate(check, response) {
   }
   if (check.status !== undefined && status !== check.status)
     problems.push(`status ${status}, expected ${check.status}`);
+  for (const [name, value] of Object.entries(check.responseHeaders ?? {})) {
+    const got = response.headers?.get(name) ?? null;
+    if (got !== value)
+      problems.push(`header ${name} is ${JSON.stringify(got)}, expected ${JSON.stringify(value)}`);
+  }
   if (check.lang !== undefined) {
     const lang = htmlAttr(body, "lang");
     if (lang !== check.lang)
@@ -589,8 +711,16 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
   for (const file of app.forbidFiles ?? [])
     if (fs.existsSync(path.join(dir, file))) problems.push(`${file} must not exist`);
   if (app.sameSrcAs)
-    for (const sub of app.kind === "next" ? ["src"] : ["app", "server"])
-      problems.push(...srcDrift(path.join(ROOT, "test-apps", app.sameSrcAs), dir, sub));
+    for (const sub of app.kind === "next" ? ["src"] : ["app", "server", "layer"])
+      problems.push(
+        ...srcDrift(path.join(ROOT, "test-apps", app.sameSrcAs), dir, sub).filter(
+          // A file the stand drops on purpose (lot D2: the app's own factory) is no drift.
+          (p) =>
+            !(app.floor?.dropFiles ?? []).some(
+              (f) => p === `${f} differs from test-apps/${app.sameSrcAs}/${f}`,
+            ),
+        ),
+      );
   return problems;
 }
 
@@ -802,6 +932,11 @@ async function buildFloors(names) {
       const dir = appDir(name);
       fs.rmSync(dir, { recursive: true, force: true });
       copyTree(path.join(ROOT, "test-apps", floor.from), dir);
+      // Lot D2: the layer's i18n factory must be the first found, so the app's own goes.
+      for (const file of floor.dropFiles ?? []) {
+        if (!fs.existsSync(path.join(dir, file))) throw new Error(`${name}: no ${file} to drop`);
+        fs.rmSync(path.join(dir, file));
+      }
       if (floor.keepCatchAll) {
         // The nuxt.config hook that drops the root catch-all (and its marker comment) goes.
         const config = path.join(dir, "nuxt.config.ts");
@@ -975,6 +1110,7 @@ async function smoke(name) {
             status: res.status,
             location: res.headers.get("location"),
             setCookie: res.headers.getSetCookie(),
+            headers: res.headers,
             body: await res.text(),
           });
         } catch (error) {
