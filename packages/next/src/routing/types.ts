@@ -5,8 +5,10 @@ export type LocalePrefixMode = "always" | "as-needed" | "never";
 /**
  * A different URL path per locale, written as readable text: the key is the page's path
  * in the app, each value its path in that locale (`/über-uns`, not `/%C3%BCber-uns`).
- * `false` and `[param]` segments arrive in a later 0.8 release and throw until then.
- * @example { '/about': { de: '/ueber-uns', uk: '/про-нас' } }
+ * A key is the page's folder path (`[slug]`, `[...path]`, `[[...path]]` included); a value
+ * keeps the key's shape and renames its literal segments only (`/blog/[slug]` →
+ * `/artikel/[slug]`). `false` arrives in a later 0.8 release and throws until then.
+ * @example { '/about': { de: '/ueber-uns', uk: '/про-нас' }, '/blog/[slug]': { de: '/artikel/[slug]' } }
  */
 export type Pathnames<T extends string = string> = Record<
   string,

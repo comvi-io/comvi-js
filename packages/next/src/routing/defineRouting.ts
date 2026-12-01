@@ -45,10 +45,22 @@ export function defineRouting<const C extends RoutingConfig>(
 }
 
 /** Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2). */
-export function checkRouting(config: RoutingConfig): void {
+export function checkRouting(config: Routing): void {
   checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
-  validatePathnames(config.pathnames, config.locales, "@comvi/next");
+  validatePathnames(config.pathnames, config.locales, "@comvi/next", {
+    emptyRest: false,
+    unprefixed: unprefixedLocales(config.localePrefix, config.locales),
+  });
 }
+
+/**
+ * `U` of the routing contract: the locales that share one unprefixed route table, every
+ * locale under `never`. The validator and the middleware's `resolvePath` get the same list.
+ */
+export const unprefixedLocales = (
+  localePrefix: string,
+  locales: readonly string[],
+): readonly string[] | undefined => (localePrefix === "never" ? locales : undefined);
 
 /**
  * The routing object with its defaults applied and its locales deduplicated (a repeated

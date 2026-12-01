@@ -27,14 +27,14 @@ beforeAll(() => {
 
 const BAD = { locales: ["en", "de"], defaultLocale: "en", pathname: {} };
 
-/** The message `fn` of the built `file` throws for a config with an unknown key, or "no error". */
-async function call(file: string, fn: string): Promise<string> {
+/** The message `fn` of the built `file` throws for a config (one with an unknown key by default), or "no error". */
+async function call(file: string, fn: string, config: unknown = BAD): Promise<string> {
   const mod = (await import(path.join(packageRoot, "dist", file))) as Record<
     string,
     (config: unknown) => unknown
   >;
   try {
-    mod[fn]!(BAD);
+    mod[fn]!(config);
     return "no error";
   } catch (error) {
     return (error as Error).message;
@@ -66,5 +66,41 @@ describe("routing configuration checks in the built files", () => {
 
   it("defineRouting in the production client build checks nothing", async () => {
     expect(await call("index.js", "defineRouting")).toBe("no error");
+  });
+
+  // Lot B-Next item 1: `[param]` maps are validated with Next's options, so a bad one fails
+  // `next build` (the server `defineRouting`), with its code; one fixture per code family the
+  // bracket grammar brought, each bracketed.
+  it.each([
+    ["segment", "as-needed", { "/p/[[tab]]": {} }],
+    ["optional_not_last", "as-needed", { "/p/[...a]/b": {} }],
+    ["shape", "as-needed", { "/blog/[s]": { de: "/[s]" } }],
+    ["dot_segment", "as-needed", { "/a/../[x]": {} }],
+    ["overlap", "as-needed", { "/p/[id]": {}, "/p/[slug]": {} }],
+    ["key_chars", "as-needed", { "/über/[x]": {} }],
+    ["unprefixed_overlap", "never", { "/[...x]": {}, "/blog/[s]": { de: "/artikel/[s]" } }],
+    [
+      "unprefixed_shadow",
+      "never",
+      { "/blog/[s]": { de: "/artikel/[s]" }, "/blog/new": { de: "/artikel/neu" } },
+    ],
+  ])(
+    "defineRouting on the server throws %s in production for a bracketed map",
+    async (code, localePrefix, pathnames) => {
+      const config = { locales: ["en", "de"], defaultLocale: "en", localePrefix, pathnames };
+      expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
+      // The production client and Edge builds check nothing (no validator in their bundles).
+      expect(await call("index.js", "defineRouting", config)).toBe("no error");
+      expect(await call("middleware.js", "createMiddleware", config)).toBe("no error");
+    },
+  );
+
+  it("a valid bracketed map passes the production server check", async () => {
+    const config = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" }, "/docs/[[...p]]": {} },
+    };
+    expect(await call("index.server.js", "defineRouting", config)).toBe("no error");
   });
 });
