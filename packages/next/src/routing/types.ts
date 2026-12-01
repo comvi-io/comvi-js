@@ -22,6 +22,29 @@ export type Pathnames<T extends string = string> = Record<
 >;
 
 /**
+ * One entry of `domains` (routing contract 5.4): a host and the locales it serves.
+ */
+export interface DomainConfig<T extends string = string> {
+  /**
+   * The host, with a port where it is not the scheme's own: `example.de`, `localhost:3001`. No
+   * scheme, no path; compared with the request's `Host` exactly, port included, without case.
+   */
+  domain: string;
+  /** The locale without a prefix on this domain; one of its `locales`. */
+  defaultLocale: T;
+  /** The locales this domain serves, its `defaultLocale` among them. */
+  locales: readonly T[];
+}
+
+/**
+ * A routing plugin: one of the values `@comvi/next` exports for `use` (`domains` from the root;
+ * `alternateLinks(...)` from `@comvi/next/middleware` and `/proxy`). No other value is accepted.
+ */
+export interface RoutingPlugin {
+  readonly name: "domains" | "alternateLinks";
+}
+
+/**
  * @typeParam T - Union type of supported locale strings (e.g., 'en' | 'uk' | 'de')
  */
 export interface RoutingConfig<T extends string = string> {
@@ -57,6 +80,19 @@ export interface RoutingConfig<T extends string = string> {
    */
   localePrefixes?: Partial<Record<T, string>>;
   /**
+   * One host per group of locales (routing contract 5.4): `[{ domain: "example.de",
+   * defaultLocale: "de", locales: ["de"] }, …]`. Every locale is served by a domain; a locale's
+   * home is the domain where it is the default, else the first that lists it. Needs the
+   * `domains` plugin in `use`. An unknown host is served as without domains.
+   */
+  domains?: readonly DomainConfig<T>[];
+  /**
+   * The behaviour an app opts into, imported (only what is imported ships): `use: [domains]`
+   * with `domains` from `@comvi/next`. `createMiddleware` adds its own
+   * (`use: [...(routing.use ?? []), alternateLinks({ origin })]`).
+   */
+  use?: readonly RoutingPlugin[];
+  /**
    * The trailing slash of every URL Comvi generates (links, `getPathname`, alternates, the
    * middleware's `Location`): `true` ends it with `/` (`/de/about/`, the root `/de/`; never
    * after a last segment with a dot, `/files/a.pdf`), `false` with none. Unset: as written.
@@ -89,6 +125,10 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
   trailingSlash?: boolean;
   /** As written in `defineRouting`; absent under `localePrefix: "never"` (inert there) or when empty. */
   localePrefixes?: Readonly<Record<string, string>>;
+  /** As written in `defineRouting`. */
+  domains?: readonly DomainConfig<T>[];
+  /** As written in `defineRouting`. */
+  use?: readonly RoutingPlugin[];
 }
 
 /**

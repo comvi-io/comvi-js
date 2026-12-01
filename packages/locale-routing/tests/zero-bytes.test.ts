@@ -32,9 +32,7 @@ export function coreImports(file: string): string[] {
 
 /** The middleware's base: its own import, plus what the wired adapter adds unconditionally. */
 export const BASE = [
-  ...coreImports("middleware/createMiddleware.ts"),
-  "routingPlugins",
-  "incomingOp",
+  ...new Set([...coreImports("middleware/createMiddleware.ts"), "routingPlugins", "incomingOp"]),
 ];
 /**
  * The client navigation helpers' base (review S3): the core imports of `defineRouting`, the

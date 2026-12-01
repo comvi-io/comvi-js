@@ -45,14 +45,14 @@ describe("createMiddleware rejects what the contract does not have", () => {
     );
   });
 
-  it.each(["domains", "trustForwardedHost", "use"])(
-    "%s arrives later and throws until then",
-    (key) => {
-      expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
-        `[@comvi/next] \`${key}\` is not available yet: it arrives in a later 0.8 release.`,
-      );
-    },
-  );
+  it("trustForwardedHost is a boolean; use an array of the built-in plugins (lot D1)", () => {
+    expect(middleware({ trustForwardedHost: true })).not.toThrow();
+    expect(middleware({ trustForwardedHost: 1 })).toThrow(
+      "[@comvi/next] `trustForwardedHost` must be one of true, false.",
+    );
+    expect(middleware({ use: [] })).not.toThrow();
+    expect(middleware({ use: true })).toThrow(expect.objectContaining({ code: "invalid_value" }));
+  });
 });
 
 describe("defineRouting (dev build) rejects keys of the server and unknown keys", () => {
@@ -62,8 +62,12 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
     );
   });
 
-  it.each(["domains"])("%s arrives later", (key) => {
-    expect(routing({ [key]: true })).toThrow(`\`${key}\` is not available yet`);
+  it("domains is checked by its own rule (5.4)", () => {
+    expect(routing({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
+    expect(middleware({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
+    expect(
+      routing({ domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }] }),
+    ).toThrow(expect.objectContaining({ code: "use_missing" }));
   });
 
   it("localePrefixes is checked by its own rule in both (5.6)", () => {
