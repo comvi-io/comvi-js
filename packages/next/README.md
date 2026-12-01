@@ -429,8 +429,8 @@ export const config = {
 };
 ```
 
-With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware did not run
-on the base path's root (`/base/`; observed on Next.js 15.5 with `trailingSlash: true`).
+With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware may not run on
+the base path's root (`/base/`).
 
 ### Pages outside i18n and locales switched off: `false`
 
@@ -638,12 +638,22 @@ import { withComvi } from "@comvi/next/plugin";
 export default withComvi()({ trailingSlash: true });
 ```
 
+- One slash at most: `true` adds one, `false` removes one; a path written with two keeps the other.
 - The root of a prefixed locale is `/de/`; the unprefixed root stays `/`.
 - No slash follows a last segment with a dot (`/files/report.pdf`), as Next.js does; `%2E` is not a
-  dot, and the locale prefix does not count (`/de/v1.2/guide/`).
+  dot. The rule reads the page's own last segment, never the locale prefix: a locale's root is
+  `/de/`.
+- Unlike Next.js, `/.well-known/…` paths get the slash too: keep them out of the middleware matcher
+  and write their links without Comvi.
 - The middleware never redirects for a slash alone: `/de/about` and `/de/about/` are the same page.
   Next.js's own redirect makes the URL canonical.
+- `usePathname()` keeps the slash the browser's URL has: compare paths with one trailing slash
+  removed.
 - `trailingSlash: false` writes none, the prefixed root included (`/de`).
+- Leaving it unset with next.config's `trailingSlash: true` is `slash_mismatch` too: Next.js would
+  add the slash to `<Link>` but redirect every `Location`, canonical and `getPathname()` URL once.
+  Set `trailingSlash: true` in `defineRouting`. With `skipTrailingSlashRedirect` in next.config,
+  Next.js redirects nothing and the two are not compared.
 
 ## Redirect status
 
@@ -667,7 +677,7 @@ export default createMiddleware({ ...routing, redirectStatusCode: 308 });
 | a slug to a page outside i18n, the locale from the path (as above)                                  | `redirectStatusCode` |
 | the locale from the cookie, `Accept-Language`, the query or `detectLocale` (`/about` → `/de/about`) | 307                  |
 | a prefix the public URL drops (`/en/about` → `/about`, a named switch; any prefix under `never`)    | 307                  |
-| a page switched off in the cookie's locale, to another locale (`false`, a reselection)              | 307                  |
+| a page switched off in the cookie's locale, to another locale that has it (`false`)                 | 307                  |
 
 A redirect of the first three kinds writes no locale cookie: the page it leads to, which keeps the
 locale's prefix, records the locale. So a client without the cookie (a crawler, `curl`, a first
