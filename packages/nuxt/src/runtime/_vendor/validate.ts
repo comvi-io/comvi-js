@@ -12,6 +12,8 @@ export const ROUTING_ERRORS = {
   unknown_key: "is not an option",
   invalid_value: "must be one of",
   default_locale: "must be one of `locales`",
+  locale_chars: 'must be letters and digits, joined by single "-" or "_"',
+  locale_case: "differs from another locale only in case",
   later: "is not available yet: it arrives in a later 0.8 release",
   not_absolute: 'must start with "/"',
   trailing_slash: 'must not end with "/"',
@@ -20,6 +22,8 @@ export const ROUTING_ERRORS = {
   encoded: 'must be readable text, not percent-encoded: it contains "%"',
   empty_segment: 'must not contain "//"',
   reserved_char: 'must not contain "(", ")", ":", "*" or a backslash',
+  unsafe_char:
+    "must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged",
   key_chars: 'may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment',
   page_not_object: "must be an object of locales",
   locale_value: "must be a non-empty string",
@@ -55,7 +59,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   unprefixed_overlap:
     ": give the two pages paths that do not overlap, or the same path in both locales for the page that wins",
   unprefixed_shadow:
-    ": translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
+    ": list the outranking page under the other page's key path, translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -152,6 +156,16 @@ export function validatePathnames(
   const map = pathnames as Record<string, unknown>;
   const parse = (path: string, where: string, key?: boolean): Template => {
     if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
+    // A literal must survive URL serialization unchanged except percent-encoding (B1r2
+    // item 2): a lone surrogate becomes U+FFFD, controls and outer spaces are dropped. U+FFFD,
+    // every whitespace and C0/C1 control are rejected too.
+    if (
+      // eslint-disable-next-line no-control-regex -- the control characters are the rule
+      /[\s\u0000-\u001F\u007F-\u009F\uFEFF\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+        path,
+      )
+    )
+      throw routingError(pkg, "unsafe_char", where);
     if (path === "/") throw routingError(pkg, "root", where);
     if (path.endsWith("/")) throw routingError(pkg, "trailing_slash", where);
     if (/[?#]/.test(path)) throw routingError(pkg, "query_or_hash", where);
@@ -319,13 +333,17 @@ export function validatePathnames(
           const c = capture(low, url);
           const inLocale = capture(high, url);
           if (!c || !inLocale) continue;
-          const inKeys = capture(tpl.get(highKey)!, fillT(tpl.get(lowKey)!, c));
+          const canonical = fillT(tpl.get(lowKey)!, c);
+          const inKeys = capture(tpl.get(highKey)!, canonical);
           if (!inKeys || JSON.stringify(inKeys) !== JSON.stringify(inLocale)) {
+            // The key the outranking page would need (when the shadow is one concrete path).
+            const key = "/" + canonical.join("/");
+            const hint = key.includes("\0") ? "" : `; as the key "${key}" it would not`;
             throw routingError(
               pkg,
               "unprefixed_shadow",
               `${keyAt(highKey)} in "${l}" ("${recordOf(highKey, l)}")`,
-              ` (${keyAt(lowKey)}, "${recordOf(lowKey, l)}")`,
+              ` (${keyAt(lowKey)}, "${recordOf(lowKey, l)}"${hint})`,
             );
           }
         }

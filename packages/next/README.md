@@ -358,6 +358,8 @@ build names the option and says what is wrong
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `unknown_key`        | is not an option                                                                                                            |
 | `invalid_value`      | must be one of                                                                                                              |
+| `locale_chars`       | must be letters and digits, joined by single "-" or "_"                                                                     |
+| `locale_case`        | differs from another locale only in case                                                                                    |
 | `default_locale`     | must be one of `locales`                                                                                                    |
 | `later`              | is not available yet: it arrives in a later 0.8 release                                                                     |
 | `not_absolute`       | must start with "/"                                                                                                         |
@@ -367,6 +369,7 @@ build names the option and says what is wrong
 | `encoded`            | must be readable text, not percent-encoded: it contains "%"                                                                 |
 | `empty_segment`      | must not contain "//"                                                                                                       |
 | `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                                                          |
+| `unsafe_char`        | must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged             |
 | `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                                                      |
 | `page_not_object`    | must be an object of locales                                                                                                |
 | `locale_value`       | must be a non-empty string                                                                                                  |

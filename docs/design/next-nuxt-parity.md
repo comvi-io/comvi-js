@@ -175,6 +175,10 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
   key of the map must be listed with `{}`. The Nuxt module lists such a page itself (and every
   page that overlaps a listed one, so that vue-router's bonus for a case-sensitive segment ranks
   them as the map does); an `alias` of an unlisted page that overlaps the map is a build error.
+- **A malformed percent-escape** (`%ZZ`, a lone `%`) is off the map in both adapters and passes
+  through untouched, no redirect and no rewrite. vue-router then matches it as a parameter of a
+  map record in Nuxt (`/de/artikel/%ZZ` renders the `[slug]` page with `%ZZ`); Next's route
+  matcher throws on it.
 - **File-tree rules.** `[id]` and `[slug]` at one level, or a page next to its `[[...x]]`, are
   Next build errors that Comvi does not repeat; Nuxt has no such rule, and two Nuxt pages with
   one route name (`p/[id].vue` and `p/[[id]].vue`) are a build error of the module.

@@ -114,7 +114,11 @@ describe("keyToRoutePath (the one translation into vue-router syntax)", () => {
     ["/docs/[...path]", false, "/docs/:path(.*)*"],
     ["/[...slug]", false, "/:slug(.*)+"],
     ["/über-uns", false, "/%C3%BCber-uns"],
-    ["/[section]/help", true, "/:section((?!(?:en|de|uk\\)(?:/|$\\)\\)[^/]+)/help"],
+    [
+      "/[section]/help",
+      true,
+      "/:section((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+)/help",
+    ],
     ["/[section]/help", false, "/:section()/help"],
   ])("%s (unprefixed %s) → %s", (template, unprefixed, path) => {
     expect(keyToRoutePath(template, unprefixed, LOCALES, false)).toBe(path);
@@ -147,7 +151,9 @@ describe("the route table (C.1–C.3)", () => {
     expect(byName["slug"]!.path).toBe("/:slug(.*)+");
     expect(byName["slug___de"]!.path).toBe("/de/:slug(.*)+");
     // The first parameter of an unprefixed record is never a locale code.
-    expect(byName["section-help"]!.path).toBe("/:section((?!(?:en|de|uk\\)(?:/|$\\)\\)[^/]+)/help");
+    expect(byName["section-help"]!.path).toBe(
+      "/:section((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+)/help",
+    );
     expect(byName["section-help___de"]!.path).toBe("/de/:section()/help");
     // Child paths are absolute; a nested page inherits nothing.
     expect(byName["team___de"]!.children!.map((c: NuxtPage) => c.path)).toEqual([

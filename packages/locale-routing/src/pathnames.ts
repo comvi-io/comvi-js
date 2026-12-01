@@ -19,13 +19,19 @@ export type PathnamesMap = Record<string, Record<string, string | false | undefi
 // pass over the map; a map without brackets never builds a pattern list.
 // ---------------------------------------------------------------------------
 
-/** One segment in the comparison form; a malformed `%` sequence stays as written. */
+/**
+ * One segment in the comparison form. In a malformed `%` sequence every `%` stays as written
+ * and the rest is encoded; a string no URL can carry (a lone surrogate) throws a `URIError`
+ * rather than passing through unencoded (B1r2 item 2).
+ */
 export const encodeSegment = (segment: string): string => {
+  let decoded: string;
   try {
-    return encodeURIComponent(decodeURIComponent(segment));
+    decoded = decodeURIComponent(segment);
   } catch {
-    return segment;
+    return segment.replace(/[^%]+/g, encodeURIComponent);
   }
+  return encodeURIComponent(decoded);
 };
 
 /** A path in the one encoded form every `pathnames` comparison uses. */
@@ -80,6 +86,12 @@ export function parseTemplate(
     ) {
       return ["segment", ` ("${segment}")`];
     }
+    // Next and vue-router keep params in ordinary objects, which drop `__proto__` (B1r2 item 4).
+    if (m[3] === "__proto__")
+      return [
+        "segment",
+        ` ("${segment}": a parameter cannot be named __proto__, the routers drop it from the params)`,
+      ];
     names.push(m![3]!);
     if (!m![1] && !m![2]) f.push({ n: m![3]! });
     else {
@@ -106,12 +118,16 @@ export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(t
 /**
  * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
  * wants) for a parameter that is the FIRST segment of an UNPREFIXED record: one segment
- * that is not a locale prefix. Else `/[section]/help` of the default locale answers
+ * that is not a locale prefix, in any case. Else `/[section]/help` of the default locale answers
  * `/de/help` with `section = de`, where the matcher reads the prefix `de`.
  */
 export const localeFreeSegment = (locales: readonly string[]): string =>
   "(?!(?:" +
-  locales.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") +
+  // in any case (B1r2 item 5): `de` → `[dD][eE]`; a code is letters and digits joined by
+  // `-` or `_` (`locale_chars`), none of them special in a regex
+  locales
+    .map((l) => l.replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]"))
+    .join("|") +
   "\\)(?:/|$\\)\\)[^/]+";
 
 /**

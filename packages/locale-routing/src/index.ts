@@ -118,9 +118,20 @@ export function extractLocaleFromPath(
   pathname: string,
   locales: readonly string[],
 ): string | undefined {
-  const segments = pathname.split("/").filter(Boolean);
-  const firstSegment = segments[0];
-  return firstSegment !== undefined && locales.includes(firstSegment) ? firstSegment : undefined;
+  const firstSegment = pathname.split("/").filter(Boolean)[0];
+  return firstSegment === undefined ? undefined : localeOf(firstSegment, locales);
+}
+
+/**
+ * THE locale-prefix rule (B1r2 item 5): a path segment names a configured locale in any
+ * case, and the CONFIGURED spelling comes back (`DE` → `de`), so `/DE/x` is the German URL
+ * (one redirect to `/de/x`), never a parameter value. As next-intl's middleware and
+ * @nuxtjs/i18n's prefixed routes do. Locale codes differing only in case are rejected
+ * (`locale_case`).
+ */
+export function localeOf(segment: string, locales: readonly string[]): string | undefined {
+  const lower = segment.toLowerCase();
+  return locales.find((l) => l.toLowerCase() === lower);
 }
 
 /**
@@ -153,16 +164,13 @@ export function splitLocalePrefix(
 ): { locale?: string; rest: string } {
   const normalized = pathname === "" || pathname.startsWith("/") ? pathname || "/" : `/${pathname}`;
   const first = normalized.split("/").filter(Boolean)[0];
+  const locale = first === undefined ? undefined : localeOf(first, locales);
   // Segment match must sit at the very start of the path ("/de" or "/de/…");
   // anything else (e.g. "//de/about") is left untouched.
-  if (
-    first === undefined ||
-    !locales.includes(first) ||
-    (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`))
-  ) {
+  if (!locale || (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`))) {
     return { rest: normalized };
   }
-  return { locale: first, rest: normalized.slice(first.length + 1) || "/" };
+  return { locale, rest: normalized.slice(first!.length + 1) || "/" };
 }
 
 /** `defineRouting` (seen by the client too): the keys of routing contract 2.1. */
@@ -258,6 +266,20 @@ export function checkRoutingOptions(
   const codes = Array.isArray(locales)
     ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
     : [];
+  // A locale code is one URL segment as written (B1r2 item 3: `fr+CA` arrives as
+  // `fr%2BCA` and never matches its prefix again), and no two differ only in case (the
+  // prefix is read case-insensitively, item 5).
+  const seen = new Map<string, string>();
+  for (const code of codes) {
+    if (typeof code !== "string") continue;
+    const where = "`" + prefix + "locales` (" + JSON.stringify(code) + ")";
+    if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(code))
+      throw routingError(pkg, "locale_chars", where);
+    const other = seen.get(code.toLowerCase());
+    if (other !== undefined && other !== code)
+      throw routingError(pkg, "locale_case", where, " (" + JSON.stringify(other) + ")");
+    seen.set(code.toLowerCase(), code);
+  }
   const defaultLocale = record.defaultLocale;
   if (codes.length > 0 && !codes.includes(defaultLocale as string)) {
     const where = "`" + prefix + "defaultLocale` (" + JSON.stringify(defaultLocale) + ")";

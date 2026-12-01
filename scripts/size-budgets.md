@@ -2319,6 +2319,26 @@ and Nuxt server rows pass within the budgets lot A and B1 set and are not moved.
 | fw-nuxt-module                |   17,898 | 17,715 → 18,793 | —                                           |
 | fw-nuxt-i18n                  |      713 |       unchanged | —                                           |
 
+## 2026-12-01: lot B1r and B1r2 (pathnames core review rounds), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit on `routing/integration` (before: `f59e8f1d`, the integration re-measure).
+
+| Row                     | `f59e8f1d` | B1r `a689580e` | B1r2 `dc53049e` | Budget                                    |
+| ----------------------- | ---------: | -------------: | --------------: | ----------------------------------------- |
+| fw-next-middleware-edge |      3,877 |          3,919 |           4,031 | unchanged (5,819)                         |
+| fw-nuxt-client          |     10,926 |         10,948 |          10,981 | **10,950 → 11,531** = ceil(10,981 × 1.05) |
+| fw-nuxt-server          |     11,395 |         11,421 |          11,455 | unchanged (11,975)                        |
+| fw-nuxt-module          |     17,898 |         18,360 |          18,649 | unchanged (18,793)                        |
+
+What cost the bytes in `fw-nuxt-client` (+55 over `f59e8f1d`): `finishUrl` encoding TAB/CR/LF
+and the locale prefix (B1r item 9, +22), the prefix joined before the leading-slash collapse
+with empty/dot prefixes skipped (B1r2 item 1, +16), the case-insensitive locale prefix
+`localeOf` (B1r2 item 5, +17). The Edge row: B1r items 1 (+44), 2 (+19), 6 (+11), 9 (+20), 17
+(−206 net with the item 7 check made development-only); B1r2 items 1 (+20), 2 (+14), 4 (+61:
+the `__proto__` parameter rule in the parser), 5 (+17). The module row: validation rules
+(B1r 4, 5, 12, 15: +465; B1r2 2, 3, 4, 8: +289).
+
 ## 2026-12-01: lot B-Nuxt (localized pathnames in `@comvi/nuxt`), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before:

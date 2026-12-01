@@ -162,7 +162,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     );
   }
   // Development: the route vue-router matched is the page the map resolved (C.4).
-  if (import.meta.dev && c && to.name !== undefined && to.name !== null) {
+  // A malformed escape (`%ZZ`) is off the map and passes through, though vue-router may match
+  // it as a map parameter (a named case, B1r round 2 item 6).
+  if (
+    import.meta.dev &&
+    c &&
+    to.name !== undefined &&
+    to.name !== null &&
+    !/%(?![\da-f]{2})/i.test(pathname)
+  ) {
     const key = keyOf(to.name);
     if (key !== undefined && key !== (page ? page.key : "")) {
       throw new Error(

@@ -52,7 +52,8 @@ export interface FinishOptions {
  * trailing slash, as written; 6 the destination's origin. TAB, CR and LF are percent-encoded
  * first (a browser drops them from a URL, so `/\t/evil.com` would read as `//evil.com`); then a
  * leading run of `/` and `\` becomes one `/` and a later backslash is emitted as `%5C`; the
- * locale prefix is encoded as one segment. So no relative result leaves the origin.
+ * locale prefix is one encoded segment or none (empty, whitespace, `.`, `..`); the collapse
+ * runs again last. So no relative result leaves the origin or loses a segment.
  */
 export function finishUrl(
   routing: RoutingShape,
@@ -66,10 +67,14 @@ export function finishUrl(
     .replace(/\\/g, "%5C");
   const forced = o.op === 1 && routing.localePrefix !== "never";
   if (forced || prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1) {
-    const prefix = "/" + encodeURIComponent(locale);
-    url = url === "/" ? prefix : prefix + url;
+    // A runtime locale is one encoded segment, or none: empty, whitespace or a dot segment
+    // (`.`, `..`, which a URL resolves away) adds no prefix (B1r2 item 1).
+    const segment = encodeURIComponent(locale.trim());
+    if (segment && segment !== "." && segment !== "..")
+      url = url === "/" ? "/" + segment : "/" + segment + url;
   }
-  return ((o.dest && o.dest.o) || "") + url;
+  // The leading-slash collapse is the last step, after the prefix is joined.
+  return ((o.dest && o.dest.o) || "") + url.replace(/^\/+/, "/");
 }
 
 /** Stage 7: the query and hash by operation: kept; on a switch the locale parameter (if present) set; dropped for SEO. */

@@ -41,6 +41,17 @@
  * `collectAlternates`, the adapters' cookies, headers and status codes, the trailing-slash
  * policy (D2), domains (D1), disabled pages (C1), Accept-Language.
  *
+ * Rejected though safe, may be relaxed later (conservative rules, each a fixture of
+ * `config-errors.test.ts`):
+ * - `unprefixed_shadow` on `{ "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]" },
+ *   "/blog/new": {} }` under `never`: both locales have the same public records, but the rule
+ *   compares the locale's shadow with the keys'; the fix it names is the key `/posts/new`.
+ * - `root` on Nuxt's `/[[x]]` alone; `key_chars` on non-ASCII keys; `unsafe_char` on spaces.
+ *
+ * Named, counted cases (the frameworks' own behaviour): Next's root optional catch-all as the
+ * index page; Next's `_NEXTSEP_` stripping; a malformed escape (vue-router matches it as a
+ * parameter, Next's matcher throws: the adapters pass it through); the leading-locale limit.
+ *
  * Deterministic: a fixed seed, a fixed number of configurations; the seed and the
  * configuration are printed with every failure. No timing anywhere.
  */
@@ -59,6 +70,7 @@ import {
   encodeSegment,
   finishUrl,
   localeFreeSegment,
+  localeOf,
   parseTemplate,
   pathOf,
   resolvePath,
@@ -302,6 +314,14 @@ export const NEVER_SHADOW: Config = {
   map: { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
 };
 
+/** B1r2 item 6, Codex's example: a first visit to `/info` under `never`, no cookie, is German. */
+export const NEVER_SLUG: Config = {
+  grammar: "next",
+  locales: ["en", "de"],
+  mode: "never",
+  map: { "/about": { de: "/info" } },
+};
+
 /**
  * B1r item 12, Codex's two Nuxt cases, which the framework tables must show: a mapped root
  * catch-all `/[...rest]` takes `/de` from the index page (vue-router ranks
@@ -473,6 +493,49 @@ function refFill(text: string, captures: Record<string, string | string[]>): str
 }
 
 type Trace = Array<{ hop: "start" | "owner" | "public"; key: string; captures: object }>;
+/** Does a path carry a malformed percent-escape (`%ZZ`, a lone `%`)? */
+const malformed = (path: string) =>
+  path.split("/").some((segment) => {
+    try {
+      decodeURIComponent(segment);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+
+/**
+ * The reference's own locale selection (B1r2 item 6), from the text: the prefix (any
+ * case, the configured spelling), else the detector, else `as-needed`'s default, else the
+ * cookie, else under `never` the one locale whose records alone match the path, else the
+ * default.
+ */
+function refSelect(
+  config: Config,
+  path: string,
+  cookie: string | undefined,
+  detector: string | undefined,
+): { urlLocale?: string; rest: string; locale: string } {
+  const { locales, mode } = config;
+  const segments = path.split("/");
+  const first = segments[1] ?? "";
+  const urlLocale = first
+    ? locales.find((l) => l.toLowerCase() === first.toLowerCase())
+    : undefined;
+  const rest = urlLocale ? "/" + segments.slice(2).join("/") : path;
+  let slug: string | undefined;
+  if (mode === "never" && !detector && !urlLocale && !cookie) {
+    const url = refSplit(rest);
+    if (url && !refWinner(config, "", url)) {
+      const found = locales.filter((l) => refWinner(config, l, url));
+      if (found.length === 1) slug = found[0];
+    }
+  }
+  const locale =
+    detector ?? urlLocale ?? (mode === "as-needed" ? locales[0]! : (cookie ?? slug ?? locales[0]!));
+  return { urlLocale, rest, locale };
+}
+
 /** Hops the reference took (item 15's counters); `trace` records each one. */
 const refHops = { owner: 0, public: 0 };
 
@@ -519,7 +582,7 @@ function refResolve(
     via = 3;
   }
   trace?.push({ hop: "start", ...hit });
-  let known = via === 1 && render === locale;
+  // No early exit (B1r2 item 6): both hops are checked every round until neither moves.
   for (let n = 0; n <= bound; n++) {
     if (!hit.key.includes("[")) break;
     const canonical = refSplit(refFill(hit.key, hit.captures));
@@ -527,17 +590,14 @@ function refResolve(
     if (owner && owner.key !== hit.key) {
       hit = owner;
       via = 2;
-      known = false;
       refHops.owner++;
       trace?.push({ hop: "owner", ...hit });
     }
-    if (known) break;
     const localized = refSplit(refFill(recordText(config, hit.key, render), hit.captures));
     const pub = localized && refWinner(config, render, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;
-    known = true;
     refHops.public++;
     trace?.push({ hop: "public", ...hit });
   }
@@ -583,6 +643,9 @@ function middleware(
   // first written, which withheld `U` from a prefixed request: `/en/a/a/d` then passed
   // through to `/a/a/d`, which step 4 redirected a second time.
   const unprefixed = mode === "never" && !(asWritten && urlLocale) ? locales : undefined;
+  // A malformed escape is unmapped and the adapter passes it through: no redirect, no
+  // rewrite (B1r2 item 6).
+  if (malformed(rest)) return { status: 200, locale };
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
@@ -785,6 +848,14 @@ export interface GateResult {
   rootCatchAll: number;
   /** first responses compared with the reference resolver (i) */
   oracleChecked: number;
+  /** Next: a captured `_NEXTSEP_…` segment, which Next's matcher strips (named case) */
+  nextSep: number;
+  /** the leading-locale limit ended on another page than the one promised (named) */
+  limitIdentity: number;
+  /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
+  malformedVueParam: number;
+  /** ... on which Next's route matcher throws */
+  malformedNextThrows: number;
   /** accepted configurations with two pages meeting at different rank in a namespace */
   withRankedIntersection: number;
   /** accepted configurations where some request's fixed point took an owner hop */
@@ -811,6 +882,10 @@ export function runGate(corpus: readonly Config[]): GateResult {
     neverLimit: 0,
     rootCatchAll: 0,
     oracleChecked: 0,
+    nextSep: 0,
+    limitIdentity: 0,
+    malformedVueParam: 0,
+    malformedNextThrows: 0,
     withRankedIntersection: 0,
     withOwnerHop: 0,
     withPublicHop: 0,
@@ -872,7 +947,18 @@ function defects(config: Config, result?: GateResult): string[] {
   const capped = routingWork.capped;
   const tokens = requestTokens(config);
   const alphabet = [...tokens.base, "z", "de"];
-  const all = urls(alphabet, [...locales.filter((l) => l !== "de"), ...tokens.lower, "a%2Fb"]);
+  // `_NEXTSEP_z`: Next's matcher strips a leading `_NEXTSEP_` from a captured value (named case).
+  const all = urls(alphabet, [
+    ...locales.filter((l) => l !== "de"),
+    ...tokens.lower,
+    "a%2Fb",
+    "_NEXTSEP_z",
+    // malformed escapes: unmapped, passed through (named, counted router behaviour)
+    "%ZZ",
+    "5%",
+    // every locale code in other cases, as a segment and (first) as a prefix (B1r2 item 5)
+    ...locales.flatMap((l) => [l.toUpperCase(), l[0]!.toUpperCase() + l.slice(1)]),
+  ]);
   const keys = Object.keys(config.map);
   const requestPaths = [
     ...all.map((u) => "/" + u.join("/")),
@@ -931,25 +1017,29 @@ function defects(config: Config, result?: GateResult): string[] {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
         // The lookup-step oracle: key, params and `via` of the first response.
-        const { locale: urlLocale, rest: tail } = splitLocalePrefix(path, locales);
-        const expected = refResolve(
-          config,
-          tail,
-          urlLocale ?? first.locale,
-          mode === "never" ? locales : undefined,
-          first.locale,
-        );
+        // The reference selects the locale itself (its own prefix split and slug locale).
+        const chosen = refSelect(config, path, cookie, detector);
+        const expected = malformed(chosen.rest)
+          ? undefined
+          : refResolve(
+              config,
+              chosen.rest,
+              chosen.urlLocale ?? chosen.locale,
+              mode === "never" ? locales : undefined,
+              chosen.locale,
+            );
         if (result) result.oracleChecked++;
         if (
-          expected
+          first.locale !== chosen.locale ||
+          (expected
             ? !first.page ||
               first.page.key !== expected.key ||
               !same(first.page.captures, expected.captures) ||
               first.page.via !== expected.via
-            : first.page !== undefined
+            : first.page !== undefined)
         )
           out.push(
-            `(i) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] resolves ${JSON.stringify(first.page)}; the reference says ${JSON.stringify(expected)}`,
+            `(i) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] is ${first.locale} ${JSON.stringify(first.page)}; the reference says ${chosen.locale} ${JSON.stringify(expected)}`,
           );
         if (first.status === 200) {
           routers(path, first);
@@ -958,29 +1048,40 @@ function defects(config: Config, result?: GateResult): string[] {
         const want = first.location!;
         // The target carries no prefix and its first segment is a locale code.
         const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
-        if (!prefixed && locales.includes(want.split("/")[1]!)) {
-          if (mode === "never") {
-            // The NAMED LIMIT of `never` (matrix row "/en/en/q is TWO redirects"): each
-            // response removes ONE recognized prefix (the next segment may be a real one),
-            // so a path that begins with k locale codes reaches its page in at most k
-            // redirects, each removing one, and the last one stands.
-            let k = 0;
-            for (const segment of path.split("/").slice(1)) {
-              if (!locales.includes(segment)) break;
-              k++;
-            }
-            const chain = [path, want];
-            let at = middleware(config, c, want, first.locale, false, detector);
-            while (at.status === 307 && chain.length <= k + 1) {
-              chain.push(at.location!);
-              at = middleware(config, c, at.location!, at.locale, false, detector);
-            }
-            if (at.status !== 200 || chain.length - 1 > k)
-              out.push(
-                `(a, never limit) ${path} [cookie ${cookie}] -> ${chain.slice(1).join(" -> ")}: more than ${k} redirect(s) for ${k} leading locale code(s)`,
-              );
-            if (result) result.neverLimit++;
-          } else if (result) result.e2++; // E2 (B.5): `/[category]`, category `de`, `as-needed`
+        // (in any case: the prefix is read case-insensitively, B1r2 item 5)
+        if (!prefixed && localeOf(want.split("/")[1]!, locales)) {
+          // The NAMED LEADING-LOCALE LIMIT (B1r item 10, B1r2 item 7): the target begins with
+          // a locale code and its locale has no prefix, so the next request reads that code
+          // as a prefix (`never`: `/en/en/q`; `as-needed`: E2, `/[category]` = `de`). Each
+          // response removes one; a path that begins with k locale codes ends, within k
+          // redirects, on the page its URL names without the code, which may differ from
+          // the identity the first response promised: counted, never skipped silently.
+          let k = 0;
+          for (const segment of path.split("/").slice(1)) {
+            if (!localeOf(segment, locales)) break;
+            k++;
+          }
+          const chain = [path, want];
+          let at = middleware(config, c, want, first.locale, false, detector);
+          while (at.status === 307 && chain.length <= k + 1) {
+            chain.push(at.location!);
+            at = middleware(config, c, at.location!, at.locale, false, detector);
+          }
+          if (at.status !== 200 || chain.length - 1 > k)
+            out.push(
+              `(a, leading-locale limit) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] -> ${chain.slice(1).join(" -> ")}: more than ${k} redirect(s) for ${k} leading locale code(s)`,
+            );
+          const promised = first.page;
+          if (
+            promised &&
+            (!at.page || at.page.key !== promised.key || !same(at.page.captures, promised.captures))
+          ) {
+            if (result) result.limitIdentity++;
+          }
+          if (result) {
+            if (mode === "never") result.neverLimit++;
+            else result.e2++;
+          }
           continue;
         }
         const second = middleware(config, c, want, first.locale, false, detector);
@@ -1020,6 +1121,25 @@ function defects(config: Config, result?: GateResult): string[] {
     if (checked.has(dedup)) return;
     checked.add(dedup);
     const rest = splitLocalePrefix(url, locales).rest;
+    if (malformed(url)) {
+      // Named cases (B1r2 item 6): the core answers unmapped; vue-router matches the raw
+      // `%ZZ` as a parameter, Next's route matcher throws on it. So an adapter must pass
+      // such a request through untouched.
+      if (vueMatchers) {
+        const hit = vueMatchers[0][1].resolve({ path: url }, vueMatchers[0][2] as never);
+        if (hit.name !== undefined && String(hit.name).includes("@") && result)
+          result.malformedVueParam++;
+      }
+      if (nextOrder) {
+        const internal = `/${answer.locale}${rest === "/" ? "" : rest}`;
+        try {
+          nextOrder.find((route) => route.match(internal));
+        } catch {
+          if (result) result.malformedNextThrows++;
+        }
+      }
+      return;
+    }
     const decoded = page && decodeCaptures(page.captures);
     // (d) vue-router: Nuxt's one table at the URL itself (its matcher hands back the
     // segments as written; the router decodes them later)
@@ -1060,8 +1180,18 @@ function defects(config: Config, result?: GateResult): string[] {
       const rootIndex =
         !page && canonical === "/" && hit !== undefined && /^\/\[\[\.{3}\w+\]\]$/.test(hit.key);
       if (rootIndex && result) result.rootCatchAll++;
+      // Named case: Next's own matcher removes a leading `_NEXTSEP_` from a captured
+      // segment (`/en/p/_NEXTSEP_q` → `"q"`), with or without Comvi.
+      const nextSep =
+        page !== undefined &&
+        hit?.key === page.key &&
+        !same(decoded!, captures as never) &&
+        same(JSON.parse(JSON.stringify(decoded!).replace(/"_NEXTSEP_/g, '"')), captures as never);
+      if (nextSep && result) result.nextSep++;
       const ok = page
-        ? hit?.key === page.key && dispatched === answer.locale && same(decoded!, captures as never)
+        ? hit?.key === page.key &&
+          dispatched === answer.locale &&
+          (same(decoded!, captures as never) || nextSep)
         : !hit || !keys.includes(hit.key) || rootIndex;
       if (!ok)
         out.push(
@@ -1072,7 +1202,8 @@ function defects(config: Config, result?: GateResult): string[] {
 
   // (f) round trip: every identity whose canonical owner (by the reference) is itself.
   for (const u of all) {
-    if (!u.length) continue;
+    // (a malformed escape is no identity: it is unmapped by rule, see `routers`)
+    if (!u.length || malformed("/" + u.join("/"))) continue;
     const owner = refWinner(config, "", u);
     if (!owner) continue;
     const { key, captures } = owner;
@@ -1361,6 +1492,22 @@ export const MUST_ACCEPT: Array<[string, Config]> = [
     cfg("next", "as-needed", { "/about": { de: "/info" }, "/info-page": { fr: "/info" } }),
   ],
   [
+    "prototype-like parameter names reach the page intact (Next)",
+    cfg("next", "as-needed", {
+      "/p/[prototype]": { de: "/q/[prototype]" },
+      "/r/[toString]/[hasOwnProperty]": {},
+      "/s/[[...constructor]]": {},
+    }),
+  ],
+  [
+    "prototype-like parameter names reach the page intact (Nuxt)",
+    cfg("nuxt", "always", {
+      "/p/[prototype]": { de: "/q/[prototype]" },
+      "/r/[toString]/[[valueOf]]": {},
+      "/s/[...constructor]": {},
+    }),
+  ],
+  [
     "never: a literal sibling the same in every locale",
     cfg("next", "never", { "/p/[x]": {}, "/p/new": {} }),
   ],
@@ -1382,6 +1529,7 @@ export function corpus(): Config[] {
     NUXT_FIRST_PARAM,
     NEVER_SHADOW,
     FIVE_PAGE_CHAIN,
+    NEVER_SLUG,
   ];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
@@ -1407,6 +1555,10 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.e1, summary).toBeGreaterThan(0);
     expect(result.e2, summary).toBeGreaterThan(0);
     expect(result.neverLimit, summary).toBeGreaterThan(0);
+    expect(result.nextSep, summary).toBeGreaterThan(0);
+    expect(result.limitIdentity, summary).toBeGreaterThan(0);
+    expect(result.malformedVueParam, summary).toBeGreaterThan(0);
+    expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
     expect(result.withRankedIntersection, summary).toBeGreaterThanOrEqual(FLOORS.ranked);
     expect(result.withOwnerHop, summary).toBeGreaterThanOrEqual(FLOORS.owner);
@@ -1459,6 +1611,42 @@ describe("the property gate (design note F.2 #1)", () => {
       page: { key: "/z/z", via: 1 },
     });
   });
+
+  it("never, no cookie: the first visit to /info selects de (the reference's own selection)", () => {
+    expect(refSelect(NEVER_SLUG, "/info", undefined, undefined).locale).toBe("de");
+    const c = compilePathnames(NEVER_SLUG.map, false)!;
+    expect(middleware(NEVER_SLUG, c, "/info", undefined)).toMatchObject({
+      status: 200,
+      locale: "de",
+      page: { key: "/about" },
+    });
+    expect(defects(NEVER_SLUG)).toEqual([]);
+  });
+
+  it.each(["as-needed", "never"] as const)(
+    "the named leading-locale limit changes the page (%s, detector en): /de/en/q promises /[x]/q, renders /q",
+    (mode) => {
+      const config: Config = {
+        grammar: "next",
+        locales: ["en", "de"],
+        mode,
+        map: { "/[x]/q": {}, "/q": {} },
+      };
+      const c = compilePathnames(config.map, false)!;
+      const first = middleware(config, c, "/de/en/q", "de", false, "en");
+      expect(first).toMatchObject({
+        status: 307,
+        location: "/en/q",
+        page: { key: "/[x]/q", captures: { x: "en" } },
+      });
+      const second = middleware(config, c, "/en/q", "en", false, "en");
+      expect(second).toMatchObject({ status: 307, location: "/q" });
+      expect(middleware(config, c, "/q", "en", false, "en")).toMatchObject({
+        status: 200,
+        page: { key: "/q" },
+      });
+    },
+  );
 
   it("the owner chain ends at its third page in one request", () => {
     const c = compilePathnames(OWNER_CHAIN.map, false)!;

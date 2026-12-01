@@ -827,6 +827,30 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: to("/blog/x", "en"),
     differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT_NEVER },
   },
+  // B1r2 item 5: a locale prefix in another case is the locale's URL, ONE redirect to the
+  // configured case (as next-intl does), never a parameter value or a second page.
+  {
+    why: "case: /DE/about with a de cookie is ONE redirect to /de/about",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/DE/about", cookies: DE },
+    expected: { ...to("/de/about", "de"), then: page("de") },
+  },
+  {
+    why: "case: /EN/about under as-needed is ONE redirect to /about",
+    kind: "document",
+    settings: AS_NEEDED,
+    request: { path: "/EN/about", cookies: EN },
+    expected: { ...to("/about", "en"), then: page("en") },
+  },
+  {
+    why: "case, pathnames: /DE with a root [section] page is ONE redirect to /de, not section=DE",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/[section]": {} } },
+    request: { path: "/DE", cookies: DE },
+    expected: to("/de", "de"),
+    differs: { next: PENDING_NEXT_PATTERNS },
+  },
   {
     // NAMED LIMIT (B1r item 10): under `never` a recognized prefix is removed once per
     // request; the segment after it may be a real path segment that happens to be a

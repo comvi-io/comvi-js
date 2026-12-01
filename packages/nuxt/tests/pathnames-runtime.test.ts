@@ -131,6 +131,15 @@ describe("the route middleware with pathnames (C.4)", () => {
     expect(await visit(url, url.split("/")[1] === "de" ? "de" : "en")).toEqual(expected);
   });
 
+  it("a malformed escape is off the map: passed through untouched, also in development", async () => {
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    // vue-router matches `%ZZ` as the [slug] page's parameter (the named case); the core does not.
+    expect(await visit("/de/artikel/%ZZ", "de")).toEqual({ page: "blog-slug___de" });
+    expect(await visit("/de/artikel/5%", "de")).toEqual({ page: "blog-slug___de" });
+    // The displaced key with a malformed escape: no redirect to the German path either.
+    expect(await visit("/de/blog/%ZZ", "de")).toEqual({ page: undefined });
+  });
+
   it("decodes in the prefix's locale, answers in the locale on screen after a failed switch", async () => {
     // The switch to `de` fails: the page stays English, its URL is the English one.
     setMockI18n({ ...fakeInstance("en"), setLocale: async () => {} });

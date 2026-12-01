@@ -104,6 +104,20 @@ describe("build-time validation of comvi.pathnames", () => {
     );
   });
 
+  it.each([
+    ["unsafe_char", { pathnames: { "/a": { de: "/b c" } } }],
+    ["segment", { pathnames: { "/a/[__proto__]": {} } }],
+    ["locale_chars", { locales: ["en", "de!"] }],
+    ["locale_case", { locales: ["en", "de", "DE"] }],
+  ])("the shared checks of round 2 fail the build: %s", async (code, options) => {
+    const error = await setup(options).then(
+      () => undefined,
+      (e: Error & { code?: string }) => e,
+    );
+    expect(error?.code).toBe(code);
+    expect(error?.message).toMatch(/^\[@comvi\/nuxt\] /);
+  });
+
   it('pathnames with localePrefix: "never" is `later` (C1), after the grammar', async () => {
     await expect(
       setup({ localePrefix: "never", pathnames: { "/a/[x]": { de: "/b/[y]" } } }),
