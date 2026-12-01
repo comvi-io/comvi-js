@@ -55,6 +55,10 @@ export default defineNuxtConfig({
       "/news/sale": { de: "/rabatt" },
       "/team": { de: "/mannschaft" },
       "/team/[member]": { de: "/mannschaft/[member]" },
+      // Lot C1: a page outside i18n, a page switched off in German, translated values.
+      "/internal": false,
+      "/promo": { de: false, uk: "/akciya" },
+      "/post/[slug]": { de: "/beitrag/[slug]" },
     },
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.

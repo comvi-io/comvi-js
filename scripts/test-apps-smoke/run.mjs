@@ -133,6 +133,33 @@ function nuxtChecks() {
 }
 const NUXT_LANG = { en: "en-US", uk: "uk-UA", ar: "ar-SA", arDir: true };
 
+/** The `never` variant of the Nuxt 4 app (`COMVI_E2E_NEVER=1`, lot C1): one unprefixed table. */
+function neverChecks() {
+  return [
+    { name: "/ is English", path: "/", status: 200, lang: "en-US" },
+    {
+      name: "a German path on a first visit is German (the slug's locale)",
+      path: "/ueber-uns",
+      headers: { "accept-language": "fr" },
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "a prefix selects the locale and is removed",
+      path: "/de/about",
+      redirect: "/ueber-uns",
+    },
+    {
+      name: "a cookie wins over the slug",
+      path: "/ueber-uns",
+      headers: { cookie: "comvi_locale=en" },
+      redirect: "/about",
+    },
+    { name: "a page outside i18n is served", path: "/internal", status: 200 },
+    { name: "a page outside i18n with a prefix is a 404", path: "/de/internal", status: 404 },
+  ];
+}
+
 const APPS = {
   next: { kind: "next", framework: "next", major: 15, checks: commonChecks({ lang: NEXT_LANG }) },
   next16: {
@@ -184,6 +211,18 @@ const APPS = {
       keepCatchAll: true,
     },
     checks: nuxtChecks(),
+  },
+  // Lot C1: `localePrefix: "never"` with `comvi.pathnames`, the Nuxt 4 app built with
+  // `COMVI_E2E_NEVER=1` (its nuxt.config's variant). Installed like a floor (its own build
+  // output), on the Nuxt the workspace app has; its own spec, `nuxt-never.spec.ts`.
+  "nuxt4-never": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-never.spec.ts",
+    floor: { from: "nuxt4", pins: { nuxt: "4.6.2" }, overrides: {}, env: { COMVI_E2E_NEVER: "1" } },
+    checks: neverChecks(),
   },
   "nuxt4-floor": {
     kind: "nuxt",
@@ -722,7 +761,7 @@ async function buildFloors(names) {
         path.join(dir, ".npmrc"),
         FLOOR_NPMRC + isolatedCache(dir) + scopeRegistryLine(registry.url),
       );
-      const env = tempInstallEnv(process.env, { CI: "1", ...NUXT_ENV });
+      const env = tempInstallEnv(process.env, { CI: "1", ...NUXT_ENV, ...floor.env });
       console.log(`test-apps-smoke: installing the ${name} stand in ${dir}`);
       const install = await run("pnpm", ["install", "--no-frozen-lockfile", "--ignore-workspace"], {
         cwd: dir,
@@ -795,7 +834,7 @@ async function browserScenarios(name, app, dir, base) {
         E2E_APP_DIR: dir,
         E2E_LOCALES_DIR: LOCALES,
         E2E_OUTPUT_DIR: path.join(ROOT, "test-results/test-apps-smoke", name),
-        E2E_SPEC: `${app.kind}.spec.ts`,
+        E2E_SPEC: app.spec ?? `${app.kind}.spec.ts`,
       },
     },
   );
@@ -877,7 +916,7 @@ async function smoke(name) {
       name:
         app.kind === "next"
           ? "next.spec.ts (lot 6a scenarios, Chromium)"
-          : "nuxt.spec.ts (lot 7 scenarios, Chromium)",
+          : `${app.spec ?? "nuxt.spec.ts"} (Chromium)`,
       problems: await browserScenarios(
         name,
         app,

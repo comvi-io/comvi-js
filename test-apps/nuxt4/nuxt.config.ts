@@ -7,6 +7,13 @@ import es from "../locales/es.json";
 type NuxtVitePlugin = NonNullable<NonNullable<NuxtConfig["vite"]>["plugins"]>[number];
 const tailwindVitePlugin = tailwindcss() as unknown as NuxtVitePlugin;
 
+/**
+ * comvi-e2e: the `never` variant (lot C1, the `nuxt4-never` stand of the smoke runner, set by
+ * `COMVI_E2E_NEVER=1` at build time): one unprefixed URL table for every locale, a small map,
+ * no root catch-all (beside a translated dynamic page under `never` it is a build error).
+ */
+const NEVER = process.env.COMVI_E2E_NEVER === "1";
+
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   css: ["~/assets/css/main.css"],
@@ -36,26 +43,46 @@ export default defineNuxtConfig({
       { code: "ar", name: "Arabic", language: "ar-SA", dir: "rtl" },
     ],
     defaultLocale: "en",
-    localePrefix: "as-needed",
+    localePrefix: NEVER ? "never" : "as-needed",
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
     messages: { es },
     // Localized pathnames (lot B-Nuxt): the pages under `app/pages/{about,blog,docs,news,team}`
     // and a root catch-all outside the map (`[...slug].vue`), which the module lists.
-    pathnames: {
-      "/about": { de: "/ueber-uns", uk: "/про-нас" },
-      "/blog/[slug]": { de: "/artikel/[slug]" },
-      "/blog/new": { de: "/artikel/neu" },
-      "/docs/[...path]": { de: "/doku/[...path]" },
-      "/news/[id]": { de: "/neu/[id]" },
-      "/news/sale": { de: "/rabatt" },
-      "/team": { de: "/mannschaft" },
-      "/team/[member]": { de: "/mannschaft/[member]" },
-    },
+    pathnames: NEVER
+      ? {
+          "/about": { de: "/ueber-uns", fr: "/a-propos" },
+          "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
+          "/internal": false,
+          "/post/[slug]": { de: "/beitrag/[slug]" },
+        }
+      : {
+          "/about": { de: "/ueber-uns", uk: "/про-нас" },
+          "/blog/[slug]": { de: "/artikel/[slug]" },
+          "/blog/new": { de: "/artikel/neu" },
+          "/docs/[...path]": { de: "/doku/[...path]" },
+          "/news/[id]": { de: "/neu/[id]" },
+          "/news/sale": { de: "/rabatt" },
+          "/team": { de: "/mannschaft" },
+          "/team/[member]": { de: "/mannschaft/[member]" },
+          // Lot C1: a page outside i18n, a page switched off in German, translated values.
+          "/internal": false,
+          "/promo": { de: false, uk: "/akciya" },
+          "/post/[slug]": { de: "/beitrag/[slug]" },
+        },
     // No `i18nModule`: `app/comvi.i18n.ts` is picked up by convention (srcDir, then
     // rootDir). The Nuxt 3 test app names it explicitly, so both paths stay exercised.
   },
+
+  hooks: NEVER
+    ? {
+        "pages:extend"(pages) {
+          const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));
+          if (at >= 0) pages.splice(at, 1);
+        },
+      }
+    : {},
 
   devtools: { enabled: false },
   telemetry: false,

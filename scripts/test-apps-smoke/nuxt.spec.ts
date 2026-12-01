@@ -1263,3 +1263,138 @@ test("20: the production client build carries nothing of development or validati
   ])
     expect(client, text).not.toContain(text);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Lot C1: `false` and translated parameter values in the app's map. `/internal` is a page
+// outside i18n, `/promo` is switched off in German, `/post/[slug]` names its slug in each
+// locale with `useLocaleParams` (`hello` / `hallo` / `pryvit`).
+// ---------------------------------------------------------------------------------------------
+
+/** A direct entry, every redirect followed by hand: the statuses, the final URL, Set-Cookie. */
+async function enter(request: APIRequestContext, url: string, cookie?: string) {
+  const statuses: number[] = [];
+  const cookies: string[] = [];
+  let r = await get(request, url, cookie ? { cookie: `comvi_locale=${cookie}` } : {});
+  for (;;) {
+    statuses.push(r.status());
+    const set = r.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie");
+    cookies.push(
+      ...set.map((h) => h.value.split(";")[0]!).filter((c) => c.startsWith("comvi_locale=")),
+    );
+    if (r.status() !== 307 || statuses.length > 3) break;
+    url = new URL(r.headers()["location"]!, new URL(url, BASE)).pathname;
+    r = await get(request, url, cookie ? { cookie: `comvi_locale=${cookie}` } : {});
+  }
+  const html = await r.text();
+  return { statuses, final: url, cookies, mark: markOf(html), html };
+}
+
+test("21a: false, direct entry: outside i18n bypassed (no cookie), 404 with a prefix, a locale switched off 404s, the others answer", async ({
+  request,
+}) => {
+  const rows: Array<[string, string | undefined, number[], string, string | null]> = [
+    ["/internal", "de", [200], "/internal", "/internal"],
+    ["/de/internal", undefined, [404], "/de/internal", null],
+    ["/uk/internal", "uk", [404], "/uk/internal", null],
+    ["/de/promo", "de", [404], "/de/promo", null],
+    ["/promo", "de", [200], "/promo", "/promo"],
+    ["/uk/akciya", "uk", [200], "/uk/akciya", "/promo"],
+    ["/uk/promo", "uk", [307, 200], "/uk/akciya", "/promo"],
+    ["/post/hello", undefined, [200], "/post/hello", "/post/[slug]"],
+    ["/de/beitrag/hallo", "de", [200], "/de/beitrag/hallo", "/post/[slug]"],
+    ["/de/post/hallo", "de", [307, 200], "/de/beitrag/hallo", "/post/[slug]"],
+  ];
+  for (const [url, cookie, statuses, final, page] of rows) {
+    const r = await enter(request, url, cookie);
+    expect({ url, statuses: r.statuses, final: r.final, page: r.mark?.page ?? null }).toEqual({
+      url,
+      statuses,
+      final,
+      page,
+    });
+  }
+  // A page outside i18n writes no cookie, whatever the request carries.
+  expect((await enter(request, "/internal", "de")).cookies).toEqual([]);
+  expect((await enter(request, "/internal")).cookies).toEqual([]);
+  // The 404s write none either.
+  expect((await enter(request, "/de/internal")).cookies).toEqual([]);
+  expect((await enter(request, "/de/promo")).cookies).toEqual([]);
+});
+
+test("21b: false and values in the server HTML: alternates leave the disabled locale out, none for a page outside i18n, each locale's own slug; the inert link", async ({
+  request,
+}) => {
+  const link = (lang: string, href: string) =>
+    `<link rel="alternate" hreflang="${lang}" href="https://example.com${href}">`;
+  const post = (await enter(request, "/post/hello")).html;
+  expect(post).toContain('<link rel="canonical" href="https://example.com/post/hello">');
+  expect(post).toContain(link("de-DE", "/de/beitrag/hallo"));
+  expect(post).toContain(link("uk-UA", "/uk/post/pryvit"));
+  // The page's own links come after its values; the layout's switch renders before them on
+  // the server (the named limit): the untranslated slug until hydration.
+  expect(testAttr(post, "page-switch-de", "href")).toBe("/de/beitrag/hallo");
+  expect(testAttr(post, "page-link-uk", "href")).toBe("/uk/post/pryvit");
+  expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hello");
+  const promo = (await enter(request, "/promo")).html;
+  expect(promo).not.toContain('hreflang="de-DE"');
+  expect(promo).toContain(link("uk-UA", "/uk/akciya"));
+  const inert = /<a\b[^>]*data-testid="promo-de"[^>]*>/.exec(promo)?.[0] ?? "";
+  expect(inert).toContain('role="link"');
+  expect(inert).toContain('aria-disabled="true"');
+  expect(inert).not.toContain("href=");
+  expect(testAttr(promo, "promo-uk", "href")).toBe("/uk/akciya");
+  const internal = (await enter(request, "/internal")).html;
+  expect(internal).not.toContain('rel="canonical"');
+  expect(internal).not.toContain('rel="alternate"');
+});
+
+test("21c: in a browser: after hydration the layout's switch names the translated slug and lands there; console clean", async ({
+  page,
+}) => {
+  await page.goto("/post/hello");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  await id(page, "switch-de").click();
+  await expect(page).toHaveURL(/\/de\/beitrag\/hallo$/);
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');
+  expect(await cookieOf(page)).toBe("de");
+  // Navigating away clears them: another page's switch has its own path.
+  await id(page, "nav-plurals").click();
+  await expect(page).toHaveURL(/\/de\/plurals$/);
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/plurals");
+});
+
+test("21d: in a browser: the inert link does nothing; a page outside i18n leaves the cookie alone; a client navigation to a disabled locale is the 404", async ({
+  page,
+}) => {
+  await page.goto("/promo");
+  await hydrated(page);
+  expect(await cookieOf(page)).toBeUndefined();
+  // Playwright refuses to act on an aria-disabled element: the events are dispatched.
+  await expect(id(page, "promo-de")).toBeDisabled();
+  await id(page, "promo-de").dispatchEvent("click");
+  await id(page, "promo-de").dispatchEvent("keydown", { key: "Enter" });
+  expect(new URL(page.url()).pathname).toBe("/promo");
+  await page.goto("/internal");
+  await hydrated(page);
+  await expect(id(page, "page-mark")).toHaveAttribute("data-page", "/internal");
+  expect(await cookieOf(page)).toBeUndefined();
+  // A client navigation: the router's push to a URL the routing answers with a 404.
+  const shown = await page.evaluate(async () => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    // The route middleware ends the navigation with Nuxt's 404: the push rejects with it.
+    const failure = await app.config.globalProperties.$router.push("/de/promo").then(
+      () => null,
+      (e: { statusCode?: number }) => e.statusCode ?? String(e),
+    );
+    for (let i = 0; i < 100 && !document.querySelector('[data-testid="error-title"]'); i++)
+      await new Promise((r) => setTimeout(r, 20));
+    return { failure, error: !!document.querySelector('[data-testid="error-title"]') };
+  });
+  expect(shown).toEqual({ failure: 404, error: true });
+  expect(await cookieOf(page)).toBeUndefined();
+});
