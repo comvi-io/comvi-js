@@ -296,6 +296,54 @@ unknown `comvi` key is a build error. `useLocalePath()`,
 `useLocaleHead()` adds canonical, hreflang and `og:locale`
 ([Nuxt guide](https://comvi.io/docs/i18n/nuxt)).
 
+## Localized pathnames
+
+`pathnames` gives a page its own path in a locale. The key is the page's path as its file names it
+(`pages/blog/[slug].vue` is `/blog/[slug]`); a locale without a value keeps the key's path:
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    pathnames: {
+      "/about": { de: "/ueber-uns" },
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+    },
+  },
+});
+```
+
+A translation renames literal segments only: `[name]`, `[[name]]` and `[...name]` keep their
+place and their name (`/blog/[slug]` → `/artikel/[slug]`, not `/[slug]`). A key's literal segments
+use `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` only; values are readable text in any script
+(`/über-uns`), sent encoded. `/de/blog/hello` redirects once (307) to `/de/artikel/hello`; a URL
+that names a page by another locale's path redirects to this locale's. The map's paths are
+case-sensitive: `/de/artikel/NEU` is the `[slug]` page even beside a `/blog/new` → `/artikel/neu`.
+
+`useLocalePath()`, `<NuxtLinkLocale>` and `useLocaleRoute()` take the page's own path
+(`/blog/hello`), any locale's path of it (`/artikel/hello`) or a named route (`{ name: "blog-slug",
+params }`), and return the path in the target locale. `useSwitchLocalePath()` and
+`useLocaleHead()` read the page on screen by its route, so its params carry over, and canonical
+and hreflang name each locale's own path.
+
+The module checks the map against your pages at build time, and stops the build when:
+
+- a key names no page;
+- a route name ends in `___<locale>` or `___default` (the names the module gives its routes):
+  rename it with `definePageMeta({ name })`;
+- two pages have one route name (`p/[id].vue` and `p/[[id]].vue`): name one of them;
+- an `alias` of a page outside the map matches the map's paths: list the page with `{}`.
+
+A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
+is listed by the module, as if written with `{}`, and follows the same rules; a root catch-all is
+then every locale's own path for any URL no other page has. `[...name]` also matches the empty
+path, as Nuxt's own catch-all does. A URL that differs only in case from a page that overlaps
+nothing of the map still reaches that page. `pathnames` with `localePrefix: "never"` arrives in a
+later 0.8 release and stops the build until then.
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
