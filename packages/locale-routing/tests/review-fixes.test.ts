@@ -35,7 +35,17 @@ const read = (c: ReturnType<typeof compiled>, path: string, locale: string) => {
 describe("1. captures are prototype-safe", () => {
   // Names an object inherits: read as a capture they were a function (`constructor`) or
   // the prototype (`__proto__`); assigned, `__proto__` was lost.
-  const NAMES = ["constructor", "__proto__", "toString"];
+  // `__proto__` itself is rejected since B1r2 item 4 (the routers drop it): see below.
+  const NAMES = ["constructor", "toString", "hasOwnProperty", "prototype"];
+
+  it("__proto__ is not a parameter name: the validator and compile reject it", () => {
+    expect(() =>
+      validatePathnames({ "/a/[__proto__]": {} }, LOCALES, "@comvi/test", { emptyRest: false }),
+    ).toThrow(/cannot be named __proto__/);
+    expect(() => compilePathnames({ "/a/[__proto__]": {} }, false)).toThrow(
+      expect.objectContaining({ code: "segment" }),
+    );
+  });
 
   for (const name of NAMES) {
     it(`Next: an optional catch-all named ${name}, absent and present`, () => {

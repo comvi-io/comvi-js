@@ -785,6 +785,8 @@ export interface GateResult {
   rootCatchAll: number;
   /** first responses compared with the reference resolver (i) */
   oracleChecked: number;
+  /** Next: a captured `_NEXTSEP_…` segment, which Next's matcher strips (named case) */
+  nextSep: number;
   /** accepted configurations with two pages meeting at different rank in a namespace */
   withRankedIntersection: number;
   /** accepted configurations where some request's fixed point took an owner hop */
@@ -811,6 +813,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     neverLimit: 0,
     rootCatchAll: 0,
     oracleChecked: 0,
+    nextSep: 0,
     withRankedIntersection: 0,
     withOwnerHop: 0,
     withPublicHop: 0,
@@ -872,7 +875,13 @@ function defects(config: Config, result?: GateResult): string[] {
   const capped = routingWork.capped;
   const tokens = requestTokens(config);
   const alphabet = [...tokens.base, "z", "de"];
-  const all = urls(alphabet, [...locales.filter((l) => l !== "de"), ...tokens.lower, "a%2Fb"]);
+  // `_NEXTSEP_z`: Next's matcher strips a leading `_NEXTSEP_` from a captured value (named case).
+  const all = urls(alphabet, [
+    ...locales.filter((l) => l !== "de"),
+    ...tokens.lower,
+    "a%2Fb",
+    "_NEXTSEP_z",
+  ]);
   const keys = Object.keys(config.map);
   const requestPaths = [
     ...all.map((u) => "/" + u.join("/")),
@@ -1060,8 +1069,18 @@ function defects(config: Config, result?: GateResult): string[] {
       const rootIndex =
         !page && canonical === "/" && hit !== undefined && /^\/\[\[\.{3}\w+\]\]$/.test(hit.key);
       if (rootIndex && result) result.rootCatchAll++;
+      // Named case: Next's own matcher removes a leading `_NEXTSEP_` from a captured
+      // segment (`/en/p/_NEXTSEP_q` → `"q"`), with or without Comvi.
+      const nextSep =
+        page !== undefined &&
+        hit?.key === page.key &&
+        !same(decoded!, captures as never) &&
+        same(JSON.parse(JSON.stringify(decoded!).replace(/"_NEXTSEP_/g, '"')), captures as never);
+      if (nextSep && result) result.nextSep++;
       const ok = page
-        ? hit?.key === page.key && dispatched === answer.locale && same(decoded!, captures as never)
+        ? hit?.key === page.key &&
+          dispatched === answer.locale &&
+          (same(decoded!, captures as never) || nextSep)
         : !hit || !keys.includes(hit.key) || rootIndex;
       if (!ok)
         out.push(
@@ -1361,6 +1380,22 @@ export const MUST_ACCEPT: Array<[string, Config]> = [
     cfg("next", "as-needed", { "/about": { de: "/info" }, "/info-page": { fr: "/info" } }),
   ],
   [
+    "prototype-like parameter names reach the page intact (Next)",
+    cfg("next", "as-needed", {
+      "/p/[prototype]": { de: "/q/[prototype]" },
+      "/r/[toString]/[hasOwnProperty]": {},
+      "/s/[[...constructor]]": {},
+    }),
+  ],
+  [
+    "prototype-like parameter names reach the page intact (Nuxt)",
+    cfg("nuxt", "always", {
+      "/p/[prototype]": { de: "/q/[prototype]" },
+      "/r/[toString]/[[valueOf]]": {},
+      "/s/[...constructor]": {},
+    }),
+  ],
+  [
     "never: a literal sibling the same in every locale",
     cfg("next", "never", { "/p/[x]": {}, "/p/new": {} }),
   ],
@@ -1407,6 +1442,7 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.e1, summary).toBeGreaterThan(0);
     expect(result.e2, summary).toBeGreaterThan(0);
     expect(result.neverLimit, summary).toBeGreaterThan(0);
+    expect(result.nextSep, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
     expect(result.withRankedIntersection, summary).toBeGreaterThanOrEqual(FLOORS.ranked);
     expect(result.withOwnerHop, summary).toBeGreaterThanOrEqual(FLOORS.owner);

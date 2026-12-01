@@ -318,6 +318,17 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
   ],
   segment: [
     {
+      why: "a parameter named __proto__ (Next and vue-router drop it from their params)",
+      run: () => check({ "/a/[__proto__]": { de: "/b/[__proto__]" } }),
+      message:
+        /pathnames\["\/a\/\[__proto__\]"\]` has a segment outside the grammar \("\[__proto__\]": a parameter cannot be named __proto__, the routers drop it from the params\)/,
+    },
+    {
+      why: "__proto__ as a catch-all (Nuxt)",
+      run: () => check({ "/a/[...__proto__]": {} }, NUXT),
+      message: /cannot be named __proto__/,
+    },
+    {
       why: "a parameter that is not a whole segment",
       run: () => check({ "/users-[group]": {} }),
       message:

@@ -88,6 +88,12 @@ export function parseTemplate(
     ) {
       return ["segment", ` ("${segment}")`];
     }
+    // Next and vue-router keep params in ordinary objects, which drop `__proto__` (B1r2 item 4).
+    if (m[3] === "__proto__")
+      return [
+        "segment",
+        ` ("${segment}": a parameter cannot be named __proto__, the routers drop it from the params)`,
+      ];
     names.push(m![3]!);
     if (!m![1] && !m![2]) f.push({ n: m![3]! });
     else {
