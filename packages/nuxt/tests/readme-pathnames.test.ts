@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { validatePathnames } from "../src/runtime/_vendor/locale-routing";
+import { unprefixedLocales, validatePathnames } from "../src/runtime/_vendor/locale-routing";
 
 const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
 const blocks = [
@@ -27,12 +27,12 @@ describe("README pathnames snippets", () => {
     }
     const map = new Function(`return (${code.slice(start, end + 1)})`)();
     const codes = new Function(`return (${locales})`)() as string[];
-    // The snippet's own default locale (the module's default is "en").
-    const defaultLocale = /defaultLocale:\s*["']([^"']+)["']/.exec(code)?.[1] ?? "en";
+    // The snippet's own mode (the module's default is "as-needed"): the core's U for it.
+    const mode = (/localePrefix:\s*["']([^"']+)["']/.exec(code)?.[1] ?? "as-needed") as never;
     expect(() =>
       validatePathnames(map, codes, "@comvi/nuxt", {
         emptyRest: true,
-        unprefixed: [defaultLocale],
+        unprefixed: unprefixedLocales(mode, codes) ?? [],
       }),
     ).not.toThrow();
   });

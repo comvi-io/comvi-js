@@ -1,5 +1,5 @@
 import { useRoute, useRuntimeConfig, useRouter } from "#app";
-import { currentParams } from "./useLocaleParams";
+import { useCurrentParams } from "./useLocaleParams";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
@@ -129,6 +129,7 @@ export function useLocaleUrl() {
   const current = useLocale();
   const router = useRouter();
   const route = useRoute();
+  const currentParams = useCurrentParams();
 
   const settings = { locales, defaultLocale, localePrefix };
 

@@ -2,7 +2,7 @@ import { useRuntimeConfig, useRoute } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix } from "../utils/locale-path";
 import { routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
-import { currentParams } from "./useLocaleParams";
+import { useCurrentParams } from "./useLocaleParams";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -36,6 +36,7 @@ export function useSwitchLocalePath() {
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const current = useLocale();
+  const currentParams = useCurrentParams();
 
   /**
    * @param locale - must be in the configured locales list; an unknown one

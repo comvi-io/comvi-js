@@ -47,8 +47,14 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
   state().value = { path: useRoute().path, value };
 }
 
-/** The values the page on screen set, if it is `route`'s. */
-export function currentParams(route: RouteLike): LocaleParams | undefined {
-  const bound = state().value;
-  return bound && bound.path === route.path ? toValue(bound.value) : undefined;
+/**
+ * The values the page on screen set, if they are `route`'s. Called in a composable's setup:
+ * the function it returns runs anywhere (a head entry is resolved outside the Nuxt context).
+ */
+export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefined {
+  const bound = state();
+  return (route) => {
+    const own = bound.value;
+    return own && own.path === route.path ? toValue(own.value) : undefined;
+  };
 }

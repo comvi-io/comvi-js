@@ -76,7 +76,12 @@ async function visit(
   const instance = fakeInstance(o.start ?? "en");
   const calls: string[] = [];
   const setLocale = instance.setLocale;
-  instance.setLocale = (l: string) => (calls.push(l), setLocale(l));
+  // A locale change outside a navigation is recorded in the cookie by the plugin: every
+  // setLocale of the middleware runs inside its navigation count.
+  instance.setLocale = (l: string) => (
+    calls.push((useNuxtApp() as { _comviNavigating?: number })._comviNavigating ? l : `${l}!`),
+    setLocale(l)
+  );
   setMockI18n(instance);
   if (o.cookie) setMockCookie("comvi_locale", o.cookie);
   const before = getMockCookieWrites("comvi_locale").length;
@@ -166,6 +171,7 @@ describe("t 1: the page is switched off in the selected locale", () => {
   it.each([true, false])("the locale from the prefix: 404 (server %s)", async (server) => {
     expect(await visit("/de/about", { server, cookie: "en" })).toMatchObject({
       status: 404,
+      setLocale: ["de"],
       locale: "de",
       cookie: null,
     });

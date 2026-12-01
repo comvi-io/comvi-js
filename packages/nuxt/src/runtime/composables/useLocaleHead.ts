@@ -6,7 +6,7 @@ import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { alternates as alternatesOf } from "#build/comvi.pathnames";
-import { currentParams } from "./useLocaleParams";
+import { useCurrentParams } from "./useLocaleParams";
 
 export interface LocaleHeadOptions {
   /**
@@ -73,6 +73,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const settings = { locales, defaultLocale, localePrefix };
   const current = useLocale();
   const route = useRoute();
+  const currentParams = useCurrentParams();
 
   const {
     addOgLocale = true,

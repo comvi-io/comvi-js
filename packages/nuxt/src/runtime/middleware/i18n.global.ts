@@ -111,8 +111,19 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Routing contract 5.3, decided before `setLocale`, the cookie and the prefix. The 404 is
   // rendered in the locale first selected; nothing is written.
   const notFound = async () => {
-    if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
-    return abortNavigation(createError({ statusCode: 404, statusMessage: "Page not found" }));
+    // Inside the navigation count: the plugin records a change outside a navigation.
+    const state = nuxtApp as unknown as Navigating;
+    state._comviNavigating = (state._comviNavigating ?? 0) + 1;
+    try {
+      if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
+    } finally {
+      state._comviNavigating--;
+    }
+    // Fatal: a client navigation shows the error page too, as a direct entry does (a non-fatal
+    // error would only reject the navigation and leave the page on screen).
+    return abortNavigation(
+      createError({ statusCode: 404, statusMessage: "Page not found", fatal: true }),
+    );
   };
   if (r && r.t === 2) {
     // A page outside i18n: with a locale prefix 404; at its own URL i18n is bypassed (no
