@@ -31,6 +31,7 @@ export type {
 import type {
   LocaleCookieConfig,
   LocaleDetectionConfig,
+  PathnamesMap,
   ResolvedLocaleDetection as SharedResolvedLocaleDetection,
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
@@ -76,6 +77,14 @@ export interface NuxtI18nOptions {
 
   /** Where a URL that names no locale reads it from, or `false` for none. */
   localeDetection?: LocaleDetectionConfig | false;
+
+  /**
+   * Localized pathnames: a page's path (its file's route, the key) and its path in each locale
+   * that renames it. A translation renames literal segments only; `[name]`, `[[name]]` and
+   * `[...name]` keep their place and name.
+   * @example { "/about": { de: "/ueber-uns" }, "/blog/[slug]": { de: "/artikel/[slug]" } }
+   */
+  pathnames?: PathnamesMap;
 
   /**
    * The time zone both the server and the browser format dates in. Required: a server
