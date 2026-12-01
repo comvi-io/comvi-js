@@ -292,6 +292,11 @@ export function pageAlternates(
 }
 
 type Alternates = { canonical?: string; languages?: Record<string, string> };
+/** A page identity (the core's), named here so a declaration names no private package. */
+type Identity = {
+  readonly key: string;
+  readonly captures: Readonly<Record<string, string | readonly string[]>>;
+};
 
 /**
  * The alternates of a page identity (5.3, 5.2): each locale's SEO URL (`pageUrl`, op 2) once,
@@ -299,15 +304,16 @@ type Alternates = { canonical?: string; languages?: Record<string, string> };
  */
 export function alternatesWith(
   routing: Routing,
-  compiled: CompiledPathnames,
-  ref: PageRef,
+  compiled: object,
+  ref: Identity,
   locale: string,
   langs: boolean,
   values?: LocaleParamsValue<string>,
 ): Alternates {
-  const bad = unusableLocales(compiled, ref, ref.key, values, false);
+  const c = compiled as CompiledPathnames;
+  const bad = unusableLocales(c, ref, ref.key, values, false);
   return collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
-    bad.has(l) ? undefined : pageUrl(compiled, routing, ref, l, { op: 2, values }) || undefined,
+    bad.has(l) ? undefined : pageUrl(c, routing, ref, l, { op: 2, values }) || undefined,
   );
 }
 
@@ -321,8 +327,8 @@ const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n)
  * (the author sees it where the data is given); in production such a locale has no URL.
  */
 export function unusableLocales(
-  compiled: CompiledPathnames | undefined,
-  ref: PageRef | undefined,
+  compiled: object | undefined,
+  ref: Identity | undefined,
   path: string,
   values: LocaleParamsValue<string> | undefined,
   quiet: boolean,
@@ -332,7 +338,7 @@ export function unusableLocales(
     const given = own(values!, l) && values![l];
     if (!given) continue;
     try {
-      if (compiled && ref) localizedRef(compiled, ref, values, l);
+      if (compiled && ref) localizedRef(compiled as CompiledPathnames, ref, values, l);
       else {
         const name = Object.keys(given).find((n) => given[n] !== undefined);
         if (name !== undefined)
@@ -355,7 +361,11 @@ export function unusableLocales(
  * The page the browser's `pathname` is in `locale`, as `useSwitchLocalePath` and
  * `<LocaleParams>` read it.
  */
-export function currentPage(routing: Routing, pathname: string, locale: string) {
+export function currentPage(
+  routing: Routing,
+  pathname: string,
+  locale: string,
+): { rest: string; compiled: object | undefined; ref: Identity | undefined } {
   const rest = stripLocalePrefix(pathname, routing.locales);
   const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
   const found =
@@ -483,7 +493,9 @@ export function switchLocalePath(
     return localizeHref(rest, target);
   }
   const urlRouting = op ? getSwitchRouting(routing) : routing;
-  const { rest, compiled, ref } = currentPage(routing, pathname, current);
+  const page = currentPage(routing, pathname, current);
+  const { rest, ref } = page;
+  const compiled = page.compiled as CompiledPathnames | undefined;
   // Unusable translated values (fix round item 2): no URL in that locale, never a throw here
   // (`<LocaleParams>` reports them in development where they are given).
   if (unusableLocales(compiled, ref, rest, values, true).has(target)) return "";

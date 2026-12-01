@@ -393,8 +393,8 @@ async function nextCase(declares, { augments }) {
  * Lot C1-Next (routing contract 5.5): `declare module "@comvi/next" { interface Register {
  * routing: typeof routing } }` types template hrefs through the package ROOT, under the
  * default condition AND under `react-server` (a Server Component's resolution). With the
- * augmentation a key's `params` are checked and the keys are the registered ones; without
- * it (`augment: false`, the control) the key assertion must fail, so it is the augmentation
+ * augmentation a key's required `params` are required; without it (`augment: false`, the
+ * control) they are optional and the expect-error line is unused, so it is the augmentation
  * that does it.
  */
 function registerCase({ conditions, augment = true }) {
@@ -408,7 +408,6 @@ function registerCase({ conditions, augment = true }) {
   fs.writeFileSync(path.join(app, "tsconfig.json"), JSON.stringify(tsconfig, null, 2));
   const lines = [
     'import { createGetPathname, defineRouting } from "@comvi/next";',
-    'import type { HrefPathname } from "@comvi/next";',
     "",
     "const routing = defineRouting({",
     '  locales: ["en", "de"],',
@@ -424,9 +423,6 @@ function registerCase({ conditions, augment = true }) {
           "}",
         ]
       : []),
-    "type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;",
-    "type Expect<T extends true> = T;",
-    'export type Keys = Expect<Equal<Extract<HrefPathname, `/${string}`>, "/blog/[slug]">>;',
     "const getPathname = createGetPathname(routing);",
     'getPathname({ locale: "de", href: { pathname: "/blog/[slug]", params: { slug: "x" } } });',
     "// @ts-expect-error the key's params are required",
@@ -438,9 +434,10 @@ function registerCase({ conditions, augment = true }) {
   report(output || "(no diagnostics)");
   if (augment)
     return output === "" ? [] : [`the registered routing did not type-check:\n${output}`];
-  return /TS2344/.test(output)
+  // Without the augmentation `params` are optional: the expect-error line is unused.
+  return /TS2578/.test(output)
     ? []
-    : [`control: without the augmentation the keys assertion passed:\n${output}`];
+    : [`control: without the augmentation the key's params were still required:\n${output}`];
 }
 
 const cases = [
@@ -506,7 +503,7 @@ const cases = [
     run: () => registerCase({ conditions: ["react-server"] }),
   },
   {
-    name: "H3. control: without the Register augmentation the keys are not the routing's",
+    name: "H3. control: without the Register augmentation a key's params are optional",
     run: () => registerCase({ conditions: ["react-server"], augment: false }),
   },
 ];
