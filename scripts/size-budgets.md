@@ -2600,3 +2600,33 @@ graph loses `localizedRef`, the parameter encoder and its error text. Item 7: th
 built as a plain URL with the base path and the query. The client fixture renders the provider
 only: the navigation items (BLOCKER, 1, 2, 5, 6, 11) add bytes no fixture measures. Budgets
 lowered to ceil(measured × 1.05).
+
+## 2026-12-01: lot C1-Nuxt fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026. Same method as the C1-Nuxt table (the Nuxt rows, `packages/nuxt/src`
+at each commit, the fixtures as at the end). Four rows rebaselined (budget = ceiling =
+ceil(measured × 1.05)); `fw-nuxt-module` within budget.
+
+| Step (commit)                                                                                  |     client | client-map |     server | server-map |     module |
+| ---------------------------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`4492326a`; the integration merge `84fc8338` moved nothing)                             |     12,546 |     15,853 |     13,088 |     16,378 |     28,412 |
+| S3 no `/undefined`: 404 when the rendered locale has no URL (`2083c4f7`)                       |        +11 |        +26 |        +23 |        +25 |          0 |
+| S4 Accept-Language among the allowed locales (`56ef976a`)                                      |         +8 |         +8 |         +9 |         +7 |          0 |
+| S8 numbers in params (`183ee849`)                                                              |          0 |        +59 |          0 |        +60 |          0 |
+| S5 the reselection's followed run writes no cookie (`0a3f23f0`)                                |        +52 |        +48 |        +52 |        +52 |          0 |
+| S1/S2/N4 useLocaleParams per component, any page through the router, dev re-check (`bb4df7ea`) |       +595 |       +583 |       +635 |       +624 |          0 |
+| S1c parent values while active (`9da508a4`)                                                    |         +2 |         +2 |         +3 |         +2 |          0 |
+| S6/S7 a nested section out of i18n (`eca2dc4c`)                                                |          0 |          0 |          0 |          0 |       +123 |
+| S9 the 5.3 branch and the slug read behind `#build/comvi.pathnames` (`42a2a5d0`)               |        −17 |       +143 |        −17 |       +145 |          0 |
+| N2 inert slot props (`4be74d7a`)                                                               |        +20 |        +18 |        +20 |        +20 |          0 |
+| N6 no dead never records (`c00ef3c0`)                                                          |          0 |          0 |          0 |          0 |       +118 |
+| N5 no cookie in the error app (`33436bf2`)                                                     |         −1 |          0 |         +6 |         +6 |          0 |
+| **end**                                                                                        | **13,216** | **16,740** | **13,819** | **17,319** | **28,653** |
+
+Budgets: client 13,149 → 13,877; client-map 16,391 → 17,577; server 13,722 → 14,510; server-map
+16,953 → 18,185. What an app without a map pays for S2 (useLocaleParams off the map: the
+component-bound slot, the merge over the route's params, the router resolution, the head
+override): about +595 B of the +670. S9 moved the 5.3 branch out of the no-map graph (−17 B on
+the no-map rows; the map rows carry it, +143/+145). The fixtures keep the namespace import: an
+app's bundle keeps every export of `#build/comvi.pathnames` that a runtime file imports, which
+is all of them.
