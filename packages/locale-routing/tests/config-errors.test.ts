@@ -110,16 +110,6 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       run: () => validatePathnames({ "/blog": { de: "/artikel/[slug]" } }, LOCALES, PKG),
       message: /pathnames\["\/blog"\]\["de"\]` is not available yet/,
     },
-    {
-      why: "false for a whole page",
-      run: () => validatePathnames({ "/admin": false }, LOCALES, PKG),
-      message: /pathnames\["\/admin"\]` is not available yet.*`false`/,
-    },
-    {
-      why: "false for one locale",
-      run: () => validatePathnames({ "/about": { de: false } }, LOCALES, PKG),
-      message: /pathnames\["\/about"\]\["de"\]` is not available yet.*`false`/,
-    },
   ],
   not_absolute: [
     {
@@ -490,6 +480,22 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         ),
       message:
         /pathnames\["\/a\/\[s\]"\]` as a key \("\/a\/\[s\]"\) matches the same unprefixed URLs .* \(`pathnames\["\/b\/\[s\]"\]` in "de", "\/a\/\[s\]"\)/,
+    },
+  ],
+  unprefixed_false: [
+    {
+      why: "never: a locale switched off for one page (one URL serves every locale)",
+      run: () => check({ "/about": { de: false } }, NEVER),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/about"\]\["de"\]` cannot be `false` where locales share one unprefixed route table \(`localePrefix: "never"`\): one URL serves every locale there\.$/,
+    },
+  ],
+  all_false: [
+    {
+      why: "a page switched off in every locale, the default included",
+      run: () => check({ "/about": { en: false, de: false, uk: false } }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/about"\]` is `false` in every locale: write `false` for the page to take it out of i18n, or remove the page\.$/,
     },
   ],
   unprefixed_shadow: [

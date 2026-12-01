@@ -176,8 +176,13 @@ export interface CompiledPathnames {
 /**
  * An incoming URL read in a locale (design note A.1). `t: 0` enabled there, with `via` 1 (the
  * locale's own record), 2 (a displaced key, or the page moved to its fixed point) or 3
- * (another locale's record); `t: 1` the page is disabled in the locale and `t: 2` it is
- * outside i18n (both lot C1); `undefined` not in the map.
+ * (another locale's record); `undefined` not in the map. Routing contract 5.3 (B.4):
+ * - `t: 1` the page is `false` in the render locale. With the locale from the URL's prefix or
+ *   the app's own detector: 404. Otherwise ONE reselection: the same sources in the same
+ *   order, a candidate kept only where the page has a URL (`ok = l => pathIn(c, ref, l) !==
+ *   undefined`), the page kept (`key`, `captures`), the path not read again; no candidate: 404.
+ * - `t: 2` the page is `false` (outside i18n): with a locale prefix 404, without one the
+ *   request bypasses i18n entirely (no locale, no cookie, no rewrite, no redirect).
  */
 export type Resolved =
   | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
@@ -194,8 +199,10 @@ interface Pattern {
 interface Page {
   /** the key's template */
   k: Template;
-  /** locale → the value's template */
-  v: Map<string, Template>;
+  /** locale → the value's template; `null`: the locale is `false` (no record there) */
+  v: Map<string, Template | null>;
+  /** 1: the page is `false`, outside i18n (its key is its record in every locale) */
+  x?: 1;
 }
 /** One-letter fields: they are not mangled, and this ships to the Edge. */
 interface Compiled {
@@ -279,9 +286,11 @@ export function compilePathnames(
       patterns = true;
       c.b++;
     }
-    const byLocale = p[key] || {};
-    for (const locale in byLocale) {
-      const value = byLocale[locale];
+    const byLocale = p[key];
+    if (byLocale === false) page.x = 1;
+    for (const locale in byLocale || {}) {
+      const value = (byLocale as Record<string, string | false | undefined>)[locale];
+      if (value === false) page.v.set(locale, null);
       if (typeof value !== "string") continue;
       page.v.set(locale, parse(value, key, locale));
       c.v.add(locale);
@@ -354,8 +363,11 @@ function match(t: Template, s: Split): Record<string, string | string[]> | undef
   return captures;
 }
 
-/** The record of a page in a locale: its value, else its key (design note B.1). */
-const recordOf = (page: Page, locale: string): Template => page.v.get(locale) || page.k;
+/** The record of a page in a locale: its value, else its key; none where it is `false` (B.1). */
+const recordOf = (page: Page, locale: string): Template | undefined => {
+  const value = page.v.get(locale);
+  return value === null ? undefined : value || page.k;
+};
 
 /** The ranked pattern list of a namespace (`""` the keys), built once. */
 function patternsOf(c: Compiled, ns: string): Pattern[] {
@@ -364,7 +376,7 @@ function patternsOf(c: Compiled, ns: string): Pattern[] {
     list = [];
     for (const [k, page] of c.p) {
       const p = ns ? recordOf(page, ns) : page.k;
-      if (!isLiteral(p)) list.push({ key: k, p, r: rankOf(p) });
+      if (p && !isLiteral(p)) list.push({ key: k, p, r: rankOf(p) });
     }
     list.sort((a, b) => compareRank(a.r, b.r));
     c.x!.set(ns, list);
@@ -409,9 +421,25 @@ function fill(t: Template, captures: Captures): string {
   return "/" + out.join("/");
 }
 
-/** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (C1). */
+/** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (5.3). */
 export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
-  return fill(recordOf((c as never as Compiled).p.get(ref.key)!, locale), ref.captures);
+  const record = recordOf((c as never as Compiled).p.get(ref.key)!, locale);
+  return record && fill(record, ref.captures);
+}
+
+/**
+ * Is the page enabled in `locale`: not `false` there (5.3)? A page outside i18n is (its key is
+ * its record everywhere); an unknown key is not. Reselection asks {@link pathIn} instead,
+ * which also leaves out a locale where the page's URL is another page's.
+ */
+export function enabledIn(c: CompiledPathnames, key: string, locale: string): boolean {
+  const page = (c as never as Compiled).p.get(key);
+  return !!page && page.v.get(locale) !== null;
+}
+
+/** Is the page `false`, outside i18n (5.3)? Its one URL is its key, never prefixed. */
+export function outsideI18n(c: CompiledPathnames, key: string): boolean {
+  return !!(c as never as Compiled).p.get(key)?.x;
 }
 
 /**
@@ -420,12 +448,15 @@ export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): stri
  * in a locale belongs to another page (E1: `/blog/[slug]` with slug `neu` → de
  * `/artikel/neu`, which is the `/news` page) has no URL in that locale: alternates omit it
  * and a switch to it is inert, as for a disabled page. Hreflang, canonical, switch links
- * and `formatUrl` all go through this.
+ * and `formatUrl` all go through this. `undefined` where the page is `false` (5.3); a page
+ * outside i18n has its key path in every locale ({@link outsideI18n}: never prefixed).
  */
 export function pathIn(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
   const path = pathOf(c, ref, locale);
   const r = path && resolvePath(c, path, locale);
-  return r && r.t === 0 && r.key === ref.key && canonicalOf(c, r) === canonicalOf(c, ref)
+  return r &&
+    r.key === ref.key &&
+    (r.t === 2 || (r.t === 0 && canonicalOf(c, r) === canonicalOf(c, ref)))
     ? path
     : undefined;
 }
@@ -486,6 +517,7 @@ export function resolvePath(
   // The fixed point (B.3) in the render locale: the canonical owner among the keys, then
   // the public winner among `render`'s records, until neither changes. A literal page is
   // its own. The public winner is known already only for the decode locale's own record.
+  // A page `false` in `render`, or outside i18n, has no public record: the walk stops there.
   let known = via === 1 && render === locale;
   for (let n = c.b; ;) {
     if (isLiteral(c.p.get(hit.key)!.k)) break;
@@ -501,15 +533,22 @@ export function resolvePath(
       via = 2;
       known = false;
     }
-    if (known) break;
-    const localized = split(pathOf(cp, hit, render)!);
+    if (known || c.p.get(hit.key)!.x) break;
+    const path = pathOf(cp, hit, render);
+    if (!path) break;
+    const localized = split(path);
     const pub = localized && winner(c, render, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;
     known = true;
   }
-  return { t: 0, key: hit.key, captures: hit.captures, via };
+  const page = c.p.get(hit.key)!;
+  return page.x
+    ? { t: 2, key: hit.key }
+    : page.v.get(render) === null
+      ? { t: 1, key: hit.key, captures: hit.captures }
+      : { t: 0, key: hit.key, captures: hit.captures, via };
 }
 
 /** An href the app wrote: the keys first, then a literal value of any locale if exactly one page has it. */
@@ -549,12 +588,13 @@ export function toCanonical(
   return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
 }
 
-/** The public prefix-less path of an href in `locale`; off the map: `path`. Trailing slash kept. */
+/** The public prefix-less path of an href in `locale`; off the map: `path`; `""` where the page is `false`. Trailing slash kept. */
 export function toLocalized(
   c: CompiledPathnames | undefined,
   path: string,
   locale: string,
 ): string {
   const r = c && resolveHref(c, path);
-  return r ? pathOf(c!, r, locale)! + trailing(path) : path;
+  const p = r && pathOf(c!, r, locale);
+  return r ? (p === undefined ? "" : p + trailing(path)) : path;
 }
