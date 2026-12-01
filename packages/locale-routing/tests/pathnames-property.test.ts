@@ -42,6 +42,7 @@
  * l. template hrefs (5.5): from (key, decoded params) every generated URL reads back as the
  *    same identity, or is `""` exactly where the reference says the identity has no URL;
  *    encoding errors are the reference's.
+ * m. `hasUrl` answers what `pageUrl(...) !== ""` answers without values, every operation.
  *
  * NOT covered here (each has its own tests): `formatUrl` and stage 0 of the generator,
  * `suffixFor` and `setQueryParamInSuffix`, `finishUrl` with `op` 1/2 or a `dest`,
@@ -77,6 +78,7 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  hasUrl,
   pageUrl,
   selectLocale,
   templateRef,
@@ -787,7 +789,7 @@ interface Answer {
 let reselectOk =
   (c: CompiledPathnames, ref: { key: string; captures: Captures }, routing: RoutingShape) =>
   (l: string) =>
-    pageUrl(c, routing, ref, l) !== "";
+    hasUrl(c, routing, ref, l);
 
 function middleware(
   config: Config,
@@ -834,7 +836,7 @@ function middleware(
     r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   if (r && r.t === 1) {
     if (urlLocale || detector) return { status: 404, locale };
-    // the adapter's recipe: `ok` = the page has a URL there (`pageUrl`, S2 included)
+    // the adapter's recipe: `ok` = the page has a URL there (`hasUrl`, S2 included)
     const ok = reselectOk(c, r, { ...routing, locales });
     const header = headerOf(locales, cookie);
     const again = selectLocale(
@@ -1131,6 +1133,8 @@ export interface GateResult {
   hrefLimit: number;
   /** (l) URLs with translated values (5.2) read back as the page with the TRANSLATED params */
   hrefTranslated: number;
+  /** (m) identities × locales × ops where hasUrl was compared with pageUrl */
+  hasUrlChecked: number;
   failures: string[];
 }
 
@@ -1173,6 +1177,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     hrefErrors: 0,
     hrefLimit: 0,
     hrefTranslated: 0,
+    hasUrlChecked: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -1556,6 +1561,16 @@ function defects(config: Config, result?: GateResult): string[] {
       );
     for (const locale of locales) {
       if (result) result.roundTrips++;
+      // hasUrl is pageUrl(...) !== "" without values, for every operation (review: hasUrl)
+      const R = { defaultLocale: locales[0]!, localePrefix: mode, locales };
+      for (const op of [0, 1, 2] as const) {
+        if (result) result.hasUrlChecked++;
+        const yes = hasUrl(c, R, { key, captures }, locale, op);
+        if (yes !== (pageUrl(c, R, { key, captures }, locale, { op }) !== ""))
+          out.push(
+            `(m) hasUrl ${key} ${JSON.stringify(captures)} in ${locale} op ${op} is ${yes}; pageUrl disagrees`,
+          );
+      }
       // The localized text, from the reference; the core's `pathOf` must agree.
       const text = recordText(config, key, locale);
       if (text === undefined) {
@@ -1726,6 +1741,10 @@ function defects(config: Config, result?: GateResult): string[] {
             continue;
           }
           if (result) result[values ? "hrefTranslated" : "hrefs"]++;
+          if (!values && !hasUrl(c, routing, ref, locale))
+            out.push(
+              `(m) hasUrl ${key} ${JSON.stringify(params)} in ${locale} is false; pageUrl gives ${url}`,
+            );
           const back = middleware(config, c, url, locale);
           const ok = refOutside(config, key)
             ? back.bypass === key
@@ -2214,7 +2233,14 @@ describe("the property gate (design note F.2 #1)", () => {
       "alternates",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
-    for (const n of ["hrefs", "hrefEmpty", "hrefErrors", "hrefLimit", "hrefTranslated"] as const)
+    for (const n of [
+      "hrefs",
+      "hrefEmpty",
+      "hrefErrors",
+      "hrefLimit",
+      "hrefTranslated",
+      "hasUrlChecked",
+    ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)
       (await import("node:fs")).writeFileSync(process.env.GATE_SUMMARY, summary);

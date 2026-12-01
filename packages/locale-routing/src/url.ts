@@ -147,20 +147,63 @@ function urlOf(
   o: FinishOptions & { slash?: boolean; values?: LocaleParams },
   rule: boolean,
 ): string {
+  // translated values only here: `hasUrl` (the middleware's) never reaches the encoder
+  const found = urlPath(
+    c,
+    routing,
+    o.values ? localizedRef(c, ref, o.values, locale) : ref,
+    locale,
+    o,
+    rule,
+  );
+  return found ? finishUrl(found[1], found[0] + (o.slash ? "/" : ""), locale, o) : "";
+}
+
+/**
+ * THE decision of {@link pageUrl} and {@link hasUrl}: the page's prefix-less path in `locale`
+ * and the routing that prefixes it, or `undefined` when it has no URL there. Imports nothing
+ * of the parameter encoder, translated values or error text.
+ */
+function urlPath(
+  c: CompiledPathnames,
+  routing: RoutingShape,
+  ref: PageRef,
+  locale: string,
+  o: FinishOptions,
+  rule: boolean,
+): [path: string, routing: RoutingShape] | undefined {
   const outside = outsideI18n(c, ref.key);
   // A page outside i18n is in no locale: a named switch to it is inert (S1), and it has no
   // SEO URL of a locale (S3: no canonical, no hreflang, whichever way alternates are built).
-  if (outside && o.op) return "";
-  const path = pathIn(c, localizedRef(c, ref, o.values, locale), locale);
-  if (path === undefined) return "";
+  if (outside && o.op) return;
+  const path = pathIn(c, ref, locale);
+  if (path === undefined) return;
   const r: RoutingShape = outside ? { ...routing, localePrefix: "never" } : routing;
   // S2: an unprefixed URL whose first segment is a locale code (any case) is read back by the
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
   const first = path.split("/")[1]!.toLowerCase();
   if (rule && routing.locales && !prefixed(r, locale, o))
-    if (routing.locales.some((l) => l.toLowerCase() === first)) return "";
-  return finishUrl(r, path + (o.slash ? "/" : ""), locale, o);
+    if (routing.locales.some((l) => l.toLowerCase() === first)) return;
+  return [path, r];
+}
+
+/**
+ * Does the page have a URL in `locale` for operation `op` (default 0)? Exactly
+ * `pageUrl(c, routing, ref, locale, { op }) !== ""` (no translated values): `false` where the
+ * page is `false` in the locale, for a page outside i18n under a switch or SEO, where its URL
+ * there is another page's, and (with `routing.locales`) where the middleware would read its
+ * first segment as a locale prefix. For the Edge middleware's reselection: it brings no
+ * parameter encoder, values or error text into the bundle.
+ */
+export function hasUrl(
+  c: CompiledPathnames,
+  routing: RoutingShape,
+  ref: PageRef,
+  locale: string,
+  op?: UrlOp,
+): boolean {
+  return !!urlPath(c, routing, ref, locale, op ? { op } : {}, true);
 }
 
 /**

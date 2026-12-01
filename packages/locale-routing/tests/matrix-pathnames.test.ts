@@ -16,6 +16,7 @@ import {
 import {
   compilePathnames,
   finishUrl,
+  hasUrl,
   normalizeLocaleDetection,
   pageUrl,
   pathOf,
@@ -69,8 +70,8 @@ function answer({ settings, request, detectLocale }: ResponseCase) {
   let page = r && r.t === 0 ? r : undefined;
   if (r && r.t === 1) {
     if (urlLocale || detectLocale) return { status: 404, location: null, locale };
-    // the adapter's recipe: a candidate whose URL exists (pageUrl, S2 included)
-    const ok = (l: string) => pageUrl(c, { ...routing, locales: POLICY_LOCALES }, r, l) !== "";
+    // the adapter's recipe: a candidate whose URL exists (hasUrl, S2 included)
+    const ok = (l: string) => hasUrl(c, { ...routing, locales: POLICY_LOCALES }, r, l);
     const again = selectLocale(config, request.path, read, slug, { ok });
     if (!ok(again.locale)) return { status: 404, location: null, locale };
     locale = again.locale;
