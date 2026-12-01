@@ -88,6 +88,15 @@ export interface NuxtI18nOptions {
   trailingSlash?: boolean;
 
   /**
+   * The HTTP status of a routing redirect whose locale the URL itself names (its prefix, or the
+   * default locale a path without one is) and that writes no cookie: 301, 302, 303, 307 or 308.
+   * Every other routing redirect is 307: a locale from the cookie, a header or the query may
+   * change on the next visit, and a cached permanent redirect would keep the old answer.
+   * @default 307
+   */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+
+  /**
    * Localized pathnames: a page's path (its file's route, the key) and its path in each locale
    * that renames it. A translation renames literal segments only; `[name]`, `[[name]]` and
    * `[...name]` keep their place and name.
@@ -203,6 +212,8 @@ export interface NuxtI18nRuntimeConfig {
     localeDetection: ResolvedLocaleDetection | false;
     /** `comvi.trailingSlash` (routing contract 5.7); absent: as written. */
     trailingSlash?: boolean;
+    /** `comvi.redirectStatusCode` (routing contract 5.9); absent: 307. */
+    redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
   };
 }
 

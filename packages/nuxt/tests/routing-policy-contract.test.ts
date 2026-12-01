@@ -79,6 +79,9 @@ const runtimeComvi = (
     localeCookie,
     localeDetection,
     ...(settings.trailingSlash === undefined ? {} : { trailingSlash: settings.trailingSlash }),
+    ...(settings.redirectStatusCode === undefined
+      ? {}
+      : { redirectStatusCode: settings.redirectStatusCode }),
   };
 };
 
@@ -317,14 +320,20 @@ async function respond(
       params: run.route.params as never,
       matched: run.route.matched as never,
     });
-  // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
-  // is a navigation target, with no status on the wire: the row's 307 means "redirected".
+  // On the server the middleware asks Nuxt for an HTTP status (5.9: `redirectStatus`); in the
+  // browser its answer is a navigation target, with no status on the wire: the row's 307 means
+  // "redirected" (the browser follows any redirect status alike).
   const server = !(kind === "client" || kind === "switch");
   if (result?.aborted) expect(result.aborted.statusCode).toBe(404);
-  else if (result && server) expect(result.redirectCode).toBe(307);
   else if (result && !server) expect(result.path).toMatch(/^\//);
   const answer: PolicyResponse = {
-    status: result?.aborted ? 404 : result ? 307 : 200,
+    status: result?.aborted
+      ? 404
+      : result
+        ? server
+          ? (result.redirectCode as PolicyResponse["status"])
+          : 307
+        : 200,
     location: result && !result.aborted ? result.path : null,
     locale,
     cookie: written ? (written.value ?? null) : null,

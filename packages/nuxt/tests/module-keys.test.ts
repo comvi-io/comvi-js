@@ -76,7 +76,6 @@ describe("comvi keys (2.1)", () => {
   it.each([
     ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
     ["localePrefixes", { de: "/deutsch" }],
-    ["redirectStatusCode", 308],
     ["trustForwardedHost", true],
     ["alternateLinks", true],
   ])("%s arrives later and throws until then", async (key, value) => {
@@ -160,6 +159,28 @@ describe("comvi.trailingSlash (5.7, lot D2)", () => {
         nuxt,
       ),
     ).rejects.toThrow(/`comvi.trailingSlash` \(true\) .*router.options.strict/);
+  });
+});
+
+describe("comvi.redirectStatusCode (5.9, lot D2)", () => {
+  it.each([301, 302, 303, 307, 308])("%s builds and reaches the runtime config", async (code) => {
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi: Record<string, unknown> } } };
+    };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await definition.setup(
+      { locales: ["en"], defaultLocale: "en", timeZone: "UTC", redirectStatusCode: code },
+      nuxt,
+    );
+    expect(nuxt.options.runtimeConfig.public.comvi.redirectStatusCode).toBe(code);
+  });
+
+  it.each([300, 200, "308"])("%j is invalid_value", async (code) => {
+    await expect(setup({ redirectStatusCode: code })).rejects.toThrow(
+      "[@comvi/nuxt] `comvi.redirectStatusCode` must be one of 301, 302, 303, 307, 308.",
+    );
   });
 });
 

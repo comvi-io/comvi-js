@@ -15,7 +15,13 @@ import {
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
 import { offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
-import { finishUrl, splitLocalePrefix, type PageRef } from "../_vendor/locale-routing";
+import {
+  finishUrl,
+  redirectStatus,
+  splitLocalePrefix,
+  type LocaleVia,
+  type PageRef,
+} from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
@@ -43,7 +49,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
 
   const routing = useRuntimeConfig().public.comvi;
-  const { locales, defaultLocale, localePrefix, localeDetection, trailingSlash } = routing;
+  const {
+    locales,
+    defaultLocale,
+    localePrefix,
+    localeDetection,
+    trailingSlash,
+    redirectStatusCode,
+  } = routing;
   let { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
   /** The request line's spelling replaced the route's: a redirect is an HTTP one (below). */
   let spelled = false;
@@ -105,9 +118,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   /** `pathname` is the spelling the browser sent (a client navigation, or the request line). */
   const exact = !import.meta.server || spelled || exactRaw;
   // To the same route in the router's (decoded) eyes: a router redirect would land on this
-  // route again and run this again; the response redirects instead (Nuxt's `external`).
-  const redirect = (url: string) =>
-    navigateTo(url, spelled ? { redirectCode: 307, external: true } : { redirectCode: 307 });
+  // route again and run this again; the response redirects instead (Nuxt's `external`). The
+  // status is the core's rule (5.9), decided after the cookie: the configured one only for a
+  // locale the path names and a response that writes no cookie, else 307. In the browser there is
+  // no status on the wire (the router follows any redirect alike).
+  const redirect = (url: string, via: LocaleVia, writesCookie: boolean) => {
+    const redirectCode = redirectStatus(via, writesCookie, redirectStatusCode);
+    return navigateTo(url, spelled ? { redirectCode, external: true } : { redirectCode });
+  };
   // Routing contract 5.3, decided before `setLocale`, the cookie and the prefix. The 404 is
   // rendered in the locale first selected; nothing is written.
   const notFound = async () => {
@@ -140,7 +158,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
       detected,
       config: { locales, defaultLocale, localePrefix, trailingSlash },
       notFound,
-      redirect,
+      // The redirect to a page outside i18n writes no cookie: the status follows how the locale
+      // the path was read in was chosen.
+      redirect: (url) => redirect(url, detected.via, false),
       reselect: (ok) => detectLocale(routing, { ...input, ok }, resolveAcceptLanguage),
     });
     if (!("page" in out)) return out.answer;
@@ -206,6 +226,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     { _comviReselected?: string } | undefined;
   const followed = !!holder && holder._comviReselected === pathname;
   if (followed) delete holder!._comviReselected;
+  /** This response writes the locale cookie (5.9 decides the status after it). */
+  let writes = false;
   // An answer that is not the page or a redirect (the 404 of a table defect) records nothing;
   // nor does a reselected locale (5.3).
   if ((verdict === undefined || verdict === true) && !reselected && !followed) {
@@ -229,6 +251,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
         isDocumentRequest()
       ) {
         cookie.value = rendered;
+        writes = true;
         if (context) context._comviCookie = rendered;
       }
     } else if (
@@ -248,8 +271,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const keepsQuery =
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
     if ((reselected || followed) && holder) holder._comviReselected = localized;
+    // A redirect that drops the request's prefix (`/en/about` → `/about` under `as-needed`, any
+    // prefix under `never`) carries a named switch: it counts as writing the cookie (a cached
+    // permanent redirect would skip the next switch's write). A reselected locale (5.3) came
+    // from the sources, not the path.
+    const dropsPrefix = !!urlLocale && !extractLocaleFromPath(localized, locales);
     return redirect(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
+      reselected || followed ? "detected" : detected.via,
+      writes || dropsPrefix,
     );
   }
 });

@@ -31,6 +31,7 @@ import {
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
+  REDIRECT_STATUSES,
   routingError,
   unprefixedLocales,
   validatePathnames,
@@ -150,7 +151,7 @@ const REMOVED: Record<string, string> = {
  * the core's own codes. `module-keys.test.ts` fails once the core stops listing them, so this
  * set-aside goes with it.
  */
-export const SET_ASIDE: readonly string[] = ["trailingSlash"];
+export const SET_ASIDE: readonly string[] = ["trailingSlash", "redirectStatusCode"];
 
 /** `comvi` keys besides the routing ones (routing contract 2.1: unknown keys are errors). */
 const MODULE_KEYS: readonly string[] = [
@@ -208,6 +209,15 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // 5.7: a boolean, or unset ("as written"); the core's check, word for word.
     if (options.trailingSlash !== undefined && typeof options.trailingSlash !== "boolean")
       throw routingError("@comvi/nuxt", "invalid_value", "`comvi.trailingSlash`", " true, false");
+    // 5.9: one of the five redirect statuses; the core's check, word for word.
+    const status = options.redirectStatusCode;
+    if (status !== undefined && !REDIRECT_STATUSES.includes(status))
+      throw routingError(
+        "@comvi/nuxt",
+        "invalid_value",
+        "`comvi.redirectStatusCode`",
+        " " + REDIRECT_STATUSES.join(", "),
+      );
     checkRouterSlash(
       options.trailingSlash,
       (nuxt.options as unknown as { router?: { options?: { strict?: boolean } } }).router,
@@ -454,6 +464,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeCookie: routing.localeCookie,
       localeDetection,
       trailingSlash: options.trailingSlash,
+      redirectStatusCode: options.redirectStatusCode,
     });
 
     const detectionContents = () => detectionTemplate(resolveAcceptLanguage);

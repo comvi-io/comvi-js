@@ -494,10 +494,6 @@ const NEVER_MAP = {
 } as const;
 
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
-/** The rows of lot D2 (5.7, 5.9): the core and Next have them; the Nuxt adapter lot of D2 turns them on. */
-const PENDING_D2 = {
-  nuxt: "pending: the Nuxt adapter lot of D2 (5.9 `redirectStatusCode`: `later` in the module through the core's ADAPTER_LATER_KEYS)",
-};
 /** 5.9: a page whose canonical owner is outside i18n, reached by its en and de spellings. */
 const OUTSIDE_OWNER = {
   ...AS_NEEDED,
@@ -1142,7 +1138,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: code },
     request: { path: "/de/a-propos", cookies: DE },
     expected: { ...to("/de/ueber-uns", "de"), status: code, then: page("de") },
-    differs: PENDING_D2,
   })),
   {
     why: "5.9 (a pathname redirect, the locale from the prefix, the cookie written): 307",
@@ -1150,7 +1145,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/de/a-propos", cookies: EN },
     expected: { ...to("/de/ueber-uns", "de", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (a pathname redirect a client-router fetch makes: no cookie written): 308",
@@ -1158,7 +1152,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/de/a-propos", cookies: EN },
     expected: { ...to("/de/ueber-uns", "de"), status: 308 },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the implied default of an unprefixed path, row 3 of the pathnames table): 308",
@@ -1166,7 +1159,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/a-propos", cookies: DE },
     expected: { ...to("/about", "en"), status: 308, then: page("en") },
-    differs: PENDING_D2,
   },
   {
     why: '5.9 (row 3 under "all": the locale from the cookie, not the path): 307',
@@ -1174,7 +1166,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, localeDetection: ALL, redirectStatusCode: 308 },
     request: { path: "/a-propos", cookies: DE },
     expected: { ...to("/de/ueber-uns", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the prefix added under always, the locale from the cookie): 307",
@@ -1182,7 +1173,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "always", redirectStatusCode: 308 },
     request: { path: "/about", cookies: DE },
     expected: { ...to("/de/about", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the query names the locale): 307",
@@ -1194,7 +1184,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/about", query: { lang: "de" }, cookies: DE },
     expected: { ...to("/de/about?lang=de", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the default's prefix dropped under as-needed, no cookie written this time): 307, the named switch's redirect",
@@ -1202,7 +1191,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/en/about", cookies: EN },
     expected: { ...to("/about", "en"), then: page("en") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9: after a 308 on a path-locale redirect the named switch still works: /en/about from /de/ueber-uns is 307 and writes en",
@@ -1211,7 +1199,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/en/about", cookies: DE },
     expected: { ...to("/about", "en", "en"), then: page("en") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the app's own detectLocale chose the locale): 307",
@@ -1230,7 +1217,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "never", redirectStatusCode: 308 },
     request: { path: "/de/about", cookies: DE },
     expected: { ...to("/about", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (the redirect to a page outside i18n, the implied default): 308",
@@ -1238,7 +1224,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...OUTSIDE_OWNER, redirectStatusCode: 308 },
     request: { path: "/nachrichten/sale", cookies: DE },
     expected: { status: 308, location: "/news/sale", locale: null, cookie: null },
-    differs: PENDING_D2,
   },
   {
     why: '5.9 (the redirect to a page outside i18n under "all", the locale from the cookie): 307',
@@ -1246,7 +1231,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...OUTSIDE_OWNER, localeDetection: ALL, redirectStatusCode: 308 },
     request: { path: "/neu/sale", cookies: DE },
     expected: { status: 307, location: "/news/sale", locale: null, cookie: null },
-    differs: PENDING_D2,
   },
   {
     why: "5.9 (a reselection, 5.3: the cookie's locale is off for the page): 307",
@@ -1259,7 +1243,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/a-propos", cookies: DE },
     expected: { ...to("/about", "en"), then: page("en") },
-    differs: PENDING_D2,
   },
 ];
 
