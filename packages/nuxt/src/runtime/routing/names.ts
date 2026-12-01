@@ -1,6 +1,9 @@
 import type {
   Alternates,
+  CompiledPathnames,
+  DestOf,
   LocaleParams,
+  LocalePrefixes,
   LocalePrefixMode,
   PageRef,
   Resolved,
@@ -58,9 +61,24 @@ export interface RoutingConfig {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
+  /** Routing contract 5.6 (`comvi.localePrefixes`): every URL writes the prefix, never the code. */
+  localePrefixes?: LocalePrefixes;
   /** Routing contract 5.7 (`comvi.trailingSlash`): unset, the slash as written. */
   trailingSlash?: boolean;
+  /** Routing contract 5.4 (`comvi.domains`): where a URL in a locale goes; absent without domains. */
+  destOf?: DestOf;
+  /** With `comvi.domains`: one hreflang per URL (the core's `oneLocalePerUrl`, review N7). */
+  oneUrl?: (alternates: Alternates) => Alternates;
 }
+
+/** The routing every URL helper reads, from `runtimeConfig.public.comvi`. */
+export const routingOf = (c: RoutingConfig): RoutingConfig => ({
+  locales: c.locales,
+  defaultLocale: c.defaultLocale,
+  localePrefix: c.localePrefix,
+  localePrefixes: c.localePrefixes,
+  trailingSlash: c.trailingSlash,
+});
 
 /**
  * What the runtime asks of `comvi.pathnames`. `#build/comvi.pathnames` is one of two
@@ -78,7 +96,10 @@ export interface RoutingApi {
   /** Development: throws the core's error for values the page on screen cannot use (5.2). */
   checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void;
   /** Under `never`: the one locale whose record a path without a prefix is (5.10). */
-  slugOf(path: string, config: Pick<RoutingConfig, "locales" | "localePrefix">): string | undefined;
+  slugOf(
+    path: string,
+    config: Pick<RoutingConfig, "locales" | "localePrefix" | "localePrefixes">,
+  ): string | undefined;
   /** 5.3 for a page switched off or outside i18n (with a map only). */
   offPage: typeof import("./with-map").offPage;
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
@@ -133,6 +154,8 @@ export interface RoutingApi {
     sw?: boolean,
     current?: Current,
   ): string | undefined;
+  /** The compiled map (the `Link` header's page identity), `undefined` without one. */
+  compiledMap(): CompiledPathnames | undefined;
   /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
   localizeHref(
     href: string,

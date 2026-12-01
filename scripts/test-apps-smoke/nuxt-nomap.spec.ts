@@ -1,4 +1,4 @@
-import { enter, expect, hydrated, push, test } from "./nuxt-variant.helpers";
+import { enter, expect, expectNoD1Code, hydrated, push, test } from "./nuxt-variant.helpers";
 
 /**
  * Lot C1 fix S2 on a production build of `test-apps/nuxt4` with `COMVI_E2E_NOMAP=1` (no
@@ -31,4 +31,8 @@ test("M2: in a browser: the layout's switch after hydration, the switch lands, a
   await push(page, "/de/post/other");
   await expect(page.getByTestId("page-mark")).toHaveText('{"slug":"other"}');
   await expect(page.getByTestId("switch-uk")).toHaveAttribute("href", "/uk/post/other");
+});
+
+test("D1 (5.12): no code of comvi.domains or comvi.alternateLinks in the client or server build", () => {
+  expectNoD1Code(process.env.E2E_APP_DIR!);
 });

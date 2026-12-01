@@ -73,21 +73,31 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
-  it("a localePrefix outside the three modes", async () => {
+  it("a localePrefix outside the four modes (lot D1: prefix_and_default is one)", async () => {
     await expect(setup({ localePrefix: "sometimes" })).rejects.toThrow(
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
     );
   });
 
-  it.each([
-    ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
-    ["localePrefixes", { de: "/deutsch" }],
-    ["trustForwardedHost", true],
-    ["alternateLinks", true],
-  ])("%s arrives later and throws until then", async (key, value) => {
-    await expect(setup({ [key]: value })).rejects.toThrow(
-      `[@comvi/nuxt] \`comvi.${key}\` is not available yet: it arrives in a later 0.8 release.`,
-    );
+  it("prefix_and_default builds (lot D1, 5.11)", async () => {
+    await expect(setup({ localePrefix: "prefix_and_default" })).resolves.toBeUndefined();
+    await expect(
+      setup({ localePrefix: "prefix_and_default", pathnames: { "/about": { de: "/ueber-uns" } } }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("the D1 keys build (lot D1-Nuxt): their checks are in d1-module.test.ts", async () => {
+    await expect(
+      setup({
+        localePrefixes: { de: "/deutsch" },
+        domains: [
+          { domain: "example.com", defaultLocale: "en", locales: ["en"] },
+          { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+        ],
+        trustForwardedHost: true,
+        alternateLinks: true,
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it("pathnames is checked by the shared grammar first", async () => {

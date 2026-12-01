@@ -1,4 +1,5 @@
 import { test as base, expect, request as http, type Page } from "@playwright/test";
+import { expectNoD1Code } from "./nuxt-variant.helpers";
 
 /**
  * Lot C1: `localePrefix: "never"` with `comvi.pathnames` (routing contract 5.10) on a production
@@ -128,4 +129,8 @@ test("N3: in a browser: the switch carries the prefix to the translated slug and
   });
   await expect(page).toHaveURL(/\/ueber-uns$/);
   await expect(page.getByTestId("page-mark")).toHaveAttribute("data-page", "/about");
+});
+
+test("D1 (5.12): no code of comvi.domains or comvi.alternateLinks in the client or server build", () => {
+  expectNoD1Code(process.env.E2E_APP_DIR!);
 });

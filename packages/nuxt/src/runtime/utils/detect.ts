@@ -19,6 +19,8 @@ export interface DetectInput {
   slug?: string;
   /** A candidate that fails is skipped: the ONE reselection for a page switched off (5.3). */
   ok?: (locale: string) => boolean;
+  /** 5.4: the locales the host serves and its default (`comvi.domains`); absent: all. */
+  scope?: { defaultLocale: string; locales: readonly string[] };
 }
 
 export interface Detected {
@@ -47,7 +49,7 @@ export function detectLocale(
   customAcceptLanguage?: ResolveAcceptLanguage,
 ): Detected {
   const { locales, defaultLocale, localeDetection } = config;
-  const { pathname, query = {}, cookie, header, slug, ok } = input;
+  const { pathname, query = {}, cookie, header, slug, ok, scope } = input;
   const accept = (candidate: unknown): string | undefined =>
     typeof candidate === "string" && locales.includes(candidate) ? candidate : undefined;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
@@ -77,7 +79,7 @@ export function detectLocale(
         : undefined;
     },
     slug,
-    ok ? { ok } : undefined,
+    ok || scope ? { ok, scope } : undefined,
   );
   return { locale, implied: via === "implied", via };
 }

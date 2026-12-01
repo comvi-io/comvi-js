@@ -1,4 +1,4 @@
-import { useRuntimeConfig } from "#app";
+import { useRouting } from "../utils/routing";
 import { finishUrl, splitPathAndSuffix } from "../_vendor/locale-routing";
 
 export interface GetPathnameOptions {
@@ -32,8 +32,7 @@ export interface GetPathnameOptions {
  * ```
  */
 export function useRouteConfig() {
-  const config = useRuntimeConfig();
-  const routing = config.public.comvi;
+  const { routing } = useRouting();
   const { locales, defaultLocale, localePrefix } = routing;
 
   /**
@@ -46,7 +45,9 @@ export function useRouteConfig() {
     if (href === "") return "";
     // The prefix by mode and the slash policy (5.7), the core's URL stages.
     const { pathname, suffix } = splitPathAndSuffix(href);
-    return finishUrl(routing, pathname, locale) + suffix;
+    // 5.4: on another domain, the locale's home, absolute.
+    const dest = routing.destOf && routing.destOf(locale, 0);
+    return finishUrl(routing, pathname, locale, { dest }) + suffix;
   }
 
   /**

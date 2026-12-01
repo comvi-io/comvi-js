@@ -7,7 +7,6 @@ import { abortNavigation, createError } from "#app";
 import { pathnames, unprefixed, names } from "#build/comvi.pathnames-data";
 import {
   alternatesOf,
-  collectAlternates,
   compilePathnames,
   encodeCaptures,
   encodeSegment,
@@ -31,11 +30,13 @@ import {
   type ParamValues,
   type Resolved,
 } from "../_vendor/locale-routing";
-import { switchPath } from "../utils/locale-path";
+import { urlIn } from "../utils/locale-path";
+import { pathOnly } from "./no-map";
 import type { Current, RouteLike, RoutingConfig } from "./names";
 import type { Detected } from "../utils/detect";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
+export const compiledMap = compiled;
 
 // Development only: the core's work counters where a test of the real app reads them (fix
 // round E4: one compile per side). Folded away with the counters in a production build.
@@ -68,9 +69,9 @@ export const pageOf = (rest: string, decode: string, render: string): Resolved =
  */
 export function slugOf(
   path: string,
-  config: Pick<RoutingConfig, "locales" | "localePrefix">,
+  config: Pick<RoutingConfig, "locales" | "localePrefix" | "localePrefixes">,
 ): string | undefined {
-  const { locale, rest } = splitLocalePrefix(path, config.locales);
+  const { locale, rest } = splitLocalePrefix(path, config.locales, config.localePrefixes);
   return config.localePrefix === "never" && !locale ? slugLocale(compiled(), rest) : undefined;
 }
 
@@ -123,7 +124,7 @@ export function offPage(
  * `pageUrl` is not `""`, so a URL whose first segment would read as a locale prefix is none).
  */
 export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
-  coreHasUrl(compiled(), config, page, locale);
+  coreHasUrl(compiled(), config, page, locale, 0, config.destOf && config.destOf(locale, 0));
 
 /** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed: 5.3). */
 export function publicPath(
@@ -274,12 +275,8 @@ export function namedUrl(
   if (sw && outsideI18n(compiled(), key)) return "";
   const own = usable(ref, valuesFor(ref, current), config);
   if (own.bad.has(locale)) return "";
-  return switched(
-    pageUrl(compiled(), config, ref, locale, { values: own.values }),
-    locale,
-    config,
-    sw,
-  );
+  const at = urlIn(config, sw, locale);
+  return pageUrl(compiled(), at.routing, ref, locale, { values: own.values, ...at.o });
 }
 
 /**
@@ -335,10 +332,6 @@ export function routeNameIn(name: string, locale: string): string {
   return byLocale().get(source)?.get(locale) ?? source;
 }
 
-/** A named switch's URL (the prefix named in every mode), `""` kept. */
-const switched = (url: string, locale: string, config: RoutingConfig, sw: boolean) =>
-  url && sw ? switchPath(url, locale, config) : url;
-
 /**
  * The URL of a route (the one on screen, or one the router resolved) in a locale: a page of
  * the map by its identity through the core's `pageUrl` (`""` where it has none: switched off
@@ -354,17 +347,18 @@ export function routeUrl(
   sw = false,
   values?: LocaleParams,
 ): string {
-  const rest = splitLocalePrefix(pathname, config.locales).rest;
+  const rest = splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
   const ref = identityOf(route);
-  if (!ref) return switched(finishUrl(config, rest, locale), locale, config, sw);
+  const at = urlIn(config, sw, locale);
+  if (!ref) return finishUrl(at.routing, rest, locale, at.o);
   if (sw && outsideI18n(compiled(), ref.key)) return "";
   const own = usable(ref, values, config);
   if (own.bad.has(locale)) return "";
-  const url = pageUrl(compiled(), config, ref, locale, {
+  return pageUrl(compiled(), at.routing, ref, locale, {
     values: own.values,
     slash: !!trailing(rest),
+    ...at.o,
   });
-  return switched(url, locale, config, sw);
 }
 
 /** The alternates of the route on screen (the core's `alternatesOf` for a page of the map). */
@@ -379,7 +373,7 @@ export function alternates(
   const ref = identityOf(route);
   if (ref) {
     const own = usable(ref, values, config);
-    const out = alternatesOf(compiled(), config, ref, locale, langs, own.values);
+    const out = alternatesOf(compiled(), config, ref, locale, langs, own.values, config.destOf);
     if (own.bad.has(locale)) return {};
     for (const l of own.bad) {
       if (out.languages) delete out.languages[l];
@@ -387,10 +381,8 @@ export function alternates(
     }
     return out;
   }
-  const rest = splitLocalePrefix(pathname, config.locales).rest;
-  return collectAlternates(config.locales, config.defaultLocale, locale, langs, (l) =>
-    finishUrl(config, rest, l, { op: 2 }),
-  );
+  const rest = splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
+  return pathOnly(config, rest, locale, langs);
 }
 
 /** An href the app wrote, in a locale (`sw`: a named switch; a page outside i18n has none). */
@@ -405,10 +397,6 @@ export function localizeHref(
   if (sw && ref && outsideI18n(compiled(), ref.key)) return "";
   const own = ref ? usable(ref, valuesFor(ref, current), config) : { bad: new Set<string>() };
   if (own.bad.has(locale)) return "";
-  return switched(
-    formatUrl(compiled(), config, href, locale, { values: own.values }),
-    locale,
-    config,
-    sw,
-  );
+  const at = urlIn(config, sw, locale);
+  return formatUrl(compiled(), at.routing, href, locale, { values: own.values, ...at.o });
 }

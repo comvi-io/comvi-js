@@ -2899,3 +2899,44 @@ release.
   keeps: `checkUse`, `routingPlugins` for `U`, `checkLocalePrefixes`, `validateDomains`, the
   options view).
 - With the plugins: Edge 6,475 (+704 over the no-plugin row).
+
+## 2026-12-01 lot D1-Nuxt (`routing/d1-nuxt`, Node v24.22.1)
+
+Before = `255f0275` (the D1 core review round). Measured per item commit with the same fixtures
+(the four rows without the new `no-hosts` import, so the columns compare); the last column is the
+final head with the fixtures as committed. Provisional, owner 30.11.2026 — final ceilings are set
+by the owner at release.
+
+| Row                    | before |      A |      B |      C |      D |  D fix |  final | budget          |
+| ---------------------- | -----: | -----: | -----: | -----: | -----: | -----: | -----: | --------------- |
+| fw-nuxt-client         | 13,657 | 13,711 | 13,723 | 14,103 | 14,102 | 14,126 | 14,089 | 13,877 → 14,794 |
+| fw-nuxt-client-map     | 17,257 | 17,329 | 17,336 | 17,635 | 17,636 | 17,661 | 17,715 | 17,577 → 18,601 |
+| fw-nuxt-server         | 14,267 | 14,317 | 14,324 | 14,741 | 14,793 | 14,805 | 14,765 | 14,510 → 15,504 |
+| fw-nuxt-server-map     | 17,850 | 17,917 | 17,927 | 18,263 | 18,313 | 18,329 | 18,372 | 18,185 → 19,291 |
+| fw-nuxt-module         | 30,356 | 30,555 | 30,833 | 32,375 | 33,355 | 33,355 | 33,379 | 30,390 → 35,048 |
+| fw-nuxt-client-domains |      — |      — |      — | 18,496 | 18,493 | 18,524 | 18,556 | new: 19,484     |
+| fw-nuxt-server-domains |      — |      — |      — | 19,471 | 19,525 | 19,528 | 19,574 | new: 20,553     |
+
+What an app WITHOUT these features pays (client row, +432 B over before; server +498 B):
+
+- A, `prefix_and_default` (+54): `incomingOp` in the middleware, the named switch as the core's
+  operation 1 (`urlIn`), `hasPrefixes` in the head.
+- B, custom prefixes (+12): the prefixes passed to every prefix read (`routingOf`).
+- C, domains wiring (+380 client, +417 server): `useRouting()` (the hosts template call, the
+  compiled map's handle), the host scope passed to detection, the destination passed to every URL
+  producer (`urlIn`, `hasUrl`, `useRouteConfig`), the cross-domain branch of the middleware and its
+  external redirect, `<NuxtLinkLocale>`'s external branch, the head's absolute-URL test; of it the
+  core's `pathAlternates` cost +111 client / +119 server, removed in E (`oneLocalePerUrl` only with
+  domains).
+- D, `alternateLinks` (−1 client, +52 server): the server branch's `continued()` call.
+- D fix (+24 client, +12 server): the request mark that keeps the `Link` header off the
+  middleware's own redirect.
+- E: the `no-hosts` module the template re-exports, now counted in the four rows (+34 client); the
+  `pathAlternates` saving (−71 client, −74 server).
+- Map rows also +20: `pathOnly` from `no-map` in `with-map`.
+- Module (+3,023, build time only): `checkModuleOptions` (core request R1), `checkLinks`, the
+  hosts templates, `validateDomains`, `domainsUnprefixed`, `checkLocalePrefixes` and
+  `alternateLinks`' check reached from the module.
+
+With the keys on (the domains rows over the map rows): client +841 (the domains plugin's
+destinations and scope, the hosts state, `routingPlugins`), server +1,202 (plus the `Link` writer).

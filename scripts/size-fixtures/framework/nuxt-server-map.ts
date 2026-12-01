@@ -14,6 +14,8 @@ import NuxtLinkLocale from "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.j
 // route name table (the map's data, `#build/comvi.pathnames-data`, is the app's and external).
 // Every export, as the template's `export *` re-exports them (no list of names to go stale).
 import * as routing from "@comvi/nuxt/dist/runtime/routing/with-map.js";
+// What `#build/comvi.hosts` is WITHOUT `comvi.domains` and `comvi.alternateLinks` (lot D1).
+import * as hosts from "@comvi/nuxt/dist/runtime/routing/no-hosts.js";
 import { useTranslation } from "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js";
 import requestEnd from "@comvi/nuxt/dist/runtime/server/plugins/comvi.js";
 
@@ -28,6 +30,7 @@ console.log(
   T,
   NuxtLinkLocale,
   routing,
+  hosts,
   useTranslation,
   requestEnd,
 );

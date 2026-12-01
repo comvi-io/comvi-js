@@ -19,5 +19,6 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results",
   reporter: [["line"]],
-  use: { baseURL, browserName: "chromium", trace: "retain-on-failure" },
+  // Lot D1: the domains stands answer HTTPS with a self-signed certificate of the run.
+  use: { baseURL, browserName: "chromium", trace: "retain-on-failure", ignoreHTTPSErrors: true },
 });

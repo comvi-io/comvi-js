@@ -45,8 +45,12 @@ const setup = async (options: Record<string, unknown>) => {
   );
 };
 
-/** Keys a later 0.8 release implements in Nuxt: the shared ones (`pathnames` landed in lot B). */
-const NUXT_LATER = [...LATER_KEYS];
+/**
+ * Keys a later 0.8 release implements in Nuxt: the shared ones (`pathnames` landed in lot B),
+ * but those lot D1-Nuxt implements while the core still lists them (core request R1).
+ */
+const NUXT_IMPLEMENTED = ["localePrefixes", "domains", "trustForwardedHost", "alternateLinks"];
+const NUXT_LATER = LATER_KEYS.filter((k) => !NUXT_IMPLEMENTED.includes(k));
 const changing = keysThatChangeARow();
 
 /** The expected schema, written here independently of the exported list (review item 19). */

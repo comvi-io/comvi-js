@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { test as base, expect, request as http, type Page } from "@playwright/test";
 
 /** Shared by the variant specs (`nuxt-never`, `nuxt-all`, `nuxt-nomap`): a console-clean page. */
@@ -6,7 +8,11 @@ if (!BASE) throw new Error("E2E_BASE_URL is not set — run this through `pnpm t
 
 export const test = base.extend<{ errors: string[] }>({
   context: async ({ browser }, use) => {
-    const context = await browser.newContext({ timezoneId: "UTC", locale: "en-US" });
+    const context = await browser.newContext({
+      timezoneId: "UTC",
+      locale: "en-US",
+      ignoreHTTPSErrors: true,
+    });
     await use(context);
     await context.close();
   },
@@ -70,3 +76,34 @@ export const push = (page: Page, url: string) =>
     ).__vue_app__;
     await app.config.globalProperties.$router.push(to).catch(() => {});
   }, url);
+
+/**
+ * Lot D1 (routing contract 5.12, zero bytes for the unused): texts a production build keeps from
+ * the code the module keys select, by string literals the minifier leaves alone. `hosts`: the
+ * hosts state of `comvi.domains` (and, on the server, of `comvi.alternateLinks`); `links`: the
+ * `Link` header writer of `comvi.alternateLinks`.
+ */
+export const D1_TEXT = { hosts: "comvi:host", links: '>; rel="alternate"; hreflang="' } as const;
+
+/** Every `.js`/`.mjs` file of a production build, one side (`.output/public` or `.output/server`). */
+export function builtText(appDir: string, side: "client" | "server"): string {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }))
+      if (e.isDirectory()) walk(path.join(dir, e.name));
+      else if (/\.m?js$/.test(e.name)) files.push(path.join(dir, e.name));
+  };
+  walk(path.join(appDir, ".output", side === "client" ? "public" : "server"));
+  const text = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  expect(text.length, `${side} build`).toBeGreaterThan(1000);
+  return text;
+}
+
+/** An app without `comvi.domains` and `comvi.alternateLinks` ships none of their code. */
+export function expectNoD1Code(appDir: string) {
+  for (const side of ["client", "server"] as const) {
+    const text = builtText(appDir, side);
+    for (const [what, marker] of Object.entries(D1_TEXT))
+      expect(text, `${side}: ${what} (${marker})`).not.toContain(marker);
+  }
+}

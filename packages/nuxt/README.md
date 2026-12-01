@@ -283,7 +283,8 @@ async function toggle() {
 ## Routing
 
 `localePrefix` decides the URLs: `as-needed` (the default) gives `/about` and `/de/about`, `always`
-`/en/about` and `/de/about`, `never` `/about` for every locale. Under `as-needed` `/about` is the
+`/en/about` and `/de/about`, `never` `/about` for every locale, `prefix_and_default` (below) as
+`as-needed` with `/en/about` answered too. Under `as-needed` `/about` is the
 default locale's URL, cookie or not, and records nothing; `/`, and any unprefixed URL under `never`
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
@@ -597,6 +598,139 @@ Limits:
 - Under `nuxt generate` a redirect is a meta refresh, so `redirectStatusCode` applies to a
   server only.
 
+## Domains, custom prefixes, `prefix_and_default` and the `Link` header
+
+Each of these is a `comvi` key. The module adds the code of `domains` and `alternateLinks` to the
+build only when the key is set; an app without them ships none of it.
+
+### `prefix_and_default`
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    localePrefix: "prefix_and_default",
+  },
+});
+```
+
+As `as-needed`, and the default locale also answers with its prefix: `/en/about` is 200 and
+records the cookie, `/about` is 200 and records nothing. Links, canonical, hreflang and
+`x-default` name `/about`, so moving from `as-needed` moves no canonical. A switch to the default
+locale links to `/en/about` and lands there without a redirect. No link leads to `/en/about`
+otherwise: it is reachable, not linked. A `switch` over `localePrefix` in your own code gets this
+fourth value.
+
+### Custom prefixes: `localePrefixes`
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "en-GB", "de"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    localePrefixes: { "en-GB": "/uk" },
+  },
+});
+```
+
+`/uk/about` is `en-GB`. Every URL the module makes writes the prefix; the cookie, `hreflang` and
+route names (`about___en-GB`) keep the code. A prefix is one segment after `/` (an inner dot is
+fine: `/v1.2`), unique, and not another locale's code. `/en-GB/about` names no locale then: the
+request goes as written, and your pages decide its 404. Under `localePrefix: "never"` the key is
+accepted and does nothing. Layers merge the map key by key; one key in two layers stops the build.
+
+### Domains
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de", "fr"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    domains: [
+      { domain: "example.com", defaultLocale: "en", locales: ["en", "de"] },
+      { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+      { domain: "example.fr", defaultLocale: "fr", locales: ["fr"] },
+    ],
+  },
+});
+```
+
+Each domain serves its `locales`, its `defaultLocale` without a prefix. The host is the request's
+`Host`, compared with the port and without case; `X-Forwarded-Host` (its first value) only with
+`trustForwardedHost: true`, behind a proxy that sets it. An unknown host works as without domains,
+with the top `defaultLocale`. Detection on `/` chooses among the host's locales, and a path without
+a prefix is the host's default.
+
+A locale's home is the domain where it is the default, else the first that lists it. A link to a
+locale this host serves stays relative; any other is absolute on the locale's home
+(`https://example.fr/a-propos`), and `<NuxtLinkLocale>` renders it as an external link. Canonical
+and hreflang always name each locale's home, absolutely. `/fr/about` on `example.com` is one 307
+to `https://example.fr/fr/a-propos`, with no cookie: the destination drops its default's prefix
+and writes the cookie, so the page takes at most two redirects (one under `always` and
+`prefix_and_default`). The host the server read is the one the browser uses after hydration, so
+the links do not change.
+
+Named limits:
+
+- `switchLocalePath()` can return an absolute URL: `navigateTo(url)` needs `{ external: true }` for it.
+- A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
+  domain overwrite the choice made on another.
+- `nuxt generate` with `domains` stops the build (`domains_generate`): a static site has no host
+  to choose a domain by.
+- With `domains`, a page may be `false` for a locale that is no domain's default; for the top
+  `defaultLocale` or a domain's default it stops the build (`domain_default_false`).
+- In development the absolute URLs use the request's protocol; in production `https:`.
+
+### The `Link` header: `alternateLinks`
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    alternateLinks: { origin: "https://example.com" },
+  },
+});
+```
+
+The server sets a `Link` header with one `rel="alternate"; hreflang` per locale and `x-default` on
+every page response the route middleware lets through: not on its redirect, its own 404 (a page
+`false` in the locale, a page outside i18n under a prefix) or a page outside i18n. Without
+`domains` it needs your origin: the header is never built from a request header. With `domains`
+write `alternateLinks: true`: each URL is on its locale's home. The middleware does not know the
+final status: a page that throws its own error (`createError`, a path no page matches) keeps the
+header on that response, as in next-intl. For alternates on a 200 only, or with translated
+parameter values, use `useLocaleHead()`. Under `never` without domains one URL serves every locale,
+so there is no header. A header for many locales is long (60 locales, about 6 KB): a proxy's
+header buffer may need raising. Under `prefix_and_default` the header carries no canonical:
+`/en/about` and `/about` both answer 200, so set the canonical with `useLocaleHead()`.
+
+### Build errors of these keys
+
+| Code                   | When                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `prefix_value`         | a `localePrefixes` value is not one segment after `/`                                                                                      |
+| `prefix_taken`         | a prefix is another locale's code or prefix (without case)                                                                                 |
+| `page_not_object`      | `localePrefixes` is not an object of locales                                                                                               |
+| `domain_entry`         | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                       |
+| `domain_host`          | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                        |
+| `domain_duplicate`     | two entries have one host (without case)                                                                                                   |
+| `domain_missing`       | a locale is in no domain                                                                                                                   |
+| `domain_default_false` | a page is `false` for the top default or a domain's default                                                                                |
+| `domains_generate`     | `nuxt generate` with `domains`                                                                                                             |
+| `link_origin`          | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
+| `invalid_value`        | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
+| `layer_merge`          | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
+
 ## Layers
 
 A layer can give the app its i18n factory, pages and `comvi` options:
@@ -619,8 +753,8 @@ value (`defaultLocale`, `trailingSlash`, `localeDetection.redirectOn`), and obje
 by field. Nuxt concatenates arrays, so an array from two layers would become a value neither
 layer wrote (`localeDetection.order: ["cookie"]` in the app plus a layer's order would detect by
 `Accept-Language` too): every array option (`locales`, `namespaces`, `fallbackLocale` as a list,
-`localeDetection.order`) set in two layers stops the build (`layer_merge`, naming the layers);
-set it in one layer. `comvi.pathnames` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
+`localeDetection.order`, `domains`) set in two layers stops the build (`layer_merge`, naming the layers);
+set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
 every build check above sees them.
 
 ## Limits

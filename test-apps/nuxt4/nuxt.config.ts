@@ -26,6 +26,41 @@ const NOMAP = process.env.COMVI_E2E_NOMAP === "1";
  */
 const D2 = process.env.COMVI_E2E_D2 === "1";
 
+/**
+ * comvi-e2e: lot D1 (the `*-domains`, `nuxt4-pad` and `nuxt4-prefixes` stands of the smoke runner):
+ * - `COMVI_E2E_DOMAINS=<port>`: `comvi.domains` on `a.localhost`, `b.localhost` and `c.localhost`
+ *   at the stand's fixed port, `alternateLinks: true`, the small map of the `never` variant and no
+ *   root catch-all (beside the domain defaults' unprefixed records it is a build error);
+ *   `COMVI_E2E_TRUST=1` adds `trustForwardedHost`;
+ * - `COMVI_E2E_PAD=1`: `localePrefix: "prefix_and_default"`, `alternateLinks: { origin }`;
+ * - `COMVI_E2E_PREFIXES=1`: `localePrefixes` (a dotted one included).
+ */
+const DOMAINS = process.env.COMVI_E2E_DOMAINS;
+const D1 = DOMAINS
+  ? {
+      domains: [
+        {
+          domain: `a.localhost:${DOMAINS}`,
+          defaultLocale: "en",
+          locales: ["en", "es", "uk", "ar"],
+        },
+        { domain: `b.localhost:${DOMAINS}`, defaultLocale: "de", locales: ["de", "de-AT"] },
+        { domain: `c.localhost:${DOMAINS}`, defaultLocale: "fr", locales: ["fr"] },
+      ],
+      alternateLinks: true,
+      ...(process.env.COMVI_E2E_TRUST === "1" ? { trustForwardedHost: true } : {}),
+    }
+  : process.env.COMVI_E2E_PAD === "1"
+    ? {
+        localePrefix: "prefix_and_default" as const,
+        alternateLinks: { origin: "https://example.com" },
+      }
+    : process.env.COMVI_E2E_PREFIXES === "1"
+      ? { localePrefixes: { "de-AT": "/at", uk: "/v1.ua" } }
+      : {};
+/** The small map of the `never` and the domains variants. */
+const SMALL = !!(NEVER || DOMAINS);
+
 export default defineNuxtConfig({
   extends: D2 ? ["./layer"] : [],
   modules: ["@comvi/nuxt"],
@@ -61,6 +96,8 @@ export default defineNuxtConfig({
       ? { localeDetection: { order: ["cookie" as const] } }
       : {}),
     localePrefix: NEVER ? "never" : "as-needed",
+    // comvi-e2e: lot D1 (above)
+    ...D1,
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
@@ -70,7 +107,7 @@ export default defineNuxtConfig({
     ...(ALL ? { localeDetection: { redirectOn: "all" as const } } : {}),
     pathnames: NOMAP
       ? undefined
-      : NEVER
+      : SMALL
         ? {
             "/about": { de: "/ueber-uns", fr: "/a-propos" },
             "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
@@ -101,7 +138,7 @@ export default defineNuxtConfig({
     // rootDir). The Nuxt 3 test app names it explicitly, so both paths stay exercised.
   },
 
-  hooks: NEVER
+  hooks: SMALL
     ? {
         "pages:extend"(pages) {
           const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));

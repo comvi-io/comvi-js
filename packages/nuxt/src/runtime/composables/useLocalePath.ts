@@ -6,6 +6,7 @@ import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
 import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
+import { useRouting } from "../utils/routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -126,13 +127,13 @@ export function useLocalePath() {
  */
 export function useLocaleUrl() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix, trailingSlash } = config.public.comvi;
+  const { locales, defaultLocale, localePrefixes } = config.public.comvi;
   const current = useLocale();
   const router = useRouter();
   const route = useRoute();
   const currentParams = useCurrentParams();
 
-  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
+  const settings = useRouting().routing;
 
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
@@ -251,6 +252,7 @@ export function useLocaleUrl() {
     const cleanPath = stripLocalePrefix(
       pathname.startsWith("/") ? pathname : `/${pathname}`,
       locales,
+      localePrefixes,
     ).replace(/^[/\\]+/, "/");
     return localizeHref(
       cleanPath + (q < 0 ? "" : fullPath.slice(q)),

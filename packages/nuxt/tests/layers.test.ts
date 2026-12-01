@@ -134,12 +134,15 @@ export const ARRAY_OPTIONS = [
   "fallbackLocale",
   "namespaces",
   "localeDetection.order",
+  // lot D1 (5.4): one layer's domains, never a concatenation of two
+  "domains",
 ] as const;
 const ARRAY_VALUES: Record<(typeof ARRAY_OPTIONS)[number], unknown> = {
   locales: ["en", "de"],
   fallbackLocale: ["en"],
   namespaces: ["default", "admin"],
   "localeDetection.order": ["cookie"],
+  domains: [{ domain: "example.com", defaultLocale: "en", locales: ["en", "de"] }],
 };
 const nested = (path: string, value: unknown): Record<string, unknown> => {
   const [head, ...rest] = path.split(".");
@@ -202,6 +205,30 @@ describe("comvi options from two layers", () => {
       ]),
     ).rejects.toThrow(
       /^\[@comvi\/nuxt\] `comvi\.pathnames\["\/about"\]` is set in more than one layer, .* \(.*app, .*base\)/,
+    );
+  });
+
+  it("localePrefixes (lot D1, 5.6): keys merge across layers; one key in two layers is a build error", async () => {
+    // Nuxt has merged the two layers' maps into the options (defu, key by key).
+    await expect(
+      setup(
+        [
+          layer("app", false, { localePrefixes: { de: "/deutsch" } }),
+          layer("base", false, { localePrefixes: { en: "/english" } }),
+        ],
+        { localePrefixes: { de: "/deutsch", en: "/english" } },
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      setup(
+        [
+          layer("app", false, { localePrefixes: { de: "/deutsch" } }),
+          layer("base", false, { localePrefixes: { de: "/germanic" } }),
+        ],
+        { localePrefixes: { de: "/deutsch" } },
+      ),
+    ).rejects.toThrow(
+      /^\[@comvi\/nuxt\] `comvi\.localePrefixes\["de"\]` is set in more than one layer, .* \(.*app, .*base\)/,
     );
   });
 

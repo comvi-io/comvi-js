@@ -17,7 +17,6 @@ declare module "@comvi/core" {
   }
 }
 
- 
 declare const loose: any;
 
 export async function route(event: H3Event): Promise<string[]> {
