@@ -30,7 +30,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
-import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
+import type { I18n, NsArg } from "@comvi/core";
 import {
   core,
   loading,
@@ -39,6 +39,11 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
 } from "@comvi/core/internal";
 
 declare const __DEV__: boolean;

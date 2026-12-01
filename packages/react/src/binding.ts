@@ -32,7 +32,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
+import type { I18n, NsArg } from "@comvi/core";
 import {
   core,
   N,
@@ -40,6 +40,11 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
 } from "@comvi/core/internal";
 
 declare const __DEV__: boolean;

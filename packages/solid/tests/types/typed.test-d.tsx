@@ -4,7 +4,7 @@
  * fire, and every other line must compile.
  */
 import type { Accessor, JSX } from "solid-js";
-import type { BoundTFor, TComponentFor } from "@comvi/core";
+import type { BoundTFor, TComponentFor } from "@comvi/core/internal";
 import {
   createI18n,
   I18nProvider,

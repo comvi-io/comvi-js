@@ -11,15 +11,15 @@ import { cache, createElement, Fragment } from "react";
 // Turbopack. The `react-server` build only: plain Node never loads this module.
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import {
-  createI18n,
-  type I18n,
-  type I18nOptions,
-  type NsArg,
+  core,
+  type BareCall,
+  type NotDeclared,
+  type U2I,
   type NsName,
   type NsOf,
-} from "@comvi/core";
-import { core, type BareCall, type NotDeclared, type U2I } from "@comvi/core/internal";
+} from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
 
 /** Set by the middleware on the requests it handles (`createMiddleware`). */

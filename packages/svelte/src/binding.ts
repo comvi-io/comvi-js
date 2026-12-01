@@ -20,18 +20,7 @@ import {
   type Snippet,
   type SvelteComponent,
 } from "svelte";
-import type {
-  Args,
-  Catalogs,
-  I18n,
-  KeysOf,
-  NsArg,
-  NsOf,
-  ParamsFor,
-  Tag,
-  TComponentFor,
-  UntypedT,
-} from "@comvi/core";
+import type { Catalogs, I18n, KeysOf, NsArg, ParamsFor, Tag } from "@comvi/core";
 import {
   core,
   N,
@@ -39,6 +28,10 @@ import {
   type HookUndefined,
   type HookNs,
   type NotAKey,
+  type Args,
+  type NsOf,
+  type TComponentFor,
+  type UntypedT,
 } from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";

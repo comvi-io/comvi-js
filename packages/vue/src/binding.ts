@@ -41,18 +41,7 @@ import {
   type VNodeArrayChildren,
   type VNodeChild,
 } from "vue";
-import {
-  createI18n as create,
-  type BoundTFor,
-  type I18n,
-  type I18nOptions,
-  type NsArg,
-  type NsName,
-  type NsOf,
-  type TComponentFor,
-  type TFor,
-  type UntypedT,
-} from "@comvi/core";
+import { createI18n as create, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import {
   core,
   N,
@@ -60,6 +49,12 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsName,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
 } from "@comvi/core/internal";
 
 declare const __DEV__: boolean;

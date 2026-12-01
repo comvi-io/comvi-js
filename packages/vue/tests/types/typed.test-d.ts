@@ -4,7 +4,7 @@
  * fire, and every other line must compile. Templates: Typed.vue.
  */
 import { h, type ComponentCustomProperties, type VNodeArrayChildren, type VNodeChild } from "vue";
-import type { BoundTFor, TComponentFor, TFor } from "@comvi/core";
+import type { BoundTFor, TComponentFor, TFor } from "@comvi/core/internal";
 import {
   createI18n,
   T,

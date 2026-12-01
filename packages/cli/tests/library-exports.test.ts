@@ -16,7 +16,7 @@ const ALLOWED = [
   "GenerateOptions",
   "GenerateResult",
   "ParamKind",
-  // The error `WatchOptions.onFatal` hears for a refused key (a type: `generate`'s errors are not a contract).
+  // The error `WatchOptions.onFatal` hears for a refused key (a class: `instanceof` tells it apart).
   "PlatformError",
   "WatchOptions",
   "Watcher",
@@ -46,6 +46,6 @@ describe("@comvi/cli as a library", () => {
       .sort();
 
     expect(names).toEqual([...ALLOWED].sort());
-    expect(Object.keys(library).sort()).toEqual(["generate", "watch"]);
+    expect(Object.keys(library).sort()).toEqual(["PlatformError", "generate", "watch"]);
   });
 });
