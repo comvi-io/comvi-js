@@ -314,7 +314,9 @@ export default createMiddleware(routing); // getI18n() without `locale` reads th
 
 First, the site address, once: `metadataBase` in `src/app/[locale]/layout.tsx`. It is required:
 `getAlternates()` returns paths, and without `metadataBase` Next.js leaves them relative, with no
-error or warning ([limit](https://comvi.io/docs/i18n/limitations#next-metadatabase)).
+error or warning ([limit](https://comvi.io/docs/i18n/limitations#next-metadatabase)). With a
+`basePath` in next.config, put it in `metadataBase` (`new URL("https://example.com/base")`):
+Next.js joins its path to the alternates, and Comvi adds no base path to a path.
 
 ```tsx check=group=next-1
 import type { Metadata } from "next";
