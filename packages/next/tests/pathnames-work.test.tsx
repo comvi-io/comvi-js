@@ -21,8 +21,10 @@ import {
   defineRouting,
   getAlternates,
   Link,
+  LocaleParams,
   useLocalizedRouter,
   usePathname,
+  useSwitchLocalePath,
 } from "../src/index";
 import type { RoutingConfig } from "../src/routing/types";
 
@@ -93,6 +95,12 @@ function serverCalls(config: RoutingConfig, n: number) {
   }
 }
 
+/** Lot C1 D: a locale switcher (every locale's switch URL of the current page). */
+function Switcher() {
+  const switchLocalePath = useSwitchLocalePath();
+  return <>{LOCALES.map((l) => switchLocalePath(l)).join(" ")}</>;
+}
+
 /** The client: a provider rendered and re-rendered with a NEW routing object each time (same map). */
 function clientRenders(config: RoutingConfig, n: number) {
   const tree = (c: RoutingConfig) => (
@@ -102,6 +110,8 @@ function clientRenders(config: RoutingConfig, n: number) {
       <Link href="/docs/a/b" locale="fr">
         c
       </Link>
+      <Switcher />
+      <LocaleParams value={{ fr: { slug: "y" } }} />
     </I18nProvider>
   );
   const { rerender, unmount } = render(tree(config));
