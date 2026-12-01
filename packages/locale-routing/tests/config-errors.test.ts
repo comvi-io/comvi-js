@@ -98,6 +98,11 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
   ],
   invalid_value: [
     {
+      why: "a redirectStatusCode outside the five redirect statuses (5.9)",
+      run: () => checkRoutingOptions({ redirectStatusCode: 200 }, MIDDLEWARE_KEYS, PKG),
+      message: /`redirectStatusCode` must be one of 301, 302, 303, 307, 308\.$/,
+    },
+    {
       why: "a trailingSlash that is not a boolean (5.7)",
       run: () => checkRoutingOptions({ trailingSlash: "always" }, MIDDLEWARE_KEYS, PKG),
       message: /`trailingSlash` must be one of true, false\.$/,

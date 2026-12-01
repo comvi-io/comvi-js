@@ -223,7 +223,6 @@ export const NUXT_ROUTING_KEYS = [
 export const LATER_KEYS: readonly string[] = [
   "domains",
   "localePrefixes",
-  "redirectStatusCode",
   "trustForwardedHost",
   "use",
   "alternateLinks",
@@ -233,7 +232,7 @@ export const LATER_KEYS: readonly string[] = [
  * throws `later` there until that adapter's lot lands (and empties its entry).
  */
 export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {
-  "@comvi/nuxt": ["trailingSlash"],
+  "@comvi/nuxt": ["trailingSlash", "redirectStatusCode"],
 };
 const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never"];
 /** A key one adapter has under another shape, and what to write there instead. */
@@ -269,6 +268,15 @@ export function checkRoutingOptions(
       throw routingError(pkg, "later", where);
     }
   }
+  // 5.9: one of the five redirect statuses.
+  const status = record.redirectStatusCode;
+  if (status !== undefined && !REDIRECT_STATUSES.includes(status as RedirectStatus))
+    throw routingError(
+      pkg,
+      "invalid_value",
+      "`" + prefix + "redirectStatusCode`",
+      " " + REDIRECT_STATUSES.join(", "),
+    );
   // 5.7: a boolean, or unset ("as written").
   const slash = record.trailingSlash;
   if (slash !== undefined && typeof slash !== "boolean")
@@ -638,4 +646,29 @@ export function selectLocale(
   if (!found) found = accept(slug);
   if (found && locales.includes(found)) return { locale: found, via: "detected" };
   return { locale: defaultLocale, via: implied && !found ? "implied" : "default" };
+}
+
+/** A redirect status `redirectStatusCode` accepts (routing contract 5.9). */
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
+/** The statuses `redirectStatusCode` accepts; anything else is `invalid_value`. */
+export const REDIRECT_STATUSES: readonly RedirectStatus[] = [301, 302, 303, 307, 308];
+
+/**
+ * THE status rule of routing contract 5.9, the same in both adapters, decided AFTER the cookie
+ * decision: the configured status applies only when the locale came from the path (`path`:
+ * its prefix; `implied`: the default an unprefixed path names) and the response writes no
+ * cookie; every other redirect is 307. A locale chosen by a cookie, a header, the query, the
+ * app's detector or nothing may change on the next visit, and a cached permanent redirect would
+ * keep the old answer; a redirect that writes the cookie (a named switch) would lose the write
+ * once cached. The adapter says what `writesCookie` covers (a redirect that drops the
+ * request's prefix carries a named switch: counted as writing).
+ */
+export function redirectStatus(
+  via: LocaleVia,
+  writesCookie: boolean,
+  configured: RedirectStatus | undefined,
+): RedirectStatus {
+  return configured !== undefined && (via === "path" || via === "implied") && !writesCookie
+    ? configured
+    : 307;
 }
