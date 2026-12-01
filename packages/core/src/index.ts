@@ -14,8 +14,12 @@ export type { CatalogInput } from "./flat";
 // What an app names to type a wrapper; the rest of the machinery is `/internal`'s.
 export type {
   Catalogs,
+  // A dictionary of params built at run time (`const params: CoreUntypedParams = { name }`).
+  CoreUntypedParams,
   KeysOf,
   NsArg,
+  // The type of one namespace argument (`namespaces`, `load`, `add`, `has`) in a wrapper.
+  NsName,
   ParamsFor,
   RichParts,
   Tag,

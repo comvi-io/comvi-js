@@ -18,15 +18,20 @@ export const asT: TranslateFn<"default"> = i18n.t;
 
 // The names an app types a wrapper with are the root's; the machinery the bindings' declarations
 // are built from is `@comvi/core/internal`'s (release review R).
-import type { Catalogs, KeysOf, NsArg, ParamsFor, Tag, TagChildren } from "@comvi/core";
+import type {
+  Catalogs,
+  CoreUntypedParams,
+  KeysOf,
+  NsArg,
+  NsName,
+  ParamsFor,
+  Tag,
+  TagChildren,
+} from "@comvi/core";
 // @ts-expect-error -- machinery: @comvi/core/internal
 import type { Args as _Args } from "@comvi/core";
 // @ts-expect-error -- machinery: @comvi/core/internal
 import type { BoundTFor as _BoundTFor } from "@comvi/core";
-// @ts-expect-error -- machinery: @comvi/core/internal
-import type { CoreUntypedParams as _CoreUntypedParams } from "@comvi/core";
-// @ts-expect-error -- machinery: @comvi/core/internal
-import type { NsName as _NsName } from "@comvi/core";
 // @ts-expect-error -- machinery: @comvi/core/internal
 import type { OutOf as _OutOf } from "@comvi/core";
 // @ts-expect-error -- machinery: @comvi/core/internal
@@ -39,6 +44,8 @@ import type { NsOf as _NsOf } from "@comvi/core";
 import type { TFor as _TFor } from "@comvi/core";
 
 export type Wrapper = [
+  CoreUntypedParams,
+  NsName<"default">,
   Catalogs,
   KeysOf["default"],
   NsArg<"default">,
