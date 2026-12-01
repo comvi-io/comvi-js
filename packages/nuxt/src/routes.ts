@@ -73,7 +73,7 @@ export interface RouteOptions {
   pathnames: PathnamesMap;
   locales: readonly string[];
   defaultLocale: string;
-  localePrefix: Exclude<LocalePrefixMode, "never">;
+  localePrefix: LocalePrefixMode;
 }
 
 /**
@@ -618,7 +618,7 @@ export function generateRoutes(
     const source = s.page.name;
     let name: string | undefined;
     if (source) {
-      name = routeNameOf(source, locale, !!prefix);
+      name = routeNameOf(source, locale, !!prefix, !prefix && locale !== defaultLocale);
       let byLocale = routeOf.get(source);
       if (!byLocale) routeOf.set(source, (byLocale = new Map()));
       byLocale.set(locale, name);
@@ -667,10 +667,26 @@ export function generateRoutes(
   const clones: [Source, NuxtPage][] = [];
   const out: NuxtPage[] = [];
   for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
-  for (const locale of locales) {
+  // Under `never` one unprefixed table (C.1): the default locale's records, then each other
+  // locale's where its paths differ from every record already there (one record per path).
+  const signature = (s: Source, locale: string): string =>
+    pathIn(s.path, locale, "").path + "(" + s.children.map((c) => signature(c, locale)) + ")";
+  const order =
+    localePrefix === "never"
+      ? [defaultLocale, ...locales.filter((l) => l !== defaultLocale)]
+      : locales;
+  const seen = new Map<Source, Set<string>>();
+  for (const locale of order) {
     const prefix = prefixUse(localePrefix, locale === defaultLocale) === 1 ? `/${locale}` : "";
     for (const s of roots) {
       if (s.template && map[s.template] === false) continue;
+      if (localePrefix === "never") {
+        const own = signature(s, locale);
+        const paths = seen.get(s) ?? new Set<string>();
+        seen.set(s, paths);
+        if (paths.has(own)) continue;
+        paths.add(own);
+      }
       const page = clone(s, locale, prefix);
       if (page) clones.push([s, page]);
     }

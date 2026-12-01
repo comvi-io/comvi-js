@@ -32,6 +32,7 @@ declare module "#build/comvi.pathnames" {
   type Api = import("./routing/names").RoutingApi;
   export const pageOf: Api["pageOf"];
   export const hasUrl: Api["hasUrl"];
+  export const slugOf: Api["slugOf"];
   export const publicPath: Api["publicPath"];
   export const settle: Api["settle"];
   export const routeNameIn: Api["routeNameIn"];

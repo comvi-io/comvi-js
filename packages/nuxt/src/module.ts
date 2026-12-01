@@ -359,8 +359,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // none otherwise (the default locale under `as-needed` has its own records).
     const unprefixed = unprefixedLocales(routing.localePrefix, localeCodes) ?? [];
     validatePathnames(pathnames, localeCodes, "@comvi/nuxt", { emptyRest: true, unprefixed });
-    if (pathnames !== undefined && routing.localePrefix === "never")
-      throw routingError("@comvi/nuxt", "later", '`comvi.pathnames` with `localePrefix: "never"`');
     // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
     // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
     // matcher and no name table (fix round D1).
@@ -535,7 +533,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       });
     }
 
-    if (pathnames && localePrefix !== "never") {
+    if (pathnames) {
       // The map's route table is built where the pages are final, `definePageMeta` included
       // (fix round A7; the rule @nuxtjs/i18n 10.2.1 follows, `dist/module.mjs`): after Nuxt
       // has applied the page meta (`pages:resolved`, under `scanPageMeta: "after-resolve"`, the

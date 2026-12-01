@@ -14,7 +14,7 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { hasUrl, pageOf, publicPath, settle } from "#build/comvi.pathnames";
+import { hasUrl, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
 import { finishUrl, splitLocalePrefix } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
@@ -91,6 +91,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // choice its first run made, which is written only when the navigation commits.
     cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
     header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
+    // Under `never` the one locale whose record the path is, on a path without a prefix.
+    slug: localePrefix === "never" && !urlLocale ? slugOf(rest) : undefined,
   };
   let detected = detectLocale(routing, input, resolveAcceptLanguage);
 

@@ -96,12 +96,10 @@ describe("comvi keys (2.1)", () => {
     await expect(setup({ pathnames: { "/about": { de: "/ueber-uns" } } })).resolves.toBeUndefined();
   });
 
-  it('pathnames with localePrefix: "never" arrives later (lot C1) and throws until then', async () => {
+  it('pathnames with localePrefix: "never" builds (lot C1)', async () => {
     await expect(
       setup({ localePrefix: "never", pathnames: { "/about": { de: "/ueber-uns" } } }),
-    ).rejects.toThrow(
-      '[@comvi/nuxt] `comvi.pathnames` with `localePrefix: "never"` is not available yet: it arrives in a later 0.8 release.',
-    );
+    ).resolves.toBeUndefined();
   });
 
   it("comvi.i18n in a layer arrives later and throws until then", async () => {

@@ -11,9 +11,17 @@ import type {
  * runtime carries no name table and derives a clone's name with it too.
  */
 
-/** The route of a page in a locale: the source name, with `___<locale>` on a prefixed clone. */
-export const routeNameOf = (source: string, locale: string, prefixed: boolean): string =>
-  prefixed ? source + "___" + locale : source;
+/**
+ * The route of a page in a locale: the source name, with `___<locale>` on a prefixed clone, and
+ * `___<locale>___default` on the unprefixed record of another locale than the first (`never`).
+ */
+export const routeNameOf = (
+  source: string,
+  locale: string,
+  prefixed: boolean,
+  other?: boolean,
+): string =>
+  prefixed ? source + "___" + locale : other ? source + "___" + locale + "___default" : source;
 
 /**
  * The parts of a route name, read from the END: `___default`, then `___<L>` for a configured
@@ -57,6 +65,8 @@ export interface RoutingApi {
    * the core's answer (`t` 0 a page, 1 switched off in `render`, 2 outside i18n).
    */
   pageOf(rest: string, decode: string, render: string): Resolved;
+  /** Under `never`: the one locale whose record a locale-free path is (5.10). */
+  slugOf(rest: string): string | undefined;
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */

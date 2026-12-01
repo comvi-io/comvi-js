@@ -20,6 +20,7 @@ import {
   pathOf,
   resolvePath,
   routingWork,
+  slugLocale,
   splitLocalePrefix,
   type Captures,
   type Alternates,
@@ -57,6 +58,12 @@ const byLocale = (): Map<string, Map<string, string>> => {
 /** The page a request names (the core's `resolvePath`): `t` 1 switched off, 2 outside i18n (5.3). */
 export const pageOf = (rest: string, decode: string, render: string): Resolved =>
   resolvePath(compiled(), rest, decode, unprefixed, render);
+
+/**
+ * Under `never`: the one locale whose record a locale-free path is (the core's `slugLocale`), a
+ * detection candidate just before Accept-Language (routing contract 2.4, 5.10).
+ */
+export const slugOf = (rest: string): string | undefined => slugLocale(compiled(), rest);
 
 /** The page has a URL in `locale` (the ONE reselection's test, 5.3). */
 export const hasUrl = (page: PageRef, locale: string): boolean =>

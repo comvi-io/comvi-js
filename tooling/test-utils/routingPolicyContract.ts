@@ -466,9 +466,6 @@ function underEach(
   ];
 }
 
-/** `never` + `pathnames` in Nuxt is lot C1 (design note C.1): the module throws `later` until then. */
-const PENDING_NUXT_NEVER =
-  'pending: lot C1 (`comvi.pathnames` with `localePrefix: "never"` throws `later` in the Nuxt module until it lands)';
 /** Lot B's pathnames rows (routing contract §6): one map, every segment kind. */
 const PATHNAMES = {
   "/about": { de: "/ueber-uns", fr: "/a-propos" },
@@ -840,7 +837,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/en/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { nuxt: PENDING_NUXT_NEVER },
   },
   {
     why: "pathnames, never: /artikel/x with an en cookie is ONE redirect to /blog/x",
@@ -848,7 +844,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { nuxt: PENDING_NUXT_NEVER },
   },
   // B1r2 item 5: a locale prefix in another case is the locale's URL, ONE redirect to the
   // configured case (as next-intl does), never a parameter value or a second page.

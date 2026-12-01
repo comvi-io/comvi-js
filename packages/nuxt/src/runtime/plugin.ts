@@ -8,6 +8,8 @@ import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
 import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
+import { slugOf } from "#build/comvi.pathnames";
+import { splitLocalePrefix } from "./_vendor/locale-routing";
 
 /**
  * The instance of the app: one per request on the server, one per page load in the
@@ -56,6 +58,8 @@ export default defineNuxtPlugin({
           : pathname;
       // A repeated parameter: its first value, as the route middleware reads `to.query`.
       const params = new URLSearchParams(suffix.split("#")[0]);
+      // Under `never` with `comvi.pathnames`: the slug's locale, as the route middleware reads it.
+      const { locale: prefixed, rest } = splitLocalePrefix(path, routing.locales);
       const detected = detectLocale(
         routing,
         {
@@ -63,6 +67,7 @@ export default defineNuxtPlugin({
           query: Object.fromEntries([...params.keys()].map((key) => [key, params.get(key)])),
           cookie: cookie?.value,
           header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
+          slug: routing.localePrefix === "never" && !prefixed ? slugOf(rest) : undefined,
         },
         resolveAcceptLanguage,
       );

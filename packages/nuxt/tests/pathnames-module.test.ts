@@ -132,13 +132,14 @@ describe("build-time validation of comvi.pathnames", () => {
     ).rejects.toThrow(expect.objectContaining({ code: "locale_segment" }));
   });
 
-  it('pathnames with localePrefix: "never" is `later` (C1), after the grammar', async () => {
+  it('pathnames with localePrefix: "never" (C1): validated with the grammar, then built', async () => {
     await expect(
       setup({ localePrefix: "never", pathnames: { "/a/[x]": { de: "/b/[y]" } } }),
     ).rejects.toThrow("must keep the shape of its key");
     await expect(
       setup({ localePrefix: "never", pathnames: { "/a": { de: "/b" } } }),
-    ).rejects.toThrow("is not available yet");
+    ).resolves.toBeUndefined();
+    expect(pagesHook).toBeTypeOf("function");
   });
 });
 
@@ -168,6 +169,7 @@ describe("5.3 in the module (lot C1): `false` validated with the core's table U"
     for (const [mode, u] of [
       ["as-needed", []],
       ["always", []],
+      ["never", ["en", "de"]],
     ] as const) {
       await setup({ localePrefix: mode, pathnames: { "/about": { de: "/ueber" } } });
       pagesHook!([{ name: "about", path: "/about", file: "/app/pages/about.vue" }]);

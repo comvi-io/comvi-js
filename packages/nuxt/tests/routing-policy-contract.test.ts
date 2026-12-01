@@ -106,12 +106,12 @@ const runMiddleware = async (
         pathnames,
         locales: comvi.locales,
         defaultLocale: comvi.defaultLocale,
-        localePrefix: comvi.localePrefix as "as-needed" | "always",
+        localePrefix: comvi.localePrefix,
       },
       {},
     );
     setPathnames(structuredClone(map), {
-      unprefixed: comvi.localePrefix === "as-needed" ? [comvi.defaultLocale] : [],
+      unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
       names: tables.names,
     });
     const router = createRouter({
@@ -128,12 +128,7 @@ const runMiddleware = async (
     route = { name: r.name, params: r.params as Record<string, string>, matched: r.matched };
   } else if (pathnames)
     setPathnames(structuredClone(pathnames), {
-      unprefixed:
-        comvi.localePrefix === "never"
-          ? comvi.locales
-          : comvi.localePrefix === "as-needed"
-            ? [comvi.defaultLocale]
-            : [],
+      unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
     });
   setMockI18n(fakeInstance(startLocale));
   mockRuntimeConfig.public.comvi = comvi;
