@@ -142,7 +142,9 @@ function respond(
     // What the routing provider writes in the browser once the page has landed.
     const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
     const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
-    const previous = from ? run(settings, { ...req, path: from }).locale : expected.locale;
+    const previous = from
+      ? run(settings, { ...req, path: from }).locale
+      : (expected.locale ?? undefined);
     cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
   }
   if (result.status === 200) {
