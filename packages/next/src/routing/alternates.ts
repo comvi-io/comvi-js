@@ -1,7 +1,14 @@
-import { collectAlternates, outsideI18n } from "@comvi/locale-routing";
+import {
+  alternatesOf,
+  collectAlternates,
+  compilePathnames,
+  splitPathAndSuffix,
+  templateRef,
+  type PathnamesMap,
+} from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
-import type { Routing } from "./types";
-import { hrefOf, pageOf } from "./utils";
+import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
+import { hrefOf, isTemplate, pageOf, urlOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -33,14 +40,32 @@ export interface Alternates {
  * }
  * ```
  */
-export function getAlternates<T extends string>(
+export function getAlternates<T extends string, K extends HrefPathname = string>(
   routing: Routing<T>,
-  { locale, href }: GetPathnameOptions,
+  { locale, href, params }: AlternatesOptions<K>,
 ): Alternates {
-  const { locales, defaultLocale, localePrefix } = routing;
+  const { locales, localePrefix } = routing;
   if (!locales.includes(locale as T)) {
     console.warn(
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
+    );
+  }
+  const langs = localePrefix !== "never";
+  // A template (5.5): the page by its key, its parameters from `params`.
+  if (typeof href !== "string") {
+    const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
+    if (!compiled) return collect(routing, locale, langs, (l) => urlOf(routing, href, l, 2));
+    const { pathname } = splitPathAndSuffix(href.pathname);
+    const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+    if (!isTemplate({ pathname: key }))
+      return getAlternates(routing, { locale, href: key, params });
+    return alternatesOf(
+      compiled,
+      routing,
+      templateRef(compiled, key, href.params || {}),
+      locale,
+      langs,
+      params,
     );
   }
   // Not a path of this app (an external URL, a `?`/`#`-only or relative href): no page, so
@@ -52,21 +77,43 @@ export function getAlternates<T extends string>(
       );
     return {};
   }
-  // A page outside i18n (5.3) has one URL, not localized: no alternates.
+  // A page the map knows: the core's alternates of its identity (a page outside i18n has
+  // none, a locale where it has no URL is left out; `params`: translated values, 5.2).
+  // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
   const page = pageOf(routing, href);
-  if (page && outsideI18n(page.compiled, page.ref.key)) return {};
-  // Each locale's SEO URL once (the navigation helper, SEO operation: no query, no hash),
-  // for `canonical`, `languages` and `x-default`. Under `never` there is no hreflang: no
-  // URL belongs to one locale for every visitor (without `pathnames` one URL serves each
-  // visitor's locale; with them, the middleware redirects a visitor whose cookie selects
-  // another locale to that locale's URL).
-  return collectAlternates(
-    locales,
-    defaultLocale,
-    locale,
-    localePrefix !== "never",
-    (l) =>
-      // `""`: the page has no URL in `l` (its URL there is another page's): left out.
-      hrefOf(routing, href, l, 2) || undefined,
-  );
+  if (page) {
+    const found = alternatesOf(page.compiled, routing, page.ref, locale, langs, params);
+    // One trailing slash, as written (what `getPathname` keeps).
+    return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
+  }
+  // A path off the map: each locale's SEO URL once (no query, no hash).
+  return collect(routing, locale, langs, (l) => hrefOf(routing, href, l, 2));
+}
+
+function withSlash({ canonical, languages }: Alternates): Alternates {
+  const slash = (url: string) => (url.endsWith("/") ? url : url + "/");
+  return {
+    ...(canonical === undefined ? {} : { canonical: slash(canonical) }),
+    ...(languages && {
+      languages: Object.fromEntries(Object.entries(languages).map(([l, u]) => [l, slash(u)])),
+    }),
+  };
+}
+
+function collect(
+  { locales, defaultLocale }: Routing,
+  locale: string,
+  langs: boolean,
+  url: (l: string) => string,
+): Alternates {
+  return collectAlternates(locales, defaultLocale, locale, langs, (l) => url(l) || undefined);
+}
+
+/** The options of {@link getAlternates}: `getPathname`'s, plus translated parameter values. */
+export interface AlternatesOptions<K extends string = string> extends GetPathnameOptions<K> {
+  /**
+   * Translated parameter values per locale (routing contract 5.2), the same map
+   * `<LocaleParams value>` takes: hreflang and canonical name each locale's own slug.
+   */
+  params?: LocaleParamsValue<string>;
 }

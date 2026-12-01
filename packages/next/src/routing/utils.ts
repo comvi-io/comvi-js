@@ -4,7 +4,10 @@ import {
   compilePathnames,
   enabledIn,
   formatUrl,
+  pageUrl,
   resolveHref,
+  routingError,
+  templateRef,
   resolvePath,
   slugLocale,
   splitPathAndSuffix,
@@ -14,7 +17,7 @@ import {
   type PageRef,
   type PathnamesMap,
 } from "@comvi/locale-routing";
-import type { Routing } from "./types";
+import type { Href, HrefObject, LocaleParamsValue, Routing } from "./types";
 
 declare const __DEV__: boolean;
 
@@ -105,13 +108,89 @@ const warned = new Set<string>();
  * - then the prefix of the mode (of `routing`, which a switch passes with every locale
  *   prefixed), and the query and the hash by the operation (`op` 2, SEO: dropped).
  */
-export function hrefOf(routing: Routing, href: string, locale: string, op?: 0 | 1 | 2): string {
+export function hrefOf(
+  routing: Routing,
+  href: string,
+  locale: string,
+  op?: 0 | 1 | 2,
+  values?: LocaleParamsValue<string>,
+): string {
   const written = appPath(routing, href);
   if (!written) return href;
   const { path, suffix, compiled } = written;
   if (__DEV__ && compiled && !resolveHref(compiled, path))
     warnForeignPattern(compiled, routing, path);
-  return formatUrl(compiled, routing, path + suffix, locale, op ? { op } : undefined);
+  return formatUrl(
+    compiled,
+    routing,
+    path + suffix,
+    locale,
+    op || values ? { op, values } : undefined,
+  );
+}
+
+/**
+ * A template href (routing contract 5.5): an object whose `pathname` has brackets names the
+ * page by its KEY, and `params` (decoded values) fill it, each encoded once per segment.
+ * Its URL in `locale`, `""` where the page has none. A pathname that is not a key, or an
+ * app without `pathnames`, throws `href_template`; a missing or malformed parameter throws
+ * its code. `query` and `hash` follow by the operation (dropped for SEO).
+ */
+export function templateUrl(
+  routing: Routing | null | undefined,
+  href: HrefObject,
+  locale: string,
+  op: 0 | 1 | 2 = 0,
+  values?: LocaleParamsValue<string>,
+): string {
+  const { pathname, suffix } = splitPathAndSuffix(href.pathname);
+  const slash = pathname.length > 1 && pathname.endsWith("/");
+  const key = slash ? pathname.slice(0, -1) : pathname;
+  const compiled = routing && compilePathnames(routing.pathnames as PathnamesMap, false);
+  if (!compiled) throw routingError("@comvi/next", "href_template", '`pathname` "' + key + '"');
+  const url = pageUrl(compiled, routing!, templateRef(compiled, key, href.params || {}), locale, {
+    op,
+    values,
+    slash,
+  });
+  return url && url + (op === 2 ? "" : suffix + formatSuffix(href.query, href.hash));
+}
+
+/** Is this object href a template: a `pathname` with brackets (routing contract 2.5)? */
+export const isTemplate = (href: { pathname?: string | null }): boolean =>
+  typeof href.pathname === "string" && href.pathname.includes("[");
+
+/** `?query#hash` of an object href, encoded as Next encodes an object href. */
+export function formatSuffix(query: HrefObject["query"], hash: HrefObject["hash"]): string {
+  let search = "";
+  if (typeof query === "string") search = query.replace(/^\?/, "");
+  else if (query)
+    search = Object.entries(query)
+      .flatMap(([name, value]) =>
+        (Array.isArray(value) ? value : [value])
+          .filter((v) => v !== undefined && v !== null)
+          .map((v) => encodeURIComponent(name) + "=" + encodeURIComponent(String(v))),
+      )
+      .join("&");
+  return (search ? "?" + search : "") + (hash ? (hash[0] === "#" ? hash : "#" + hash) : "");
+}
+
+/**
+ * Any href a navigation function takes (a string or an object) as the URL string in
+ * `locale`: a template through {@link templateUrl}, anything else through the string path.
+ */
+export function urlOf(
+  routing: Routing | null | undefined,
+  href: Href,
+  locale: string,
+  op: 0 | 1 | 2 = 0,
+  values?: LocaleParamsValue<string>,
+): string {
+  if (typeof href !== "string")
+    return isTemplate(href)
+      ? templateUrl(routing, href as HrefObject, locale, op, values)
+      : urlOf(routing, (href.pathname || "") + formatSuffix(href.query, href.hash), locale, op);
+  return routing ? hrefOf(routing, href, locale, op, values) : localizeHref(href, locale);
 }
 
 /**
@@ -156,25 +235,40 @@ function warnForeignPattern(compiled: CompiledPathnames, routing: Routing, path:
   }
 }
 
-export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
+export const localizeHref = (
+  href: string,
+  locale: string,
+  routing?: Routing,
+  op?: 0 | 1,
+): string => {
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
   if (!routing) {
     const normalized = normalizePath(href);
     return `/${locale}${normalized === "/" ? "" : normalized}`;
   }
-  return hrefOf(routing, href, locale);
+  return hrefOf(routing, href, locale, op);
 };
 
 export const localizeUrlObject = (
   href: UrlObject,
   locale: string,
   routing?: Routing,
+  op?: 0 | 1,
 ): UrlObject => {
   // An object with an origin is external; one without a pathname keeps the current page
   // (Next resolves a query-only object against it).
   if (href.protocol || href.host || href.hostname || typeof href.pathname !== "string") {
     return href;
+  }
+  // A template (5.5): its URL replaces the pathname; `params` is not a URL field. Query and
+  // hash stay in the object for Next to format.
+  if (isTemplate(href)) {
+    const { params, ...rest } = href as HrefObject;
+    return {
+      ...rest,
+      pathname: templateUrl(routing, { pathname: href.pathname, params }, locale, op),
+    };
   }
   const pathname = href.pathname;
   // The same guard `localizeHref` applies. A `//host/path` pathname is a
@@ -190,7 +284,7 @@ export const localizeUrlObject = (
       pathname: `/${locale}${normalized === "/" ? "" : normalized}`,
     };
   }
-  return { ...href, pathname: localizeHref(pathname, locale, routing) };
+  return { ...href, pathname: localizeHref(pathname, locale, routing, op) };
 };
 
 /**

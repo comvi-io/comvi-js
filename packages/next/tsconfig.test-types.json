@@ -13,5 +13,5 @@
     }
   },
   "include": ["src/**/*", "tests/types/**/*.test-d.ts", "tests/types/**/*.test-d.tsx"],
-  "exclude": []
+  "exclude": ["tests/types/register.test-d.tsx"]
 }

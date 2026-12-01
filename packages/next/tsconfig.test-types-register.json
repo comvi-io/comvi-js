@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.test-types.json",
+  "include": ["src/**/*", "tests/types/register.test-d.tsx"],
+  "exclude": []
+}
