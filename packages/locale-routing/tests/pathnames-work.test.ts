@@ -72,7 +72,7 @@ describe("pathnames: work per call, counted", () => {
     expect(routingWork.compile).toBe(before);
   });
 
-  it("a map with templates: compiled once per grammar; a call tests at most each pattern of two lists", () => {
+  it("a map with templates: compiled once per grammar; a call does exactly the tests it needs", () => {
     const map = {
       "/blog/[slug]": { de: "/artikel/[slug]" },
       "/docs/[...path]": { de: "/doku/[...path]" },
@@ -87,7 +87,9 @@ describe("pathnames: work per call, counted", () => {
     const c = compilePathnames(map, false)!;
     const tests = routingWork.tests;
     resolvePath(c, "/artikel/x", "de");
-    // two patterns in the locale's list, then the fixed point: one owner lookup (two keys)
-    expect(routingWork.tests - tests).toBeLessThanOrEqual(4);
+    // Exactly two (B1r item 18: a ceiling of 4 let the work double unseen): the locale's
+    // ranked list answers at its first pattern (`/artikel/[slug]`), and the fixed point's
+    // owner lookup at the first key pattern (`/blog/[slug]`); the public winner is known.
+    expect(routingWork.tests - tests).toBe(2);
   });
 });
