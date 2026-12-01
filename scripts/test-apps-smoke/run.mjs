@@ -821,6 +821,87 @@ const readmeStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   ],
 });
 
+/**
+ * Review R2d stands (the `*-opts` stands, `COMVI_E2E_OPTS=1`): `localeCookie: false`, detection
+ * by `?lang`, the `x-locale` header and the app's own Accept-Language matcher; `definePageMeta`
+ * route fields (`path`, `alias`, `name`) and a record redirect; `ssr: false` on `/plurals`.
+ */
+function optsChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d opts: localeCookie false, a prefixed document load writes no cookie",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d opts: ?lang on / selects the locale",
+      path: "/?lang=de",
+      headers: DOC,
+      status: 307,
+      redirect: "/de",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d opts: the configured header selects the locale",
+      path: "/",
+      headers: { ...DOC, "x-locale": "fr" },
+      status: 307,
+      redirect: "/fr",
+    },
+    {
+      name: "R2d opts: the app's own Accept-Language matcher (uk-UA-x is uk)",
+      path: "/",
+      headers: { ...DOC, "accept-language": "uk-UA-x" },
+      status: 307,
+      redirect: "/uk",
+    },
+    {
+      name: "R2d opts: a page with definePageMeta({ path }) answers at that path, prefixed per locale",
+      path: "/de/meta-page",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ['data-page="/meta-page"'],
+    },
+    {
+      name: "R2d opts: its definePageMeta alias, prefixed per locale",
+      path: "/de/meta-old",
+      headers: DOC,
+      status: 200,
+      has: ['data-page="/meta-page"'],
+    },
+    {
+      name: "R2d opts: a record redirect goes to the target in the request's locale",
+      path: "/de/legacy",
+      headers: DOC,
+      redirectTo: "/de/ueber-uns",
+    },
+    {
+      name: "R2d opts: ssr false on a route: the shell, no server-rendered text",
+      path: "/de/plurals",
+      headers: DOC,
+      status: 200,
+      hasNot: ['data-testid="plural-1"'],
+    },
+  ];
+}
+
+/** An opts stand: the `COMVI_E2E_OPTS` variant of `from`, installed like a floor. */
+const optsStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-opts.spec.ts",
+  ...extra,
+  floor: { from, pins, overrides, env: { COMVI_E2E_OPTS: "1" } },
+  checks: optsChecks(),
+});
+
 /** A base-path stand: the `COMVI_E2E_BASE` variant of `from`, installed like a floor. */
 const baseStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   kind: "nuxt",
@@ -1076,6 +1157,7 @@ const APPS = {
     { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
     { node: 22 },
   ),
+  "nuxt4-opts": optsStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
   "nuxt4-base": baseStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
   "nuxt3-base": baseStand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
   "nuxt4-pad": {

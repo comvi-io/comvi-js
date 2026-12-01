@@ -36,6 +36,13 @@ const DOMAINS = process.env.COMVI_E2E_DOMAINS;
 const BASE = process.env.COMVI_E2E_BASE === "1";
 /** comvi-e2e (review R5 F-NUXT-1, the `*-readme` stands): the README's loader, from `./readme-layer`. */
 const README = process.env.COMVI_E2E_README === "1";
+/**
+ * comvi-e2e (review R2d stands, the `*-opts` stands, `COMVI_E2E_OPTS=1`): `localeCookie: false`;
+ * detection by `?lang`, the `x-locale` header and a custom Accept-Language matcher; a page with
+ * `definePageMeta` route fields (`./opts-layer`); an alias and a record redirect; `ssr: false` on
+ * one route.
+ */
+const OPTS = process.env.COMVI_E2E_OPTS === "1";
 const D1 = DOMAINS
   ? {
       domains: [
@@ -81,6 +88,7 @@ export default defineNuxtConfig({
     ...(D2 ? ["./layer"] : []),
     ...(STATIC === "inline" ? ["./static-layer"] : []),
     ...(README ? ["./readme-layer"] : []),
+    ...(OPTS ? ["./opts-layer"] : []),
   ],
   modules: [
     "@comvi/nuxt",
@@ -105,7 +113,12 @@ export default defineNuxtConfig({
         ...(STATIC === "underscore" ? { "/_legal": { swr: 60 } } : {}),
         ...(STATIC === "static" ? { "/about": { static: true } } : {}),
       }
-    : { "/cached": { swr: 60 }, "/uk/cached": { isr: 60 } },
+    : {
+        "/cached": { swr: 60 },
+        "/uk/cached": { isr: 60 },
+        // comvi-e2e (the `*-opts` stands): one route rendered in the browser only
+        ...(OPTS ? { "/plurals": { ssr: false }, "/de/plurals": { ssr: false } } : {}),
+      },
   vite: {
     plugins: [tailwindVitePlugin],
   },
@@ -136,6 +149,22 @@ export default defineNuxtConfig({
     ...(BASE ? { redirectStatusCode: 301 as const } : {}),
     // comvi-e2e: lot D1 (above)
     ...D1,
+    ...(OPTS
+      ? {
+          localeCookie: false as const,
+          localeDetection: {
+            order: ["query" as const, "header" as const, "accept-language" as const],
+            queryParam: "lang",
+            headerName: "x-locale",
+            // a matcher of the app's own: every `uk-*` tag is `uk`
+            resolveAcceptLanguage: (
+              header: string,
+              locales: readonly string[],
+              fallback: string,
+            ) => (/(^|,)\s*uk/i.test(header) && locales.includes("uk") ? "uk" : fallback),
+          },
+        }
+      : {}),
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
