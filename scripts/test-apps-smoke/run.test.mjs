@@ -468,3 +468,35 @@ test("evaluate: origins parses the Location and every Link URL; another origin, 
     1,
   );
 });
+
+test("evaluate: origins resolves the Location against the request (a scheme-relative one is another origin)", () => {
+  const ok = ["https://a.localhost:1"];
+  const at = (location) => ({ status: 307, location, body: "", headers: headersOf(null) });
+  assert.deepEqual(evaluate({ origins: ok }, at("/fr/a")), []);
+  assert.equal(evaluate({ origins: ok }, at("//evil.test/x")).length, 1);
+  // a backslash is a slash to a browser: `/\\evil.test` leaves the origin too
+  assert.equal(evaluate({ origins: ok }, at("/\\evil.test/x")).length, 1);
+});
+
+test("evaluate: origins scans the body (canonical, hreflang, hrefs, the payload); a 200 must name one", () => {
+  const ok = ["https://a.localhost:1"];
+  const page = (body) => ({ status: 200, location: null, body, headers: headersOf(null) });
+  assert.deepEqual(
+    evaluate({ origins: ok }, page('<link rel="canonical" href="https://a.localhost:1/x">')),
+    [],
+  );
+  assert.equal(evaluate({ origins: ok }, page('<a href="https://evil.test/x">')).length, 1);
+  assert.equal(evaluate({ origins: ok }, page('<script>{"u":"//evil.test/y"}</script>')).length, 1);
+  assert.equal(evaluate({ origins: ok }, page('<a href="/x">')).length, 1);
+});
+
+test("evaluate: linkHasNot fails on a text the Link header has", () => {
+  const response = {
+    status: 200,
+    location: null,
+    body: "",
+    headers: headersOf('<https://a/x>; hreflang="es"'),
+  };
+  assert.equal(evaluate({ linkHasNot: ['hreflang="es"'] }, response).length, 1);
+  assert.deepEqual(evaluate({ linkHasNot: ['hreflang="uk"'] }, response), []);
+});

@@ -451,11 +451,18 @@ function domainChecks() {
       [`${DOMAIN("a")}@evil.test`, {}],
       [`${DOMAIN("a")}/evil.test`, {}],
     ].flatMap(([host, headers]) =>
-      ["/fr/about", "/de/ueber-uns", "/about", "/shop/hammer"].map((path) => ({
+      // Each answer's status: a host that is a.localhost's (the forwarded value ignored) sends the
+      // locales it does not serve to their homes; any other is an unknown host, as without domains.
+      Object.entries(
+        host === DOMAIN("a")
+          ? { "/fr/about": 307, "/de/ueber-uns": 307, "/about": 200, "/shop/hammer": 200 }
+          : { "/fr/about": 307, "/de/ueber-uns": 200, "/about": 200, "/shop/hammer": 200 },
+      ).map(([path, status]) => ({
         name: `5.4 a hostile Host (${host} ${JSON.stringify(headers)}) yields no URL outside the list`,
         host,
         path,
         headers: { ...DOC, ...headers },
+        status,
         origins: HOMES,
       })),
     ),
@@ -498,13 +505,13 @@ const domainStand = (
   from,
   major,
   pins,
-  { overrides = {}, trust = false, forms = false, ...extra } = {},
+  { overrides = {}, trust = false, never = false, forms = false, ...extra } = {},
 ) => ({
   kind: "nuxt",
   framework: "nuxt",
   major,
   sameSrcAs: from,
-  spec: trust ? "nuxt-domains-trust.spec.ts" : "nuxt-domains.spec.ts",
+  spec: trust || never ? "nuxt-domains-control.spec.ts" : "nuxt-domains.spec.ts",
   port: DOMAINS_PORT,
   https: true,
   ...extra,
@@ -512,24 +519,65 @@ const domainStand = (
     from,
     pins,
     overrides,
-    env: { COMVI_E2E_DOMAINS: String(DOMAINS_PORT), ...(trust ? { COMVI_E2E_TRUST: "1" } : {}) },
+    env: {
+      COMVI_E2E_DOMAINS: String(DOMAINS_PORT),
+      ...(trust ? { COMVI_E2E_TRUST: "1" } : {}),
+      ...(never ? { COMVI_E2E_NEVER: "1" } : {}),
+    },
     // A page rendered once for every host is a build error with domains (the plan: `nuxt
     // generate`; fix round B1/S6: each prerender and cache form, on both majors). The text
     // without backticks: Nitro's logger drops them.
-    mustFail: trust
-      ? []
-      : [
-          { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
-          ...(forms
-            ? ["routes", "rule", "crawl", "swr", "hook"].map((form) => ({
-                env: { COMVI_E2E_STATIC: form },
-                text: STATIC_TEXT,
-              }))
-            : []),
-        ],
+    mustFail:
+      trust || never
+        ? []
+        : [
+            { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
+            ...(forms
+              ? ["routes", "rule", "crawl", "swr", "hook"].map((form) => ({
+                  env: { COMVI_E2E_STATIC: form },
+                  text: STATIC_TEXT,
+                }))
+              : []),
+          ],
   },
-  checks: trust ? trustChecks() : domainChecks(),
+  checks: trust ? trustChecks() : never ? neverDomainChecks() : domainChecks(),
 });
+
+/** `never` with domains (fix round S4c): one URL serves every locale of a domain. */
+function neverDomainChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  const [a, b, c] = HOMES;
+  return [
+    {
+      name: "never × 5.4: b's German path; the Link header has one hreflang per URL (N7)",
+      host: DOMAIN("b"),
+      path: "/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      linkHas: [
+        `<${a}/about>; rel="alternate"; hreflang="en"`,
+        `<${b}/ueber-uns>; rel="alternate"; hreflang="de"`,
+        `<${c}/a-propos>; rel="alternate"; hreflang="fr"`,
+        `<${a}/about>; rel="alternate"; hreflang="x-default"`,
+      ],
+      // es, uk and ar share a's URL with its default en
+      linkHasNot: ['hreflang="es"', 'hreflang="uk"', 'hreflang="ar"'],
+      has: [`hreflang="fr-FR" href="${c}/a-propos"`],
+      hasNot: ['hreflang="es-ES"'],
+      origins: HOMES,
+    },
+    {
+      name: "never × 5.4: a locale on another domain is a redirect there, prefixed",
+      host: DOMAIN("a"),
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${b}/de/ueber-uns`,
+      origins: HOMES,
+    },
+  ];
+}
 const STATIC_TEXT = "cannot be used with a page rendered once for every host";
 
 /** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
@@ -793,6 +841,12 @@ const APPS = {
     4,
     { nuxt: "4.6.2" },
     { overrides: { vite: "8.3.5" }, trust: true },
+  ),
+  "nuxt4-domains-never": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    { overrides: { vite: "8.3.5" }, never: true },
   ),
   "nuxt3-domains": domainStand(
     "nuxt",
@@ -1146,21 +1200,37 @@ export function evaluate(check, response) {
     problems.push(`Link is ${JSON.stringify(link)}, expected ${JSON.stringify(check.link)}`);
   for (const text of check.linkHas ?? [])
     if (!link?.includes(text)) problems.push(`Link ${JSON.stringify(link)} lacks ${text}`);
+  for (const text of check.linkHasNot ?? [])
+    if (link?.includes(text)) problems.push(`Link ${JSON.stringify(link)} has ${text}`);
   if (check.origins) {
+    // Every URL the response names, resolved against the request's own origin (a stand-in that
+    // only a path relative to it keeps): the Location (`//evil.test/x` is evil.test's), the Link
+    // header, and every absolute or scheme-relative URL of the body (canonical, hreflang, each
+    // href, the payload).
+    const SELF = "https://request.invalid";
+    const body_ = typeof body === "string" ? body : "";
     const urls = [
-      ...(location && /^[a-z][a-z\d+.-]*:/i.test(location) ? [location] : []),
+      ...(location ? [location] : []),
       ...[...(link ?? "").matchAll(/<([^>]*)>/g)].map((m) => m[1]),
+      ...[...body_.matchAll(/(?:https?:)?\/\/[^\s"'<>\\)]+/gi)].map((m) => m[0]),
     ];
+    let parsed = 0;
+    // the app's own content links (its home page links the docs): not the module's URLs
+    const content = ["https://comvi.io"];
     for (const url of urls) {
       let origin;
       try {
-        origin = new URL(url).origin;
+        origin = new URL(url, SELF).origin;
       } catch {
         origin = `unparsable ${url}`;
       }
+      if (origin === SELF || content.includes(origin)) continue;
+      parsed += 1;
       if (!check.origins.includes(origin))
         problems.push(`${url}: origin ${origin} is not one of ${check.origins.join(", ")}`);
     }
+    if (status === 200 && parsed === 0)
+      problems.push("a 200 that names no absolute URL: nothing was checked");
   }
   if (check.noSetCookie && setCookie.length > 0)
     problems.push(`writes a cookie: ${setCookie.join("; ")}`);
