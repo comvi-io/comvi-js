@@ -18,7 +18,6 @@ import {
   finishUrl,
   normalizeLocaleDetection,
   pageUrl,
-  pathIn,
   pathOf,
   resolveAcceptLanguage,
   resolveHref,
@@ -33,7 +32,7 @@ import {
 
 const rows = RESPONSE_CASES.filter((row) => row.settings.pathnames && row.request.path !== "/");
 
-function answer({ settings, request }: ResponseCase) {
+function answer({ settings, request, detectLocale }: ResponseCase) {
   const map = settings.pathnames as PathnamesMap;
   const mode = settings.localePrefix ?? "as-needed";
   // `U` of design note B.1: every locale under `never`, the one unprefixed route table.
@@ -55,7 +54,10 @@ function answer({ settings, request }: ResponseCase) {
         ? resolveAcceptLanguage(request.headers["accept-language"], POLICY_LOCALES)
         : undefined;
   const slug = mode === "never" && !urlLocale ? slugLocale(c, rest) : undefined;
-  let { locale } = selectLocale(config, request.path, read, slug);
+  // step 1 of 2.4: the app's own detector (Next), else the shared steps
+  let { locale } = detectLocale
+    ? { locale: detectLocale }
+    : selectLocale(config, request.path, read, slug);
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   if (r && r.t === 2) {
     if (urlLocale) return { status: 404, location: null, locale };
@@ -66,8 +68,9 @@ function answer({ settings, request }: ResponseCase) {
   }
   let page = r && r.t === 0 ? r : undefined;
   if (r && r.t === 1) {
-    if (urlLocale) return { status: 404, location: null, locale };
-    const ok = (l: string) => pathIn(c, r, l) !== undefined;
+    if (urlLocale || detectLocale) return { status: 404, location: null, locale };
+    // the adapter's recipe: a candidate whose URL exists (pageUrl, S2 included)
+    const ok = (l: string) => pageUrl(c, { ...routing, locales: POLICY_LOCALES }, r, l) !== "";
     const again = selectLocale(config, request.path, read, slug, { ok });
     if (!ok(again.locale)) return { status: 404, location: null, locale };
     locale = again.locale;
@@ -87,7 +90,7 @@ describe("matrix rows with pathnames, through the core", () => {
     expect(rows.some((row) => row.settings.localePrefix === "never")).toBe(true);
     expect(
       rows.filter((row) => JSON.stringify(row.settings.pathnames).includes("false")).length,
-    ).toBe(13);
+    ).toBe(21);
   });
 
   it.each(rows.filter((row) => row.switchTo === undefined))("$why", (row) => {

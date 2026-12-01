@@ -412,6 +412,10 @@ export interface ResponseCase {
    * prefetched or written, and `expected` is the page the browser stays on (`from`).
    */
   switchTo?: string;
+  /** For a `switchTo` row: how the app triggers it (`<Link>`, a prefetch of that link, `push`/`replace`). */
+  switchBy?: "link" | "prefetch" | "push";
+  /** Next only: the locale the app's own `detectLocale` returns for the request (step 1 of 2.4). */
+  detectLocale?: string;
   expected: PolicyResponse;
   /**
    * A NAMED difference: the adapter that cannot run this row, and why. The only way a
@@ -1035,6 +1039,83 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "", cookies: EN },
     expected: page("en"),
+    differs: PENDING_C1,
+  },
+  // C1 review N10: the rows the first round left out.
+  {
+    why: "5.3: the app's own detectLocale names a locale the page is switched off in: 404, no reselection",
+    kind: "document",
+    detectLocale: "de",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "/about", cookies: EN },
+    expected: notFound("de"),
+    differs: {
+      next: PENDING_C1.next,
+      nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
+    },
+  },
+  {
+    why: "5.3: /de/admin for a page outside i18n under never: 404",
+    kind: "document",
+    settings: { localePrefix: "never", pathnames: { "/admin": false } },
+    request: { path: "/de/admin", cookies: DE },
+    expected: notFound("de"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3: /de/admin for a page outside i18n under always: 404",
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/admin": false } },
+    request: { path: "/de/admin", cookies: DE },
+    expected: notFound("de"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3: a request naming an identity whose canonical owner is outside i18n: ONE redirect to that page's URL, no locale, no cookie",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/c/[x]": { en: "/k/[x]" }, "/c/admin": false } },
+    request: { path: "/k/admin", cookies: DE },
+    expected: { ...BYPASS, status: 307, location: "/c/admin", then: BYPASS },
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3: /about with the default locale switched off, as-needed + "root", a de cookie: the unprefixed URL is the default\'s, 404',
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/about": { en: false } } },
+    request: { path: "/about", cookies: DE },
+    expected: notFound("en"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (the inert link, prefetch): the link to a locale where the page is switched off is never prefetched",
+    kind: "switch",
+    switchBy: "prefetch",
+    from: "/fr/a-propos",
+    switchTo: "de",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
+    expected: page("fr"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (the inert link, push/replace): router.push(href, { locale: "de" }) does nothing and writes no cookie',
+    kind: "switch",
+    switchBy: "push",
+    from: "/fr/a-propos",
+    switchTo: "de",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
+    expected: page("fr"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (S1): a named switch on a page outside i18n is inert: the page is in no locale",
+    kind: "switch",
+    from: "/admin",
+    switchTo: "de",
+    settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
+    request: { path: "", cookies: EN },
+    expected: BYPASS,
     differs: PENDING_C1,
   },
 ];
