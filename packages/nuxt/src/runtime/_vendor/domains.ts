@@ -1,0 +1,222 @@
+// GENERATED from packages/locale-routing/src/domains.ts — do not edit;
+// run pnpm --filter @comvi/nuxt vendor
+import { routingError } from "./validate";
+import { hasPrefixes, prefixUse, type Dest, type DestOf, type LocalePrefixMode } from "./url";
+import type { RequestInfo, RequestScope, RoutingPlugin } from "./plugins";
+import { requestHost } from "./host";
+
+// ---------------------------------------------------------------------------
+// Domains (routing contract 5.4, design note A.2 `Dest`, B.7): data in `routing.domains`,
+// behaviour in this module, which an app without domains never imports (zero bytes for the
+// unused: Next attaches it through `use: [domains]`, Nuxt's build template by the module key).
+// Pure functions: the host is passed in, the adapters read the request.
+// ---------------------------------------------------------------------------
+
+/** One entry of `routing.domains` (routing contract 2.1, 5.4). */
+export interface DomainConfig {
+  /**
+   * The host this domain answers on, with a port where it is not the protocol's own:
+   * `example.de`, `localhost:3001`. No scheme, no path. Compared exactly, port included,
+   * without case.
+   */
+  readonly domain: string;
+  /** The locale without a prefix on this domain; one of its `locales`. */
+  readonly defaultLocale: string;
+  /** The locales this domain serves (the default among them); each one of the top `locales`. */
+  readonly locales: readonly string[];
+}
+
+const DOMAIN_KEYS = ["domain", "defaultLocale", "locales"];
+/** A host name or a bracketed IPv6 address, with an optional port. */
+const HOST =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
+
+/**
+ * Check `routing.domains` (5.4 with the critic's revision 10): each entry an object with
+ * `domain` (a host, unique without case), `defaultLocale` (one of its `locales`) and a
+ * non-empty `locales` of configured locales; `localePrefix` per domain is `later` (0.8 rejects
+ * it); any other key is unknown. The top `locales` are the union: a locale in no domain is an
+ * error. Undefined or `[]`: no domains, nothing to check. `prefix`: how the app wrote the
+ * options' place (`"comvi."` in Nuxt).
+ */
+export function validateDomains(
+  domains: unknown,
+  locales: readonly string[],
+  pkg: string,
+  prefix = "",
+): void {
+  if (domains === undefined || (Array.isArray(domains) && !domains.length)) return;
+  const at = (i: number, key?: string) =>
+    "`" + prefix + "domains[" + i + "]" + (key ? "." + key : "") + "`";
+  if (!Array.isArray(domains))
+    throw routingError(pkg, "domain_entry", "`" + prefix + "domains`", ": write an array");
+  const hosts = new Map<string, number>();
+  const served = new Set<string>();
+  domains.forEach((entry: unknown, i) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry))
+      throw routingError(pkg, "domain_entry", at(i));
+    const record = entry as Record<string, unknown>;
+    for (const key in record) {
+      if (key === "localePrefix") throw routingError(pkg, "later", at(i, key));
+      if (!DOMAIN_KEYS.includes(key)) throw routingError(pkg, "unknown_key", at(i, key));
+    }
+    const { domain, defaultLocale, locales: own } = record;
+    if (typeof domain !== "string" || !HOST.test(domain))
+      throw routingError(pkg, "domain_host", at(i, "domain") + " (" + JSON.stringify(domain) + ")");
+    const other = hosts.get(domain.toLowerCase());
+    if (other !== undefined)
+      throw routingError(
+        pkg,
+        "domain_duplicate",
+        at(i, "domain"),
+        " (" + at(other, "domain") + ")",
+      );
+    hosts.set(domain.toLowerCase(), i);
+    if (!Array.isArray(own) || !own.length)
+      throw routingError(pkg, "domain_entry", at(i, "locales"));
+    for (const l of own) {
+      if (!locales.includes(l as string))
+        throw routingError(
+          pkg,
+          "unknown_locale",
+          at(i, "locales") + " (" + JSON.stringify(l) + ")",
+        );
+      served.add(l as string);
+    }
+    if (!own.includes(defaultLocale))
+      throw routingError(
+        pkg,
+        "default_locale",
+        at(i, "defaultLocale") + " (" + JSON.stringify(defaultLocale) + ")",
+      );
+  });
+  for (const l of locales)
+    if (!served.has(l))
+      throw routingError(
+        pkg,
+        "domain_missing",
+        "`" + prefix + "locales` (" + JSON.stringify(l) + ")",
+      );
+}
+
+/** The configured domain a host is (exact, port included, without case); `undefined`: an unknown host. */
+export function domainOf(
+  domains: readonly DomainConfig[],
+  host: string | undefined,
+): DomainConfig | undefined {
+  const h = host && host.toLowerCase();
+  return h ? domains.find((d) => d.domain.toLowerCase() === h) : undefined;
+}
+
+/** A locale's home: the domain where it is the default, else the first that lists it. */
+export function homeOf(domains: readonly DomainConfig[], locale: string): DomainConfig | undefined {
+  return (
+    domains.find((d) => d.defaultLocale === locale) ||
+    domains.find((d) => d.locales.includes(locale))
+  );
+}
+
+/**
+ * The origin of a domain's absolute URLs: the protocol (`"https:"`; in development the
+ * request's, the adapter passes it), `//`, the CONFIGURED host (never request text: a
+ * cross-host authority comes only from the validated list, D.5 invariant 2), the base path.
+ */
+const originOf = (d: DomainConfig, protocol: string, basePath = "") =>
+  (protocol.endsWith(":") ? protocol : protocol + ":") + "//" + d.domain.toLowerCase() + basePath;
+
+/**
+ * THE destination of a URL in `locale` (design note A.2, E4), chosen BEFORE the prefix, which
+ * {@link finishUrl} then decides by THAT destination's default (`Dest.d`):
+ * - navigate (`op` 0) and a named switch (`op` 1): this host when it serves the locale (a
+ *   relative URL), else the locale's home, absolute; an unknown host: as without domains;
+ * - SEO (`op` 2: canonical, hreflang, `Link`): always the locale's home, absolute.
+ */
+export function domainDestOf(
+  domains: readonly DomainConfig[],
+  defaultLocale: string,
+  host: string | undefined,
+  protocol: string,
+  basePath?: string,
+): DestOf {
+  const here = domainOf(domains, host);
+  return (locale, op): Dest => {
+    if (op !== 2 && !here) return { d: defaultLocale };
+    if (op !== 2 && here!.locales.includes(locale)) return { d: here!.defaultLocale };
+    const home = homeOf(domains, locale);
+    // (a locale in no domain is a configuration error; unvalidated, it stays here)
+    return home
+      ? { d: home.defaultLocale, o: originOf(home, protocol, basePath) }
+      : { d: defaultLocale };
+  };
+}
+
+/**
+ * The locales and the default a host serves (`selectLocale`'s `scope`, D1): detection
+ * chooses among them, step 4 gives the domain's default. An unknown host: `undefined` (the
+ * configured ones).
+ */
+export function domainScope(
+  domains: readonly DomainConfig[],
+  host: string | undefined,
+): { defaultLocale: string; locales: readonly string[] } | undefined {
+  const d = domainOf(domains, host);
+  return d && { defaultLocale: d.defaultLocale, locales: d.locales };
+}
+
+/**
+ * `U` of design note B.1 with domains: the locales that share the one unprefixed route table.
+ * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
+ * `defaultLocale` and each domain's default (each once, the top first), when that is more than
+ * one locale; else `undefined`. The SAME list goes to `validatePathnames` (`opts.unprefixed`,
+ * so the "addresses without a prefix" rules of 2.2 apply to the domain defaults) and to
+ * `resolvePath` (`unprefixed`).
+ */
+export function domainsUnprefixed(
+  mode: LocalePrefixMode,
+  locales: readonly string[],
+  defaultLocale: string,
+  domains: readonly DomainConfig[],
+): readonly string[] | undefined {
+  if (!hasPrefixes(mode)) return locales;
+  if (prefixUse(mode, true) === 1) return undefined;
+  const u = [...new Set([defaultLocale, ...domains.map((d) => d.defaultLocale)])];
+  return u.length > 1 ? u : undefined;
+}
+
+/**
+ * The `domains` behaviour, for `use: [domains]` (Next) and the build template (Nuxt): before
+ * selection, the host's scope and the destination of every URL of the request; the shared
+ * unprefixed table of the domain defaults. Without `routing.domains` it does nothing.
+ */
+export const domains: RoutingPlugin = {
+  name: "domains",
+  setup(routing) {
+    const list = routing.domains || [];
+    if (!list.length) return {};
+    return {
+      unprefixed: domainsUnprefixed(
+        routing.localePrefix,
+        routing.locales,
+        routing.defaultLocale,
+        list,
+      ),
+      scope(request: RequestInfo): RequestScope {
+        const host = requestHost(
+          request.header("host"),
+          request.header("x-forwarded-host"),
+          routing.trustForwardedHost,
+        );
+        return {
+          scope: domainScope(list, host),
+          destOf: domainDestOf(
+            list,
+            routing.defaultLocale,
+            host,
+            request.protocol,
+            request.basePath,
+          ),
+        };
+      },
+    };
+  },
+};

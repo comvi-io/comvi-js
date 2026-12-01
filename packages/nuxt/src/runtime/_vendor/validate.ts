@@ -66,6 +66,12 @@ export const ROUTING_ERRORS = {
     "differs from the framework's own trailing-slash setting, which redirects every URL that disagrees",
   prefix_value: 'must be one segment after "/": letters and digits, joined by single "-" or "_"',
   prefix_taken: "is the code or the prefix of another locale (compared without case)",
+  domain_entry: "must be an object with `domain`, `defaultLocale` and a non-empty `locales`",
+  domain_host: "must be a host name with an optional port, without a scheme or a path",
+  domain_duplicate: "is the host of another domain (compared without case)",
+  domain_missing: "is in no domain: with `domains`, every locale is served by one",
+  use_missing:
+    "is set, but `use` does not have the function that implements it: import it from the same entry and add it",
   no_url:
     'has no URL in that locale: the page is `false` there, or its URL there is another page\'s, or the href is ""',
 } as const;

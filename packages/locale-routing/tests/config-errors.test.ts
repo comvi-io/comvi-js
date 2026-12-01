@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
   checkFrameworkSlash,
   checkLocalePrefixes,
+  checkUse,
+  validateDomains,
   checkRoutingOptions,
   compilePathnames,
   requireUrl,
@@ -53,6 +55,69 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "alternateLinks where the adapter takes use",
       run: () => checkRoutingOptions({ alternateLinks: true }, MIDDLEWARE_KEYS, PKG),
       message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
+    },
+  ],
+  domain_entry: [
+    {
+      why: "a domain without locales (5.4)",
+      run: () => validateDomains([{ domain: "a.test", defaultLocale: "en" }], LOCALES, PKG),
+      message:
+        /`domains\[0\]\.locales` must be an object with `domain`, `defaultLocale` and a non-empty `locales`\.$/,
+    },
+  ],
+  domain_host: [
+    {
+      why: "a domain with a scheme (5.4)",
+      run: () =>
+        validateDomains(
+          [{ domain: "https://a.test", defaultLocale: "en", locales: LOCALES }],
+          LOCALES,
+          PKG,
+        ),
+      message:
+        /`domains\[0\]\.domain` \("https:\/\/a\.test"\) must be a host name with an optional port, without a scheme or a path\.$/,
+    },
+  ],
+  domain_duplicate: [
+    {
+      why: "one host twice, in another case (5.4)",
+      run: () =>
+        validateDomains(
+          [
+            { domain: "a.test", defaultLocale: "en", locales: LOCALES },
+            { domain: "A.test", defaultLocale: "de", locales: ["de"] },
+          ],
+          LOCALES,
+          PKG,
+        ),
+      message:
+        /`domains\[1\]\.domain` is the host of another domain \(compared without case\) \(`domains\[0\]\.domain`\)\.$/,
+    },
+  ],
+  domain_missing: [
+    {
+      why: "a locale no domain serves (5.4, revision 10)",
+      run: () =>
+        validateDomains(
+          [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }],
+          LOCALES,
+          PKG,
+        ),
+      message:
+        /`locales` \("uk"\) is in no domain: with `domains`, every locale is served by one\.$/,
+    },
+  ],
+  use_missing: [
+    {
+      why: "domains data without the domains function in use (5.12)",
+      run: () =>
+        checkUse(
+          { domains: [{ domain: "a.test", defaultLocale: "en", locales: LOCALES }] },
+          [],
+          PKG,
+        ),
+      message:
+        /`domains` is set, but `use` does not have the function that implements it: import it from the same entry and add it: `use: \[domains\]`\.$/,
     },
   ],
   prefix_value: [

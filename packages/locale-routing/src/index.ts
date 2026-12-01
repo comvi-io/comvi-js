@@ -24,6 +24,9 @@ export * from "./pathnames";
 export * from "./validate";
 export * from "./url";
 export * from "./alternates";
+export * from "./host";
+export * from "./plugins";
+export * from "./domains";
 
 /**
  * Match an `Accept-Language` header against the configured locales.
@@ -684,7 +687,9 @@ export function selectLocale(
     candidate && (!ok || ok(candidate)) ? candidate : undefined;
   // X1: with `ok`, a source is read against the locales that pass it (an `Accept-Language` of
   // `en,de;q=0.5` with `en` switched off answers `de`, not nothing).
-  const candidates = ok ? locales.filter(ok) : undefined;
+  // D1: a host's scope is the candidates too (`Accept-Language: fr,de` on a domain serving
+  // `de` only answers `de`, not the default)
+  const candidates = ok ? locales.filter(ok) : options && options.scope ? locales : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
     if (implied && source !== "query") continue;
     // The slug is its own candidate just before `accept-language`: when it fails `ok`,
