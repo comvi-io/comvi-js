@@ -426,6 +426,7 @@ export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   comvi: {
     locales: ["en", "de"],
+    defaultLocale: "en",
     timeZone: "UTC",
     pathnames: { "/admin/[...path]": false },
   },
@@ -439,6 +440,7 @@ export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   comvi: {
     locales: ["en", "de"],
+    defaultLocale: "en",
     timeZone: "UTC",
     pathnames: { "/admin": false, "/admin/users": false },
   },

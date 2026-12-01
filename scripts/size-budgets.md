@@ -2630,3 +2630,9 @@ override): about +595 B of the +670. S9 moved the 5.3 branch out of the no-map g
 the no-map rows; the map rows carry it, +143/+145). The fixtures keep the namespace import: an
 app's bundle keeps every export of `#build/comvi.pathnames` that a runtime file imports, which
 is all of them.
+
+After the merge of `routing/integration` @ `21763972` (Next's D2, the core's 5.7/5.9 checks):
+`fw-nuxt-module` 28,653 → 28,942 (+289, the vendored core the module bundles), budget 28,926 →
+30,390. The Nuxt runtime rows did not move. `fw-next-middleware-edge` (4,616 vs 4,589) and
+`fw-next-proxy-node` (8,177 vs 8,121) fail on the integration branch itself (`packages/next` and
+`packages/locale-routing` are identical to it): left to the Next lot.
