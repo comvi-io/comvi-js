@@ -2741,3 +2741,19 @@ rebaselined.
 | mirror S2 `dropsPrefix` by the mode (`53bdb462`)              |         +3 |         −5 |        +11 |         +5 |          0 |
 | mirror S5 `{ path: "" }` is no URL (`1b2b8e14`)               |        +21 |        +19 |        +19 |        +20 |          0 |
 | **end**                                                       | **13,551** | **17,037** | **14,140** | **17,645** | **29,746** |
+
+## 2026-12-01: integration glue (Nuxt takes `trailingSlash`/`redirectStatusCode` from the core), Node v24.22.1
+
+Measured at `81d46db2` (core and Nuxt sources at that commit, built, `size-check`) and at the
+glue commits. Every other row is unchanged; nothing rebaselined.
+
+| Row                | before |  after | delta |
+| ------------------ | -----: | -----: | ----: |
+| fw-next-proxy-node |  8,300 |  8,284 |   −16 |
+| fw-nuxt-client     | 13,551 | 13,552 |    +1 |
+| fw-nuxt-server-map | 17,645 | 17,644 |    −1 |
+| fw-nuxt-module     | 29,746 | 29,634 |  −112 |
+
+- Core: `ADAPTER_LATER_KEYS` loses its `@comvi/nuxt` entry (−16 in the proxy row, which keeps
+  the build-time check; ±1 in two Nuxt runtime rows from the vendored copy's compression).
+- Nuxt module: `SET_ASIDE` and the module's own copy of the two value checks removed (−112).
