@@ -118,12 +118,16 @@ export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(t
 /**
  * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
  * wants) for a parameter that is the FIRST segment of an UNPREFIXED record: one segment
- * that is not a locale prefix. Else `/[section]/help` of the default locale answers
+ * that is not a locale prefix, in any case. Else `/[section]/help` of the default locale answers
  * `/de/help` with `section = de`, where the matcher reads the prefix `de`.
  */
 export const localeFreeSegment = (locales: readonly string[]): string =>
   "(?!(?:" +
-  locales.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") +
+  // in any case (B1r2 item 5): `de` → `[dD][eE]`; a code is letters and digits joined by
+  // `-` or `_` (`locale_chars`), none of them special in a regex
+  locales
+    .map((l) => l.replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]"))
+    .join("|") +
   "\\)(?:/|$\\)\\)[^/]+";
 
 /**

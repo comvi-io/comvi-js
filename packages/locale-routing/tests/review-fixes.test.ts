@@ -292,8 +292,9 @@ describe("12. the two Nuxt generation helpers the gate proves", () => {
     ]);
   });
 
-  it("localeFreeSegment: one segment, not a locale code, `)` escaped for vue-router", () => {
-    expect(localeFreeSegment(["en", "pt-BR"])).toBe("(?!(?:en|pt-BR\\)(?:/|$\\)\\)[^/]+");
-    expect(localeFreeSegment(["a.b"])).toBe("(?!(?:a\\.b\\)(?:/|$\\)\\)[^/]+");
+  it("localeFreeSegment: one segment, not a locale code in any case, `)` escaped for vue-router", () => {
+    expect(localeFreeSegment(["en", "pt-BR"])).toBe(
+      "(?!(?:[eE][nN]|[pP][tT]-[bB][rR]\\)(?:/|$\\)\\)[^/]+",
+    );
   });
 });

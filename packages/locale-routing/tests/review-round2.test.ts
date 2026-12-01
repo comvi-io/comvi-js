@@ -5,9 +5,14 @@
 import { describe, expect, it } from "vitest";
 import {
   encodeSegment,
+  extractLocaleFromPath,
   finishUrl,
   formatUrl,
+  localeFreeSegment,
+  localeOf,
   prefixPath,
+  splitLocalePrefix,
+  stripLocalePrefix,
   validatePathnames,
   type LocalePrefixMode,
 } from "../src/index";
@@ -118,5 +123,32 @@ describe("r2-2. a literal must survive URL serialization unchanged except percen
     expect(() => encodeSegment("\uD800")).toThrow(URIError);
     expect(encodeSegment("ü")).toBe("%C3%BC");
     expect(encodeSegment("%c3%bc")).toBe("%C3%BC");
+  });
+});
+
+describe("r2-5. the locale prefix is recognized in any case and answered in the configured case", () => {
+  const LOC = ["en", "de", "pt-BR"];
+
+  it("the prefix parse returns the configured spelling", () => {
+    expect(splitLocalePrefix("/DE/x", LOC)).toEqual({ locale: "de", rest: "/x" });
+    expect(splitLocalePrefix("/pt-br", LOC)).toEqual({ locale: "pt-BR", rest: "/" });
+    expect(extractLocaleFromPath("/De/about", LOC)).toBe("de");
+    expect(stripLocalePrefix("/EN/about/", LOC)).toBe("/about/");
+    expect(localeOf("PT-br", LOC)).toBe("pt-BR");
+    expect(localeOf("deu", LOC)).toBeUndefined();
+    expect(splitLocalePrefix("/deu/x", LOC)).toEqual({ rest: "/deu/x" });
+  });
+
+  it("/DE is ONE redirect to /de, never a parameter value (as-needed, default en, /[section])", () => {
+    const routing = { defaultLocale: "en", localePrefix: "as-needed" } as const;
+    const { locale, rest } = splitLocalePrefix("/DE", LOC);
+    expect(locale).toBe("de");
+    expect(finishUrl(routing, rest, locale!)).toBe("/de");
+  });
+
+  it("localeFreeSegment excludes a locale code in any case", () => {
+    const re = new RegExp("^(?:" + localeFreeSegment(LOC).replace(/\\\)/g, ")") + ")$");
+    for (const s of ["de", "DE", "De", "pt-br", "PT-BR", "en"]) expect(re.test(s), s).toBe(false);
+    for (const s of ["x", "deu", "dee", "pt"]) expect(re.test(s), s).toBe(true);
   });
 });

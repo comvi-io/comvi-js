@@ -59,6 +59,7 @@ import {
   encodeSegment,
   finishUrl,
   localeFreeSegment,
+  localeOf,
   parseTemplate,
   pathOf,
   resolvePath,
@@ -881,6 +882,8 @@ function defects(config: Config, result?: GateResult): string[] {
     ...tokens.lower,
     "a%2Fb",
     "_NEXTSEP_z",
+    // every locale code in other cases, as a segment and (first) as a prefix (B1r2 item 5)
+    ...locales.flatMap((l) => [l.toUpperCase(), l[0]!.toUpperCase() + l.slice(1)]),
   ]);
   const keys = Object.keys(config.map);
   const requestPaths = [
@@ -967,7 +970,8 @@ function defects(config: Config, result?: GateResult): string[] {
         const want = first.location!;
         // The target carries no prefix and its first segment is a locale code.
         const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
-        if (!prefixed && locales.includes(want.split("/")[1]!)) {
+        // (in any case: the prefix is read case-insensitively, B1r2 item 5)
+        if (!prefixed && localeOf(want.split("/")[1]!, locales)) {
           if (mode === "never") {
             // The NAMED LIMIT of `never` (matrix row "/en/en/q is TWO redirects"): each
             // response removes ONE recognized prefix (the next segment may be a real one),
@@ -975,7 +979,7 @@ function defects(config: Config, result?: GateResult): string[] {
             // redirects, each removing one, and the last one stands.
             let k = 0;
             for (const segment of path.split("/").slice(1)) {
-              if (!locales.includes(segment)) break;
+              if (!localeOf(segment, locales)) break;
               k++;
             }
             const chain = [path, want];
