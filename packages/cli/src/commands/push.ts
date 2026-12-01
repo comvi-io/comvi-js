@@ -17,6 +17,7 @@ import type {
 import { ErrorCodes, exitCodeFor, TypegenError } from "../utils/errors";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
+import { guardConsole } from "../utils/printable";
 
 type ApiPushForceMode = Exclude<ForceMode, "ask">;
 
@@ -35,6 +36,7 @@ export function createPushCommand(): Command {
     )
     .option("--allow-empty", "Succeed when there are no translation files to push")
     .action(async (options: PushOptions) => {
+      guardConsole(console);
       try {
         await runPush(options);
         process.exit(0);

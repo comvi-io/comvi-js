@@ -1,3 +1,4 @@
+import { printable } from "../src/utils/printable";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
@@ -418,6 +419,29 @@ describe("comvi pull", () => {
 
     expect(exitCode).toBe(2);
     expect(await fs.readFile(join(localesDir, "fr.json"), "utf-8")).toBe("{}");
+  });
+
+  it("prints key names without their control characters (release review L2)", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await fs.mkdir(localesDir, { recursive: true });
+    await fs.writeFile(
+      join(localesDir, "en.json"),
+      JSON.stringify({ "k\u001b[2J\u0007": "x", "line\r\n✓ fake": "y" }),
+      "utf-8",
+    );
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [PATHS.translations]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath, "--dry-run"])).toBe(0);
+
+    // no control character but the CLI's own newlines
+    expect(printable(output.stdout, true)).toBe(output.stdout);
+    expect(output.stdout).toContain("    − k\\u001b[2J\\u0007");
+    expect(output.stdout).toContain("    − line\\u000d\\u000a✓ fake");
   });
 
   it("--empty-dir leaves the directory untouched when the server omits a requested namespace", async () => {

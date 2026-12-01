@@ -7,6 +7,7 @@ import { timeoutsFromEnv, type Timeouts } from "../core/timeouts";
 import { DEFAULT_FILE_TEMPLATE, DEFAULT_OUTPUT_PATH } from "../defaults";
 import { EXIT_VALIDATION, exitCodeFor, isTypegenError } from "../utils/errors";
 import type { ComviConfig } from "../types";
+import { guardConsole } from "../utils/printable";
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -34,6 +35,7 @@ export function createInitCommand(): Command {
       .option("--file-template <template>", "File template pattern", DEFAULT_FILE_TEMPLATE)
       .option("--force", "Overwrite an existing .comvirc.json")
       .action(async (options) => {
+        guardConsole(console);
         if (options.output !== undefined) {
           console.error("✗ --output was renamed --out (-o): comvi init --out <file>");
           process.exit(EXIT_VALIDATION);

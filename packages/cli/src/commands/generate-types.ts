@@ -7,6 +7,7 @@ import { platformSource, toCliError } from "../core/typegen";
 import { DEFAULT_OUTPUT_PATH } from "../defaults";
 import type { ComviConfig } from "../types";
 import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor } from "../utils/errors";
+import { guardConsole } from "../utils/printable";
 
 const CHECK_DESCRIPTION =
   "CI mode: verify the generated types are up to date, writing nothing " +
@@ -49,6 +50,7 @@ export function createTypegenCommand(): Command {
     .option("-w, --watch", "Regenerate on every change of the catalogs")
     .option("--check", CHECK_DESCRIPTION)
     .action(async (flags: TypegenFlags) => {
+      guardConsole(console);
       try {
         if (flags.watch && flags.check) {
           console.error("✗ --watch and --check cannot be combined");

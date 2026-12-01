@@ -23,6 +23,7 @@ import {
   parseListFlag,
   resolveFilter,
 } from "../utils/filterResolution";
+import { guardConsole, printable } from "../utils/printable";
 
 export function createPullCommand(): Command {
   return new Command("pull")
@@ -35,6 +36,7 @@ export function createPullCommand(): Command {
     .option("--dry-run", "Show what would be written without touching files")
     .option("--no-schema", `Do not write the typegen schema (${SCHEMA_FILE})`)
     .action(async (options) => {
+      guardConsole(console);
       try {
         console.log("🔄 Loading configuration...");
 
@@ -153,7 +155,7 @@ export function createPullCommand(): Command {
           for (const diff of diffs) {
             console.log(`  ${diff.filePath} (${describeFileDiff(diff)})`);
             for (const key of diff.removed.slice(0, LISTED_KEYS)) {
-              console.log(`    − ${key}`);
+              console.log(`    − ${printable(key)}`);
             }
             if (diff.removed.length > LISTED_KEYS) {
               console.log(`    … and ${diff.removed.length - LISTED_KEYS} more`);

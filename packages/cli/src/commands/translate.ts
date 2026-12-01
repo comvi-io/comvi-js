@@ -27,6 +27,7 @@ import { hasOwnKey } from "../utils/dictionary";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { findLocale, localeKey } from "../utils/locales";
 import { runPush, type PushRunResult } from "./push";
+import { guardConsole } from "../utils/printable";
 
 interface TranslateOptions {
   config?: string;
@@ -69,6 +70,7 @@ export function createTranslateCommand(): Command {
     .option("--timeout <duration>", "How long to wait for the jobs, e.g. 90s, 20m, 1h", "20m")
     .option("--format <format>", "Output format: text or json", "text")
     .action(async (options: TranslateOptions) => {
+      guardConsole(console);
       process.exit(await runTranslate(options));
     });
 }

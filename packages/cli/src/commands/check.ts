@@ -18,6 +18,7 @@ import {
 } from "../utils/errors";
 import { assertAllReturned, parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { localeKey } from "../utils/locales";
+import { guardConsole } from "../utils/printable";
 
 /** The locale `check` compares against when neither `--source` nor `sourceLocale` names one. */
 const FALLBACK_SOURCE = "en";
@@ -52,6 +53,7 @@ export function createCheckCommand(): Command {
     .option("--no-fail", "Exit 0 even when there are findings")
     .option("--strict", "Fail on warnings too")
     .action(async (options: CheckCommandOptions) => {
+      guardConsole(console);
       process.exit(await runCheck(options));
     });
 }
