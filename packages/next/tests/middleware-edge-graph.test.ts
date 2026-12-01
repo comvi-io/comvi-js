@@ -101,13 +101,14 @@ const app = (...lines: string[]): Entry => ({
   stdin: { contents: lines.join("\n"), resolveDir: appRoot, loader: "js" },
 });
 
-/** What `@comvi/next/middleware` pulls in: its entry, the middleware and the routing helpers. */
+/**
+ * What `@comvi/next/middleware` pulls in: its entry, the middleware and the shared routing
+ * core (lot C1 E: `unprefixedLocales` is the core's, so no adapter routing module is left).
+ */
 const MIDDLEWARE_MODULES = [
   "dist/locale-routing/dist/index.js",
   "dist/middleware.js",
   "dist/middleware/createMiddleware.js",
-  "dist/routing/defineRouting.js",
-  "dist/routing/utils.js",
 ];
 
 const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');
