@@ -101,6 +101,7 @@ declare module "#app" {
       ) => void,
     ): () => void;
     onError(hook: () => void): () => void;
+    options?: { strict?: boolean };
   };
   export function useHead(input: unknown): void;
   export function createError(input: {

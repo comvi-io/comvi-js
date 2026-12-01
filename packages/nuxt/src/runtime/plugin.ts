@@ -1,4 +1,10 @@
-import { createError, defineNuxtPlugin, useRequestHeaders, useRuntimeConfig } from "#app";
+import {
+  createError,
+  defineNuxtPlugin,
+  useRequestHeaders,
+  useRouter,
+  useRuntimeConfig,
+} from "#app";
 import { createI18n, useI18n, type VueI18n } from "@comvi/vue";
 import { handover, type Handover } from "@comvi/core/ssr";
 import { config, options } from "#build/comvi.options";
@@ -29,6 +35,13 @@ export default defineNuxtPlugin({
   async setup(nuxtApp) {
     const runtime = useRuntimeConfig();
     const routing = runtime.public.comvi;
+    // Development only (fix N7): the build checks `router.options.strict` in nuxt.config; one set
+    // in `app/router.options.ts` is seen here. A strict router matches no URL with a slash to a
+    // page without one, so every URL `trailingSlash: true` makes would 404.
+    if (import.meta.dev && routing.trailingSlash === true && useRouter().options?.strict)
+      console.warn(
+        "[@comvi/nuxt] `comvi.trailingSlash` is true and the router is strict (`router.options.strict`): it matches no URL that ends with a slash to a page without one. Turn `strict` off, or set `comvi.trailingSlash: false`.",
+      );
     const cookie = useLocaleCookie();
     const payload = nuxtApp.payload.comvi as Handover | undefined;
     const event = import.meta.server ? nuxtApp.ssrContext?.event : undefined;

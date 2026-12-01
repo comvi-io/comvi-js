@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, nextTick } from "vue";
 import type { Loader } from "@comvi/core";
 import type { VueI18n } from "@comvi/vue";
@@ -250,5 +250,27 @@ describe("comvi.namespaces is the COMPLETE startup set (no implied `default`)", 
   it('["admin"]: admin, and NOT default (an app that wants both lists both)', async () => {
     expect(await startup(["admin"])).toEqual(["en:admin"]);
     expect(await startup(["default", "admin"])).toEqual(["en:default", "en:admin"]);
+  });
+});
+
+describe("development: trailingSlash true beside a strict router (fix N7)", () => {
+  const strictRouter = (strict: boolean) =>
+    ({ ...nuxtAppMocks.useRouter(), options: { strict } }) as never;
+  afterEach(() => nuxtAppMocks.setRouterOverride(null));
+
+  it.each([
+    [true, true, true],
+    [true, false, false],
+    [false, true, false],
+  ])("dev %s, strict %s: warns %s", async (dev, strict, warns) => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    vi.stubGlobal("__COMVI_TEST_DEV__", dev);
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.trailingSlash = true;
+    nuxtAppMocks.setRouterOverride(strictRouter(strict));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await run({});
+    const said = warn.mock.calls.some(([m]) => String(m).includes("router.options.strict"));
+    warn.mockRestore();
+    expect(said).toBe(warns);
   });
 });

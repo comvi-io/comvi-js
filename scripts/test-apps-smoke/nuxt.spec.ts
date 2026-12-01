@@ -1261,6 +1261,8 @@ test("20: the production client build carries nothing of development or validati
     "must keep the shape of its key",
     "is not available yet",
     "Please report this with your comvi.pathnames",
+    // fix N7: the development-only strict-router warning
+    "the router is strict",
   ])
     expect(client, text).not.toContain(text);
 });
