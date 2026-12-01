@@ -35,6 +35,9 @@ import {
 import { setNitroRuntimeConfig } from "./mocks/nitro-imports";
 import { setComviOptions } from "./mocks/comvi-options";
 import { setPathnames } from "./mocks/comvi-pathnames";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import type { NuxtPage } from "@nuxt/schema";
+import { generateRoutes } from "../src/routes";
 import { runtimeLocaleKeys } from "./mocks/locale-options";
 import middleware from "../src/runtime/middleware/i18n.global";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -78,11 +81,52 @@ const runMiddleware = async (
   request: PolicyRequest,
   startLocale = comvi.defaultLocale,
   pathnames?: ResponseSettings["pathnames"],
+  real = false,
 ) => {
   resetMocks();
+  let route: Record<string, unknown> = {};
   // The row's map as the module writes it into `#build/comvi.pathnames` (a copy, as the
   // template's JSON is), with the locales sharing the unprefixed table.
-  if (pathnames)
+  if (pathnames && real) {
+    // The module's table for the row's map in a real vue-router: the middleware sees the
+    // route that router matched (name, params, matched records), as in an app.
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      ...Object.keys(pathnames).map((key, i) => ({
+        name: `p${i}`,
+        path: key
+          .replace(/\[\[(\w+)\]\]/g, ":$1?")
+          .replace(/\[\.\.\.(\w+)\]/g, ":$1(.*)*")
+          .replace(/\[(\w+)\]/g, ":$1()"),
+      })),
+    ];
+    const { map, tables } = generateRoutes(
+      pages,
+      {
+        pathnames,
+        locales: comvi.locales,
+        defaultLocale: comvi.defaultLocale,
+        localePrefix: comvi.localePrefix as "as-needed" | "always",
+      },
+      {},
+    );
+    setPathnames(structuredClone(map), {
+      unprefixed: comvi.localePrefix === "as-needed" ? [comvi.defaultLocale] : [],
+      names: tables.names,
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: pages.map((p) => ({
+        path: p.path,
+        name: p.name,
+        component: {},
+        ...(p.alias ? { alias: p.alias } : {}),
+        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+      })) as RouteRecordRaw[],
+    });
+    const r = router.resolve(request.path);
+    route = { name: r.name, params: r.params as Record<string, string>, matched: r.matched };
+  } else if (pathnames)
     setPathnames(structuredClone(pathnames), {
       unprefixed:
         comvi.localePrefix === "never"
@@ -102,6 +146,7 @@ const runMiddleware = async (
 
   const result = (await middleware({
     params: {},
+    ...route,
     path: request.path,
     fullPath: `${request.path}${search(request.query)}`,
     query: request.query ?? {},
@@ -203,6 +248,7 @@ async function respond(
   kind: string,
   from: string | undefined,
   expected: PolicyResponse,
+  real = false,
 ): Promise<PolicyResponse> {
   // A document load runs the middleware on the server; a client navigation runs it in
   // the browser, on an app that shows the locale of the page it comes from.
@@ -219,6 +265,7 @@ async function respond(
     request,
     startLocale,
     settings.pathnames,
+    real,
   );
   // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
   // is a navigation target, with no status on the wire: the row's 307 means "redirected".
@@ -248,10 +295,19 @@ async function respond(
       kind === "switch" ? "client" : kind,
       request.path,
       expected.then,
+      real,
     );
   }
   return answer;
 }
+
+describe("routing-policy contract (nuxt): 2.4 the response, the module's table in a real vue-router", () => {
+  const rows = RESPONSE_CASES.filter((row) => !row.differs?.nuxt && row.settings.pathnames);
+  it("runs every pathnames row", () => expect(rows.length).toBeGreaterThan(10));
+  it.each(rows)("$kind: $why", async ({ settings, request, kind, from, expected }) => {
+    expect(await respond(settings, request, kind, from, expected, true)).toEqual(expected);
+  });
+});
 
 describe("routing-policy contract (nuxt): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
