@@ -43,13 +43,13 @@ describe("B2 (R2b S3): the option shapes that misrouted or threw per request are
       "a cookie name with attributes",
       { locales: ["en"], defaultLocale: "en", localeCookie: "a=b; Domain=evil.com" },
     ],
-  ])("%s: invalid_value in createMiddleware and defineRouting", (_, input) => {
-    expect(codeOf(() => createMiddleware(input as never))).toBe("invalid_value");
-    expect(codeOf(() => defineRouting(input as never))).toBe("invalid_value");
+  ])("%s: invalid_type in createMiddleware and defineRouting", (_, input) => {
+    expect(codeOf(() => createMiddleware(input as never))).toBe("invalid_type");
+    expect(codeOf(() => defineRouting(input as never))).toBe("invalid_type");
   });
   it("localeDetection: 7 in createMiddleware (a middleware key)", () => {
     const input = { locales: ["en"], defaultLocale: "en", localeDetection: 7 };
-    expect(codeOf(() => createMiddleware(input as never))).toBe("invalid_value");
+    expect(codeOf(() => createMiddleware(input as never))).toBe("invalid_type");
   });
 });
 

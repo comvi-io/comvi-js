@@ -163,9 +163,9 @@ describe("the D1 options go straight to the core's check (core request 1 of lot 
       { trustForwardedHost: "yes" },
       "`trustForwardedHost` must be one of true, false.",
     ],
-    ["domain_entry", { domains: { domain: "a.test" } }, "`domains` must be an object"],
+    ["invalid_type", { domains: { domain: "a.test" } }, "`domains` must be a list of"],
     ["page_not_object", { localePrefixes: ["/x"] }, "`localePrefixes` "],
-    ["invalid_value", { use: {} }, "`use` must be one of"],
+    ["invalid_type", { use: {} }, "`use` must be a list of the imported plugins"],
   ])("createMiddleware: %s %j", (code, options, text) => {
     expect(() => createMiddleware({ ...BASE, ...options } as never)).toThrow(
       expect.objectContaining({ code, message: expect.stringContaining("[@comvi/next] " + text) }),

@@ -46,10 +46,10 @@ describe("validateDomains", () => {
     expect(check([{ domain: "[::1]:3000", defaultLocale: "en", locales: LOCALES }])).not.toThrow();
   });
   it.each([
-    ["not an array", { domain: "a.test" }, "domain_entry"],
+    ["not an array", { domain: "a.test" }, "invalid_type"],
     ["an entry that is no object", ["a.test"], "domain_entry"],
-    ["no locales", [{ domain: "a.test", defaultLocale: "en" }], "domain_entry"],
-    ["empty locales", [{ domain: "a.test", defaultLocale: "en", locales: [] }], "domain_entry"],
+    ["no locales", [{ domain: "a.test", defaultLocale: "en" }], "invalid_type"],
+    ["empty locales", [{ domain: "a.test", defaultLocale: "en", locales: [] }], "invalid_type"],
     [
       "a scheme",
       [{ domain: "https://a.test", defaultLocale: "en", locales: LOCALES }],

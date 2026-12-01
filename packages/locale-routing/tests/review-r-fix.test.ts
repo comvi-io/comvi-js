@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import {
   checkRequiredRouting,
+  checkUse,
+  validateDomains,
   checkRoutingOptions,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
@@ -61,53 +63,53 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
     }
   };
   const rejected: Array<[string, object, string]> = [
-    ["locales a string", { locales: "en", defaultLocale: "en" }, "invalid_value"],
-    ["locales empty", { locales: [], defaultLocale: "en" }, "invalid_value"],
-    ["a number in locales", { locales: ["en", 5], defaultLocale: "en" }, "invalid_value"],
-    ["defaultLocale a number", { locales: ["en"], defaultLocale: 5 }, "invalid_value"],
-    ["localeCookie a number", { ...BASE, localeCookie: 5 }, "invalid_value"],
+    ["locales a string", { locales: "en", defaultLocale: "en" }, "invalid_type"],
+    ["locales empty", { locales: [], defaultLocale: "en" }, "invalid_type"],
+    ["a number in locales", { locales: ["en", 5], defaultLocale: "en" }, "invalid_type"],
+    ["defaultLocale a number", { locales: ["en"], defaultLocale: 5 }, "invalid_type"],
+    ["localeCookie a number", { ...BASE, localeCookie: 5 }, "invalid_type"],
     [
       "a cookie name with attributes",
       { ...BASE, localeCookie: "a=b; Domain=evil.com" },
-      "invalid_value",
+      "invalid_type",
     ],
     [
       "an object cookie name with attributes",
       { ...BASE, localeCookie: { name: "x; Domain=evil.com" } },
-      "invalid_value",
+      "invalid_type",
     ],
     [
       "localeCookie.domain with a separator",
       { ...BASE, localeCookie: { domain: "a.com; Secure" } },
-      "invalid_value",
+      "invalid_type",
     ],
     [
       "localeCookie.sameSite unknown",
       { ...BASE, localeCookie: { sameSite: "bogus" } },
       "invalid_value",
     ],
-    ["localeCookie.maxAge a string", { ...BASE, localeCookie: { maxAge: "x" } }, "invalid_value"],
-    ["localeCookie.maxAge negative", { ...BASE, localeCookie: { maxAge: -1 } }, "invalid_value"],
+    ["localeCookie.maxAge a string", { ...BASE, localeCookie: { maxAge: "x" } }, "invalid_type"],
+    ["localeCookie.maxAge negative", { ...BASE, localeCookie: { maxAge: -1 } }, "invalid_type"],
     ["localeCookie.secure a string", { ...BASE, localeCookie: { secure: "yes" } }, "invalid_value"],
-    ["localeDetection a number", { ...BASE, localeDetection: 7 }, "invalid_value"],
-    ["queryParam a number", { ...BASE, localeDetection: { queryParam: 5 } }, "invalid_value"],
+    ["localeDetection a number", { ...BASE, localeDetection: 7 }, "invalid_type"],
+    ["queryParam a number", { ...BASE, localeDetection: { queryParam: 5 } }, "invalid_type"],
     [
       "queryParam not a token",
       { ...BASE, localeDetection: { queryParam: "a b&c" } },
-      "invalid_value",
+      "invalid_type",
     ],
     [
       "headerName not a token",
       { ...BASE, localeDetection: { headerName: "x locale:" } },
-      "invalid_value",
+      "invalid_type",
     ],
-    ["order not a list", { ...BASE, localeDetection: { order: "cookie" } }, "invalid_value"],
+    ["order not a list", { ...BASE, localeDetection: { order: "cookie" } }, "invalid_type"],
     [
       "resolveAcceptLanguage not a function",
       { ...BASE, localeDetection: { resolveAcceptLanguage: 1 } },
-      "invalid_value",
+      "invalid_type",
     ],
-    ["detectLocale not a function", { ...BASE, detectLocale: "en" }, "invalid_value"],
+    ["detectLocale not a function", { ...BASE, detectLocale: "en" }, "invalid_type"],
   ];
   for (const [why, input, code] of rejected)
     it(`rejects ${why}`, () => expect(codeOf(input)).toBe(code));
@@ -121,9 +123,9 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
         return (error as { code?: string }).code;
       }
     };
-    expect(required({})).toBe("invalid_value");
-    expect(required({ locales: ["en"] })).toBe("invalid_value");
-    expect(required({ locales: [{ code: "en" }], defaultLocale: "en" })).toBe("invalid_value");
+    expect(required({})).toBe("invalid_type");
+    expect(required({ locales: ["en"] })).toBe("invalid_type");
+    expect(required({ locales: [{ code: "en" }], defaultLocale: "en" })).toBe("invalid_type");
     expect(required(BASE)).toBe("accepted");
   });
 
@@ -164,7 +166,7 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
     ).toBe("accepted");
     expect(
       codeOf({ locales: [{ name: "x" }], defaultLocale: "en" }, NUXT_ROUTING_KEYS, "@comvi/nuxt"),
-    ).toBe("invalid_value");
+    ).toBe("invalid_type");
   });
 
   it("locale codes that are prototype names are plain codes, not a crash", () => {
@@ -236,5 +238,75 @@ describe("B6 (R2c S3): under never, a URL to ANOTHER domain carries the locale's
     expect(finishUrl(routing, "/blog/hello", "fr", { op: 2, dest })).toBe(
       "https://example.com/blog/hello",
     );
+  });
+});
+
+describe("B12 (R2b S6, R1 O-7): error sentences that are true and lead to no second error", () => {
+  const message = (run: () => unknown) => {
+    try {
+      run();
+      return "accepted";
+    } catch (error) {
+      return `${(error as { code?: string }).code}: ${(error as Error).message}`;
+    }
+  };
+  const BASE = { locales: ["en", "de"], defaultLocale: "en" };
+  it("domains that is not a list", () => {
+    expect(
+      message(() => checkRoutingOptions({ ...BASE, domains: {} }, MIDDLEWARE_KEYS, "@comvi/next")),
+    ).toBe(
+      "invalid_type: [@comvi/next] `domains` must be a list of `{ domain, defaultLocale, locales }`.",
+    );
+  });
+  it("a domain entry with empty locales", () => {
+    expect(
+      message(() =>
+        validateDomains(
+          [{ domain: "a.test", defaultLocale: "en", locales: [] }],
+          ["en"],
+          "@comvi/next",
+        ),
+      ),
+    ).toBe(
+      "invalid_type: [@comvi/next] `domains[0].locales` must be a non-empty list of locale codes.",
+    );
+  });
+  it("a key named like an Object.prototype member is just unknown", () => {
+    expect(
+      message(() =>
+        checkRoutingOptions({ ...BASE, constructor: 1 }, MIDDLEWARE_KEYS, "@comvi/next"),
+      ),
+    ).toBe("unknown_key: [@comvi/next] `constructor` is not an option.");
+  });
+  it("alternateLinks at the top names where it goes, as a call", () => {
+    const text = message(() =>
+      checkRoutingOptions({ ...BASE, alternateLinks: true }, MIDDLEWARE_KEYS, "@comvi/next"),
+    );
+    expect(text).toMatch(/^unknown_key: .*`alternateLinks` is not an option: /);
+    expect(text).toMatch(/createMiddleware/);
+    expect(text).toMatch(/alternateLinks\(/);
+  });
+  it("use that is not a list", () => {
+    expect(message(() => checkUse({}, "x", "@comvi/next"))).toBe(
+      "invalid_type: [@comvi/next] `use` must be a list of the imported plugins (`domains()`, `alternateLinks()`).",
+    );
+  });
+  it("a domain's own localePrefix: not supported (no promise of a later release)", () => {
+    expect(
+      message(() =>
+        validateDomains(
+          [{ domain: "a.test", defaultLocale: "en", locales: ["en"], localePrefix: "always" }],
+          ["en"],
+          "@comvi/next",
+        ),
+      ),
+    ).toBe("later: [@comvi/next] `domains[0].localePrefix` is not supported.");
+  });
+  it("a shape error reads 'must be', not 'must be one of'", () => {
+    expect(
+      message(() =>
+        checkRoutingOptions({ locales: "en", defaultLocale: "en" }, MIDDLEWARE_KEYS, "@comvi/next"),
+      ),
+    ).toBe("invalid_type: [@comvi/next] `locales` must be a non-empty list of locale codes.");
   });
 });

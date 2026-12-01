@@ -61,7 +61,12 @@ export function validateDomains(
   const at = (i: number, key?: string) =>
     "`" + prefix + "domains[" + i + "]" + (key ? "." + key : "") + "`";
   if (!Array.isArray(domains))
-    throw routingError(pkg, "domain_entry", "`" + prefix + "domains`", ": write an array");
+    throw routingError(
+      pkg,
+      "invalid_type",
+      "`" + prefix + "domains`",
+      " a list of `{ domain, defaultLocale, locales }`",
+    );
   const hosts = new Map<string, number>();
   const served = new Set<string>();
   domains.forEach((entry: unknown, i) => {
@@ -91,7 +96,12 @@ export function validateDomains(
       );
     hosts.set((domain as string).toLowerCase(), i);
     if (!Array.isArray(own) || !own.length)
-      throw routingError(pkg, "domain_entry", at(i, "locales"));
+      throw routingError(
+        pkg,
+        "invalid_type",
+        at(i, "locales"),
+        " a non-empty list of locale codes",
+      );
     for (const l of own) {
       if (!locales.includes(l as string))
         throw routingError(

@@ -19,6 +19,7 @@
  */
 
 import { routingError } from "./validate";
+import { ALTERNATE_LINKS_HINT } from "./plugins";
 import { impliesDefault, localeOf, type LocalePrefixes, type LocalePrefixMode } from "./url";
 import type { PathnamesMap } from "./pathnames";
 
@@ -267,9 +268,9 @@ export function checkRequiredRouting(input: object, pkg: string): void {
   const record = input as Record<string, unknown>;
   const locales = record.locales;
   if (!Array.isArray(locales) || !locales.length || !locales.every((l) => typeof l === "string"))
-    throw routingError(pkg, "invalid_value", "`locales`", " a non-empty list of locale codes");
+    throw routingError(pkg, "invalid_type", "`locales`", " a non-empty list of locale codes");
   if (record.defaultLocale === undefined)
-    throw routingError(pkg, "invalid_value", "`defaultLocale`", " a locale code");
+    throw routingError(pkg, "invalid_type", "`defaultLocale`", " a locale code");
 }
 
 /**
@@ -277,7 +278,9 @@ export function checkRequiredRouting(input: object, pkg: string): void {
  * it takes. A nested key is `group.key`; a key absent from the input is not checked (a
  * required one is, in {@link checkRoutingOptions}). The `invalid_value` check walks this table.
  */
-const OPTION_SCHEMA: Readonly<Record<string, readonly [(v: unknown) => boolean, string]>> = {
+const OPTION_SCHEMA: Readonly<
+  Record<string, readonly [(v: unknown) => boolean, string, ("invalid_type" | "invalid_value")?]>
+> = {
   defaultLocale: [(v) => typeof v === "string" && v !== "", " a locale code"],
   localeCookie: [
     (v) => v === false || isToken(v) || isObject(v),
@@ -288,15 +291,19 @@ const OPTION_SCHEMA: Readonly<Record<string, readonly [(v: unknown) => boolean, 
     (v) => typeof v === "number" && Number.isFinite(v) && v >= 0,
     " a number of seconds, 0 or more",
   ],
-  "localeCookie.secure": [oneOf(true, false), " true, false"],
-  "localeCookie.sameSite": [oneOf("lax", "strict", "none"), ' "lax", "strict", "none"'],
+  "localeCookie.secure": [oneOf(true, false), " true, false", "invalid_value"],
+  "localeCookie.sameSite": [
+    oneOf("lax", "strict", "none"),
+    ' "lax", "strict", "none"',
+    "invalid_value",
+  ],
   "localeCookie.domain": [
     (v) => typeof v === "string" && /^\.?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(v),
     " a host name",
   ],
   localeDetection: [(v) => v === false || isObject(v), " false or an object"],
   "localeDetection.order": [Array.isArray, " a list of sources"],
-  "localeDetection.redirectOn": [oneOf("root", "all"), ' "root", "all"'],
+  "localeDetection.redirectOn": [oneOf("root", "all"), ' "root", "all"', "invalid_value"],
   "localeDetection.queryParam": [
     (v) => typeof v === "string" && /^[A-Za-z0-9_.~-]+$/.test(v),
     " a query parameter name (letters, digits and _.~-)",
@@ -304,12 +311,12 @@ const OPTION_SCHEMA: Readonly<Record<string, readonly [(v: unknown) => boolean, 
   "localeDetection.headerName": [isToken, " a header name"],
   "localeDetection.resolveAcceptLanguage": [isFunction, " a function"],
   detectLocale: [isFunction, " a function"],
-  trailingSlash: [oneOf(true, false), " true, false"],
-  trustForwardedHost: [oneOf(true, false), " true, false"],
+  trailingSlash: [oneOf(true, false), " true, false", "invalid_value"],
+  trustForwardedHost: [oneOf(true, false), " true, false", "invalid_value"],
 };
 
 /** A key one adapter has under another shape, and what to write there instead. */
-const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternateLinks]`" };
+const TOP_REPLACED: Record<string, string> = { alternateLinks: ALTERNATE_LINKS_HINT };
 
 /**
  * Reject what the contract does not have: a top-level key outside `allowed`, an
@@ -328,8 +335,10 @@ export function checkRoutingOptions(
   for (const key in record) {
     const where = "`" + prefix + key + "`";
     if (!allowed.includes(key)) {
-      const use = TOP_REPLACED[key];
-      throw routingError(pkg, "unknown_key", where, use ? ": use " + use : "");
+      const use = Object.prototype.hasOwnProperty.call(TOP_REPLACED, key)
+        ? TOP_REPLACED[key]
+        : undefined;
+      throw routingError(pkg, "unknown_key", where, use ? ": " + use : "");
     }
     // "Explicitly off" is the behaviour of this release, not a later one.
     const value = record[key];
@@ -350,7 +359,7 @@ export function checkRoutingOptions(
   )
     throw routingError(
       pkg,
-      "invalid_value",
+      "invalid_type",
       "`" + prefix + "locales`",
       " a non-empty list of locale codes",
     );
@@ -359,7 +368,12 @@ export function checkRoutingOptions(
     const group = dot < 0 ? record : record[key.slice(0, dot)];
     const value = isObject(group) ? group[dot < 0 ? key : key.slice(dot + 1)] : undefined;
     if (value !== undefined && !OPTION_SCHEMA[key]![0](value))
-      throw routingError(pkg, "invalid_value", "`" + prefix + key + "`", OPTION_SCHEMA[key]![1]);
+      throw routingError(
+        pkg,
+        OPTION_SCHEMA[key]![2] || "invalid_type",
+        "`" + prefix + key + "`",
+        OPTION_SCHEMA[key]![1],
+      );
   }
   // 5.9: one of the five redirect statuses.
   const status = record.redirectStatusCode;
@@ -372,7 +386,12 @@ export function checkRoutingOptions(
     );
   // 5.4: a list (its entries are the `domains` plugin's check, `validateDomains`).
   if (record.domains !== undefined && !Array.isArray(record.domains))
-    throw routingError(pkg, "domain_entry", "`" + prefix + "domains`", ": write an array");
+    throw routingError(
+      pkg,
+      "invalid_type",
+      "`" + prefix + "domains`",
+      " a list of `{ domain, defaultLocale, locales }`",
+    );
   const locales = record.locales;
   const codes = Array.isArray(locales)
     ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))

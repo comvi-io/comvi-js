@@ -102,7 +102,7 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
       { trustForwardedHost: "yes" },
       "`comvi.trustForwardedHost` must be one of true, false.",
     ],
-    ["domain_entry", { domains: { domain: "a.test" } }, "`comvi.domains` must be an object"],
+    ["invalid_type", { domains: { domain: "a.test" } }, "`comvi.domains` must be a list of"],
     ["page_not_object", { localePrefixes: ["/x"] }, "`comvi.localePrefixes` "],
     ["link_origin", { alternateLinks: { origin: "x" } }, "`comvi.alternateLinks"],
   ])("%s: %j", async (code, options, text) => {
@@ -304,7 +304,7 @@ describe("5.4 the module key domains", () => {
 
   it.each([
     ["domain_entry", { domains: [1] }],
-    ["domain_entry", { domains: [{ domain: "a.test", defaultLocale: "en", locales: [] }] }],
+    ["invalid_type", { domains: [{ domain: "a.test", defaultLocale: "en", locales: [] }] }],
     [
       "domain_host",
       { domains: [{ domain: "https://a.test", defaultLocale: "en", locales: ["en", "de"] }] },

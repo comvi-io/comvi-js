@@ -33,7 +33,7 @@ describe("createMiddleware rejects what the contract does not have", () => {
 
   it("alternateLinks as a boolean, pointing to use", () => {
     expect(middleware({ alternateLinks: true })).toThrow(
-      "[@comvi/next] `alternateLinks` is not an option: use `use: [alternateLinks]`.",
+      "[@comvi/next] `alternateLinks` is not an option: put `alternateLinks()` in `createMiddleware`'s `use`: `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`.",
     );
   });
 
@@ -49,7 +49,7 @@ describe("createMiddleware rejects what the contract does not have", () => {
       "[@comvi/next] `trustForwardedHost` must be one of true, false.",
     );
     expect(middleware({ use: [] })).not.toThrow();
-    expect(middleware({ use: true })).toThrow(expect.objectContaining({ code: "invalid_value" }));
+    expect(middleware({ use: true })).toThrow(expect.objectContaining({ code: "invalid_type" }));
   });
 });
 
@@ -61,8 +61,8 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
   });
 
   it("domains is checked by its own rule (5.4)", () => {
-    expect(routing({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
-    expect(middleware({ domains: true })).toThrow("[@comvi/next] `domains` must be an object with");
+    expect(routing({ domains: true })).toThrow("[@comvi/next] `domains` must be a list of");
+    expect(middleware({ domains: true })).toThrow("[@comvi/next] `domains` must be a list of");
     expect(
       routing({ domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }] }),
     ).toThrow(expect.objectContaining({ code: "use_missing" }));
@@ -125,6 +125,6 @@ describe("defineRouting returns one normalized, immutable snapshot (review item 
     const config = { ...BASE, [key]: true } as never;
     const create =
       key === "localeCookie" ? () => defineRouting(config) : () => createMiddleware(config);
-    expect(create).toThrow(`\`${key}\` must be one of`);
+    expect(create).toThrow(`\`${key}\` must be false`);
   });
 });

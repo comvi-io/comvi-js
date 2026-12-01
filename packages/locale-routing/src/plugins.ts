@@ -117,6 +117,15 @@ export interface RoutingPlugins {
 }
 
 /**
+ * The public form of `use`, written ONCE for every error that shows it (the form of the plugins
+ * is the owner's: these follow it).
+ */
+export const USE_LIST = "a list of the imported plugins (`domains()`, `alternateLinks()`)";
+/** Where `alternateLinks` goes, for the `unknown_key` of a top-level `alternateLinks`. */
+export const ALTERNATE_LINKS_HINT =
+  "put `alternateLinks()` in `createMiddleware`'s `use`: `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`";
+
+/**
  * Check `use` against the routing (development and build only; it imports no plugin code):
  * each entry one of the built-in plugin values (by the internal brand); in the
  * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
@@ -133,7 +142,7 @@ export function checkUse(
   place: "routing" | "middleware" = "middleware",
 ): void {
   if (use !== undefined && !Array.isArray(use))
-    throw routingError(pkg, "invalid_value", "`use`", " an array of the imported functions");
+    throw routingError(pkg, "invalid_type", "`use`", " " + USE_LIST);
   const list = (use as RoutingPlugin[] | undefined) || [];
   list.forEach((p, i) => {
     if (!p || p[BUILTIN] !== true)

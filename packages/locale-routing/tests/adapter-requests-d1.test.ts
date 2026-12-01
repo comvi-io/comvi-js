@@ -95,14 +95,14 @@ describe("(a) Next 1, Nuxt R1: the shared check takes the D1 options of both ada
       );
   });
 
-  it("domains other than an array is domain_entry (one rule for both adapters)", () => {
+  it("domains other than an array is invalid_type (one rule for both adapters)", () => {
     for (const [pkg, keys, place] of ADAPTERS)
       expect(() =>
         checkRoutingOptions({ ...BASE, domains: { domain: "a.test" } }, keys, pkg, place),
       ).toThrow(
         expect.objectContaining({
-          code: "domain_entry",
-          message: expect.stringContaining("`" + place + "domains` must be an object"),
+          code: "invalid_type",
+          message: expect.stringContaining("`" + place + "domains` must be a list of"),
         }),
       );
   });
@@ -163,7 +163,7 @@ describe("(d) Next 4: checkUse checks the plugins' configuration in a production
     } as const;
     expect(() =>
       core.checkUse(
-        { ...routing, domains: [{ domain: "a.test" }] as never },
+        { ...routing, domains: ["a.test"] as never },
         [core.domains],
         "@comvi/next",
         "routing",

@@ -56,15 +56,23 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     {
       why: "alternateLinks where the adapter takes use",
       run: () => checkRoutingOptions({ alternateLinks: true }, MIDDLEWARE_KEYS, PKG),
-      message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
+      message:
+        /`alternateLinks` is not an option: put `alternateLinks\(\)` in `createMiddleware`'s `use`: `createMiddleware\(\{ \.\.\.routing, use: \[\.\.\.routing\.use, alternateLinks\(\)\] \}\)`\.$/,
     },
   ],
   domain_entry: [
     {
-      why: "a domain without locales (5.4)",
-      run: () => validateDomains([{ domain: "a.test", defaultLocale: "en" }], LOCALES, PKG),
+      why: "a domain entry that is not an object (5.4)",
+      run: () => validateDomains(["a.test"], LOCALES, PKG),
       message:
-        /`domains\[0\]\.locales` must be an object with `domain`, `defaultLocale` and a non-empty `locales`\.$/,
+        /`domains\[0\]` must be an object with `domain`, `defaultLocale` and a non-empty `locales`\.$/,
+    },
+  ],
+  invalid_type: [
+    {
+      why: "a domain without locales (5.4; review R2b S6: the sentence names the list)",
+      run: () => validateDomains([{ domain: "a.test", defaultLocale: "en" }], LOCALES, PKG),
+      message: /`domains\[0\]\.locales` must be a non-empty list of locale codes\.$/,
     },
   ],
   domain_host: [
@@ -244,12 +252,12 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     {
       why: "a [param] segment in a key",
       run: () => validatePathnames({ "/blog/[slug]": { de: "/artikel/[slug]" } }, LOCALES, PKG),
-      message: /pathnames\["\/blog\/\[slug\]"\]` is not available yet.*\[param\]/,
+      message: /pathnames\["\/blog\/\[slug\]"\]` is not supported.*\[param\]/,
     },
     {
       why: "a [param] segment in a value",
       run: () => validatePathnames({ "/blog": { de: "/artikel/[slug]" } }, LOCALES, PKG),
-      message: /pathnames\["\/blog"\]\["de"\]` is not available yet/,
+      message: /pathnames\["\/blog"\]\["de"\]` is not supported/,
     },
   ],
   not_absolute: [
@@ -826,9 +834,7 @@ describe("validatePathnames: what design note B.2 accepts, and the winner it lea
   });
 
   it("brackets without the adapter's options still throw `later` (the adapters' stub until their lot)", () => {
-    expect(() => validatePathnames({ "/blog/[s]": {} }, LOCALES, PKG)).toThrow(
-      /later 0\.8 release/,
-    );
+    expect(() => validatePathnames({ "/blog/[s]": {} }, LOCALES, PKG)).toThrow(/is not supported/);
   });
 });
 

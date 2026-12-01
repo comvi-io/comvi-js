@@ -77,7 +77,7 @@ describe("5.4: configuration", () => {
   });
 
   it.each([
-    [[{ domain: "a.test", defaultLocale: "en" }], "domain_entry"],
+    [[{ domain: "a.test", defaultLocale: "en" }], "invalid_type"],
     [[{ domain: "https://a.test", defaultLocale: "en", locales: ["en"] }], "domain_host"],
     [
       [

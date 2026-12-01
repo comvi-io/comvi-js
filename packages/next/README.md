@@ -935,7 +935,7 @@ Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while th
   default when those defaults are two or more different locales (they then share the unprefixed
   URLs); with one default for every domain (`{ en: false }` on a single-language setup) it is
   accepted as without domains, and for any other locale it works.
-- `localePrefix` per domain is not available in 0.8 (`later`).
+- `localePrefix` per domain is not supported (`later`).
 
 Limits:
 
@@ -1015,10 +1015,11 @@ to the wrong page. The codes:
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `unknown_key`          | is not an option                                                                                                                                                  |
 | `invalid_value`        | must be one of                                                                                                                                                    |
+| `invalid_type`         | must be                                                                                                                                                           |
 | `locale_chars`         | must be letters and digits, joined by single "-" or "_"                                                                                                           |
 | `locale_case`          | differs from another locale only in case                                                                                                                          |
 | `default_locale`       | must be one of `locales`                                                                                                                                          |
-| `later`                | is not available yet: it arrives in a later 0.8 release                                                                                                           |
+| `later`                | is not supported                                                                                                                                                  |
 | `not_absolute`         | must start with "/"                                                                                                                                               |
 | `trailing_slash`       | must not end with "/"                                                                                                                                             |
 | `root`                 | cannot be "/": the root path is not translated                                                                                                                    |

@@ -178,6 +178,8 @@ describe("5.9: configuration", () => {
   it("alternateLinks as a key is unknown, pointing to use", () => {
     expect(() =>
       createMiddleware({ locales: ["en"], defaultLocale: "en", alternateLinks: true } as never),
-    ).toThrow("`alternateLinks` is not an option: use `use: [alternateLinks]`");
+    ).toThrow(
+      "`alternateLinks` is not an option: put `alternateLinks()` in `createMiddleware`'s `use`: `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`",
+    );
   });
 });

@@ -306,7 +306,7 @@ describe("explicitly off is not a later key (review item 11)", () => {
   });
 
   it.each(["localeCookie", "localeDetection"])("%s: true is rejected", async (key) => {
-    await expect(setup({ [key]: true })).rejects.toThrow(`\`comvi.${key}\` must be one of`);
+    await expect(setup({ [key]: true })).rejects.toThrow(`\`comvi.${key}\` must be false`);
   });
 });
 
