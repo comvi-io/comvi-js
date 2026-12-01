@@ -17,7 +17,7 @@
  */
 
 import { routingError } from "./validate";
-import { impliesDefault, type LocalePrefixMode } from "./url";
+import { impliesDefault, localeOf, type LocalePrefixes, type LocalePrefixMode } from "./url";
 import type { PathnamesMap } from "./pathnames";
 
 export * from "./pathnames";
@@ -117,21 +117,10 @@ export function resolveAcceptLanguage(
 export function extractLocaleFromPath(
   pathname: string,
   locales: readonly string[],
+  prefixes?: LocalePrefixes,
 ): string | undefined {
   const firstSegment = pathname.split("/").filter(Boolean)[0];
-  return firstSegment === undefined ? undefined : localeOf(firstSegment, locales);
-}
-
-/**
- * THE locale-prefix rule (B1r2 item 5): a path segment names a configured locale in any
- * case, and the CONFIGURED spelling comes back (`DE` → `de`), so `/DE/x` is the German URL
- * (one redirect to `/de/x`), never a parameter value. As next-intl's middleware and
- * @nuxtjs/i18n's prefixed routes do. Locale codes differing only in case are rejected
- * (`locale_case`).
- */
-export function localeOf(segment: string, locales: readonly string[]): string | undefined {
-  const lower = segment.toLowerCase();
-  return locales.find((l) => l.toLowerCase() === lower);
+  return firstSegment === undefined ? undefined : localeOf(firstSegment, locales, prefixes);
 }
 
 /**
@@ -148,8 +137,12 @@ export function localeOf(segment: string, locales: readonly string[]): string | 
  * stripLocalePrefix('/de/about/', ['en', 'de']) // '/about/'
  * stripLocalePrefix('/ensemble', ['en', 'de'])  // '/ensemble'
  */
-export function stripLocalePrefix(pathname: string, locales: readonly string[]): string {
-  return splitLocalePrefix(pathname, locales).rest;
+export function stripLocalePrefix(
+  pathname: string,
+  locales: readonly string[],
+  prefixes?: LocalePrefixes,
+): string {
+  return splitLocalePrefix(pathname, locales, prefixes).rest;
 }
 
 /**
@@ -161,10 +154,11 @@ export function stripLocalePrefix(pathname: string, locales: readonly string[]):
 export function splitLocalePrefix(
   pathname: string,
   locales: readonly string[],
+  prefixes?: LocalePrefixes,
 ): { locale?: string; rest: string } {
   const normalized = pathname === "" || pathname.startsWith("/") ? pathname || "/" : `/${pathname}`;
   const first = normalized.split("/").filter(Boolean)[0];
-  const locale = first === undefined ? undefined : localeOf(first, locales);
+  const locale = first === undefined ? undefined : localeOf(first, locales, prefixes);
   // Segment match must sit at the very start of the path ("/de" or "/de/…");
   // anything else (e.g. "//de/about") is left untouched.
   if (!locale || (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`))) {
@@ -429,6 +423,12 @@ export interface RoutingOptions {
   localeDetection?: false | LocaleDetectionConfig;
   /** A different URL path per locale, written in readable text (routing contract 2.2). */
   pathnames?: PathnamesMap;
+  /**
+   * A custom URL prefix per locale (routing contract 5.6): `{ "en-GB": "/uk" }`. One segment;
+   * only the URL changes, the cookie, the `[locale]` segment, hreflang and route names keep the
+   * code. Accepted and without effect under `localePrefix: "never"`.
+   */
+  localePrefixes?: LocalePrefixes;
 }
 
 export type ResolvedLocaleCookie = Required<Omit<LocaleCookieOptions, "domain">> &
@@ -450,6 +450,8 @@ export interface NormalizedRoutingOptions {
   localeCookie: ResolvedLocaleCookie | false;
   localeDetection: ResolvedLocaleDetection | false;
   pathnames: PathnamesMap;
+  /** 5.6: present only where it acts (a non-empty map, a mode with prefixes) */
+  localePrefixes?: LocalePrefixes;
 }
 
 /** The default mode (its literal type: an adapter's own narrower mode type accepts it). */
@@ -550,6 +552,13 @@ export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutin
     localeCookie: normalizeLocaleCookie(input.localeCookie),
     localeDetection: normalizeLocaleDetection(input.localeDetection),
     pathnames: input.pathnames ?? {},
+    // 5.6: inert under `never` (no URL has a prefix), so it is dropped there
+    localePrefixes:
+      input.localePrefixes &&
+      Object.keys(input.localePrefixes).length &&
+      input.localePrefix !== "never"
+        ? input.localePrefixes
+        : undefined,
   });
 }
 
@@ -650,7 +659,7 @@ export function selectLocale(
   config: Pick<
     NormalizedRoutingOptions,
     "locales" | "defaultLocale" | "localePrefix" | "localeDetection"
-  >,
+  > & { localePrefixes?: LocalePrefixes },
   pathname: string | undefined,
   read: ReadSource,
   slug?: string,
@@ -660,7 +669,9 @@ export function selectLocale(
   const { locales, defaultLocale } = (options && options.scope) || config;
   const ok = options && options.ok;
   const prefixed =
-    pathname === undefined ? undefined : extractLocaleFromPath(pathname, config.locales);
+    pathname === undefined
+      ? undefined
+      : extractLocaleFromPath(pathname, config.locales, config.localePrefixes);
   if (prefixed) return { locale: prefixed, via: "path" };
   const implied =
     impliesDefault(localePrefix) &&

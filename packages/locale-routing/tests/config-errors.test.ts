@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkFrameworkSlash,
+  checkLocalePrefixes,
   checkRoutingOptions,
   compilePathnames,
   requireUrl,
@@ -52,6 +53,22 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "alternateLinks where the adapter takes use",
       run: () => checkRoutingOptions({ alternateLinks: true }, MIDDLEWARE_KEYS, PKG),
       message: /`alternateLinks` is not an option: use `use: \[alternateLinks\]`\.$/,
+    },
+  ],
+  prefix_value: [
+    {
+      why: "a custom prefix of two segments (5.6)",
+      run: () => checkLocalePrefixes({ de: "/de/x" }, LOCALES, PKG),
+      message:
+        /`localePrefixes\["de"\]` \("\/de\/x"\) must be one segment after "\/": letters and digits, joined by single "-" or "_"\.$/,
+    },
+  ],
+  prefix_taken: [
+    {
+      why: "a custom prefix that is another locale's code in another case (5.6)",
+      run: () => checkLocalePrefixes({ de: "/UK" }, LOCALES, PKG),
+      message:
+        /`localePrefixes\["de"\]` \("\/UK"\) is the code or the prefix of another locale \(compared without case\) \("uk"\)\.$/,
     },
   ],
   default_locale: [

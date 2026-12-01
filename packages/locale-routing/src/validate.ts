@@ -62,6 +62,8 @@ export const ROUTING_ERRORS = {
   param_unknown: "translates a parameter its key does not have",
   slash_mismatch:
     "differs from the framework's own trailing-slash setting, which redirects every URL that disagrees",
+  prefix_value: 'must be one segment after "/": letters and digits, joined by single "-" or "_"',
+  prefix_taken: "is the code or the prefix of another locale (compared without case)",
   no_url:
     'has no URL in that locale: the page is `false` there, or its URL there is another page\'s, or the href is ""',
 } as const;
@@ -121,6 +123,11 @@ export interface ValidateOptions {
   emptyRest: boolean;
   /** The locales that share one unprefixed route table (B.1 `U`): all under `never`. */
   unprefixed?: readonly string[];
+  /**
+   * 5.6: the custom prefixes; a key or value may not start with one either (2.2). The codes
+   * stay forbidden too: `/en-GB/…` with `{ "en-GB": "/uk" }` is no page path.
+   */
+  prefixes?: Readonly<Record<string, string>>;
 }
 
 /** The URL lengths (in segments) a template matches; the root (length 0) is never matched. */
@@ -218,7 +225,13 @@ export function validatePathnames(
     const first = segments[1]!;
     // The prefix is read in any case (B1r2 item 5), in every mode (under `never` too, where a
     // leading locale code is read as a prefix and removed): so is this rule (B1r3).
-    const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
+    const code =
+      locales.find((l) => l.toLowerCase() === first.toLowerCase()) ||
+      locales.find(
+        (l) =>
+          typeof opts?.prefixes?.[l] === "string" &&
+          opts.prefixes[l]!.slice(1).toLowerCase() === first.toLowerCase(),
+      );
     if (code !== undefined)
       throw routingError(
         pkg,
@@ -554,4 +567,45 @@ export function checkFrameworkSlash(
 export function requireUrl(pkg: string, url: string, where: string): string {
   if (url === "") throw routingError(pkg, "no_url", where);
   return url;
+}
+
+/** One URL segment, as a locale code is (`locale_chars`). */
+const SEGMENT = /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/;
+
+/**
+ * Routing contract 5.6: `localePrefixes` maps a configured locale to ONE segment after `/`,
+ * URL-safe by the character rule of a locale code, never empty; unique without case, and not
+ * the code of another locale in any case (its own code is allowed). `prefix`: how the app wrote
+ * the options' place (`"comvi."` in Nuxt). Undefined: nothing to check.
+ */
+export function checkLocalePrefixes(
+  prefixes: unknown,
+  locales: readonly string[],
+  pkg: string,
+  prefix = "",
+): void {
+  if (prefixes === undefined) return;
+  const at = (key?: string) =>
+    "`" + prefix + "localePrefixes" + (key === undefined ? "" : '["' + key + '"]') + "`";
+  if (typeof prefixes !== "object" || prefixes === null || Array.isArray(prefixes))
+    throw routingError(pkg, "invalid_value", at(), " an object of locales");
+  const taken = new Map<string, string>();
+  for (const l of locales) taken.set(l.toLowerCase(), l);
+  const seen = new Map<string, string>();
+  for (const [locale, value] of Object.entries(prefixes)) {
+    if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at(locale));
+    if (typeof value !== "string" || value[0] !== "/" || !SEGMENT.test(value.slice(1)))
+      throw routingError(pkg, "prefix_value", at(locale) + " (" + JSON.stringify(value) + ")");
+    const lower = value.slice(1).toLowerCase();
+    const owner = taken.get(lower);
+    const other = seen.get(lower);
+    if ((owner !== undefined && owner !== locale) || other !== undefined)
+      throw routingError(
+        pkg,
+        "prefix_taken",
+        at(locale) + " (" + JSON.stringify(value) + ")",
+        " (" + JSON.stringify(other ?? owner) + ")",
+      );
+    seen.set(lower, locale);
+  }
 }

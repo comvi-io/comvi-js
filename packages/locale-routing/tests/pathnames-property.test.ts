@@ -75,6 +75,7 @@ import {
 import {
   alternatesOf,
   canonicalOf,
+  checkLocalePrefixes,
   compilePathnames,
   encodeSegment,
   finishUrl,
@@ -144,6 +145,8 @@ export interface Config {
   redirectOn?: "all";
   /** routing contract 5.7; unset: as written */
   trailingSlash?: boolean;
+  /** routing contract 5.6: custom prefixes (never under `never`, where they are inert) */
+  prefixes?: Record<string, string>;
 }
 
 /**
@@ -547,6 +550,12 @@ const refPrefixed = (config: Config, locale: string) =>
   config.mode === "always" ||
   ((config.mode === "as-needed" || config.mode === "prefix_and_default") &&
     locale !== config.locales[0]);
+/** 5.6 from the text: the prefix segment a locale's URL carries (its custom one, else its code). */
+const refPrefixText = (config: Config, locale: string) =>
+  config.prefixes?.[locale]?.slice(1) ?? locale;
+/** 5.6 from the text: the locale a first segment names as a prefix, in any case. */
+const refPrefixLocale = (config: Config, segment: string) =>
+  config.locales.find((l) => refPrefixText(config, l).toLowerCase() === segment.toLowerCase());
 /** Step 4 of 2.4 from the text: an unprefixed non-root path is the default's (`"root"`). */
 const refImplied = (config: Config) =>
   (config.mode === "as-needed" || config.mode === "prefix_and_default") &&
@@ -631,9 +640,7 @@ function refSelect(
   const { locales, mode } = config;
   const segments = path.split("/");
   const first = segments[1] ?? "";
-  const urlLocale = first
-    ? locales.find((l) => l.toLowerCase() === first.toLowerCase())
-    : undefined;
+  const urlLocale = first ? refPrefixLocale(config, first) : undefined;
   const rest = urlLocale ? "/" + segments.slice(2).join("/") : path;
   let slug: string | undefined;
   if (mode === "never" && !detector && !urlLocale && !cookie) {
@@ -742,7 +749,11 @@ const sameUrl = (a: string, b: string) => a === b || a + "/" === b || a === b + 
  * the request carried the default's prefix under `prefix_and_default` (5.11), which stays.
  */
 const refUrl = (config: Config, text: string, locale: string, kept = false) =>
-  refSlash(config, text, refPrefixed(config, locale) || kept ? `/${locale}` : "");
+  refSlash(
+    config,
+    text,
+    refPrefixed(config, locale) || kept ? `/${refPrefixText(config, locale)}` : "",
+  );
 
 /**
  * Does the page have a URL in `l`, from the text: not `false` there, and its localized text,
@@ -795,7 +806,7 @@ function refOutcome(
       const text = refFill(recordText(config, hit.key, l)!, hit.captures);
       const first = text.split("/")[1]!.toLowerCase();
       const unprefixed = !refPrefixed(config, l);
-      return !(unprefixed && config.locales.some((x) => x.toLowerCase() === first));
+      return !(unprefixed && refPrefixLocale(config, first));
     };
     const found = [...candidates, config.locales[0]].find((l) => l && usable(l));
     if (!found) return "404";
@@ -851,8 +862,9 @@ function middleware(
     defaultLocale: locales[0]!,
     localePrefix: mode,
     trailingSlash: config.trailingSlash,
+    localePrefixes: config.prefixes,
   };
-  const { locale: urlLocale, rest } = splitLocalePrefix(path, locales);
+  const { locale: urlLocale, rest } = splitLocalePrefix(path, locales, config.prefixes);
   // `detector`: the app's own `detectLocale` (Next), which may disagree with the prefix:
   // the path is decoded in the prefix's locale and answered in the detector's.
   // No cookie under `never`: the one locale whose record the path is (`slugLocale`), else
@@ -895,6 +907,7 @@ function middleware(
         locales,
         defaultLocale: routing.defaultLocale,
         localePrefix: mode,
+        localePrefixes: config.prefixes,
         localeDetection: {
           order: ["cookie", "accept-language"],
           redirectOn: config.redirectOn ?? "root",
@@ -1005,6 +1018,7 @@ const same = (a: Captures, b: Record<string, string | readonly string[]>) =>
  * adapter lot (B1r item 12).
  */
 function nuxtPath(template: string, unprefixed: boolean, locales: readonly string[]) {
+  // (`locales` here: the prefix segments the matcher reads, 5.6: custom prefixes, else codes)
   // Rule 1: a tail at the root matches at least one segment.
   const root = NUXT_RULES && rootTail(template);
   return template
@@ -1062,7 +1076,10 @@ function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
       : mode === "as-needed" || mode === "prefix_and_default"
         ? [locales[0]!]
         : [];
-  for (const l of prefixes) routes.push({ path: `/${l}`, name: `index|${l}`, component: {} });
+  // 5.6: a route's path carries the prefix segment, its name the code
+  const seg = (l: string) => refPrefixText(config, l);
+  const readable = locales.map(seg);
+  for (const l of prefixes) routes.push({ path: `/${seg(l)}`, name: `index|${l}`, component: {} });
   const pages = (prefix: string) =>
     ordinary
       ? [
@@ -1076,13 +1093,13 @@ function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
         ]
       : [];
   routes.push(...pages(""));
-  for (const l of prefixes) routes.push(...pages(`/${l}`));
+  for (const l of prefixes) routes.push(...pages(`/${seg(l)}`));
   for (const key of Object.keys(map)) {
     // 5.3: a page outside i18n is ONE route, not cloned (as the map's records: case-sensitive,
     // the two generation rules); a locale `false` gets no route of the page.
     if (map[key] === false) {
       routes.push({
-        path: nuxtPath(key, true, locales),
+        path: nuxtPath(key, true, readable),
         name: `${key}@out`,
         component: {},
         sensitive: true,
@@ -1095,7 +1112,7 @@ function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
       if (text === undefined || seen.has(text)) continue;
       seen.add(text);
       routes.push({
-        path: nuxtPath(text, true, locales),
+        path: nuxtPath(text, true, readable),
         name: `${key}@${l}@u`,
         component: {},
         sensitive: true,
@@ -1105,7 +1122,7 @@ function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
       const text = recordText(config, key, l);
       if (text === undefined) continue;
       routes.push({
-        path: `/${l}${nuxtPath(text, false, locales)}`,
+        path: `/${seg(l)}${nuxtPath(text, false, readable)}`,
         name: `${key}@${l}`,
         component: {},
         sensitive: true,
@@ -1197,6 +1214,8 @@ export interface GateResult {
   /** 5.11: accepted `prefix_and_default` configurations; first responses that kept the default's prefix (200) */
   withBoth: number;
   keptPrefix: number;
+  /** 5.6: accepted configurations with custom prefixes */
+  withPrefixes: number;
   /** (k) identities whose alternates were checked */
   alternates: number;
   /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, URLs that S2 drops (read back as a locale prefix) */
@@ -1249,6 +1268,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     withAll: 0,
     withBoth: 0,
     keptPrefix: 0,
+    withPrefixes: 0,
     alternates: 0,
     hrefs: 0,
     hrefEmpty: 0,
@@ -1270,9 +1290,12 @@ export function runGate(corpus: readonly Config[]): GateResult {
     let code: string | undefined;
     let message = "";
     try {
+      // 5.6: the prefixes first (the adapters check the options before the map)
+      checkLocalePrefixes(config.prefixes, config.locales, "@comvi/gate");
       validatePathnames(config.map, config.locales, "@comvi/gate", {
         emptyRest,
         unprefixed: config.mode === "never" ? config.locales : undefined,
+        prefixes: config.prefixes,
       });
     } catch (error) {
       code = (error as { code?: string }).code ?? "unknown";
@@ -1303,6 +1326,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     if (JSON.stringify(config.map).includes("false")) result.withFalse++;
     if (config.redirectOn) result.withAll++;
     if (config.mode === "prefix_and_default") result.withBoth++;
+    if (config.prefixes) result.withPrefixes++;
     const hops = { ...refHops };
     const found = defects(config, result);
     if (refHops.owner > hops.owner) result.withOwnerHop++;
@@ -1333,6 +1357,8 @@ function defects(config: Config, result?: GateResult): string[] {
     "5%",
     // every locale code in other cases, as a segment and (first) as a prefix (B1r2 item 5)
     ...locales.flatMap((l) => [l.toUpperCase(), l[0]!.toUpperCase() + l.slice(1)]),
+    // 5.6: each custom prefix, as written and upper-case
+    ...Object.values(config.prefixes ?? {}).flatMap((p) => [p.slice(1), p.slice(1).toUpperCase()]),
   ]);
   const keys = Object.keys(config.map);
   const requestPaths = [
@@ -1383,7 +1409,7 @@ function defects(config: Config, result?: GateResult): string[] {
     // A detector that disagrees with the prefix `/${cookie}` of the second request.
     const other = cookie && locales[(locales.indexOf(cookie) + 1) % locales.length]!;
     for (const rest of requestPaths) {
-      const prefixedPath = `/${cookie}${rest === "/" ? "" : rest}`;
+      const prefixedPath = `/${cookie && refPrefixText(config, cookie)}${rest === "/" ? "" : rest}`;
       for (const [path, detector] of (cookie
         ? ([
             [rest, undefined],
@@ -1393,7 +1419,9 @@ function defects(config: Config, result?: GateResult): string[] {
         : ([[rest, undefined]] as const)
       ).concat(
         // the locale's home with a trailing slash, `/de/` (B1r3: the root tail must not take it)
-        cookie && rest === "/" ? ([[`/${cookie}/`, undefined]] as const) : [],
+        cookie && rest === "/"
+          ? ([[`/${refPrefixText(config, cookie)}/`, undefined]] as const)
+          : [],
       )) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
@@ -1433,7 +1461,7 @@ function defects(config: Config, result?: GateResult): string[] {
         // The target carries no prefix and its first segment is a locale code.
         const prefixed = refPrefixed(config, first.locale);
         // (in any case: the prefix is read case-insensitively, B1r2 item 5)
-        if (!prefixed && localeOf(want.split("/")[1]!, locales)) {
+        if (!prefixed && refPrefixLocale(config, want.split("/")[1]!)) {
           // The NAMED LEADING-LOCALE LIMIT (B1r item 10, B1r2 item 7): the target begins with
           // a locale code and its locale has no prefix, so the next request reads that code
           // as a prefix (`never`: `/en/en/q`; `as-needed`: E2, `/[category]` = `de`). Each
@@ -1442,7 +1470,7 @@ function defects(config: Config, result?: GateResult): string[] {
           // the identity the first response promised: counted, never skipped silently.
           let k = 0;
           for (const segment of path.split("/").slice(1)) {
-            if (!localeOf(segment, locales)) break;
+            if (!refPrefixLocale(config, segment)) break;
             k++;
           }
           const chain = [path, want];
@@ -1516,7 +1544,7 @@ function defects(config: Config, result?: GateResult): string[] {
     const dedup = `${answer.locale}|${url}|${identity}`;
     if (checked.has(dedup)) return;
     checked.add(dedup);
-    const rest = splitLocalePrefix(url, locales).rest;
+    const rest = splitLocalePrefix(url, locales, config.prefixes).rest;
     if (malformed(url)) {
       // Named cases (B1r2 item 6): the core answers unmapped; vue-router matches the raw
       // `%ZZ` as a parameter, Next's route matcher throws on it. So an adapter must pass
@@ -1636,7 +1664,7 @@ function defects(config: Config, result?: GateResult): string[] {
     // i18n has none
     const alt = alternatesOf(
       c,
-      { defaultLocale: locales[0]!, localePrefix: mode, locales },
+      { defaultLocale: locales[0]!, localePrefix: mode, locales, localePrefixes: config.prefixes },
       { key, captures },
       locales[0]!,
       true,
@@ -1653,7 +1681,12 @@ function defects(config: Config, result?: GateResult): string[] {
     for (const locale of locales) {
       if (result) result.roundTrips++;
       // hasUrl is pageUrl(...) !== "" without values, for every operation (review: hasUrl)
-      const R = { defaultLocale: locales[0]!, localePrefix: mode, locales };
+      const R = {
+        defaultLocale: locales[0]!,
+        localePrefix: mode,
+        locales,
+        localePrefixes: config.prefixes,
+      };
       for (const op of [0, 1, 2] as const) {
         if (result) result.hasUrlChecked++;
         const yes = hasUrl(c, R, { key, captures }, locale, op);
@@ -1744,6 +1777,7 @@ function defects(config: Config, result?: GateResult): string[] {
     localePrefix: mode,
     locales,
     trailingSlash: config.trailingSlash,
+    localePrefixes: config.prefixes,
   };
   for (const key of keys) {
     const t = refOf(key);
@@ -1820,7 +1854,7 @@ function defects(config: Config, result?: GateResult): string[] {
           const unprefixed = refOutside(config, key) || !refPrefixed(config, locale);
           let expected = refHrefUrl(config, h, locale);
           const first = expected.split("/")[1]?.toLowerCase();
-          if (expected && unprefixed && locales.some((l) => l.toLowerCase() === first)) {
+          if (expected && unprefixed && first !== undefined && refPrefixLocale(config, first)) {
             expected = "";
             if (result) result.hrefLimit++;
           }
@@ -1979,6 +2013,18 @@ function named(message: string) {
  */
 function witness(config: Config, code: string, message: string): string | undefined {
   const { locales, grammar, mode } = config;
+  // 5.6, from the text: a prefix that is another locale's code or prefix in any case
+  if (code === "prefix_taken") {
+    const texts = Object.entries(config.prefixes ?? {});
+    return texts.find(([l, p]) =>
+      locales.some(
+        (o) =>
+          o !== l &&
+          (o.toLowerCase() === p.slice(1).toLowerCase() ||
+            refPrefixText(config, o).toLowerCase() === p.slice(1).toLowerCase()),
+      ),
+    )?.[1];
+  }
   const all = urls([...literalsOf(config), "z"]).filter((u) => u.length);
   const entries = named(message);
   const [first, second] = entries;
@@ -2058,7 +2104,9 @@ function witness(config: Config, code: string, message: string): string | undefi
         ? text
         : undefined;
     case "locale_segment":
-      return localeOf(text.split("/")[1]!, locales) ? text : undefined;
+      return localeOf(text.split("/")[1]!, locales) || refPrefixLocale(config, text.split("/")[1]!)
+        ? text
+        : undefined;
     case "key_chars":
       return first.value === undefined &&
         text.split("/").some((s) => !s.includes("[") && /[^A-Za-z0-9._~-]/.test(s))
@@ -2296,6 +2344,22 @@ export function corpus(): Config[] {
   for (let i = 10; i < originals; i++)
     if (out[i]!.mode === "as-needed" && (i % 6 === 0 || i % 6 === 2))
       out.push({ ...out[i]!, mode: "prefix_and_default" });
+  // 5.6: copies of every fifth generated configuration of a mode with prefixes, with a custom
+  // prefix for one locale, drawn from their own stream: a fresh segment, a literal of the
+  // keys (`locale_segment`), another locale's code in another case (`prefix_taken`)
+  const prefixRng = mulberry32(SEED ^ 0x9f1e);
+  const withPrefixes = out.length;
+  for (let i = 10; i < withPrefixes; i++) {
+    const config = out[i]!;
+    if (config.mode === "never" || i % 5 !== 3) continue;
+    const pick = <T>(list: readonly T[]) => list[Math.floor(prefixRng() * list.length)]!;
+    const locale = pick(config.locales);
+    const others = config.locales.filter((l) => l !== locale);
+    const segment = pick(["p", "q", "zz", "a", "q", pick(others).toUpperCase()]);
+    const prefixes = { [locale]: "/" + segment };
+    if (prefixRng() < 0.3) prefixes[pick(others)] = "/" + pick(["r", "p2", "x"]);
+    out.push({ ...config, prefixes });
+  }
   return out;
 }
 
@@ -2311,6 +2375,8 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.accepted / result.configs, summary).toBeGreaterThanOrEqual(MIN_ACCEPTED_SHARE);
     for (const code of B2_CODES)
       expect(result.rejectedBy[code] ?? 0, `${code}\n${summary}`).toBeGreaterThan(0);
+    // 5.6: the corpus draws a prefix that is another locale's code in another case
+    expect(result.rejectedBy.prefix_taken ?? 0, summary).toBeGreaterThan(0);
     expect(result.vueChecked, summary).toBeGreaterThan(1000);
     expect(result.nextChecked, summary).toBeGreaterThan(1000);
     expect(result.e1, summary).toBeGreaterThan(0);
@@ -2338,6 +2404,7 @@ describe("the property gate (design note F.2 #1)", () => {
       "withAll",
       "withBoth",
       "keptPrefix",
+      "withPrefixes",
       "alternates",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);

@@ -17,6 +17,42 @@ import {
  */
 export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
 
+/**
+ * Custom URL prefixes by locale code (routing contract 5.6): `{ "en-GB": "/uk" }`. Each one
+ * segment after its `/`, checked by `checkLocalePrefixes`. A locale without an entry is
+ * prefixed by its code.
+ */
+export type LocalePrefixes = Readonly<Record<string, string>>;
+
+/**
+ * THE prefix seam, reading side (B1r2 item 5, 5.6): the locale a path segment names as a
+ * prefix, in any case, the CONFIGURED code coming back (`DE` → `de`), so `/DE/x` is the German
+ * URL (one redirect to `/de/x`), never a parameter value, as next-intl's middleware and
+ * @nuxtjs/i18n's prefixed routes do. With `prefixes`, a locale that has one is named by it and
+ * no longer by its code: with `{ "en-GB": "/uk" }`, `uk` is `en-GB` and `en-GB` is no prefix
+ * (`/en-GB/…` goes as written; the framework decides its 404). Codes differing only in case
+ * are rejected (`locale_case`), prefixes likewise (`prefix_taken`).
+ */
+export function localeOf(
+  segment: string,
+  locales: readonly string[],
+  prefixes?: LocalePrefixes,
+): string | undefined {
+  const lower = segment.toLowerCase();
+  return locales.find((l) => prefixOf(l, prefixes).toLowerCase() === lower);
+}
+
+/**
+ * THE prefix seam, writing side (5.6): the URL segment of a locale's prefix (no slash), its
+ * custom prefix or its code. The internal rewrite segment, the cookie, hreflang and route
+ * names keep the CODE: only {@link finishUrl} writes this.
+ */
+export const prefixOf = (locale: string, prefixes?: LocalePrefixes): string => {
+  const custom =
+    prefixes && Object.prototype.hasOwnProperty.call(prefixes, locale) && prefixes[locale];
+  return typeof custom === "string" ? custom.slice(1) : locale;
+};
+
 /** 0 = no prefix; 1 = prefix required; 2 = both valid, the unprefixed URL is public (D1). */
 export type PrefixUse = 0 | 1 | 2;
 
@@ -93,6 +129,8 @@ export interface RoutingShape {
    * unset keeps the slash as written.
    */
   readonly trailingSlash?: boolean;
+  /** Routing contract 5.6: the custom prefix a URL of a locale carries in place of its code. */
+  readonly localePrefixes?: LocalePrefixes;
 }
 
 /**
@@ -170,7 +208,7 @@ export function finishUrl(
   if (prefixed(routing, locale, o)) {
     // A runtime locale is one encoded segment, or none: empty, whitespace or a dot segment
     // (`.`, `..`, which a URL resolves away) adds no prefix (B1r2 item 1).
-    const segment = encodeURIComponent(locale.trim());
+    const segment = encodeURIComponent(prefixOf(locale.trim(), routing.localePrefixes));
     if (segment && segment !== "." && segment !== "..")
       url = url === "/" ? "/" + segment + end : "/" + segment + url;
   }
@@ -256,9 +294,8 @@ function urlPath(
   // S2: an unprefixed URL whose first segment is a locale code (any case) is read back by the
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
-  const first = path.split("/")[1]!.toLowerCase();
   if (rule && routing.locales && !prefixed(r, locale, o))
-    if (routing.locales.some((l) => l.toLowerCase() === first)) return;
+    if (localeOf(path.split("/")[1]!, routing.locales, routing.localePrefixes)) return;
   return [path, r];
 }
 
