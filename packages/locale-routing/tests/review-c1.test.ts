@@ -8,6 +8,7 @@ import {
   collectAlternates,
   compilePathnames,
   formatUrl,
+  templateRef,
   pageUrl,
   validatePathnames,
   type PathnamesMap,
@@ -59,5 +60,53 @@ describe("S3: one answer for the alternates of a page outside i18n, whichever wa
         (l) => formatUrl(c, AS_NEEDED, "/about", l, { op: 2 }) || undefined,
       ),
     ).toEqual(alternatesOf(c, routing, { key: "/about", captures: {} }, "de", true));
+  });
+});
+
+describe("S2: a URL read back as a locale prefix does not exist", () => {
+  const map = { "/[section]/[slug]": {}, "/blog/[slug]": { de: "/artikel/[slug]" } };
+  const c = compiled(map);
+  const R = { ...AS_NEEDED, locales: LOCALES };
+  const ref = (section: string) => templateRef(c, "/[section]/[slug]", { section, slug: "x" });
+
+  it('unprefixed (the default under as-needed): a first segment that is a locale code, any case, is ""', () => {
+    expect(pageUrl(c, R, ref("de"), "en")).toBe("");
+    expect(pageUrl(c, R, ref("DE"), "en")).toBe("");
+    expect(pageUrl(c, R, ref("Fr"), "en")).toBe("");
+    expect(pageUrl(c, R, ref("news"), "en")).toBe("/news/x");
+    // prefixed: the prefix is read first, the code is the page's parameter
+    expect(pageUrl(c, R, ref("de"), "de")).toBe("/de/de/x");
+    // a named switch forces the prefix under as-needed
+    expect(pageUrl(c, R, ref("de"), "en", { op: 1 })).toBe("/en/de/x");
+    // left out of alternates
+    expect(alternatesOf(c, R, ref("de"), "de", true).languages).toEqual({
+      de: "/de/de/x",
+      fr: "/fr/de/x",
+    });
+  });
+
+  it("under never every URL is unprefixed, a named switch too", () => {
+    const never = { ...R, localePrefix: "never" as const };
+    expect(pageUrl(c, never, ref("de"), "de")).toBe("");
+    expect(pageUrl(c, never, ref("de"), "de", { op: 1 })).toBe("");
+    expect(pageUrl(c, never, ref("x"), "de")).toBe("/x/x");
+  });
+
+  it("through translated values too", () => {
+    expect(pageUrl(c, R, ref("news"), "en", { values: { en: { section: "de" } } })).toBe("");
+    expect(formatUrl(c, R, "/news/x", "en", { values: { en: { section: "de" } } })).toBe("");
+  });
+
+  it("a page outside i18n whose URL starts with a locale code in another case", () => {
+    const out = compiled({ "/Den/[x]": false });
+    expect(pageUrl(out, R, { key: "/Den/[x]", captures: { x: "a" } }, "de")).toBe("/Den/a");
+  });
+
+  it("a concrete string href stays the named limit (B1r): written as it is", () => {
+    expect(formatUrl(c, R, "/de/x", "en")).toBe("/de/x");
+  });
+
+  it("without `locales` in the routing the rule cannot apply (callers before this round)", () => {
+    expect(pageUrl(c, AS_NEEDED, ref("de"), "en")).toBe("/de/x");
   });
 });

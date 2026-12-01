@@ -1069,7 +1069,7 @@ export interface GateResult {
   reselected: number;
   /** (k) identities whose alternates were checked */
   alternates: number;
-  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, the named leading-locale limit */
+  /** (l) template hrefs: URLs generated and read back, `""` answers, encoding errors, URLs that S2 drops (read back as a locale prefix) */
   hrefs: number;
   hrefEmpty: number;
   hrefErrors: number;
@@ -1566,7 +1566,7 @@ function defects(config: Config, result?: GateResult): string[] {
   // (l) template hrefs (5.5): (key, decoded params) → the core's captures, checked against the
   // reference's own encoder, and each locale's URL, `""` exactly where the reference finds no
   // URL; a URL is requested and must render the same identity in that locale.
-  const routing = { defaultLocale: locales[0]!, localePrefix: mode };
+  const routing = { defaultLocale: locales[0]!, localePrefix: mode, locales };
   for (const key of keys) {
     const t = refOf(key);
     const names = t.f.flatMap((x) => (typeof x === "string" ? [] : [x.n]));
@@ -1599,7 +1599,17 @@ function defects(config: Config, result?: GateResult): string[] {
       const hit = { key, captures: want as Record<string, string | string[]> };
       for (const locale of locales) {
         const url = pageUrl(c, routing, ref, locale);
-        const expected = refHrefUrl(config, hit, locale);
+        // S2, from the text: a URL without a prefix whose first segment is a locale code (any
+        // case) is read back as that prefix, so the identity has no URL there
+        const unprefixed =
+          refOutside(config, key) ||
+          !(mode === "always" || (mode === "as-needed" && locale !== locales[0]));
+        let expected = refHrefUrl(config, hit, locale);
+        const first = expected.split("/")[1]?.toLowerCase();
+        if (expected && unprefixed && locales.some((l) => l.toLowerCase() === first)) {
+          expected = "";
+          if (result) result.hrefLimit++;
+        }
         if (url !== expected) {
           out.push(
             `(l) ${key} ${JSON.stringify(params)} in ${locale}: pageUrl gives "${url}"; the reference says "${expected}"`,
@@ -1611,14 +1621,6 @@ function defects(config: Config, result?: GateResult): string[] {
           continue;
         }
         if (result) result.hrefs++;
-        // The named leading-locale limit: an unprefixed URL whose first segment is a code.
-        const prefixed =
-          !refOutside(config, key) &&
-          (mode === "always" || (mode === "as-needed" && locale !== locales[0]));
-        if (!prefixed && splitLocalePrefix(url, locales).locale) {
-          if (result) result.hrefLimit++;
-          continue;
-        }
         const back = middleware(config, c, url, locale);
         const ok = refOutside(config, key)
           ? back.bypass === key

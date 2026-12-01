@@ -45,6 +45,11 @@ export type DestOf = (locale: string, op: UrlOp) => Dest;
 export interface RoutingShape {
   readonly defaultLocale: string;
   readonly localePrefix: LocalePrefixMode;
+  /**
+   * The configured locales. Given, {@link pageUrl} drops a URL whose first segment the
+   * middleware would read as a locale prefix (C1 review S2); absent, it cannot.
+   */
+  readonly locales?: readonly string[];
 }
 
 /**
@@ -62,6 +67,11 @@ export interface FinishOptions {
   /** the logical path is "/" (remembered before prefixing; D2's slash rule reads it) */
   root?: boolean;
 }
+
+/** Stage 4's decision: does the URL carry the locale's prefix (a named switch forces it where the mode has prefixes)? */
+const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): boolean =>
+  (o.op === 1 && routing.localePrefix !== "never") ||
+  prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1;
 
 /**
  * Stages 4–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped
@@ -83,8 +93,7 @@ export function finishUrl(
     .replace(/[\t\n\r]/g, encodeURIComponent)
     .replace(/^[/\\]+/, "/")
     .replace(/\\/g, "%5C");
-  const forced = o.op === 1 && routing.localePrefix !== "never";
-  if (forced || prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1) {
+  if (prefixed(routing, locale, o)) {
     // A runtime locale is one encoded segment, or none: empty, whitespace or a dot segment
     // (`.`, `..`, which a URL resolves away) adds no prefix (B1r2 item 1).
     const segment = encodeURIComponent(locale.trim());
@@ -113,7 +122,11 @@ const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.s
  * prefixed by {@link finishUrl}; `""` when it has none there (the page is `false` in the
  * locale, 5.3, or its URL there is another page's, B1r3). A page outside i18n (`false`) has
  * one URL, its key path, never prefixed, for navigation (`op` 0); a named switch to it
- * (`op` 1) and its SEO URL (`op` 2) are `""`: it is in no locale. `values`: translated parameter values (5.2,
+ * (`op` 1) and its SEO URL (`op` 2) are `""`: it is in no locale. With `routing.locales`, a
+ * URL without a prefix whose first segment is a locale code (any case) is `""` too: the
+ * middleware would read that segment as the locale's prefix (S2). So the identity rule of
+ * {@link pathIn} holds for the full URL: a URL in `locale` exists only when, read back by the
+ * middleware, it is the same page with the same parameters in `locale`. `values`: translated parameter values (5.2,
  * {@link localizedRef}). `slash`: one trailing slash, as the href had it.
  */
 export function pageUrl(
@@ -123,18 +136,31 @@ export function pageUrl(
   locale: string,
   o: FinishOptions & { slash?: boolean; values?: LocaleParams } = {},
 ): string {
+  return urlOf(c, routing, ref, locale, o, true);
+}
+
+function urlOf(
+  c: CompiledPathnames,
+  routing: RoutingShape,
+  ref: PageRef,
+  locale: string,
+  o: FinishOptions & { slash?: boolean; values?: LocaleParams },
+  rule: boolean,
+): string {
   const outside = outsideI18n(c, ref.key);
   // A page outside i18n is in no locale: a named switch to it is inert (S1), and it has no
   // SEO URL of a locale (S3: no canonical, no hreflang, whichever way alternates are built).
   if (outside && o.op) return "";
   const path = pathIn(c, localizedRef(c, ref, o.values, locale), locale);
   if (path === undefined) return "";
-  return finishUrl(
-    outside ? { ...routing, localePrefix: "never" } : routing,
-    path + (o.slash ? "/" : ""),
-    locale,
-    o,
-  );
+  const r: RoutingShape = outside ? { ...routing, localePrefix: "never" } : routing;
+  // S2: an unprefixed URL whose first segment is a locale code (any case) is read back by the
+  // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
+  // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
+  const first = path.split("/")[1]!.toLowerCase();
+  if (rule && routing.locales && !prefixed(r, locale, o))
+    if (routing.locales.some((l) => l.toLowerCase() === first)) return "";
+  return finishUrl(r, path + (o.slash ? "/" : ""), locale, o);
 }
 
 /**
@@ -154,11 +180,17 @@ export function formatUrl(
   if (isExternal(href) || href[0] === "?" || href[0] === "#") return href;
   const { pathname, suffix } = splitPathAndSuffix(href);
   const ref = c && resolveHref(c, pathname);
+  // A concrete href is read as written (the named leading-locale limit, B1r); translated
+  // values are parameters the core knows, and follow S2.
   const url = ref
-    ? pageUrl(c!, routing, ref, locale, {
-        ...o,
-        slash: pathname.length > 1 && pathname.endsWith("/"),
-      })
+    ? urlOf(
+        c!,
+        routing,
+        ref,
+        locale,
+        { ...o, slash: pathname.length > 1 && pathname.endsWith("/") },
+        !!o.values,
+      )
     : finishUrl(routing, pathname, locale, { ...o, root: pathname === "/" || pathname === "" });
   return url && url + suffixFor(suffix, o.op || 0, o.queryParam, locale);
 }
