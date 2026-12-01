@@ -35,9 +35,9 @@ that path today.
       process references, package contracts, publint, types-exports, the inlined version, the
       Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the
       strict consumer, the typegen e2e, the README links and the website guides' snippets (against
-      the `--www` app's build and sources), the type benches, the extension's tests, and the test-app
+      the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
-      Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them).
+      Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). The examples in both modes (`examples:e2e:all`) run last.
       `pnpm test:release --list --node22 <dir>` prints the plan. A root `check:*`, `test:*` or
       `audit:*` script that is not a gate is listed in `NOT_RELEASE_GATES` with its reason
       (`scripts/release-gates.test.mjs` fails on one that is neither).

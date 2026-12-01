@@ -1,14 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GATES, NOT_RELEASE_GATES, plan } from "./release-gates.mjs";
+import { GATES, LAST, NOT_RELEASE_GATES, plan } from "./release-gates.mjs";
 
 const scripts = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).scripts;
 
 test("every check:*, test:* and audit:* script is a release gate or says why it is not", () => {
-  const named = new Set([...GATES.map((g) => g.script), ...Object.keys(NOT_RELEASE_GATES)]);
+  const named = new Set([
+    ...GATES.filter((g) => !g.filter).map((g) => g.script),
+    LAST.script,
+    ...Object.keys(NOT_RELEASE_GATES),
+  ]);
   const missing = Object.keys(scripts).filter(
     (name) => /^(check|test|audit):/.test(name) && !named.has(name),
   );
@@ -16,7 +20,8 @@ test("every check:*, test:* and audit:* script is a release gate or says why it 
 });
 
 test("every gate and every exemption names a script that exists; an exemption has a reason", () => {
-  for (const g of GATES) assert.ok(scripts[g.script], `no root script ${g.script}`);
+  for (const g of GATES.filter((g) => !g.filter))
+    assert.ok(scripts[g.script], `no root script ${g.script}`);
   for (const [name, why] of Object.entries(NOT_RELEASE_GATES)) {
     assert.ok(scripts[name], `no root script ${name}`);
     assert.ok(why.length > 20, `${name}: say why`);
@@ -79,4 +84,11 @@ test("the www app's links and guides are gates: they read its build and its root
   const steps = plan({ node22: "/n", www: "/w" });
   assert.deepEqual(steps.find((s) => s.script === "check:readme-links").args, ["/w/dist"]);
   assert.equal(steps.find((s) => s.script === "check:snippets:content").env.WWW_ROOT, "/w");
+});
+
+test("what the old shell aggregate ran is still in it: node entries, Vue's browser suite, the examples last", () => {
+  const steps = plan({ node22: "/n", www: "/w" });
+  assert.ok(steps.some((s) => s.script === "check:node-entries"));
+  assert.ok(steps.some((s) => s.script === "test:e2e" && s.filter === "@comvi/vue"));
+  assert.equal(steps.at(-1).script, "examples:e2e:all");
 });

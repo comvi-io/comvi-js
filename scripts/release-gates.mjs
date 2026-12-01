@@ -51,8 +51,13 @@ export const GATES = [
   { script: "check:types-ide" },
   // The extension's own release checks.
   { script: "extension:test" },
+  // Vue's browser suite (a package script, not a root one).
+  { script: "test:e2e", filter: "@comvi/vue" },
   { script: "test-apps:smoke" },
 ];
+
+/** After the stands: the examples in both modes (local catalogs, then the CDN), the last gate. */
+export const LAST = { script: "examples:e2e:all" };
 
 /** Root scripts named like a gate that are not one, and why. */
 export const NOT_RELEASE_GATES = {
@@ -97,6 +102,7 @@ export function plan({ node22, www } = {}) {
     node: "22",
     env: { PATH: `${node22}${path.delimiter}${process.env.PATH ?? ""}` },
   });
+  steps.push({ ...LAST, args: [], node: "current", env: {} });
   return steps;
 }
 
@@ -112,14 +118,19 @@ function main(argv) {
     return;
   }
   for (const [i, s] of steps.entries()) {
-    const label = `[${i + 1}/${steps.length}] pnpm ${s.script} ${s.args.join(" ")}`.trim();
+    const label =
+      `[${i + 1}/${steps.length}] pnpm ${s.filter ? `--filter ${s.filter} ` : ""}${s.script} ${s.args.join(" ")}`.trim();
     console.log(`\n=== ${label}${s.node === "22" ? " on Node 22" : ""}`);
     // No `--`: pnpm hands it to the script as an argument of its own.
-    const r = spawnSync("pnpm", ["run", s.script, ...s.args], {
-      cwd: ROOT,
-      stdio: "inherit",
-      env: { ...process.env, ...s.env },
-    });
+    const r = spawnSync(
+      "pnpm",
+      [...(s.filter ? ["--filter", s.filter] : []), "run", s.script, ...s.args],
+      {
+        cwd: ROOT,
+        stdio: "inherit",
+        env: { ...process.env, ...s.env },
+      },
+    );
     if (r.status !== 0) {
       console.error(`\ntest:release: FAILED at ${label} (exit ${r.status})`);
       process.exit(1);

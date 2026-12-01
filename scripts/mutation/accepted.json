@@ -3828,7 +3828,7 @@
       "package": "packages/core",
       "file": "src/errors.ts",
       "mutators": ["StringLiteral"],
-      "snippet": "if (__DEV__ && once(\"w\\0\" + id)) console.warn(`[@comvi/core] ${message}`);",
+      "snippet": "if (__DEV__ && once(\"w\\0\" + id)) console.warn(`[${R}] ${message}`);",
       "lineHint": 72,
       "kind": "equivalent",
       "reason": "the \"w\\0\" namespace of devWarn ids against defaultOnError ids: an error id starts with an error code, and the only devWarn ids start with \"tag\\0\" or \"#\\0\", neither of which is a code, so the two sets cannot meet. Hand-applied 28.10.2026: core suite green."
