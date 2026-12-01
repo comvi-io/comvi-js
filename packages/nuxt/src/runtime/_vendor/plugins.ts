@@ -147,8 +147,16 @@ export function checkUse(
     throw routingError(pkg, "invalid_type", "`use`", " " + USE_LIST);
   const list = (use as RoutingPlugin[] | undefined) || [];
   list.forEach((p, i) => {
+    // the uncalled function (`use: [domains]`): show the call (zero aliases, owner 02.12.2026)
+    if (typeof p === "function")
+      throw routingError(
+        pkg,
+        "invalid_type",
+        "`use[" + i + "]`",
+        " a called plugin: write `" + ((p as { name?: string }).name || "plugin") + "()`",
+      );
     if (!p || p[BUILTIN] !== true)
-      throw routingError(pkg, "invalid_value", "`use[" + i + "]`", " domains, alternateLinks(...)");
+      throw routingError(pkg, "invalid_value", "`use[" + i + "]`", " domains(), alternateLinks()");
     if (place === "routing" && p.name === "alternateLinks")
       throw routingError(pkg, "use_place", "`use[" + i + "]` (alternateLinks)");
   });

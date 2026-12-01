@@ -43,7 +43,7 @@ async function call(file: string, fn: string, config: unknown = BAD): Promise<st
   }
 }
 
-type Plugins = { domains: unknown; alternateLinks: (o?: { origin?: string }) => unknown };
+type Plugins = { domains: () => unknown; alternateLinks: (o?: { origin?: string }) => unknown };
 /** The built plugin values an app imports: `domains` from the root, `alternateLinks` from /middleware. */
 async function builtPlugins(dev = ""): Promise<Plugins> {
   // (one build family: each carries its own copy of the plugins' brand)
@@ -147,25 +147,25 @@ describe("routing configuration checks in the built files", () => {
   it.each([
     ["prefix_value", (_: Plugins) => ({ localePrefixes: { de: "d" } })],
     ["prefix_taken", (_: Plugins) => ({ localePrefixes: { de: "/EN" } })],
-    ["domain_entry", (p: Plugins) => ({ domains: [{ domain: "a.test" }], use: [p.domains] })],
+    ["domain_entry", (p: Plugins) => ({ domains: ["a.test"], use: [p.domains()] })],
     [
       "domain_host",
       (p: Plugins) => ({
         domains: [{ domain: "https://a.test", defaultLocale: "en", locales: ["en", "de"] }],
-        use: [p.domains],
+        use: [p.domains()],
       }),
     ],
     [
       "domain_duplicate",
       (p: Plugins) => ({
         domains: [DOMAINS[0], { ...DOMAINS[1], domain: "A.test" }],
-        use: [p.domains],
+        use: [p.domains()],
       }),
     ],
-    ["domain_missing", (p: Plugins) => ({ domains: [DOMAINS[0]], use: [p.domains] })],
+    ["domain_missing", (p: Plugins) => ({ domains: [DOMAINS[0]], use: [p.domains()] })],
     [
       "domain_default_false",
-      (p: Plugins) => ({ domains: DOMAINS, use: [p.domains], pathnames: { "/x": { de: false } } }),
+      (p: Plugins) => ({ domains: DOMAINS, use: [p.domains()], pathnames: { "/x": { de: false } } }),
     ],
     ["use_missing", (_: Plugins) => ({ domains: DOMAINS })],
     ["reserved_segment", (_: Plugins) => ({ localePrefixes: { de: "/api" } })],
@@ -193,7 +193,7 @@ describe("routing configuration checks in the built files", () => {
       locales: ["en", "de"],
       defaultLocale: "en",
       domains: DOMAINS,
-      use: [plugins.domains],
+      use: [plugins.domains()],
     };
     expect(await call("index.server.js", "defineRouting", config)).toBe(
       '[@comvi/next] `domains` (domain_static) (next.config `output: "export"`).',
@@ -222,7 +222,7 @@ describe("routing configuration checks in the built files", () => {
       }),
     ).toContain("`use` does not have the function that implements it");
     expect(
-      await call("middleware.js", "createMiddleware", { ...config, use: [prod.domains] }),
+      await call("middleware.js", "createMiddleware", { ...config, use: [prod.domains()] }),
     ).toBe("no error");
   });
 
@@ -256,7 +256,7 @@ describe("routing configuration checks in the built files", () => {
       await call("middleware.js", "createMiddleware", {
         ...base,
         domains: DOMAINS,
-        use: [prod.domains, prod.alternateLinks()],
+        use: [prod.domains(), prod.alternateLinks()],
       }),
     ).toBe("no error");
     const dev = await builtPlugins(".dev");

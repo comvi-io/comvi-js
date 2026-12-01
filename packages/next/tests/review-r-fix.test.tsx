@@ -63,7 +63,7 @@ describe("B4 (R2b S5): never + domains + a translated value: hreflang only for t
         { domain: "example.com", defaultLocale: "en", locales: ["en", "en-GB"] },
         { domain: "example.de", defaultLocale: "de", locales: ["de"] },
       ],
-      use: [domains],
+      use: [domains()],
       pathnames: { "/blog/[slug]": {} },
     } as RoutingConfig);
     const out = getAlternates(routing, {
@@ -96,7 +96,7 @@ describe("B6 (R2c S3): never + domains: a helper's URL to another domain names t
         { domain: "example.com", defaultLocale: "en", locales: ["en", "fr"] },
         { domain: "example.de", defaultLocale: "de", locales: ["de"] },
       ],
-      use: [domains],
+      use: [domains()],
     } as RoutingConfig);
     const getPathname = createGetPathname(routing);
     expect(getPathname({ locale: "fr", href: "/blog/hello", domain: "example.de" })).toBe(
@@ -131,5 +131,46 @@ describe("B14 (R1 13.19): Next keeps the query as it is on a switch (the named l
     const parity = read("../../docs/design/next-nuxt-parity.md");
     expect(parity).toMatch(/The locale query parameter after a switch/);
     expect(parity).not.toMatch(/and sets the locale query parameter when\s+the URL carries it\)/);
+  });
+});
+
+describe("owner 02.12: the plugins are calls, domains() like alternateLinks(); routing.use is always a list", () => {
+  const D = [{ domain: "example.com", defaultLocale: "en", locales: ["en", "de"] }];
+  const codeOf = (run: () => unknown) => {
+    try {
+      run();
+      return "accepted";
+    } catch (error) {
+      return `${(error as { code?: string }).code}: ${(error as Error).message}`;
+    }
+  };
+  it("use: [domains()] is the form", () => {
+    expect(
+      codeOf(() =>
+        defineRouting({
+          locales: ["en", "de"],
+          defaultLocale: "en",
+          domains: D,
+          use: [domains()],
+        } as RoutingConfig),
+      ),
+    ).toBe("accepted");
+  });
+  it("the uncalled function is a configuration error that shows the call", () => {
+    expect(
+      codeOf(() =>
+        defineRouting({
+          locales: ["en", "de"],
+          defaultLocale: "en",
+          domains: D,
+          use: [domains as never],
+        } as RoutingConfig),
+      ),
+    ).toBe("invalid_type: [@comvi/next] `use[0]` must be a called plugin: write `domains()`.");
+  });
+  it("defineRouting returns use as a list, empty without plugins, so ...routing.use needs no ?? []", () => {
+    expect(defineRouting({ locales: ["en"], defaultLocale: "en" } as RoutingConfig).use).toEqual(
+      [],
+    );
   });
 });

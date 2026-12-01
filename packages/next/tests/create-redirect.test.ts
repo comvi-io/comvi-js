@@ -51,7 +51,7 @@ describe("createRedirect with domains (5.4)", () => {
           { domain: "a.test", defaultLocale: "en", locales: ["en"] },
           { domain: "b.test", defaultLocale: "de", locales: ["de"] },
         ],
-        use: [domains],
+        use: [domains()],
       }),
     );
     expect(target(() => redirect({ href: "/about", locale: "de", domain: "a.test" }))![0]).toBe(

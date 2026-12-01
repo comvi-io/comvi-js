@@ -40,7 +40,7 @@ describe("the server provider with domains", () => {
     locales: ["en", "de"],
     defaultLocale: "en",
     domains: DOMAINS,
-    use: [domains],
+    use: [domains()],
   });
 
   it("reads the request's domain and hands over the destinations, the routing as data", async () => {
@@ -70,7 +70,7 @@ describe("the server provider when every locale has exactly one domain (fix roun
       { domain: "a.test", defaultLocale: "en", locales: ["en", "fr"] },
       { domain: "b.test", defaultLocale: "de", locales: ["de"] },
     ],
-    use: [domains],
+    use: [domains()],
   });
 
   it("reads no header (the page can stay static): the domain follows from the page's locale", () => {

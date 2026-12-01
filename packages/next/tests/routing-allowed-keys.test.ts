@@ -64,7 +64,7 @@ const ADAPTER_PAIRS: Record<string, { a: object; b: object; path: string }> = {
     a: {},
     b: {
       domains: [{ domain: "example.com", defaultLocale: "de", locales: ["de", "en"] }],
-      use: [domains],
+      use: [domains()],
     },
     path: "/x",
   },

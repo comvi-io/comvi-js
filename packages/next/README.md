@@ -862,7 +862,7 @@ export const routing = defineRouting({
     { domain: "example.com", defaultLocale: "en", locales: ["en", "fr"] },
     { domain: "example.de", defaultLocale: "de", locales: ["de"] },
   ],
-  use: [domains],
+  use: [domains()],
 });
 ```
 
@@ -872,11 +872,11 @@ import { routing } from "./i18n/routing";
 
 export default createMiddleware({
   ...routing,
-  use: [...(routing.use ?? []), alternateLinks()],
+  use: [...routing.use, alternateLinks()],
 });
 ```
 
-Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while the routing has
+Keep `...routing.use`: a middleware whose `use` lacks `domains` while the routing has
 `domains` data throws when it is created, in every build.
 
 - **The host.** `Host`, compared exactly with its port and without case. `X-Forwarded-Host` (its
@@ -977,7 +977,7 @@ import { routing } from "./i18n/routing";
 
 export default createMiddleware({
   ...routing,
-  use: [...(routing.use ?? []), alternateLinks({ origin: "https://example.com" })],
+  use: [...routing.use, alternateLinks({ origin: "https://example.com" })],
 });
 ```
 

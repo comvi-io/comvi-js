@@ -52,7 +52,7 @@ const routing = defineRouting({
   locales: ["en", "de", "fr"],
   defaultLocale: "en",
   domains: DOMAINS,
-  use: [domains],
+  use: [domains()],
 });
 const ORIGINS = new Set(["https://a.test", "https://b.test:8080"]);
 
@@ -119,7 +119,7 @@ describe("the domain header: only a configured domain, whatever a client sends",
 });
 
 describe("the middleware replaces or removes a client's header on every continued response", () => {
-  const D = { ...routing, use: [domains], pathnames: { "/admin": false, "/x": { fr: false } } };
+  const D = { ...routing, use: [domains()], pathnames: { "/admin": false, "/x": { fr: false } } };
   const mw = createMiddleware(D as never);
   const sent = "https:/\\evil.com/x//a.test";
   it.each([

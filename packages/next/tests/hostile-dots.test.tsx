@@ -84,7 +84,7 @@ for (const localePrefix of MODES)
         { domain: "a.test", defaultLocale: "en", locales: ["en"] },
         { domain: "b.test", defaultLocale: "de", locales: ["de"] },
       ],
-      use: [domains],
+      use: [domains()],
     },
   });
 

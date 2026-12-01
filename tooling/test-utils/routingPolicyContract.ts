@@ -366,7 +366,7 @@ export interface ResponseSettings extends RoutingPolicySettings {
   localePrefix?: "always" | "as-needed" | "never" | "prefix_and_default";
   /** 5.6: custom prefixes by locale code */
   localePrefixes?: Record<string, string>;
-  /** 5.4: the domains (Next: data in `defineRouting` plus `use: [domains]`; Nuxt: the module key) */
+  /** 5.4: the domains (Next: data in `defineRouting` plus `use: [domains()]`; Nuxt: the module key) */
   domains?: Array<{ domain: string; defaultLocale: string; locales: string[] }>;
   /** 5.4: read `X-Forwarded-Host` */
   trustForwardedHost?: boolean;

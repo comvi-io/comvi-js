@@ -2,7 +2,7 @@
 /**
  * Routing contract 5.9 in `@comvi/next` (lot D1-Next D): the `Link` header. `alternateLinks`
  * comes from `@comvi/next/middleware` (and `/proxy`) into `createMiddleware`'s `use`, beside the
- * routing's: `createMiddleware({ ...routing, use: [...(routing.use ?? []), alternateLinks({ origin })] })`.
+ * routing's: `createMiddleware({ ...routing, use: [...routing.use, alternateLinks({ origin })] })`.
  * Every CONTINUED response (`next()` or a rewrite) of a page the routing serves carries it:
  * absolute URLs (on `origin`, or each locale's home with domains), `x-default`, no locale where
  * the page is `false`; never a redirect, the routing's own 404 or a page outside i18n, and never
@@ -123,7 +123,7 @@ describe("5.9: the Link header with domains", () => {
     ...(BASE as unknown as MiddlewareConfig),
     pathnames: { "/about": { de: "/ueber-uns" } },
     domains: DOMAINS,
-    use: [domains, alternateLinks()],
+    use: [domains(), alternateLinks()],
   };
 
   it("each locale on its home, x-default the top default's home", () => {
@@ -160,7 +160,7 @@ describe("5.9: configuration", () => {
       createMiddleware({
         ...(BASE as unknown as MiddlewareConfig),
         domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de", "fr"] }],
-        use: [domains, alternateLinks({ origin: ORIGIN })],
+        use: [domains(), alternateLinks({ origin: ORIGIN })],
       }),
     ).toThrow(expect.objectContaining({ code: "link_origin" }));
   });

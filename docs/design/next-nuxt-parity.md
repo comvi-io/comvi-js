@@ -220,8 +220,8 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,
   `alternateLinks: true`), since the module knows the configuration at build time and leaves out
-  what is unused; in Next by import (`createMiddleware({ ...routing, use: [domains,
-alternateLinks] })`), since a runtime option cannot keep code out of the Edge bundle. So the
+  what is unused; in Next by import (`defineRouting({ ..., use: [domains()] })`, then
+  `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`), since a runtime option cannot keep code out of the Edge bundle. So the
   allowed-key lists differ: Nuxt has `alternateLinks` and no `use` or `detectLocale` (a function
   does not serialize in `nuxt.config`); `createMiddleware` has `use` and no `alternateLinks`, and
   `alternateLinks: true` there is an error that points to `use`. In Nuxt (lot D1) the build

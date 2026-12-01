@@ -116,7 +116,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   const use = config.use as readonly RoutingPlugin[] | undefined;
   if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
   // In every build (fix round 2): `domains` data without its plugin in the middleware's `use`
-  // (a forgotten `...(routing.use ?? [])`) would serve production without the domains.
+  // (a forgotten `...routing.use`) would serve production without the domains.
   else if (
     config.domains &&
     config.domains.length &&

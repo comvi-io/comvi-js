@@ -20,7 +20,7 @@ const DOMAINS = [
   { domain: "c.test:8080", defaultLocale: "fr", locales: ["fr", "uk"] },
 ];
 const BASE = { locales: ["en", "de", "fr", "uk"], defaultLocale: "en" };
-const D: MiddlewareConfig = { ...BASE, domains: DOMAINS, use: [domains] };
+const D: MiddlewareConfig = { ...BASE, domains: DOMAINS, use: [domains()] };
 const HOSTS = new Set(DOMAINS.map((d) => d.domain));
 
 afterEach(() => vi.unstubAllEnvs());
@@ -56,8 +56,8 @@ function hit(
 }
 
 describe("5.4: configuration", () => {
-  it("domains with use: [domains] is accepted by defineRouting and createMiddleware", () => {
-    expect(() => defineRouting({ ...BASE, domains: DOMAINS, use: [domains] })).not.toThrow();
+  it("domains with use: [domains()] is accepted by defineRouting and createMiddleware", () => {
+    expect(() => defineRouting({ ...BASE, domains: DOMAINS, use: [domains()] })).not.toThrow();
     expect(() => createMiddleware(D)).not.toThrow();
   });
 
@@ -88,7 +88,7 @@ describe("5.4: configuration", () => {
     ],
     [[{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }], "domain_missing"],
   ])("%j is %s", (list, code) => {
-    expect(() => defineRouting({ ...BASE, domains: list as never, use: [domains] })).toThrow(
+    expect(() => defineRouting({ ...BASE, domains: list as never, use: [domains()] })).toThrow(
       expect.objectContaining({ code }),
     );
   });
@@ -98,7 +98,7 @@ describe("5.4: configuration", () => {
       defineRouting({
         ...BASE,
         domains: DOMAINS,
-        use: [domains],
+        use: [domains()],
         pathnames: { "/x": { de: false } },
       }),
     ).toThrow(expect.objectContaining({ code: "domain_default_false" }));
@@ -106,7 +106,7 @@ describe("5.4: configuration", () => {
       defineRouting({
         ...BASE,
         domains: DOMAINS,
-        use: [domains],
+        use: [domains()],
         pathnames: { "/x": { uk: false } },
       }),
     ).not.toThrow();
@@ -114,7 +114,7 @@ describe("5.4: configuration", () => {
 
   it('domains with next.config output: "export" is domain_static (a build error); without, fine', () => {
     vi.stubEnv("__NEXT_CONFIG_OUTPUT", "export");
-    expect(() => defineRouting({ ...BASE, domains: DOMAINS, use: [domains] })).toThrow(
+    expect(() => defineRouting({ ...BASE, domains: DOMAINS, use: [domains()] })).toThrow(
       expect.objectContaining({
         code: "domain_static",
         message:

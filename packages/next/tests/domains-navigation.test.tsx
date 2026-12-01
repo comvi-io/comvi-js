@@ -70,7 +70,7 @@ const routing = defineRouting({
   defaultLocale: "en",
   pathnames: { "/about": { de: "/ueber-uns" } },
   domains: DOMAINS,
-  use: [domains],
+  use: [domains()],
 });
 
 /** The server provider's props on `origin` (what the middleware hands it), then the browser's tree. */
@@ -293,7 +293,7 @@ describe("5.4: the server helpers", () => {
       defaultLocale: "en",
       localePrefix: "never",
       domains: DOMAINS,
-      use: [domains],
+      use: [domains()],
     });
     expect(getAlternates(never, { locale: "en", href: "/x" }).languages).toEqual({
       en: "https://a.test/x",

@@ -1,4 +1,4 @@
-import type { Pathnames, Routing, RoutingConfig } from "./types";
+import type { Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
 import { makeRouting } from "./defineRouting";
 import { checkRouting } from "./checkRouting";
 
@@ -17,7 +17,7 @@ export function defineRouting<const C extends RoutingConfig>(
 ): Routing<
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
-> {
+> & { readonly use: readonly RoutingPlugin[] } {
   const routing = makeRouting(config);
   // Development, and `next build` (Next sets `NEXT_PHASE` in the process and in every build
   // worker that evaluates the app's modules: probe in the lot B-Next report), so a bad map

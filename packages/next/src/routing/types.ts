@@ -37,8 +37,9 @@ export interface DomainConfig<T extends string = string> {
 }
 
 /**
- * A routing plugin: one of the values `@comvi/next` exports for `use` (`domains` from the root;
- * `alternateLinks(...)` from `@comvi/next/middleware` and `/proxy`). No other value is accepted.
+ * A routing plugin: what one of `@comvi/next`'s plugin calls returns, for `use` (`domains()`
+ * from the root; `alternateLinks()` from `@comvi/next/middleware` and `/proxy`). No other value
+ * is accepted.
  */
 export interface RoutingPlugin {
   /** Opaque: only the package's own values have it. */
@@ -92,9 +93,9 @@ export interface RoutingConfig<T extends string = string> {
    */
   domains?: readonly DomainConfig<T>[];
   /**
-   * The behaviour an app opts into, imported (only what is imported ships): `use: [domains]`
+   * The behaviour an app opts into, imported (only what is imported ships): `use: [domains()]`
    * with `domains` from `@comvi/next`. `createMiddleware` adds its own
-   * (`use: [...(routing.use ?? []), alternateLinks({ origin })]`).
+   * (`use: [...routing.use, alternateLinks({ origin })]`).
    */
   use?: readonly RoutingPlugin[];
   /**
@@ -132,7 +133,7 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
   localePrefixes?: Readonly<Record<string, string>>;
   /** As written in `defineRouting`. */
   domains?: readonly DomainConfig<T>[];
-  /** As written in `defineRouting`. */
+  /** As written in `defineRouting` (always a list there, `[]` without plugins). */
   use?: readonly RoutingPlugin[];
 }
 

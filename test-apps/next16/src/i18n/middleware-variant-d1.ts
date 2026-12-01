@@ -9,9 +9,6 @@ import { routing } from "./routing-d1";
 const D1 =
   process.env.NEXT_PUBLIC_COMVI_E2E_D1 === "1" || process.env.NEXT_PUBLIC_COMVI_E2E_D1M === "1";
 export const extra = {
-  use: [
-    ...(routing.use ?? []),
-    D1 ? alternateLinks() : alternateLinks({ origin: "https://example.com" }),
-  ],
+  use: [...routing.use, D1 ? alternateLinks() : alternateLinks({ origin: "https://example.com" })],
 };
 export const trust = D1;

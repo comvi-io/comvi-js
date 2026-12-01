@@ -28,7 +28,7 @@ export interface AlternateLinksOptions {
  * ```ts
  * export default createMiddleware({
  *   ...routing,
- *   use: [...(routing.use ?? []), alternateLinks({ origin: "https://example.com" })],
+ *   use: [...routing.use, alternateLinks({ origin: "https://example.com" })],
  * });
  * ```
  */

@@ -48,7 +48,7 @@ describe.each(
             { domain: "app.test", defaultLocale: "en", locales: ["en"] },
             { domain: "b.test", defaultLocale: "de", locales: ["de"] },
           ],
-          use: [domains],
+          use: [domains()],
         }
       : {}),
   } as never);

@@ -16,9 +16,9 @@ const routing = defineRouting({
     { domain: "example.com", defaultLocale: "en", locales: ["en", "uk"] },
     { domain: "example.de", defaultLocale: "de", locales: ["de"] },
   ],
-  use: [domains],
+  use: [domains()],
 });
-createMiddleware({ ...routing, use: [...(routing.use ?? []), alternateLinks()] });
+createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] });
 createMiddleware({ ...routing, trustForwardedHost: true });
 createMiddleware({
   locales: ["en"],
@@ -33,14 +33,14 @@ defineRouting({
   defaultLocale: "en",
   // @ts-expect-error -- fr is not a locale of this routing
   domains: [{ domain: "example.com", defaultLocale: "fr", locales: ["en", "de"] }],
-  use: [domains],
+  use: [domains()],
 });
 defineRouting({
   locales: ["en", "de"],
   defaultLocale: "en",
   // @ts-expect-error -- a domain's locales are the routing's
   domains: [{ domain: "example.com", defaultLocale: "en", locales: ["en", "xx"] }],
-  use: [domains],
+  use: [domains()],
 });
 // (a prefix for a locale outside `locales` is `unknown_locale` at runtime, as a `pathnames` value's)
 // @ts-expect-error -- `use` takes the package's plugins, not a function
@@ -53,9 +53,11 @@ alternateLinks("https://example.com");
 
 const mode: LocalePrefixMode = "prefix_and_default";
 const entry: DomainConfig<"en"> = { domain: "example.com", defaultLocale: "en", locales: ["en"] };
-const plugin: RoutingPlugin = domains;
+const plugin: RoutingPlugin = domains();
+// @ts-expect-error -- owner 02.12.2026: the plugin is a call, `domains()`
+const uncalled: RoutingPlugin = domains;
 const options: AlternateLinksOptions = { origin: "https://example.com" };
-void [mode, entry, plugin, options];
+void [mode, entry, plugin, uncalled, options];
 
 // Review R4 #1: getAlternates takes no `domain` (SEO URLs are always on each locale's home).
 // @ts-expect-error `domain` is not an option of getAlternates

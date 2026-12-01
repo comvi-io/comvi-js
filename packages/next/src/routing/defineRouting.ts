@@ -1,6 +1,6 @@
 import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX, hasPrefixes } from "@comvi/locale-routing";
 import { checkRouting } from "./checkRouting";
-import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig } from "./types";
+import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
 import { helperDestOf, urlOf } from "./utils";
 
 declare const __DEV__: boolean;
@@ -28,7 +28,7 @@ export function defineRouting<const C extends RoutingConfig>(
 ): Routing<
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
-> {
+> & { readonly use: readonly RoutingPlugin[] } {
   // The client build checks in development only: `./checkRouting` is reached only from dead
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
@@ -54,6 +54,8 @@ export function makeRouting(config: RoutingConfig): Routing {
     localePrefix,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
+    // always a list, so `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`
+    use: config.use ?? [],
     // 5.6: inert under `never` (no URL has a prefix), as the shared normalization drops it
     ...(localePrefixes &&
       Object.keys(localePrefixes).length > 0 &&
@@ -63,6 +65,7 @@ export function makeRouting(config: RoutingConfig): Routing {
     for (const page of Object.values(routing.pathnames)) if (page) Object.freeze(page);
     Object.freeze(routing.pathnames);
     Object.freeze(routing.locales);
+    Object.freeze(routing.use);
     Object.freeze(routing);
   }
   return routing;

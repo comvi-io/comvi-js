@@ -5,7 +5,7 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
  * Lot D1 on the DOMAINS variant build of `test-apps/next` (Next 15) and `test-apps/next16`
  * (Next 16), `.next-d1`, served by `run.mjs` on one fixed port under two hosts (Chromium and
  * Node resolve `*.localhost` to loopback): `a.localhost` (en default; uk with the custom prefix
- * `/ua`, ar, es) and `b.localhost` (de default; fr), `use: [domains]` in the routing,
+ * `/ua`, ar, es) and `b.localhost` (de default; fr), `use: [domains()]` in the routing,
  * `alternateLinks()` in the middleware; requests with `x-e2e-trust: 1` go to a middleware with
  * `trustForwardedHost: true`.
  *

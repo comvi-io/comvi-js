@@ -19,7 +19,7 @@ export function destProps(
   basePath = "",
 ): { routing: RoutingConfig; dest?: DestTable } {
   // nothing to leave out: the same object (no copy per render)
-  if (!routing.use && !routing.domains) return { routing };
+  if (!(routing.use && routing.use.length) && !routing.domains) return { routing };
   const { use, domains: _domains, ...plain } = routing;
   const shape = routing as unknown as PluginRouting;
   const token = typeof domain === "string" ? domain.toLowerCase() : "";

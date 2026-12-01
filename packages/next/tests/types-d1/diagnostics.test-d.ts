@@ -11,14 +11,14 @@ export const wrongDomainLocale = defineRouting({
   defaultLocale: "en",
   // the one diagnostic is on the key; its last line names the value
   domains: [{ domain: "example.com", defaultLocale: "fr", locales: ["en"] }], // error: TS2322 Types of property 'defaultLocale' are incompatible. Type '"fr"' is not assignable to type '"en" | "de"'.
-  use: [domains],
+  use: [domains()],
 });
 
 export const wrongServedLocale = defineRouting({
   locales: ["en", "de"],
   defaultLocale: "en",
   domains: [{ domain: "example.com", defaultLocale: "en", locales: ["en", "xx"] }], // error: TS2322 Type '["en", "xx"]' is not assignable to type 'readonly ("en" | "de")[]'.
-  use: [domains],
+  use: [domains()],
 });
 
 export const missingOrigin = alternateLinks({}); // error: TS2345 Property 'origin' is missing in type '{}' but required in type 'AlternateLinksOptions'

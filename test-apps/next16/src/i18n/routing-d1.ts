@@ -29,7 +29,7 @@ export const routing = D1
         },
         { domain: `b.localhost:${port}`, defaultLocale: "de", locales: ["de", "fr"] },
       ],
-      use: [domains],
+      use: [domains()],
       pathnames: {
         "/p/about": { de: "/p/ueber-uns" },
         "/p/blog/[slug]": { de: "/p/artikel/[slug]" },

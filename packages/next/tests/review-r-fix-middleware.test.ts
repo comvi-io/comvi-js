@@ -16,7 +16,7 @@ describe("B8 (R2c S5): the routing's 404 and a page outside i18n get the request
       { domain: "example.com", defaultLocale: "en", locales: ["en", "fr", "de"] },
       { domain: "example.de", defaultLocale: "de", locales: ["de"] },
     ],
-    use: [domains],
+    use: [domains()],
     pathnames: { "/about": { fr: false }, "/admin": false },
   };
   const token = (url: string) => {

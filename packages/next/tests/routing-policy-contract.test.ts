@@ -98,11 +98,11 @@ let detectFor: string | undefined;
 
 function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "document") {
   const answer = detectFor;
-  // D1: the matrix's `domains` is the routing's data with `use: [domains]`; `alternateLinks`
+  // D1: the matrix's `domains` is the routing's data with `use: [domains()]`; `alternateLinks`
   // is the middleware's `alternateLinks({ origin })` (`true`: with domains, no origin).
   const { alternateLinks: links, ...rest } = settings;
   const use = [
-    ...(settings.domains ? [domains] : []),
+    ...(settings.domains ? [domains()] : []),
     ...(links ? [alternateLinks(links === true ? undefined : links)] : []),
   ];
   const config = {
