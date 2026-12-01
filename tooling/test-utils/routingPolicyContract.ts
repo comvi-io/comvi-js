@@ -855,7 +855,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/[section]": {} } },
     request: { path: "/DE", cookies: DE },
     expected: to("/de", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { nuxt: PENDING_NUXT },
   },
   {
     // NAMED LIMIT (B1r item 10): under `never` a recognized prefix is removed once per
