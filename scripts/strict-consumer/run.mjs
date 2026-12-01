@@ -43,7 +43,10 @@ import { fetchRegistryTarballs } from "../docs-quickstart/registry.mjs";
 import { buildStore, importTarget, parseArgs, workspaceResolver } from "./tarballs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const TSC = path.join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
+// `STRICT_CONSUMER_TSC`: another compiler (the TypeScript floor) for the same fixtures.
+const TSC =
+  process.env.STRICT_CONSUMER_TSC ??
+  path.join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
 
 const CATALOG = JSON.stringify({ hello: "Hello", greeting: "Hi {name}" });
 
@@ -600,6 +603,33 @@ const cases = [
           '  useFeature("shop").t("cart.title", { count: 1 });',
           '  useFeature("shop").t("hello"); // error',
           '  useFeature("shpo"); // error',
+          "}",
+          "",
+        ],
+      }),
+  },
+  {
+    // What the built packages print (K2 follow-up 4): a Next app with no `default` namespace. The
+    // fragments are the text TypeScript 6.0 and the 5.6 floor print alike
+    // (`STRICT_CONSUMER_TSC=<5.6 tsc>`); the `<namespace>` quotes after them are escaped.
+    name: "M. a Next app with no default namespace: what getI18n and useI18n report",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/next"],
+        locales: { "shop/en.json": SHOP, "admin/en.json": JSON.stringify({ dash: "Dash" }) },
+        lines: [
+          'import { useI18n, type GetI18n } from "@comvi/next";',
+          "declare const getI18n: GetI18n;",
+          "export async function server() {",
+          `  await getI18n(); // error: TS2684 of type 'BareCall<"no default namespace: call getI18n({ ns: `,
+          `  await getI18n({ ns: "acount" }); // error: TS2322 Type '"acount"' is not assignable to type`,
+          '  await getI18n<"shop" | "admin">({ ns: "shop" }); // error: TS2322 a union type argument takes an ns list',
+          '  await getI18n({ ns: "shop" });',
+          "}",
+          "export function client() {",
+          `  useI18n(); // error: TS2684 of type 'BareCall<"no default namespace: call useI18n(`,
+          `  useI18n("acount"); // error: TS2345 Argument of type '"acount"' is not assignable to parameter of type`,
+          '  useI18n("shop");',
           "}",
           "",
         ],

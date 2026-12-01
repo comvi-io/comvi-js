@@ -145,7 +145,7 @@ that source has; fix the name, or add the catalogs (update a schema with `comvi 
 runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt typecheck`); the dev
 watcher does not repeat it after a catalog edit. Without `types` there is no check. Catalogs with no
 `default` namespace take `useI18n("<namespace>")` and `useTranslation(event, { ns })`: the bare
-calls are type errors there. A wrapper hook types its namespace with `NsArg`:
+calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `useTranslation<"shop">(event, options)`. A wrapper hook types its namespace with `NsArg`:
 `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
