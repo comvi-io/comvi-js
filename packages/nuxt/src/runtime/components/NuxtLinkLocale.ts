@@ -16,6 +16,10 @@ import { useLocale } from "../utils/locale";
  * <NuxtLinkLocale to="/about" locale="de">Über uns</NuxtLinkLocale>
  * ```
  */
+/** What never lands on the inert `<a>`: handlers, link targets and NuxtLink's own props. */
+const NOT_ON_A =
+  /^(on[A-Z].*|href|target|rel|download|custom|active-?[cC]lass|exact-?[aA]ctive-?[cC]lass|prefetch|no-?[pP]refetch|replace|external|no-?[rR]el|prefetch-?[oO]n|prefetched-?[cC]lass)$/;
+
 export default defineComponent({
   name: "NuxtLinkLocale",
 
@@ -54,26 +58,33 @@ export default defineComponent({
         : path;
     });
 
-    // No URL in that locale (the page's path there is another page's): an inert link, never
-    // a link to another page (design note D.6, the part this needs: a plain `<a>` without
-    // `href`, its handlers dropped, marked disabled).
-    return () =>
-      localizedTo.value === ""
-        ? h(
-            "a",
-            {
-              ...Object.fromEntries(
-                Object.entries(attrs).filter(
-                  ([k]) =>
-                    !/^on[A-Z]/.test(k) && !["href", "target", "rel", "download"].includes(k),
-                ),
-              ),
-              role: "link",
-              "aria-disabled": "true",
-              "data-comvi-disabled": "",
-            },
-            slots.default?.(),
-          )
-        : h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+    // No URL in that locale (the page's path there is another page's): an inert link, never a
+    // link to another page (design note D.6, the part this needs): a plain `<a>` without
+    // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
+    // slot gets NuxtLink's slot props, inert.
+    return () => {
+      if (localizedTo.value !== "") return h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+      if (attrs.custom !== undefined && attrs.custom !== false)
+        return slots.default?.({
+          href: undefined,
+          navigate: () => {},
+          route: undefined,
+          rel: null,
+          target: null,
+          isExternal: false,
+          isActive: false,
+          isExactActive: false,
+        });
+      return h(
+        "a",
+        {
+          ...Object.fromEntries(Object.entries(attrs).filter(([k]) => !NOT_ON_A.test(k))),
+          role: "link",
+          "aria-disabled": "true",
+          "data-comvi-disabled": "",
+        },
+        slots.default?.(),
+      );
+    };
   },
 });

@@ -727,3 +727,76 @@ describe("fix round 2, S-2: a literal alias beside a root dynamic page", () => {
     );
   });
 });
+
+describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
+  const setupInert = () => {
+    app(
+      [
+        { name: "index", path: "/" },
+        { name: "blog-slug", path: "/blog/:slug()" },
+        { name: "news", path: "/news" },
+      ],
+      { "/blog/[slug]": { de: "/artikel/[slug]" }, "/news": { de: "/artikel/neu" } },
+    );
+    useState("i18n-locale", () => "en").value = "en";
+  };
+
+  it("a custom slot gets NuxtLink's slot props, inert, and no wrapper", () => {
+    setupInert();
+    let props: Record<string, unknown> | undefined;
+    const wrapper = mount(NuxtLinkLocale, {
+      props: { to: "/blog/neu", locale: "de" },
+      attrs: { custom: true },
+      slots: {
+        default: (p: Record<string, unknown>) => {
+          props = p;
+          return "x";
+        },
+      },
+    });
+    expect(wrapper.find("a").exists()).toBe(false);
+    expect({ ...props, navigate: typeof props!.navigate }).toEqual({
+      href: undefined,
+      navigate: "function",
+      route: undefined,
+      rel: null,
+      target: null,
+      isExternal: false,
+      isActive: false,
+      isExactActive: false,
+    });
+  });
+
+  it("NuxtLink-only attributes do not land on the <a>", () => {
+    setupInert();
+    const wrapper = mount(NuxtLinkLocale, {
+      props: { to: "/blog/neu", locale: "de" },
+      attrs: {
+        activeClass: "a",
+        exactActiveClass: "b",
+        prefetch: true,
+        noPrefetch: true,
+        replace: true,
+        external: true,
+        noRel: true,
+        prefetchOn: "visibility",
+        prefetchedClass: "c",
+        "data-x": "1",
+      },
+      slots: { default: () => "Deutsch" },
+    });
+    const attrs = wrapper.find("a").attributes();
+    expect(Object.keys(attrs).sort()).toEqual([
+      "aria-disabled",
+      "data-comvi-disabled",
+      "data-x",
+      "role",
+    ]);
+  });
+
+  it('to="" is an ordinary link, not the inert one', () => {
+    setupInert();
+    const wrapper = mount(NuxtLinkLocale, { props: { to: "" }, slots: { default: () => "x" } });
+    expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(true);
+  });
+});
