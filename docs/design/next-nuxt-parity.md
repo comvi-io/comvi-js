@@ -179,11 +179,10 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
     has a route table with a name per page and locale, so the router resolves an unmapped page's
     route in another locale from merged params; Next has no route table at runtime, and only a
     `pathnames` key tells which segment of a URL is which parameter.
-  - **The reselection writes no cookie in Nuxt within its request or navigation**: Nuxt follows
-    the middleware's own redirect inside the request (server) or navigation (browser), and that
-    run is marked; in Next the follow-up request records the locale. In Nuxt too, a reselection
-    that redirects to a prefixed URL is a 307 the browser follows with a new request, which
-    records that locale (named limit in both).
+  - **A page missing in the visitor's language keeps their cookie** (owner, 02.12.2026), in
+    both: a request or navigation that lands on a page with no URL in the stored cookie's locale
+    writes no cookie, the reselection's redirect and its follow-up included; a named switch
+    still writes. Nuxt calls the rule from its pathnames module (`keepsCookie`).
   - Nuxt-only build rule `false_nested`: a nested section leaves i18n whole (every page `false`)
     or not at all, and a page with child pages cannot be `false` in one locale.
   - The template form of a link is the named route `{ name, params }` in Nuxt (Next:
@@ -301,11 +300,9 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
   `pathnames` (`{}` is enough). On a page that is not listed `<LocaleParams>` throws
   `param_unknown` in development (no silent no-op) and gives no switch URL in production. Nuxt's
   `useLocaleParams` works for any page, because vue-router knows every route's parameters.
-- **A reselection's follow-up request (5.3).** The reselection itself writes no cookie in both.
-  In Next, when it redirects to a prefixed URL (`always`, or `redirectOn: "all"` to a locale other
-  than the default), the request for that URL is a document load with a locale prefix and records
-  that locale (a named limit). Nuxt writes none: the reselected locale is recorded only by a
-  named switch.
+- **A reselection's follow-up request (5.3).** The reselection itself writes no cookie, and a
+  page that has no URL in the stored cookie's locale never changes it (owner, 02.12.2026): the
+  follow-up request for the prefixed URL writes none, in both.
 - **`href=""` is "no URL" (lot D2, X2).** The path functions return `""` where a page has no URL
   in a locale. `<Link href="">` renders the inert link with or without `locale`, and
   `push("")`, `replace("")` and `prefetch("")` make no router call, as `<NuxtLink to="">` renders

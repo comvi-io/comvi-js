@@ -111,6 +111,13 @@ export interface RoutingApi {
   offPage: typeof import("./with-map").offPage;
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
+  /** Owner 02.12: the page has no URL in the stored cookie's locale, so landing on it keeps the cookie. */
+  keepsCookie(
+    shown: string,
+    stored: string | null | undefined,
+    page: PageRef | undefined,
+    config: RoutingConfig,
+  ): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string | undefined;
   /**

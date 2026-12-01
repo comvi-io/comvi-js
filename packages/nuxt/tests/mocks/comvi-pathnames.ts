@@ -16,6 +16,8 @@ export const namedUrl = (...a: Parameters<typeof withMap.namedUrl>) => impl().na
 export const offPage = (...a: Parameters<typeof withMap.offPage>) => impl().offPage(...a);
 export const slugOf = (...a: Parameters<typeof withMap.slugOf>) => impl().slugOf(...a);
 export const hasUrl = (...a: Parameters<typeof withMap.hasUrl>) => impl().hasUrl(...a);
+export const keepsCookie = (...a: Parameters<typeof withMap.keepsCookie>) =>
+  impl().keepsCookie(...a);
 export const publicPath = (...a: Parameters<typeof withMap.publicPath>) => impl().publicPath(...a);
 export const settle = (...a: Parameters<typeof withMap.settle>) => impl().settle(...a);
 export const routeNameIn = (

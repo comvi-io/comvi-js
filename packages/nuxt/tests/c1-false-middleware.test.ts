@@ -55,13 +55,15 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
       }) as RouteRecordRaw,
   );
 
+let MODE: "as-needed" | "always" = "as-needed";
 function app(map: PathnamesMap = MAP) {
   const pages = PAGES();
   const { map: effective, tables } = generateRoutes(
     pages,
-    { pathnames: map, locales: LOCALES, defaultLocale: "en", localePrefix: "as-needed" },
+    { pathnames: map, locales: LOCALES, defaultLocale: "en", localePrefix: MODE },
     {},
   );
+  mockRuntimeConfig.public.comvi.localePrefix = MODE;
   setPathnames(structuredClone(effective), { unprefixed: [], names: tables.names });
   const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
   setRouterOverride(router);
@@ -114,6 +116,7 @@ async function visit(
 
 beforeEach(() => {
   resetMocks();
+  MODE = "as-needed";
   mockRuntimeConfig.public.comvi.locales = LOCALES;
   mockRuntimeConfig.public.comvi.localeObjects = {};
   setMockRequestHeaders({ "sec-fetch-dest": "document" });
@@ -225,25 +228,6 @@ describe("t 1: the page is switched off in the selected locale", () => {
       location: "/uk/pro-nas",
       locale: "uk",
       cookie: null,
-    });
-  });
-
-  it("named limit: a reselection answered with a redirect writes no cookie; the follow-up request at the prefixed URL records that locale", async () => {
-    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
-    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
-    expect(await visit("/about", { cookie: "de" })).toMatchObject({
-      status: 307,
-      location: "/uk/pro-nas",
-      cookie: null,
-    });
-    resetMocks();
-    mockRuntimeConfig.public.comvi.locales = LOCALES;
-    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
-    setMockRequestHeaders({ "sec-fetch-dest": "document" });
-    expect(await visit("/uk/pro-nas", { cookie: "de" })).toMatchObject({
-      status: 200,
-      locale: "uk",
-      cookie: "uk",
     });
   });
 
@@ -393,5 +377,103 @@ describe("fix N5: Nuxt's error render of a 404 records no second cookie", () => 
       query: {},
     });
     expect(getMockCookieWrites("comvi_locale").slice(before)).toEqual([]);
+  });
+});
+
+/**
+ * Owner decision 02.12.2026 (`.omc/handoffs/review-R/FIX-reselection-cookie.md`): a page that
+ * does not exist in the visitor's language does not change their language cookie. `/about` is
+ * `false` in German here.
+ */
+describe("owner 02.12: a page missing in the cookie's locale keeps the cookie", () => {
+  it("case 1, always: /about with cookie de is 307 /en/about without a cookie; the follow-up writes none", async () => {
+    MODE = "always";
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 307,
+      location: "/en/about",
+      cookie: null,
+    });
+    resetMocks();
+    MODE = "always";
+    mockRuntimeConfig.public.comvi.locales = LOCALES;
+    setMockRequestHeaders({ "sec-fetch-dest": "document" });
+    expect(await visit("/en/about", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "en",
+      cookie: null,
+    });
+  });
+
+  it("case 3, redirectOn all to another locale: the follow-up at /uk/pro-nas writes nothing", async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 307,
+      location: "/uk/pro-nas",
+      cookie: null,
+    });
+    resetMocks();
+    mockRuntimeConfig.public.comvi.locales = LOCALES;
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    setMockRequestHeaders({ "sec-fetch-dest": "document" });
+    expect(await visit("/uk/pro-nas", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "uk",
+      cookie: null,
+    });
+  });
+
+  it("case 4, a direct visit from an external link: no write", async () => {
+    expect(await visit("/uk/pro-nas", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "uk",
+      cookie: null,
+    });
+  });
+
+  it("case 6, a page that HAS a URL in the cookie's locale: written as before", async () => {
+    expect(await visit("/uk", { cookie: "de" })).toMatchObject({ status: 200, cookie: "uk" });
+  });
+
+  it("case 7, no cookie at all: written", async () => {
+    expect(await visit("/uk/pro-nas")).toMatchObject({ status: 200, cookie: "uk" });
+  });
+
+  it("case 10, a client navigation to such a page writes nothing either", async () => {
+    expect(await visit("/uk/pro-nas", { server: false, start: "de", cookie: "de" })).toMatchObject({
+      locale: "uk",
+      cookie: null,
+    });
+  });
+
+  it("case 11, redirectStatusCode: the reselection redirect stays 307", async () => {
+    mockRuntimeConfig.public.comvi.redirectStatusCode = 308;
+    MODE = "always";
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 307,
+      location: "/en/about",
+      cookie: null,
+    });
+  });
+});
+
+describe("owner 02.12, case 9: never", () => {
+  it("Nuxt accepts a page false in one locale under never; a prefixed URL there is a switch's transit, so the rule keeps nothing", async () => {
+    const pages = PAGES();
+    const { map, tables } = generateRoutes(
+      pages,
+      { pathnames: MAP, locales: LOCALES, defaultLocale: "en", localePrefix: "never" },
+      {},
+    );
+    setPathnames(structuredClone(map), { unprefixed: LOCALES, names: tables.names });
+    const { keepsCookie } = await import("./mocks/comvi-pathnames");
+    const page = { key: "/about", captures: [] } as never;
+    const config = { locales: LOCALES, defaultLocale: "en" };
+    expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "as-needed" } as never)).toBe(
+      true,
+    );
+    expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "never" } as never)).toBe(
+      false,
+    );
   });
 });

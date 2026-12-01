@@ -14,7 +14,7 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
+import { keepsCookie, offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
 import {
   finishUrl,
   incomingOp,
@@ -295,6 +295,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
         !deferred &&
         cookie.value !== rendered &&
         context?._comviCookie !== rendered &&
+        !(urlLocale && keepsCookie(rendered, cookie.value, page, settings)) &&
         // Nuxt renders an HTML error page in a second app, on an internal request with a fresh
         // context: the page's own run has written the cookie already (fix N5).
         !(nuxtApp.ssrContext as { error?: unknown } | undefined)?.error &&
@@ -308,7 +309,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
       cookie &&
       rendered !== shown &&
       cookie.value !== rendered &&
-      extractLocaleFromPath(pathname, locales, localePrefixes) === rendered
+      extractLocaleFromPath(pathname, locales, localePrefixes) === rendered &&
+      !keepsCookie(rendered, cookie.value, page, settings)
     ) {
       state._comviCookie = { ref: cookie, value: rendered };
     }

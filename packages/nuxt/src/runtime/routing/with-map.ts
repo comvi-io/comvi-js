@@ -125,6 +125,27 @@ export function offPage(
 export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
   coreHasUrl(compiled(), config, page, locale, 0, config.destOf && config.destOf(locale, 0));
 
+/**
+ * Owner decision 02.12.2026: a page that has no URL in the stored cookie's locale (switched off
+ * there, or its URL there is another page's) does not change the visitor's language cookie when
+ * a request or navigation lands on its prefixed URL; a named switch still writes. Stateless: the
+ * inputs the core's rule takes (shown locale, stored locale, page, routing, destination); after
+ * the trunk merge this body is that one core call.
+ */
+export const keepsCookie = (
+  shown: string,
+  stored: string | null | undefined,
+  page: PageRef | undefined,
+  config: RoutingConfig,
+): boolean =>
+  // Under `never` a prefixed URL is only a named switch's transit (it records the choice).
+  config.localePrefix !== "never" &&
+  !!page &&
+  typeof stored === "string" &&
+  stored !== shown &&
+  config.locales.includes(stored) &&
+  !hasUrl(page, stored, config);
+
 /** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed: 5.3). */
 export function publicPath(
   page: PageRef | undefined,
