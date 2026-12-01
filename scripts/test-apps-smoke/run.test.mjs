@@ -12,6 +12,7 @@ import {
   pluginChunkProblems,
   preflight,
   readiness,
+  smokeSlot,
   stopGroup,
 } from "./run.mjs";
 
@@ -563,4 +564,25 @@ test("evaluate: origins reads no inline stylesheet (a license banner is no URL o
     ),
     [],
   );
+});
+
+test("smokeSlot: two worktrees get different fixed ports and floors directories; one worktree always the same", () => {
+  const a = smokeSlot("/repo/.worktrees/rfix");
+  const b = smokeSlot("/repo/.worktrees/rfixL");
+  const main = smokeSlot("/repo");
+
+  assert.deepEqual(smokeSlot("/repo/.worktrees/rfix"), a);
+  for (const [x, y] of [
+    [a, b],
+    [a, main],
+    [b, main],
+  ]) {
+    for (const key of ["mock", "domains", "d1"]) assert.notEqual(x[key], y[key], key);
+    assert.notEqual(x.floors, y.floors);
+  }
+  // Within one worktree the three ports are distinct, and none is a well-known one.
+  for (const s of [a, b, main]) {
+    assert.equal(new Set([s.mock, s.domains, s.d1]).size, 3);
+    for (const port of [s.mock, s.domains, s.d1]) assert.ok(port >= 40000 && port < 49152, port);
+  }
 });
