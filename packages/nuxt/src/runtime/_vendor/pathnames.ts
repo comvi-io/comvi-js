@@ -21,13 +21,19 @@ export type PathnamesMap = Record<string, Record<string, string | false | undefi
 // pass over the map; a map without brackets never builds a pattern list.
 // ---------------------------------------------------------------------------
 
-/** One segment in the comparison form; a malformed `%` sequence stays as written. */
+/**
+ * One segment in the comparison form. In a malformed `%` sequence every `%` stays as written
+ * and the rest is encoded; a string no URL can carry (a lone surrogate) throws a `URIError`
+ * rather than passing through unencoded (B1r2 item 2).
+ */
 export const encodeSegment = (segment: string): string => {
+  let decoded: string;
   try {
-    return encodeURIComponent(decodeURIComponent(segment));
+    decoded = decodeURIComponent(segment);
   } catch {
-    return segment;
+    return segment.replace(/[^%]+/g, encodeURIComponent);
   }
+  return encodeURIComponent(decoded);
 };
 
 /** A path in the one encoded form every `pathnames` comparison uses. */

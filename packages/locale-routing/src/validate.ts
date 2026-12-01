@@ -18,6 +18,8 @@ export const ROUTING_ERRORS = {
   encoded: 'must be readable text, not percent-encoded: it contains "%"',
   empty_segment: 'must not contain "//"',
   reserved_char: 'must not contain "(", ")", ":", "*" or a backslash',
+  unsafe_char:
+    "must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged",
   key_chars: 'may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment',
   page_not_object: "must be an object of locales",
   locale_value: "must be a non-empty string",
@@ -150,6 +152,16 @@ export function validatePathnames(
   const map = pathnames as Record<string, unknown>;
   const parse = (path: string, where: string, key?: boolean): Template => {
     if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
+    // A literal must survive URL serialization unchanged except percent-encoding (B1r2
+    // item 2): a lone surrogate becomes U+FFFD, controls and outer spaces are dropped. U+FFFD,
+    // every whitespace and C0/C1 control are rejected too.
+    if (
+      // eslint-disable-next-line no-control-regex -- the control characters are the rule
+      /[\s\u0000-\u001F\u007F-\u009F\uFEFF\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+        path,
+      )
+    )
+      throw routingError(pkg, "unsafe_char", where);
     if (path === "/") throw routingError(pkg, "root", where);
     if (path.endsWith("/")) throw routingError(pkg, "trailing_slash", where);
     if (/[?#]/.test(path)) throw routingError(pkg, "query_or_hash", where);

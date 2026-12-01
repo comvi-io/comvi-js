@@ -177,6 +177,19 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /\["de"\]` must not contain/,
     },
   ],
+  unsafe_char: [
+    {
+      why: "a lone surrogate in a value (a browser sends U+FFFD)",
+      run: () => validatePathnames({ "/a": { de: "/x\uD800" } }, LOCALES, PKG),
+      message:
+        /\["de"\]` must not contain whitespace, a control character, U\+FFFD or a lone surrogate: a URL does not carry it unchanged\.$/,
+    },
+    {
+      why: "a space in a value",
+      run: () => validatePathnames({ "/a": { de: "/über uns" } }, LOCALES, PKG),
+      message: /must not contain whitespace/,
+    },
+  ],
   key_chars: [
     {
       why: "a non-ASCII letter in a key (a folder name of the app)",

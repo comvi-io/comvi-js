@@ -3,7 +3,14 @@
  * seen red before its fix.
  */
 import { describe, expect, it } from "vitest";
-import { finishUrl, formatUrl, prefixPath, type LocalePrefixMode } from "../src/index";
+import {
+  encodeSegment,
+  finishUrl,
+  formatUrl,
+  prefixPath,
+  validatePathnames,
+  type LocalePrefixMode,
+} from "../src/index";
 
 describe("r2-1. a runtime locale never makes a URL leave the origin or add a dot segment", () => {
   const BASE = "https://app.test/de/page";
@@ -40,5 +47,76 @@ describe("r2-1. a runtime locale never makes a URL leave the origin or add a dot
     expect(finishUrl(always, "/docs", "fr+CA")).toBe("/fr%2BCA/docs");
     expect(finishUrl(always, "/docs", "de")).toBe("/de/docs");
     expect(finishUrl(always, "/", "de")).toBe("/de");
+  });
+});
+
+describe("r2-2. a literal must survive URL serialization unchanged except percent-encoding", () => {
+  const LOC = ["en", "de", "fr"];
+  const check = (map: object, unprefixed?: string[]) =>
+    validatePathnames(map, LOC, "@comvi/next", { emptyRest: false, unprefixed });
+  const code = (run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      return (error as { code?: string }).code ?? String(error);
+    }
+    return undefined;
+  };
+  /** What `new URL` does to the character inside a path segment. */
+  const survives = (c: string) => {
+    const path = "/a" + c + "b";
+    try {
+      return decodeURIComponent(new URL(path, "https://app.test").pathname) === path;
+    } catch {
+      return false;
+    }
+  };
+  // Characters another code already owns: `%` (encoded), `?` `#` (query_or_hash), `/`,
+  // `[` `]` (the grammar), `(` `)` `:` `*` `\` (reserved_char).
+  const CHARS = [
+    ..."ü п € 😀 ~ ' ! $ & + , ; = @ ^ | { } < > \" `".split(" "),
+    "\u0000",
+    "\u0009",
+    "\u000A",
+    "\u000D",
+    "\u001F",
+    "\u007F",
+    "\u0080",
+    "\u0085",
+    "\u009F",
+    " ",
+    "\u00A0",
+    "\u2028",
+    "\u3000",
+    "\uFEFF",
+    "\uFFFD",
+    "\uD800",
+    "\uDC00",
+    "\uD83D",
+  ];
+  /** Rejected though `new URL` keeps them: U+FFFD (a lone surrogate serializes to it), whitespace, C0/C1 controls. */
+  // eslint-disable-next-line no-control-regex -- the control characters are the point
+  const ALSO = (c: string) => c === "\uFFFD" || /[\s\u0000-\u001F\u007F-\u009F\uFEFF]/.test(c);
+
+  it.each(CHARS)(
+    "%j in a value: rejected (unsafe_char) iff it does not survive, or is in the extra set",
+    (c) => {
+      const expected = !survives(c) || ALSO(c) ? "unsafe_char" : undefined;
+      expect(code(() => check({ "/a": { fr: `/x${c}y` } }))).toBe(expected);
+    },
+  );
+
+  it("Codex's map: a lone surrogate and U+FFFD were two pages at one URL under never", () => {
+    expect(code(() => check({ "/a": { fr: "/\uD800" }, "/b": { fr: "/\uFFFD" } }, LOC))).toBe(
+      "unsafe_char",
+    );
+    expect(code(() => check({ "/a": { fr: "/\uD800" } }))).toBe("unsafe_char");
+    expect(code(() => check({ "/\uD800": {} }))).toBe("unsafe_char");
+  });
+
+  it("encodeSegment does not keep an unencodable string silently", () => {
+    expect(() => encodeSegment("\uD800")).toThrow(URIError);
+    expect(encodeSegment("ü")).toBe("%C3%BC");
+    expect(encodeSegment("%c3%bc")).toBe("%C3%BC");
   });
 });
