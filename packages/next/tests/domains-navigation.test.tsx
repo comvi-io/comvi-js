@@ -240,7 +240,22 @@ describe("5.4: the server helpers", () => {
     );
     expect(getPathname({ locale: "de", href: "/about", domain: "b.test" })).toBe("/ueber-uns");
     expect(getPathname({ locale: "de", href: "/about", domain: "a.test" })).toBe("/de/ueber-uns");
-    expect(getPathname({ locale: "fr", href: "/about" })).toBe("/fr/about");
+  });
+
+  it("without a known domain the helpers give the locale's HOME, absolute (always correct)", () => {
+    const getPathname = createGetPathname(routing);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(getPathname({ locale: "fr", href: "/about" })).toBe("https://c.test:8080/about");
+    expect(getPathname({ locale: "en", href: "/about" })).toBe("https://a.test/about");
+    expect(getPathname({ locale: "de", href: "/about" })).toBe("https://b.test/ueber-uns");
+    expect(warn).not.toHaveBeenCalled();
+    // an unknown host is no domain, and a development build says so once
+    expect(getPathname({ locale: "de", href: "/about", domain: "evil.test" })).toBe(
+      "https://b.test/ueber-uns",
+    );
+    getPathname({ locale: "en", href: "/about", domain: "evil.test" });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('"evil.test" is not a configured domain');
   });
 
   it("getAlternates: every locale on its home, absolute; x-default the top default's home", () => {

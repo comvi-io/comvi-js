@@ -2,11 +2,10 @@
 // server-layer module; `next/navigation.js` would bypass that and fail `next build` there
 // (Turbopack). This module is in the `react-server` build only, which plain Node never loads.
 import { redirect as nextRedirect } from "next/navigation";
-import { requireUrl, routingDest, routingError, type PluginRouting } from "@comvi/locale-routing";
-import { basePath, helperProtocol } from "./headers";
+import { requireUrl, routingError } from "@comvi/locale-routing";
 import type { Href, HrefPathname, Routing } from "./types";
 import { getSwitchRouting } from "./localeSwitch";
-import { urlOf } from "./utils";
+import { helperDestOf, urlOf } from "./utils";
 
 /**
  * The second argument of Next's `redirect`: `"push"` or `"replace"` as strings on every
@@ -30,7 +29,7 @@ export interface RedirectOptions<T extends string = string, K extends string = s
   /**
    * With `domains` (routing contract 5.4): the request's host
    * (`(await headers()).get("host")`). A locale of another domain is an absolute URL on its
-   * home; unset: as without domains.
+   * home; unset (or another host): the locale's home, absolute.
    */
   domain?: string;
 }
@@ -63,12 +62,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           "`redirect` locale (" + JSON.stringify(locale) + ")",
         );
       // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
-      const destOf = routingDest(
-        routing as unknown as PluginRouting,
-        domain,
-        helperProtocol(),
-        basePath(),
-      );
+      const destOf = helperDestOf(routing, domain);
       const url = forcePrefix
         ? urlOf(getSwitchRouting(routing), href, locale, 1, undefined, destOf)
         : urlOf(routing, href, locale, 0, undefined, destOf);

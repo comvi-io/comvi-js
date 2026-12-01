@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("createRedirect with domains (5.4)", () => {
-  it("domain: a locale of another domain is an absolute URL on its home; unset: as without", async () => {
+  it("domain: a locale of another domain is an absolute URL on its home; unset: the home, absolute", async () => {
     const { domains } = await import("../src/routing/domains");
     const { redirect } = createRedirect(
       defineRouting({
@@ -65,7 +65,10 @@ describe("createRedirect with domains (5.4)", () => {
     expect(target(() => redirect({ href: "/about", locale: "de", domain: "b.test" }))![0]).toBe(
       "/about",
     );
-    expect(target(() => redirect({ href: "/about", locale: "de" }))![0]).toBe("/de/about");
+    // without a domain: the locale's home, absolute
+    expect(target(() => redirect({ href: "/about", locale: "de" }))![0]).toBe(
+      "https://b.test/about",
+    );
   });
 });
 

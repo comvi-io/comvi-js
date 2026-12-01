@@ -834,9 +834,22 @@ export default createMiddleware({
 - **Canonical, hreflang and `x-default`** (`getAlternates()`, the `Link` header) are always on the
   locale's home, absolute; `x-default` is the top default's home. Under `"never"` hreflang stays:
   a URL shared by two locales of one domain names only that domain's default.
-- **Server helpers** take the host: `getPathname({ locale, href, domain })` and
-  `redirect({ href, locale, domain })` (`domain: (await headers()).get("host")`); without it, as
-  without domains. Absolute URLs are `https:` (`http:` from a development server).
+- **Server helpers** `getPathname()` and `redirect()` take the request's host as `domain`: a
+  locale that domain serves gets a relative URL, another the locale's home, absolute. Without
+  `domain`, or with a host that is no configured domain (a development build warns), every URL is
+  the locale's home, absolute: always the right language, one hop longer than needed at most.
+  Pass the host the middleware reads (`X-Forwarded-Host` only if you set `trustForwardedHost`):
+
+  ```ts
+  import { headers } from "next/headers";
+
+  const h = await headers();
+  const domain = h.get("host") ?? undefined; // with trustForwardedHost: h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("host") ?? undefined
+  getPathname({ locale: "de", href: "/about", domain });
+  ```
+
+  Absolute URLs are `https:` (`http:` from a development server).
+
 - `false` for the top default or a domain's default is `domain_default_false` (those defaults
   share the unprefixed URLs); for another locale it works.
 - `localePrefix` per domain is not available in 0.8 (`later`).
