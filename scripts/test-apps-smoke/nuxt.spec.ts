@@ -1439,3 +1439,42 @@ test("21d: in a browser: the inert link does nothing; a page outside i18n leaves
   expect(shown).toEqual({ failure: 404, error: true });
   expect(await cookieOf(page)).toBeUndefined();
 });
+
+test("21e (fix S1): useLocaleParams belongs to the component: an aborted navigation, a KeepAlive return and a persistent parent", async ({
+  page,
+}) => {
+  const push = (url: string) =>
+    page.evaluate(async (to) => {
+      const app = (
+        document.querySelector("#__nuxt") as unknown as {
+          __vue_app__: { config: { globalProperties: { $router: any } } };
+        }
+      ).__vue_app__;
+      await app.config.globalProperties.$router.push(to).catch(() => {});
+    }, url);
+  // (a) a navigation a guard aborts: the page and its values stay
+  await page.goto("/post/hello");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  await push("/plurals?abort=1");
+  expect(new URL(page.url()).pathname).toBe("/post/hello");
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  // (b) a kept-alive page brought back sets its values again
+  await page.goto("/shop/a");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/a-de");
+  await push("/shop/b");
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/b-de");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/shop\/a$/);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/a-de");
+  // (c) a persistent parent: one answer per URL, whatever the way there
+  await page.goto("/club/a");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/verein/mitglied");
+  await page.goto("/club/b");
+  await hydrated(page);
+  await push("/club/a");
+  await expect(page).toHaveURL(/\/club\/a$/);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/verein/mitglied");
+});
