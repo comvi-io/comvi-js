@@ -152,12 +152,21 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
     };
   }
   const drops = !!urlLocale && !splitLocalePrefix(want, locales, prefixes).locale;
+  // Lot D2 (both adapters): a redirect whose locale is the path's and that KEEPS the prefix writes
+  // no cookie; the target page's load does (so the configured status reaches every client).
+  const deferred = !reselected && selected.via === "path" && !drops;
   const status = redirectStatus(
     reselected ? "detected" : selected.via,
-    writes || drops,
+    (writes && !deferred) || drops,
     settings.redirectStatusCode,
   );
-  return { status, location: want, locale, cookie: writes ? locale : null, link: null };
+  return {
+    status,
+    location: want,
+    locale,
+    cookie: writes && !deferred ? locale : null,
+    link: null,
+  };
 }
 
 /** Follow `then` as the matrix says: once per level, on the Location's host, with the written cookie. */

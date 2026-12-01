@@ -476,3 +476,61 @@ describe("fix round S1: useLocaleHead with domains, a page off the map with useL
     },
   );
 });
+
+describe("fix round S4: mutants the matrix let live", () => {
+  it("(b) with-map's hasUrl decides at the destination (a first segment the host's default would leave bare)", async () => {
+    const withMap = await import("../src/runtime/routing/with-map");
+    setPathnames({ "/[section]/x": {} }, { unprefixed: U, names: [] });
+    const { domainDestOf } = await import("../src/runtime/_vendor/locale-routing");
+    const config = {
+      locales: LOCALES,
+      defaultLocale: "en",
+      localePrefix: "as-needed" as const,
+      destOf: domainDestOf(DOMAINS, "en", "b.test", "https:"),
+    };
+    const ref = { key: "/[section]/x", captures: { section: "fr" } };
+    // on b.test German has no prefix: `/fr/x` would read as French
+    expect(withMap.hasUrl(ref, "de", config)).toBe(false);
+    expect(withMap.hasUrl(ref, "de", { ...config, destOf: undefined })).toBe(true);
+  });
+
+  it("(c) never + domains without a map: hreflang per locale's home, one per URL", () => {
+    resetMocks();
+    Object.assign(mockRuntimeConfig.public.comvi, {
+      locales: ["en", "de", "uk"],
+      localePrefix: "never",
+      localeObjects: {},
+    });
+    const D = [
+      { domain: "a.test", defaultLocale: "en", locales: ["en", "uk"] },
+      { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+    ];
+    setHosts({ domains: D }, true);
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockRequestHeaders({ host: "a.test" });
+    useState("i18n-locale", () => "en").value = "en";
+    setMockRoute({ name: "about", path: "/about", fullPath: "/about", params: {} });
+    const head = useLocaleHead().value as { link: Array<Record<string, string>> };
+    expect(head.link).toEqual([
+      { rel: "canonical", href: "https://a.test/about" },
+      { rel: "alternate", hreflang: "en", href: "https://a.test/about" },
+      { rel: "alternate", hreflang: "de", href: "https://b.test/about" },
+      { rel: "alternate", hreflang: "x-default", href: "https://a.test/about" },
+    ]);
+  });
+
+  it("(d) useTranslation reads the request path's custom prefix", async () => {
+    setComviOptions({}, () => ({ loader: async () => ({}) }));
+    setNitroRuntimeConfig({
+      public: {
+        comvi: {
+          ...mockRuntimeConfig.public.comvi,
+          locales: LOCALES,
+          localePrefixes: { fr: "/francais" },
+        },
+      },
+    });
+    const event = { path: "/francais/x", headers: { host: "x.test" }, context: {} };
+    expect((await useTranslation(event as never)).locale).toBe("fr");
+  });
+});

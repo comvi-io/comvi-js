@@ -584,6 +584,13 @@ function D1_ROWS(): ResponseCase[] {
       expected: page("en", "en"),
     },
     {
+      why: "5.11 × 5.9: /EN/about keeps the default's prefix: the configured status, no cookie (the target's load writes)",
+      kind: "document",
+      settings: { ...PAD, redirectStatusCode: 308 },
+      request: { path: "/EN/about" },
+      expected: { status: 308, location: "/en/about", locale: "en", cookie: null },
+    },
+    {
       why: "5.11: canonical and hreflang do not shift: the Link header names /about for en and x-default",
       kind: "document",
       settings: { ...PAD, alternateLinks: { origin: "https://a.test" } },
