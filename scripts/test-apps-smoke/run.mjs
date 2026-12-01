@@ -231,6 +231,36 @@ const APPS = {
     },
     checks: neverChecks(),
   },
+  // Lot C1 fix round: the same app with `redirectOn: "all"` (a reselection a real request
+  // reaches) and without a map (`useLocaleParams` through the router).
+  "nuxt4-all": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-all.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_ALL: "1" },
+    },
+    checks: [{ name: "/ is English", path: "/", status: 200, lang: "en-US" }],
+  },
+  "nuxt4-nomap": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-nomap.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_NOMAP: "1" },
+    },
+    checks: [{ name: "/ is English", path: "/", status: 200, lang: "en-US" }],
+  },
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
