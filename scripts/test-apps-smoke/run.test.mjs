@@ -7,6 +7,7 @@ import path from "node:path";
 
 import {
   clientChunkProblems,
+  evaluate,
   middlewareChunkProblems,
   preflight,
   readiness,
@@ -393,4 +394,13 @@ test("browser bundle: the pathnames validator in .next/static is a problem", () 
 test("browser bundle: without it, passes; a server build without it fails the control", () => {
   assert.deepEqual(clientChunkProblems(builtStatic({ browser: "x", server: VALIDATOR })), []);
   assert.match(clientChunkProblems(builtStatic({ browser: "x", server: "y" }))[0], /^control: /);
+});
+
+test("lot D2: a check with noSetCookie fails on any Set-Cookie of the response, and passes without one", () => {
+  const check = { redirect: "/de/p/ueber-uns", noSetCookie: true };
+  const response = { status: 307, location: "/de/p/ueber-uns", body: "" };
+  assert.deepEqual(evaluate(check, { ...response, setCookie: [] }), []);
+  assert.deepEqual(evaluate(check, { ...response, setCookie: ["comvi_locale=de; Path=/"] }), [
+    "writes a cookie: comvi_locale=de; Path=/",
+  ]);
 });

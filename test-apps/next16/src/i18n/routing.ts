@@ -5,6 +5,11 @@ import { defineRouting } from "@comvi/next";
  * and the options both instances must agree on. No loader, nothing that needs a runtime.
  */
 export const routing = defineRouting({
+  // Lot D2 (5.7): the variant build (`COMVI_E2E_D2`, next.config `trailingSlash: true` and a
+  // `basePath`) and the mismatch fixture (`COMVI_E2E_SLASH_MISMATCH`, next.config default: the
+  // build must fail with `slash_mismatch`).
+  ...((process.env.NEXT_PUBLIC_COMVI_E2E_D2 === "1" ||
+    process.env.COMVI_E2E_SLASH_MISMATCH === "1") && { trailingSlash: true }),
   locales: ["en", "de", "fr", "es", "uk", "ar"],
   defaultLocale: "en",
   localePrefix: "as-needed",

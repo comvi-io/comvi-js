@@ -429,6 +429,9 @@ export const config = {
 };
 ```
 
+With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware did not run
+on the base path's root (`/base/`; observed on Next.js 15.5 with `trailingSlash: true`).
+
 ### Pages outside i18n and locales switched off: `false`
 
 ```ts title="src/i18n/routing.ts" check=group=next-c1
@@ -693,12 +696,17 @@ export default async function Page({ params }: Props) {
 
 - `locale` is required: a Server Component has no current locale to fall back to.
 - `href` is what `<Link>` takes: a path, Next.js's URL object, or a template with `params`.
-- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): the
-  middleware records the locale in the cookie and redirects to the public URL. Use it to change the
-  visitor's language from a Server Action.
+- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): when
+  the browser loads it as a page, the middleware records the locale in the cookie and redirects to
+  the public URL.
 - The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
   in a Server Action. The redirect writes no cookie itself.
-- Next.js adds `basePath`; Comvi does not.
+- Next.js adds `basePath` in a Server Component and a Server Action; Comvi does not. In a Route
+  Handler Next.js adds none, to its own `redirect()` either: return
+  `NextResponse.redirect(new URL(basePath + getPathname({ href, locale }), request.url))` there.
+- TypeScript ends the code path at a call of a function declared `never` only when its type is
+  written out; `redirect` comes from a destructuring, so write `return redirect(...)` where the
+  code after it must be unreachable.
 - An href with no URL in that locale (a page `false` there, or `""`, a path function's "no URL")
   throws `no_url` naming the href and the locale, and an unknown locale throws `unknown_locale`:
   a redirect to nowhere is a bug.
