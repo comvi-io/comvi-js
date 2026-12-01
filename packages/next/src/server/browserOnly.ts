@@ -21,3 +21,23 @@ export const detect: typeof Detect = (): never => {
 };
 export const persist: typeof Persist = browserOnly("persist", "persist()");
 export const devtools: typeof Devtools = browserOnly("devtools", "devtools()");
+
+/**
+ * The client-only names in the server build: a Server Component that imports one gets this
+ * error at its call, not the bundler's guess ("Did you mean to import createI18n?") or a minified
+ * `(0, d.useI18n) is not a function`. The types are the root's own (one declaration file).
+ */
+const client =
+  (name: string, what = "Client Component hook", fix = "read with getI18n()") =>
+  (): never => {
+    throw Error(
+      `[@comvi/next] \`${name}\` is a ${what}: add "use client" at the top of this file, or ${fix} in a Server Component`,
+    );
+  };
+export const useI18n = client("useI18n");
+export const useLocale = client("useLocale");
+export const useFormat = client("useFormat");
+export const useLocalizedRouter = client("useLocalizedRouter");
+export const usePathname = client("usePathname");
+export const useSwitchLocalePath = client("useSwitchLocalePath");
+export const T = client("<T>", "Client Component", "use the t of getI18n()");
