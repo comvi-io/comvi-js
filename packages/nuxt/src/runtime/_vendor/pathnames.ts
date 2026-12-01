@@ -35,9 +35,10 @@ export const encodePath = (path: string): string => path.split("/").map(encodeSe
 
 /**
  * A template's tail: 0 none, 1 `[[name]]` (zero or one segment), 2 `[...name]` (one or
- * more), 3 `[...name]` under `emptyRest` and 4 `[[...name]]` (zero or more).
+ * more), 3 zero or more: `[[...name]]`, or `[...name]` under `emptyRest` (the two were never
+ * told apart, B1r item 17).
  */
-export type Tail = 0 | 1 | 2 | 3 | 4;
+export type Tail = 0 | 1 | 2 | 3;
 
 /**
  * A key or a value of `pathnames`, parsed (design note A.1). `f`: the fixed segments, a
@@ -84,7 +85,7 @@ export function parseTemplate(
     names.push(m![3]!);
     if (!m![1] && !m![2]) f.push({ n: m![3]! });
     else {
-      t = m![1] ? (m![2] ? 4 : 1) : emptyRest ? 3 : 2;
+      t = m![1] ? (m![2] ? 3 : 1) : emptyRest ? 3 : 2;
       n = m![3]!;
     }
   }
@@ -196,6 +197,11 @@ interface Compiled {
  */
 export const routingWork = { compile: 0, tests: 0, capped: 0 };
 
+/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
+declare const __DEV__: boolean | undefined;
+/** Counting is development work: Next's production build drops it (B1r item 17). */
+const counting = typeof __DEV__ === "undefined" || __DEV__;
+
 const cache = new WeakMap<object, [Compiled?, Compiled?]>();
 const isLiteral = (t: Template) => !t.t && t.f.every((s) => typeof s === "string");
 
@@ -222,7 +228,7 @@ export function compilePathnames(
   if (c) return c as never;
   const keys = Object.keys(p);
   if (!keys.length) return undefined;
-  routingWork.compile++;
+  if (counting) routingWork.compile++;
   c = {
     p: new Map(),
     k: new Map(),
@@ -303,7 +309,7 @@ function split(path: string): Split | undefined {
 
 /** The captures of a URL against a template, or `undefined`. */
 function match(t: Template, s: Split): Record<string, string | string[]> | undefined {
-  routingWork.tests++;
+  if (counting) routingWork.tests++;
   const k = t.f.length;
   const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
@@ -340,8 +346,6 @@ function patternsOf(c: Compiled, ns: string): Pattern[] {
 interface Hit {
   key: string;
   captures: Captures;
-  /** the record's sort key; a literal record has none (it outranks every pattern it meets) */
-  r?: number[];
 }
 
 /**
@@ -357,9 +361,9 @@ function winner(c: Compiled, ns: string, s: Split): Hit | undefined {
   } else key = c.k.get(s.k);
   if (key !== undefined) return { key, captures: {} };
   if (c.x) {
-    for (const { key, p, r } of patternsOf(c, ns)) {
+    for (const { key, p } of patternsOf(c, ns)) {
       const captures = match(p, s);
-      if (captures) return { key, captures, r };
+      if (captures) return { key, captures };
     }
   }
 }
@@ -384,11 +388,6 @@ export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): stri
 /** The canonical concrete pathname: the key with captures filled in. */
 export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
   return fill((c as never as Compiled).p.get(ref.key)!.k, ref.captures);
-}
-
-/** C1: is the page enabled in `locale` (used by reselection). Lot B: always. */
-export function enabledIn(_c: CompiledPathnames, _key: string, _locale: string): boolean {
-  return true;
 }
 
 /**
@@ -422,13 +421,13 @@ export function resolvePath(
   // 1, 2: the locale's own records; 3: a key the locale displaces (any key that still
   // matches here is displaced: an undisplaced one is the locale's record and won above).
   let hit = winner(c, locale, s) || ((via = 2), winner(c, "", s));
-  // 4: another locale's record on the shared unprefixed table, the highest-ranked.
+  // 4: another locale's record on the shared unprefixed table. The first locale's winner is
+  // the page: no rank comparison across locales is needed, because `unprefixed_overlap`
+  // lets two pages of two locales of `U` meet only where the higher-ranked one has the
+  // same record in both, so that locale's own winner there is the same page (B1r item 17).
   if (!hit && unprefixed && unprefixed.includes(locale)) {
     via = 3;
-    for (const other of unprefixed) {
-      const h = other === locale ? undefined : winner(c, other, s);
-      if (h && (!hit || (hit.r && (!h.r || compareRank(h.r, hit.r) < 0)))) hit = h;
-    }
+    for (const other of unprefixed) if (other !== locale && (hit = winner(c, other, s))) break;
   }
   // 5: another locale's literal value, of exactly one page. 6: a path the decode locale
   // does not know is decoded in the render locale (the answer's own table).
@@ -446,7 +445,7 @@ export function resolvePath(
   for (let n = c.b; ;) {
     if (isLiteral(c.p.get(hit.key)!.k)) break;
     if (n-- === 0) {
-      routingWork.capped++;
+      if (counting) routingWork.capped++;
       break;
     }
     // (A root canonical or public path cannot come from a validated map; it ends the walk.)
