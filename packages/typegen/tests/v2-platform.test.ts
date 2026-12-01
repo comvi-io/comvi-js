@@ -160,10 +160,16 @@ describe("watch({ from: { platform } })", () => {
     expect(w.stats.writes).toBe(2);
     expect(fs.readFileSync(path.join(dir, "comvi.d.ts"), "utf8")).toContain('"bye": never;');
     expect(p.calls.filter((c) => c.endsWith("/schema/v2"))).toHaveLength(3);
-    // A comment line (the platform's ping) alone is not a change.
+    // A comment line (the platform's ping) alone is not a change: a ping and then one event
+    // make ONE more run (each event is a run of its own, as the burst above shows).
     p.event(": ping\n\n");
-    await new Promise((r) => setTimeout(r, 120));
-    expect(w.stats.runs).toBe(3);
+    p.event("data: {}\n\n");
+    await vi.waitFor(() => expect(w.stats.runs).toBeGreaterThanOrEqual(4), {
+      timeout: 5000,
+      interval: 10,
+    });
+    await w.idle();
+    expect(w.stats.runs).toBe(4);
     expect(list.some((m) => m.text.includes(KEY))).toBe(false);
   });
 
@@ -209,8 +215,10 @@ describe("watch({ from: { platform } })", () => {
     await w.ready;
     await vi.waitFor(() => expect(fatal).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(fatal.mock.calls[0][0]).toMatchObject({ status: 401 });
-    // No retry: no stream was ever opened, no reconnect notice was printed.
-    await new Promise((r) => setTimeout(r, 1200));
+    // No retry: the watcher stopped before onFatal (nothing of it is left to reconnect), no
+    // stream was ever opened, no reconnect notice was printed.
+    expect(w.active).toBe(false);
+    await w.idle();
     expect(p.calls.filter((c) => c.endsWith("/schema/stream"))).toHaveLength(0);
     expect(list.filter((m) => m.level === "info")).toEqual([]);
     expect(list.filter((m) => m.level === "error")).toHaveLength(1);

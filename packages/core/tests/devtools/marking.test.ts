@@ -71,7 +71,8 @@ describe("x.mark (H4)", () => {
     expect(i18n.rev()).toBe(rev + 1);
     expect(state(i18n).mk).toBeFalsy();
     expect(i18n.t("hi")).toBe("Hi");
-    expect(state(i18n).pr).toBeDefined();
+    // The compiled record of the read: published, with the key's entry in it.
+    expect(state(i18n).pr).toEqual(expect.any(Object));
   });
 
   it("marks a missing key too, with the `missing` output and the namespace", () => {
@@ -303,7 +304,8 @@ describe("no session, no devtools", () => {
     const { i18n } = make();
     expect(state(i18n).mk).toBeUndefined();
     expect(i18n.t("hi")).toBe("Hi");
-    expect(state(i18n).pr).toBeDefined();
+    // The compiled record of the read: published, with the key's entry in it.
+    expect(state(i18n).pr).toEqual(expect.any(Object));
   });
 
   it("the hook is called once per t() under a session, never after mark(null) (counted work)", () => {

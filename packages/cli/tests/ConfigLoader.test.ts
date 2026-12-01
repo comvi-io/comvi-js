@@ -450,11 +450,14 @@ describe("ConfigLoader", () => {
       });
 
       it.each([true, false])("accepts %s", async (value) => {
-        await expect(loadWith(configFor(value))).resolves.toBeDefined();
+        await expect(loadWith(configFor(value))).resolves.toMatchObject(configFor(value));
       });
 
       it("accepts the field being absent", async () => {
-        await expect(loadWith({})).resolves.toBeDefined();
+        const [section, field] = key.split(".");
+        const loaded = (await loadWith({})) as unknown as Record<string, Record<string, unknown>>;
+        expect(loaded.apiKey).toBe("k");
+        expect(loaded[section]?.[field]).toBeUndefined();
       });
     });
 
@@ -546,7 +549,9 @@ describe("ConfigLoader", () => {
     it.each([["override"], ["keep"], ["ask"], ["abort"]])(
       "accepts push.forceMode %s",
       async (value) => {
-        await expect(loadWith({ push: { forceMode: value } })).resolves.toBeDefined();
+        await expect(loadWith({ push: { forceMode: value } })).resolves.toMatchObject({
+          push: { forceMode: value },
+        });
       },
     );
   });

@@ -13,6 +13,8 @@ import {
   type ConsoleCapture,
 } from "./helpers";
 
+const UNREADABLE_UNTESTABLE = process.platform === "win32" || process.getuid?.() === 0;
+
 /**
  * The command runs end to end over catalogs in a temp project: a real reader,
  * a real ConfigLoader, no network. `process.exit` is the observed result.
@@ -398,8 +400,8 @@ describe("comvi check", () => {
       expect(output.stderr).toContain("EISDIR");
     });
 
-    it("on a .comvirc.json it may not read", async () => {
-      if (process.platform === "win32" || process.getuid?.() === 0) return;
+    // Unreadable files are unreadable to neither root nor Windows: reported as skipped there.
+    it.skipIf(UNREADABLE_UNTESTABLE)("on a .comvirc.json it may not read", async () => {
       await write(".comvirc.json", {});
       await fs.chmod(join(dir, ".comvirc.json"), 0o000);
 
@@ -453,8 +455,8 @@ describe("comvi check", () => {
       expect(output.stderr).toContain("✗ Check failed:");
     });
 
-    it("on a translation file it may not read", async () => {
-      if (process.platform === "win32" || process.getuid?.() === 0) return;
+    // Unreadable files are unreadable to neither root nor Windows: reported as skipped there.
+    it.skipIf(UNREADABLE_UNTESTABLE)("on a translation file it may not read", async () => {
       await fs.chmod(join(dir, "src/locales/de.json"), 0o000);
 
       expect(await run()).toBe(4);
@@ -466,8 +468,8 @@ describe("comvi check", () => {
   // input (4); a local failure that fits no other code is 1. check never talks
   // to the platform, so it never exits 2 (unavailable) or 3 (access).
   describe("exit 4: a local file or directory it cannot read", () => {
-    it("on a translations directory it may not list", async () => {
-      if (process.platform === "win32" || process.getuid?.() === 0) return;
+    // Unreadable files are unreadable to neither root nor Windows: reported as skipped there.
+    it.skipIf(UNREADABLE_UNTESTABLE)("on a translations directory it may not list", async () => {
       await fs.chmod(join(dir, "src/locales"), 0o000);
       try {
         expect(await run()).toBe(4);

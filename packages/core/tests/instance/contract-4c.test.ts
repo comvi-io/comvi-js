@@ -792,7 +792,8 @@ describe("the last setLocale() wins across a synchronous notification (lot 4d)",
     const seen: string[] = [];
     i18n.on(() => seen.push(i18n.locale));
     await l.answer("de:default", { hi: "Hallo" });
-    expect(sw.fr).toBeDefined();
+    // The subscriber started fr's switch.
+    expect(sw.fr).toBeInstanceOf(Promise);
     await sw.de;
     await sw.fr;
     expect(i18n.locale).toBe("fr");
@@ -805,7 +806,8 @@ describe("the last setLocale() wins across a synchronous notification (lot 4d)",
   it("fr still loading: the stale call neither cancels fr's request nor applies de; fr applies when it lands", async () => {
     const { i18n, l, sw } = setup({ en: { hi: "Hi" } });
     await l.answer("de:default", { hi: "Hallo" });
-    expect(sw.fr).toBeDefined();
+    // The subscriber started fr's switch.
+    expect(sw.fr).toBeInstanceOf(Promise);
     await sw.de;
     // fr's one request goes on: the old call's cleanup did not abort it.
     expect(l.requested.filter((k) => k == "fr:default")).toEqual(["fr:default"]);
