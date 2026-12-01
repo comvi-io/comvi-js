@@ -253,6 +253,32 @@ test("5.6: a custom prefix in the URL; the [locale] param, the cookie, hreflang 
   await expect(page.getByTestId("client-pathname")).toHaveText("/p/about");
 });
 
+test("5.6 (review R2c B1): a PRERENDERED page of the custom-prefix locale: the static HTML has the public paths, and it hydrates cleanly", async ({
+  page,
+}) => {
+  // `/p/x/old` is static in uk (generateStaticParams): Next's server `usePathname()` is the
+  // internal `/uk/p/x/old` there, the browser's `/ua/p/x/old`.
+  const r = await raw("/ua/p/x/old", { host: A });
+  expect(r.status).toBe(200);
+  expect(r.body).not.toMatch(/href="[^"]*\/uk\/p\/x\/old"/);
+  expect(r.body).toMatch(/data-testid="client-pathname"[^>]*>\/p\/x\/old</);
+  for (const [locale, want] of [
+    ["uk", "/ua/p/x/old"],
+    ["en", "/en/p/x/old"],
+    ["de", `https://${B}/de/p/alt`],
+  ] as const)
+    expect(r.body).toMatch(
+      new RegExp(
+        `href="${want}"[^>]*data-testid="switch-${locale}"|data-testid="switch-${locale}"[^>]*href="${want}"`,
+      ),
+    );
+  // the browser: no hydration error (the fixture fails on any console error)
+  await page.goto(`http://${A}/ua/p/x/old`);
+  await hydrated(page);
+  await expect(page.getByTestId("client-pathname")).toHaveText("/p/x/old");
+  await expect(page.getByTestId("switch-en")).toHaveAttribute("href", "/en/p/x/old");
+});
+
 test("5.4: an unknown host is served as without domains", async () => {
   const r = await raw("/fr/p/about", { host: `c.localhost:${PORT}`, cookie: "comvi_locale=fr" });
   expect(r.status).toBe(200);

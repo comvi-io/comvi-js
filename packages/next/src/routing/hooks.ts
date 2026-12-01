@@ -13,7 +13,7 @@ import {
   crossDomain,
   getCanonicalPathname,
   isNoUrl,
-  stripLocalePrefix,
+  pathWithoutLocale,
   switchLocalePath,
   urlOf,
   warnNoUrl,
@@ -41,8 +41,7 @@ export function usePathname(): string {
   const locale = useLocale();
 
   if (routing) {
-    const publicPathname = stripLocalePrefix(pathname, routing.locales, routing.localePrefixes);
-    return getCanonicalPathname(publicPathname, routing, locale);
+    return getCanonicalPathname(pathWithoutLocale(routing, pathname, locale), routing, locale);
   }
 
   // No routing config: strip the current locale only.
@@ -264,9 +263,7 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const entry = useSyncExternalStore(store.subscribe, store.get, none);
   // Values are for the page they were given on only.
   const values =
-    entry &&
-    routing &&
-    entry.pathname === stripLocalePrefix(pathname, routing.locales, routing.localePrefixes)
+    entry && routing && entry.pathname === pathWithoutLocale(routing, pathname, current)
       ? entry.value
       : undefined;
   // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after

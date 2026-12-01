@@ -22,6 +22,7 @@ import {
   slugLocale,
   splitPathAndSuffix,
   toCanonical,
+  splitLocalePrefix,
   stripLocalePrefix as stripLocalePrefixShared,
   type CompiledPathnames,
   type PageRef,
@@ -83,6 +84,22 @@ export const stripLocalePrefix: (
   locales: readonly string[],
   prefixes?: Readonly<Record<string, string>>,
 ) => string = stripLocalePrefixShared;
+
+/**
+ * The page's path without the locale: the browser's `pathname` (the locale's prefix) or Next's
+ * INTERNAL path of a prerendered page, whose first segment is the locale's CODE (`/[locale]`;
+ * with a custom prefix the code is no prefix of the public URL). Every reader of the current
+ * page's path (`usePathname`, `useSwitchLocalePath`, `<LocaleParams>`) goes through this, so
+ * the server HTML of a static page and the browser agree (review R2c B1).
+ */
+export function pathWithoutLocale(routing: Routing, pathname: string, locale: string): string {
+  const { locale: named, rest } = splitLocalePrefix(
+    pathname,
+    routing.locales,
+    routing.localePrefixes,
+  );
+  return named === undefined ? splitLocalePrefix(pathname, [locale]).rest : rest;
+}
 
 export const getCanonicalPathname = (
   pathname: string,
@@ -433,7 +450,7 @@ export function currentPage(
   locale: string,
   unprefixed?: readonly string[],
 ): { rest: string; compiled: object | undefined; ref: Identity | undefined } {
-  const rest = stripLocalePrefix(pathname, routing.locales, routing.localePrefixes);
+  const rest = pathWithoutLocale(routing, pathname, locale);
   const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
   const found =
     compiled &&

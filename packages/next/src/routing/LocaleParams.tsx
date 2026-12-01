@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation.js";
 import { useEffect, useRef } from "react";
 import { useLocale } from "@comvi/react";
 import { useLocaleParamsStore, useRoutingConfig, useRoutingDest } from "./context";
-import { currentPage, stripLocalePrefix, unusableLocales } from "./utils";
+import { currentPage, pathWithoutLocale, unusableLocales } from "./utils";
 
 declare const __DEV__: boolean;
 import type { LocaleParamsValue } from "./types";
@@ -49,9 +49,7 @@ export function LocaleParams({ value }: LocaleParamsProps): null {
   // The page the values belong to, without the locale prefix (the `as-needed` strip of
   // `/en/…` is the same page). Bound when the values are given; a new pathname with the same
   // values (a layout or template kept mounted) drops them: they never reach another URL.
-  const path = routing
-    ? stripLocalePrefix(pathname, routing.locales, routing.localePrefixes)
-    : pathname;
+  const path = routing ? pathWithoutLocale(routing, pathname, locale) : pathname;
   const bound = useRef<{ json: string; path: string; entry?: object }>(undefined);
   useEffect(() => {
     if (!store) return;
