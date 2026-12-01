@@ -3,7 +3,9 @@
  * C1 at the unit level: the generated table in a REAL vue-router (5 and 4), the route
  * middleware on what that router matched, and the composables.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import {
@@ -16,7 +18,7 @@ import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocaleP
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { switchPath } from "../src/runtime/utils/locale-path";
-import { generateRoutes, type GenerateState } from "../src/routes";
+import { checkPageMeta, generateRoutes, type GenerateState } from "../src/routes";
 import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 import {
   endNavigation,
@@ -657,4 +659,33 @@ describe("fix round 2, B-1: a direct entry is judged on the request as the brows
     const { router } = app(structuredClone(BLOG), BLOG_MAP);
     expect(await serverVisit(router, "/de/old", "/de/artikel/neu")).toBeNull();
   });
+});
+
+describe("fix round 2, S-1: the page-meta check reads the top-level keys", () => {
+  const META_DIR = join(__dirname, ".tmp-meta2");
+  const page = (code: string) => {
+    mkdirSync(META_DIR, { recursive: true });
+    const file = join(META_DIR, `p${Math.random().toString(36).slice(2)}.vue`);
+    writeFileSync(file, `<script setup lang="ts">\n${code}\n</script>\n`);
+    return [{ name: "p", path: "/p", file }];
+  };
+  afterAll(() => rmSync(META_DIR, { recursive: true, force: true }));
+
+  it.each([
+    'definePageMeta({ layout: "wide", pageTransition: { name: "fade" } })',
+    'definePageMeta({\n  // name: "old",\n  layout: "x",\n})',
+    'definePageMeta({ layout: "a, name: b" })',
+    "definePageMeta({ middleware: ['auth'], /* path: '/x' */ })",
+  ])("no error: %s", (code) => expect(() => checkPageMeta(page(code))).not.toThrow());
+
+  it.each([
+    "const name = 'x'\ndefinePageMeta({ name })",
+    'definePageMeta({ "name": "x" })',
+    "definePageMeta({ 'path': '/x' })",
+    "definePageMeta({ layout: 'x', alias: ['/y'] })",
+    "definePageMeta({ redirect() { return '/' } })",
+    "definePageMeta({ ...shared })",
+  ])("page_meta: %s", (code) =>
+    expect(() => checkPageMeta(page(code))).toThrow(expect.objectContaining({ code: "page_meta" })),
+  );
 });

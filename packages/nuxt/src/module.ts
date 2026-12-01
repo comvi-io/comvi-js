@@ -385,7 +385,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       `export const pathnames = ${JSON.stringify(runtimeMap ?? {})};\n` +
       `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
       `export const names = new Map(${JSON.stringify(tables.names)});\n`;
+    const pagesOff = () => {
+      const pages = (nuxt.options as unknown as { pages?: boolean | { enabled?: boolean } }).pages;
+      return pages === false || (typeof pages === "object" && pages.enabled === false);
+    };
+    let pagesSeen = false;
+    let unresolved = () => false;
     const pagesDone = () => {
+      pagesSeen = true;
       pagesKnown();
       if (written !== undefined && written !== dataContents())
         void updateTemplates({ filter: (t) => t.filename === "comvi.pathnames-data.mjs" });
@@ -394,14 +401,16 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       addTemplate({
         filename: "comvi.pathnames-data.mjs",
         getContents: async () => {
+          if (unresolved())
+            throw new Error(
+              "[@comvi/nuxt] `comvi.pathnames`: Nuxt resolved no pages before generating its templates (`pages:resolved` did not run). Please report this with your Nuxt version.",
+            );
           await known;
           return (written = dataContents());
         },
       });
       nuxt.hook("modules:done", () => {
-        const pages = (nuxt.options as unknown as { pages?: boolean | { enabled?: boolean } })
-          .pages;
-        if (pages === false || (typeof pages === "object" && pages.enabled === false)) pagesKnown();
+        if (pagesOff()) pagesKnown();
       });
     }
 
@@ -539,27 +548,34 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       const experimental = (nuxt.options as unknown as { experimental?: Record<string, unknown> })
         .experimental;
       checkExperimental(experimental);
-      const scan = experimental?.scanPageMeta;
+      // By capability, not by the option alone (fix round 2, S-1 and the open question): Nuxt
+      // scans page meta from 3.10 and has `pages:resolved` (with "after-resolve") from 3.14.
+      const version = (nuxt as unknown as { _version?: string })._version ?? "4.0.0";
+      const [major = 4, minor = 0] = version.split(".").map(Number);
+      const atLeast = (m: number, n: number) => major > m || (major === m && minor >= n);
+      const scan = atLeast(3, 10) ? experimental?.scanPageMeta : false;
+      const resolved = scan === "after-resolve" && atLeast(3, 14);
+      // Nuxt resolves the pages (and runs `pages:resolved`) before it generates any template:
+      // if they are not known when the data template is generated, that hook did not run, and
+      // the build fails instead of waiting forever. Pages switched off resolve it themselves.
+      if (resolved) unresolved = () => !pagesSeen && !pagesOff();
       const state: GenerateState = {};
-      nuxt.hook(
-        scan === "after-resolve" ? "pages:resolved" : "pages:extend",
-        (pages: NuxtPage[]) => {
-          try {
-            if (!scan) checkPageMeta(pages);
-            ({ map: runtimeMap, tables } = generateRoutes(
-              pages,
-              { pathnames, locales: localeCodes, defaultLocale, localePrefix },
-              state,
-            ));
-          } catch (error) {
-            // Nuxt 3.7 runs this inside its own `routes.mjs` template and reports only "Could
-            // not compile template" (exit 0, no output): the message is printed here first.
-            console.error((error as Error).message);
-            throw error;
-          }
-          pagesDone();
-        },
-      );
+      nuxt.hook(resolved ? "pages:resolved" : "pages:extend", (pages: NuxtPage[]) => {
+        try {
+          if (!scan) checkPageMeta(pages);
+          ({ map: runtimeMap, tables } = generateRoutes(
+            pages,
+            { pathnames, locales: localeCodes, defaultLocale, localePrefix },
+            state,
+          ));
+        } catch (error) {
+          // Nuxt 3.7 runs this inside its own `routes.mjs` template and reports only "Could
+          // not compile template" (exit 0, no output): the message is printed here first.
+          console.error((error as Error).message);
+          throw error;
+        }
+        pagesDone();
+      });
     } else if (localePrefix !== "never") {
       extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];

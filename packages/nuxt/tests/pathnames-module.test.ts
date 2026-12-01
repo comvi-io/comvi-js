@@ -235,6 +235,47 @@ describe("where the table is built (fix round A7)", () => {
     expect(extendPagesHandler).toBeUndefined();
   });
 
+  it("by capability: Nuxt 3.13 has no pages:resolved even when the option says after-resolve", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    Object.assign(nuxt, { _version: "3.13.0" });
+    (nuxt as { options: { experimental?: unknown } }).options.experimental = {
+      scanPageMeta: "after-resolve",
+    };
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    expect(hooks.has("pages:extend")).toBe(true);
+    expect(hooks.has("pages:resolved")).toBe(false);
+  });
+
+  it("a pages:resolved that never ran fails the build at template time, not a hang", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    (nuxt as { options: { experimental?: unknown } }).options.experimental = {
+      scanPageMeta: "after-resolve",
+    };
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    await expect(templates.get("comvi.pathnames-data.mjs")!()).rejects.toThrow(
+      "`pages:resolved` did not run",
+    );
+    hooks.get("pages:resolved")!([{ name: "a", path: "/a" }]);
+    await expect(templates.get("comvi.pathnames-data.mjs")!()).resolves.toContain("names");
+  });
+
+  it("Nuxt 3.7–3.9 do not scan: scanPageMeta: true does not silence the check", async () => {
+    const dir = mkdtempSync(join(HERE, ".tmp-meta-"));
+    dirs.push(dir);
+    const file = join(dir, "old.vue");
+    writeFileSync(file, "<script setup>\ndefinePageMeta({ redirect: '/a' })\n</script>\n");
+    const { nuxt, hooks } = nuxtStub();
+    Object.assign(nuxt, { _version: "3.9.0" });
+    (nuxt as { options: { experimental?: unknown } }).options.experimental = { scanPageMeta: true };
+    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    expect(() =>
+      hooks.get("pages:extend")!([
+        { name: "a", path: "/a" },
+        { name: "old", path: "/old", file },
+      ]),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+  });
+
   it("without scanning, a definePageMeta route field is a build error", async () => {
     const dir = mkdtempSync(join(HERE, ".tmp-meta-"));
     dirs.push(dir);

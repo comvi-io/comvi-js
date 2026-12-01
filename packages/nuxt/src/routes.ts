@@ -369,6 +369,58 @@ export function checkPages(
 }
 
 /**
+ * The top-level keys of the object literal `definePageMeta({ … })` passes, comments and strings
+ * skipped (fix round 2, S-1): plain, quoted and shorthand keys and methods; a spread is `...`
+ * (it cannot be read).
+ */
+export function metaKeys(code: string): string[] {
+  const at = code.search(/definePageMeta\s*\(\s*\{/);
+  if (at < 0) return [];
+  let i = code.indexOf("{", at) + 1;
+  let depth = 1;
+  let expectKey = true;
+  const keys: string[] = [];
+  const skipString = (q: string) => {
+    for (i++; i < code.length && code[i] !== q; i++) if (code[i] === "\\") i++;
+  };
+  while (i < code.length && depth > 0) {
+    const ch = code[i]!;
+    if (ch === "/" && code[i + 1] === "/") {
+      i = code.indexOf("\n", i);
+      if (i < 0) break;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      i = code.indexOf("*/", i + 2) + 2;
+      if (i < 2) break;
+      continue;
+    }
+    if (depth === 1 && expectKey && !/\s/.test(ch)) {
+      expectKey = false;
+      if (code.startsWith("...", i)) keys.push("...");
+      else if (ch === '"' || ch === "'") {
+        const start = i;
+        skipString(ch);
+        keys.push(code.slice(start + 1, i));
+      } else {
+        const m = /^[A-Za-z_$][\w$]*/.exec(code.slice(i));
+        if (m) {
+          keys.push(m[0]);
+          i += m[0].length;
+          continue;
+        }
+      }
+    }
+    if (ch === '"' || ch === "'" || ch === "`") skipString(ch);
+    else if (ch === "{" || ch === "[" || ch === "(") depth++;
+    else if (ch === "}" || ch === "]" || ch === ")") depth--;
+    else if (ch === "," && depth === 1) expectKey = true;
+    i++;
+  }
+  return keys;
+}
+
+/**
  * Nuxt without page-meta scanning (3.7–3.9, or `experimental.scanPageMeta: false`) applies a
  * page's `definePageMeta` `name`, `path`, `alias` or `redirect` at runtime, over every route
  * the module generated from it: a build error (fix round A7).
@@ -382,13 +434,12 @@ export function checkPageMeta(pages: NuxtPage[]): void {
       } catch {
         // A page without a readable file has no macro.
       }
-      const meta = /definePageMeta\s*\(\s*\{([\s\S]*?)\}\s*\)/.exec(code);
-      const key = meta && /(?:^|[\s,{])(name|path|alias|redirect)\s*:/.exec(meta[1]!);
+      const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
       if (key) {
         throw routeError(
           "page_meta",
-          `${relPath(page.file)} (\`${key[1]}\`)`,
-          `: set \`experimental.scanPageMeta\` to true (Nuxt 3.10 or later), or move the ${key[1]} out of \`definePageMeta\` (a page's own file name, or \`comvi.pathnames\`).`,
+          `${relPath(page.file)} (\`${key === "..." ? "a spread" : key}\`)`,
+          `: set \`experimental.scanPageMeta\` to true (Nuxt 3.10 or later), or move the ${key === "..." ? "fields" : key} out of \`definePageMeta\` (a page's own file name, or \`comvi.pathnames\`).`,
         );
       }
     }
