@@ -303,6 +303,14 @@ export const NEVER_SHADOW: Config = {
   map: { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
 };
 
+/** B1r2 item 6, Codex's example: a first visit to `/info` under `never`, no cookie, is German. */
+export const NEVER_SLUG: Config = {
+  grammar: "next",
+  locales: ["en", "de"],
+  mode: "never",
+  map: { "/about": { de: "/info" } },
+};
+
 /**
  * B1r item 12, Codex's two Nuxt cases, which the framework tables must show: a mapped root
  * catch-all `/[...rest]` takes `/de` from the index page (vue-router ranks
@@ -474,6 +482,49 @@ function refFill(text: string, captures: Record<string, string | string[]>): str
 }
 
 type Trace = Array<{ hop: "start" | "owner" | "public"; key: string; captures: object }>;
+/** Does a path carry a malformed percent-escape (`%ZZ`, a lone `%`)? */
+const malformed = (path: string) =>
+  path.split("/").some((segment) => {
+    try {
+      decodeURIComponent(segment);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+
+/**
+ * The reference's own locale selection (B1r2 item 6), from the text: the prefix (any
+ * case, the configured spelling), else the detector, else `as-needed`'s default, else the
+ * cookie, else under `never` the one locale whose records alone match the path, else the
+ * default.
+ */
+function refSelect(
+  config: Config,
+  path: string,
+  cookie: string | undefined,
+  detector: string | undefined,
+): { urlLocale?: string; rest: string; locale: string } {
+  const { locales, mode } = config;
+  const segments = path.split("/");
+  const first = segments[1] ?? "";
+  const urlLocale = first
+    ? locales.find((l) => l.toLowerCase() === first.toLowerCase())
+    : undefined;
+  const rest = urlLocale ? "/" + segments.slice(2).join("/") : path;
+  let slug: string | undefined;
+  if (mode === "never" && !detector && !urlLocale && !cookie) {
+    const url = refSplit(rest);
+    if (url && !refWinner(config, "", url)) {
+      const found = locales.filter((l) => refWinner(config, l, url));
+      if (found.length === 1) slug = found[0];
+    }
+  }
+  const locale =
+    detector ?? urlLocale ?? (mode === "as-needed" ? locales[0]! : (cookie ?? slug ?? locales[0]!));
+  return { urlLocale, rest, locale };
+}
+
 /** Hops the reference took (item 15's counters); `trace` records each one. */
 const refHops = { owner: 0, public: 0 };
 
@@ -520,7 +571,7 @@ function refResolve(
     via = 3;
   }
   trace?.push({ hop: "start", ...hit });
-  let known = via === 1 && render === locale;
+  // No early exit (B1r2 item 6): both hops are checked every round until neither moves.
   for (let n = 0; n <= bound; n++) {
     if (!hit.key.includes("[")) break;
     const canonical = refSplit(refFill(hit.key, hit.captures));
@@ -528,17 +579,14 @@ function refResolve(
     if (owner && owner.key !== hit.key) {
       hit = owner;
       via = 2;
-      known = false;
       refHops.owner++;
       trace?.push({ hop: "owner", ...hit });
     }
-    if (known) break;
     const localized = refSplit(refFill(recordText(config, hit.key, render), hit.captures));
     const pub = localized && refWinner(config, render, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;
-    known = true;
     refHops.public++;
     trace?.push({ hop: "public", ...hit });
   }
@@ -584,6 +632,9 @@ function middleware(
   // first written, which withheld `U` from a prefixed request: `/en/a/a/d` then passed
   // through to `/a/a/d`, which step 4 redirected a second time.
   const unprefixed = mode === "never" && !(asWritten && urlLocale) ? locales : undefined;
+  // A malformed escape is unmapped and the adapter passes it through: no redirect, no
+  // rewrite (B1r2 item 6).
+  if (malformed(rest)) return { status: 200, locale };
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
@@ -788,6 +839,10 @@ export interface GateResult {
   oracleChecked: number;
   /** Next: a captured `_NEXTSEP_…` segment, which Next's matcher strips (named case) */
   nextSep: number;
+  /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
+  malformedVueParam: number;
+  /** ... on which Next's route matcher throws */
+  malformedNextThrows: number;
   /** accepted configurations with two pages meeting at different rank in a namespace */
   withRankedIntersection: number;
   /** accepted configurations where some request's fixed point took an owner hop */
@@ -815,6 +870,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     rootCatchAll: 0,
     oracleChecked: 0,
     nextSep: 0,
+    malformedVueParam: 0,
+    malformedNextThrows: 0,
     withRankedIntersection: 0,
     withOwnerHop: 0,
     withPublicHop: 0,
@@ -882,6 +939,9 @@ function defects(config: Config, result?: GateResult): string[] {
     ...tokens.lower,
     "a%2Fb",
     "_NEXTSEP_z",
+    // malformed escapes: unmapped, passed through (named, counted router behaviour)
+    "%ZZ",
+    "5%",
     // every locale code in other cases, as a segment and (first) as a prefix (B1r2 item 5)
     ...locales.flatMap((l) => [l.toUpperCase(), l[0]!.toUpperCase() + l.slice(1)]),
   ]);
@@ -943,25 +1003,29 @@ function defects(config: Config, result?: GateResult): string[] {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
         // The lookup-step oracle: key, params and `via` of the first response.
-        const { locale: urlLocale, rest: tail } = splitLocalePrefix(path, locales);
-        const expected = refResolve(
-          config,
-          tail,
-          urlLocale ?? first.locale,
-          mode === "never" ? locales : undefined,
-          first.locale,
-        );
+        // The reference selects the locale itself (its own prefix split and slug locale).
+        const chosen = refSelect(config, path, cookie, detector);
+        const expected = malformed(chosen.rest)
+          ? undefined
+          : refResolve(
+              config,
+              chosen.rest,
+              chosen.urlLocale ?? chosen.locale,
+              mode === "never" ? locales : undefined,
+              chosen.locale,
+            );
         if (result) result.oracleChecked++;
         if (
-          expected
+          first.locale !== chosen.locale ||
+          (expected
             ? !first.page ||
               first.page.key !== expected.key ||
               !same(first.page.captures, expected.captures) ||
               first.page.via !== expected.via
-            : first.page !== undefined
+            : first.page !== undefined)
         )
           out.push(
-            `(i) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] resolves ${JSON.stringify(first.page)}; the reference says ${JSON.stringify(expected)}`,
+            `(i) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] is ${first.locale} ${JSON.stringify(first.page)}; the reference says ${chosen.locale} ${JSON.stringify(expected)}`,
           );
         if (first.status === 200) {
           routers(path, first);
@@ -1033,6 +1097,25 @@ function defects(config: Config, result?: GateResult): string[] {
     if (checked.has(dedup)) return;
     checked.add(dedup);
     const rest = splitLocalePrefix(url, locales).rest;
+    if (malformed(url)) {
+      // Named cases (B1r2 item 6): the core answers unmapped; vue-router matches the raw
+      // `%ZZ` as a parameter, Next's route matcher throws on it. So an adapter must pass
+      // such a request through untouched.
+      if (vueMatchers) {
+        const hit = vueMatchers[0][1].resolve({ path: url }, vueMatchers[0][2] as never);
+        if (hit.name !== undefined && String(hit.name).includes("@") && result)
+          result.malformedVueParam++;
+      }
+      if (nextOrder) {
+        const internal = `/${answer.locale}${rest === "/" ? "" : rest}`;
+        try {
+          nextOrder.find((route) => route.match(internal));
+        } catch {
+          if (result) result.malformedNextThrows++;
+        }
+      }
+      return;
+    }
     const decoded = page && decodeCaptures(page.captures);
     // (d) vue-router: Nuxt's one table at the URL itself (its matcher hands back the
     // segments as written; the router decodes them later)
@@ -1095,7 +1178,8 @@ function defects(config: Config, result?: GateResult): string[] {
 
   // (f) round trip: every identity whose canonical owner (by the reference) is itself.
   for (const u of all) {
-    if (!u.length) continue;
+    // (a malformed escape is no identity: it is unmapped by rule, see `routers`)
+    if (!u.length || malformed("/" + u.join("/"))) continue;
     const owner = refWinner(config, "", u);
     if (!owner) continue;
     const { key, captures } = owner;
@@ -1421,6 +1505,7 @@ export function corpus(): Config[] {
     NUXT_FIRST_PARAM,
     NEVER_SHADOW,
     FIVE_PAGE_CHAIN,
+    NEVER_SLUG,
   ];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
@@ -1447,6 +1532,8 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.e2, summary).toBeGreaterThan(0);
     expect(result.neverLimit, summary).toBeGreaterThan(0);
     expect(result.nextSep, summary).toBeGreaterThan(0);
+    expect(result.malformedVueParam, summary).toBeGreaterThan(0);
+    expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
     expect(result.withRankedIntersection, summary).toBeGreaterThanOrEqual(FLOORS.ranked);
     expect(result.withOwnerHop, summary).toBeGreaterThanOrEqual(FLOORS.owner);
@@ -1498,6 +1585,17 @@ describe("the property gate (design note F.2 #1)", () => {
       status: 200,
       page: { key: "/z/z", via: 1 },
     });
+  });
+
+  it("never, no cookie: the first visit to /info selects de (the reference's own selection)", () => {
+    expect(refSelect(NEVER_SLUG, "/info", undefined, undefined).locale).toBe("de");
+    const c = compilePathnames(NEVER_SLUG.map, false)!;
+    expect(middleware(NEVER_SLUG, c, "/info", undefined)).toMatchObject({
+      status: 200,
+      locale: "de",
+      page: { key: "/about" },
+    });
+    expect(defects(NEVER_SLUG)).toEqual([]);
   });
 
   it("the owner chain ends at its third page in one request", () => {
