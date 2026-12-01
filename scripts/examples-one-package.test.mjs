@@ -21,6 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
  * PRIMARY framework is the first of these it depends on (a Next example depends on `react` too).
  */
 const FRAMEWORKS = [
+  ["nuxt", "@comvi/nuxt"],
   ["next", "@comvi/next"],
   ["react", "@comvi/react"],
   ["vue", "@comvi/vue"],
@@ -62,11 +63,14 @@ const examples = fs
   .map((e) => e.name)
   .filter((name) => {
     const d = deps(name);
-    return !("nuxt" in d) && FRAMEWORKS.some(([f]) => f in d);
+    return FRAMEWORKS.some(([f]) => f in d);
   });
 
 test("finds the binding examples it checks", () => {
-  assert.ok(examples.length >= 5, `binding examples: ${examples.join(", ")}`);
+  assert.ok(
+    examples.includes("nuxt") && examples.length >= 6,
+    `binding examples: ${examples.join(", ")}`,
+  );
 });
 
 for (const name of examples) {

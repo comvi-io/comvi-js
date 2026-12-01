@@ -117,10 +117,10 @@ const FRAMEWORK_PACKAGES = new Set([
 
 /**
  * The framework bindings an app installs ALONE (lot 0a, COM-220: one package per framework,
- * everything from its root): their READMEs and guides never name `@comvi/core`. Nuxt is not
- * here yet: its alignment with the one-package rule is not decided.
+ * everything from its root): their READMEs and guides never name `@comvi/core`. Nuxt too: an
+ * app installs `@comvi/nuxt` and imports from `.` and `./i18n` only.
  */
-const BINDINGS = new Set(["react", "vue", "svelte", "solid", "next"]);
+const BINDINGS = new Set(["react", "vue", "svelte", "solid", "next", "nuxt"]);
 
 /**
  * Classify a document from its path. The class decides which REQUIRED rules run;

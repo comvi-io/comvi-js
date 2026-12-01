@@ -918,3 +918,8 @@ test("a row naming two fixtures is cleared by EITHER baseline, never invented ag
     [],
   );
 });
+
+test("classify: the Nuxt README is a binding's (one package: it never names @comvi/core)", () => {
+  assert.ok(classify("packages/nuxt/README.md").has("binding"));
+  assert.ok(classify("node_modules/@comvi/nuxt/README.md").has("binding"));
+});
