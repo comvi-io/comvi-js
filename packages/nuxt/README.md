@@ -287,7 +287,7 @@ locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` fo
 only, not request headers). A query parameter named in `localeDetection.queryParam` is read on
 any unprefixed URL when `localeDetection.order` has `query`, and wins where it stands first in
 that order (the default). A redirect sets a locale query parameter the URL carries to the locale
-it goes to. Redirects are 307. A switch to another locale
+it goes to. A switch to another locale
 (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) links to that locale's prefixed URL in every
 mode, the default locale's included (`/en/about`; `/de/about` under `never`), which records the
 choice and redirects to the public path; the locale on screen gets its public path. An
@@ -295,6 +295,54 @@ unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead()` adds canonical, hreflang and `og:locale`
 ([Nuxt guide](https://comvi.io/docs/i18n/nuxt)).
+
+### Trailing slash and redirect status
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    trailingSlash: true,
+    redirectStatusCode: 308,
+  },
+});
+```
+
+`trailingSlash: true` ends every URL the module makes with one `/`: links (`useLocalePath()`,
+`useSwitchLocalePath()`, `useLocaleRoute()`, `<NuxtLinkLocale>`), canonical and hreflang, and
+every redirect of the route middleware; a locale's root is `/de/`, and a last segment with a dot
+(`/v1.2`, `/blog/node.js`) gets none. `false` ends none with it. Unset, a URL keeps the slash as
+the link was written. The middleware never redirects for a slash alone: `/de/ueber-uns` and
+`/de/ueber-uns/` are the same page (Nuxt's router matches both, and neither Nuxt nor Nitro
+redirects on a slash). `router.options.strict: true` matches no URL with a slash to a page
+without one, so with `trailingSlash: true` it is a build error (`slash_strict`).
+
+`redirectStatusCode` is the status of a redirect whose locale the URL itself names and that
+writes no cookie; every other routing redirect is 307. One rule decides it:
+
+| Redirect                                                                      | Locale from                          | Status               |
+| ----------------------------------------------------------------------------- | ------------------------------------ | -------------------- |
+| `/de/about` → `/de/ueber-uns` (the path, another spelling, a slash policy)    | the prefix                           | `redirectStatusCode` |
+| `/ueber-uns` → `/about` under `as-needed`                                     | the default an unprefixed path names | `redirectStatusCode` |
+| `/en/about` → `/about`, any prefix under `never` (a named switch lands there) | the prefix, dropped                  | 307                  |
+| `/` → `/de`, `/about` → `/de/about` under `always` or `redirectOn: "all"`     | the cookie, a header or the query    | 307                  |
+| a page switched off in the cookie's locale → another locale (5.3)             | the sources again                    | 307                  |
+| a page outside i18n reached by a locale's path → its own URL                  | as the request's locale was chosen   | by that locale       |
+
+A redirect whose locale the path names and whose target keeps that prefix writes no cookie: the
+target page's load does. So a crawler or a first visit sees the configured status. On a direct
+entry Nuxt follows the middleware's redirect inside the same request and answers with the
+redirect's status; the browser's next request, for the `Location`, writes the cookie. A cached
+301 or 308 never skips a switch: the named switch's redirect drops a prefix and stays 307. In the
+browser a client navigation has no status: the router follows any redirect alike.
+
+`nuxt generate` writes `about/index.html` for every page. With `trailingSlash: true` every link
+(`/about/`) loads that file on any static server. With `false` (or unset) a link is `/about`: a
+host that serves `about/index.html` for it answers at once, a plain static server (nginx's
+default, `python -m http.server`) first redirects to `/about/` (one more request per link).
 
 ## Localized pathnames
 
@@ -323,8 +371,8 @@ use `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` only; values are readable text
 that names a page by another locale's literal path (`/de/about` for `/ueber-uns`) redirects to
 this locale's. The map's paths are case-sensitive: `/de/artikel/NEU` is the `[slug]` page even
 beside a `/blog/new` → `/artikel/neu`. A child of a renamed page keeps its own path: `/about/team`
-stays `/de/about/team` unless the map names it too. A trailing slash stays as written, except on
-a locale's root: `/de/` redirects to `/de`, with a map or without one.
+stays `/de/about/team` unless the map names it too. A request is never redirected for its trailing
+slash alone; `trailingSlash` shapes the URLs the module makes.
 
 `useLocalePath()`, `<NuxtLinkLocale>` and `useLocaleRoute()` take the page's own path
 (`/blog/hello`), a literal path that one page has in some locale (`/ueber-uns`), or a named route
@@ -355,7 +403,12 @@ The module checks the map against your pages at build time, and stops the build 
 - `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect;
 - a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
   page with child pages is `false` in one locale (`false_nested`): nested pages share their
-  parent's route, so a section leaves i18n whole or not at all.
+  parent's route, so a section leaves i18n whole or not at all;
+- `comvi.locales`, or one key of `comvi.pathnames`, is set in two layers (`layer_merge`, below);
+- `trailingSlash: true` meets `router.options.strict: true` (`slash_strict`).
+
+A value outside an option's set (`trailingSlash: "yes"`, `redirectStatusCode: 300`) stops the
+build with `invalid_value` and the allowed values.
 
 A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
 is listed by the module, as if written with `{}`, follows the same rules and is case-sensitive like
@@ -532,6 +585,34 @@ Limits:
   path two locales share goes to the default locale's page.
 - `useTranslation(event)` in a server route does not read the locale of a path under `never`
   (a server route is not a page).
+- `router.options.strict` set in an `app/router.options.ts` file is not read at build time (only
+  `router.options` in `nuxt.config` is): with `trailingSlash: true` every URL would then 404.
+- Under `nuxt generate` a redirect is a meta refresh, so `redirectStatusCode` applies to a
+  server only.
+
+## Layers
+
+A layer can give the app its i18n factory, pages and `comvi` options:
+
+```ts title="layers/base/nuxt.config.ts"
+export default defineNuxtConfig({
+  comvi: {
+    trailingSlash: true,
+    redirectStatusCode: 308,
+  },
+});
+```
+
+`comvi.i18n.ts` is looked up in each layer's source directory, then its root, in Nuxt's layer
+order: the app first, then the layers it extends. The first one found is the factory; factories
+are not merged, so a layer's `comvi.i18n.ts` runs only when the app has none. An explicit
+`comvi.i18nModule` names the app's own file. Nuxt merges the layers' `comvi` options: the app's
+value wins for a single value (`defaultLocale`, `trailingSlash`), and the fields of
+`localeCookie` and `localeDetection` merge one by one. A list or a map from two layers would
+merge into a value neither layer wrote, so the module stops the build (`layer_merge`, naming
+the layers): set `comvi.locales` in one layer; `comvi.pathnames` keys merge across layers, each
+key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
+every build check above sees them.
 
 ## Limits
 

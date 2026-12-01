@@ -112,9 +112,9 @@ decisions as implemented:
   `defineRouting` in its development build only; Nuxt at module build.
 - **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
   both adapters. An allowed key whose release has not come (`domains`, `localePrefixes`,
-  `trailingSlash`, `redirectStatusCode`, `trustForwardedHost`, `use`, Nuxt's `alternateLinks`, a
-  `comvi.i18n` file in a Nuxt layer) throws "not available yet" rather than being accepted and
-  doing nothing.
+  `trustForwardedHost`, `use`, Nuxt's `alternateLinks`) throws "not available yet" rather than
+  being accepted and doing nothing. `trailingSlash`, `redirectStatusCode` and a `comvi.i18n` file
+  in a Nuxt layer landed in lot D2.
 - **Encoding.** The map is readable text; requests and the map are compared in one encoded form
   (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
   encoded.
@@ -140,10 +140,28 @@ decisions as implemented:
   (the routing provider), because its middleware cannot tell a client navigation from a prefetch;
   Nuxt's route middleware writes it for every navigation to a prefixed URL. Nuxt lost the "from
   `/de/X` to `/X` is a switch" heuristic.
-- **Redirects are 307 in both** (Nuxt gave 302).
+- **Redirects are 307 in both** (Nuxt gave 302), except where `redirectStatusCode` applies.
+- **`trailingSlash` (5.7, lot D2) in both:** every URL either adapter makes (links, the switch,
+  canonical, hreflang, every redirect) goes through the core's stage 5; neither middleware
+  redirects for a slash alone. The framework: Next's own `trailingSlash` redirects before the
+  middleware, so a mismatch is the build error `slash_mismatch`; Nuxt and Nitro redirect on no
+  slash and vue-router matches both spellings, so Nuxt has nothing to compare, and the one
+  setting that breaks it, `router.options.strict` with `trailingSlash: true`, is the build error
+  `slash_strict`. Nuxt also stopped redirecting `/de/` to `/de` (lot B's pin).
+- **`redirectStatusCode` (5.9, lot D2) in both:** one core function, `redirectStatus(via,
+writesCookie, configured)`, after the cookie decision; a redirect that drops the request's prefix
+  counts as writing. A path-locale redirect that keeps the prefix writes no cookie (the D2
+  review), so a client without the cookie sees the configured status. Nuxt's server follows the
+  middleware's redirect inside the same request and answers with its status; that run records
+  nothing, and the browser's request for the `Location` writes the cookie. In the browser Nuxt's
+  redirects have no status (a client navigation); the matrix's client rows read "redirected".
+- **Layers (5.10, Nuxt only):** `comvi.i18n` is looked up in `_layers` (the app first), the first
+  found wins, factories are not merged; a list or a map key from two layers is the build error
+  `layer_merge`. Next has no layers.
 - **`Routing<T, P>`** in Next is what `defineRouting` returns and every public function takes; the
   router methods take an options object (`push(href, { locale, scroll })`).
-- **Repeated locales** (layers merge arrays) collapse to one, the first one winning;
+- **Repeated locales** in one list collapse to one, the first one winning (from two layers they
+  are `layer_merge`);
   `useLocaleHead` puts `app.baseURL` between the origin and every path.
 
 ### Named differences and limits
