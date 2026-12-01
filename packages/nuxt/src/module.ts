@@ -32,13 +32,11 @@ import {
   NUXT_ROUTING_KEYS,
   checkLinkOrigin,
   checkLocalePrefixes,
-  domainsUnprefixed,
   hasPrefixes,
   validateDomains,
   prefixOf,
   prefixUse,
   routingError,
-  unprefixedLocales,
   type PathnamesMap,
   type PluginRouting,
 } from "./runtime/_vendor/locale-routing";
@@ -54,6 +52,7 @@ import {
   checkTrust,
   checkStatic,
   checkLocalePages,
+  unprefixedOf,
   checkPathnames,
   prefixHeads,
   generateRoutes,
@@ -393,11 +392,12 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `U` of the routing contract, the core's own list: every locale under `never` (lot C1); with
     // domains, the top default and each domain's default where they have an unprefixed URL
     // (D1); none otherwise (the default locale under `as-needed` has its own records).
-    const unprefixed =
-      (domains &&
-        domainsUnprefixed(routing.localePrefix, localeCodes, options.defaultLocale, domains)) ??
-      unprefixedLocales(routing.localePrefix, localeCodes) ??
-      [];
+    const unprefixed = unprefixedOf({
+      locales: localeCodes,
+      defaultLocale: options.defaultLocale,
+      localePrefix: routing.localePrefix,
+      domains,
+    });
     checkPathnames(pathnames, localeCodes, "@comvi/nuxt", {
       emptyRest: true,
       unprefixed,

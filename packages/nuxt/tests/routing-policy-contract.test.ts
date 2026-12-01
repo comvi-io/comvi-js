@@ -37,7 +37,7 @@ import { setComviOptions } from "./mocks/comvi-options";
 import { setPathnames } from "./mocks/comvi-pathnames";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import type { NuxtPage } from "@nuxt/schema";
-import { generateRoutes } from "../src/routes";
+import { generateRoutes, unprefixedOf } from "../src/routes";
 import { runtimeLocaleKeys } from "./mocks/locale-options";
 import middleware from "../src/runtime/middleware/i18n.global";
 import { useLocaleUrl } from "../src/runtime/composables/useLocalePath";
@@ -48,11 +48,7 @@ import { setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
 import { useState } from "#app";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import type { RoutingData } from "../src/types";
-import {
-  domainsUnprefixed,
-  extractLocaleFromPath,
-  hasPrefixes,
-} from "../src/runtime/_vendor/locale-routing";
+import { hasPrefixes } from "../src/runtime/_vendor/locale-routing";
 import { setHosts } from "./mocks/comvi-hosts";
 
 /** What h3 would read off a real event: the request this row describes. */
@@ -98,11 +94,9 @@ const runtimeComvi = (
 /** The host a row's request names; absent, the adapter's test host (no configured domain). */
 const TEST_HOST = "nuxt.invalid";
 
-/** `U` as the module computes it (5.4: with domains, the domains' defaults). */
-const unprefixedOf = (comvi: RoutingData, settings: ResponseSettings) =>
-  (settings.domains &&
-    domainsUnprefixed(comvi.localePrefix, comvi.locales, comvi.defaultLocale, settings.domains)) ??
-  (comvi.localePrefix === "never" ? comvi.locales : []);
+/** `U` by the module's own function (5.4: with domains, the domains' defaults). */
+const uOf = (comvi: RoutingData, settings: ResponseSettings) =>
+  unprefixedOf({ ...comvi, domains: settings.domains });
 
 /** The locale the route middleware rendered (on the server), and the cookie it wrote, if any. */
 const runMiddleware = async (
@@ -166,7 +160,7 @@ const runMiddleware = async (
       {},
     );
     setPathnames(structuredClone(map), {
-      unprefixed: unprefixedOf(comvi, settings),
+      unprefixed: uOf(comvi, settings),
       names: tables.names,
     });
     router = createRouter({
@@ -182,7 +176,7 @@ const runMiddleware = async (
     const r = router.resolve(request.path);
     route = { name: r.name, params: r.params as Record<string, string>, matched: r.matched };
   } else if (pathnames)
-    setPathnames(structuredClone(pathnames), { unprefixed: unprefixedOf(comvi, settings) });
+    setPathnames(structuredClone(pathnames), { unprefixed: uOf(comvi, settings) });
   const instance = fakeInstance(startLocale);
   const calls: string[] = [];
   const setLocale = instance.setLocale;
@@ -370,12 +364,12 @@ async function respond(
   if (result?.aborted) expect(result.aborted.statusCode).toBe(404);
   else if (result && !server) expect(result.path).toMatch(/^\//);
   const answer: PolicyResponse = {
+    // The middleware's own redirect code in both modes (in the browser nothing reads it, but it
+    // is what the module decided: a row's status is the module's answer, never a constant).
     status: result?.aborted
       ? 404
       : result
-        ? server
-          ? (result.redirectCode as PolicyResponse["status"])
-          : 307
+        ? (result.redirectCode as PolicyResponse["status"])
         : 200,
     location: result && !result.aborted ? result.path : null,
     locale,
@@ -391,10 +385,18 @@ async function respond(
     expect(url.protocol).toBe("https:");
     expect((settings.domains ?? []).map((d) => d.domain.toLowerCase())).toContain(url.host);
     expect(result).toMatchObject({ external: true });
-    // Nothing switches before another domain: the redirect's locale is the one its URL names by
-    // its prefix (always named across domains).
-    answer.locale =
-      extractLocaleFromPath(url.pathname, comvi.locales, comvi.localePrefixes) ?? null;
+    // Nothing switches before another domain: the redirect's locale is the one the destination
+    // renders, the module's own answer for that request on that host (its own cookie jar).
+    answer.locale = (
+      await runMiddleware(
+        comvi,
+        { ...request, host: url.host, path: url.pathname, cookies: {} },
+        startLocale,
+        settings.pathnames,
+        real,
+        settings,
+      )
+    ).locale;
   }
   if (expected.then && result && !result.aborted) {
     const target = new URL(result.path, "https://example.com");

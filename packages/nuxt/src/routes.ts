@@ -816,6 +816,18 @@ export interface GenerateState {
   generated?: WeakSet<NuxtPage>;
 }
 
+/**
+ * `U` of the routing contract, the core's own list: every locale under `never`; with domains, the
+ * top default and each domain's default where they have an unprefixed URL; none otherwise. The
+ * module writes it into `#build/comvi.pathnames-data` and builds the table with it.
+ */
+export const unprefixedOf = (
+  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
+): readonly string[] =>
+  (o.domains && domainsUnprefixed(o.localePrefix, o.locales, o.defaultLocale, o.domains)) ??
+  unprefixedLocales(o.localePrefix, o.locales) ??
+  [];
+
 /** The source set of a pass. */
 function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
   const generated = (state.generated ??= new WeakSet());
@@ -866,10 +878,7 @@ export function generateRoutes(
   checkLocalePages(input);
   state.sources = input;
   checkPrefixHeads(input, prefixHeads(o));
-  const unprefixed =
-    (o.domains && domainsUnprefixed(localePrefix, locales, defaultLocale, o.domains)) ??
-    unprefixedLocales(localePrefix, locales) ??
-    [];
+  const unprefixed = unprefixedOf(o);
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;
