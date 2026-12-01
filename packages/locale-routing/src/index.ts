@@ -684,7 +684,10 @@ export function redirectStatus(
   writesCookie: boolean,
   configured: RedirectStatus | undefined,
 ): RedirectStatus {
-  return configured !== undefined && (via === "path" || via === "implied") && !writesCookie
-    ? configured
+  // A value outside the five is 307 (N1): production runs no configuration check.
+  return REDIRECT_STATUSES.includes(configured!) &&
+    (via === "path" || via === "implied") &&
+    !writesCookie
+    ? configured!
     : 307;
 }

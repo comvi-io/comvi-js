@@ -160,3 +160,12 @@ describe("checkFrameworkSlash: the framework's own redirect must agree", () => {
       );
   });
 });
+
+describe("N1: a trailingSlash that is not a boolean is unset in production (as written)", () => {
+  it.each(["true", 1, null, "yes"])("%j", (value) => {
+    const r = { ...AS_NEEDED, trailingSlash: value as never };
+    expect(finishUrl(r, "/about", "de")).toBe("/de/about");
+    expect(finishUrl(r, "/about/", "de")).toBe("/de/about/");
+    expect(finishUrl(r, "/", "de")).toBe("/de");
+  });
+});
