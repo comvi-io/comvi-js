@@ -7,6 +7,7 @@ import {
   alternatesOf,
   collectAlternates,
   compilePathnames,
+  encodeCaptures,
   formatUrl,
   templateRef,
   pageUrl,
@@ -108,5 +109,45 @@ describe("S2: a URL read back as a locale prefix does not exist", () => {
 
   it("without `locales` in the routing the rule cannot apply (callers before this round)", () => {
     expect(pageUrl(c, AS_NEEDED, ref("de"), "en")).toBe("/de/x");
+  });
+});
+
+const thrown = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error as Error & { code?: string };
+  }
+  return undefined;
+};
+
+describe("S4, N5: what encodeCaptures cannot encode is a param error, never a TypeError or URIError", () => {
+  const c = compiled({ "/docs/[...path]": {}, "/blog/[slug]": {} });
+
+  it("a sparse list: the hole is an empty element (param_value), never /docs//a", () => {
+    // eslint-disable-next-line no-sparse-arrays
+    const error = thrown(() => encodeCaptures(c, "/docs/[...path]", { path: [, "a"] as string[] }));
+    expect(error?.code).toBe("param_value");
+  });
+
+  it("a lone surrogate: param_value naming the key and the parameter", () => {
+    const error = thrown(() => encodeCaptures(c, "/blog/[slug]", { slug: "a\uD800" }));
+    expect(error?.code).toBe("param_value");
+    expect(error?.message).toMatch(
+      /^\[@comvi\/next\] `pathname` "\/blog\/\[slug\]" .*\("slug": "a\\ud800"\)\.$/,
+    );
+    expect(
+      thrown(() => encodeCaptures(c, "/docs/[...path]", { path: ["a", "\uDC00"] }))?.code,
+    ).toBe("param_value");
+  });
+
+  it("no params at all: param_missing for the first required parameter", () => {
+    expect(thrown(() => encodeCaptures(c, "/blog/[slug]", undefined as never))?.code).toBe(
+      "param_missing",
+    );
+    expect(thrown(() => templateRef(c, "/blog/[slug]", undefined as never))?.code).toBe(
+      "param_missing",
+    );
+    expect(thrown(() => templateRef(c, "/blog/[slug]", null as never))?.code).toBe("param_missing");
   });
 });

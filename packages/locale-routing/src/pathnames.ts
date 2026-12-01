@@ -621,8 +621,10 @@ const has = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n)
  * those `params` names (an override). Absent, `undefined`, `""` and `[]` are no value: an
  * error for `[name]` and a one-or-more catch-all (`param_missing`), absent for an optional
  * tail. Each value, and each element of a catch-all, is one segment: `encodeURIComponent`
- * once (`/` → `%2F`, `%` → `%25`); `.`, `..` or an empty element throw (`param_value`), a
- * list for `[name]`, a string for a catch-all or a non-string throw (`param_kind`).
+ * once (`/` → `%2F`, `%` → `%25`); `.`, `..`, an empty element or a hole of a sparse list, and
+ * a lone surrogate (no URL carries it) throw (`param_value`), a list for `[name]`, a string
+ * for a catch-all or a non-string throw (`param_kind`). No `params` at all is no value for
+ * each parameter.
  */
 function encodeInto(
   c: Compiled,
@@ -632,6 +634,8 @@ function encodeInto(
   all: boolean,
 ): void {
   const t = c.p.get(key)!.k;
+  // no params at all (an href without them): every required parameter is missing (N5)
+  if (params == null) params = {};
   const fail = (code: "param_missing" | "param_value" | "param_kind", detail: string) =>
     routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
   // [name, kind]: 0 `[name]`, then the tail's: 1 `[[name]]`, 2 one or more, 3 zero or more
@@ -646,13 +650,22 @@ function encodeInto(
       continue;
     }
     const list = kind > 1;
-    const parts: unknown[] = Array.isArray(v) ? v : [v];
+    // a hole of a sparse list is an empty element (S4): `[, "a"]` is never `/docs//a`
+    const parts: unknown[] = Array.isArray(v)
+      ? Array.from(v, (x) => (x === undefined ? "" : x))
+      : [v];
     if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
       throw fail("param_kind", ' ("' + n + '")');
     const bad = parts.find((x) => x === "" || x === "." || x === "..");
-    if (bad !== undefined)
-      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? v : bad) + ")");
-    const encoded = (parts as string[]).map(encodeURIComponent);
+    const value = ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")";
+    if (bad !== undefined) throw fail("param_value", value);
+    let encoded: string[];
+    try {
+      encoded = (parts as string[]).map(encodeURIComponent);
+    } catch {
+      // a lone surrogate: no URL carries it (S4)
+      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")");
+    }
     out[n] = list ? encoded : encoded[0]!;
   }
 }
