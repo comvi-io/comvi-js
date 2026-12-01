@@ -848,12 +848,19 @@ Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while th
   the locale's home, absolute: always the right language, one hop longer than needed at most.
   Pass the host the middleware reads (`X-Forwarded-Host` only if you set `trustForwardedHost`):
 
-  ```ts
+  ```ts title="src/i18n/pathname.ts" check=group=next-d1
   import { headers } from "next/headers";
+  import { createGetPathname } from "@comvi/next";
+  import { routing } from "./routing";
 
-  const h = await headers();
-  const domain = h.get("host") ?? undefined; // with trustForwardedHost: h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("host") ?? undefined
-  getPathname({ locale: "de", href: "/about", domain });
+  const getPathname = createGetPathname(routing);
+
+  export async function germanAbout() {
+    const h = await headers();
+    // with trustForwardedHost: h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("host")
+    const domain = h.get("host") ?? undefined;
+    return getPathname({ locale: "de", href: "/about", domain });
+  }
   ```
 
   Absolute URLs are `https:`, and `http:` from a development server, the middleware's and the
