@@ -310,3 +310,58 @@ describe("fix S4: the reselection skips the disabled LOCALE, not the Accept-Lang
     expect(await always({ "/about": { de: false } }, "/about", "de,uk;q=0.5")).toBe("/uk/about");
   });
 });
+
+describe("fix S5: the reselection writes no cookie, the redirect it makes followed in the same request or navigation", () => {
+  /** `always`, `{ de: false }`, cookie de: `/about` then the redirect's own run, as Nuxt follows it. */
+  async function follow(server: boolean) {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "about", path: "/about" },
+    ];
+    const { map, tables } = generateRoutes(
+      pages,
+      {
+        pathnames: { "/about": { de: false } },
+        locales: LOCALES,
+        defaultLocale: "en",
+        localePrefix: "always",
+      },
+      {},
+    );
+    setPathnames(structuredClone(map), { unprefixed: [], names: tables.names });
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    setRouterOverride(router);
+    vi.stubGlobal("__COMVI_TEST_SERVER__", server);
+    setMockI18n(fakeInstance("de"));
+    setMockCookie("comvi_locale", "de");
+    const before = getMockCookieWrites("comvi_locale").length;
+    // One request (server) or one navigation (client): the same event context and Nuxt app.
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = { event: { context: {} } };
+    const run = async (url: string) => {
+      const r = router.resolve(url);
+      return (await middleware({
+        name: r.name,
+        path: r.path,
+        fullPath: url,
+        params: {},
+        matched: r.matched,
+        query: {},
+      })) as { path?: string } | undefined;
+    };
+    const first = await run("/about");
+    expect(first?.path).toBe("/en/about");
+    const second = await run(first!.path!);
+    expect(second).toBeUndefined();
+    // In the browser the write waits for the navigation to commit: what it would write.
+    const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
+    return [
+      ...getMockCookieWrites("comvi_locale").slice(before),
+      ...(pending ? [pending.value] : []),
+    ];
+  }
+
+  it.each([true, false])("server %s: the cookie stays de", async (server) => {
+    expect(await follow(server)).toEqual([]);
+  });
+});

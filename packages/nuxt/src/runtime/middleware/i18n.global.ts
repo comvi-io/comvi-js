@@ -200,9 +200,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);
+  // A reselection's redirect is followed in the same request (Nuxt's server) or navigation
+  // (the browser): its own run records nothing either (fix round S5). The mark lives with the
+  // request (`event.context`) or the app, and is the URL the redirect goes to.
+  const holder = (import.meta.server ? nuxtApp.ssrContext?.event?.context : nuxtApp) as
+    { _comviReselected?: string } | undefined;
+  const followed = !!holder && holder._comviReselected === pathname;
+  if (followed) delete holder!._comviReselected;
   // An answer that is not the page or a redirect (the 404 of a table defect) records nothing;
   // nor does a reselected locale (5.3).
-  if ((verdict === undefined || verdict === true) && !reselected) {
+  if ((verdict === undefined || verdict === true) && !reselected && !followed) {
     // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
     // records the locale it shows, except the default locale an unprefixed path names (an
     // opened link is not a choice of language). In the browser a navigation records it only
@@ -238,6 +245,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
+    if ((reselected || followed) && holder) holder._comviReselected = localized;
     return redirect(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
     );
