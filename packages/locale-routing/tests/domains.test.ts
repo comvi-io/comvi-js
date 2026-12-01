@@ -293,3 +293,27 @@ describe("the plugin and `use`", () => {
     expect(none.continued(request({}), {}, { locale: "en", path: "/x" })).toEqual({});
   });
 });
+
+describe("hasUrl judges with the destination (review S2)", () => {
+  it('is exactly pageUrl(..., { op, dest }) !== "" for every op and destination', async () => {
+    const { compilePathnames, hasUrl, pageUrl, templateRef } = await import("../src/index");
+    const c = compilePathnames({ "/[section]/x": {}, "/about": { de: "/ueber" } }, false)!;
+    const refs = [
+      templateRef(c, "/[section]/x", { section: "fr" }),
+      templateRef(c, "/[section]/x", { section: "news" }),
+      { key: "/about", captures: {} },
+    ];
+    // de unprefixed on b.test: `/fr/x` would be read as fr's prefix there (S2)
+    expect(pageUrl(c, R, refs[0]!, "de", { dest: { d: "de" } })).toBe("");
+    expect(hasUrl(c, R, refs[0]!, "de", 0, { d: "de" })).toBe(false);
+    for (const host of ["a.test", "b.test", "c.test:8080", "x.test"]) {
+      const destOf = domainDestOf(DOMAINS, "en", host, "https:");
+      for (const ref of refs)
+        for (const l of LOCALES)
+          for (const op of [0, 1, 2] as const)
+            expect(hasUrl(c, R, ref, l, op, destOf(l, op))).toBe(
+              pageUrl(c, R, ref, l, { op, dest: destOf(l, op) }) !== "",
+            );
+    }
+  });
+});

@@ -2900,6 +2900,7 @@ export function runDomainGate(cases: readonly DomainCase[]) {
     crossDomain: 0,
     crossAndPath: 0,
     crossThenDrop: 0,
+    hasUrlDest: 0,
     unknownHost: 0,
     absolute: 0,
     alternates: 0,
@@ -3023,11 +3024,16 @@ export function runDomainGate(cases: readonly DomainCase[]) {
             );
         }
         for (const l of dc.locales)
-          for (const op of [0, 1, 2] as const)
-            absoluteOk(
-              pageUrl(c, routing, owner, l, { op, dest: destOf(l, op) }),
-              `pageUrl ${l} op ${op}`,
-            );
+          for (const op of [0, 1, 2] as const) {
+            const url = pageUrl(c, routing, owner, l, { op, dest: destOf(l, op) });
+            absoluteOk(url, `pageUrl ${l} op ${op}`);
+            // (m) with the destination (review S2)
+            result.hasUrlDest++;
+            if (hasUrl(c, routing, owner, l, op, destOf(l, op)) !== (url !== ""))
+              fail(
+                `(m) hasUrl ${owner.key} in ${l} op ${op} from ${host} disagrees with pageUrl "${url}"`,
+              );
+          }
       }
     }
   });
@@ -3048,6 +3054,7 @@ describe("the property gate with domains (D1, its own stream)", () => {
     for (const n of [
       "crossDomain",
       "crossThenDrop",
+      "hasUrlDest",
       "crossAndPath",
       "unknownHost",
       "absolute",

@@ -321,8 +321,9 @@ export function plainPageUrl(
 }
 
 /**
- * Does the page have a URL in `locale` for operation `op` (default 0)? Exactly
- * `pageUrl(c, routing, ref, locale, { op }) !== ""` (no translated values): `false` where the
+ * Does the page have a URL in `locale` for operation `op` (default 0) at destination `dest` (D1,
+ * the domains plugin's)? Exactly `pageUrl(c, routing, ref, locale, { op, dest }) !== ""` (no
+ * translated values): `false` where the
  * page is `false` in the locale, for a page outside i18n under a switch or SEO, where its URL
  * there is another page's, and (with `routing.locales`) where the middleware would read its
  * first segment as a locale prefix. For the Edge middleware's reselection: it brings no
@@ -334,8 +335,9 @@ export function hasUrl(
   ref: PageRef,
   locale: string,
   op?: UrlOp,
+  dest?: Dest,
 ): boolean {
-  return !!urlPath(c, routing, ref, locale, op ? { op } : {}, true);
+  return !!urlPath(c, routing, ref, locale, { op, dest }, true);
 }
 
 /**
