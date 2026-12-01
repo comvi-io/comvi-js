@@ -15,7 +15,7 @@ import {
   type NsName,
   type NsOf,
 } from "@comvi/core";
-import { core, type BareCall } from "@comvi/core/internal";
+import { core, type BareCall, type NotDeclared, type U2I } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
 
 /** Set by the middleware on the requests it handles (`createMiddleware`). */
@@ -87,14 +87,24 @@ export type GetI18nOptions<NS extends string = "default"> = {
            */
           ns: NsArg<string> | readonly [NsArg<string>, ...NsArg<string>[]];
         }
-    : {
-        /**
-         * The namespaces this render needs, loaded before the call resolves (with the
-         * `namespaces` option's). `t` is bound to the first one, `NS`. Each name must be a
-         * declared namespace.
-         */
-        ns: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
-      });
+    : [U2I<NS>] extends [never]
+      ? {
+          /**
+           * A union `NS` (`getI18n<"shop" | "admin">`) names the namespaces of a list, whose first
+           * name `t` is bound to: one name would not be the union.
+           */
+          ns:
+            | readonly [NsArg<NS>, ...NsArg<string>[]]
+            | { "a union type argument takes an ns list of those namespaces": never };
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one, `NS`. Each name must be a
+           * declared namespace.
+           */
+          ns: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        });
 
 declare const SERVER: unique symbol;
 
@@ -129,17 +139,25 @@ export interface ServerI18n<NS extends string = "default"> {
  * the required one behind a deferred index.
  */
 export interface GetI18n {
-  <NS extends NsArg<string> | "default" = "default">(
-    this: [NS] extends ["default"]
-      ? BareCall<'no default namespace: call getI18n({ ns: "<namespace>" })'>
-      : unknown,
+  <NS extends NsArg<string> | "default" | undefined | NotDeclared = "default">(
+    this: 0 extends 1 & NS
+      ? unknown // `ns` of type `any`: a namespace was passed
+      : [NS] extends ["default"] | [undefined]
+        ? BareCall<'no default namespace: call getI18n({ ns: "<namespace>" })'>
+        : unknown,
     ...options: [NsOf] extends [never]
-      ? [options?: GetI18nOptions<NS>]
-      : [NS] extends ["default"]
-        ? [options?: GetI18nOptions<NS>]
-        : [options: [GetI18nOptions<NS>][NS extends unknown ? 0 : never]]
-  ): Promise<ServerI18n<NS>>;
+      ? [options?: GetI18nOptions<ServerNs<NS>>]
+      : [NS] extends ["default"] | [undefined]
+        ? [options?: GetI18nOptions<ServerNs<NS>>]
+        : [NotDeclared] extends [NS]
+          ? // `ns` is no declared name: the message lists the declared ones.
+            [options: { locale?: string; ns: NsArg<string> | readonly NsArg<string>[] }]
+          : [options: [GetI18nOptions<ServerNs<NS>>][NS extends unknown ? 0 : never]]
+  ): Promise<ServerI18n<ServerNs<NS>>>;
 }
+
+/** The namespace `t` reads: `default` for no `ns` or `ns: undefined`, else the name. */
+type ServerNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined | NotDeclared>;
 
 /**
  * The server helper of an app: call it once, in a server-only module, and export what it

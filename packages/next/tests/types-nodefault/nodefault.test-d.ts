@@ -16,6 +16,9 @@ declare module "@comvi/next" {
 
 declare const getI18n: GetI18n;
 
+ 
+declare const loose: any;
+
 export async function server(): Promise<string[]> {
   // No `ns`: no default namespace; the message names what to pass.
   await getI18n(); // error: TS2684 BareCall<"no default namespace: call getI18n({ ns:
@@ -23,6 +26,12 @@ export async function server(): Promise<string[]> {
   await getI18n({ locale: "en" }); // error: TS2684 BareCall<"no default namespace: call getI18n({ ns:
   // A misspelt namespace: one diagnostic, naming the declared ones.
   await getI18n({ ns: "acount" }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
+  // `any` passes (K2 follow-up 2); `ns: undefined` would read a `default` that does not exist.
+  await getI18n({ ns: loose });
+  // Options that are `any` as a whole name no namespace tsc can see: name it in the type argument.
+  await getI18n(loose); // error: TS2684 no default namespace: call getI18n({ ns:
+  await getI18n<"shop">(loose);
+  await getI18n({ ns: undefined }); // error: TS2684 BareCall<"no default namespace: call getI18n({ ns:
   const { t } = await getI18n({ ns: "shop" });
   return [t("title"), t("dash", { ns: "admin" })];
 }

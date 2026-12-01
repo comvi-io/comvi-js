@@ -80,9 +80,13 @@ type DefaultReadable = [NsOf] extends [never] ? true : "default" extends NsOf ? 
 /**
  * The `this` of a call with no namespace (`useI18n()`, `getI18n()`, `useTranslation(event)`):
  * anything — unless the generated catalogs declare no `default`, when it is an object whose
- * one member is `Message`, so the bare call errs naming it (TS2684): `The 'this' context of type
- * 'void' is not assignable to method's 'this' of type 'BareCall<"no default namespace: …">'`. A bare call
- * would hold, load and wait for a namespace that does not exist.
+ * one member is `Message`, so the bare call errs naming it (TS2684). Against the published
+ * declarations TypeScript 6.0 and the 5.6 floor both print the alias with its argument, quotes
+ * inside it escaped: `The 'this' context of type 'void' is not assignable to method's 'this' of
+ * type 'BareCall<"no default namespace: call useI18n(\"<namespace>\")">'` (pinned by
+ * `check:strict-consumer`, cases I and M); a copy of this type under another name prints that
+ * name, or the object if inlined. A bare call would hold, load and wait for a namespace that does
+ * not exist.
  */
 export type BareCall<Message extends string> = DefaultReadable extends true
   ? unknown
@@ -96,6 +100,14 @@ export type BareCall<Message extends string> = DefaultReadable extends true
  * name, which tells the reader nothing.
  */
 export type HookUndefined = DefaultReadable extends true ? undefined : never;
+
+declare const notDeclared: unique symbol;
+/**
+ * A member of the namespace type parameter's constraint in `getI18n()` and `useTranslation()`,
+ * which no value has: when `ns` is no declared name, tsc infers that parameter as its whole
+ * constraint, and this member tells that inference apart from a type argument naming a union.
+ */
+export type NotDeclared = { readonly [notDeclared]: true };
 
 /**
  * The namespace a hook's argument reads: its name, and `default` when it may be `undefined`
@@ -117,7 +129,9 @@ declare const notAKey: unique symbol;
  */
 export type NotAKey = { [notAKey]: true };
 
-type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+export type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
+  ? I
+  : never;
 
 /**
  * Keys per namespace as a MAPPED type. tsc does not cache `keyof X` for a concrete X,

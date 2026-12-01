@@ -9,6 +9,9 @@
  */
 import { useI18n } from "../../src";
 
+ 
+declare const loose: any;
+
 export function setup() {
   // A bare hook: no default namespace; the message names what to call.
   useI18n(); // error: TS2684 BareCall<"no default namespace: call useI18n(
@@ -16,6 +19,8 @@ export function setup() {
   useI18n(undefined); // error: TS2345 Argument of type 'undefined' is not assignable to parameter of type '"shop" | "admin"'
   // A misspelt namespace names the declared ones.
   useI18n("acount"); // error: TS2345 Argument of type '"acount"' is not assignable to parameter of type '"shop" | "admin"'
+  // `any` passes (K2 follow-up 2).
+  useI18n(loose).t("title", { ns: "shop" });
   const { t } = useI18n("shop");
   const a: string = t("title");
   const b: string = t("cart.title", { count: 1 });
