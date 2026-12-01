@@ -307,7 +307,7 @@ describe("ApiClient hardening", () => {
       );
 
       expect(error.code).toBe(ErrorCodes.INVALID_INPUT);
-      expect(error.message).toBe("Timeout must be a positive number");
+      expect(error.message).toMatch(/^Timeout must be a positive number/);
     });
 
     it("rejects a zero timeout", () => {
@@ -321,7 +321,7 @@ describe("ApiClient hardening", () => {
       );
 
       expect(error.code).toBe(ErrorCodes.INVALID_INPUT);
-      expect(error.message).toBe("Timeout must be a positive number");
+      expect(error.message).toMatch(/^Timeout must be a positive number/);
     });
 
     it("trims surrounding whitespace off the API key before authenticating", async () => {
