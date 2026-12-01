@@ -51,11 +51,21 @@ export function header(name) {
   ].join("\n");
 }
 
+/**
+ * The ONE rewrite of the copy (fix round D1): the core's development test
+ * `typeof __DEV__ === "undefined" || __DEV__` (Next's builds define `__DEV__`; a Nuxt build never
+ * does, so the full error texts and the work counters shipped to production) becomes
+ * `import.meta.dev !== false`: `false` in Nuxt's production builds (folded away), `true` in
+ * development, and `undefined` (so true) in the module, which runs in Node at build time.
+ */
+export const DEV_TEST = 'typeof __DEV__ === "undefined" || __DEV__';
+export const rewrite = (code) => code.replaceAll(DEV_TEST, "import.meta.dev !== false");
+
 export function vendorLocaleRouting() {
   mkdirSync(VENDOR_DIR, { recursive: true });
   const written = [];
   for (const { source, vendored, name } of vendoredFiles()) {
-    writeFileSync(vendored, header(name) + readFileSync(source, "utf8"));
+    writeFileSync(vendored, header(name) + rewrite(readFileSync(source, "utf8")));
     written.push(vendored);
   }
   return written;

@@ -85,7 +85,7 @@ export function routingError(
   // The full sentence where `__DEV__` is unset (Nuxt's module, tests) or true (Next's
   // development build); the code alone in Next's production build (routing contract 5.12),
   // where this table would otherwise ship to the Edge.
-  const dev = typeof __DEV__ === "undefined" || __DEV__;
+  const dev = import.meta.dev !== false;
   const text = dev ? ROUTING_ERRORS[code] : "(" + code + ")";
   const fix = dev ? ROUTING_FIXES[code] || "" : "";
   const error = new Error("[" + pkg + "] " + where + " " + text + detail + fix + ".") as Error & {
@@ -132,7 +132,7 @@ const fillT = (t: Template, c: Record<string, string>): string[] => [
 
 /** Do two templates match at least one common URL (design note B.1)? */
 export function intersects(a: Template, b: Template): boolean {
-  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.pairs++;
+  if (import.meta.dev !== false) routingWork.pairs++;
   const [aLo, aHi] = lengths(a);
   const [bLo, bHi] = lengths(b);
   if (Math.max(aLo, bLo) > Math.min(aHi, bHi)) return false;
