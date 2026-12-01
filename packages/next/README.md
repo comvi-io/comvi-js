@@ -731,6 +731,158 @@ export default async function Page({ params }: Props) {
 - There is no `permanentRedirect` twin: for a permanent one, call Next.js's `permanentRedirect`
   with `getPathname()`.
 
+## Both URLs for the default locale: `prefix_and_default`
+
+`localePrefix: "prefix_and_default"` works as `"as-needed"`, and the default locale ALSO answers
+with its prefix: `/en/about` and `/about` are both pages (200), and `/en/about` records `en` in the
+cookie. Every URL Comvi writes for the default locale stays unprefixed (links, `getPathname()`,
+canonical, hreflang, `x-default`, the `Link` header), so moving from `"as-needed"` shifts no
+canonical. The named switch to the default (`<Link locale="en">`) keeps its prefix and is now
+answered without a redirect.
+
+```ts title="src/i18n/routing.ts" check=group=next-d1p
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  localePrefix: "prefix_and_default",
+});
+```
+
+- `/en/about` carries no canonical of its own: set it with `getAlternates()` (it names `/about`).
+- A page whose first parameter is a locale code (`/[section]/…` with section `de`) is served at
+  `/en/de/…` but has no link or canonical: its unprefixed URL would be German.
+- `LocalePrefixMode` has four values now: an exhaustive `switch` over it needs this case.
+
+## Custom prefixes: `localePrefixes`
+
+`localePrefixes` gives a locale another URL prefix than its code, one segment:
+
+```ts title="src/i18n/routing.ts" check=group=next-d1c
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "en-GB", "de"],
+  defaultLocale: "en",
+  localePrefixes: { "en-GB": "/uk" },
+});
+```
+
+Every URL of `en-GB` is `/uk/…`: links, the router, `getPathname()`, alternates and every
+`Location`. The rest keeps the code: the `[locale]` folder's param, `useLocale()`, the cookie,
+hreflang (`hreflang="en-GB"`) and `getI18n({ locale })`. `usePathname()` returns the path without
+the prefix. `/en-GB/about` is no locale: the request goes as written (usually a 404). A prefix may
+hold an inner dot (`/v1.2`) and must not be another locale's code or prefix, in any case
+(`prefix_taken`). Under `localePrefix: "never"` the map is checked and does nothing.
+
+## Domains
+
+One host per group of locales: the data in the routing, the behaviour the `domains` function you
+add to its `use` (an app without it ships none of this code):
+
+```ts title="src/i18n/routing.ts" check=group=next-d1
+import { defineRouting, domains } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "fr", "de"],
+  defaultLocale: "en",
+  domains: [
+    { domain: "example.com", defaultLocale: "en", locales: ["en", "fr"] },
+    { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+  ],
+  use: [domains],
+});
+```
+
+```ts title="src/middleware.ts" check=group=next-d1
+import { alternateLinks, createMiddleware } from "@comvi/next/middleware";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware({
+  ...routing,
+  use: [...(routing.use ?? []), alternateLinks()],
+});
+```
+
+- **The host.** `Host`, compared exactly with its port and without case. `X-Forwarded-Host` (its
+  first value) only with `trustForwardedHost: true` in `createMiddleware`, behind a proxy that
+  sets it; otherwise a client would choose its domain. A host that is no configured domain is
+  served as without domains.
+- **Each locale has a home:** the domain where it is the default, else the first that lists it.
+  Every locale is served by a domain (`domain_missing`); the top `defaultLocale` serves an unknown
+  host.
+- **Detection** (`/`, the cookie, `Accept-Language`, `redirectOn: "all"`) chooses among the
+  domain's locales; an unprefixed path is the domain's default. A `detectLocale` answer the host
+  does not serve is the host's default, never a redirect.
+- **Another domain's locale** (`/de/about` on example.com) is one 307 to its home, always with the
+  prefix (`https://example.de/de/about`), the page's localized path in the same response, no
+  cookie, whatever `redirectStatusCode` says. The destination reads the locale from the prefix,
+  records it and, where it is its default, drops the prefix: a page is reached in at most two
+  redirects.
+- **Links** stay on this domain when it serves the locale (relative, prefixed by this domain's
+  default) and go to the home otherwise, absolute, a named switch with its prefix. Such a link is a
+  plain `<a>`: Next.js neither prefetches nor routes it, and nothing writes the cookie (the
+  destination's middleware does); `push` and `replace` to it are full navigations
+  (`location.assign`). The server `<I18nProvider>` tells the browser the request's domain, as data,
+  so the server HTML and the hydrated page have the same hrefs.
+- **Canonical, hreflang and `x-default`** (`getAlternates()`, the `Link` header) are always on the
+  locale's home, absolute; `x-default` is the top default's home. Under `"never"` hreflang stays:
+  a URL shared by two locales of one domain names only that domain's default.
+- **Server helpers** take the host: `getPathname({ locale, href, domain })` and
+  `redirect({ href, locale, domain })` (`domain: (await headers()).get("host")`); without it, as
+  without domains. Absolute URLs are `https:` (`http:` from a development server).
+- `false` for the top default or a domain's default is `domain_default_false` (those defaults
+  share the unprefixed URLs); for another locale it works.
+- `localePrefix` per domain is not available in 0.8 (`later`).
+
+Limits:
+
+- With domains the links depend on the host, so the server `<I18nProvider>` reads the request:
+  pages under it render per request. A page Next.js renders without the middleware (a static
+  export, `force-static`) has the links of an unknown host. `output: "export"` with domains is a
+  build error (`domain_export`): static files have no middleware to read the host.
+- The routing object holds `use`, a list of functions: a Client Component cannot receive it as a
+  prop. `<I18nProvider routing>` hands the browser the routing without it; pass a Client
+  Component only the fields it reads.
+- A `localeCookie.domain` shared by domains that serve different locales (`.example.com` for
+  `fr.example.com` and `de.example.com`) lets a visit to one overwrite the preference the other
+  recorded.
+
+## The `Link` header: `alternateLinks`
+
+`alternateLinks` from `@comvi/next/middleware` (and `/proxy`) adds the `Link` header (Google's
+"localized versions" form) to every page the middleware serves: the URL of the page in each
+locale, absolute, and `x-default`; a locale where the page is `false` is left out. Without domains
+it needs your origin, because the header is never built from `Host` or `X-Forwarded-Host` (behind
+a shared cache a client could set the hreflang others get):
+
+```ts title="src/middleware.ts" check=group=next-d1p
+import { alternateLinks, createMiddleware } from "@comvi/next/middleware";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware({
+  ...routing,
+  use: [...(routing.use ?? []), alternateLinks({ origin: "https://example.com" })],
+});
+```
+
+With `domains`, write `alternateLinks()`: each URL is on its configured domain, and an `origin`
+is an error (`link_origin`). It belongs to the middleware: in the routing's `use` it is
+`use_place` (the browser would ship it).
+
+- No header on a redirect, on the routing's own 404 (a page `false` in the locale), on a page
+  outside i18n, or under `"never"` without domains (one URL serves every locale there).
+- The middleware does not know the page's final status: a page that answers 404 or redirects
+  itself keeps the header. For the header on 200 pages only, set the
+  alternates in the page's metadata with `getAlternates()` instead.
+- The middleware knows no translated slug values: a page with `<LocaleParams>` lists the
+  untranslated ones; set its alternates with `getAlternates({ params })`.
+- The header grows with the locales (60 locales ≈ 5.8 KB): a proxy's response-header buffer may
+  need raising.
+- `alternateLinks`' `origin` is checked in development only (`next build` never evaluates the
+  middleware); in production a missing one sends no header.
+
 ## Routing configuration errors
 
 `defineRouting` checks the routing in development and during `next build`, on the server,
@@ -738,7 +890,8 @@ so a bad option or map fails the build; it never checks at production runtime, a
 checks in development only. A development build names the option and says what is wrong
 (``[@comvi/next] `pathname` is not an option.``); the build gives the code instead
 (``[@comvi/next] `pathname` (unknown_key).``). Options only the middleware sees
-(`localeDetection`, `detectLocale`) are checked in development only. A config passed to
+(`localeDetection`, `detectLocale`, `trustForwardedHost`, the middleware's `use` with
+`alternateLinks`' `origin`) are checked in development only. A config passed to
 `createMiddleware` without `defineRouting`, and every option of an app built with
 `output: "export"` (no middleware), are checked in development only: in production an invalid
 map is not reported and may throw when the middleware is created, throw on a request, or route
@@ -796,6 +949,12 @@ to the wrong page. The codes:
 | `link_origin`          | must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers                   |
 | `use_missing`          | is set, but `use` does not have the function that implements it: import it from the same entry and add it                                                         |
 | `no_url`               | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
+
+One code is this package's own:
+
+| Code            | `domains` …                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `domain_export` | needs a server: next.config `output: "export"` serves static files, where no middleware reads the host |
 
 ## Troubleshooting
 

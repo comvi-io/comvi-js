@@ -55,6 +55,10 @@ export function checkOptions(config: object, allowed: readonly string[]): void {
  * middleware to read the host) is a build error, `domain_export` (core request 3: the code joins
  * the shared table for `nuxt generate` too).
  */
+/** The sentence of `domain_export`, this package's own code (the README table lists it). */
+export const DOMAIN_EXPORT =
+  'needs a server: next.config `output: "export"` serves static files, where no middleware reads the host';
+
 export function checkExport(domains: readonly unknown[] | undefined): void {
   if (
     !domains ||
@@ -64,9 +68,7 @@ export function checkExport(domains: readonly unknown[] | undefined): void {
     return;
   const error = new Error(
     "[@comvi/next] `domains` " +
-      (__DEV__
-        ? 'needs a server: next.config `output: "export"` serves static files, where no middleware reads the host (domain_export)'
-        : "(domain_export)") +
+      (__DEV__ ? DOMAIN_EXPORT + " (domain_export)" : "(domain_export)") +
       ".",
   ) as Error & { code: string };
   error.code = "domain_export";

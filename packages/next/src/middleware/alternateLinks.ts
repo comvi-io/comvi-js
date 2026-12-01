@@ -7,9 +7,10 @@ export interface AlternateLinksOptions {
    * The app's origin (`https://example.com`, a port where it is not the scheme's), required
    * WITHOUT `domains`: the header's absolute URLs are built on it, never on a request header
    * (a reflected `Host` behind a shared cache would let a client poison the hreflang others
-   * get). With `domains` leave it out: each URL is on its locale's configured domain.
+   * get). With `domains` call `alternateLinks()` without options: each URL is on its locale's
+   * configured domain.
    */
-  readonly origin?: string;
+  readonly origin: string;
 }
 
 /**
