@@ -1348,6 +1348,20 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
   expect(internal).not.toContain('rel="alternate"');
 });
 
+test("21b2: useLocaleParams is per request: concurrent renders of two posts never carry each other's values", async ({
+  request,
+}) => {
+  // The values live on the request's Nuxt app: 20 interleaved renders, each its own.
+  const urls = Array.from({ length: 20 }, (_, i) => (i % 2 ? "/post/hello" : "/post/other"));
+  const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
+  pages.forEach((html, i) =>
+    expect([urls[i], testAttr(html, "page-switch-de", "href")]).toEqual([
+      urls[i],
+      urls[i] === "/post/hello" ? "/de/beitrag/hallo" : "/de/beitrag/other",
+    ]),
+  );
+});
+
 test("21c: in a browser: after hydration the layout's switch names the translated slug and lands there; console clean", async ({
   page,
 }) => {

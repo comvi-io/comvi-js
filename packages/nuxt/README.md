@@ -419,9 +419,9 @@ language switch, a `<NuxtLinkLocale locale>` link to the page and hreflang use t
 
 ```vue title="pages/blog/[slug].vue"
 <script setup lang="ts">
-const route = useRoute();
-const { data: post } = await useFetch(`/api/posts/${route.params.slug}`);
-useLocaleParams(() => ({ de: { slug: post.value!.slugs.de } }));
+// The post's slug in the other locales, as your CMS returns it (a value, a ref or a getter).
+const slugs = { de: "hallo", uk: "pryvit" };
+useLocaleParams({ de: { slug: slugs.de }, uk: { slug: slugs.uk } });
 </script>
 ```
 
