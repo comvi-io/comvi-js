@@ -73,3 +73,48 @@ describe("C5 (R1 D1-37): trustForwardedHost without domains is an error in Next 
     expect(code).toBe("trust_without_domains");
   });
 });
+
+describe("C7 (R2c mutation survivors)", () => {
+  const MAP = {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    localePrefix: "always",
+    pathnames: { "/about": { de: "/ueber-uns" } },
+  };
+  const hit = (path: string) =>
+    createMiddleware(MAP as never)(
+      new NextRequest(`https://example.com${path}`, { headers: { "sec-fetch-dest": "document" } }),
+    );
+  const pathOf = (url: string | null) => (url ? new URL(url).pathname : null);
+  it("M16: a mapped page's redirect and rewrite keep the request's trailing slash as written", () => {
+    expect(pathOf(hit("/de/about/").headers.get("location"))).toBe("/de/ueber-uns/");
+    expect(pathOf(hit("/de/ueber-uns/").headers.get("x-middleware-rewrite"))).toBe("/de/about/");
+    expect(pathOf(hit("/de/about").headers.get("location"))).toBe("/de/ueber-uns");
+  });
+});
+
+describe("R3 survivors n23/n28: the routing's 404 rewrite", () => {
+  const config = {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    pathnames: { "/about": { de: false } },
+  };
+  const notFound = (basePath?: string) => {
+    const request = new NextRequest(`https://example.com${basePath ?? ""}/de/about`, {
+      headers: { "sec-fetch-dest": "document" },
+      ...(basePath ? { nextConfig: { basePath } } : {}),
+    } as never);
+    return createMiddleware(config as never)(request);
+  };
+  it("n23: forwards the locale it selected to the not-found page (request and response header)", () => {
+    const r = notFound();
+    expect(new URL(r.headers.get("x-middleware-rewrite")!).pathname).toBe("/_not-found");
+    expect(r.headers.get("x-middleware-request-x-comvi-locale")).toBe("de");
+    expect(r.headers.get("x-comvi-locale")).toBe("de");
+  });
+  it("n28: keeps the base path", () => {
+    expect(new URL(notFound("/base").headers.get("x-middleware-rewrite")!).pathname).toBe(
+      "/base/_not-found",
+    );
+  });
+});

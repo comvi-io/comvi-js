@@ -232,7 +232,16 @@ describe("routing configuration checks in the built files", () => {
   it("alternateLinks without a usable origin throws link_origin at creation, in production too", async () => {
     const prod = await builtPlugins();
     const base = { locales: ["en", "de"], defaultLocale: "en" };
-    for (const origin of [undefined, "x.test", "https://x.test/", "https://x.test/base", "javascript:x"])
+    // (the default ports too: the production fail-safe refuses `:80` / `:443`, review R2c M17)
+    for (const origin of [
+      undefined,
+      "x.test",
+      "https://x.test/",
+      "https://x.test/base",
+      "javascript:x",
+      "https://x.test:443",
+      "http://x.test:80",
+    ])
       expect(
         await call("middleware.js", "createMiddleware", {
           ...base,
@@ -346,5 +355,19 @@ describe("routing configuration checks in the built files", () => {
       pathnames: { "/a": { en: "/EN/b" }, "/b": { en: "/EN/a" } },
     };
     expect(await call("index.server.js", "defineRouting", config)).toContain("(locale_segment)");
+  });
+});
+
+// Review R2c M34: the production server `defineRouting` checks during `next build` only off the
+// Edge (`NEXT_RUNTIME !== "edge"`, which Next inlines in the middleware build): read here at the
+// unit level on the production entry, the two runtimes in one build phase.
+describe("the server defineRouting's build-time check reads NEXT_RUNTIME", () => {
+  it("nodejs: the code; edge: no check", async () => {
+    const bad = { locales: ["en"], defaultLocale: "de" };
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    expect(await call("index.server.js", "defineRouting", bad)).toContain("(default_locale)");
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    expect(await call("index.server.js", "defineRouting", bad)).toBe("no error");
   });
 });
