@@ -1,8 +1,9 @@
 // GENERATED from packages/locale-routing/src/alternate-links.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { alternatesOf, pathAlternates, type Alternates } from "./alternates";
+import { collectAlternates, pathAlternates, type Alternates } from "./alternates";
+import { outsideI18n } from "./pathnames";
 import { requestHost } from "./host";
-import { hasPrefixes } from "./url";
+import { hasPrefixes, plainPageUrl } from "./url";
 import type { RoutingPlugin } from "./plugins";
 
 // ---------------------------------------------------------------------------
@@ -65,7 +66,20 @@ export const alternateLinks: RoutingPlugin = {
         if (!hasPrefixes(routing.localePrefix) && !destOf) return undefined;
         const alternates =
           info.ref && compiled
-            ? alternatesOf(compiled, routing, info.ref, info.locale, true, undefined, destOf)
+            ? outsideI18n(compiled, info.ref.key)
+              ? {}
+              : // `alternatesOf` without values (no encoder on the Edge): the same URLs
+                collectAlternates(
+                  routing.locales,
+                  routing.defaultLocale,
+                  info.locale,
+                  true,
+                  (l) =>
+                    plainPageUrl(compiled, routing, info.ref!, l, {
+                      op: 2,
+                      dest: destOf && destOf(l, 2),
+                    }) || undefined,
+                )
             : pathAlternates(routing, info.path, info.locale, true, destOf);
         const host = requestHost(
           request.header("host"),

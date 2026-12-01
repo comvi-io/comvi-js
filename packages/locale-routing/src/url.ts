@@ -298,6 +298,21 @@ function urlPath(
 }
 
 /**
+ * {@link pageUrl} without translated values: the same URL, `""` where it has none. For the Edge
+ * middleware's `Link` header (D1): it brings no parameter encoder, values or error text.
+ */
+export function plainPageUrl(
+  c: CompiledPathnames,
+  routing: RoutingShape,
+  ref: PageRef,
+  locale: string,
+  o: FinishOptions = {},
+): string {
+  const found = urlPath(c, routing, ref, locale, o, true);
+  return found ? finishUrl(found[1], found[0], locale, o) : "";
+}
+
+/**
  * Does the page have a URL in `locale` for operation `op` (default 0)? Exactly
  * `pageUrl(c, routing, ref, locale, { op }) !== ""` (no translated values): `false` where the
  * page is `false` in the locale, for a page outside i18n under a switch or SEO, where its URL

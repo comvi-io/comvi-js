@@ -13,7 +13,9 @@ import {
   domainDestOf,
   domains,
   linkHeaderValue,
+  pageUrl,
   pathAlternates,
+  plainPageUrl,
   routingPlugins,
   templateRef,
   type DomainConfig,
@@ -161,5 +163,23 @@ describe("the alternateLinks plugin on a continued response", () => {
     expect(
       p.continued(req, {}, { locale: "en", ref: { key: "/admin", captures: {} }, path: "/admin" }),
     ).toEqual({});
+  });
+});
+
+describe("plainPageUrl is pageUrl without values (the header's Edge path brings no encoder)", () => {
+  it("every page, locale, op, with and without a destination", () => {
+    const refs = [
+      { key: "/about", captures: {} },
+      { key: "/admin", captures: {} },
+      templateRef(c, "/blog/[slug]", { slug: "x" }),
+      templateRef(c, "/blog/[slug]", { slug: "de" }),
+    ];
+    for (const ref of refs)
+      for (const l of LOCALES)
+        for (const op of [0, 1, 2] as const)
+          for (const dest of [undefined, seo(l, op)])
+            expect(plainPageUrl(c, R, ref, l, { op, dest })).toBe(
+              pageUrl(c, R, ref, l, { op, dest }),
+            );
   });
 });
