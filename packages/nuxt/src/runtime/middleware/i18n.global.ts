@@ -17,6 +17,7 @@ import { detectLocale } from "../utils/detect";
 import { offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
 import {
   finishUrl,
+  prefixUse,
   redirectStatus,
   splitLocalePrefix,
   type LocaleVia,
@@ -232,7 +233,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // this redirect inside the same request, and that run answers with this redirect's response:
   // it records nothing either (the mark below); the browser's request for the Location writes
   // it. A redirect that drops the request's prefix (the named switch) still writes it.
-  const dropsPrefix = !!urlLocale && !extractLocaleFromPath(localized, locales);
+  // By the mode, never by reading the target (the D2 fix round): `/en/de/about` drops `en` and
+  // lands on a path that starts with another locale code.
+  const dropsPrefix = !!urlLocale && prefixUse(localePrefix, rendered === defaultLocale) !== 1;
   const via = reselected || followed ? "detected" : detected.via;
   const deferred = verdict === true && via === "path" && !dropsPrefix;
   /** This response writes the locale cookie (5.9 decides the status after it). */
