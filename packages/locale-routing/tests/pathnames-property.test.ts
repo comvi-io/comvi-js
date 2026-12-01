@@ -839,6 +839,8 @@ export interface GateResult {
   oracleChecked: number;
   /** Next: a captured `_NEXTSEP_…` segment, which Next's matcher strips (named case) */
   nextSep: number;
+  /** the leading-locale limit ended on another page than the one promised (named) */
+  limitIdentity: number;
   /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
   malformedVueParam: number;
   /** ... on which Next's route matcher throws */
@@ -870,6 +872,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     rootCatchAll: 0,
     oracleChecked: 0,
     nextSep: 0,
+    limitIdentity: 0,
     malformedVueParam: 0,
     malformedNextThrows: 0,
     withRankedIntersection: 0,
@@ -1036,28 +1039,38 @@ function defects(config: Config, result?: GateResult): string[] {
         const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
         // (in any case: the prefix is read case-insensitively, B1r2 item 5)
         if (!prefixed && localeOf(want.split("/")[1]!, locales)) {
-          if (mode === "never") {
-            // The NAMED LIMIT of `never` (matrix row "/en/en/q is TWO redirects"): each
-            // response removes ONE recognized prefix (the next segment may be a real one),
-            // so a path that begins with k locale codes reaches its page in at most k
-            // redirects, each removing one, and the last one stands.
-            let k = 0;
-            for (const segment of path.split("/").slice(1)) {
-              if (!localeOf(segment, locales)) break;
-              k++;
-            }
-            const chain = [path, want];
-            let at = middleware(config, c, want, first.locale, false, detector);
-            while (at.status === 307 && chain.length <= k + 1) {
-              chain.push(at.location!);
-              at = middleware(config, c, at.location!, at.locale, false, detector);
-            }
-            if (at.status !== 200 || chain.length - 1 > k)
-              out.push(
-                `(a, never limit) ${path} [cookie ${cookie}] -> ${chain.slice(1).join(" -> ")}: more than ${k} redirect(s) for ${k} leading locale code(s)`,
-              );
-            if (result) result.neverLimit++;
-          } else if (result) result.e2++; // E2 (B.5): `/[category]`, category `de`, `as-needed`
+          // The NAMED LEADING-LOCALE LIMIT (B1r item 10, B1r2 item 7): the target begins with
+          // a locale code and its locale has no prefix, so the next request reads that code
+          // as a prefix (`never`: `/en/en/q`; `as-needed`: E2, `/[category]` = `de`). Each
+          // response removes one; a path that begins with k locale codes ends, within k
+          // redirects, on the page its URL names without the code, which may differ from
+          // the identity the first response promised: counted, never skipped silently.
+          let k = 0;
+          for (const segment of path.split("/").slice(1)) {
+            if (!localeOf(segment, locales)) break;
+            k++;
+          }
+          const chain = [path, want];
+          let at = middleware(config, c, want, first.locale, false, detector);
+          while (at.status === 307 && chain.length <= k + 1) {
+            chain.push(at.location!);
+            at = middleware(config, c, at.location!, at.locale, false, detector);
+          }
+          if (at.status !== 200 || chain.length - 1 > k)
+            out.push(
+              `(a, leading-locale limit) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] -> ${chain.slice(1).join(" -> ")}: more than ${k} redirect(s) for ${k} leading locale code(s)`,
+            );
+          const promised = first.page;
+          if (
+            promised &&
+            (!at.page || at.page.key !== promised.key || !same(at.page.captures, promised.captures))
+          ) {
+            if (result) result.limitIdentity++;
+          }
+          if (result) {
+            if (mode === "never") result.neverLimit++;
+            else result.e2++;
+          }
           continue;
         }
         const second = middleware(config, c, want, first.locale, false, detector);
@@ -1532,6 +1545,7 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.e2, summary).toBeGreaterThan(0);
     expect(result.neverLimit, summary).toBeGreaterThan(0);
     expect(result.nextSep, summary).toBeGreaterThan(0);
+    expect(result.limitIdentity, summary).toBeGreaterThan(0);
     expect(result.malformedVueParam, summary).toBeGreaterThan(0);
     expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
@@ -1597,6 +1611,31 @@ describe("the property gate (design note F.2 #1)", () => {
     });
     expect(defects(NEVER_SLUG)).toEqual([]);
   });
+
+  it.each(["as-needed", "never"] as const)(
+    "the named leading-locale limit changes the page (%s, detector en): /de/en/q promises /[x]/q, renders /q",
+    (mode) => {
+      const config: Config = {
+        grammar: "next",
+        locales: ["en", "de"],
+        mode,
+        map: { "/[x]/q": {}, "/q": {} },
+      };
+      const c = compilePathnames(config.map, false)!;
+      const first = middleware(config, c, "/de/en/q", "de", false, "en");
+      expect(first).toMatchObject({
+        status: 307,
+        location: "/en/q",
+        page: { key: "/[x]/q", captures: { x: "en" } },
+      });
+      const second = middleware(config, c, "/en/q", "en", false, "en");
+      expect(second).toMatchObject({ status: 307, location: "/q" });
+      expect(middleware(config, c, "/q", "en", false, "en")).toMatchObject({
+        status: 200,
+        page: { key: "/q" },
+      });
+    },
+  );
 
   it("the owner chain ends at its third page in one request", () => {
     const c = compilePathnames(OWNER_CHAIN.map, false)!;
