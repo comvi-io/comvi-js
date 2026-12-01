@@ -11,8 +11,13 @@ const rest = (pathname: string, config: RoutingConfig) =>
 
 export const pageOf = (): undefined => undefined;
 export const publicPath = (_page: unknown, path: string): string => path;
-export const settle = (_r: unknown, _p: unknown, pathname: string, localized: string) =>
-  localized === pathname ? undefined : true;
+export const settle = (
+  _r: unknown,
+  _p: unknown,
+  pathname: string,
+  localized: string,
+  _exact?: boolean,
+) => (localized === pathname ? undefined : true);
 
 export function routeNameIn(name: string, locale: string, config: RoutingConfig): string {
   const { source } = parseRouteName(name, config.locales);

@@ -28,6 +28,8 @@ import {
   setMockI18n,
   setMockRoute,
   setRouterOverride,
+  setMockCookie,
+  getMockCookieWrites,
 } from "./mocks/nuxt-app";
 import { setPathnames } from "./mocks/comvi-pathnames";
 import { useNuxtApp, useState } from "#app";
@@ -798,5 +800,54 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
     setupInert();
     const wrapper = mount(NuxtLinkLocale, { props: { to: "" }, slots: { default: () => "x" } });
     expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(true);
+  });
+});
+
+describe("fix round 2, small items", () => {
+  it("a table defect at a decoded non-ASCII URL is a 404, not a redirect to the same URL", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "a", path: "/a" },
+      { name: "b", path: "/b" },
+    ];
+    const { router, tables } = app(pages, { "/a": { de: "/über" } });
+    // Planted defect: the German record of /a is named as /b's.
+    const names = tables.names.map(([n, e]): [string, [string, string, string]] =>
+      n === "a___de" ? [n, ["b", "/b", "de"]] : [n, e],
+    );
+    setPathnames({ "/a": { de: "/über" }, "/b": {} }, { unprefixed: ["en"], names });
+    setMockI18n(fakeInstance("de"));
+    const r = router.resolve("/de/%C3%BCber");
+    const result = (await middleware({
+      name: r.name,
+      path: "/de/über",
+      fullPath: "/de/über",
+      params: {},
+      matched: r.matched,
+      query: {},
+    })) as { aborted?: { statusCode: number }; path?: string };
+    expect(result.aborted?.statusCode).toBe(404);
+  });
+
+  it("the cookie is written once per request, after the verdict, also when the error render runs the middleware again", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    const event = { context: {}, node: { req: { url: "/de/artikel/x" } } };
+    for (let i = 0; i < 2; i++) {
+      setMockI18n(fakeInstance("en"));
+      (useNuxtApp() as { ssrContext?: unknown }).ssrContext = { event };
+      setMockCookie("comvi_locale", "en");
+      const r = router.resolve("/de/artikel/x");
+      await middleware({
+        name: r.name,
+        path: r.path,
+        fullPath: r.fullPath,
+        params: r.params as Record<string, string>,
+        matched: r.matched,
+        query: {},
+      });
+    }
+    expect(getMockCookieWrites("comvi_locale").filter((v) => v === "de")).toEqual(["de"]);
   });
 });

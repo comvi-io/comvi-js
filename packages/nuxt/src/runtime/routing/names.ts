@@ -60,6 +60,7 @@ export interface RoutingApi {
     page: PageRef | undefined,
     pathname: string,
     localized: string,
+    exact: boolean,
   ): true | undefined | unknown;
   /** The route of the page a route name names, in a locale. */
   routeNameIn(name: string, locale: string, config: RoutingConfig): string;

@@ -135,9 +135,14 @@ export function settle(
   page: PageRef | undefined,
   pathname: string,
   localized: string,
+  exact: boolean,
 ) {
   if (sameUrl(localized, pathname) && sameIdentity(route, page, pathname)) return undefined;
-  if (localized !== pathname) return true;
+  // `exact`: `pathname` is the spelling the browser sent (a client navigation, or the server's
+  // request line), so a redirect to another spelling lands on it. Otherwise (a server that
+  // hands a decoded path) another page at a spelling of the map's URL is a table defect,
+  // never a redirect to the same URL, which the server would decode again (fix round 2).
+  if (exact ? localized !== pathname : !sameUrl(localized, pathname)) return true;
   if (import.meta.dev)
     throw new Error(
       `[@comvi/nuxt] ${pathname} matched the route "${String(route.name)}", but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,

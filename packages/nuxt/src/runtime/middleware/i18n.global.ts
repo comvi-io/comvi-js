@@ -45,6 +45,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   let { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
   /** The request line's spelling replaced the route's: a redirect is an HTTP one (below). */
   let spelled = false;
+  /** On the server: the request line was read (its spelling is this route's, byte for byte). */
+  let exactRaw = false;
   // A direct entry is judged on the request as the browser sent it (fix round 2, B-1): Nitro
   // hands Nuxt's router a DECODED path, so `/de/artikel/%6Eeu` would be served as the page of
   // `/de/artikel/neu` and the browser, which routes the address bar as written, would hydrate
@@ -66,6 +68,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
           return p;
         }
       };
+      if (path === pathname) exactRaw = true;
       if (path !== pathname && decode(path) === decode(pathname)) {
         pathname = path;
         suffix = request.suffix;
@@ -131,23 +134,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const rendered = i18n.locale;
-  // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
-  // records the locale it shows, except the default locale an unprefixed path names (an
-  // opened link is not a choice of language). In the browser a navigation records it only
-  // when it lands on another locale's prefixed URL (a named switch goes to one), and only
-  // once the navigation commits: a later guard may still abort it (`utils/target.ts`).
-  if (import.meta.server) {
-    if (cookie && !detected.implied && cookie.value !== rendered && isDocumentRequest())
-      cookie.value = rendered;
-  } else if (
-    cookie &&
-    rendered !== shown &&
-    cookie.value !== rendered &&
-    extractLocaleFromPath(pathname, locales) === rendered
-  ) {
-    state._comviCookie = { ref: cookie, value: rendered };
-  }
-
   // Prefix modes are applied against the locale that actually rendered: a switch that failed
   // keeps the locale on screen, and the page's URL is that locale's. A leading run of `/` and
   // `\` left by the prefix (`/en//evil.com`) would be another origin to the browser and an
@@ -160,7 +146,37 @@ export default defineNuxtRouteMiddleware(async (to) => {
   );
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
-  const verdict = settle(to, page, pathname, localized);
+  const verdict = settle(to, page, pathname, localized, !import.meta.server || spelled || exactRaw);
+  // An answer that is not the page or a redirect (the 404 of a table defect) records nothing.
+  if (verdict === undefined || verdict === true) {
+    // Routing contract 2.4, the same rule as `@comvi/next`. On the server a document load
+    // records the locale it shows, except the default locale an unprefixed path names (an
+    // opened link is not a choice of language). In the browser a navigation records it only
+    // when it lands on another locale's prefixed URL (a named switch goes to one), and only
+    // once the navigation commits: a later guard may still abort it (`utils/target.ts`).
+    // Written once per request (fix round 2): Nuxt's error render runs this middleware again
+    // on the same request, which must not send a second Set-Cookie.
+    if (import.meta.server) {
+      const context = nuxtApp.ssrContext?.event?.context as { _comviCookie?: string } | undefined;
+      if (
+        cookie &&
+        !detected.implied &&
+        cookie.value !== rendered &&
+        context?._comviCookie !== rendered &&
+        isDocumentRequest()
+      ) {
+        cookie.value = rendered;
+        if (context) context._comviCookie = rendered;
+      }
+    } else if (
+      cookie &&
+      rendered !== shown &&
+      cookie.value !== rendered &&
+      extractLocaleFromPath(pathname, locales) === rendered
+    ) {
+      state._comviCookie = { ref: cookie, value: rendered };
+    }
+  }
   if (verdict !== undefined) {
     if (verdict !== true) return verdict;
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
