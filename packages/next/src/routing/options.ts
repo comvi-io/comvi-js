@@ -1,13 +1,4 @@
-import { DEFINE_ROUTING_KEYS } from "@comvi/locale-routing";
-
 declare const __DEV__: boolean;
-
-/**
- * The keys of `defineRouting` (routing contract 2.1): the shared list plus `use` (review S3 of
- * lot D1: the plugins are a key of the ROUTING object, so every URL producer reads them; core
- * request 2 of the lot D1-Next report adds it to `DEFINE_ROUTING_KEYS`).
- */
-export const ROUTING_KEYS: readonly string[] = [...DEFINE_ROUTING_KEYS, "use"];
 
 /**
  * Routing contract 5.4: `domains` with next.config `output: "export"` (static files, no

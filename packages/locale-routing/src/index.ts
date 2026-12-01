@@ -171,7 +171,11 @@ export function splitLocalePrefix(
   return { locale, rest: normalized.slice(first!.length + 1) || "/" };
 }
 
-/** `defineRouting` (seen by the client too): the keys of routing contract 2.1. */
+/**
+ * `defineRouting` (seen by the client too): the keys of routing contract 2.1, `use` included
+ * (lot D1 review S3: the plugins are a key of the ROUTING object, so every URL producer reads
+ * them).
+ */
 export const DEFINE_ROUTING_KEYS = [
   "locales",
   "defaultLocale",
@@ -181,6 +185,7 @@ export const DEFINE_ROUTING_KEYS = [
   "domains",
   "localePrefixes",
   "trailingSlash",
+  "use",
 ] as const;
 /** `createMiddleware` (server only): the same plus the server's own (written out, not spread: a spread keeps the list in a bundle that does not use it). */
 export const MIDDLEWARE_KEYS = [

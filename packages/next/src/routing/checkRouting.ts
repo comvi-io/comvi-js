@@ -4,6 +4,7 @@ import {
   checkRoutingOptions,
   checkUse,
   compilePathnames,
+  DEFINE_ROUTING_KEYS,
   resolvePath,
   routingPlugins,
   validateDomains,
@@ -12,7 +13,7 @@ import {
   type PluginRouting,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
-import { checkExport, ROUTING_KEYS } from "./options";
+import { checkExport } from "./options";
 
 declare const __DEV__: boolean;
 
@@ -21,7 +22,7 @@ declare const __DEV__: boolean;
  * A module of its own: the production client build never imports it (lot B-Next fix S3).
  */
 export function checkRouting(config: Routing, localePrefixes?: unknown): void {
-  checkRoutingOptions(config, ROUTING_KEYS, "@comvi/next");
+  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
   // 5.6: the map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
   // 5.4, 5.12: each entry of `use` a built-in plugin, none middleware-only (`use_place`), the

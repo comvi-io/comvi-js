@@ -17,7 +17,6 @@ import {
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
-import { ROUTING_KEYS } from "../src/routing/options";
 import { domains } from "../src/routing/domains";
 
 const EXPECTED = {
@@ -82,9 +81,7 @@ function answer(settings: object, path: string) {
 }
 
 it("the exported lists are the expected schema", () => {
-  // (`use` is this adapter's addition to the shared list until core request 2 of lot D1-Next)
-  expect([...ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
-  expect([...DEFINE_ROUTING_KEYS, "use"].sort()).toEqual([...EXPECTED.defineRouting].sort());
+  expect([...DEFINE_ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
   expect([...MIDDLEWARE_KEYS].sort()).toEqual([...EXPECTED.createMiddleware].sort());
 });
 

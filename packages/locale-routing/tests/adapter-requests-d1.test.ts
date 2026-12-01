@@ -7,6 +7,7 @@ import {
   ADAPTER_LATER_KEYS,
   ADAPTER_LATER_VALUES,
   checkRoutingOptions,
+  DEFINE_ROUTING_KEYS,
   LATER_KEYS,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
@@ -102,5 +103,14 @@ describe("(a) Next 1, Nuxt R1: the shared check takes the D1 options of both ada
           message: expect.stringContaining("`" + place + "domains` must be an object"),
         }),
       );
+  });
+});
+
+describe("(b) Next 2: `use` is a key of the routing object", () => {
+  it("DEFINE_ROUTING_KEYS has it; the routing's check takes it", () => {
+    expect(DEFINE_ROUTING_KEYS).toContain("use");
+    expect(() =>
+      checkRoutingOptions({ ...BASE, use: [] }, DEFINE_ROUTING_KEYS, "@comvi/next"),
+    ).not.toThrow();
   });
 });
