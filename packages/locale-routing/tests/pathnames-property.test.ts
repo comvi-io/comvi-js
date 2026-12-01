@@ -188,6 +188,14 @@ function generate(rng: () => number, grammar: Grammar): Config {
     for (const locale of locales) {
       if (!chance(0.55)) continue;
       values[locale] = chance(0.85) ? translate(key) : template(VALUE_LITERALS);
+      // B1r3: rarely a first segment that is a locale code in another case (`/EN/b`), which
+      // the prefix reader takes as a prefix: rejected (`locale_segment`), and (a) shows why.
+      const v = values[locale]!.split("/");
+      if (chance(0.04) && !v[1]!.includes("[")) {
+        const code = pick(locales);
+        v[1] = chance(0.5) ? code.toUpperCase() : code[0]!.toUpperCase() + code.slice(1);
+        values[locale] = v.join("/");
+      }
     }
     map[key] = values;
   }
@@ -1350,7 +1358,7 @@ function witness(config: Config, code: string, message: string): string | undefi
         ? text
         : undefined;
     case "locale_segment":
-      return locales.includes(text.split("/")[1]!) ? text : undefined;
+      return localeOf(text.split("/")[1]!, locales) ? text : undefined;
     case "key_chars":
       return first.value === undefined &&
         text.split("/").some((s) => !s.includes("[") && /[^A-Za-z0-9._~-]/.test(s))
@@ -1558,6 +1566,8 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.neverLimit, summary).toBeGreaterThan(0);
     expect(result.nextSep, summary).toBeGreaterThan(0);
     expect(result.limitIdentity, summary).toBeGreaterThan(0);
+    // B1r3: the case-variant first segments are rejected for a real defect of the model
+    expect(result.rejectedWithDefect.locale_segment ?? 0, summary).toBeGreaterThan(0);
     expect(result.malformedVueParam, summary).toBeGreaterThan(0);
     expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
@@ -1715,6 +1725,7 @@ describe("the property gate (design note F.2 #1)", () => {
   });
 
   it("B1r3: the bucketed validator gives every corpus configuration the verdict of the one it replaced", () => {
+    let caseRule = 0;
     for (const config of [...corpus(), ...MUST_ACCEPT.map(([, c]) => c)]) {
       const opts = {
         emptyRest: config.grammar === "nuxt",
@@ -1728,8 +1739,16 @@ describe("the property gate (design note F.2 #1)", () => {
           return (error as Error).message;
         }
       };
-      expect(verdict(validatePathnames), JSON.stringify(config)).toBe(verdict(validateBefore));
+      const after = verdict(validatePathnames);
+      // The one deliberate change since the reference: a first segment that is a locale code
+      // in another case is `locale_segment` now (B1r3); every other verdict is identical.
+      if (/must not start with a locale code \("[^"]+", the locale "/.test(after)) {
+        caseRule++;
+        continue;
+      }
+      expect(after, JSON.stringify(config)).toBe(verdict(validateBefore));
     }
+    expect(caseRule).toBeGreaterThan(0);
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {

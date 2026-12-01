@@ -281,6 +281,26 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
   ],
   locale_segment: [
     {
+      // B1r3: the prefix is read in any case, so /EN/b is the English prefix: endless
+      // redirect /a -> /EN/b -> /EN/a -> ... (as-needed, default en)
+      why: "a value starting with a locale code in another case (an endless redirect)",
+      run: () =>
+        validatePathnames({ "/a": { en: "/EN/b" }, "/b": { en: "/EN/a" } }, ["en", "de"], PKG),
+      message:
+        /pathnames\["\/a"\]\["en"\]` must not start with a locale code \("EN", the locale "en"\)/,
+    },
+    {
+      why: "a value that is another locale's home in another case (/about -> /DE -> /de)",
+      run: () => validatePathnames({ "/about": { en: "/DE" } }, ["en", "de"], PKG),
+      message: /\("DE", the locale "de"\)\.$/,
+    },
+    {
+      why: "a key starting with a locale code in another case, under never too",
+      run: () => check({ "/De/x": {} }, NEVER),
+      message:
+        /pathnames\["\/De\/x"\]` must not start with a locale code \("De", the locale "de"\)/,
+    },
+    {
       why: "a key starting with a locale code",
       run: () => validatePathnames({ "/de/about": { uk: "/pro" } }, LOCALES, PKG),
       message: /pathnames\["\/de\/about"\]` must not start with a locale code \("de"\)/,

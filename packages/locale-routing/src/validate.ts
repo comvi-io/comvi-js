@@ -190,7 +190,16 @@ export function validatePathnames(
     if (segments.some((s) => s === "." || s === ".."))
       throw routingError(pkg, "dot_segment", where);
     const first = segments[1]!;
-    if (locales.includes(first)) throw routingError(pkg, "locale_segment", where, ` ("${first}")`);
+    // The prefix is read in any case (B1r2 item 5), in every mode (under `never` too, where a
+    // leading locale code is read as a prefix and removed): so is this rule (B1r3).
+    const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
+    if (code !== undefined)
+      throw routingError(
+        pkg,
+        "locale_segment",
+        where,
+        code === first ? ` ("${first}")` : ` ("${first}", the locale "${code}")`,
+      );
     const t = parseTemplate(path, !!opts && opts.emptyRest);
     if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
     // Nuxt's `/[[x]]` alone matches "/" (B1r item 12: no route can keep it off the index page
