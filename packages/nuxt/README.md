@@ -545,14 +545,15 @@ params by name and the router builds the URL.
 
 ```vue title="pages/blog/[slug].vue"
 <script setup lang="ts">
-// The post's slug in the other locales, as your CMS returns it (a value, a ref or a getter).
-const slugs = { de: "hallo", uk: "pryvit" };
-useLocaleParams({ de: { slug: slugs.de }, uk: { slug: slugs.uk } });
+// The post's slug in every locale, as your CMS returns it (a value, a ref or a getter).
+const slugs = { en: "hello", de: "hallo", uk: "pryvit" };
+useLocaleParams({ en: { slug: slugs.en }, de: { slug: slugs.de }, uk: { slug: slugs.uk } });
 </script>
 ```
 
-The values are decoded; `undefined`, like a param a locale does not give, keeps the value on
-screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
+List every locale, the default included: a locale the values do not give keeps the value on
+screen, so on the German page an English link without `en` would carry the German slug. The values
+are decoded; `undefined`, like a param a locale does not give, keeps the value on screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
 `..`, a list for a single param) throws where you give it (`param_unknown`, `param_missing`,
 `param_value`, `param_kind`); in production that locale simply has no URL (the switch gives `""`,
 hreflang leaves it out).
@@ -756,27 +757,27 @@ header buffer may need raising. Under `prefix_and_default` the header carries no
 
 ### Build errors of these keys
 
-| Code                    | When                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prefix_value`          | a `localePrefixes` value is not one segment after `/`                                                                                      |
-| `prefix_taken`          | a prefix is another locale's code or prefix (without case)                                                                                 |
-| `page_not_object`       | `localePrefixes` is not an object of locales                                                                                               |
-| `domain_entry`          | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                       |
-| `domain_host`           | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                        |
-| `domain_duplicate`      | two entries have one host (without case)                                                                                                   |
-| `domain_missing`        | a locale is in no domain                                                                                                                   |
-| `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                |
-| `domain_static`         | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                          |
-| `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                        |
-| `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                     |
-| `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                           |
-| `later`                 | `domains[].localePrefix`: a prefix mode per domain is not available yet                                                                    |
-| `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                     |
-| `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                        |
-| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`)                                                                        |
-| `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
-| `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
-| `layer_merge`           | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
+| Code                    | When                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prefix_value`          | a `localePrefixes` value is not one segment after `/`                                                                                                                 |
+| `prefix_taken`          | a prefix is another locale's code or prefix (without case)                                                                                                            |
+| `page_not_object`       | `localePrefixes` is not an object of locales                                                                                                                          |
+| `domain_entry`          | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                                                  |
+| `domain_host`           | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                                                   |
+| `domain_duplicate`      | two entries have one host (without case)                                                                                                                              |
+| `domain_missing`        | a locale is in no domain                                                                                                                                              |
+| `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                                           |
+| `domain_static`         | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                                                     |
+| `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                                                   |
+| `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                                                |
+| `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                                                      |
+| `later`                 | `domains[].localePrefix`: a prefix mode per domain is not available yet                                                                                               |
+| `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                                                |
+| `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                                                   |
+| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`), in any app: a locale coded `api` needs a custom prefix                                           |
+| `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
+| `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                                              |
+| `layer_merge`           | an array option (`locales`, `namespaces`, `localeDetection.order`, `domains`, …) or one `pathnames` or `localePrefixes` key set in two layers, even to the same value |
 
 ## Layers
 
@@ -800,8 +801,8 @@ value (`defaultLocale`, `trailingSlash`, `localeDetection.redirectOn`), and obje
 by field. Nuxt concatenates arrays, so an array from two layers would become a value neither
 layer wrote (`localeDetection.order: ["cookie"]` in the app plus a layer's order would detect by
 `Accept-Language` too): every array option (`locales`, `namespaces`, `fallbackLocale` as a list,
-`localeDetection.order`, `domains`) set in two layers stops the build (`layer_merge`, naming the layers);
-set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
+`localeDetection.order`, `domains`) set in two layers stops the build (`layer_merge`, naming the layers),
+even when both write the same list; set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
 every build check above sees them.
 
 ## What is public
