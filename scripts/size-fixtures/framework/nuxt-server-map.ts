@@ -12,15 +12,8 @@ import T from "@comvi/nuxt/dist/runtime/components/T.js";
 import NuxtLinkLocale from "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js";
 // What `#build/comvi.pathnames` is in an app WITH `comvi.pathnames`: the core's matcher and the
 // route name table (the map's data, `#build/comvi.pathnames-data`, is the app's and external).
-import {
-  pageOf,
-  publicPath,
-  settle,
-  routeNameIn,
-  currentPath,
-  alternatePath,
-  localizeHref,
-} from "@comvi/nuxt/dist/runtime/routing/with-map.js";
+// Every export, as the template's `export *` re-exports them (no list of names to go stale).
+import * as routing from "@comvi/nuxt/dist/runtime/routing/with-map.js";
 import { useTranslation } from "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js";
 import requestEnd from "@comvi/nuxt/dist/runtime/server/plugins/comvi.js";
 
@@ -34,7 +27,7 @@ console.log(
   useLocaleHead,
   T,
   NuxtLinkLocale,
-  [pageOf, publicPath, settle, routeNameIn, currentPath, alternatePath, localizeHref],
+  routing,
   useTranslation,
   requestEnd,
 );

@@ -2508,3 +2508,34 @@ What cost the bytes: S2, the stage-4 prefix decision factored out of `finishUrl`
 helper that `pageUrl` shares (every row that bundles `finishUrl`); N1/N2, the `false_overlap`
 sentence and fix and the longer `false_param` sentence (the rows that keep the validator's
 text: the Next proxy and the Nuxt module). S1, S3, N3/N4, N9 and the tests moved no row.
+
+## 2026-12-01: lot C1-Nuxt (`false`, `never` + `pathnames`, params, `useLocaleParams`), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Four rows
+rebaselined to the measured value (budget = ceiling = ceil(measured × 1.05)); `fw-nuxt-module`
+moved within its budget. The four runtime fixtures now import `#build/comvi.pathnames`'s module
+as a namespace (`import * as routing`), as the template's `export *` does, instead of listing
+its exports by name (the list went stale when the routing API changed): at the lot's start that
+alone is +82 / +94 / +79 / +109 B (client / client-map / server / server-map). Measured with
+`runSizeCheck` on the Nuxt rows, `packages/nuxt/src` checked out at each lot commit and built
+(the fixtures as at the end):
+
+| Step (commit)                                                             |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`1e9bbefa`, integration 266ae143 merged)                           |     11,927 |     14,567 |     12,513 |     15,128 |     27,677 |
+| A build: `false` routes, `false_nested`, core U (`642777a8`)              |          0 |          0 |          0 |          0 |       +299 |
+| A middleware: t 1 / t 2, reselection, 404 (`392ded42`)                    |       +280 |       +217 |       +265 |       +210 |          0 |
+| A composables/head: `routeUrl`, `alternatesOf`, inert switch (`2a05693c`) |         −3 |       +124 |         −4 |       +127 |          0 |
+| B `never` + `pathnames`: slug, `___default` names (`1c96a677`)            |        +66 |       +127 |        +60 |       +131 |        +74 |
+| C params: `encodeCaptures`, template form (`ec735cd0`)                    |        +53 |       +110 |        +56 |       +125 |          0 |
+| C `useLocaleParams` (`0d0f0dd7`)                                          |       +150 |       +225 |       +126 |       +188 |         +7 |
+| fixes from the real app (`8b6d809a`)                                      |        +34 |        +41 |        +30 |        +39 |          0 |
+| core review round merged (`6d932f76`)                                     |         −2 |       +191 |        +12 |       +184 |       +332 |
+| review pick-up: reselection by `pageUrl` (`d6cfbbc6`)                     |        +17 |         +8 |        +10 |        +13 |          0 |
+| **end**                                                                   | **12,522** | **15,610** | **13,068** | **16,145** | **28,389** |
+
+Budgets: client 12,438 → 13,149; client-map 15,197 → 16,391; server 13,056 → 13,722; server-map
+15,770 → 16,953; module 28,926 (unchanged). An app without a map still ships no matcher (the
+esbuild graph gate and the client text checks are unchanged and green); what it pays is the
+middleware's 5.3 branches, `useLocaleParams` (consulted by the switch, the link and the head) and
+the `alternates`/`routeUrl` seam.

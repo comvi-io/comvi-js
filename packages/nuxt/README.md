@@ -470,6 +470,11 @@ Limits:
 - On Nuxt 3.7 a build error of the module exits 0 without `.output` (Nuxt's own handling of a
   failing routes template): a CI should check that `.output` exists.
 - A `definePageMeta` route field whose value is computed (not a literal) is not detected.
+- `nuxt generate` (checked on Nuxt 3.21 and 4.6): pages outside i18n and every locale's pages
+  are written; a URL that answers 404 (a prefix on a page outside i18n, a locale switched off) is
+  no file, and Nuxt reports it as a prerender error if you list it; a redirect is a meta refresh
+  to the default locale's URL (there is no cookie or header at build time), so under `never` a
+  path two locales share goes to the default locale's page.
 - `useTranslation(event)` in a server route does not read the locale of a path under `never`
   (a server route is not a page).
 

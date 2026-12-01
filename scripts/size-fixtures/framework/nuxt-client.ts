@@ -14,15 +14,8 @@ import T from "@comvi/nuxt/dist/runtime/components/T.js";
 import NuxtLinkLocale from "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js";
 // What `#build/comvi.pathnames` is in an app WITHOUT `comvi.pathnames` (the module's template
 // re-exports it): the prefix only.
-import {
-  pageOf,
-  publicPath,
-  settle,
-  routeNameIn,
-  currentPath,
-  alternatePath,
-  localizeHref,
-} from "@comvi/nuxt/dist/runtime/routing/no-map.js";
+// Every export, as the template's `export *` re-exports them (no list of names to go stale).
+import * as routing from "@comvi/nuxt/dist/runtime/routing/no-map.js";
 
 console.log(
   plugin,
@@ -34,5 +27,5 @@ console.log(
   useLocaleHead,
   T,
   NuxtLinkLocale,
-  [pageOf, publicPath, settle, routeNameIn, currentPath, alternatePath, localizeHref],
+  routing,
 );
