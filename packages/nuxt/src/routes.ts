@@ -95,16 +95,15 @@ export function toTemplate(path: string): string | undefined {
 }
 
 /**
- * A root catch-all (fix round A2/A3): one or more NON-EMPTY segments, the core's
- * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's); on an UNPREFIXED record
- * the FIRST segment is also no locale code in any case: the core's `localeFreeSegment`, its
- * lookahead read only where the segment starts the path (`(?<=^/)`, vue-router applies a
- * repeated parameter's pattern to every segment).
+ * A root catch-all (fix rounds A2/A3, 2 B-3): one or more NON-EMPTY segments, the core's
+ * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's). On an UNPREFIXED record the
+ * FIRST segment is also no locale code in any case: `(LF(?:/[^/]+)*)+` with LF the core's
+ * `localeFreeSegment` — the first application of the repeated pattern is anchored after the
+ * leading `/` and takes the remaining segments with it (vue-router splits a repeated value on
+ * `/`), so no lookbehind is needed (Safari before 16.4 has none).
  */
 const rootTailPattern = (first: boolean, locales: readonly string[], template: string) =>
-  first
-    ? `(${localeFreeSegment(locales).replace(/^\(\?!\(\?:/, "(?!(?<=^/\\)(?:")})+`
-    : catchAllPattern(template);
+  first ? `(${localeFreeSegment(locales)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
 
 /**
  * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
