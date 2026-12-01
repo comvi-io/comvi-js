@@ -97,11 +97,41 @@ describe("useTranslation(event)", () => {
 describe("useLocaleParams (5.2): decoded values per locale, a value, a ref or a getter", () => {
   it("has the plan's shape", () => {
     type Fn = typeof import("../src/runtime/composables/useLocaleParams").useLocaleParams;
-    type Params = import("../src/module").LocaleParams;
+    type Params = import("../src/module").LocaleParamsValue;
     expectTypeOf<Fn>().toEqualTypeOf<(value: import("vue").MaybeRefOrGetter<Params>) => void>();
     expectTypeOf<{ de: { slug: string; path: string[] } }>().toMatchTypeOf<Params>();
     // @ts-expect-error -- a number is no parameter value.
     const bad: Params = { de: { id: 7 } };
     void bad;
+  });
+});
+
+describe("review R4 #3/#6: the module root names what an app must name, and nothing internal", () => {
+  it("exports the option and value types its signatures use", () => {
+    expectTypeOf<import("../src/module").DomainConfig>().toMatchTypeOf<{
+      domain: string;
+      defaultLocale: string;
+      locales: readonly string[];
+    }>();
+    expectTypeOf<import("../src/module").PathnamesMap>().toEqualTypeOf<
+      NonNullable<NuxtI18nOptions["pathnames"]>
+    >();
+    expectTypeOf<import("../src/module").UseTranslationOptions>().toMatchTypeOf<{
+      locale?: string;
+    }>();
+  });
+
+  it("exports no internal normalized shape, and no LocaleParams (Next's component name)", () => {
+    // @ts-expect-error -- `LocaleParamsValue` is the type's name, as in @comvi/next.
+    type A = import("../src/module").LocaleParams;
+    // @ts-expect-error -- internal.
+    type B = import("../src/module").ResolvedLocaleCookie;
+    // @ts-expect-error -- internal.
+    type C = import("../src/module").ResolvedLocaleDetection;
+    // @ts-expect-error -- `NuxtI18nOptions` is the option shape.
+    type D = import("../src/module").ModuleOptions;
+    // @ts-expect-error -- internal (the routing the module bakes).
+    type E = import("../src/module").NuxtI18nRuntimeConfig;
+    expectTypeOf<[A, B, C, D, E]>().not.toBeNever();
   });
 });

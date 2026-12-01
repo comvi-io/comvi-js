@@ -839,7 +839,7 @@ describe("nuxt module setup", () => {
         "/resolved/./runtime/server/plugins/comvi",
       );
       expect(nuxtKitMocks.addRouteMiddleware).toHaveBeenCalledWith({
-        name: "i18n",
+        name: "comvi",
         path: "/resolved/./runtime/middleware/i18n.global",
         global: true,
       });

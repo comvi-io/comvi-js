@@ -804,6 +804,16 @@ layer wrote (`localeDetection.order: ["cookie"]` in the app plus a layer's order
 set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
 every build check above sees them.
 
+## What is public
+
+Public, and kept compatible: the `comvi` options, `comvi.i18n.ts` with `@comvi/nuxt/i18n`, the
+auto-imports (`useI18n`, `useFormat`, `useLocalePath`, `useSwitchLocalePath`, `useLocaleRoute`,
+`useLocaleHead`, `useLocaleParams`, `useLocales`, `useTranslation` in Nitro routes), `<T>`,
+`<NuxtLinkLocale>`, `$t`, `nuxtApp.$i18n` (the instance), the types exported from `@comvi/nuxt`,
+the build error codes, the `comvi_locale` cookie and the `x-comvi-catalog` header. Not public:
+`nuxtApp.payload.comvi` (the server's handover), the `#build/comvi.*` and `#comvi/*` modules the
+module generates, and its route middleware (global, registered as `comvi`; an app never names it).
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
