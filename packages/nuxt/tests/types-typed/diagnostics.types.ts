@@ -8,7 +8,7 @@ import type { H3Event } from "h3";
 import { useTranslation } from "../../src/runtime/server/utils/useTranslation";
 
 declare const maybe: "shop" | undefined;
- 
+
 declare const loose: any;
 
 export async function route(event: H3Event): Promise<void> {

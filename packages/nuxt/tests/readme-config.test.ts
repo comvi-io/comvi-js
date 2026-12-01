@@ -44,6 +44,9 @@ describe("README comvi snippets build", () => {
     const keys = blocks.flatMap((b) => Object.keys(b.comvi));
     expect(keys).toContain("trailingSlash");
     expect(keys).toContain("redirectStatusCode");
+    // lot D1
+    for (const key of ["domains", "localePrefixes", "alternateLinks"]) expect(keys).toContain(key);
+    expect(blocks.map((b) => b.comvi.localePrefix)).toContain("prefix_and_default");
   });
 
   it.each(blocks)("$title", async ({ comvi }) => {

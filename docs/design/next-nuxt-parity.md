@@ -202,8 +202,11 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
 alternateLinks] })`), since a runtime option cannot keep code out of the Edge bundle. So the
   allowed-key lists differ: Nuxt has `alternateLinks` and no `use` or `detectLocale` (a function
   does not serialize in `nuxt.config`); `createMiddleware` has `use` and no `alternateLinks`, and
-  `alternateLinks: true` there is an error that points to `use`. Both throw "not available yet"
-  in this release.
+  `alternateLinks: true` there is an error that points to `use`. In Nuxt (lot D1) the build
+  template imports the domains and `Link` code only for those keys: `domains: [...]` (both sides,
+  the browser needs the destinations) and `alternateLinks` (`{ origin }` without domains, `true`
+  with them; the server build only). The core's plugin values are the same in both adapters;
+  only how they are selected differs.
 - **`[...name]` and the empty path.** In Nuxt a `[...slug]` page matches the empty rest (`/docs`
   shows `pages/docs/[...slug].vue`, observed on Nuxt 3.7.0 and 4.6.2); in Next that is
   `[[...slug]]`. The contract keeps each framework's meaning of its own file name.
