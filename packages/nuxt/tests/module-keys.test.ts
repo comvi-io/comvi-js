@@ -338,3 +338,21 @@ describe("runtimeConfig.public.comvi overrides are checked too (review item 12)"
     ).resolves.toBeUndefined();
   });
 });
+
+describe("the runtime-config override accepts prefix_and_default (D1 integration)", () => {
+  // The check passes it (it threw `later` before the integration); the mode the module writes is
+  // `comvi.localePrefix`, as for every mode: the route table is built from it at build time.
+  it("builds; the module's own mode is the one written", async () => {
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi?: Record<string, unknown> } } };
+    };
+    nuxt.options.runtimeConfig.public = { comvi: { localePrefix: "prefix_and_default" } };
+    await expect(
+      definition.setup({ locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC" }, nuxt),
+    ).resolves.toBeUndefined();
+    expect(nuxt.options.runtimeConfig.public.comvi!.localePrefix).toBe("as-needed");
+  });
+});
