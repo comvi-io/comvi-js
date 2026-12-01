@@ -43,8 +43,16 @@
  *    same identity, or is `""` exactly where the reference says the identity has no URL;
  *    encoding errors are the reference's.
  * m. `hasUrl` answers what `pageUrl(...) !== ""` answers without values, every operation.
+ * s. URL safety (D.5) with dot segments: every href built from `.`, `..` and their
+ *    percent-encoded spellings around the configuration's literals and prefixes, through
+ *    `formatUrl` in every locale and operation, and every such request path through the
+ *    middleware, emits a URL that, PARSED against a base, stays on the origin, starts with
+ *    exactly one `/` and (an href) stays under the locale's prefix where the URL has one.
+ *    (Before this, the corpus never held a dot segment: `literalsOf` drops `.`/`..`, a
+ *    template's `.`/`..` value is an encoding error, and nothing here parsed an emitted URL,
+ *    so `/de/..//evil.com` passed.)
  *
- * NOT covered here (each has its own tests): `formatUrl` and stage 0 of the generator,
+ * NOT covered here (each has its own tests): `formatUrl` beyond (s) and stage 0 of the generator,
  * `suffixFor` and `setQueryParamInSuffix`, `finishUrl` with `op` 1/2 or a `dest`,
  * `collectAlternates` beyond (k), the adapters' cookies, headers and status codes, the
  * trailing-slash policy (D2), domains (D1), translated parameter values (5.2), Accept-Language.
@@ -86,6 +94,7 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  formatUrl,
   redirectStatus,
   resolveAcceptLanguage,
   hasUrl,
@@ -101,6 +110,7 @@ import {
   parseTemplate,
   pathOf,
   resolvePath,
+  resolveHref,
   rootTail,
   routingWork,
   slugLocale,
@@ -1309,6 +1319,9 @@ export interface GateResult {
   slashDot: number;
   /** 5.9 (n): configured statuses checked against every other cookie */
   permanentChecked: number;
+  /** (s) hrefs with dot segments formatted and parsed; request paths with them answered */
+  dotHrefs: number;
+  dotRequests: number;
   failures: string[];
 }
 
@@ -1359,6 +1372,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     slashOff: 0,
     slashDot: 0,
     permanentChecked: 0,
+    dotHrefs: 0,
+    dotRequests: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -2013,9 +2028,63 @@ function defects(config: Config, result?: GateResult): string[] {
     }
   }
 
+  // (s) URL safety with dot segments (D.5): parsed, never compared as text.
+  const shape: RoutingShape = {
+    defaultLocale: locales[0]!,
+    locales,
+    localePrefix: mode,
+    trailingSlash: config.trailingSlash,
+    localePrefixes: config.prefixes,
+  };
+  const around = [tokens.base[0] ?? "z", "z", ...locales.map((l) => refPrefixText(config, l))];
+  const dotHrefs = DOTS.flatMap((d) => [
+    `/${d}//evil.test`,
+    ...around.flatMap((t) => [
+      `/${t}/${d}//evil.test`,
+      `/${t}/${d}/${d}//evil.test`,
+      `/${t}/${d}`,
+      `/${d}/${t}`,
+    ]),
+  ]);
+  for (const href of dotHrefs) {
+    // the reference reading of the href: the browser's (a URL parser), the leading run one `/`
+    const read = new URL(href, GATE_BASE).pathname.replace(/^\/+/, "/");
+    const target = c && resolveHref(c, read);
+    const outside = !!target && refOutside(config, target.key);
+    for (const locale of locales)
+      for (const op of [0, 1, 2] as const) {
+        const url = formatUrl(c, shape, href, locale, { op });
+        if (!url) continue;
+        if (result) result.dotHrefs++;
+        const on = !outside && ((op === 1 && mode !== "never") || refPrefixed(config, locale));
+        const bad = dotUnsafe(url, on ? "/" + refPrefixText(config, locale) : undefined);
+        if (bad) out.push(`(s) formatUrl(${JSON.stringify(href)}, ${locale}, op ${op}): ${bad}`);
+      }
+  }
+  for (const path of dotHrefs) {
+    const answer = middleware(config, c, path, locales[1]);
+    if (result) result.dotRequests++;
+    const bad = answer.location && dotUnsafe(answer.location);
+    if (bad) out.push(`(s) the request ${path}: ${bad}`);
+  }
+
   if (routingWork.capped !== capped)
     out.push(`(b) the fixed point reached its hop bound ${routingWork.capped - capped} time(s)`);
   return out;
+}
+
+/** (s): dot segments in every spelling a URL parser reads as one. */
+const DOTS = [".", "..", "%2e", "%2E%2e", ".%2E", "%2e."];
+const GATE_BASE = "https://gate.test";
+
+/** (s): what an emitted URL must be, parsed against a base (the D.5 invariants). */
+function dotUnsafe(emitted: string, prefix?: string): string | undefined {
+  const url = new URL(emitted, GATE_BASE + "/x/y/");
+  if (url.origin !== GATE_BASE) return `${emitted} leaves the origin`;
+  if (!/^\/(?!\/)/.test(url.pathname))
+    return `${emitted}: the pathname ${url.pathname} starts with //`;
+  if (prefix && url.pathname !== prefix && !url.pathname.startsWith(prefix + "/"))
+    return `${emitted}: the pathname ${url.pathname} leaves the prefix ${prefix}`;
 }
 
 /** Decoded parameter values the template-href check (l) draws from: a slash, a percent sign,
@@ -2532,6 +2601,8 @@ describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
       "slashOff",
       "slashDot",
       "permanentChecked",
+      "dotHrefs",
+      "dotRequests",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)

@@ -1,6 +1,7 @@
 import type { UrlObject } from "url";
 import {
   canonicalOf,
+  cleanPath,
   collectAlternates,
   compilePathnames,
   enabledIn,
@@ -97,25 +98,6 @@ export const getCanonicalPathname = (
   );
 };
 
-/** `.` and `..` segments, also percent-encoded, as a URL parser reads them. */
-const DOT = /^(?:\.|%2e){1,2}$/i;
-
-/**
- * Remove dot segments from a path the way a URL parser does, so a prefix put in front can
- * never be left by `..` (`/de` + `/../x` would be `/x`).
- */
-const withoutDots = (path: string): string => {
-  const out: string[] = [];
-  const segments = path.split("/");
-  for (let i = 1; i < segments.length; i++) {
-    const s = segments[i]!;
-    if (!DOT.test(s)) out.push(s);
-    else if (s.replace(/%2e/gi, ".") === "..") out.pop();
-    else if (i === segments.length - 1) out.push("");
-  }
-  return "/" + out.join("/");
-};
-
 /**
  * The destinations of a server helper (`getPathname`, `redirect`) for the request's host `domain`
  * (5.4): with a CONFIGURED domain, the domain's (relative where it serves the locale); without
@@ -151,8 +133,9 @@ const warned = new Set<string>();
  *   returned unchanged: the browser resolves a relative one against the current, already
  *   localized URL (next-intl `isLocalizableHref`, next-intl@4.16.2 `src/shared/utils.tsx`);
  * - a leading configured locale code is the app's spelling of a locale, not a path segment,
- *   and is stripped (`/en/about` in `de` is `/de/ueber-uns`); a leading run of `/` and `\` is
- *   one `/`; dot segments are resolved before the prefix is added;
+ *   and is stripped (`/en/about` in `de` is `/de/ueber-uns`); then dot segments are resolved
+ *   and, after that, a leading run of `/` and `\` is one `/` (the core's `cleanPath`), all
+ *   before the prefix is added;
  * - a path the map knows (a key, or a parameter-less slug of exactly one page in any
  *   locale) becomes the page's path in `locale`; any other path goes as written. A string
  *   href is concrete text: brackets in it are literal characters, never a template;
@@ -329,19 +312,19 @@ export function urlOf(
 }
 
 /**
- * The app path an href names, as {@link hrefOf} reads it (locale prefix stripped, a leading
- * run of `/` `\` one `/`, dot segments resolved), with the compiled map; `undefined` for an
+ * The app path an href names, as {@link hrefOf} reads it (locale prefix stripped, then the
+ * core's `cleanPath`: dot segments resolved, THEN a leading run of `/` `\` one `/`), with the
+ * compiled map; `undefined` for an
  * external, `?`/`#`-only or relative href.
  */
 function appPath(routing: Routing, href: string) {
   if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return;
   if (href !== "" && href[0] !== "/" && href[0] !== "\\") return;
   const { pathname, suffix } = splitPathAndSuffix(href);
-  const path = withoutDots(
-    stripLocalePrefix(normalizePath(pathname), routing.locales, routing.localePrefixes).replace(
-      /^[/\\]+/,
-      "/",
-    ),
+  // The core's ONE normalization (dot segments, then the leading-slash collapse), after the
+  // written prefix is stripped: `/de/..//x` is `/x`, and `..` cannot leave the prefix put back.
+  const path = cleanPath(
+    stripLocalePrefix(normalizePath(pathname), routing.locales, routing.localePrefixes),
   );
   return {
     path,
@@ -500,10 +483,9 @@ export const localizeHref = (
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
   if (isNoUrl(href)) return ""; // S5
-  if (!routing) {
-    const normalized = normalizePath(href);
-    return `/${locale}${normalized === "/" ? "" : normalized}`;
-  }
+  // Without routing: every locale prefixed, through the core's one normalization.
+  if (!routing)
+    return formatUrl(undefined, { defaultLocale: "", localePrefix: "always" }, href, locale);
   return hrefOf(routing, href, locale, op, undefined, destOf);
 };
 

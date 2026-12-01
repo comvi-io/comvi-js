@@ -180,15 +180,47 @@ export function incomingOp(
 }
 
 /**
- * Stages 4–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped
- * href, or the Nuxt router): 4 the prefix, by the operation and {@link prefixUse} (a named
- * switch forces it where the mode has prefixes; a prefixed root is the bare prefix); 5 the
- * trailing slash; 6 the destination's origin. TAB, CR and LF are percent-encoded
- * first (a browser drops them from a URL, so `/\t/evil.com` would read as `//evil.com`); then a
- * leading run of `/` and `\` becomes one `/` and a later backslash is emitted as `%5C`; the
- * locale prefix is one encoded segment or none (empty, whitespace, `.`, `..`); the collapse
- * runs again last. So no relative result leaves the origin or loses a segment. Stage 5 is
- * `routing.trailingSlash` (5.7): unset, the slash as written.
+ * Stages 0–1 of design note A.3, THE normalization of a path, in its one order (D.5):
+ * 1. TAB, CR and LF percent-encoded (a browser drops them, so `/\t/evil.com` would read as
+ *    `//evil.com`, and `/.\t./` as `/../`);
+ * 2. the leading run of `/` and `\` one `/`; a later backslash is `%5C`, text, never a
+ *    separator;
+ * 3. dot segments resolved as a URL parser resolves them: `.` and `..` in any spelling,
+ *    `%2e`/`%2E` included (a WHATWG parser reads `%2e` as a dot in a path segment, so
+ *    `/%2e%2e/x` IS `/x` to the browser; keeping it as text would only hide that); a last
+ *    dot segment leaves a directory (`/a/..` is `/`, `/a/.` is `/a/`);
+ * 4. LAST, the leading run of `/` again, one `/`: `..` can uncover one (`/..//evil.com` is
+ *    `//evil.com` after step 3, a protocol-relative URL as text).
+ * So a path a link or redirect helper is given becomes a same-origin path that starts with
+ * exactly one `/`, before any prefix is joined. Idempotent.
+ */
+export function cleanPath(path: string): string {
+  const out: string[] = [];
+  const s = ("/" + path)
+    .replace(/[\t\n\r]/g, encodeURIComponent)
+    .replace(/^[/\\]+/, "/")
+    .replace(/\\/g, "%5C")
+    .split("/");
+  for (let i = 1; i < s.length; i++) {
+    const dots = /^(?:\.|%2e){1,2}$/i.test(s[i]!) ? s[i]!.replace(/%2e/gi, ".").length : 0;
+    if (!dots) out.push(s[i]!);
+    else {
+      if (dots > 1) out.pop();
+      if (i === s.length - 1) out.push("");
+    }
+  }
+  return ("/" + out.join("/")).replace(/^\/+/, "/");
+}
+
+/**
+ * Stages 0–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped
+ * href, or the Nuxt router): 0–1 {@link cleanPath} (dot segments resolved, THEN the leading
+ * slash collapse); 4 the prefix, by the operation and {@link prefixUse} (a named switch
+ * forces it where the mode has prefixes; a prefixed root is the bare prefix), one encoded
+ * segment or none (empty, whitespace, `.`, `..`), joined only after the path is clean, so no
+ * `..` can leave it; 5 the trailing slash; 6 the destination's origin. So no relative result
+ * leaves the origin or the prefix. Stage 5 is `routing.trailingSlash` (5.7): unset, the slash
+ * as written.
  */
 export function finishUrl(
   routing: RoutingShape,
@@ -196,10 +228,7 @@ export function finishUrl(
   locale: string,
   o: FinishOptions = {},
 ): string {
-  let url = ("/" + path)
-    .replace(/[\t\n\r]/g, encodeURIComponent)
-    .replace(/^[/\\]+/, "/")
-    .replace(/\\/g, "%5C");
+  let url = cleanPath(path);
   // Stage 5 (5.7) on the page's path, before the prefix (which never counts for the dot
   // rule): the root first (`/`, then `/de/` below), then no slash after a last segment with
   // a literal dot (`%2E` is not one). Unset: as written.
@@ -218,8 +247,7 @@ export function finishUrl(
     if (segment && segment !== "." && segment !== "..")
       url = url === "/" ? "/" + segment + end : "/" + segment + url;
   }
-  // The leading-slash collapse is the last step, after the prefix is joined.
-  return ((o.dest && o.dest.o) || "") + url.replace(/^\/+/, "/");
+  return ((o.dest && o.dest.o) || "") + url;
 }
 
 /** Stage 7: the query and hash by operation: kept; on a switch the locale parameter (if present) set; dropped for SEO. */
@@ -355,7 +383,8 @@ export function formatUrl(
   o: FinishOptions & { queryParam?: string; values?: LocaleParams } = {},
 ): string {
   if (isExternal(href) || href[0] === "?" || href[0] === "#") return href;
-  const { pathname, suffix } = splitPathAndSuffix(href);
+  const split = splitPathAndSuffix(href);
+  const pathname = cleanPath(split.pathname);
   const ref = c && resolveHref(c, pathname);
   // A concrete href is read as written (the named leading-locale limit, B1r); translated
   // values are parameters the core knows, and follow S2.
@@ -368,8 +397,8 @@ export function formatUrl(
         { ...o, slash: pathname.length > 1 && pathname.endsWith("/") },
         !!o.values,
       )
-    : finishUrl(routing, pathname, locale, { ...o, root: pathname === "/" || pathname === "" });
-  return url && url + suffixFor(suffix, o.op || 0, o.queryParam, locale);
+    : finishUrl(routing, pathname, locale, { ...o, root: pathname === "/" });
+  return url && url + suffixFor(split.suffix, o.op || 0, o.queryParam, locale);
 }
 
 /**

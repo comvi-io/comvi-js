@@ -9,6 +9,7 @@
     "./errorStems": "./errorStems.ts",
     "./fakeI18nCore": "./fakeI18nCore.ts",
     "./fakeVueI18n": "./fakeVueI18n.ts",
+    "./hostileHrefs": "./hostileHrefs.ts",
     "./messageFuzz": "./messageFuzz.ts",
     "./routingPolicyContract": "./routingPolicyContract.ts",
     "./ssrFallbackContract": "./ssrFallbackContract.ts"
