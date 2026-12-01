@@ -369,6 +369,11 @@ export function createMiddleware(config: MiddlewareConfig) {
         url.pathname = internalPathname;
         response = NextResponse.rewrite(url, middlewareInit);
       }
+      // 5.9, D.1 step 9: the headers of a CONTINUED response of a page the routing serves (a
+      // reselected one included, or a path off the map): the `Link` header of `alternateLinks`.
+      // Never on a redirect, the routing's own 404 or a page outside i18n (returned above).
+      const add = plugins.continued(info, scope, { locale, ref: found, path: rest });
+      for (const name in add) response.headers.set(name, add[name]!);
     }
 
     response.headers.set(LOCALE_HEADER, locale);
