@@ -526,3 +526,12 @@ describe("a bound <T> never re-targets (lot K2 review)", () => {
     expect(mountWith(i18n, App).text()).toBe("Default|Default|Shop");
   });
 });
+
+describe("a hyphenated parameter", () => {
+  it("fills through <T> (written as is, or camelized) and t() alike", () => {
+    const i18n = en({ d: "Hi {first-name}!", c: "Hi {firstName}!" });
+    expect(html(i18n, { i18nKey: "d", "first-name": "Ann" })).toBe("Hi Ann!");
+    expect(html(i18n, { i18nKey: "c", "first-name": "Ann" })).toBe("Hi Ann!");
+    expect(i18n.t("d", { "first-name": "Ann" })).toBe("Hi Ann!");
+  });
+});

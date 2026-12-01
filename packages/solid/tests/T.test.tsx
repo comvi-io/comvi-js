@@ -312,3 +312,11 @@ describe("a bound <T> never re-targets (lot K2 review)", () => {
     expect(html(i18n, () => <App />)).toBe("Default|Default|Shop");
   });
 });
+
+describe("a hyphenated parameter", () => {
+  it("fills through <T> and t() alike", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { d: "Hi {first-name}!" } } });
+    expect(html(i18n, () => <T i18nKey="d" {...{ "first-name": "Ann" }} />)).toBe("Hi Ann!");
+    expect(i18n.t("d", { "first-name": "Ann" })).toBe("Hi Ann!");
+  });
+});
