@@ -479,7 +479,7 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "never: a literal page outranks a template in German only",
       run: () => check({ "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} }, NEVER),
       message:
-        /pathnames\["\/artikel\/neu"\]` in "de" \("\/artikel\/neu"\) outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages \(`pathnames\["\/blog\/\[s\]"\]`, "\/artikel\/\[s\]"\): translate/,
+        /pathnames\["\/artikel\/neu"\]` in "de" \("\/artikel\/neu"\) outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages \(`pathnames\["\/blog\/\[s\]"\]`, "\/artikel\/\[s\]"; as the key "\/blog\/neu" it would not\): list the outranking page/,
     },
     {
       why: "never: a translated literal sibling translated differently from its key",
@@ -489,6 +489,18 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
           NEVER,
         ),
       message: /pathnames\["\/blog\/new"\]` in "de" \("\/artikel\/neu"\) outranks/,
+    },
+    {
+      // Rejected though safe (both locales have the same public records): conservative,
+      // may be relaxed; the message names the fix.
+      why: "never: Codex's safe map, a literal page under a translated key's public path",
+      run: () =>
+        check(
+          { "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]" }, "/blog/new": {} },
+          NEVER,
+        ),
+      message:
+        /\(`pathnames\["\/posts\/\[slug\]"\]`, "\/blog\/\[slug\]"; as the key "\/posts\/new" it would not\): list the outranking page under the other page's key path, translate/,
     },
   ],
 };
@@ -551,6 +563,14 @@ describe("validatePathnames: what design note B.2 accepts, and the winner it lea
       "the plan's /info fixture (always, as-needed)",
       { "/about": { de: "/info" }, "/info-page": { uk: "/info" } },
       NEXT,
+    ],
+    [
+      "never: the fix the unprefixed_shadow message names (the literal under the key's path)",
+      {
+        "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]", uk: "/blog/[slug]" },
+        "/posts/new": { en: "/blog/new", de: "/blog/new", uk: "/blog/new" },
+      },
+      NEVER,
     ],
     [
       "never: the higher-ranked record is its page's in every locale and among the keys",

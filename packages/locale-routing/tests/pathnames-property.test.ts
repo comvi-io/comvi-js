@@ -41,6 +41,17 @@
  * `collectAlternates`, the adapters' cookies, headers and status codes, the trailing-slash
  * policy (D2), domains (D1), disabled pages (C1), Accept-Language.
  *
+ * Rejected though safe, may be relaxed later (conservative rules, each a fixture of
+ * `config-errors.test.ts`):
+ * - `unprefixed_shadow` on `{ "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]" },
+ *   "/blog/new": {} }` under `never`: both locales have the same public records, but the rule
+ *   compares the locale's shadow with the keys'; the fix it names is the key `/posts/new`.
+ * - `root` on Nuxt's `/[[x]]` alone; `key_chars` on non-ASCII keys; `unsafe_char` on spaces.
+ *
+ * Named, counted cases (the frameworks' own behaviour): Next's root optional catch-all as the
+ * index page; Next's `_NEXTSEP_` stripping; a malformed escape (vue-router matches it as a
+ * parameter, Next's matcher throws: the adapters pass it through); the leading-locale limit.
+ *
  * Deterministic: a fixed seed, a fixed number of configurations; the seed and the
  * configuration are printed with every failure. No timing anywhere.
  */

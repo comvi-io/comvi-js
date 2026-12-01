@@ -57,7 +57,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   unprefixed_overlap:
     ": give the two pages paths that do not overlap, or the same path in both locales for the page that wins",
   unprefixed_shadow:
-    ": translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
+    ": list the outranking page under the other page's key path, translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -331,13 +331,17 @@ export function validatePathnames(
           const c = capture(low, url);
           const inLocale = capture(high, url);
           if (!c || !inLocale) continue;
-          const inKeys = capture(tpl.get(highKey)!, fillT(tpl.get(lowKey)!, c));
+          const canonical = fillT(tpl.get(lowKey)!, c);
+          const inKeys = capture(tpl.get(highKey)!, canonical);
           if (!inKeys || JSON.stringify(inKeys) !== JSON.stringify(inLocale)) {
+            // The key the outranking page would need (when the shadow is one concrete path).
+            const key = "/" + canonical.join("/");
+            const hint = key.includes("\0") ? "" : `; as the key "${key}" it would not`;
             throw routingError(
               pkg,
               "unprefixed_shadow",
               `${keyAt(highKey)} in "${l}" ("${recordOf(highKey, l)}")`,
-              ` (${keyAt(lowKey)}, "${recordOf(lowKey, l)}")`,
+              ` (${keyAt(lowKey)}, "${recordOf(lowKey, l)}"${hint})`,
             );
           }
         }
