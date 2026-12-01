@@ -215,6 +215,9 @@ export interface GeneratorOptions {
   /** Milliseconds for each read request (COMVI_TIMEOUT_MS). */
   timeout?: number;
 
+  /** Milliseconds for writes other than the commit (COMVI_TIMEOUT_MS). */
+  writeTimeout?: number;
+
   /** Milliseconds for the push commit (COMVI_TIMEOUT_MS). */
   commitTimeout?: number;
 }

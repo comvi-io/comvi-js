@@ -8,18 +8,27 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
  * that then lands anyway.
  */
 export const DEFAULT_COMMIT_TIMEOUT_MS = 300_000;
+/**
+ * Every other write (the MT fill enqueue). A client timeout does not cancel a
+ * write: a proxy that holds the request while the API restarts still delivers
+ * it after the client gave up. So a write outlasts the server chain — longer
+ * than Cloudflare's ~100 s origin timeout — instead of reporting a failure for
+ * a write that then lands.
+ */
+export const DEFAULT_WRITE_TIMEOUT_MS = 120_000;
 
 /** The largest delay `setTimeout` honours; a longer one fires after 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
 
 export interface Timeouts {
   timeout?: number;
+  writeTimeout?: number;
   commitTimeout?: number;
 }
 
 /**
- * `COMVI_TIMEOUT_MS` sets the read timeout and can only lengthen the commit:
- * raising it for a slow network must not cut a large push short.
+ * `COMVI_TIMEOUT_MS` sets the read timeout and can only lengthen writes and the
+ * commit: raising it for a slow network must not cut a write short.
  */
 export function timeoutsFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -36,5 +45,9 @@ export function timeoutsFromEnv(
       ErrorCodes.CONFIG_INVALID,
     );
   }
-  return { timeout: value, commitTimeout: Math.max(value, DEFAULT_COMMIT_TIMEOUT_MS) };
+  return {
+    timeout: value,
+    writeTimeout: Math.max(value, DEFAULT_WRITE_TIMEOUT_MS),
+    commitTimeout: Math.max(value, DEFAULT_COMMIT_TIMEOUT_MS),
+  };
 }
