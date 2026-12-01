@@ -1,6 +1,5 @@
 import {
   checkFrameworkSlash,
-  checkRoutingOptions,
   compilePathnames,
   DEFINE_ROUTING_KEYS,
   resolvePath,
@@ -9,6 +8,7 @@ import {
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
+import { checkOptions } from "./options";
 
 declare const __DEV__: boolean;
 
@@ -17,7 +17,7 @@ declare const __DEV__: boolean;
  * A module of its own: the production client build never imports it (lot B-Next fix S3).
  */
 export function checkRouting(config: Routing): void {
-  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+  checkOptions(config, DEFINE_ROUTING_KEYS);
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined

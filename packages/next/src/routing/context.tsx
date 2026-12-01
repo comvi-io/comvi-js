@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
+import { extractLocaleFromPath, prefixUse, stripLocalePrefix } from "@comvi/locale-routing";
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
@@ -131,10 +131,9 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
     if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
     const pathLocale = extractLocaleFromPath(pathname, locales);
-    if (
-      pathLocale !== undefined &&
-      (localePrefix === "never" || (localePrefix === "as-needed" && pathLocale === defaultLocale))
-    ) {
+    // Only where the public URL has no prefix (`prefixUse` 0): under `prefix_and_default` the
+    // default's prefixed URL is a 200 URL of its own (5.11) and stays.
+    if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === defaultLocale) === 0) {
       const stripped = stripLocalePrefix(pathname, locales);
       window.history.replaceState(
         null,

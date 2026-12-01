@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   canonicalOf,
-  checkRoutingOptions,
   compilePathnames,
   encodePath,
   finishUrl,
@@ -9,6 +8,7 @@ import {
   extractLocaleFromPath,
   normalizeRoutingOptions,
   hasUrl,
+  incomingOp,
   pathOf,
   prefixUse,
   redirectStatus,
@@ -24,6 +24,7 @@ import {
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
+import { checkOptions } from "../routing/options";
 
 declare const __DEV__: boolean;
 
@@ -75,7 +76,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   // sees (`localeDetection.*`, `detectLocale`, `use`) and a config passed here without
   // `defineRouting` are therefore checked in development only: in production such an
   // invalid map may throw here, throw on a request, or route to the wrong page.
-  if (__DEV__) checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
+  if (__DEV__) checkOptions(config, MIDDLEWARE_KEYS);
   const {
     locales,
     defaultLocale,
@@ -210,10 +211,14 @@ export function createMiddleware(config: MiddlewareConfig) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(LOCALE_HEADER, locale);
     const found = resolved && resolved.t === 0 ? resolved : undefined;
+    // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
+    // default under `prefix_and_default`), so `/en/about` is answered where it stands.
+    const op = incomingOp(routing, pathLocale, locale);
     const publicPathname = finishUrl(
       routing,
       found ? pathOf(compiled!, found, locale) + slash : rest,
       locale,
+      { op },
     );
     let response: NextResponse;
 
@@ -252,7 +257,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // Decided by the mode, not by reading the target: an unprefixed target may start with a
     // segment that is a locale code (`/en/de/x` to `/de/x`, the named leading-locale limit).
     const dropsPrefix =
-      isRedirect && !!pathLocale && prefixUse(localePrefix, locale === defaultLocale) !== 1;
+      isRedirect &&
+      !!pathLocale &&
+      op === 0 &&
+      prefixUse(localePrefix, locale === defaultLocale) !== 1;
     // 5.9 S2: a redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
     // no cookie itself: its target, a document with the same prefix, writes it. So the
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
