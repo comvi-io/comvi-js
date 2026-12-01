@@ -3,10 +3,10 @@ import {
   compilePathnames,
   DEFINE_ROUTING_KEYS,
   resolvePath,
+  unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
 } from "@comvi/locale-routing";
-import { unprefixedLocales } from "./defineRouting";
 import type { Routing } from "./types";
 
 declare const __DEV__: boolean;

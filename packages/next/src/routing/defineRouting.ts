@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
 import { checkRouting } from "./checkRouting";
-import type { Pathnames, Routing, RoutingConfig } from "./types";
-import { hrefOf } from "./utils";
+import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig } from "./types";
+import { urlOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -36,15 +36,6 @@ export function defineRouting<const C extends RoutingConfig>(
   if (__DEV__) checkRouting(routing);
   return routing as never;
 }
-
-/**
- * `U` of the routing contract: the locales that share one unprefixed route table, every
- * locale under `never`. The validator and the middleware's `resolvePath` get the same list.
- */
-export const unprefixedLocales = (
-  localePrefix: string,
-  locales: readonly string[],
-): readonly string[] | undefined => (localePrefix === "never" ? locales : undefined);
 
 /**
  * The routing object with its defaults applied and its locales deduplicated (a repeated
@@ -99,10 +90,13 @@ export function hasLocale<T extends string>(locales: readonly T[], locale: strin
   return locales.includes(locale as T);
 }
 
-export interface GetPathnameOptions {
+export interface GetPathnameOptions<K extends string = string> {
   locale: string;
-  /** The pathname (without locale prefix) */
-  href: string;
+  /**
+   * The page: a concrete path without a locale prefix (`/blog/hello`), or a template
+   * (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`, routing contract 5.5).
+   */
+  href: Href<K>;
 }
 
 /**
@@ -150,16 +144,16 @@ export interface GetPathnameOptions {
  */
 export function createGetPathname<T extends string>(
   config: Routing<T>,
-): (options: GetPathnameOptions) => string {
+): <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string {
   const { locales } = config;
 
-  return function getPathname({ locale, href }: GetPathnameOptions): string {
+  return function getPathname({ locale, href }: GetPathnameOptions<string>): string {
     if (!locales.includes(locale as T)) {
       console.warn(
         `[@comvi/next] getPathname: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
       );
     }
 
-    return hrefOf(config, href, locale);
-  };
+    return urlOf(config, href, locale);
+  } as <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string;
 }

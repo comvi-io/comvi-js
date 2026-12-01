@@ -2552,3 +2552,51 @@ After the table above (same day, same method, no budget changed):
 
 In the Nuxt graphs `pageUrl` stays (the links and the head need the URL string), so `hasUrl` adds its
 own small function rather than saving the encoder: +11 / +15 B on the map rows.
+
+## 2026-12-01: lot C1-Next (`false`, template hrefs, translated params in `@comvi/next`), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit (`packages/next/src` and `packages/locale-routing/src` of that commit, built, then
+`node scripts/size-check.mjs`; min+gz bytes):
+
+| Row                           | before (`266ae143`) | A `false` (middleware) | B navigation | E core `unprefixedLocales` | C template href | D LocaleParams | core review merge |  after |        budget |
+| ----------------------------- | ------------------: | ---------------------: | -----------: | -------------------------: | --------------: | -------------: | ----------------: | -----: | ------------: |
+| fw-next-middleware-edge       |               3,982 |                   +227 |            0 |                         −2 |               0 |              0 |               +12 |  4,219 | 4,100 → 4,430 |
+| fw-next-proxy-node            |               7,304 |                   +230 |            0 |                         −2 |               0 |              0 |               +54 |  7,586 | 7,458 → 7,966 |
+| fw-next-client-default        |               8,026 |                      0 |            0 |                          0 |               0 |            +86 |                −2 |  8,110 |         8,339 |
+| fw-next-server-default-loader |               6,063 |                      0 |            0 |                          0 |               0 |              0 |                 0 |  6,063 |         6,232 |
+| fw-next-plugin-node           |              12,520 |                      0 |            0 |                          0 |               0 |              0 |                 0 | 12,520 |        13,024 |
+
+What cost the bytes: A, the middleware's 5.3 branch (the `t: 1`/`t: 2` decision before the
+header and the cookie, the bypass comparison, the one reselection with `pathIn` as its `ok`, and
+the `/_not-found` rewrite with its locale header); D, the client's parameter store in the
+routing provider (`useSyncExternalStore`, subscribe/set) that `<LocaleParams>` and
+`useSwitchLocalePath` share; the merge, the core review round (the URL-level identity rule and
+the reselection's error paths). B and C add 0 to these rows because no row's fixture renders a
+`<Link>`, calls the router or `getPathname` with a template (the client fixture renders the
+provider only). Budgets: ceil(measured × 1.05), ceiling = budget.
+
+After the core's review round (`56a5fff7`, merged: +0 on these rows), the middleware's
+reselection follows the core runner's recipe, `ok = l => pageUrl(c, { ...routing, locales },
+r, l) !== ""`, in place of `pathIn` (commit `87da38b6`):
+
+| Row                     | before | after |        budget | what cost the bytes                                                                                                                                                                                                  |
+| ----------------------- | -----: | ----: | ------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-middleware-edge |  4,219 | 4,913 | 4,430 → 5,159 | `pageUrl` brings `localizedRef` and the parameter encoder with its error paths (`routingError`) into the Edge graph, which the middleware never calls with values (+694); a core request asks for a value-free entry |
+| fw-next-proxy-node      |  7,586 | 8,190 | 7,966 → 8,600 | the same (+604)                                                                                                                                                                                                      |
+
+## 2026-12-01: lot C1-Next fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row                     | before | item 12 `hasUrl` | item 7 404 URL | other items | after |        budget |
+| ----------------------- | -----: | ---------------: | -------------: | ----------: | ----: | ------------: |
+| fw-next-middleware-edge |  4,913 |             −565 |            +22 |           0 | 4,370 | 5,159 → 4,589 |
+| fw-next-proxy-node      |  8,190 |             −480 |            +24 |           0 | 7,734 | 8,600 → 8,121 |
+| fw-next-client-default  |  8,110 |                0 |              0 |          +2 | 8,112 |         8,339 |
+
+Item 12: the reselection asks the core's value-free `hasUrl` instead of `pageUrl`, so the Edge
+graph loses `localizedRef`, the parameter encoder and its error text. Item 7: the 404 target is
+built as a plain URL with the base path and the query. The client fixture renders the provider
+only: the navigation items (BLOCKER, 1, 2, 5, 6, 11) add bytes no fixture measures. Budgets
+lowered to ceil(measured × 1.05).

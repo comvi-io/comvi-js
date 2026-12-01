@@ -389,6 +389,57 @@ async function nextCase(declares, { augments }) {
   return failures;
 }
 
+/**
+ * Lot C1-Next (routing contract 5.5): `declare module "@comvi/next" { interface Register {
+ * routing: typeof routing } }` types template hrefs through the package ROOT, under the
+ * default condition AND under `react-server` (a Server Component's resolution). With the
+ * augmentation a key's required `params` are required; without it (`augment: false`, the
+ * control) they are optional and the expect-error line is unused, so it is the augmentation
+ * that does it.
+ */
+function registerCase({ conditions, augment = true }) {
+  const app = makeApp({ declares: ["@comvi/next"] });
+  const tsconfig = JSON.parse(fs.readFileSync(path.join(app, "tsconfig.json"), "utf8"));
+  Object.assign(tsconfig.compilerOptions, {
+    module: "ESNext",
+    moduleResolution: "bundler",
+    ...(conditions.length ? { customConditions: conditions } : {}),
+  });
+  fs.writeFileSync(path.join(app, "tsconfig.json"), JSON.stringify(tsconfig, null, 2));
+  const lines = [
+    'import { createGetPathname, defineRouting } from "@comvi/next";',
+    "",
+    "const routing = defineRouting({",
+    '  locales: ["en", "de"],',
+    '  defaultLocale: "en",',
+    '  pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } },',
+    "});",
+    ...(augment
+      ? [
+          'declare module "@comvi/next" {',
+          "  interface Register {",
+          "    routing: typeof routing;",
+          "  }",
+          "}",
+        ]
+      : []),
+    "const getPathname = createGetPathname(routing);",
+    'getPathname({ locale: "de", href: { pathname: "/blog/[slug]", params: { slug: "x" } } });',
+    "// @ts-expect-error the key's params are required",
+    'getPathname({ locale: "de", href: { pathname: "/blog/[slug]" } });',
+    "",
+  ];
+  fs.writeFileSync(path.join(app, "index.ts"), lines.join("\n"));
+  const { output } = typecheck(app);
+  report(output || "(no diagnostics)");
+  if (augment)
+    return output === "" ? [] : [`the registered routing did not type-check:\n${output}`];
+  // Without the augmentation `params` are optional: the expect-error line is unused.
+  return /TS2578/.test(output)
+    ? []
+    : [`control: without the augmentation the key's params were still required:\n${output}`];
+}
+
 const cases = [
   {
     name: "A. an app declaring only @comvi/react, with core reachable only through it",
@@ -442,6 +493,18 @@ const cases = [
   {
     name: "G. a Next app declaring @comvi/next and @comvi/react: the binding is augmented",
     run: () => nextCase(["@comvi/next", "@comvi/react"], { augments: "@comvi/react" }),
+  },
+  {
+    name: "H. @comvi/next Register types template hrefs through the root (default condition)",
+    run: () => registerCase({ conditions: [] }),
+  },
+  {
+    name: "H2. @comvi/next Register under the react-server condition",
+    run: () => registerCase({ conditions: ["react-server"] }),
+  },
+  {
+    name: "H3. control: without the Register augmentation a key's params are optional",
+    run: () => registerCase({ conditions: ["react-server"], augment: false }),
   },
 ];
 

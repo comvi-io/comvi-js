@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ formatUrl: 0 }));
+const calls = vi.hoisted(() => ({ formatUrl: 0, pageUrl: 0 }));
 vi.mock("@comvi/locale-routing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@comvi/locale-routing")>();
   return {
@@ -14,6 +14,10 @@ vi.mock("@comvi/locale-routing", async (importOriginal) => {
     formatUrl: (...args: Parameters<typeof actual.formatUrl>) => {
       calls.formatUrl++;
       return actual.formatUrl(...args);
+    },
+    pageUrl: (...args: Parameters<typeof actual.pageUrl>) => {
+      calls.pageUrl++;
+      return actual.pageUrl(...args);
     },
   };
 });
@@ -92,11 +96,25 @@ describe("getAlternates with [param] pathnames", () => {
   });
 
   it.each(["as-needed", "always", "never"] as const)(
-    "%s: urlOf is called exactly locales.length times (once per locale)",
+    "%s: a page of the map: each locale's SEO URL from the core's pageUrl exactly once",
     (mode) => {
       const r = routing(mode);
       calls.formatUrl = 0;
+      calls.pageUrl = 0;
       getAlternates(r, { locale: "de", href: "/blog/hello" });
+      expect([calls.pageUrl, calls.formatUrl]).toStrictEqual([
+        mode === "never" ? 1 : r.locales.length,
+        0,
+      ]);
+    },
+  );
+
+  it.each(["as-needed", "always", "never"] as const)(
+    "%s: a path off the map is each locale's helper URL once",
+    (mode) => {
+      const r = routing(mode);
+      calls.formatUrl = 0;
+      getAlternates(r, { locale: "de", href: "/elsewhere" });
       expect(calls.formatUrl).toBe(mode === "never" ? 1 : r.locales.length);
     },
   );

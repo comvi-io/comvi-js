@@ -28,6 +28,27 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { isAppNavigation } from "../src/routing/localeSwitch";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { I18nProvider } from "../src/client/I18nProvider";
+import { Link, useLocalizedRouter, usePathname } from "../src/index";
+import { payloadFor } from "./helpers/payload";
+
+const nav = vi.hoisted(() => ({
+  pathname: "/",
+  router: {
+    push: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+  },
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => nav.router,
+}));
 import {
   compilePathnames,
   extractLocaleFromPath,
@@ -63,11 +84,16 @@ function request(path: string, req: PolicyRequest, kind: Kind) {
   return nextRequest;
 }
 
+/** The locale the row's own `detectLocale` returns (step 1 of 2.4), for the row being run. */
+let detectFor: string | undefined;
+
 function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "document") {
+  const answer = detectFor;
   const config = {
     locales: [...POLICY_LOCALES] as string[],
     defaultLocale: POLICY_DEFAULT_LOCALE as string,
     ...settings,
+    ...(answer === undefined ? {} : { detectLocale: () => answer }),
   };
   const response = createMiddleware(config)(request(req.path, req, kind));
   const header = response.headers.get("location");
@@ -90,7 +116,8 @@ function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "docum
     response,
     status: response.status,
     location,
-    locale: response.headers.get("x-comvi-locale")!,
+    // `null`: i18n bypassed (5.3), no locale header.
+    locale: response.headers.get("x-comvi-locale"),
     written: (name && response.cookies.get(name)) || undefined,
     config,
   };
@@ -131,7 +158,58 @@ function respond(
   kind: Kind,
   from: string | undefined,
   expected: PolicyResponse,
+  switchTo?: string,
+  switchBy: "link" | "prefetch" | "push" = "link",
 ): PolicyResponse {
+  if (switchTo !== undefined) {
+    // An inert switch (5.3): the switcher's URL for `switchTo` on `from` (`usePathname()` +
+    // `<Link locale>`, `router.prefetch(href, { locale })` or `router.push(href, { locale })`,
+    // each as the adapter computes it: a named switch is op 1 on the all-prefixed routing,
+    // a prefetch op 0) has none, so nothing is requested, navigated or written (`""` makes
+    // the link inert, and a switch link is never prefetched; the router calls nothing); the
+    // answer is the page the browser stays on, as a request that writes nothing sees it.
+    expect(req.path).toBe("");
+    const routing = defineRouting({
+      locales: [...POLICY_LOCALES],
+      defaultLocale: POLICY_DEFAULT_LOCALE,
+      ...settings,
+    } as Parameters<typeof defineRouting>[0]);
+    const fromLocale = run(settings, { ...req, path: from! }, "fetch").locale ?? "";
+    // The REAL switcher on `from` (fix round item 13): our `usePathname()` and `<Link locale>`,
+    // rendered by React on the server; the router wrapper with Next's router mocked.
+    nav.pathname = from!;
+    for (const f of Object.values(nav.router)) f.mockClear();
+    function Switcher() {
+      const pathname = usePathname();
+      const router = useLocalizedRouter();
+      if (switchBy === "push") router.push(pathname, { locale: switchTo });
+      if (switchBy === "prefetch") router.prefetch(pathname, { locale: switchTo });
+      return React.createElement(Link, {
+        href: pathname,
+        locale: switchTo,
+        "data-testid": "switch",
+      } as never);
+    }
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { payload: payloadFor(fromLocale || POLICY_DEFAULT_LOCALE), routing } as never,
+        React.createElement(Switcher),
+      ),
+    );
+    const tag = /<a [^>]*data-testid="switch"[^>]*>/.exec(html)![0];
+    expect(tag, `the switch link (${switchBy})`).not.toMatch(/\shref=/);
+    expect(tag).toMatch(/aria-disabled="true"/);
+    expect(nav.router.push, "no router call").not.toHaveBeenCalled();
+    expect(nav.router.prefetch, "no prefetch").not.toHaveBeenCalled();
+    const stay = run(settings, { ...req, path: from! }, "fetch");
+    return {
+      status: stay.status as 200,
+      location: stay.location,
+      locale: stay.locale,
+      cookie: null,
+    };
+  }
   const result = run(settings, req, kind);
   let cookie = result.written ? result.written.value : null;
   if (kind === "switch" && isAppNavigation(req.path)) {
@@ -143,19 +221,33 @@ function respond(
     const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
     const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
     const previous = from
-      ? run(settings, { ...req, path: from }).locale
+      ? (run(settings, { ...req, path: from }).locale ?? undefined)
       : (expected.locale ?? undefined);
-    cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
+    cookie = cookieAfterNavigation(routing, previous, result.locale!, req.path) ?? null;
   }
-  if (result.status === 200) {
+  const rewrite = result.response.headers.get("x-middleware-rewrite");
+  if (expected.status === 404) {
+    // 5.3: Next's own not-found route (probe 1: the app's root not-found, status 404).
+    expect(rewrite && new URL(rewrite).pathname, `${req.path}: the 404`).toBe("/_not-found");
+    return {
+      status: 404,
+      location: result.location,
+      locale: result.locale,
+      cookie: result.written ? result.written.value : null,
+    };
+  }
+  if (result.status === 200 && result.locale === null) {
+    // 5.3, bypassed: no rewrite, no locale request header; Next serves the path as it is.
+    expect(rewrite, `${req.path}: bypassed`).toBeNull();
+    expect(result.response.headers.get("x-middleware-request-x-comvi-locale")).toBeNull();
+  } else if (result.status === 200) {
     // Fix round C7: the page a 200 dispatches to, not only status and locale. The internal
     // path Next's file router gets is `/<locale>` + the page's canonical path, here from the
     // core's `toCanonical` (not the middleware's own call); `next()` leaves the request path.
     const rest = stripLocalePrefix(req.path, result.config.locales);
     const map = compilePathnames(settings.pathnames as PathnamesMap | undefined, false);
-    const canonical = toCanonical(map, rest, result.locale);
+    const canonical = toCanonical(map, rest, result.locale!);
     const want = `/${result.locale}${canonical === "/" ? "" : canonical}`;
-    const rewrite = result.response.headers.get("x-middleware-rewrite");
     expect(rewrite ? new URL(rewrite).pathname : req.path, `${req.path}: the page dispatched`).toBe(
       want,
     );
@@ -186,11 +278,48 @@ function respond(
   return answer;
 }
 
+/**
+ * Next-only rows of the 2.4 table (named limits of this adapter), run by the same runner.
+ * Lot C1-Next fix round item 4: the reselection keeps lot A's cookie rule; under `always` its
+ * answer is a redirect to a prefixed URL, whose request names its locale by the prefix and
+ * records it: one visit to a page without German moves a `de` cookie to `en`.
+ */
+const NEXT_ONLY: {
+  why: string;
+  settings: ResponseSettings;
+  request: PolicyRequest;
+  expected: PolicyResponse;
+}[] = [
+  {
+    why: "named limit, 5.3 reselection under always: /about with a de cookie (de switched off) is one redirect to /en/about, whose request records en in the cookie",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false, fr: "/a-propos" } } },
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    expected: {
+      status: 307,
+      location: "/en/about",
+      locale: "en",
+      cookie: null,
+      then: { status: 200, location: null, locale: "en", cookie: "en" },
+    },
+  },
+];
+
+describe("routing-policy contract (next): Next-only rows", () => {
+  it.each(NEXT_ONLY)("$why", ({ settings, request: req, expected }) => {
+    expect(respond(settings, req, "document", undefined, expected)).toEqual(expected);
+  });
+});
+
 describe("routing-policy contract (next): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
     "$kind: $why",
-    ({ settings, request: req, kind, from, expected }) => {
-      expect(respond(settings, req, kind, from, expected)).toEqual(expected);
+    ({ settings, request: req, kind, from, expected, switchTo, switchBy, detectLocale }) => {
+      detectFor = detectLocale;
+      try {
+        expect(respond(settings, req, kind, from, expected, switchTo, switchBy)).toEqual(expected);
+      } finally {
+        detectFor = undefined;
+      }
       ran++;
     },
   );

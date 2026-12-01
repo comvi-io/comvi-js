@@ -1,5 +1,6 @@
 "use client";
 
+import NextLink from "next/link";
 import { usePathname as useNextPathname } from "next/navigation";
 import { Link, usePathname } from "@comvi/next";
 
@@ -18,6 +19,9 @@ export const PATH_LINKS = {
   readme: "/p/readme",
   old: "/p/x/old",
   dyn: "/p/x/dyn",
+  only: "/p/only",
+  outside: "/outside",
+  post: "/p/post/hello",
 } as const;
 
 export function PathLinks() {
@@ -33,6 +37,22 @@ export function PathLinks() {
           {name}
         </Link>
       ))}
+      {/* Lot C1 C: a template href; the e2e clicks it. */}
+      <Link
+        href={{ pathname: "/p/blog/[slug]", params: { slug: "tmpl x" } }}
+        data-testid="go-template"
+      >
+        template
+      </Link>
+      {/* Lot C1 A: plain next/links to URLs the middleware answers with a 404 (not prefetched:
+          a prefetch 404 is a console error on every page; the e2e sends prefetch requests
+          itself). */}
+      <NextLink href="/de/p/only" prefetch={false} data-testid="raw-de-only">
+        de only
+      </NextLink>
+      <NextLink href="/de/outside" prefetch={false} data-testid="raw-de-outside">
+        de outside
+      </NextLink>
     </nav>
   );
 }

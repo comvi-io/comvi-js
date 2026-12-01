@@ -490,9 +490,6 @@ const NEVER_MAP = {
 } as const;
 
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
-const PENDING_C1 = {
-  next: "pending: the Next adapter lot of C1 (5.3, `false` in pathnames)",
-};
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
 
@@ -912,7 +909,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "/de/about", cookies: DE },
     expected: notFound("de"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (one reselection): /about under "all" with a de cookie, de switched off: the default locale\'s page, no cookie written',
@@ -920,7 +916,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
     request: { path: "/about", cookies: DE },
     expected: page("en"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (one reselection): /about under "all", de and the default switched off, no other source: 404',
@@ -932,7 +927,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/about", cookies: DE },
     expected: notFound("de"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (one reselection, same sources in the same order): /about under "all", cookie de switched off, Accept-Language fr: the French page',
@@ -940,7 +934,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
     request: { path: "/about", cookies: DE, headers: { "accept-language": "fr" } },
     expected: to("/fr/a-propos", "fr"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (bypass): /admin, a page outside i18n, without a prefix under as-needed: no locale, cookie, rewrite or redirect",
@@ -948,7 +941,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
     request: { path: "/admin", cookies: DE },
     expected: BYPASS,
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (bypass, any mode): /admin under always: no redirect to a prefix",
@@ -956,7 +948,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "always", pathnames: { "/admin": false } },
     request: { path: "/admin", cookies: DE },
     expected: BYPASS,
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (bypass, any mode): /admin under never with a de cookie",
@@ -964,7 +955,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "never", pathnames: { "/admin": false } },
     request: { path: "/admin", cookies: DE },
     expected: BYPASS,
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (decided before the cookie and the navigation): a client navigation to /about, de switched off, cookie de, redirectOn all: the English page, nothing written",
@@ -973,7 +963,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
     request: { path: "/about", cookies: DE },
     expected: page("en"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (the inert link): <Link locale="de"> / <NuxtLinkLocale locale="de"> to a page switched off in de: no href, no navigation, no prefetch, no cookie',
@@ -983,7 +972,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
     expected: page("fr"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3: /de/admin for a page outside i18n: 404",
@@ -991,7 +979,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
     request: { path: "/de/admin", cookies: DE },
     expected: notFound("de"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (deeper paths inherit nothing): "/admin": false does not cover /admin/users, which is the default locale\'s page',
@@ -999,7 +986,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
     request: { path: "/admin/users", cookies: DE },
     expected: page("en"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (a whole section): "/admin/[...path]": false bypasses /admin/users',
@@ -1007,7 +993,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/admin/[...path]": false } },
     request: { path: "/admin/users", cookies: DE },
     expected: BYPASS,
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (path functions): getPathname / localePath / useSwitchLocalePath() give "" for a locale where the page is switched off, with no warning; the switch is inert',
@@ -1017,7 +1002,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "", cookies: EN },
     expected: page("en"),
-    differs: PENDING_C1,
   },
   // C1 review N10: the rows the first round left out.
   {
@@ -1028,7 +1012,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/about", cookies: EN },
     expected: notFound("de"),
     differs: {
-      next: PENDING_C1.next,
       nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
     },
   },
@@ -1038,7 +1021,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "never", pathnames: { "/admin": false } },
     request: { path: "/de/admin", cookies: DE },
     expected: notFound("de"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3: /de/admin for a page outside i18n under always: 404",
@@ -1046,7 +1028,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "always", pathnames: { "/admin": false } },
     request: { path: "/de/admin", cookies: DE },
     expected: notFound("de"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3: a request naming an identity whose canonical owner is outside i18n: ONE redirect to that page's URL, no locale, no cookie",
@@ -1054,7 +1035,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/c/[x]": { en: "/k/[x]" }, "/c/admin": false } },
     request: { path: "/k/admin", cookies: DE },
     expected: { ...BYPASS, status: 307, location: "/c/admin", then: BYPASS },
-    differs: PENDING_C1,
   },
   {
     why: '5.3: /about with the default locale switched off, as-needed + "root", a de cookie: the unprefixed URL is the default\'s, 404',
@@ -1062,7 +1042,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/about": { en: false } } },
     request: { path: "/about", cookies: DE },
     expected: notFound("en"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (the inert link, prefetch): the link to a locale where the page is switched off is never prefetched",
@@ -1073,7 +1052,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
     expected: page("fr"),
-    differs: PENDING_C1,
   },
   {
     why: '5.3 (the inert link, push/replace): router.push(href, { locale: "de" }) does nothing and writes no cookie',
@@ -1084,7 +1062,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
     request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
     expected: page("fr"),
-    differs: PENDING_C1,
   },
   {
     why: "5.3 (S1): a named switch on a page outside i18n is inert: the page is in no locale",
@@ -1094,7 +1071,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
     request: { path: "", cookies: EN },
     expected: BYPASS,
-    differs: PENDING_C1,
   },
 ];
 

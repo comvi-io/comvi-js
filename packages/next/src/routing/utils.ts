@@ -1,18 +1,30 @@
 import type { UrlObject } from "url";
 import {
   canonicalOf,
+  collectAlternates,
   compilePathnames,
+  enabledIn,
+  outsideI18n,
   formatUrl,
+  extractLocaleFromPath,
+  localizedRef,
+  pageUrl,
   resolveHref,
+  routingError,
+  suffixFor,
+  unprefixedLocales,
+  templateRef,
   resolvePath,
   slugLocale,
   splitPathAndSuffix,
   toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
   type CompiledPathnames,
+  type PageRef,
   type PathnamesMap,
 } from "@comvi/locale-routing";
-import type { Routing } from "./types";
+import type { Href, HrefObject, LocaleParamsValue, Routing } from "./types";
+import { getSwitchRouting } from "./localeSwitch";
 
 declare const __DEV__: boolean;
 
@@ -103,17 +115,273 @@ const warned = new Set<string>();
  * - then the prefix of the mode (of `routing`, which a switch passes with every locale
  *   prefixed), and the query and the hash by the operation (`op` 2, SEO: dropped).
  */
-export function hrefOf(routing: Routing, href: string, locale: string, op?: 0 | 1 | 2): string {
-  if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return href;
-  if (href !== "" && href[0] !== "/" && href[0] !== "\\") return href;
+export function hrefOf(
+  routing: Routing,
+  href: string,
+  locale: string,
+  op?: 0 | 1 | 2,
+  values?: LocaleParamsValue<string>,
+): string {
+  const written = appPath(routing, href);
+  if (!written) return href;
+  const { path, suffix, compiled, prefix } = written;
+  if (compiled && !resolveHref(compiled, path)) {
+    // A path written with a locale's prefix is first read in THAT locale, as the middleware
+    // reads it (`/de/artikel/hallo` is the blog page in any locale, e.g. a switch URL from
+    // `useSwitchLocalePath` handed to `<Link locale>`).
+    const found = prefix && resolvePath(compiled, path, prefix);
+    if (found && found.t === 0) {
+      const url = pageUrl(compiled, routing, found, locale, {
+        op,
+        values,
+        slash: path.length > 1 && path.endsWith("/"),
+      });
+      return url && url + suffixFor(suffix, op || 0, undefined, locale);
+    }
+    if (__DEV__) warnForeignPattern(compiled, routing, path);
+  }
+  return formatUrl(
+    compiled,
+    routing,
+    path + suffix,
+    locale,
+    op || values ? { op, values } : undefined,
+  );
+}
+
+/**
+ * A template href (routing contract 5.5): `key` names the page, `params` (decoded values)
+ * fill it, each encoded once per segment; its URL in `locale`, `""` where the page has none,
+ * then `suffix` by the operation (dropped for SEO). A missing or malformed parameter throws.
+ */
+function templateUrl(
+  routing: Routing,
+  key: string,
+  slash: boolean,
+  suffix: string,
+  params: HrefObject["params"],
+  locale: string,
+  op: 0 | 1 | 2,
+  values?: LocaleParamsValue<string>,
+): string {
+  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false)!;
+  const url = pageUrl(compiled, routing, templateRef(compiled, key, params || {}), locale, {
+    op,
+    values,
+    slash,
+  });
+  return url && url + suffixFor(suffix, op, undefined, locale);
+}
+
+/**
+ * THE normalization of an object href (fix round item 6), for `<Link>`, the router,
+ * `getPathname` and `getAlternates` alike: the pathname without its own `?`/`#` part; the
+ * suffix from that part, then `query` (or `search`) joined with `&`, then `hash` (else the
+ * pathname's own); one trailing slash kept as written.
+ */
+export function objectParts(href: {
+  pathname?: string | null;
+  query?: HrefObject["query"];
+  search?: string | null;
+  hash?: string | null;
+}): { pathname: string; suffix: string } {
+  const { pathname, suffix: own } = splitPathAndSuffix(href.pathname || "");
+  const at = own.indexOf("#");
+  const ownSearch = (at < 0 ? own : own.slice(0, at)).replace(/^\?/, "");
+  const ownHash = at < 0 ? "" : own.slice(at);
+  const extra =
+    href.query != null
+      ? formatQuery(href.query)
+      : typeof href.search === "string"
+        ? href.search.replace(/^\?/, "")
+        : "";
+  const search = [ownSearch, extra].filter(Boolean).join("&");
+  const hash = href.hash ? (href.hash[0] === "#" ? href.hash : "#" + href.hash) : ownHash;
+  return { pathname, suffix: (search ? "?" + search : "") + hash };
+}
+
+/**
+ * The template key of an object href (routing contract 5.5): its `pathname`, the suffix and
+ * one trailing slash off, when that is a KEY of `pathnames` with a bracket. Anything else is
+ * a concrete path, brackets included (the switcher's `{ pathname: usePathname() }` on
+ * `/files/[x]`), and an app without `pathnames` has no templates; a development build warns
+ * once for a bracketed pathname that is not a key.
+ */
+export function templateKey(
+  routing: Routing | null | undefined,
+  href: { pathname?: string | null },
+): string | undefined {
+  if (typeof href.pathname !== "string" || !href.pathname.includes("[")) return;
+  const { pathname } = splitPathAndSuffix(href.pathname);
+  const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const map = routing && routing.pathnames;
+  if (map && key.includes("[") && Object.prototype.hasOwnProperty.call(map, key)) return key;
+  if (__DEV__ && !warned.has(`[${pathname}`)) {
+    warned.add(`[${pathname}`);
+    console.warn(
+      `[@comvi/next] \`pathname\` "${pathname}" is not a key of \`pathnames\`: treated as a literal path.`,
+    );
+  }
+}
+
+/** An object href's `query`, encoded as Next encodes it (no leading `?`). */
+function formatQuery(query: HrefObject["query"]): string {
+  if (typeof query === "string") return query.replace(/^\?/, "");
+  return Object.entries(query || {})
+    .flatMap(([name, value]) =>
+      (Array.isArray(value) ? value : [value])
+        .filter((v) => v !== undefined && v !== null)
+        .map((v) => encodeURIComponent(name) + "=" + encodeURIComponent(String(v))),
+    )
+    .join("&");
+}
+
+/**
+ * Any href a navigation function takes (a string or an object) as the URL string in
+ * `locale`: a template through {@link templateUrl}, anything else through the string path.
+ */
+export function urlOf(
+  routing: Routing | null | undefined,
+  href: Href,
+  locale: string,
+  op: 0 | 1 | 2 = 0,
+  values?: LocaleParamsValue<string>,
+): string {
+  if (typeof href !== "string") {
+    const { pathname, suffix } = objectParts(href);
+    const key = templateKey(routing, href);
+    if (key === undefined) return urlOf(routing, pathname + suffix, locale, op);
+    return templateUrl(routing!, key, key !== pathname, suffix, href.params, locale, op, values);
+  }
+  return routing ? hrefOf(routing, href, locale, op, values) : localizeHref(href, locale);
+}
+
+/**
+ * The app path an href names, as {@link hrefOf} reads it (locale prefix stripped, a leading
+ * run of `/` `\` one `/`, dot segments resolved), with the compiled map; `undefined` for an
+ * external, `?`/`#`-only or relative href.
+ */
+function appPath(routing: Routing, href: string) {
+  if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return;
+  if (href !== "" && href[0] !== "/" && href[0] !== "\\") return;
   const { pathname, suffix } = splitPathAndSuffix(href);
   const path = withoutDots(
     stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/"),
   );
+  return {
+    path,
+    suffix,
+    compiled: compilePathnames(routing.pathnames as PathnamesMap, false),
+    prefix: extractLocaleFromPath(normalizePath(pathname), routing.locales),
+  };
+}
+
+/**
+ * The alternates of the page a string href names (a key, or a parameter-less slug of one
+ * page), with translated `values`; `undefined` when the map does not have the page.
+ */
+export function pageAlternates(
+  routing: Routing,
+  href: string,
+  locale: string,
+  langs: boolean,
+  values?: LocaleParamsValue<string>,
+): Alternates | undefined {
+  const page = pageOf(routing, href);
+  return page && alternatesWith(routing, page.compiled, page.ref, locale, langs, values);
+}
+
+type Alternates = { canonical?: string; languages?: Record<string, string> };
+/** A page identity (the core's), named here so a declaration names no private package. */
+type Identity = {
+  readonly key: string;
+  readonly captures: Readonly<Record<string, string | readonly string[]>>;
+};
+
+/**
+ * The alternates of a page identity (5.3, 5.2): each locale's SEO URL (`pageUrl`, op 2) once,
+ * a locale left out where the page has none or where its translated values are unusable.
+ */
+export function alternatesWith(
+  routing: Routing,
+  compiled: object,
+  ref: Identity,
+  locale: string,
+  langs: boolean,
+  values?: LocaleParamsValue<string>,
+): Alternates {
+  const c = compiled as CompiledPathnames;
+  const bad = unusableLocales(c, ref, ref.key, values, false);
+  return collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
+    bad.has(l) ? undefined : pageUrl(c, routing, ref, l, { op: 2, values }) || undefined,
+  );
+}
+
+const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
+
+/**
+ * The locales whose translated values (5.2) are unusable for the page `ref` (`undefined`: a
+ * path the map does not know, which has no parameters): a missing, empty, `.`/`..`, wrongly
+ * shaped value or a name the page's key does not have (`param_missing`, `param_value`,
+ * `param_kind`, `param_unknown`). Unless `quiet`, a development build throws the first one
+ * (the author sees it where the data is given); in production such a locale has no URL.
+ */
+export function unusableLocales(
+  compiled: object | undefined,
+  ref: Identity | undefined,
+  path: string,
+  values: LocaleParamsValue<string> | undefined,
+  quiet: boolean,
+): Set<string> {
+  const bad = new Set<string>();
+  for (const l in values || {}) {
+    const given = own(values!, l) && values![l];
+    if (!given) continue;
+    try {
+      if (compiled && ref) localizedRef(compiled as CompiledPathnames, ref, values, l);
+      else {
+        const name = Object.keys(given).find((n) => given[n] !== undefined);
+        if (name !== undefined)
+          throw routingError(
+            "@comvi/next",
+            "param_unknown",
+            '`pathname` "' + path + '"',
+            ' ("' + name + '"; its parameters: none)',
+          );
+      }
+    } catch (error) {
+      if (__DEV__ && !quiet) throw error;
+      bad.add(l);
+    }
+  }
+  return bad;
+}
+
+/**
+ * The page the browser's `pathname` is in `locale`, as `useSwitchLocalePath` and
+ * `<LocaleParams>` read it.
+ */
+export function currentPage(
+  routing: Routing,
+  pathname: string,
+  locale: string,
+): { rest: string; compiled: object | undefined; ref: Identity | undefined } {
+  const rest = stripLocalePrefix(pathname, routing.locales);
   const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
-  if (__DEV__ && compiled && !resolveHref(compiled, path))
-    warnForeignPattern(compiled, routing, path);
-  return formatUrl(compiled, routing, path + suffix, locale, op ? { op } : undefined);
+  const found =
+    compiled &&
+    resolvePath(compiled, rest, locale, unprefixedLocales(routing.localePrefix, routing.locales));
+  return { rest, compiled, ref: found ? { key: found.key, captures: found.captures } : undefined };
+}
+
+/** The page an href names (a key, or a parameter-less slug of one page), if the map has it. */
+function pageOf(
+  routing: Routing,
+  href: string,
+): { compiled: CompiledPathnames; ref: PageRef } | undefined {
+  const written = appPath(routing, href);
+  const ref = written && written.compiled && resolveHref(written.compiled, written.path);
+  return ref ? { compiled: written.compiled!, ref } : undefined;
 }
 
 /**
@@ -133,51 +401,109 @@ function warnForeignPattern(compiled: CompiledPathnames, routing: Routing, path:
   }
 }
 
-export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
+export const localizeHref = (
+  href: string,
+  locale: string,
+  routing?: Routing,
+  op?: 0 | 1,
+): string => {
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
   if (!routing) {
     const normalized = normalizePath(href);
     return `/${locale}${normalized === "/" ? "" : normalized}`;
   }
-  return hrefOf(routing, href, locale);
+  return hrefOf(routing, href, locale, op);
 };
 
 export const localizeUrlObject = (
   href: UrlObject,
   locale: string,
   routing?: Routing,
+  op?: 0 | 1,
 ): UrlObject => {
   // An object with an origin is external; one without a pathname keeps the current page
   // (Next resolves a query-only object against it).
   if (href.protocol || href.host || href.hostname || typeof href.pathname !== "string") {
     return href;
   }
-  const pathname = href.pathname;
-  // The same guard `localizeHref` applies. A `//host/path` pathname is a
-  // protocol-relative URL, not a path to prefix: without this it came back
-  // with a doubled locale prefix (`//de/about` -> `/de//de/about`).
-  if (isExternalHref(pathname)) {
-    return href;
-  }
-  if (!routing) {
-    const normalized = normalizePath(pathname);
-    return {
-      ...href,
-      pathname: `/${locale}${normalized === "/" ? "" : normalized}`,
-    };
-  }
-  return { ...href, pathname: localizeHref(pathname, locale, routing) };
+  // Every other object goes through the one normalization and the one helper, as a string:
+  // `<Link>` gives Next exactly what `getPathname` and the router give (fix round item 6).
+  // A `//host/path` pathname is a protocol-relative URL, not a path to prefix.
+  if (isExternalHref(href.pathname)) return href;
+  // The one normalization and the one helper (fix round item 6), so `<Link>` gives Next the
+  // URL `getPathname` and the router give. Next formats the object: the localized pathname,
+  // and the query and hash as given, or (a pathname with its own `?`/`#`, or `search`) the
+  // normalized suffix as `search` and `hash`.
+  const url = urlOf(routing, href as HrefObject, locale, op || 0);
+  const { params: _params, ...rest } = href as HrefObject;
+  const { pathname, suffix } = splitPathAndSuffix(url);
+  if (!/[?#]/.test(href.pathname) && href.search == null) return { ...rest, pathname };
+  const at = suffix.indexOf("#");
+  const { query: _query, ...plain } = rest;
+  return {
+    ...plain,
+    pathname,
+    search: at < 0 ? suffix : suffix.slice(0, at),
+    hash: at < 0 ? "" : suffix.slice(at),
+  };
 };
 
 /**
- * Development only: an href that has no URL in a locale (`""` from the helper: its URL there
- * is another page's, core round 3). Once per (href, locale).
+ * Development only: an href that has no URL in a locale (`""` from the helper) because its
+ * URL there is another page's (core round 3). Once per (href, locale). A locale where the
+ * page is `false`, and a switch to a page outside i18n (5.3), are the app's own
+ * configuration: no warning.
  */
-export function warnNoUrl(href: string, locale: string): void {
+export function warnNoUrl(routing: Routing | null, href: string, locale: string): void {
   if (!__DEV__ || warned.has(`${locale}\n${href}`)) return;
+  const page = routing && pageOf(routing, href);
+  if (
+    page &&
+    (!enabledIn(page.compiled, page.ref.key, locale) || outsideI18n(page.compiled, page.ref.key))
+  )
+    return;
   warned.add(`${locale}\n${href}`);
   console.warn(
     `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
   );
+}
+
+/**
+ * The URL of the page on `pathname` (the browser's, with its prefix) in `target`, for a
+ * locale switch (`useSwitchLocalePath`, routing contract 5.2): the page the URL is in the
+ * current locale, with the translated `values` merged by name; another locale is a named
+ * switch (prefixed, 2.4), the current one its public URL; `""` where the page has none.
+ */
+export function switchLocalePath(
+  routing: Routing | null,
+  pathname: string,
+  current: string,
+  target: string,
+  values?: LocaleParamsValue<string>,
+): string {
+  const op = target === current ? 0 : 1;
+  if (!routing) {
+    const rest =
+      pathname === `/${current}`
+        ? "/"
+        : pathname.startsWith(`/${current}/`)
+          ? pathname.slice(current.length + 1)
+          : pathname;
+    return localizeHref(rest, target);
+  }
+  const urlRouting = op ? getSwitchRouting(routing) : routing;
+  const page = currentPage(routing, pathname, current);
+  const { rest, ref } = page;
+  const compiled = page.compiled as CompiledPathnames | undefined;
+  // Unusable translated values (fix round item 2): no URL in that locale, never a throw here
+  // (`<LocaleParams>` reports them in development where they are given).
+  if (unusableLocales(compiled, ref, rest, values, true).has(target)) return "";
+  return ref
+    ? pageUrl(compiled!, urlRouting, ref, target, {
+        op,
+        values,
+        slash: rest.length > 1 && rest.endsWith("/"),
+      })
+    : formatUrl(compiled, urlRouting, rest, target, { op });
 }

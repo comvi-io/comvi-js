@@ -101,13 +101,14 @@ const app = (...lines: string[]): Entry => ({
   stdin: { contents: lines.join("\n"), resolveDir: appRoot, loader: "js" },
 });
 
-/** What `@comvi/next/middleware` pulls in: its entry, the middleware and the routing helpers. */
+/**
+ * What `@comvi/next/middleware` pulls in: its entry, the middleware and the shared routing
+ * core (lot C1 E: `unprefixedLocales` is the core's, so no adapter routing module is left).
+ */
 const MIDDLEWARE_MODULES = [
   "dist/locale-routing/dist/index.js",
   "dist/middleware.js",
   "dist/middleware/createMiddleware.js",
-  "dist/routing/defineRouting.js",
-  "dist/routing/utils.js",
 ];
 
 const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');
@@ -228,9 +229,9 @@ const shippedText = async (entry: Entry, conditions: string[]): Promise<string> 
 
 /** A client app that uses every routing function with a pathnames map. */
 const CLIENT = app(
-  'import { defineRouting, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates } from "@comvi/next";',
-  'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });',
-  "export { routing, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates };",
+  'import { defineRouting, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates } from "@comvi/next";',
+  'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" }, "/admin": false } });',
+  "export { routing, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates };",
 );
 const SERVER = app(
   'import { defineRouting } from "@comvi/next";',

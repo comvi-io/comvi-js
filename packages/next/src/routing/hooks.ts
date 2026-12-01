@@ -2,9 +2,16 @@
 
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
-import { useCallback } from "react";
-import { useRoutingConfig } from "./context";
-import { getCanonicalPathname, localizeHref, stripLocalePrefix, warnNoUrl } from "./utils";
+import { useCallback, useSyncExternalStore } from "react";
+import { useLocaleParamsStore, useRoutingConfig, type LocaleParamsStore } from "./context";
+import {
+  getCanonicalPathname,
+  stripLocalePrefix,
+  switchLocalePath,
+  urlOf,
+  warnNoUrl,
+} from "./utils";
+import type { Href, HrefPathname } from "./types";
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 /**
@@ -60,15 +67,24 @@ export type LocalizedPrefetchOptions = Partial<NextPrefetchOptions> & {
 };
 
 export interface LocalizedRouter {
-  /** Navigate to a localized path */
-  push: (href: string, options?: LocalizedNavigateOptions) => void;
-  /** Replace current history entry with a localized path */
-  replace: (href: string, options?: LocalizedNavigateOptions) => void;
+  /** Navigate to a localized path or template href (`{ pathname: "/blog/[slug]", params }`) */
+  push: <K extends HrefPathname = string>(
+    href: Href<K>,
+    options?: LocalizedNavigateOptions,
+  ) => void;
+  /** Replace current history entry with a localized path or template href */
+  replace: <K extends HrefPathname = string>(
+    href: Href<K>,
+    options?: LocalizedNavigateOptions,
+  ) => void;
   back: () => void;
   forward: () => void;
   refresh: () => void;
-  /** Prefetch a localized path */
-  prefetch: (href: string, options?: LocalizedPrefetchOptions) => void;
+  /** Prefetch a localized path or template href */
+  prefetch: <K extends HrefPathname = string>(
+    href: Href<K>,
+    options?: LocalizedPrefetchOptions,
+  ) => void;
 }
 
 /** 0.7 took the locale as a second string argument; say where it went. */
@@ -120,16 +136,19 @@ export function useLocalizedRouter(): LocalizedRouter {
   // `""` (no URL in the locale: its URL there is another page's, core round 3) → `null`:
   // no router call and no cookie write (design note D.6), a development warning.
   const localizeNavigation = useCallback(
-    (href: string, targetLocale?: string): string | null => {
+    (href: Href, targetLocale?: string): string | null => {
       const target = targetLocale ?? locale;
+      // `""` with a locale is a path function's "no URL" (`useSwitchLocalePath`): nothing.
+      if (href === "" && targetLocale !== undefined) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
-      const url = localizeHref(
+      const url = urlOf(
+        isSwitch ? getSwitchRouting(routing) : routing,
         href,
         target,
-        isSwitch ? getSwitchRouting(routing) : (routing ?? undefined),
+        isSwitch ? 1 : 0,
       );
       if (url === "") {
-        warnNoUrl(href, target);
+        warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
         return null;
       }
       if (targetLocale !== undefined && isAppNavigation(href))
@@ -140,7 +159,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   );
 
   const push = useCallback(
-    (href: string, value?: LocalizedNavigateOptions) => {
+    (href: Href, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("push", value);
       const url = localizeNavigation(href, target);
       if (url !== null) router.push(url, rest);
@@ -149,7 +168,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   );
 
   const replace = useCallback(
-    (href: string, value?: LocalizedNavigateOptions) => {
+    (href: Href, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("replace", value);
       const url = localizeNavigation(href, target);
       if (url !== null) router.replace(url, rest);
@@ -158,10 +177,11 @@ export function useLocalizedRouter(): LocalizedRouter {
   );
 
   const prefetch = useCallback(
-    (href: string, value?: LocalizedPrefetchOptions) => {
+    (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
-      const localizedHref = localizeHref(href, target ?? locale, routing ?? undefined);
-      if (localizedHref === "") warnNoUrl(href, target ?? locale);
+      const localizedHref = urlOf(routing, href, target ?? locale);
+      if (localizedHref === "")
+        warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
       else router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },
     [router, locale, routing],
@@ -175,4 +195,66 @@ export function useLocalizedRouter(): LocalizedRouter {
     refresh: router.refresh,
     prefetch,
   };
+}
+
+const NO_STORE: LocaleParamsStore = {
+  get: () => undefined,
+  set: () => {},
+  subscribe: () => () => {},
+};
+const none = () => undefined;
+const noSuffix = () => "";
+const readSuffix = () => location.search + location.hash;
+function subscribeLocation(listener: () => void): () => void {
+  addEventListener("popstate", listener);
+  addEventListener("hashchange", listener);
+  return () => {
+    removeEventListener("popstate", listener);
+    removeEventListener("hashchange", listener);
+  };
+}
+
+/**
+ * The current page's URL in another locale, for a locale switcher (routing contract 5.2,
+ * the signature of `@nuxtjs/i18n`'s): `switchLocalePath("de")`. Another locale gets its
+ * prefixed URL (a named switch, which the middleware records and redirects to the public
+ * one); the current locale its public URL. The page's translated parameter values come from
+ * `<LocaleParams value>` in the page. `""` where the page has no URL in that locale (it is
+ * `false` there, or the page is outside i18n): `<Link href={…} locale={…}>` renders it as the
+ * inert link, or leave the item out.
+ *
+ * The current URL's query and hash are kept (as `@nuxtjs/i18n` keeps them).
+ *
+ * Limits: the values, the query and the hash arrive after hydration (a switcher rendered on
+ * the server, e.g. in a layout, has the untranslated value and no query in the HTML until
+ * hydration); a change of the query alone (a `router.push("?x=1")`) shows at the switcher's
+ * next render.
+ *
+ * @example
+ * ```tsx
+ * const switchLocalePath = useSwitchLocalePath();
+ * <Link href={switchLocalePath("de")} locale="de">Deutsch</Link> // inert where ""
+ * ```
+ */
+export function useSwitchLocalePath(): (locale: string) => string {
+  const pathname = useNextPathname() ?? "/";
+  const routing = useRoutingConfig();
+  const current = useLocale();
+  const store = useLocaleParamsStore() ?? NO_STORE;
+  const entry = useSyncExternalStore(store.subscribe, store.get, none);
+  // Values are for the page they were given on only.
+  const values =
+    entry && routing && entry.pathname === stripLocalePrefix(pathname, routing.locales)
+      ? entry.value
+      : undefined;
+  // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after
+  // hydration (the server has no hash, and `useSearchParams` would need a Suspense boundary).
+  const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);
+  return useCallback(
+    (target: string) => {
+      const url = switchLocalePath(routing, pathname, current, target, values);
+      return url && url + suffix;
+    },
+    [routing, pathname, current, values, suffix],
+  );
 }

@@ -3,7 +3,9 @@
 import NextLink from "next/link.js";
 import { useLocale } from "@comvi/react";
 import React, { forwardRef } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "react";
+import type { UrlObject } from "url";
+import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig } from "./context";
 import { localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
 
@@ -23,9 +25,18 @@ const INERT_DROPPED = new Set([
 ]);
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
-export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>, "locale"> {
+export interface LocalizedLinkProps<K extends string = string> extends Omit<
+  ComponentProps<typeof NextLink>,
+  "locale" | "href"
+> {
+  /**
+   * A path (`"/about"`), Next's URL object, or a template (`{ pathname: "/blog/[slug]",
+   * params: { slug } }`, routing contract 5.5). A string is always a concrete path.
+   */
+  href: string | HrefObject<K> | (UrlObject & { pathname?: null });
   /** Target locale (defaults to current locale) */
   locale?: string;
+  children?: ReactNode;
 }
 
 /**
@@ -47,7 +58,7 @@ export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>
  * link to another locale than the current one points at the locale-prefixed
  * URL, which the middleware redirects to the public one, and is not prefetched.
  */
-export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function Link(
+const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function Link(
   { href, locale: targetLocale, onClick, prefetch, ...props },
   ref,
 ) {
@@ -63,18 +74,28 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   const hrefRouting =
     routing && isLocaleSwitch ? getSwitchRouting(routing) : (routing ?? undefined);
 
+  const op = isLocaleSwitch ? 1 : 0;
   const localizedHref =
     typeof href === "string"
-      ? localizeHref(href, locale, hrefRouting)
-      : localizeUrlObject(href, locale, hrefRouting);
+      ? localizeHref(href, locale, hrefRouting, op)
+      : localizeUrlObject(href as UrlObject, locale, hrefRouting, op);
 
   // No URL in this locale (`""`: its URL there is another page's, core round 3): the inert
   // link of design note D.6, a plain `<a>` without `href` that does nothing when activated.
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
-  const pathname = typeof localizedHref === "string" ? localizedHref : localizedHref.pathname;
+  // `href=""` WITH a `locale` is a path function's "no URL" (`useSwitchLocalePath`): inert.
+  // Without `locale` it keeps its meaning (the current locale's root).
+  const pathname =
+    href === "" && targetLocale !== undefined
+      ? ""
+      : typeof localizedHref === "string"
+        ? localizedHref
+        : localizedHref.pathname;
   if (pathname === "") {
-    warnNoUrl(typeof href === "string" ? href : String(href.pathname), locale);
+    if (href !== "")
+      if (href !== "")
+        warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))
       if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;
@@ -84,7 +105,11 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   // A link that names a locale records it in the locale cookie when clicked.
   const handleClick: LocalizedLinkProps["onClick"] = (event) => {
     onClick?.(event);
-    if (targetLocale !== undefined && !event.defaultPrevented && isAppNavigation(href)) {
+    if (
+      targetLocale !== undefined &&
+      !event.defaultPrevented &&
+      isAppNavigation(href as UrlObject | string)
+    ) {
       writeLocaleCookie(routing, targetLocale);
     }
   };
@@ -92,7 +117,7 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   return (
     <NextLink
       ref={ref}
-      href={localizedHref}
+      href={localizedHref as UrlObject | string}
       prefetch={isLocaleSwitch ? false : prefetch}
       onClick={handleClick}
       {...props}
@@ -100,4 +125,9 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   );
 });
 
-Link.displayName = "LocalizedLink";
+LocalizedLink.displayName = "LocalizedLink";
+
+/** The link, generic in its template pathname: a registered key autocompletes (5.5). */
+export const Link = LocalizedLink as (<K extends HrefPathname = string>(
+  props: LocalizedLinkProps<K> & RefAttributes<HTMLAnchorElement>,
+) => ReactElement | null) & { displayName?: string };

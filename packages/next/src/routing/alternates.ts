@@ -1,13 +1,26 @@
-import { collectAlternates } from "@comvi/locale-routing";
+import {
+  collectAlternates,
+  compilePathnames,
+  splitPathAndSuffix,
+  templateRef,
+  type PathnamesMap,
+} from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
-import type { Routing } from "./types";
-import { hrefOf } from "./utils";
+import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
+import {
+  alternatesWith,
+  hrefOf,
+  objectParts,
+  pageAlternates,
+  templateKey,
+  unusableLocales,
+} from "./utils";
 
 declare const __DEV__: boolean;
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
-  /** The page's URL in this locale; absent when the page has none there (a page switched off in a locale, a later 0.8 release). */
+  /** The page's URL in this locale; absent when the page has none there (a locale switched off with `false`, a page outside i18n, or its URL there is another page's). */
   canonical?: string;
   /** One path per locale plus `x-default` (the default locale's); absent with `localePrefix: "never"`. */
   languages?: Record<string, string>;
@@ -33,15 +46,35 @@ export interface Alternates {
  * }
  * ```
  */
-export function getAlternates<T extends string>(
+export function getAlternates<T extends string, K extends HrefPathname = string>(
   routing: Routing<T>,
-  { locale, href }: GetPathnameOptions,
+  { locale, href, params }: AlternatesOptions<K, T>,
 ): Alternates {
-  const { locales, defaultLocale, localePrefix } = routing;
+  const { locales, localePrefix } = routing;
   if (!locales.includes(locale as T)) {
     console.warn(
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
     );
+  }
+  const langs = localePrefix !== "never";
+  // A template (5.5): the page by its key, its parameters from `params`.
+  if (typeof href !== "string") {
+    // The one normalization of an object href (fix round item 6); a template only for a
+    // bracketed key of the map.
+    const { pathname } = objectParts(href);
+    const key = templateKey(routing, href);
+    if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
+    const compiled = compilePathnames(routing.pathnames as PathnamesMap, false)!;
+    const found = alternatesWith(
+      routing,
+      compiled,
+      templateRef(compiled, key, href.params || {}),
+      locale,
+      langs,
+      params,
+    );
+    // One trailing slash, as written (what `getPathname` keeps).
+    return key !== pathname ? withSlash(found) : found;
   }
   // Not a path of this app (an external URL, a `?`/`#`-only or relative href): no page, so
   // no alternates.
@@ -52,18 +85,48 @@ export function getAlternates<T extends string>(
       );
     return {};
   }
-  // Each locale's SEO URL once (the navigation helper, SEO operation: no query, no hash),
-  // for `canonical`, `languages` and `x-default`. Under `never` there is no hreflang: no
-  // URL belongs to one locale for every visitor (without `pathnames` one URL serves each
-  // visitor's locale; with them, the middleware redirects a visitor whose cookie selects
-  // another locale to that locale's URL).
-  return collectAlternates(
-    locales,
-    defaultLocale,
-    locale,
-    localePrefix !== "never",
-    (l) =>
-      // `""`: the page has no URL in `l` (its URL there is another page's): left out.
-      hrefOf(routing, href, l, 2) || undefined,
-  );
+  // A page the map knows: the core's alternates of its identity (a page outside i18n has
+  // none, a locale where it has no URL is left out; `params`: translated values, 5.2).
+  // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
+  const found = pageAlternates(routing, href, locale, langs, params);
+  if (found) {
+    // One trailing slash, as written (what `getPathname` keeps).
+    return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
+  }
+  // A path off the map: each locale's SEO URL once (no query, no hash). It has no parameters:
+  // a translated value for it is `param_unknown` (thrown in development, the locale left out
+  // in production).
+  const bad = unusableLocales(undefined, undefined, href, params, false);
+  return collect(routing, locale, langs, (l) => (bad.has(l) ? "" : hrefOf(routing, href, l, 2)));
+}
+
+function withSlash({ canonical, languages }: Alternates): Alternates {
+  const slash = (url: string) => (url.endsWith("/") ? url : url + "/");
+  return {
+    ...(canonical === undefined ? {} : { canonical: slash(canonical) }),
+    ...(languages && {
+      languages: Object.fromEntries(Object.entries(languages).map(([l, u]) => [l, slash(u)])),
+    }),
+  };
+}
+
+function collect(
+  { locales, defaultLocale }: Routing,
+  locale: string,
+  langs: boolean,
+  url: (l: string) => string,
+): Alternates {
+  return collectAlternates(locales, defaultLocale, locale, langs, (l) => url(l) || undefined);
+}
+
+/** The options of {@link getAlternates}: `getPathname`'s, plus translated parameter values. */
+export interface AlternatesOptions<
+  K extends string = string,
+  T extends string = string,
+> extends GetPathnameOptions<K> {
+  /**
+   * Translated parameter values per locale (routing contract 5.2), the same map
+   * `<LocaleParams value>` takes: hreflang and canonical name each locale's own slug.
+   */
+  params?: LocaleParamsValue<T>;
 }

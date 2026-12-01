@@ -1,3 +1,4 @@
+import type { UrlObject } from "url";
 import type { LocaleCookieConfig } from "../middleware/types";
 
 export type LocalePrefixMode = "always" | "as-needed" | "never";
@@ -7,7 +8,8 @@ export type LocalePrefixMode = "always" | "as-needed" | "never";
  * in the app, each value its path in that locale (`/über-uns`, not `/%C3%BCber-uns`).
  * A key is the page's folder path (`[slug]`, `[...path]`, `[[...path]]` included); a value
  * keeps the key's shape and renames its literal segments only (`/blog/[slug]` →
- * `/artikel/[slug]`). `false` arrives in a later 0.8 release and throws until then.
+ * `/artikel/[slug]`). `false` takes a page out of i18n (`"/admin": false`) or a locale out
+ * of a page (`{ de: false }`).
  * @example { '/about': { de: '/ueber-uns', uk: '/про-нас' }, '/blog/[slug]': { de: '/artikel/[slug]' } }
  */
 export type Pathnames<T extends string = string> = Record<
@@ -61,3 +63,87 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
   localeCookie: LocaleCookieConfig;
   pathnames: P;
 }
+
+/**
+ * Typed hrefs, opt-in (routing contract 5.5): augment this interface with your routing and
+ * a template href's `pathname` autocompletes the keys of `pathnames`, its `params` follow
+ * the key. Any other string is still accepted (non-strict).
+ *
+ * @example
+ * ```ts
+ * declare module "@comvi/next" {
+ *   interface Register {
+ *     routing: typeof routing;
+ *   }
+ * }
+ * ```
+ */
+export interface Register {}
+
+/** The keys of the registered `pathnames`; `never` without a {@link Register}. */
+type RegisteredKey = Register extends { routing: { pathnames: infer P } }
+  ? keyof P & string
+  : never;
+
+/** The locales of the registered routing; `string` without a {@link Register}. */
+export type RegisteredLocale = Register extends { routing: { locales: readonly (infer L)[] } }
+  ? L & string
+  : string;
+
+/** A `pathname` of a template href: the registered keys, or any string. */
+export type HrefPathname = RegisteredKey | (string & {});
+
+/** Parameter values as the app writes them: decoded text; a list for a catch-all. */
+export type ParamValues = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+type Segments<S extends string> = S extends `${infer A}/${infer B}` ? A | Segments<B> : S;
+
+/**
+ * The `params` a key's brackets ask for: `[name]` a string, `[...name]` a non-empty list,
+ * `[[...name]]` an optional list.
+ */
+export type ParamsOf<K extends string> = {
+  [
+    S in Segments<K> as S extends `[[${string}`
+      ? never
+      : S extends `[...${infer N}]`
+        ? N
+        : S extends `[${infer N}]`
+          ? N
+          : never
+  ]: S extends `[...${string}` ? readonly string[] : string;
+} & {
+  [S in Segments<K> as S extends `[[...${infer N}]]` ? N : never]?: readonly string[];
+};
+
+/**
+ * An object href (routing contract 5.5): a `pathname` with brackets names a page by its
+ * key and `params` fill it (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`);
+ * a concrete `pathname` is a path, as in a string href. `query` and `hash` are kept.
+ */
+export type HrefObject<K extends string = string> = Omit<UrlObject, "pathname"> & {
+  pathname: K;
+} & ParamsField<K>;
+
+/**
+ * `params` of an object href: typed by the key, and required when the key has a required
+ * parameter, only for a key of the routing in {@link Register}; otherwise any values, optional.
+ */
+type ParamsField<K extends string> = K extends RegisteredKey
+  ? K extends `${string}[${string}`
+    ? {} extends ParamsOf<K>
+      ? { params?: ParamsOf<K> }
+      : { params: ParamsOf<K> }
+    : { params?: ParamValues }
+  : { params?: ParamValues };
+
+/** What a navigation function takes: a concrete path or an {@link HrefObject}. */
+export type Href<K extends string = string> = string | HrefObject<K>;
+
+/**
+ * Translated parameter values per locale (routing contract 5.2): `{ de: { slug: "hallo" } }`.
+ * A parameter a locale does not name keeps the current value.
+ */
+export type LocaleParamsValue<L extends string = RegisteredLocale> = Readonly<
+  Partial<Record<L, ParamValues>>
+>;

@@ -981,6 +981,10 @@ test("12e: B1: the language switcher on a URL with brackets renders (a string hr
   expect(markup(res.text)).toMatch(
     /data-testid="switch-en"[^>]*href="\/en\/catch\/\[x\]"|href="\/en\/catch\/\[x\]"[^>]*data-testid="switch-en"/,
   );
+  // Lot C1 fix BLOCKER: the object-href twin of the same switcher.
+  expect(markup(res.text)).toMatch(
+    /data-testid="switch-obj-en"[^>]*href="\/en\/catch\/\[x\]\?from=obj"|href="\/en\/catch\/\[x\]\?from=obj"[^>]*data-testid="switch-obj-en"/,
+  );
 });
 
 test("12f: C1, a named limit: usePathname on a displaced key's page whose key is another page's URL", async ({
@@ -1051,4 +1055,263 @@ test("12g: core round 3: a page without a URL in a locale — hreflang omits it,
     redirects: 1,
     marker: { page: "/p/blog/new", params: {} },
   });
+});
+
+// Lot C1-Next (routing contract 5.3, 5.5, 5.2): `false`, template hrefs, translated params.
+
+/** A raw GET with no cookie jar and no redirect following: status, Location, Set-Cookie, body. */
+const rawGet = async (base: string, path: string, headers: Record<string, string> = {}) => {
+  const response = await fetch(new URL(path, base), { headers, redirect: "manual" });
+  return {
+    status: response.status,
+    location: response.headers.get("location"),
+    cookies: response.headers.getSetCookie(),
+    text: await response.text(),
+  };
+};
+/** The three kinds of request a 404 and a bypass must hold for (probe 1 of lot C1-Next). */
+const KINDS: Record<string, Record<string, string>> = {
+  document: { "sec-fetch-dest": "document" },
+  rsc: { "sec-fetch-dest": "empty", rsc: "1" },
+  prefetch: { "sec-fetch-dest": "empty", rsc: "1", "next-router-prefetch": "1" },
+};
+const DE_COOKIE = { cookie: "comvi_locale=de", "accept-language": "de" };
+/** Next 16 answers an RSC request without its `_rsc` cache key by a same-path 307 that adds it. */
+const rscKey = (path: string, location: string | null) =>
+  !!location && new URL(location, "http://x").pathname === path;
+
+test("13: 5.3 on direct entry and every request kind: a page outside i18n bypasses i18n, a disabled locale and a prefixed outside page are 404, nothing written", async ({
+  baseURL,
+}) => {
+  for (const [kind, headers] of Object.entries(KINDS)) {
+    // `/outside`: no redirect, no rewrite to a locale, no locale header, no cookie.
+    let res = await rawGet(baseURL!, "/outside", { ...headers, ...DE_COOKIE });
+    if (res.status === 307 && rscKey("/outside", res.location))
+      res = await rawGet(baseURL!, res.location!, { ...headers, ...DE_COOKIE });
+    expect({ kind, status: res.status, cookies: res.cookies }).toEqual({
+      kind,
+      status: 200,
+      cookies: [],
+    });
+    if (kind === "document") {
+      expect(markup(res.text)).toMatch(/data-testid="outside-page" data-locale-header="none"/);
+      expect(seoLinks(res.text)).toEqual({ canonical: [], alternates: [] });
+    }
+    // The 404s: Next's not-found (the app has no root not-found: Next's default text).
+    for (const path of ["/de/outside", "/en/outside", "/de/p/only"]) {
+      const nf = await rawGet(baseURL!, path, { ...headers, cookie: "comvi_locale=en" });
+      expect({ kind, path, status: nf.status, cookies: nf.cookies }).toEqual({
+        kind,
+        path,
+        status: 404,
+        cookies: [],
+      });
+      if (kind === "document") expect(nf.text).toContain("This page could not be found");
+    }
+  }
+  // The page switched off in German: its other locales render; hreflang leaves de out.
+  const only = await rawGet(baseURL!, "/p/only", KINDS.document);
+  expect(only.status).toBe(200);
+  expect(markerIn(only.text)).toEqual({ page: "/p/only", params: {} });
+  const seo = seoLinks(only.text);
+  expect(seo.canonical).toEqual([`${SITE}/p/only`]);
+  expect([...seo.alternates].sort()).toEqual(
+    [
+      ["en", `${SITE}/p/only`],
+      ["fr", `${SITE}/fr/p/seulement`],
+      ...["es", "uk", "ar"].map((l) => [l, `${SITE}/${l}/p/only`] as const),
+      ["x-default", `${SITE}/p/only`],
+    ].sort(),
+  );
+  const fr = await rawGet(baseURL!, "/fr/p/seulement", KINDS.document);
+  expect({ status: fr.status, marker: markerIn(fr.text) }).toEqual({
+    status: 200,
+    marker: { page: "/p/only", params: {} },
+  });
+  // The switch to de is inert in the server HTML: no href, aria-disabled.
+  const tag = /<a [^>]*data-testid="switch-de"[^>]*>/.exec(markup(only.text))![0];
+  expect(tag).not.toMatch(/\shref=/);
+  expect(tag).toMatch(/aria-disabled="true"/);
+  // A link to the page outside i18n is its unprefixed key path, also from a German page.
+  const deAbout = await rawGet(baseURL!, "/de/p/ueber-uns", KINDS.document);
+  expect(markup(deAbout.text)).toMatch(/<a data-testid="go-outside" href="\/outside">/);
+});
+
+test("13b: 5.3 on client navigation: to the page outside i18n, to a 404 by a plain link (its RSC fetch and document 404), the inert switch after hydration", async ({
+  page,
+  context,
+  errors,
+}) => {
+  const statuses: Record<string, number[]> = {};
+  page.on("response", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (["/de/p/only", "/de/outside", "/outside"].includes(path))
+      (statuses[path] ??= []).push(r.status());
+  });
+  await page.goto("/de/p/ueber-uns");
+  await hydrated(page);
+  const cookie = async () =>
+    (await context.cookies()).find((c) => c.name === "comvi_locale")?.value ?? null;
+  expect(await cookie()).toBe("de");
+  // The German link to /p/only is inert (de is switched off for it).
+  await expect(text(page, "go-only")).toHaveAttribute("aria-disabled", "true");
+  await expect(text(page, "go-only")).not.toHaveAttribute("href", /./);
+  // A plain next/link to /de/p/only: every response for it is a 404, and Next shows its 404.
+  await text(page, "raw-de-only").click();
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+  expect(statuses["/de/p/only"]?.length, "requests for /de/p/only").toBeGreaterThan(0);
+  expect(new Set(statuses["/de/p/only"]), "only 404s for /de/p/only").toEqual(new Set([404]));
+  expect(await cookie(), "a 404 writes no cookie").toBe("de");
+  // To the page outside i18n by <Link> from a German page: its own root layout, no locale.
+  await page.goto("/de/p/ueber-uns");
+  await hydrated(page);
+  await text(page, "go-outside").click();
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/outside$/);
+  await expect(text(page, "outside-page")).toHaveAttribute("data-locale-header", "none");
+  expect(await cookie(), "the bypass writes no cookie").toBe("de");
+  expect(new Set(statuses["/outside"]), "the page outside i18n is never redirected").toEqual(
+    new Set([200]),
+  );
+  // The inert switch on a page switched off in de, after hydration: a click does nothing.
+  await page.goto("/fr/p/seulement");
+  await hydrated(page);
+  await expect(text(page, "switch-de")).toHaveAttribute("aria-disabled", "true");
+  await text(page, "switch-de").click({ force: true });
+  await expect(text(page, "nav-locale")).toHaveText("fr");
+  await expect(page).toHaveURL(/\/fr\/p\/seulement$/);
+  // From an English page, a plain next/link to /de/outside: 404.
+  await page.goto("/p/about");
+  await hydrated(page);
+  await text(page, "raw-de-outside").click();
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+  expect(new Set(statuses["/de/outside"])).toEqual(new Set([404]));
+  // The browser logs each 404 response it loaded; those are the 404s asserted above.
+  const notFound = /Failed to load resource: the server responded with a status of 404/;
+  expect(errors.filter((e) => notFound.test(e)).length).toBeGreaterThan(0);
+  errors.splice(0, errors.length, ...errors.filter((e) => !notFound.test(e)));
+});
+
+test("13c: 5.5 a template href: its URL in the server HTML, and a client navigation by it lands on the page with its params", async ({
+  page,
+  baseURL,
+}) => {
+  const de = await rawGet(baseURL!, "/de/p/ueber-uns", KINDS.document);
+  expect(markup(de.text)).toMatch(
+    /<a data-testid="go-template" href="\/de\/p\/artikel\/tmpl%20x">/,
+  );
+  const redirects: string[] = [];
+  page.on("response", (r) => r.status() >= 300 && r.status() < 400 && redirects.push(r.url()));
+  await page.goto("/de/p/ueber-uns");
+  await hydrated(page);
+  const documentState = await watchDocument(page);
+  await text(page, "go-template").click();
+  await expect(page).toHaveURL(/\/de\/p\/artikel\/tmpl%20x$/);
+  await expect
+    .poll(() => markerOn(page))
+    .toEqual({ page: "/p/blog/[slug]", params: { slug: "tmpl%20x" } });
+  expect(redirects.filter((u) => !/_rsc=/.test(u))).toEqual([]);
+  expect(await documentState()).toEqual(SAME_DOCUMENT);
+});
+
+test("13d: 5.2 translated slugs: <LocaleParams> + useSwitchLocalePath, hreflang per locale, the SSR named limit, a switch and no stale values", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const ssr = await rawGet(baseURL!, "/p/post/hello", KINDS.document);
+  expect(markerIn(ssr.text)).toEqual({ page: "/p/post/[slug]", params: { slug: "hello" } });
+  // hreflang and canonical: each locale's own slug (getAlternates with params).
+  const seo = seoLinks(ssr.text);
+  expect(seo.canonical).toEqual([`${SITE}/p/post/hello`]);
+  expect(Object.fromEntries(seo.alternates)).toMatchObject({
+    en: `${SITE}/p/post/hello`,
+    de: `${SITE}/de/p/beitrag/hallo`,
+    fr: `${SITE}/fr/p/post/bonjour`,
+    "x-default": `${SITE}/p/post/hello`,
+  });
+  // The named limit, measured: the server HTML of BOTH switchers (the layout's and the
+  // page's own) has the untranslated slug; the values arrive after hydration.
+  console.log(
+    `C1 D SSR measure: layout lsw-de = ${testText(ssr.text, "lsw-de")}; page sls-de href = ${/data-testid="sls-de"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*data-testid="sls-de"/.exec(markup(ssr.text))?.slice(1).find(Boolean)}`,
+  );
+  expect(testText(ssr.text, "lsw-de")).toBe("/de/p/beitrag/hello");
+  // After hydration, both have the translated slug (no hydration error: the fixture fails on one).
+  await page.goto("/p/post/hello");
+  await hydrated(page);
+  await expect(text(page, "lsw-de")).toHaveText("/de/p/beitrag/hallo");
+  await expect(text(page, "sls-de")).toHaveAttribute("href", "/de/p/beitrag/hallo");
+  await expect(text(page, "sls-fr")).toHaveAttribute("href", "/fr/p/post/bonjour");
+  // The switch: the German page with its own slug, the cookie recorded.
+  await text(page, "sls-de").click();
+  await expect(page).toHaveURL(/\/de\/p\/beitrag\/hallo$/);
+  await expect
+    .poll(() => markerOn(page))
+    .toEqual({ page: "/p/post/[slug]", params: { slug: "hallo" } });
+  await expect
+    .poll(async () => (await context.cookies()).find((c) => c.name === "comvi_locale")?.value)
+    .toBe("de");
+  await expect(text(page, "lsw-en")).toHaveText("/en/p/post/hello");
+  // Away to another page: the post's values are not applied there.
+  await text(page, "go-about").click();
+  await expect(page).toHaveURL(/\/de\/p\/ueber-uns$/);
+  await expect(text(page, "lsw-en")).toHaveText("/en/p/about");
+  // Fix round item 5: post -> another post by client navigation: the second post's slugs,
+  // never the first's.
+  await page.goto("/p/post/hello");
+  await hydrated(page);
+  await expect(text(page, "lsw-de")).toHaveText("/de/p/beitrag/hallo");
+  const stale: string[] = [];
+  await text(page, "go-other-post").click();
+  await expect(page).toHaveURL(/\/p\/post\/world$/);
+  await expect
+    .poll(async () => {
+      const shown = await text(page, "lsw-de").textContent();
+      if (shown === "/de/p/beitrag/hallo" || shown === "/de/p/world") stale.push(shown);
+      return shown;
+    })
+    .toBe("/de/p/beitrag/welt");
+  await expect(text(page, "sls-de")).toHaveAttribute("href", "/de/p/beitrag/welt");
+  expect(
+    stale.filter((s) => s.endsWith("/hallo")),
+    "the first post's slug on the second",
+  ).toEqual([]);
+  // And back to English by the page switcher.
+  await page.goto("/de/p/beitrag/hallo");
+  await hydrated(page);
+  await expect(text(page, "sls-en")).toHaveAttribute("href", "/en/p/post/hello");
+  await text(page, "sls-en").click();
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/p\/post\/hello$/);
+  await expect(text(page, "nav-locale")).toHaveText("en");
+});
+
+test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a de cookie is skipped, the next source or the default answers, no cookie; the named limit of the redirect's follow-up", async ({
+  baseURL,
+}) => {
+  // Cookie de (switched off), Accept-Language fr: one redirect to the French page, no cookie.
+  const fr = await rawGet(baseURL!, "/p/only", {
+    ...KINDS.document,
+    cookie: "comvi_locale=de",
+    "accept-language": "fr",
+  });
+  expect({ status: fr.status, location: fr.location, cookies: fr.cookies }).toEqual({
+    status: 307,
+    location: "/fr/p/seulement",
+    cookies: [],
+  });
+  // Its follow-up names fr by the prefix and records it (named limit, README).
+  const after = await rawGet(baseURL!, fr.location!, {
+    ...KINDS.document,
+    cookie: "comvi_locale=de",
+  });
+  expect(after.status).toBe(200);
+  expect(markerIn(after.text)).toEqual({ page: "/p/only", params: {} });
+  expect(after.cookies.join(";")).toMatch(/comvi_locale=fr/);
+  // Cookie de and no other source: the default locale's page, rendered in place, no cookie.
+  const en = await rawGet(baseURL!, "/p/only", { ...KINDS.document, cookie: "comvi_locale=de" });
+  expect({
+    status: en.status,
+    cookies: en.cookies,
+    lang: /<html lang="(\w+)"/.exec(en.text)?.[1],
+  }).toEqual({ status: 200, cookies: [], lang: "en" });
+  expect(markerIn(en.text)).toEqual({ page: "/p/only", params: {} });
 });

@@ -53,6 +53,8 @@ export {
   Link,
   usePathname,
   useLocalizedRouter,
+  useSwitchLocalePath,
+  LocaleParams,
   negotiate,
   cdn,
   api,
@@ -81,10 +83,19 @@ export type {
   ServerInstance,
 } from "./server/getI18n";
 export type { GetPathnameOptions } from "./routing/defineRouting";
-export type { Alternates } from "./routing/alternates";
-export type { RoutingConfig, Routing, Pathnames, LocalePrefixMode } from "./routing/types";
+export type { Alternates, AlternatesOptions } from "./routing/alternates";
+export type {
+  RoutingConfig,
+  Routing,
+  Pathnames,
+  LocalePrefixMode,
+  Register,
+  Href,
+  LocaleParamsValue,
+} from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";
 export type { LocalizedLinkProps } from "./routing/Link";
+export type { LocaleParamsProps } from "./routing/LocaleParams";
 export type {
   LocalizedRouter,
   LocalizedNavigateOptions,

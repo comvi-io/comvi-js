@@ -2,11 +2,14 @@
 
 import { useEffect } from "react";
 import NextLink from "next/link";
-import { useI18n, Link, usePathname } from "@comvi/next";
+import { useI18n, Link, usePathname, useSwitchLocalePath } from "@comvi/next";
 
 export function Navigation() {
   const { t, locale } = useI18n();
   const path = usePathname();
+  // Lot C1 D: a layout switcher on useSwitchLocalePath (the named limit: in the server HTML
+  // it has the untranslated slug of a page that gives `<LocaleParams>`).
+  const switchLocalePath = useSwitchLocalePath();
   // The e2e waits for this: the layout's client tree has hydrated.
   useEffect(() => {
     document.documentElement.dataset.hydrated = "1";
@@ -29,6 +32,20 @@ export function Navigation() {
         <Link key={l} href={path} locale={l} data-testid={`switch-${l}`}>
           {l}
         </Link>
+      ))}
+      {/* Lot C1 fix BLOCKER: the same switch with an object href (a pathname with brackets
+          that is not a key is a literal path, never a template). */}
+      <Link
+        href={{ pathname: path, query: { from: "obj" } }}
+        locale="en"
+        data-testid="switch-obj-en"
+      >
+        en (object)
+      </Link>
+      {["en", "de"].map((l) => (
+        <span key={l} data-testid={`lsw-${l}`}>
+          {switchLocalePath(l)}
+        </span>
       ))}
     </nav>
   );
