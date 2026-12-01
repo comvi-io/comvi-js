@@ -544,7 +544,9 @@ redirects to the public one) and the public URL for the current one; `""` where 
 URL in that locale, which `<Link>` with a `locale` renders as the inert link (without `locale`,
 `href=""` is the current locale's root). `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
-that gave them: they are dropped when it goes and ignored on any other URL. Values that cannot
+that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
+with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
+the last mounted wins whole. Values that cannot
 make a URL are reported where they are given: in development `<LocaleParams>` and
 `getAlternates()` throw (`param_unknown` for a name the page's key does not have, mapped page or
 not; `param_missing` for an empty string; `param_value` for `.` or `..`; `param_kind` for a list
