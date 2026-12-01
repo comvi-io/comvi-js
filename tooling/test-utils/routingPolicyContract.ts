@@ -837,6 +837,16 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
   },
   {
+    // NAMED LIMIT (B1r item 10): under `never` a recognized prefix is removed once per
+    // request; the segment after it may be a real path segment that happens to be a
+    // locale code, so it is not stripped in the same response. Two redirects, never three.
+    why: "named limit, never: /en/en/q is TWO redirects, /en/q then /q",
+    kind: "document",
+    settings: { localePrefix: "never" },
+    request: { path: "/en/en/q", cookies: EN },
+    expected: { ...to("/en/q", "en"), then: { ...to("/q", "en"), then: page("en") } },
+  },
+  {
     // Named limit (design note D.3): without a cookie the unprefixed URL cannot carry
     // the choice, so detection runs again on /about: 307 /about, then 307 /de/about.
     why: "named limit, localeCookie: false: /en/about redirects to /about, which detection redirects again",

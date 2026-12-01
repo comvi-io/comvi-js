@@ -395,6 +395,8 @@ export interface GateResult {
   roundTrips: number;
   e1: number;
   e2: number;
+  /** under `never`: a target whose first segment is a locale code (the named limit) */
+  neverLimit: number;
   failures: string[];
 }
 
@@ -412,6 +414,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     roundTrips: 0,
     e1: 0,
     e2: 0,
+    neverLimit: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -528,10 +531,31 @@ function defects(config: Config, result?: GateResult): string[] {
         const first = middleware(config, c, path, cookie, false, detector);
         if (first.status === 200) continue;
         const want = first.location!;
-        // E2: the target carries no prefix and its first segment is a locale code.
+        // The target carries no prefix and its first segment is a locale code.
         const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
         if (!prefixed && locales.includes(want.split("/")[1]!)) {
-          if (result) result.e2++;
+          if (mode === "never") {
+            // The NAMED LIMIT of `never` (matrix row "/en/en/q is TWO redirects"): each
+            // response removes ONE recognized prefix (the next segment may be a real one),
+            // so a path that begins with k locale codes reaches its page in at most k
+            // redirects, each removing one, and the last one stands.
+            let k = 0;
+            for (const segment of path.split("/").slice(1)) {
+              if (!locales.includes(segment)) break;
+              k++;
+            }
+            const chain = [path, want];
+            let at = middleware(config, c, want, first.locale, false, detector);
+            while (at.status === 307 && chain.length <= k + 1) {
+              chain.push(at.location!);
+              at = middleware(config, c, at.location!, at.locale, false, detector);
+            }
+            if (at.status !== 200 || chain.length - 1 > k)
+              out.push(
+                `(a, never limit) ${path} [cookie ${cookie}] -> ${chain.slice(1).join(" -> ")}: more than ${k} redirect(s) for ${k} leading locale code(s)`,
+              );
+            if (result) result.neverLimit++;
+          } else if (result) result.e2++; // E2 (B.5): `/[category]`, category `de`, `as-needed`
           continue;
         }
         const second = middleware(config, c, want, first.locale, false, detector);
@@ -806,6 +830,7 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.nextChecked, summary).toBeGreaterThan(1000);
     expect(result.e1, summary).toBeGreaterThan(0);
     expect(result.e2, summary).toBeGreaterThan(0);
+    expect(result.neverLimit, summary).toBeGreaterThan(0);
   });
 
   it("the owner chain ends at its third page in one request", () => {
