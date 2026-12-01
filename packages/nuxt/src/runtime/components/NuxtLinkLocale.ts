@@ -53,7 +53,7 @@ export default defineComponent({
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home.
-      if (props.to === "") return "";
+      if (props.to === "" || (typeof props.to === "object" && props.to.path === "")) return "";
       return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
     });
 

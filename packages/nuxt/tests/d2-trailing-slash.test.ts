@@ -185,6 +185,13 @@ describe.each([
     expect(useLocalePath()("", "de")).toBe("");
     expect(useLocaleRoute()("", "de")).toBeUndefined();
     expect(useLocalePath()("/", "en")).toBe("/");
+    // The D2 fix round S5: a route location whose `path` is "" is "no URL" too.
+    expect(useLocalePath()({ path: "" }, "de")).toBe("");
+    expect(useLocalePath()({ path: "", query: { a: "1" } }, "de")).toBe("");
+    expect(useLocaleRoute()({ path: "" }, "de")).toBeUndefined();
+    const link = mount(NuxtLinkLocale, { props: { to: { path: "" }, locale: "de" } });
+    expect(link.find("a").attributes("href")).toBeUndefined();
+    expect(link.find("a").attributes("aria-disabled")).toBe("true");
     // fix N6: useRouteConfig too.
     expect(useRouteConfig().getPathname({ locale: "de", href: "" })).toBe("");
     expect(useRouteConfig().getPathname({ locale: "en", href: "/" })).toBe("/");
