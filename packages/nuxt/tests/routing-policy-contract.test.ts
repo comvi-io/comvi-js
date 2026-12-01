@@ -40,6 +40,12 @@ import type { NuxtPage } from "@nuxt/schema";
 import { generateRoutes } from "../src/routes";
 import { runtimeLocaleKeys } from "./mocks/locale-options";
 import middleware from "../src/runtime/middleware/i18n.global";
+import { useLocaleUrl } from "../src/runtime/composables/useLocalePath";
+import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
+import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
+import { mount } from "@vue/test-utils";
+import { setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
+import { useState } from "#app";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import type { NuxtI18nRuntimeConfig } from "../src/types";
 
@@ -85,6 +91,7 @@ const runMiddleware = async (
 ) => {
   resetMocks();
   let route: Record<string, unknown> = {};
+  let router: ReturnType<typeof createRouter> | undefined;
   // The row's map as the module writes it into `#build/comvi.pathnames` (a copy, as the
   // template's JSON is), with the locales sharing the unprefixed table.
   if (pathnames && real) {
@@ -114,7 +121,7 @@ const runMiddleware = async (
       unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
       names: tables.names,
     });
-    const router = createRouter({
+    router = createRouter({
       history: createMemoryHistory(),
       routes: pages.map((p) => ({
         path: p.path,
@@ -130,7 +137,11 @@ const runMiddleware = async (
     setPathnames(structuredClone(pathnames), {
       unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
     });
-  setMockI18n(fakeInstance(startLocale));
+  const instance = fakeInstance(startLocale);
+  const calls: string[] = [];
+  const setLocale = instance.setLocale;
+  instance.setLocale = (l: string) => (calls.push(l), setLocale(l));
+  setMockI18n(instance);
   mockRuntimeConfig.public.comvi = comvi;
   const cookies = cookiesOf(request);
   for (const [name, value] of Object.entries(cookies)) setMockCookie(name, value);
@@ -145,10 +156,12 @@ const runMiddleware = async (
     path: request.path,
     fullPath: `${request.path}${search(request.query)}`,
     query: request.query ?? {},
-  })) as { path: string; redirectCode: number } | undefined;
+  })) as { path: string; redirectCode: number; aborted?: { statusCode: number } } | undefined;
   // In the browser the navigation commits (the router's afterEach) when it lands, and what
   // its guard decided to record is written then; a redirect is not a commit.
   if (result === undefined) endNavigation();
+  // The route this request rendered (for a switch row: the page the browser stays on).
+  if (router) setRouterOverride(router);
 
   const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
   // In the browser a redirect's choice is written when the redirected navigation lands:
@@ -179,6 +192,8 @@ const runMiddleware = async (
     // it is this navigation's record all the same.
     written: written ?? (name && result && pending ? { value: pending.value } : null),
     result,
+    calls,
+    route,
   };
 };
 
@@ -244,6 +259,7 @@ async function respond(
   from: string | undefined,
   expected: PolicyResponse,
   real = false,
+  switchTo?: string,
 ): Promise<PolicyResponse> {
   // A document load runs the middleware on the server; a client navigation runs it in
   // the browser, on an app that shows the locale of the page it comes from.
@@ -255,25 +271,60 @@ async function respond(
   const comvi = runtimeComvi(settings);
   const start = from ? (from.split("/")[1] ?? "") : "";
   const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
-  const { locale, written, result } = await runMiddleware(
-    comvi,
-    request,
-    startLocale,
-    settings.pathnames,
-    real,
-  );
+  // A switch row whose link has no URL (5.3): nothing is requested. The browser stays on
+  // `from`: the switch is computed there and must be "" (an inert <NuxtLinkLocale>).
+  if (switchTo !== undefined) {
+    expect(request.path).toBe("");
+    const stay = await respond(
+      settings,
+      { ...request, path: from! },
+      "document",
+      undefined,
+      expected,
+      real,
+    );
+    const config = runtimeComvi(settings);
+    mockRuntimeConfig.public.comvi = config;
+    useState("i18n-locale", () => stay.locale).value = stay.locale;
+    const links = [useLocaleUrl()(from!, switchTo, true)];
+    if (real) links.push(useSwitchLocalePath()(switchTo));
+    expect(links).toEqual(links.map(() => ""));
+    const link = mount(NuxtLinkLocale, { props: { to: from!, locale: switchTo } });
+    expect(link.find("a").attributes("aria-disabled")).toBe("true");
+    expect(link.find("a").attributes("href")).toBeUndefined();
+    return { ...stay, cookie: null };
+  }
+  const run = await runMiddleware(comvi, request, startLocale, settings.pathnames, real);
+  const { written, result } = run;
+  let locale: string | null = run.locale;
+  // 5.3: a request that bypasses i18n leaves the instance where it was, whatever locale it
+  // starts in: run again from another locale; two different ends are no locale at all.
+  if (!result && run.calls.length === 0) {
+    const other = comvi.locales.find((l) => l !== startLocale)!;
+    const again = await runMiddleware(comvi, request, other, settings.pathnames, real);
+    if (!again.result && again.calls.length === 0 && again.locale !== locale) locale = null;
+  }
+  if (real && run.route.name !== undefined)
+    setMockRoute({
+      name: run.route.name as string,
+      path: request.path,
+      fullPath: request.path,
+      params: run.route.params as never,
+      matched: run.route.matched as never,
+    });
   // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
   // is a navigation target, with no status on the wire: the row's 307 means "redirected".
   const server = !(kind === "client" || kind === "switch");
-  if (result && server) expect(result.redirectCode).toBe(307);
-  if (result && !server) expect(result.path).toMatch(/^\//);
+  if (result?.aborted) expect(result.aborted.statusCode).toBe(404);
+  else if (result && server) expect(result.redirectCode).toBe(307);
+  else if (result && !server) expect(result.path).toMatch(/^\//);
   const answer: PolicyResponse = {
-    status: result ? 307 : 200,
-    location: result ? result.path : null,
+    status: result?.aborted ? 404 : result ? 307 : 200,
+    location: result && !result.aborted ? result.path : null,
     locale,
     cookie: written ? (written.value ?? null) : null,
   };
-  if (expected.then && result) {
+  if (expected.then && result && !result.aborted) {
     const target = new URL(result.path, "https://example.com");
     const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
     answer.then = await respond(
@@ -299,16 +350,20 @@ async function respond(
 describe("routing-policy contract (nuxt): 2.4 the response, the module's table in a real vue-router", () => {
   const rows = RESPONSE_CASES.filter((row) => !row.differs?.nuxt && row.settings.pathnames);
   it("runs every pathnames row", () => expect(rows.length).toBeGreaterThan(10));
-  it.each(rows)("$kind: $why", async ({ settings, request, kind, from, expected }) => {
-    expect(await respond(settings, request, kind, from, expected, true)).toEqual(expected);
+  it.each(rows)("$kind: $why", async ({ settings, request, kind, from, expected, switchTo }) => {
+    expect(await respond(settings, request, kind, from, expected, true, switchTo)).toEqual(
+      expected,
+    );
   });
 });
 
 describe("routing-policy contract (nuxt): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
     "$kind: $why",
-    async ({ settings, request, kind, from, expected }) => {
-      expect(await respond(settings, request, kind, from, expected)).toEqual(expected);
+    async ({ settings, request, kind, from, expected, switchTo }) => {
+      expect(await respond(settings, request, kind, from, expected, false, switchTo)).toEqual(
+        expected,
+      );
       ran++;
     },
   );

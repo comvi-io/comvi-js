@@ -488,7 +488,6 @@ const NEVER_MAP = {
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
 const PENDING_C1 = {
   next: "pending: the Next adapter lot of C1 (5.3, `false` in pathnames)",
-  nuxt: "pending: the Nuxt adapter lot of C1 (5.3, `false` in pathnames)",
 };
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
