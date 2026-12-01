@@ -97,6 +97,9 @@ describe("routing configuration checks in the built files", () => {
       "never",
       { "/blog/[s]": { de: "/artikel/[s]" }, "/blog/new": { de: "/artikel/neu" } },
     ],
+    // The core's round 2.
+    ["unsafe_char", "as-needed", { "/blog/[s]": { de: "/art ikel/[s]" } }],
+    ["segment", "as-needed", { "/p/[__proto__]": {} }],
   ])(
     "defineRouting on the server throws %s in production for a bracketed map",
     async (code, localePrefix, pathnames) => {
@@ -171,4 +174,15 @@ describe("routing configuration checks in the built files", () => {
       expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
     },
   );
+
+  // The core's round 2: locale codes are checked with the options (`locale_chars`,
+  // `locale_case`), during the build like the map.
+  it.each([
+    ["locale_chars", ["en", "de!"]],
+    ["locale_case", ["en", "de", "DE"]],
+  ])("the build fails with %s", async (code, locales) => {
+    duringBuild();
+    const config = { locales, defaultLocale: "en", pathnames: { "/about": { de: "/ueber-uns" } } };
+    expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
+  });
 });
