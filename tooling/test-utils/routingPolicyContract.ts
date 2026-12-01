@@ -882,6 +882,17 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: to("/about", "en"),
     differs: { nuxt: PENDING_NUXT },
   },
+  {
+    // NAMED LIMIT (lot B-Next fix C5): a client-router fetch (an RSC request or a prefetch)
+    // writes no cookie, a redirect included (lot A's rule), so under `redirectOn: "all"` the
+    // cookie still selects de on the next request: two redirects.
+    why: 'named limit, a fetch of /en/about with a de cookie, redirectOn "all": /about, then /de/ueber-uns',
+    kind: "fetch",
+    settings: { ...LITERAL, localeDetection: { redirectOn: "all" } },
+    request: { path: "/en/about", cookies: DE },
+    expected: { ...to("/about", "en"), then: to("/de/ueber-uns", "de") },
+    differs: { nuxt: PENDING_NUXT },
+  },
 ];
 
 /**
