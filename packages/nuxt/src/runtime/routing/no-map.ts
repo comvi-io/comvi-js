@@ -4,7 +4,7 @@
  */
 import { finishUrl, prefixUse, splitLocalePrefix } from "../_vendor/locale-routing";
 import { parseRouteName, routeNameOf } from "./names";
-import type { RouteLike, RoutingConfig } from "./types";
+import type { RouteLike, RoutingConfig } from "./names";
 
 const rest = (pathname: string, config: RoutingConfig) =>
   splitLocalePrefix(pathname, config.locales).rest;

@@ -18,7 +18,7 @@ import {
   type CompiledPathnames,
   type PageRef,
 } from "../_vendor/locale-routing";
-import type { RouteLike, RoutingConfig } from "./types";
+import type { RouteLike, RoutingConfig } from "./names";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
 

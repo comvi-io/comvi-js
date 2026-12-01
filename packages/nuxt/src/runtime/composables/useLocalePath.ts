@@ -3,7 +3,7 @@ import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
 import { routeNameIn, localizeHref, currentPath } from "#build/comvi.pathnames";
-import type { RouteLike } from "../routing/types";
+import type { RouteLike } from "../routing/names";
 import { finishUrl } from "../_vendor/locale-routing";
 
 type QueryValue = string | number | boolean | null | undefined;
