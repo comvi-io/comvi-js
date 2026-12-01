@@ -30,6 +30,8 @@ export default [
       "**/.next/**",
       // the D2 variant build of the Next test apps (scripts/test-apps-smoke/run.mjs)
       "**/.next-d2/**",
+      "**/.next-d1/**",
+      "**/.next-d1p/**",
       "**/.nuxt/**",
       "**/.output/**",
       "**/.svelte-kit/**",

@@ -1,6 +1,13 @@
 import path from "path";
 import { withComvi } from "@comvi/next/plugin";
 
+/**
+ * Lot D1: the variant builds read `tsconfig.d1.json`, whose `paths` swap two modules
+ * (`@/i18n/routing`, `@/i18n/middleware-variant`), so the main build's sources never import
+ * `domains` or `alternateLinks`.
+ */
+const VARIANT = { typescript: { tsconfigPath: "tsconfig.d1.json" } };
+
 export default withComvi()({
   outputFileTracingRoot: path.resolve(__dirname, "../../"),
   // The App Router default, written out: `next dev` renders twice and runs effects twice.
@@ -16,4 +23,8 @@ export default withComvi()({
     basePath: "/base",
     distDir: ".next-d2",
   }),
+  // Lot D1: the domains variant (`.next-d1`: two hosts, a custom prefix, the `Link` header) and
+  // the `prefix_and_default` variant (`.next-d1p`).
+  ...(process.env.NEXT_PUBLIC_COMVI_E2E_D1 === "1" && { distDir: ".next-d1", ...VARIANT }),
+  ...(process.env.NEXT_PUBLIC_COMVI_E2E_D1P === "1" && { distDir: ".next-d1p", ...VARIANT }),
 });

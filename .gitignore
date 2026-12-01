@@ -41,6 +41,8 @@ pnpm-debug.log*
 # Next.js
 .next
 .next-d2
+.next-d1
+.next-d1p
 next-env.d.ts
 
 *.tsbuildinfo
