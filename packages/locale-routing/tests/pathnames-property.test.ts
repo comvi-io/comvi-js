@@ -69,6 +69,7 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  catchAllPattern,
   localeFreeSegment,
   localeOf,
   pathIn,
@@ -659,7 +660,9 @@ function middleware(
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
-  return want === path
+  // Both adapters compare ignoring one trailing slash (Next's middleware, Nuxt's C.4): a
+  // request with one is answered where it stands (B1r3: the router then sees it).
+  return want === path || want + "/" === path
     ? { status: 200, page, locale }
     : { status: 307, location: want, page, locale };
 }
@@ -739,7 +742,8 @@ function nuxtPath(template: string, unprefixed: boolean, locales: readonly strin
       if (!s.startsWith("[")) return encodeSegment(s);
       const name = s.replace(/[[\].]/g, "");
       if (s.startsWith("[[")) return root ? `:${name}()` : `:${name}?`;
-      if (s.startsWith("[...")) return `:${name}(.*)${root ? "+" : "*"}`;
+      if (s.startsWith("[..."))
+        return NUXT_RULES ? `:${name}${catchAllPattern(template)}` : `:${name}(.*)*`;
       // Rule 2: the first segment of an unprefixed record is never a locale prefix.
       return NUXT_RULES && unprefixed && i === 1
         ? `:${name}(${localeFreeSegment(locales)})`
@@ -864,6 +868,8 @@ export interface GateResult {
   limitIdentity: number;
   /** identities checked by (j) */
   emitted: number;
+  /** vue-router: a catch-all's empty last segment from a trailing slash (named case) */
+  vueTrailingEmpty: number;
   /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
   malformedVueParam: number;
   /** ... on which Next's route matcher throws */
@@ -897,6 +903,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     nextSep: 0,
     limitIdentity: 0,
     emitted: 0,
+    vueTrailingEmpty: 0,
     malformedVueParam: 0,
     malformedNextThrows: 0,
     withRankedIntersection: 0,
@@ -1020,13 +1027,17 @@ function defects(config: Config, result?: GateResult): string[] {
     const other = cookie && locales[(locales.indexOf(cookie) + 1) % locales.length]!;
     for (const rest of requestPaths) {
       const prefixedPath = `/${cookie}${rest === "/" ? "" : rest}`;
-      for (const [path, detector] of cookie
+      for (const [path, detector] of (cookie
         ? ([
             [rest, undefined],
             [prefixedPath, undefined],
             [prefixedPath, other],
           ] as const)
-        : ([[rest, undefined]] as const)) {
+        : ([[rest, undefined]] as const)
+      ).concat(
+        // the locale's home with a trailing slash, `/de/` (B1r3: the root tail must not take it)
+        cookie && rest === "/" ? ([[`/${cookie}/`, undefined]] as const) : [],
+      )) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
         // The lookup-step oracle: key, params and `via` of the first response.
@@ -1166,8 +1177,23 @@ function defects(config: Config, result?: GateResult): string[] {
           ),
         );
         if (result) result.vueChecked++;
+        // Named case (B1r3): Nuxt's catch-all `(.*)*` gives a trailing slash an empty last
+        // segment (`/docs/a/` → `["a", ""]`), the same page; the core reads `["a"]`.
+        const trimmed = Object.fromEntries(
+          Object.entries(params).map(([k, v]) => [
+            k,
+            Array.isArray(v) && v.length > 1 && v[v.length - 1] === "" ? v.slice(0, -1) : v,
+          ]),
+        );
+        const trailingEmpty =
+          !!page &&
+          name?.split("@")[0] === page.key &&
+          !same(page.captures, params as never) &&
+          same(page.captures, trimmed as never);
+        if (trailingEmpty && result) result.vueTrailingEmpty++;
         const ok = page
-          ? name?.split("@")[0] === page.key && same(page.captures, params as never)
+          ? name?.split("@")[0] === page.key &&
+            (same(page.captures, params as never) || trailingEmpty)
           : name === undefined || !name.includes("@");
         if (!ok)
           out.push(
@@ -1579,6 +1605,7 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.neverLimit, summary).toBeGreaterThan(0);
     expect(result.nextSep, summary).toBeGreaterThan(0);
     expect(result.limitIdentity, summary).toBeGreaterThan(0);
+    expect(result.vueTrailingEmpty, summary).toBeGreaterThan(0);
     // B1r3: the case-variant first segments are rejected for a real defect of the model
     expect(result.rejectedWithDefect.locale_segment ?? 0, summary).toBeGreaterThan(0);
     expect(result.malformedVueParam, summary).toBeGreaterThan(0);

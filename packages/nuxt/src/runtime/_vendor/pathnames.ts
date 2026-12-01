@@ -111,11 +111,21 @@ export function parseTemplate(
 
 /**
  * Nuxt rule 1: is this `pathnames` template a catch-all at the root (`/[...x]`)? Its route
- * must then match at least one segment (`:x(.*)+`, not `*`): the logical pathname of a map
+ * must then match at least one non-empty segment (`:x([^/]+)+`, see {@link catchAllPattern}): the logical pathname of a map
  * page is never empty (the root is not in the map), and `/de/:x(.*)*` would take `/de` from
  * the index page. (A root `[[x]]` is rejected by `validatePathnames`.)
  */
 export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(template);
+
+/**
+ * The vue-router pattern of a catch-all (`:x` + this), B1r3. At the root: one or more
+ * NON-EMPTY segments, `([^/]+)+`, so `/de/` (and `/de`) stay the index page's and a trailing
+ * slash adds no empty segment. Elsewhere Nuxt's own `(.*)*`: its wildcard scores below the
+ * exact parent (`/p` beats `/p/[...xs]` at `/p`); a non-empty pattern there would outrank
+ * the parent. Checked in vue-router 4 and 5 by the property gate.
+ */
+export const catchAllPattern = (template: string): string =>
+  rootTail(template) ? "([^/]+)+" : "(.*)*";
 
 /**
  * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser

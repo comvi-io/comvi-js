@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  catchAllPattern,
   collectAlternates,
   compilePathnames,
   encodeSegment,
@@ -184,5 +185,12 @@ describe("r3-a. a page's URL in a locale only when that URL is the same page the
     });
     expect(formatUrl(c(), routing, "/blog/neu", "de", { op: 1 })).toBe("");
     expect(formatUrl(c(), routing, "/blog/x", "de", { op: 1 })).toBe("/de/artikel/x");
+  });
+});
+
+describe("r3-b. the root tail refuses an empty value (`/de/` stays the index page)", () => {
+  it("catchAllPattern: non-empty segments at the root, Nuxt's own pattern elsewhere", () => {
+    expect(catchAllPattern("/[...slug]")).toBe("([^/]+)+");
+    expect(catchAllPattern("/docs/[...path]")).toBe("(.*)*");
   });
 });
