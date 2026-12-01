@@ -1,0 +1,16 @@
+{
+  // The instance's types WITH generated catalogs (tests/types-typed): an augmentation is
+  // global to its program, so these files are their own program, apart from
+  // tsconfig.tests.json (no catalogs). `pnpm test:types`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "noUnusedLocals": false,
+    "paths": {
+      "@comvi/core": ["./src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "tests/types-typed/**/*.ts"],
+  "references": []
+}

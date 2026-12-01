@@ -58,7 +58,7 @@ export interface Template {
 }
 
 /**
- * THE template parser, shared by validation and compilation (H4). A grammar violation
+ * THE template parser, shared by validation and compilation. A grammar violation
  * comes back as `[code, detail]` for `validatePathnames` to throw; compilation only ever
  * sees validated input. The grammar of `[...]` depends on the adapter: `[[name]]` is
  * Nuxt's (`emptyRest`), `[[...name]]` Next's.

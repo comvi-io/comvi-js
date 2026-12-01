@@ -84,9 +84,14 @@ export function probeSchema(nss, list, extra = {}) {
 /** The declaration typegen writes for `schema`, augmenting `augment`. */
 export const emitProbe = (schema, augment = "./lib") => emitCatalogs(schema, { augment });
 
+// The bindings' hook signature (packages/react/src/binding.ts): a bare overload and a named one
+// whose type argument is the value's own.
 const LIB_TAIL = `
 export declare function createI18n(o: { locale: string }): { t: TFor };
-export declare function useI18n<NS extends string = "default">(ns?: NS): { t: TFor<NS> };
+export declare const useI18n: {
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): { t: TFor };
+  <A extends NsArg<string> | HookUndefined>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): { t: TFor<HookNs<A>> };
+};
 `;
 
 /**
@@ -107,7 +112,7 @@ export const JSX_LIB = `import type { ComponentType, ReactNode } from "react";
 import type { BoundTFor, NsOf, TComponentFor } from "./lib";
 type C = Readonly<Record<string, string | ComponentType<{ children?: ReactNode }> | { component: string | ComponentType<any>; props?: Readonly<Record<string, unknown>> }>>;
 export declare const T: TComponentFor<ReactNode, 2, C>;
-export declare function useT<NS extends string>(ns: NS): NS extends NsOf ? BoundTFor<NS, ReactNode, 2, C> : never;
+export declare function useT<NS extends NsOf>(ns: NS): BoundTFor<NS, ReactNode, 2, C>;
 export declare const Em: ComponentType<{ children?: ReactNode }>;
 `;
 /** compilerOptions that resolve "react" and the automatic JSX runtime to @types/react. */
@@ -142,7 +147,7 @@ export const VUE_LIB = `import type { VNodeArrayChildren, VNodeChild } from "vue
 import type { BoundTFor, NsOf, TComponentFor, TFor } from "./lib";
 type C = Readonly<Record<string, string | object>>;
 export declare const T: TComponentFor<VNodeChild, 1, C>;
-export declare function useT<NS extends string>(ns: NS): NS extends NsOf ? BoundTFor<NS, VNodeChild, 1, C> : never;
+export declare function useT<NS extends NsOf>(ns: NS): BoundTFor<NS, VNodeChild, 1, C>;
 export declare function useTr<NS extends string>(ns: NS): TFor<NS, VNodeArrayChildren>;
 declare module "vue" {
   interface ComponentCustomProperties {
@@ -200,7 +205,19 @@ const vueProbe = (lines) =>
 export const BINDING =
   'declare module "./lib" { interface TagChildren { probe: string | readonly unknown[] } }\nexport {};\n';
 
-export function generateProbe(dir, { keys, kind, body = [], typesSource, binding = false }) {
+export function generateProbe(
+  dir,
+  { keys, kind, body = [], typesSource, binding = false, namespaces = ["default", "shop"] },
+) {
+  // A catalog without `default` names a namespace on every call; with more than two
+  // namespaces a call with `ns` spreads over them (the namespace count apart from the key count).
+  const noDefault = namespaces[0] !== "default";
+  const nsOf = (i) =>
+    noDefault
+      ? namespaces[i % namespaces.length]
+      : namespaces.length > 2
+        ? namespaces[1 + (i % (namespaces.length - 1))]
+        : "shop";
   const all = keyList(keys);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -239,10 +256,7 @@ export function generateProbe(dir, { keys, kind, body = [], typesSource, binding
             },
           }
         : {};
-    fs.writeFileSync(
-      path.join(dir, "comvi.d.ts"),
-      emitProbe(probeSchema(["default", "shop"], all, small)),
-    );
+    fs.writeFileSync(path.join(dir, "comvi.d.ts"), emitProbe(probeSchema(namespaces, all, small)));
   }
   const A = [
     "import { createI18n, type RichParts, type Tag } from './lib';",
@@ -261,7 +275,7 @@ export function generateProbe(dir, { keys, kind, body = [], typesSource, binding
       .forEach(({ s, j, k }, i) => {
         const opts = [];
         if (PARAM[k]) opts.push(PARAM[k]);
-        if (i % 3 === 1) opts.unshift("ns: 'shop'");
+        if (noDefault || i % 3 === 1) opts.unshift(`ns: '${nsOf(i)}'`);
         if (i % 5 === 2) opts.push("locale: 'de'");
         const call = `t('s${s}.k${j}'${opts.length ? `, { ${opts.join(", ")} }` : ""})`;
         A.push(k === "rich" ? `rich.push(${call});` : `out.push(${call});`);
@@ -272,12 +286,12 @@ export function generateProbe(dir, { keys, kind, body = [], typesSource, binding
       const unions = kind === "app300" ? 10 : 1;
       for (let i = 0; i < unions; i++)
         A.push(
-          `out.push(t(cond ? 's${i}.k0' : 's${i}.k1', { count: 1, name: 'x'${i % 2 ? ", ns: 'shop'" : ""} }));`,
+          `out.push(t(cond ? 's${i}.k0' : 's${i}.k1', { count: 1, name: 'x'${noDefault || i % 2 ? `, ns: '${nsOf(i)}'` : ""} }));`,
         );
       A.push(
-        "rich.push(t('s1.k7', { link: tag }));",
-        "out.push(t('s1.k17', { brand: 'A' }));",
-        "out.push(t('s1.k17', { brand: 'B', ns: 'shop' }));",
+        `rich.push(t('s1.k7', { link: tag${noDefault ? `, ns: '${nsOf(0)}'` : ""} }));`,
+        `out.push(t('s1.k17', { brand: 'A'${noDefault ? `, ns: '${nsOf(1)}'` : ""} }));`,
+        `out.push(t('s1.k17', { brand: 'B', ns: '${nsOf(1)}' }));`,
       );
     }
   } else if (kind === "body") {

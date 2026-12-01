@@ -1,0 +1,6 @@
+{
+  // `useTranslation()` WITH generated catalogs (tests/types-typed): an augmentation is global to
+  // its program, so these files are their own program. `pnpm test:types`.
+  "extends": "./tsconfig.test-types.json",
+  "include": ["./tests/types-typed/*.ts"]
+}

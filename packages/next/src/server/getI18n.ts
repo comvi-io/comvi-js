@@ -11,8 +11,15 @@ import { cache, createElement, Fragment } from "react";
 // Turbopack. The `react-server` build only: plain Node never loads this module.
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
-import { core } from "@comvi/core/internal";
+import {
+  createI18n,
+  type I18n,
+  type I18nOptions,
+  type NsArg,
+  type NsName,
+  type NsOf,
+} from "@comvi/core";
+import { core, type BareCall, type NotDeclared, type U2I } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
 
 /** Set by the middleware on the requests it handles (`createMiddleware`). */
@@ -44,7 +51,13 @@ export interface NextI18nOptions extends Omit<
   timeZone: string;
 }
 
-export interface GetI18nOptions<NS extends string = "default"> {
+/**
+ * The options of `getI18n()`. `NS` is the namespace `t` is bound to: with generated catalogs, a
+ * declared one, and `ns` is required unless it is `default` — so `GetI18nOptions<"shop">` names
+ * `shop` in every value of it, and `{ locale: "en" } satisfies GetI18nOptions<"shop">` errs. Where
+ * the catalogs declare no `default`, `ns` is required in `GetI18nOptions` too.
+ */
+export type GetI18nOptions<NS extends string = "default"> = {
   /**
    * The request's locale, typically the `[locale]` route param. Matched against `locales`
    * first: any other is `notFound()`. Given, no request API is read, so a static page stays
@@ -52,13 +65,50 @@ export interface GetI18nOptions<NS extends string = "default"> {
    * middleware's `x-comvi-locale` header (a dynamic read), else `defaultLocale`.
    */
   locale?: string;
-  /**
-   * The namespaces this render needs, loaded before the call resolves (with the `namespaces`
-   * option's). `t` is bound to the first one (default: `default`). With generated catalogs each
-   * name must be a declared namespace.
-   */
-  ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
-}
+} & ([NsOf] extends [never]
+  ? {
+      /**
+       * The namespaces this render needs, loaded before the call resolves (with the `namespaces`
+       * option's). `t` is bound to the first one (default: `default`).
+       */
+      ns?: NS | readonly [NS, ...string[]];
+    }
+  : [NS] extends ["default"]
+    ? "default" extends NsOf
+      ? {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one (default: `default`). Each
+           * name must be a declared namespace.
+           */
+          ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one. Required: the generated
+           * catalogs declare no `default`.
+           */
+          ns: NsArg<string> | readonly [NsArg<string>, ...NsArg<string>[]];
+        }
+    : [U2I<NS>] extends [never]
+      ? {
+          /**
+           * A union `NS` (`getI18n<"shop" | "admin">`) names the namespaces of a list, whose first
+           * name `t` is bound to: one name would not be the union.
+           */
+          ns:
+            | readonly [NsArg<NS>, ...NsArg<string>[]]
+            | { "a union type argument takes an ns list of those namespaces": never };
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one, `NS`. Each name must be a
+           * declared namespace.
+           */
+          ns: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        });
 
 declare const SERVER: unique symbol;
 
@@ -82,9 +132,36 @@ export interface ServerI18n<NS extends string = "default"> {
   i18n: ServerInstance;
 }
 
-export type GetI18n = <NS extends string = "default">(
-  options?: GetI18nOptions<NS>,
-) => Promise<ServerI18n<NS>>;
+/**
+ * `getI18n(options?)`. With no `ns`, `t` reads `default`: a type error where the generated
+ * catalogs declare no `default` (`this`, TS2684, names what to pass). With `ns`, `NS` is inferred
+ * from it and the type argument is the first name's own (a declared namespace), so it cannot
+ * promise another namespace than the one `t` reads; a namespace that may be `undefined` is refused
+ * (pass a defined name, or none and `t(key, { ns })`). One signature, not overloads: a misspelt
+ * `ns` reports one diagnostic naming the declared namespaces, not "No overload matches this call".
+ * `options` is required while `NS` is a named namespace: inferred from the optional form alone,
+ * the required one behind a deferred index.
+ */
+export interface GetI18n {
+  <NS extends NsArg<string> | "default" | undefined | NotDeclared = "default">(
+    this: 0 extends 1 & NS
+      ? unknown // `ns` of type `any`: a namespace was passed
+      : [NS] extends ["default"] | [undefined]
+        ? BareCall<'no default namespace: call getI18n({ ns: "<namespace>" })'>
+        : unknown,
+    ...options: [NsOf] extends [never]
+      ? [options?: GetI18nOptions<ServerNs<NS>>]
+      : [NS] extends ["default"] | [undefined]
+        ? [options?: GetI18nOptions<ServerNs<NS>>]
+        : [NotDeclared] extends [NS]
+          ? // `ns` is no declared name: the message lists the declared ones.
+            [options: { locale?: string; ns: NsArg<string> | readonly NsArg<string>[] }]
+          : [options: [GetI18nOptions<ServerNs<NS>>][NS extends unknown ? 0 : never]]
+  ): Promise<ServerI18n<ServerNs<NS>>>;
+}
+
+/** The namespace `t` reads: `default` for no `ns` or `ns: undefined`, else the name. */
+type ServerNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined | NotDeclared>;
 
 /**
  * The server helper of an app: call it once, in a server-only module, and export what it
@@ -110,7 +187,9 @@ export type GetI18n = <NS extends string = "default">(
  * });
  * ```
  */
-export function createGetI18n(options: NextI18nOptions): GetI18n {
+export function createGetI18n<const NS extends readonly string[] = readonly string[]>(
+  options: NextI18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
+): GetI18n {
   const { locales, defaultLocale, loader, ...rest } = options;
   /** One load per (request, locale, namespace), shared by the request's instances. */
   const fetch = cache((locale: string, ns: string) => loader!(locale, ns, KEEP));
@@ -131,7 +210,7 @@ export function createGetI18n(options: NextI18nOptions): GetI18n {
     return h && locales.includes(h) ? h : defaultLocale;
   };
 
-  return (async (o: GetI18nOptions<string> = {}) => {
+  return (async (o: { locale?: string; ns?: string | readonly string[] } = {}) => {
     const locale = o.locale ?? (await requested());
     // Before any instance exists: an unsupported locale renders nothing.
     if (!locales.includes(locale)) notFound();

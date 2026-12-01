@@ -2,7 +2,8 @@
   // Type-checks the runtime test files (tests/**) that the build tsconfig
   // deliberately excludes. Kept as a SEPARATE project so the `tsc` in `build`
   // still emits from src only. `tests/types/**` stays with
-  // tsconfig.test-types.json; `tests/js-contract/**` is .jsx by design (the
+  // tsconfig.test-types.json and `tests/types-typed/**` with
+  // tsconfig.test-types-typed.json; `tests/js-contract/**` is .jsx by design (the
   // untyped JS-consumer contract) and `tests/dist/**` drives build artifacts
   // that carry no declarations, so neither is type-checkable here.
   "extends": "./tsconfig.json",
@@ -24,6 +25,8 @@
     "dist",
     "tests/types/**",
     "tests/types-next15/**",
+    "tests/types-typed/**",
+    "tests/types-nodefault/**",
     "tests/types-d1/**",
     "tests/dist/**"
   ]

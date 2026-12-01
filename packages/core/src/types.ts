@@ -62,15 +62,76 @@ export type NsArg<NS extends string> = [NsOf] extends [never]
     ? NS
     : NsOf & string;
 
+/**
+ * A namespace argument that types nothing else (`i18n.load(ns)`, `add(…, ns)`,
+ * `has(key, { ns })`, the `namespaces` option): a literal, or a union of literals, is checked as
+ * by {@link NsArg}, so a typo errs on it, while a name of no finite set — a `string` (from a URL
+ * or a route param), an open template (`` `tenant-${string}` ``) or a branded string — passes as
+ * it is.
+ */
+export type NsName<NS extends string> = {} extends Record<NS, unknown> ? string : NsArg<NS>;
+
+/**
+ * Whether a call with no namespace reads one that may exist: always without generated
+ * catalogs, else only when they declare `default`.
+ */
+type DefaultReadable = [NsOf] extends [never] ? true : "default" extends NsOf ? true : false;
+
+/**
+ * The `this` of a call with no namespace (`useI18n()`, `getI18n()`, `useTranslation(event)`):
+ * anything — unless the generated catalogs declare no `default`, when it is an object whose
+ * one member is `Message`, so the bare call errs naming it (TS2684). Against the published
+ * declarations TypeScript 6.0 and the 5.6 floor both print the alias with its argument, quotes
+ * inside it escaped: `The 'this' context of type 'void' is not assignable to method's 'this' of
+ * type 'BareCall<"no default namespace: call useI18n(\"<namespace>\")">'` (pinned by
+ * `check:strict-consumer`, cases I and M); a copy of this type under another name prints that
+ * name, or the object if inlined. A bare call would hold, load and wait for a namespace that does
+ * not exist.
+ */
+export type BareCall<Message extends string> = DefaultReadable extends true
+  ? unknown
+  : { [K in Message]: never };
+
+/**
+ * `undefined` while a `default` may exist, else nothing. A hook's namespace argument is a declared
+ * name (any string without generated catalogs) or this, and a binding writes that constraint as
+ * `NsArg<string> | HookUndefined` in place, with no alias of its own: an unnamed union prints its
+ * members in a diagnostic (`… parameter of type '"default" | "shop" | undefined'`), an alias its
+ * name, which tells the reader nothing.
+ */
+export type HookUndefined = DefaultReadable extends true ? undefined : never;
+
+declare const notDeclared: unique symbol;
+/**
+ * A member of the namespace type parameter's constraint in `getI18n()` and `useTranslation()`,
+ * which no value has: when `ns` is no declared name, tsc infers that parameter as its whole
+ * constraint, and this member tells that inference apart from a type argument naming a union.
+ */
+export type NotDeclared = { readonly [notDeclared]: true };
+
+/**
+ * The namespace a hook's argument reads: its name, and `default` when it may be `undefined`
+ * (`useI18n(props.ns)` with `ns?: "shop"` reads `default` or `shop`, and its `t` takes the keys
+ * of both).
+ */
+export type HookNs<A> = undefined extends string
+  ? // `strictNullChecks` off: every type holds `undefined`, so only `undefined` itself reads it.
+    [A] extends [undefined]
+    ? "default"
+    : Exclude<A, undefined>
+  : Exclude<A, undefined> | (undefined extends A ? "default" : never);
+
 declare const notAKey: unique symbol;
 /**
  * Marker for "the key could not be inferred" (a typo): params stay loose, only the key errs.
  * Its name shows in the key diagnostic (`… not assignable to parameter of type 'NotAKey |
  * "a" | "b"'`), so it is named for the reader of that line.
  */
-type NotAKey = { [notAKey]: true };
+export type NotAKey = { [notAKey]: true };
 
-type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+export type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
+  ? I
+  : never;
 
 /**
  * Keys per namespace as a MAPPED type. tsc does not cache `keyof X` for a concrete X,
@@ -104,12 +165,32 @@ export type ParamsFor<N extends NsOf, K extends KeysOf[N] | NotAKey> = [NotAKey]
  * marking the call's output; `ns`, `locale` and `markers` are reserved names.
  */
 export type Args<N, P> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
-  ? [params?: { ns?: N; locale?: string; markers?: boolean }]
+  ? [params?: { ns?: OneNs<N>; locale?: string; markers?: boolean }]
   : [P] extends [NotAKey]
     ? [params?: { ns?: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
     : {} extends P // every param is optional (a hand-written augmentation)
-      ? [params?: P & { ns?: N; locale?: string; markers?: boolean }]
-      : [params: P & { ns?: N; locale?: string; markers?: boolean }];
+      ? [params?: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }]
+      : [params: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }];
+
+/**
+ * {@link Args} with `ns` required (a project whose catalogs declare no `default`): a call that
+ * names its namespace by a type argument or an optional property still passes one at run time.
+ */
+type ArgsWithNs<N, P> = [P] extends [never]
+  ? [params: { ns: OneNs<N>; locale?: string; markers?: boolean }]
+  : [P] extends [NotAKey]
+    ? [params: { ns: NsOf; locale?: string; markers?: boolean } & Record<string, unknown>]
+    : [params: P & { ns: OneNs<N>; locale?: string; markers?: boolean }];
+
+/**
+ * The type of `ns` in a call: N, one namespace. A union (`ns: "shop" | "admin"` from a variable)
+ * errs on `ns`: the key and the params are checked against one catalog, and which one the call
+ * reads is not known. (Checking a key against every member instead costs every call that passes
+ * `ns` a per-key instantiation — measured +21 % per call in `check:types-bench`, K2 review item
+ * 3 — so the union is refused; that can be loosened later without breaking code.) A property
+ * type, resolved only for a call that passes `ns`, once per namespace.
+ */
+type OneNs<N> = [N] extends [U2I<N>] ? N : N & { "ns must be one namespace, not a union": never };
 
 /**
  * A key with a Tag-typed param MAY render rich parts: `string | Rich`, because a handler
@@ -151,13 +232,55 @@ type HandlerOut<V> = V extends Tag ? (Tag extends V ? (chunks: RichParts) => unk
 /**
  * `t()` for namespace NS. Per call, `{ ns }` switches the namespace (and the key set),
  * `{ locale }` the locale and `{ markers: false }` opts out of editor marking; all are
- * optional members of the params object.
+ * optional members of the params object. `Rich` is what a rich key renders besides a string:
+ * by default the instance's own (`i18n.t`, `RichParts`, its tag handlers given the parts,
+ * whatever binding the program registered); a binding's `t` passes its node type (C2).
  */
-export type TranslateFn<NS extends NsOf, Rich = string> = <
+export type TranslateFn<NS extends NsOf, Rich = RichParts> = <
   K extends KeysOf[N] | NotAKey,
   N extends NsOf = NS,
 >(
   key: K,
+  ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
+) => OutOf<ParamsFor<N, K>, Rich>;
+
+/**
+ * `t()` of a project whose catalogs declare no `default` namespace: no namespace is what a bare
+ * key means, so a call names one, `t("title", { ns: "shop" })`, checked against that namespace's
+ * keys, `ns` required. With no `ns`, `N` infers nothing (`never`) and the key errs:
+ * `… not assignable to parameter of type 'NotAKey | { "no default namespace: pass { ns } to t(),
+ * or ns to <T>": never; }'`.
+ */
+type NoDefaultT<Rich> = <K extends KeysOf[N] | NotAKey, N extends NsOf = never>(
+  // The message is the key's parameter type, not part of K's constraint: a conditional there
+  // makes tsc build every namespace's key union when it checks this declaration (+13 MB at 20k
+  // keys in check:types-bench).
+  key: [N] extends [never]
+    ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+    : K,
+  ...args: [N] extends [never]
+    ? [params?: Record<string, unknown>]
+    : ArgsWithNs<N, ParamsOut<ParamsFor<N, K>, Rich>>
+) => OutOf<ParamsFor<N, K>, Rich>;
+
+/**
+ * The keys every namespace of union NS has (each key set boxed, so the inferred intersection is
+ * of the sets, not of their keys; tsc intersects two unions of literals in linear time).
+ */
+type KeysIn<NS> = (NS extends NsOf ? (x: { k: KeysOf[NS] }) => void : never) extends (
+  x: infer I,
+) => void
+  ? I extends { k: unknown }
+    ? I["k"]
+    : never
+  : never;
+
+/**
+ * `t()` for a union of namespaces (`useI18n(props.ns)` with `ns?: "shop"`, which reads `default`
+ * or `shop`): a key every one of them has, its params the intersection over them.
+ */
+type CommonT<NS extends NsOf, Rich> = <K extends KeysOf[N] | NotAKey, N extends NsOf = NS>(
+  key: [K] extends [KeysIn<N> | NotAKey] ? K : { "a key every namespace it reads has": never },
   ...args: Args<N, ParamsOut<ParamsFor<N, K>, Rich>>
 ) => OutOf<ParamsFor<N, K>, Rich>;
 
@@ -200,28 +323,54 @@ type ComponentProps<P, S, C> = [S] extends [2]
  * intersect every key's params — minutes of tsc on a 5k catalog, for a typo AND for a valid
  * key. Gated by `check:types-bench` and `check:types-ide` (JSX).
  */
-export type TComponentFor<Out, S = 0, C = never> = <
-  K extends KeysOf[N] | NotAKey,
-  N extends NsOf = "default" & NsOf,
->(
-  props: { i18nKey: K; ns?: N; locale?: string; markers?: boolean } & ComponentProps<
-    ParamsFor<N, K>,
-    S,
-    C
-  >,
-) => Out;
+export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
+  ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(
+      props: {
+        // A union-valued `ns` errs here, on the key (cheaper in a template than on `ns`).
+        i18nKey: [N] extends [U2I<N>] ? K : { "ns must be one namespace, not a union": never };
+        ns?: N;
+        locale?: string;
+        markers?: boolean;
+      } & ComponentProps<ParamsFor<N, K>, S, C>,
+    ) => Out
+  : // No `default` declared: `ns` is required, and a bare `<T i18nKey>` errs naming what to do.
+    <K extends KeysOf[N] | NotAKey, N extends NsOf = never>(
+      props: {
+        i18nKey: [N] extends [never]
+          ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+          : K;
+        ns: OneNs<N>;
+        locale?: string;
+        markers?: boolean;
+      } & ComponentProps<ParamsFor<N, K>, S, C>,
+    ) => Out;
 
 /**
- * `<T>` bound to namespace NS (`useI18n(ns).T`): no `ns` prop, the same typo guard. `S` and
- * `C` as in {@link TComponentFor}.
+ * `<T>` bound to namespace NS (`useI18n(ns).T`): no `ns` prop, the same typo guard. For a union
+ * NS (a hook's argument that may be `undefined`), a key every member has. An NS that is no
+ * declared namespace (after the hook's own error) is `never`. `S` and `C` as in
+ * {@link TComponentFor}.
  */
-export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS] | NotAKey>(
-  props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
-    ParamsFor<NS, K>,
-    S,
-    C
-  >,
-) => Out;
+export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [NsOf]
+  ? [NS] extends [U2I<NS>]
+    ? <K extends KeysOf[NS & NsOf] | NotAKey>(
+        props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
+          ParamsFor<NS & NsOf, K>,
+          S,
+          C
+        >,
+      ) => Out
+    : <K extends KeysOf[NS & NsOf] | NotAKey>(
+        props: {
+          i18nKey: [K] extends [KeysIn<NS> | NotAKey]
+            ? K
+            : { "a key every namespace it reads has": never };
+          ns?: never;
+          locale?: string;
+          markers?: boolean;
+        } & ComponentProps<ParamsFor<NS & NsOf, K>, S, C>,
+      ) => Out
+  : never;
 
 /** A param value a plain `{x}` prints as text (`String(value)`), or a list of them. */
 type Printed = string | number | bigint | boolean | Date | null | undefined;
@@ -255,9 +404,17 @@ export interface UntypedT<Rich = RichParts, P = Readonly<CoreUntypedParams>> {
   (key: string, params?: P): string | Rich;
 }
 
-/** The `t()` a binding hands out for namespace NS: typed when catalogs are declared. */
+/**
+ * The `t()` a binding hands out for namespace NS: typed when catalogs are declared. A union NS
+ * takes a key every member has; `default` in a project that declares none takes a key only with
+ * its `ns`; any other undeclared NS (after the argument's own error) is `never`.
+ */
 export type TFor<NS extends string = "default", Rich = RichParts> = [NsOf] extends [never]
   ? UntypedT<Rich>
-  : NS extends NsOf
-    ? TranslateFn<NS, Rich>
-    : never;
+  : [NS] extends [NsOf]
+    ? [NS] extends [U2I<NS>]
+      ? TranslateFn<NS & NsOf, Rich>
+      : CommonT<NS & NsOf, Rich>
+    : [NS] extends ["default"]
+      ? NoDefaultT<Rich>
+      : never;

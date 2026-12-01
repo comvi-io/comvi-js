@@ -81,6 +81,17 @@ describe("useTranslation(event)", () => {
     ];
     expectTypeOf(calls).toBeFunction();
   });
+
+  it("without generated catalogs a type argument needs no `ns` (no new restriction; tests/types-typed has the generated rule)", () => {
+    const calls = (use: typeof useTranslation, event: H3Event) => [
+      use<"shop">(event, { ns: "shop" }),
+      use(event),
+      use(event, { locale: "en" }),
+      use<"shop">(event),
+      use<"shop">(event, { locale: "en" }),
+    ];
+    expectTypeOf(calls).toBeFunction();
+  });
 });
 
 describe("useLocaleParams (5.2): decoded values per locale, a value, a ref or a getter", () => {
