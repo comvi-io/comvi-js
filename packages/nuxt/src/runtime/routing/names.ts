@@ -107,6 +107,17 @@ export interface RoutingApi {
     langs: boolean,
     values?: LocaleParams,
   ): Alternates;
+  /**
+   * A named target of a page of the map (`{ name, params }`) in a locale; its params through the
+   * core's encoder (its errors thrown); `undefined` off the map.
+   */
+  namedUrl(
+    name: string,
+    params: Readonly<Record<string, string | readonly string[] | undefined>>,
+    locale: string,
+    config: RoutingConfig,
+    sw?: boolean,
+  ): string | undefined;
   /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
   localizeHref(href: string, locale: string, config: RoutingConfig, sw?: boolean): string;
 }

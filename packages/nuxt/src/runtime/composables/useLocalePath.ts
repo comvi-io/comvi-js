@@ -2,7 +2,7 @@ import { useRuntimeConfig, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
-import { routeNameIn, localizeHref, routeUrl } from "#build/comvi.pathnames";
+import { routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
 
 type QueryValue = string | number | boolean | null | undefined;
@@ -160,6 +160,16 @@ export function useLocaleUrl() {
     // table, a name read from its end), and its URL from the page's identity, never by
     // reading the router's localized path back through the map (fix round B1).
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
+      // A page of `comvi.pathnames`: the template form `{ name, params }` through the core's
+      // encoder (5.5), its errors the core's; the URL from the page's identity.
+      const named = namedUrl(
+        String(path.name),
+        ("params" in path && path.params ? path.params : {}) as Record<string, string>,
+        targetLocale,
+        settings,
+        sw,
+      );
+      if (named !== undefined) return named && appendQueryAndHash(named, path);
       resolvedPath = {
         ...path,
         name: routeNameIn(String(path.name), targetLocale, settings),

@@ -9,6 +9,7 @@ import {
   alternatesOf,
   collectAlternates,
   compilePathnames,
+  encodeCaptures,
   encodeSegment,
   finishUrl,
   formatUrl,
@@ -27,6 +28,7 @@ import {
   type CompiledPathnames,
   type LocaleParams,
   type PageRef,
+  type ParamValues,
   type Resolved,
 } from "../_vendor/locale-routing";
 import { switchPath } from "../utils/locale-path";
@@ -108,20 +110,53 @@ const normalized = (captures: Captures) =>
       }),
   );
 
-/** The page identity of a route: its key from the name table and its params, encoded once. */
+/** The key of a route name: its own row, else (a page switched off where `N` would be) any row of the source. */
+function keyOfName(name: string): string | undefined {
+  const entry = names.get(name) ?? names.get(byLocale().get(name)?.values().next().value ?? "");
+  return entry && entry[1] ? entry[1] : undefined;
+}
+
+/**
+ * The page identity of a route: its key from the name table and its params through the core's
+ * `encodeCaptures` (decoded values, encoded once per segment; vue-router's `""` and `[]` for an
+ * absent optional are no value). Params that are no page's (`.`, `..`): no identity.
+ */
 function identityOf(route: RouteLike): PageRef | undefined {
-  const entry =
-    route.name === undefined || route.name === null ? undefined : names.get(String(route.name));
-  if (!entry || !entry[1]) return;
-  const captures: Record<string, string | string[]> = {};
+  const key =
+    route.name === undefined || route.name === null
+      ? undefined
+      : names.get(String(route.name))?.[1];
+  if (!key) return;
+  const params: Record<string, string | string[] | undefined> = {};
   for (const [name, value] of Object.entries(route.params)) {
-    if (Array.isArray(value)) {
-      // Nuxt's `(.*)*` gives a trailing slash an empty last element; the core reads none.
-      const segments = value[value.length - 1] === "" ? value.slice(0, -1) : value;
-      if (segments.length) captures[name] = segments.map(encodeURIComponent);
-    } else if (value) captures[name] = encodeURIComponent(value);
+    // Nuxt's `(.*)*` gives a trailing slash an empty last element; the core reads none.
+    params[name] =
+      Array.isArray(value) && value[value.length - 1] === "" ? value.slice(0, -1) : value;
   }
-  return { key: entry[1], captures };
+  try {
+    return { key, captures: encodeCaptures(compiled(), key, params) };
+  } catch {
+    return;
+  }
+}
+
+/**
+ * A named target `{ name, params }` of a page of the map, in a locale (routing contract 5.5,
+ * Nuxt's template form): its params through the core's `encodeCaptures`, so a missing or bad
+ * value throws the core's error; `undefined` for a route off the map (the router resolves it).
+ */
+export function namedUrl(
+  name: string,
+  params: ParamValues,
+  locale: string,
+  config: RoutingConfig,
+  sw = false,
+): string | undefined {
+  const key = keyOfName(name);
+  if (!key) return;
+  const ref = { key, captures: encodeCaptures(compiled(), key, params) };
+  if (sw && outsideI18n(compiled(), key)) return "";
+  return switched(pageUrl(compiled(), config, ref, locale), locale, config, sw);
 }
 
 /**
