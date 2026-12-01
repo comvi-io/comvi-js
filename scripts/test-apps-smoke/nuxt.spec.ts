@@ -954,3 +954,211 @@ test("18b: an outside request carrying the catalog header gets a 404 and leaves 
     }
   }
 });
+
+// ---------------------------------------------------------------------------------------------
+// Lot B-Nuxt: localized pathnames (`comvi.pathnames` in the app's nuxt.config). Each row: the
+// URL, then the page the visitor ends on (its key and params, rendered by `PageMark`), the
+// final pathname, and how many redirects it took, on a direct entry (the server, every
+// redirect followed by hand) and on a client navigation (the router's guards counted).
+// ---------------------------------------------------------------------------------------------
+
+const UK_ABOUT = "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81";
+const PATHNAMES: Array<{
+  url: string;
+  page: string;
+  params: Record<string, unknown>;
+  final: string;
+  redirects: number;
+  /** A direct entry that differs from a client navigation (what the server is handed). */
+  entry?: { final: string; redirects: number };
+}> = [
+  // a literal page, and another locale's literal redirecting to this locale's
+  { url: "/de/ueber-uns", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 0 },
+  { url: "/de/about", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 1 },
+  // (`/en/ueber-uns` is the root catch-all's URL in English here: a listed `[...slug]` is
+  // every locale's own record, read before another locale's literal. The matrix row without
+  // a catch-all redirects it to `/about`.)
+  // [slug]
+  {
+    url: "/de/artikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 0,
+  },
+  {
+    url: "/de/blog/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
+  },
+  // a static sibling beside the dynamic page, and the case rule (F.2 #23)
+  { url: "/de/artikel/neu", page: "/blog/new", params: {}, final: "/de/artikel/neu", redirects: 0 },
+  {
+    url: "/de/artikel/NEU",
+    page: "/blog/[slug]",
+    params: { slug: "NEU" },
+    final: "/de/artikel/NEU",
+    redirects: 0,
+  },
+  // [...path], empty and not
+  { url: "/de/doku", page: "/docs/[...path]", params: {}, final: "/de/doku", redirects: 0 },
+  {
+    url: "/de/doku/a/b",
+    page: "/docs/[...path]",
+    params: { path: ["a", "b"] },
+    final: "/de/doku/a/b",
+    redirects: 0,
+  },
+  // the canonical owner (B.3): one redirect, never one per hop
+  { url: "/de/neu/sale", page: "/news/sale", params: {}, final: "/de/rabatt", redirects: 1 },
+  { url: "/de/neu/7", page: "/news/[id]", params: { id: "7" }, final: "/de/neu/7", redirects: 0 },
+  // a nested child (its own record; the parent renders around it)
+  {
+    url: "/de/mannschaft/anna",
+    page: "/team/[member]",
+    params: { member: "anna" },
+    final: "/de/mannschaft/anna",
+    redirects: 0,
+  },
+  // a root catch-all outside the map beside translated routes (F.2 #24)
+  {
+    url: "/de/cms/x",
+    page: "/[...slug]",
+    params: { slug: ["cms", "x"] },
+    final: "/de/cms/x",
+    redirects: 0,
+  },
+  {
+    url: "/cms/x",
+    page: "/[...slug]",
+    params: { slug: ["cms", "x"] },
+    final: "/cms/x",
+    redirects: 0,
+  },
+  // a value outside ASCII in both hex cases, and an encoded slash kept as one segment
+  { url: UK_ABOUT, page: "/about", params: {}, final: UK_ABOUT, redirects: 0 },
+  {
+    url: UK_ABOUT.toLowerCase(),
+    page: "/about",
+    params: {},
+    final: UK_ABOUT,
+    redirects: 1,
+    // The server hands Nuxt's router and the middleware the path decoded (observed on Nuxt
+    // 3.21 and 4.6): the page is served as asked. In the browser the router gets the escape
+    // as written and the middleware redirects it once to the registered form.
+    entry: { final: UK_ABOUT.toLowerCase(), redirects: 0 },
+  },
+  {
+    url: "/de/artikel/a%2Fb",
+    page: "/blog/[slug]",
+    params: { slug: "a/b" },
+    final: "/de/artikel/a%2Fb",
+    redirects: 0,
+  },
+];
+
+/** The innermost page mark (a nested child renders inside its parent's). */
+const markOf = (html: string) => {
+  const m = [
+    ...markup(html).matchAll(/data-page="([^"]*)" data-testid="page-mark"[^>]*>([^<]*)</g),
+  ].pop();
+  return m && { page: m[1]!, params: JSON.parse(m[2]!.replace(/&quot;/g, '"')) };
+};
+
+test("19a: pathnames, direct entry: the page, its params, the final URL and the redirect count", async ({
+  request,
+}) => {
+  for (const row of PATHNAMES) {
+    let url = row.url;
+    let redirects = 0;
+    let r = await get(request, url, {
+      cookie: `comvi_locale=${row.final.split("/")[1] === "de" ? "de" : row.final.startsWith("/uk") ? "uk" : "en"}`,
+    });
+    while (r.status() === 307 && redirects < 3) {
+      redirects++;
+      url = new URL(r.headers()["location"]!, BASE).pathname;
+      r = await get(request, url);
+    }
+    const want = row.entry ?? row;
+    expect({
+      url: row.url,
+      status: r.status(),
+      final: url,
+      redirects,
+      mark: markOf(await r.text()),
+    }).toEqual({
+      url: row.url,
+      status: 200,
+      final: want.final,
+      redirects: want.redirects,
+      mark: { page: row.page, params: row.params },
+    });
+  }
+  // A path outside the CMS under the root catch-all is the app's 404, as before.
+  expect((await get(request, "/de/nope")).status()).toBe(404);
+});
+
+test("19b: pathnames, canonical and hreflang name each locale's own path of the page", async ({
+  request,
+}) => {
+  const html = await (await get(request, "/de/artikel/hello")).text();
+  expect(html).toMatch(/<link rel="canonical" href="https:\/\/example.com\/de\/artikel\/hello">/);
+  for (const [lang, href] of [
+    ["en-US", "/blog/hello"],
+    ["de-DE", "/de/artikel/hello"],
+    ["uk-UA", "/uk/blog/hello"],
+    ["x-default", "/blog/hello"],
+  ])
+    expect(html).toContain(
+      `<link rel="alternate" hreflang="${lang}" href="https://example.com${href}">`,
+    );
+  const about = await (await get(request, UK_ABOUT)).text();
+  expect(about).toContain(`<link rel="canonical" href="https://example.com${UK_ABOUT}">`);
+  expect(about).toContain(
+    '<link rel="alternate" hreflang="de-DE" href="https://example.com/de/ueber-uns">',
+  );
+});
+
+test("19c: pathnames, client navigation: the page, its params, the final URL and the redirect count", async ({
+  page,
+}) => {
+  await page.goto("/de");
+  await hydrated(page);
+  for (const row of PATHNAMES) {
+    const result = await page.evaluate(async (url) => {
+      const app = (
+        document.querySelector("#__nuxt") as unknown as {
+          __vue_app__: { config: { globalProperties: { $router: any } } };
+        }
+      ).__vue_app__;
+      const router = app.config.globalProperties.$router;
+      // Wait for the page the router lands on. The middleware redirects only to a URL that
+      // differs from the one asked: a final URL equal to it is no redirect, another one at
+      // least one (the direct entry above counts them exactly, through the same middleware).
+      await router.push(url);
+      for (let i = 0; i < 100; i++) {
+        const mark = document.querySelector('[data-testid="page-mark"]');
+        if (router.currentRoute.value.fullPath === location.pathname + location.search && mark)
+          break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      // The innermost page: a nested child renders inside its parent's mark.
+      const mark = [...document.querySelectorAll('[data-testid="page-mark"]')].pop();
+      return {
+        final: location.pathname,
+        redirects: location.pathname === url ? 0 : 1,
+        page: mark?.getAttribute("data-page"),
+        params: mark ? JSON.parse(mark.textContent!) : null,
+      };
+    }, row.url);
+    expect({ url: row.url, ...result }).toEqual({
+      url: row.url,
+      final: row.final,
+      redirects: row.redirects,
+      page: row.page,
+      params: row.params,
+    });
+  }
+});

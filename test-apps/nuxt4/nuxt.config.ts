@@ -41,6 +41,18 @@ export default defineNuxtConfig({
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
     messages: { es },
+    // Localized pathnames (lot B-Nuxt): the pages under `app/pages/{about,blog,docs,news,team}`
+    // and a root catch-all outside the map (`[...slug].vue`), which the module lists.
+    pathnames: {
+      "/about": { de: "/ueber-uns", uk: "/про-нас" },
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+      "/blog/new": { de: "/artikel/neu" },
+      "/docs/[...path]": { de: "/doku/[...path]" },
+      "/news/[id]": { de: "/neu/[id]" },
+      "/news/sale": { de: "/rabatt" },
+      "/team": { de: "/mannschaft" },
+      "/team/[member]": { de: "/mannschaft/[member]" },
+    },
     // No `i18nModule`: `app/comvi.i18n.ts` is picked up by convention (srcDir, then
     // rootDir). The Nuxt 3 test app names it explicitly, so both paths stay exercised.
   },
