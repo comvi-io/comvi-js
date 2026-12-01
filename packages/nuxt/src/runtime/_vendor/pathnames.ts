@@ -251,7 +251,8 @@ function match(t: Template, s: Split): Record<string, string | string[]> | undef
   const k = t.f.length;
   const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
-  const captures: Record<string, string | string[]> = {};
+  // Null prototype: a parameter may be named `constructor` or `__proto__` (B1r item 1).
+  const captures: Record<string, string | string[]> = Object.create(null);
   for (let i = 0; i < k; i++) {
     const seg = t.f[i]!;
     if (typeof seg === "string") {
@@ -307,10 +308,14 @@ function winner(c: Compiled, ns: string, s: Split): Hit | undefined {
   }
 }
 
+/** A capture by own property only: a supplied `PageRef` may be a plain object, whose inherited names are not captures. */
+const own = (captures: Captures, n: string) =>
+  Object.prototype.hasOwnProperty.call(captures, n) ? captures[n] : undefined;
+
 /** A template filled with captures: a concrete wire pathname. */
 function fill(t: Template, captures: Captures): string {
-  const out = t.f.map((s) => (typeof s === "string" ? s : (captures[s.n] as string)));
-  const rest = t.t ? captures[t.n] : undefined;
+  const out = t.f.map((s) => (typeof s === "string" ? s : (own(captures, s.n) as string)));
+  const rest = t.t ? own(captures, t.n) : undefined;
   if (rest !== undefined) out.push(typeof rest === "string" ? rest : rest.join("/"));
   return "/" + out.join("/");
 }
