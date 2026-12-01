@@ -207,7 +207,7 @@ export default defineNuxtConfig({
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.
     // Under D2 the layer's factory is the one: looked up through the layers (5.10).
-    i18nModule: D2 || README ? undefined : "./comvi.i18n.ts",
+    i18nModule: D2 || README || OPTS ? undefined : "./comvi.i18n.ts",
   },
 
   // comvi-e2e: no root catch-all. This app (Nuxt 3, and the 3.7.0 floor) keeps a path that no
@@ -236,6 +236,8 @@ export default defineNuxtConfig({
         ...(STATIC === "routes" ? ["/about"] : []),
       ],
       ...(STATIC === "crawl" ? { crawlLinks: true } : {}),
+      // comvi-e2e (the served static output of the `*-opts` stands): only the listed routes
+      ...(process.env.COMVI_E2E_NOCRAWL === "1" ? { crawlLinks: false } : {}),
     },
   },
 

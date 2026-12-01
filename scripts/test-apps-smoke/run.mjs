@@ -881,6 +881,21 @@ function optsChecks() {
       redirectTo: "/de/ueber-uns",
     },
     {
+      name: "R3: useLocaleRoute in a real app resolves the German route of /about",
+      path: "/route-demo",
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="locale-route">/de/ueber-uns<'],
+    },
+    {
+      name: "R3: cdn() is the loader: the German page renders its catalog's text on the server",
+      path: "/de",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ["Startseite"],
+    },
+    {
       name: "R2d opts: ssr false on a route: the shell, no server-rendered text",
       path: "/de/plurals",
       headers: DOC,
@@ -898,7 +913,24 @@ const optsStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   sameSrcAs: from,
   spec: "nuxt-opts.spec.ts",
   ...extra,
-  floor: { from, pins, overrides, env: { COMVI_E2E_OPTS: "1" } },
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_OPTS: "1" },
+    // the layer's factory reads the catalogs with cdn()
+    dropFiles: ["app/comvi.i18n.ts"],
+    // a served `nuxt generate` output (no domains): every locale's pages are files; a redirect
+    // is a meta refresh to the default locale's URL
+    generate: [
+      { path: "/", status: 200, has: ['lang="en-US"'] },
+      { path: "/de/ueber-uns", status: 200, has: ['lang="de-DE"', 'data-page="/about"'] },
+      { path: "/uk", status: 200, has: ['lang="uk-UA"'] },
+      { path: "/de/about", status: 200, has: ['http-equiv="refresh"', "/de/ueber-uns"] },
+      { path: "/de/meta-page", status: 200, has: ['data-page="/meta-page"'] },
+      { path: "/xx/nope", status: 404 },
+    ],
+  },
   checks: optsChecks(),
 });
 
@@ -1953,12 +1985,72 @@ async function buildFloors(names) {
         fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
         fs.rmSync(path.join(dir, "dist"), { recursive: true, force: true });
       }
+      // A served static build (`nuxt generate`, no domains): its files answered by a plain static
+      // server, as a static host would (`floor.generate`, a list of checks).
+      if (floor.generate) {
+        // the checks' pages are prerendered besides the crawl (the app's `COMVI_E2E_PRERENDER`)
+        const routes = floor.generate.filter((c) => c.status === 200).map((c) => c.path);
+        const gen = await run("pnpm", ["exec", "nuxi", "generate"], {
+          cwd: dir,
+          env: { ...env, COMVI_E2E_PRERENDER: routes.join(","), COMVI_E2E_NOCRAWL: "1" },
+        });
+        if (gen.status !== 0)
+          throw new Error(
+            `nuxi generate of the ${name} stand failed\n${(gen.stdout + gen.stderr).slice(-2000)}`,
+          );
+        const problems = await checkStaticOutput(path.join(dir, ".output/public"), floor.generate);
+        if (problems.length)
+          throw new Error(`the static output of ${name}:\n${problems.join("\n")}`);
+        console.log(
+          `test-apps-smoke: the static output of ${name} answers its ${floor.generate.length} checks`,
+        );
+        fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
+      }
       const build = await run("pnpm", ["run", "build"], { cwd: dir, env, stdio: "inherit" });
       if (build.status !== 0) throw new Error(`nuxi build of the ${name} stand failed`);
     }
   } finally {
     await registry.close();
   }
+}
+
+/**
+ * A static host over `root`: `/x` answers `x`, `x.html` or `x/index.html`, else 404. Each check:
+ * `{ path, status, has?, hasNot? }`; the problems found.
+ */
+export async function checkStaticOutput(root, checks) {
+  const server = http.createServer((req, res) => {
+    const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const file = [p, `${p}.html`, path.join(p, "index.html")]
+      .map((c) => path.join(root, c))
+      .find((c) => c.startsWith(root) && fs.existsSync(c) && fs.statSync(c).isFile());
+    if (!file) {
+      res.writeHead(404);
+      return res.end("not found");
+    }
+    res.writeHead(200, {
+      "content-type": file.endsWith(".html") ? "text/html" : "application/octet-stream",
+    });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const problems = [];
+  try {
+    for (const check of checks) {
+      const r = await fetch(base + check.path, { redirect: "manual" });
+      const body = await r.text();
+      if (r.status !== check.status)
+        problems.push(`${check.path}: status ${r.status}, expected ${check.status}`);
+      for (const t of check.has ?? [])
+        if (!body.includes(t)) problems.push(`${check.path}: missing ${JSON.stringify(t)}`);
+      for (const t of check.hasNot ?? [])
+        if (body.includes(t)) problems.push(`${check.path}: has ${JSON.stringify(t)}`);
+    }
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  return problems;
 }
 
 /** Files of `a/<sub>` and `b/<sub>` that differ, but for the middleware/proxy file convention. */

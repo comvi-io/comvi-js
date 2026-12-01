@@ -241,6 +241,8 @@ export default defineNuxtConfig({
         ...(STATIC === "routes" ? ["/about"] : []),
       ],
       ...(STATIC === "crawl" ? { crawlLinks: true } : {}),
+      // comvi-e2e (the served static output of the `*-opts` stands): only the listed routes
+      ...(process.env.COMVI_E2E_NOCRAWL === "1" ? { crawlLinks: false } : {}),
     },
   },
 
