@@ -8,7 +8,7 @@ import {
   MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
-  pathIn,
+  pageUrl,
   pathOf,
   resolveAcceptLanguage,
   resolvePath,
@@ -95,7 +95,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     (detection ? detection.resolveAcceptLanguage : undefined) ?? resolveAcceptLanguage;
   // Compiled once per map object (the core caches it); no map, nothing compiled.
   const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
-  const routing = { defaultLocale, localePrefix };
+  const routing = { defaultLocale, localePrefix, locales };
 
   return function middleware(request: NextRequest): NextResponse {
     // Duplicate slashes are not a route: `//de/about` is the same request as
@@ -169,8 +169,8 @@ export function createMiddleware(config: MiddlewareConfig) {
         return NextResponse.redirect(url);
       }
       // One reselection: the same sources in the same order, a locale kept only where the
-      // page has a URL; the page and its captures stay, the path is not read again.
-      const ok = (l: string) => pathIn(compiled!, page, l) !== undefined;
+      // page has a URL (the core's `pageUrl` with the locales, as its matrix runner does); the page and its captures stay, the path is not read again.
+      const ok = (l: string) => pageUrl(compiled!, routing, page, l) !== "";
       const again = selectLocale(config, pathname, read, pathSlugLocale, { ok });
       if (!ok(again.locale)) return notFound(request, locale);
       locale = again.locale;
