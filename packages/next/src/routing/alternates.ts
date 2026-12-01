@@ -20,7 +20,7 @@ declare const __DEV__: boolean;
 
 /** The `alternates` value of a page's metadata: paths, resolved by Next against `metadataBase`. */
 export interface Alternates {
-  /** The page's URL in this locale; absent when the page has none there (a page switched off in a locale, a later 0.8 release). */
+  /** The page's URL in this locale; absent when the page has none there (a locale switched off with `false`, a page outside i18n, or its URL there is another page's). */
   canonical?: string;
   /** One path per locale plus `x-default` (the default locale's); absent with `localePrefix: "never"`. */
   languages?: Record<string, string>;

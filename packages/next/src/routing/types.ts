@@ -8,7 +8,8 @@ export type LocalePrefixMode = "always" | "as-needed" | "never";
  * in the app, each value its path in that locale (`/über-uns`, not `/%C3%BCber-uns`).
  * A key is the page's folder path (`[slug]`, `[...path]`, `[[...path]]` included); a value
  * keeps the key's shape and renames its literal segments only (`/blog/[slug]` →
- * `/artikel/[slug]`). `false` arrives in a later 0.8 release and throws until then.
+ * `/artikel/[slug]`). `false` takes a page out of i18n (`"/admin": false`) or a locale out
+ * of a page (`{ de: false }`).
  * @example { '/about': { de: '/ueber-uns', uk: '/про-нас' }, '/blog/[slug]': { de: '/artikel/[slug]' } }
  */
 export type Pathnames<T extends string = string> = Record<

@@ -214,7 +214,7 @@ const none = () => undefined;
  * inert link, or leave the item out.
  *
  * Limits: the values arrive after hydration (a switcher rendered on the server, e.g. in a
- * layout, has the untranslated value in the HTML until then); the query and hash of the
+ * layout, has the untranslated value in the HTML until hydration); the query and hash of the
  * current URL are not carried.
  *
  * @example

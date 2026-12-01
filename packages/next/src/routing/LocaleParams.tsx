@@ -25,7 +25,7 @@ export interface LocaleParamsProps {
  * them. Render one per page: of two, the last mounted wins whole.
  *
  * Limit: the values arrive after hydration, so a switcher that renders before the page (in a
- * layout) has the untranslated value in the server HTML until then.
+ * layout) has the untranslated value in the server HTML until hydration.
  *
  * @example
  * ```tsx
