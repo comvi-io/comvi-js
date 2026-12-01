@@ -33,7 +33,9 @@ import {
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
   checkLocalePrefixes,
+  domainsUnprefixed,
   hasPrefixes,
+  validateDomains,
   prefixOf,
   prefixUse,
   routingError,
@@ -47,6 +49,7 @@ import {
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
+  checkGenerate,
   generateRoutes,
   type GenerateState,
   type NuxtLayer,
@@ -166,7 +169,11 @@ const MODULE_KEYS: readonly string[] = [
  * them; each is checked here by the core's own checker. Remove this once the core's lists drop
  * the Nuxt entries: `tests/core-requests.test.ts` goes red then.
  */
-const IMPLEMENTED_LATER_KEYS: readonly string[] = ["localePrefixes"];
+const IMPLEMENTED_LATER_KEYS: readonly string[] = [
+  "localePrefixes",
+  "domains",
+  "trustForwardedHost",
+];
 const PREFIX_MODES = ["always", "as-needed", "never", "prefix_and_default"];
 
 function checkModuleOptions(input: Record<string, unknown>): void {
@@ -231,6 +238,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       _generate?: boolean;
       nitro?: { static?: boolean };
     };
+    checkGenerate(generating, options.domains);
     if ((generating._generate || generating.nitro?.static) && options.trailingSlash !== true)
       console.warn(
         "[@comvi/nuxt] `nuxt generate` writes every page as `route/index.html`: with `comvi.trailingSlash` false or unset, each generated link takes one redirect on a plain static host. Set `comvi.trailingSlash: true` to link to `route/` directly.",
@@ -406,18 +414,63 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `pathnames` (routing contract 2.2, design note B.2): the EFFECTIVE options, the same list
     // of locales sharing the unprefixed route table the runtime passes to `resolvePath`.
     const pathnames = input.pathnames as PathnamesMap | undefined;
-    // `U` of the routing contract, the core's own list (lot C1): every locale under `never`,
-    // none otherwise (the default locale under `as-needed` has its own records).
-    const unprefixed = unprefixedLocales(routing.localePrefix, localeCodes) ?? [];
     // 5.6: one segment after `/`, unique, no other locale's code; under `never` accepted and
     // inert (no URL carries a prefix, so none is read either).
     checkLocalePrefixes(options.localePrefixes, localeCodes, "@comvi/nuxt", "comvi.");
     const localePrefixes = hasPrefixes(routing.localePrefix) ? options.localePrefixes : undefined;
+    // 5.4: the domains (the module key selects their code into the build, below).
+    validateDomains(options.domains, localeCodes, "@comvi/nuxt", "comvi.");
+    const domains = options.domains?.length ? options.domains : undefined;
+    if (options.trustForwardedHost !== undefined && typeof options.trustForwardedHost !== "boolean")
+      throw routingError(
+        "@comvi/nuxt",
+        "invalid_value",
+        "`comvi.trustForwardedHost`",
+        " true, false",
+      );
+    // `U` of the routing contract, the core's own list: every locale under `never` (lot C1); with
+    // domains, the top default and each domain's default where they have an unprefixed URL
+    // (D1); none otherwise (the default locale under `as-needed` has its own records).
+    const unprefixed =
+      (domains &&
+        domainsUnprefixed(routing.localePrefix, localeCodes, options.defaultLocale, domains)) ??
+      unprefixedLocales(routing.localePrefix, localeCodes) ??
+      [];
     validatePathnames(pathnames, localeCodes, "@comvi/nuxt", {
       emptyRest: true,
       unprefixed,
       prefixes: localePrefixes,
+      domains,
+      defaultLocale: options.defaultLocale,
     });
+    // 5.4 and 5.9, chosen at build time (5.12): `#build/comvi.hosts` imports the code of
+    // `domains` and `alternateLinks` only when the module keys are set; Nitro's `#comvi/hosts`
+    // (`useTranslation`'s host scope) only `domains`.
+    const vendor = JSON.stringify(resolve("./runtime/_vendor/locale-routing"));
+    const hostsData = JSON.stringify(
+      withoutUndefined({ domains, trustForwardedHost: options.trustForwardedHost }),
+    );
+    const hostsContents = () =>
+      domains
+        ? `import { domains } from ${vendor};
+` +
+          `import { appHosts } from ${JSON.stringify(resolve("./runtime/routing/use-hosts"))};
+` +
+          `export const useHosts = appHosts([domains], ${hostsData});
+`
+        : `export * from ${JSON.stringify(resolve("./runtime/routing/no-hosts"))};
+`;
+    addTemplate({ filename: "comvi.hosts.mjs", getContents: hostsContents });
+    const nitroHostsContents = () =>
+      domains
+        ? `import { domains } from ${vendor};
+` +
+          `import { hostsFor } from ${JSON.stringify(resolve("./runtime/routing/hosts"))};
+` +
+          `export const hosts = hostsFor([domains], ${hostsData});
+`
+        : `export const hosts = undefined;
+`;
     // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
     // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
     // matcher and no name table (fix round D1).
@@ -530,6 +583,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         ...nitroConfig.virtual,
         "#comvi/detection": detectionContents,
         "#comvi/options": optionsContents,
+        "#comvi/hosts": nitroHostsContents,
       };
     });
 
@@ -624,7 +678,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           if (!scan) checkPageMeta(pages);
           ({ map: runtimeMap, tables } = generateRoutes(
             pages,
-            { pathnames, locales: localeCodes, defaultLocale, localePrefix, localePrefixes },
+            {
+              pathnames,
+              locales: localeCodes,
+              defaultLocale,
+              localePrefix,
+              localePrefixes,
+              domains,
+            },
             state,
           ));
         } catch (error) {
@@ -755,7 +816,13 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         // `prefix_and_default` has both), the source records kept unless the default's URL
         // must carry it (`always`).
         for (const locale of localeCodes) {
-          if (prefixUse(localePrefix, locale === defaultLocale) !== 0) {
+          // 5.4: the table does not depend on the host, so with domains every locale has its
+          // prefixed clones (`/fr/…` reaches the middleware on any host).
+          if (
+            domains
+              ? hasPrefixes(localePrefix)
+              : prefixUse(localePrefix, locale === defaultLocale) !== 0
+          ) {
             for (const page of rootPages) {
               localizedPages.push(clonePageWithPrefix(page, locale, clonedNames));
             }

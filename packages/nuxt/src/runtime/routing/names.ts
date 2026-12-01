@@ -1,5 +1,7 @@
 import type {
   Alternates,
+  CompiledPathnames,
+  DestOf,
   LocaleParams,
   LocalePrefixes,
   LocalePrefixMode,
@@ -63,6 +65,8 @@ export interface RoutingConfig {
   localePrefixes?: LocalePrefixes;
   /** Routing contract 5.7 (`comvi.trailingSlash`): unset, the slash as written. */
   trailingSlash?: boolean;
+  /** Routing contract 5.4 (`comvi.domains`): where a URL in a locale goes; absent without domains. */
+  destOf?: DestOf;
 }
 
 /** The routing every URL helper reads, from `runtimeConfig.public.comvi`. */
@@ -148,6 +152,8 @@ export interface RoutingApi {
     sw?: boolean,
     current?: Current,
   ): string | undefined;
+  /** The compiled map (the `Link` header's page identity), `undefined` without one. */
+  compiledMap(): CompiledPathnames | undefined;
   /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
   localizeHref(
     href: string,

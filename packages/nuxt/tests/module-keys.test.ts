@@ -86,15 +86,14 @@ describe("comvi keys (2.1)", () => {
     ).resolves.toBeUndefined();
   });
 
-  it.each([
-    ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
-    ["trustForwardedHost", true],
-    ["alternateLinks", true],
-  ])("%s arrives later and throws until then", async (key, value) => {
-    await expect(setup({ [key]: value })).rejects.toThrow(
-      `[@comvi/nuxt] \`comvi.${key}\` is not available yet: it arrives in a later 0.8 release.`,
-    );
-  });
+  it.each([["alternateLinks", true]])(
+    "%s arrives later and throws until then",
+    async (key, value) => {
+      await expect(setup({ [key]: value })).rejects.toThrow(
+        `[@comvi/nuxt] \`comvi.${key}\` is not available yet: it arrives in a later 0.8 release.`,
+      );
+    },
+  );
 
   it("pathnames is checked by the shared grammar first", async () => {
     await expect(setup({ pathnames: { "/about/": { de: "/ueber-uns" } } })).rejects.toThrow(

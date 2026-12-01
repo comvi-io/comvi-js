@@ -27,12 +27,14 @@ import {
   catchAllPattern,
   parseTemplate,
   hasPrefixes,
+  domainsUnprefixed,
   prefixOf,
   prefixUse,
   rootTail,
   splitLocalePrefix,
   unprefixedLocales,
   validatePathnames,
+  type DomainConfig,
   type LocalePrefixMode,
   type LocalePrefixes,
   type PathnamesMap,
@@ -54,6 +56,7 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
+  domains_generate: "cannot be used with `nuxt generate`",
   false_nested:
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
   layer_merge:
@@ -86,6 +89,8 @@ export interface RouteOptions {
   localePrefix: LocalePrefixMode;
   /** Routing contract 5.6: a clone's path carries the locale's prefix; its name keeps the code. */
   localePrefixes?: LocalePrefixes;
+  /** Routing contract 5.4: the table does not depend on the host (design note C.1). */
+  domains?: readonly DomainConfig[];
 }
 
 /**
@@ -387,6 +392,8 @@ export function checkPages(
         emptyRest: true,
         unprefixed,
         prefixes: o.localePrefixes,
+        domains: o.domains,
+        defaultLocale: o.defaultLocale,
       });
     } catch (error) {
       const key = Object.keys(listed).find((k) => (error as Error).message.includes(`["${k}"]`));
@@ -536,6 +543,23 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
 }
 
 /**
+ * Routing contract 5.4 (the plan: "`nuxt generate` with domains is a build error"): a static site
+ * answers without a request, so there is no host to choose a domain by. `nuxi generate` sets
+ * `_generate` and `nitro.static` (the same flags fix N8 reads).
+ */
+export function checkGenerate(
+  options: { _generate?: boolean; nitro?: { static?: boolean } },
+  domains: readonly unknown[] | undefined,
+): void {
+  if ((options._generate || options.nitro?.static) && domains?.length)
+    throw routeError(
+      "domains_generate",
+      "`comvi.domains`",
+      ": each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
+    );
+}
+
+/**
  * Routing contract 5.7 against the framework: vue-router (`strict` off, Nuxt's default) matches
  * one trailing slash both ways, and neither Nuxt nor Nitro redirects for a slash. A strict router
  * (`router.options.strict` in nuxt.config) matches `/about/` to no page, so every URL
@@ -638,16 +662,29 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
  * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix_and_default`).
  */
 export function sharedLocales(
-  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix">,
+  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
 ): readonly string[] {
   if (!hasPrefixes(o.localePrefix))
     return [o.defaultLocale, ...o.locales.filter((l) => l !== o.defaultLocale)];
-  return prefixUse(o.localePrefix, true) === 1 ? [] : [o.defaultLocale];
+  if (prefixUse(o.localePrefix, true) === 1) return [];
+  // 5.4: the top default, then each domain's default (the core's `U`): "Nuxt: the route table
+  // does not depend on the host, so every locale that is a default on one domain needs both
+  // routes" (the plan, revision 10).
+  return (
+    (o.domains && domainsUnprefixed(o.localePrefix, o.locales, o.defaultLocale, o.domains)) || [
+      o.defaultLocale,
+    ]
+  );
 }
 
-/** A prefixed clone of the locale's records (C.1): its URL may carry its prefix (1 or 2). */
+/**
+ * A prefixed clone of the locale's records (C.1): its URL may carry its prefix (1 or 2); with
+ * domains every locale's may (a default on one domain is prefixed on another).
+ */
 const prefixedClone = (o: RouteOptions, locale: string): boolean =>
-  prefixUse(o.localePrefix, locale === o.defaultLocale) !== 0;
+  o.domains
+    ? hasPrefixes(o.localePrefix)
+    : prefixUse(o.localePrefix, locale === o.defaultLocale) !== 0;
 
 /** What one pass keeps for the next: the source set, and the records it generated. */
 export interface GenerateState {
@@ -702,7 +739,10 @@ export function generateRoutes(
   const { locales, defaultLocale, localePrefix } = o;
   const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
   state.sources = input;
-  const unprefixed = unprefixedLocales(localePrefix, locales) ?? [];
+  const unprefixed =
+    (o.domains && domainsUnprefixed(localePrefix, locales, defaultLocale, o.domains)) ??
+    unprefixedLocales(localePrefix, locales) ??
+    [];
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;

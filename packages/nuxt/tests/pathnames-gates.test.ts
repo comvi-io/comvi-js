@@ -14,21 +14,16 @@ import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 let urlOfCalls = 0;
-vi.mock("../src/runtime/_vendor/locale-routing", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/runtime/_vendor/locale-routing")>();
+// Every SEO URL of a page (operation 2) is finished by the core's `finishUrl`, whichever helper
+// collects them (`pathAlternates` since lot D1): count those.
+vi.mock("../src/runtime/_vendor/url", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/runtime/_vendor/url")>();
   return {
     ...original,
-    collectAlternates: (
-      locales: readonly string[],
-      defaultLocale: string,
-      locale: string,
-      langs: boolean,
-      urlOf: (l: string) => string | undefined,
-    ) =>
-      original.collectAlternates(locales, defaultLocale, locale, langs, (l) => {
-        urlOfCalls++;
-        return urlOf(l);
-      }),
+    finishUrl: (...args: Parameters<typeof original.finishUrl>) => {
+      if (args[3]?.op === 2) urlOfCalls++;
+      return original.finishUrl(...args);
+    },
   };
 });
 
@@ -128,6 +123,10 @@ describe("the client graph (item 8, fix round D1)", () => {
               contents: `export * from ${JSON.stringify(`${RUNTIME}/routing/${impl}.ts`)};`,
               resolveDir: RUNTIME,
               loader: "ts",
+            }));
+            // Without `comvi.domains` and `comvi.alternateLinks` (lot D1).
+            b.onResolve({ filter: /^#build\/comvi\.hosts$/ }, () => ({
+              path: `${RUNTIME}/routing/no-hosts.ts`,
             }));
           },
         },

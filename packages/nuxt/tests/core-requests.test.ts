@@ -25,7 +25,7 @@ describe("R1: the core still lists the D1 options as later for @comvi/nuxt", () 
   });
 
   /** The keys `IMPLEMENTED_LATER_KEYS` in `src/module.ts` takes out of the core's check. */
-  it.each(["localePrefixes"])("%s", (key) => {
+  it.each(["localePrefixes", "domains", "trustForwardedHost"])("%s", (key) => {
     expect([...LATER_KEYS, ...(ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [])]).toContain(key);
   });
 });

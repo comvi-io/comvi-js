@@ -6,6 +6,7 @@ import type {
 } from "../../src/types";
 import { runtimeLocaleKeys } from "./locale-options";
 import { setPathnames } from "./comvi-pathnames";
+import { setHosts } from "./comvi-hosts";
 
 const stateStore = new Map<string, any>();
 
@@ -352,6 +353,8 @@ export function resetMocks() {
   stateStore.clear();
   // An app without `comvi.pathnames` and with no cloned route names, unless a test sets them.
   setPathnames(undefined);
+  // No `comvi.domains`, no `comvi.alternateLinks`, unless a test sets them.
+  setHosts();
   mockNuxtApp.$i18n = null;
   // What the module's runtime keeps on the app: its one cookie ref, the navigation count.
   afterEachHooks.length = 0;

@@ -5,7 +5,8 @@ import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
 import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
-import { routingOf, type RouteLike } from "../routing/names";
+import type { RouteLike } from "../routing/names";
+import { useRouting } from "../utils/routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -132,7 +133,7 @@ export function useLocaleUrl() {
   const route = useRoute();
   const currentParams = useCurrentParams();
 
-  const settings = routingOf(config.public.comvi);
+  const settings = useRouting().routing;
 
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {

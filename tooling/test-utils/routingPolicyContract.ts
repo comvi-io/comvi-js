@@ -538,7 +538,7 @@ const PENDING_D1 = {
 const NUXT_D1 = {
   prefix_and_default: true,
   localePrefixes: true,
-  domains: false,
+  domains: true,
   alternateLinks: false,
 };
 const nuxtHasD1 = (s: ResponseSettings): boolean =>
@@ -646,6 +646,13 @@ function D1_ROWS(): ResponseCase[] {
       settings: { domains: DOMAINS },
       request: { path: "/de/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "de" } },
       expected: page("de"),
+    },
+    {
+      why: "5.4: without domains the host chooses nothing (b.test is the default's)",
+      kind: "document",
+      settings: {},
+      request: { path: "/about", host: "b.test" },
+      expected: page("en"),
     },
     {
       why: "5.4: step 4 on b.test gives the domain's default",

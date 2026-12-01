@@ -3,7 +3,7 @@
  * no name table: a clone's name is derived with the module's naming rule.
  */
 import {
-  collectAlternates,
+  pathAlternates,
   finishUrl,
   prefixUse,
   splitLocalePrefix,
@@ -17,6 +17,7 @@ const rest = (pathname: string, config: RoutingConfig) =>
   splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
 
 export const pageOf = (): undefined => undefined;
+export const compiledMap = (): undefined => undefined;
 export const hasUrl = (): boolean => true;
 export const slugOf = (): undefined => undefined;
 /** Never called without a map (`pageOf` answers nothing). */
@@ -53,7 +54,7 @@ export const routeUrl = (
   c: RoutingConfig,
   sw = false,
 ): string => {
-  const at = urlIn(c, sw);
+  const at = urlIn(c, sw, locale);
   return finishUrl(at.routing, rest(pathname, c), locale, at.o);
 };
 
@@ -63,14 +64,11 @@ export const alternates = (
   locale: string,
   c: RoutingConfig,
   langs: boolean,
-): Alternates =>
-  collectAlternates(c.locales, c.defaultLocale, locale, langs, (l) =>
-    finishUrl(c, rest(pathname, c), l, { op: 2 }),
-  );
+): Alternates => pathAlternates(c, rest(pathname, c), locale, langs, c.destOf);
 
 export function localizeHref(href: string, locale: string, c: RoutingConfig, sw = false): string {
   const q = href.search(/[?#]/);
-  const at = urlIn(c, sw);
+  const at = urlIn(c, sw, locale);
   return (
     finishUrl(at.routing, q < 0 ? href : href.slice(0, q), locale, at.o) +
     (q < 0 ? "" : href.slice(q))

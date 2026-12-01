@@ -14,6 +14,8 @@ import {
   hasPrefixes,
   splitLocalePrefix,
   splitPathAndSuffix,
+  type Dest,
+  type DestOf,
   type LocalePrefixes,
   type LocalePrefixMode,
 } from "../_vendor/locale-routing";
@@ -58,14 +60,18 @@ export function isQueryOrFragmentOnly(target: string): boolean {
  * (`prefix_and_default`'s default) where it stands, and records the cookie: that is how a
  * switch wins over a cookie that names another locale, also in a new tab.
  */
-export function urlIn<R extends { localePrefix: LocalePrefixMode }>(
+export function urlIn<R extends { localePrefix: LocalePrefixMode; destOf?: DestOf }>(
   routing: R,
   sw: boolean,
-): { routing: R; o: { op: 0 | 1 } } {
+  locale: string,
+): { routing: R; o: { op: 0 | 1; dest?: Dest } } {
+  const op = sw ? 1 : 0;
   return {
     routing:
       sw && !hasPrefixes(routing.localePrefix) ? { ...routing, localePrefix: "always" } : routing,
-    o: { op: sw ? 1 : 0 },
+    // 5.4: the destination first (this host, else the locale's home, absolute), then the prefix
+    // by that destination's default.
+    o: { op, dest: routing.destOf && routing.destOf(locale, op) },
   };
 }
 
@@ -82,11 +88,12 @@ export function switchPath(
     localePrefix: LocalePrefixMode;
     localePrefixes?: LocalePrefixes;
     trailingSlash?: boolean;
+    destOf?: DestOf;
   },
 ): string {
   const { pathname, suffix } = splitPathAndSuffix(path);
   const rest = splitLocalePrefix(pathname, routing.locales, routing.localePrefixes).rest;
-  const at = urlIn(routing, true);
+  const at = urlIn(routing, true, locale);
   // The core's prefix stage: the locale is one encoded segment (fix round B3); the slash policy
   // (5.7) makes the prefixed root `/en/` under `true`.
   return finishUrl(at.routing, rest, locale, at.o) + suffix;

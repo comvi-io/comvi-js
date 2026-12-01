@@ -33,6 +33,7 @@ export type {
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
 import type {
+  DomainConfig,
   LocaleCookieConfig,
   LocaleDetectionConfig,
   PathnamesMap,
@@ -91,6 +92,23 @@ export interface NuxtI18nOptions {
    * Unset: the slash as the link was written.
    */
   trailingSlash?: boolean;
+
+  /**
+   * Domains per locale: each serves its `locales`, its `defaultLocale` without a prefix. A
+   * locale on another domain is linked absolutely, on its home (the domain where it is the
+   * default, else the first that lists it); canonical and hreflang always name the home. An
+   * unknown host works as without domains. `nuxt generate` cannot use them (a static site has no
+   * host to choose by).
+   * @example [{ domain: "example.com", defaultLocale: "en", locales: ["en"] }, { domain: "example.de", defaultLocale: "de", locales: ["de"] }]
+   */
+  domains?: DomainConfig[];
+
+  /**
+   * Read the host from `X-Forwarded-Host` (its first value) instead of `Host`: only behind a proxy
+   * that sets it, or a client could choose the domain of a redirect.
+   * @default false
+   */
+  trustForwardedHost?: boolean;
 
   /**
    * Custom URL prefixes by locale code: the prefix a locale's URLs carry in place of its code.

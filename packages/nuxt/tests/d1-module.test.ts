@@ -191,3 +191,104 @@ describe("5.6 the module key localePrefixes", () => {
     ).rejects.toThrow("deutsch");
   });
 });
+
+describe("5.4 the module key domains", () => {
+  const DOMAINS = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+    { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  ];
+
+  /** Nitro's virtual modules, as the module registers them. */
+  const nitroVirtual = (stub: ReturnType<typeof nuxtStub>) => {
+    const config: { virtual?: Record<string, () => string> } = {};
+    stub.hooks.get("nitro:config")!(config);
+    return config.virtual!;
+  };
+
+  it("without it the build template imports none of the domains code (5.12)", async () => {
+    const stub = await setup({});
+    const app = String(await templates.get("comvi.hosts.mjs")!());
+    expect(app).toBe('export * from "/resolved/./runtime/routing/no-hosts";\n');
+    expect(nitroVirtual(stub)["#comvi/hosts"]!()).toBe("export const hosts = undefined;\n");
+  });
+
+  it("with it the template selects the domains plugin, the data written beside it", async () => {
+    const stub = await setup({ domains: DOMAINS, trustForwardedHost: true });
+    const app = String(await templates.get("comvi.hosts.mjs")!());
+    expect(app).toContain('import { domains } from "/resolved/./runtime/_vendor/locale-routing";');
+    expect(app).toContain(
+      `export const useHosts = appHosts([domains], ${JSON.stringify({ domains: DOMAINS, trustForwardedHost: true })});`,
+    );
+    expect(nitroVirtual(stub)["#comvi/hosts"]!()).toContain("hostsFor([domains]");
+  });
+
+  it("without a map: every locale has its prefixed clones (the table does not depend on the host)", async () => {
+    await setup({ domains: DOMAINS });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual([
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___en", "/en"],
+      ["about___en", "/en/about"],
+      ["index___de", "/de"],
+      ["about___de", "/de/about"],
+    ]);
+  });
+
+  it("with a map: the domain defaults share the unprefixed table (U) and have both routes", async () => {
+    const stub = await setup({ domains: DOMAINS, pathnames: { "/about": { de: "/ueber" } } });
+    const pages = PAGES();
+    stub.hooks.get("pages:extend")!(pages);
+    expect(table(pages)).toEqual([
+      ["index___en", "/en"],
+      ["about___en", "/en/about"],
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___de", "/de"],
+      ["about___de", "/de/ueber"],
+      ["about___de___default", "/ueber"],
+    ]);
+    const data = await template("comvi.pathnames-data.mjs");
+    expect(data.unprefixed).toEqual(["en", "de"]);
+  });
+
+  it("`nuxt generate` with domains is a build error (domains_generate)", async () => {
+    const error = await setup(
+      { domains: DOMAINS },
+      nuxtStub({ _generate: true, nitro: { static: true } }),
+    ).catch((e: Error & { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe("domains_generate");
+    expect((error as Error).message).toBe(
+      "[@comvi/nuxt] `comvi.domains` cannot be used with `nuxt generate`: each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
+    );
+    await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["domain_entry", { domains: [1] }],
+    ["domain_entry", { domains: [{ domain: "a.test", defaultLocale: "en", locales: [] }] }],
+    [
+      "domain_host",
+      { domains: [{ domain: "https://a.test", defaultLocale: "en", locales: ["en", "de"] }] },
+    ],
+    [
+      "domain_host",
+      { domains: [{ domain: "a.test:443", defaultLocale: "en", locales: ["en", "de"] }] },
+    ],
+    [
+      "domain_duplicate",
+      { domains: [...DOMAINS, { domain: "A.TEST", defaultLocale: "en", locales: ["en"] }] },
+    ],
+    ["domain_missing", { domains: [DOMAINS[0]] }],
+    ["domain_default_false", { domains: DOMAINS, pathnames: { "/about": { de: false } } }],
+    ["unknown_key", { domains: [{ ...DOMAINS[0], prefix: "/x" }, DOMAINS[1]] }],
+    ["later", { domains: [{ ...DOMAINS[0], localePrefix: "always" }, DOMAINS[1]] }],
+    ["invalid_value", { domains: DOMAINS, trustForwardedHost: "yes" }],
+  ])("a build error: %s", async (code, options) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toMatch(/^\[@comvi\/nuxt\] `/);
+  });
+});

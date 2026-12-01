@@ -48,7 +48,12 @@ import { setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
 import { useState } from "#app";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import type { NuxtI18nRuntimeConfig } from "../src/types";
-import { hasPrefixes } from "../src/runtime/_vendor/locale-routing";
+import {
+  domainsUnprefixed,
+  extractLocaleFromPath,
+  hasPrefixes,
+} from "../src/runtime/_vendor/locale-routing";
+import { setHosts } from "./mocks/comvi-hosts";
 
 /** What h3 would read off a real event: the request this row describes. */
 interface ContractEvent {
@@ -90,6 +95,15 @@ const runtimeComvi = (
   };
 };
 
+/** The host a row's request names; absent, the adapter's test host (no configured domain). */
+const TEST_HOST = "nuxt.invalid";
+
+/** `U` as the module computes it (5.4: with domains, the domains' defaults). */
+const unprefixedOf = (comvi: NuxtI18nRuntimeConfig["comvi"], settings: ResponseSettings) =>
+  (settings.domains &&
+    domainsUnprefixed(comvi.localePrefix, comvi.locales, comvi.defaultLocale, settings.domains)) ??
+  (comvi.localePrefix === "never" ? comvi.locales : []);
+
 /** The locale the route middleware rendered (on the server), and the cookie it wrote, if any. */
 const runMiddleware = async (
   comvi: NuxtI18nRuntimeConfig["comvi"],
@@ -97,8 +111,22 @@ const runMiddleware = async (
   startLocale = comvi.defaultLocale,
   pathnames?: ResponseSettings["pathnames"],
   real = false,
+  settings: ResponseSettings = {},
 ) => {
   resetMocks();
+  // The module keys `domains` and `alternateLinks` (lot D1), as the build template selects them:
+  // the browser's build has no `alternateLinks`.
+  const server = (globalThis as { __COMVI_TEST_SERVER__?: boolean }).__COMVI_TEST_SERVER__;
+  setHosts(
+    {
+      domains: settings.domains,
+      trustForwardedHost: settings.trustForwardedHost,
+      alternateLinks: settings.alternateLinks,
+    },
+    !!server,
+  );
+  // The host: the request's on the server, the one the server handed over in the browser.
+  if (!server) useState("comvi:host", () => request.host ?? TEST_HOST);
   let route: Record<string, unknown> = {};
   let router: ReturnType<typeof createRouter> | undefined;
   // The row's map as the module writes it into `#build/comvi.pathnames` (a copy, as the
@@ -123,11 +151,13 @@ const runMiddleware = async (
         locales: comvi.locales,
         defaultLocale: comvi.defaultLocale,
         localePrefix: comvi.localePrefix,
+        localePrefixes: comvi.localePrefixes,
+        domains: settings.domains,
       },
       {},
     );
     setPathnames(structuredClone(map), {
-      unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
+      unprefixed: unprefixedOf(comvi, settings),
       names: tables.names,
     });
     router = createRouter({
@@ -143,9 +173,7 @@ const runMiddleware = async (
     const r = router.resolve(request.path);
     route = { name: r.name, params: r.params as Record<string, string>, matched: r.matched };
   } else if (pathnames)
-    setPathnames(structuredClone(pathnames), {
-      unprefixed: comvi.localePrefix === "never" ? comvi.locales : [],
-    });
+    setPathnames(structuredClone(pathnames), { unprefixed: unprefixedOf(comvi, settings) });
   const instance = fakeInstance(startLocale);
   const calls: string[] = [];
   const setLocale = instance.setLocale;
@@ -157,7 +185,7 @@ const runMiddleware = async (
   const setupWrites = Object.fromEntries(
     Object.keys(cookies).map((name) => [name, getMockCookieWrites(name).length]),
   );
-  setMockRequestHeaders(request.headers ?? {});
+  setMockRequestHeaders({ host: request.host ?? TEST_HOST, ...request.headers });
 
   const result = (await middleware({
     params: {},
@@ -307,14 +335,14 @@ async function respond(
     expect(link.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
     return { ...stay, cookie: null };
   }
-  const run = await runMiddleware(comvi, request, startLocale, settings.pathnames, real);
+  const run = await runMiddleware(comvi, request, startLocale, settings.pathnames, real, settings);
   const { written, result } = run;
   let locale: string | null = run.locale;
   // 5.3: a request that bypasses i18n leaves the instance where it was, whatever locale it
   // starts in: run again from another locale; two different ends are no locale at all.
   if (!result?.aborted && run.calls.length === 0) {
     const other = comvi.locales.find((l) => l !== startLocale)!;
-    const again = await runMiddleware(comvi, request, other, settings.pathnames, real);
+    const again = await runMiddleware(comvi, request, other, settings.pathnames, real, settings);
     if (again.calls.length === 0 && again.locale !== locale) locale = null;
   }
   if (real && run.route.name !== undefined)
@@ -343,6 +371,19 @@ async function respond(
     locale,
     cookie: written ? (written.value ?? null) : null,
   };
+  // 5.4: an absolute Location is another domain's, PARSED: its origin is a configured domain's,
+  // on the scheme of production (`https:`), never a request header's.
+  const absolute = !!result && !result.aborted && /^[a-z][a-z\d+.-]*:/i.test(result.path);
+  if (absolute) {
+    const url = new URL(result!.path);
+    expect(url.protocol).toBe("https:");
+    expect((settings.domains ?? []).map((d) => d.domain.toLowerCase())).toContain(url.host);
+    expect(result).toMatchObject({ external: true });
+    // Nothing switches before another domain: the redirect's locale is the one its URL names by
+    // its prefix (always named across domains).
+    answer.locale =
+      extractLocaleFromPath(url.pathname, comvi.locales, comvi.localePrefixes) ?? null;
+  }
   if (expected.then && result && !result.aborted) {
     const target = new URL(result.path, "https://example.com");
     const name = comvi.localeCookie ? comvi.localeCookie.name : undefined;
@@ -350,6 +391,7 @@ async function respond(
       settings,
       {
         ...request,
+        ...(absolute ? { host: target.host } : {}),
         path: target.pathname,
         query: Object.fromEntries(target.searchParams),
         cookies: {
