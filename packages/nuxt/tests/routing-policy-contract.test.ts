@@ -406,8 +406,9 @@ async function respond(
         ...(absolute ? { host: target.host } : {}),
         path: target.pathname,
         query: Object.fromEntries(target.searchParams),
+        // another domain has its own cookie jar: none of the source's (fix round N8)
         cookies: {
-          ...request.cookies,
+          ...(absolute ? {} : request.cookies),
           ...(name && answer.cookie ? { [name]: answer.cookie } : {}),
         },
       },

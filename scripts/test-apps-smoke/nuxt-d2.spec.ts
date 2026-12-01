@@ -73,6 +73,11 @@ test("5.7: every link in the server HTML carries the slash; following one takes 
   await expect(page).toHaveURL(/\/de\/$/);
   // A client navigation: no document request at all, so no redirect hop either.
   expect(requests).toEqual([]);
+  // The links the BROWSER rendered for the new page (a client-side render, not the server's
+  // DOM): the slash on each (fix round N9).
+  await expect(page.getByTestId("nav-home")).toHaveAttribute("href", "/de/");
+  await expect(page.getByTestId("switch-en")).toHaveAttribute("href", "/en/");
+  await expect(page.getByTestId("nav-plurals")).toHaveAttribute("href", "/de/plurals/");
 });
 
 test("5.9: after the browser cached the 308, the named switch still switches and writes its cookie", async ({

@@ -508,3 +508,22 @@ describe("fix round S2: a locale's prefix is no page's first segment, nor a path
     expect(await code(() => extendPagesHandler!(PAGES()))).toBeUndefined();
   });
 });
+
+describe("fix round N4, N5", () => {
+  it("N4: trustForwardedHost without domains is a build error", async () => {
+    const error = await setup({ trustForwardedHost: true }).catch((e: { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe("trust_without_domains");
+    await expect(setup({ trustForwardedHost: false })).resolves.toBeDefined();
+  });
+
+  it("N5: the origin is written as a URL writes it (lower case, no trailing slash)", async () => {
+    await setup({ alternateLinks: { origin: "HTTPS://Example.COM/" } });
+    expect(String(await templates.get("comvi.hosts.mjs")!())).toContain(
+      'alternateLinks({"origin":"https://example.com"})',
+    );
+    for (const origin of ["ftp://example.com", "https://example.com/shop", "example.com"])
+      expect(
+        ((await setup({ alternateLinks: { origin } }).catch((e) => e)) as { code?: string }).code,
+      ).toBe("link_origin");
+  });
+});

@@ -56,6 +56,7 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
+  trust_without_domains: "has no effect without `comvi.domains`",
   prefix_page:
     "is the first segment of a page's path, so the page's URLs would be read as that locale's prefix",
   prefix_reserved: "is a path the route middleware leaves alone (`/api`, `/_nuxt`)",
@@ -603,6 +604,16 @@ export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly str
     }
   };
   visit(pages, "/");
+}
+
+/** `trustForwardedHost: true` without domains does nothing: an error, not a silent no-op. */
+export function checkTrust(trust: unknown, domains: readonly unknown[] | undefined): void {
+  if (trust === true && !domains?.length)
+    throw routeError(
+      "trust_without_domains",
+      "`comvi.trustForwardedHost`",
+      ": the host chooses a domain only with `comvi.domains`. Remove it, or add the domains.",
+    );
 }
 
 /** A route that renders no page of the app (a server route, Nuxt's and Nitro's internals). */

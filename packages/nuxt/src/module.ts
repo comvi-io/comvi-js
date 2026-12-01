@@ -54,6 +54,7 @@ import {
   checkGenerate,
   checkPrefixHeads,
   checkPrerendered,
+  checkTrust,
   checkStatic,
   prefixHeads,
   generateRoutes,
@@ -468,6 +469,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         "`comvi.trustForwardedHost`",
         " true, false",
       );
+    // N4: an option that does nothing is an error, not a silent no-op
+    checkTrust(options.trustForwardedHost, domains);
     // `U` of the routing contract, the core's own list: every locale under `never` (lot C1); with
     // domains, the top default and each domain's default where they have an unprefixed URL
     // (D1); none otherwise (the default locale under `as-needed` has its own records).
@@ -492,12 +495,22 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     );
     // 5.9: the `Link` header (`{ origin }` without domains, `true` with them), server-only: the
     // browser's build gets the plugin list without it (`import.meta.server` is folded there).
+    // N5: the origin as a URL writes it (lower case, no trailing slash), then the core's check
+    const given = options.alternateLinks as unknown;
+    const normalized =
+      given &&
+      typeof given === "object" &&
+      typeof (given as { origin?: unknown }).origin === "string"
+        ? {
+            ...(given as object),
+            origin: (given as { origin: string }).origin.toLowerCase().replace(/\/$/, ""),
+          }
+        : given;
+    if (normalized !== false) checkLinks(normalized, { ...routing, locales: localeCodes, domains });
     const links =
-      options.alternateLinks === true || typeof options.alternateLinks === "object"
-        ? options.alternateLinks
+      normalized === true || (typeof normalized === "object" && normalized)
+        ? (normalized as true | { origin: string })
         : undefined;
-    if (options.alternateLinks !== false)
-      checkLinks(options.alternateLinks, { ...routing, locales: localeCodes, domains });
     const hostsContents = () => {
       const none = JSON.stringify(resolve("./runtime/routing/no-hosts"));
       if (!domains && !links) return `export * from ${none};\n`;
