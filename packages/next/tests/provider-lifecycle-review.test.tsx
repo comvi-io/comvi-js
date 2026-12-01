@@ -14,7 +14,7 @@
  *
  * Work is counted (loader calls, cookie writes, setups), never timed.
  */
-import { StrictMode, Suspense, useEffect } from "react";
+import { StrictMode, Suspense, useEffect, useLayoutEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
@@ -275,6 +275,25 @@ describe("plugins are set up before descendants' passive effects (item 5)", () =
     function Switcher() {
       const { i18n } = useI18n();
       useEffect(() => void i18n.setLocale("de"), [i18n]);
+      return null;
+    }
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <I18nClientOptions plugins={[persist()]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } })}>
+          <Switcher />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(written(writes)).toEqual(["comvi_locale=de"]);
+  });
+
+  it("a child that switches in its LAYOUT effect: persist() writes that switch too", async () => {
+    const writes = cookieWrites();
+    function Switcher() {
+      const { i18n } = useI18n();
+      useLayoutEffect(() => void i18n.setLocale("de"), [i18n]);
       return null;
     }
     vi.spyOn(console, "warn").mockImplementation(() => {});

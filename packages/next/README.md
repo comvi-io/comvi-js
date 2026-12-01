@@ -194,7 +194,7 @@ An instance belongs to the provider that created it. The plugins of `<I18nClient
 up on the OUTERMOST provider's instance only: a nested provider that owns an instance (a preview in
 another locale) gets `onError`, `loader` and `missing` but no plugin, so its switches never write
 the locale cookie through `persist()`. Plugins are set up when that provider commits, before the
-effects of the components below it, and torn down when React disconnects its effects (Strict Mode
+effects of the components below it (`useLayoutEffect` and `useEffect` alike), and torn down when React disconnects its effects (Strict Mode
 in development and `<Activity>` set them up again on the same instance); a render React discards
 sets up nothing and loads nothing; plugins never run on the server. The instance itself is created in render, so what
 its creation reports — an invalid server `fallbackLocale` — reaches the browser `onError` from that

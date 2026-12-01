@@ -5,6 +5,7 @@ import {
   createI18n,
   I18nHandover,
   I18nProvider as Provider,
+  type I18n,
   type I18nOptions,
   type Plugin,
 } from "@comvi/react";
@@ -46,34 +47,12 @@ const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
   createElement(I18nHandover, { catalogs: payload.catalogs, k: 1 } as never, children);
 
 /**
- * A provider with an instance of its own: created in render from data only (no plugin, no
- * pinned namespace, so a render React discards starts nothing), its plugins set up in the
- * commit, before any passive effect below (a descendant's load, a child's switch), and torn
- * down when React disconnects the effect (Strict Mode and `<Activity>` set them up again).
- * Plugins are the OUTERMOST provider's: a nested one isolated on another locale (a preview)
- * gets none, so its `persist()` never writes the app's cookie. The instance is never
- * destroyed: once unmounted, nothing references it.
+ * Sets the plugins of an owned instance up in its layout effect. Rendered as the provider's
+ * FIRST child: React runs layout effects child-first and siblings in order, so this one runs
+ * before every layout and passive effect of the components below the provider (a child that
+ * switches the locale on mount is heard by `persist()`).
  */
-const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
-  // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
-  const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
-  const top = !useOuterI18n();
-  const [[own, use]] = useState(() => {
-    const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
-    if (__DEV__) {
-      const set = i.setLocale;
-      i.setLocale = (l) => {
-        if (!warnedSwitch) {
-          warnedSwitch = true;
-          console.warn(
-            "[@comvi/next] setLocale() on a Next.js instance: in Next.js the locale is the URL's, switched by navigation (<Link locale>, useLocalizedRouter()). It switches this instance only; a nested <I18nProvider> of the old locale gets an instance of its own.",
-          );
-        }
-        return set(l);
-      };
-    }
-    return [i, (top && plugins) || []] as const;
-  });
+const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
   useCommit(() => {
     const downs: (void | (() => void))[] = [];
     const off = () => {
@@ -105,9 +84,42 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
     }
     return off;
   }, [own]);
+  return null;
+};
+
+/**
+ * A provider with an instance of its own: created in render from data only (no plugin, no
+ * pinned namespace, so a render React discards starts nothing), its plugins set up in the
+ * commit by `Setup`, before any effect below (a descendant's load, a child's switch), and torn
+ * down when React disconnects the effect (Strict Mode and `<Activity>` set them up again).
+ * Plugins are the OUTERMOST provider's: a nested one isolated on another locale (a preview)
+ * gets none, so its `persist()` never writes the app's cookie. The instance is never
+ * destroyed: once unmounted, nothing references it.
+ */
+const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
+  // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
+  const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
+  const top = !useOuterI18n();
+  const [[own, use]] = useState(() => {
+    const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
+    if (__DEV__) {
+      const set = i.setLocale;
+      i.setLocale = (l) => {
+        if (!warnedSwitch) {
+          warnedSwitch = true;
+          console.warn(
+            "[@comvi/next] setLocale() on a Next.js instance: in Next.js the locale is the URL's, switched by navigation (<Link locale>, useLocalizedRouter()). It switches this instance only; a nested <I18nProvider> of the old locale gets an instance of its own.",
+          );
+        }
+        return set(l);
+      };
+    }
+    return [i, (top && plugins) || []] as const;
+  });
   return createElement(
     Provider,
     { i18n: own },
+    createElement(Setup, { own, use }),
     createElement(I18nHandover, { catalogs: payload.catalogs, locale: payload.locale }, children),
   );
 };
