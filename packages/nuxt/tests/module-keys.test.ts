@@ -24,6 +24,12 @@ vi.mock("@nuxt/kit", () => ({
   updateTemplates: vi.fn(),
 }));
 
+// A pass-through spy on the core's option check: the tests below see what the module hands it.
+vi.mock("../src/runtime/_vendor/locale-routing", async (importOriginal) => {
+  const core = await importOriginal<typeof import("../src/runtime/_vendor/locale-routing")>();
+  return { ...core, checkRoutingOptions: vi.fn(core.checkRoutingOptions) };
+});
+
 const nuxtStub = (layers: unknown[] = []) =>
   ({
     hook: vi.fn(),
@@ -224,19 +230,24 @@ describe("comvi.redirectStatusCode (5.9, lot D2)", () => {
 });
 
 /**
- * The module sets aside the keys the core still lists as `later` for Nuxt (a core request of
- * lot D2). This fails once the core stops listing them: then the set-aside goes, one check.
+ * `trailingSlash` and `redirectStatusCode` take the normal path: the module hands them to the
+ * core's `checkRoutingOptions` like every other key, and an invalid value fails the build with
+ * the error that check threw (ONE implementation of the value checks, the core's).
  */
-describe("the set-aside of the core's ADAPTER_LATER_KEYS (temporary, core request)", () => {
-  it("names exactly the keys the core still lists as later for @comvi/nuxt", async () => {
-    const { SET_ASIDE } = await import("../src/routes");
-    const { ADAPTER_LATER_KEYS } = await import("../src/runtime/_vendor/locale-routing");
-    const later = ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [];
-    expect(
-      later.length,
-      "the core empties it: remove SET_ASIDE (src/routes.ts) and its use in src/module.ts",
-    ).toBeGreaterThan(0);
-    expect([...SET_ASIDE].sort()).toEqual([...later].filter((k) => SET_ASIDE.includes(k)).sort());
+describe("trailingSlash and redirectStatusCode go through the core's check, not a module copy", () => {
+  it.each([
+    ["trailingSlash", "yes"],
+    ["redirectStatusCode", 300],
+  ])("an invalid %s is the core's invalid_value", async (key, value) => {
+    const { checkRoutingOptions } = await import("../src/runtime/_vendor/locale-routing");
+    const check = vi.mocked(checkRoutingOptions);
+    check.mockClear();
+    const error = await setup({ [key]: value }).catch((e: unknown) => e);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check.mock.calls[0]![0]).toHaveProperty(key, value);
+    expect(check.mock.results[0]!.type).toBe("throw");
+    expect(error).toBe(check.mock.results[0]!.value);
+    expect(error).toMatchObject({ code: "invalid_value" });
   });
 });
 

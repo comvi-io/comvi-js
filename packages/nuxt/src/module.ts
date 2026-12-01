@@ -31,8 +31,6 @@ import {
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
-  REDIRECT_STATUSES,
-  routingError,
   unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
@@ -43,7 +41,6 @@ import {
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
-  SET_ASIDE,
   generateRoutes,
   type GenerateState,
   type NuxtLayer,
@@ -195,24 +192,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const layers = (nuxt.options as unknown as { _layers?: readonly NuxtLayer[] })._layers ?? [];
     checkLayerOptions(layers);
     checkRequired(options);
-    checkRoutingOptions(
-      Object.fromEntries(Object.entries(input).filter(([k]) => !SET_ASIDE.includes(k))),
-      MODULE_KEYS,
-      "@comvi/nuxt",
-      "comvi.",
-    );
-    // 5.7: a boolean, or unset ("as written"); the core's check, word for word.
-    if (options.trailingSlash !== undefined && typeof options.trailingSlash !== "boolean")
-      throw routingError("@comvi/nuxt", "invalid_value", "`comvi.trailingSlash`", " true, false");
-    // 5.9: one of the five redirect statuses; the core's check, word for word.
-    const status = options.redirectStatusCode;
-    if (status !== undefined && !REDIRECT_STATUSES.includes(status))
-      throw routingError(
-        "@comvi/nuxt",
-        "invalid_value",
-        "`comvi.redirectStatusCode`",
-        " " + REDIRECT_STATUSES.join(", "),
-      );
+    checkRoutingOptions(input, MODULE_KEYS, "@comvi/nuxt", "comvi.");
     // Fix N8: `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
     // the CLIs of Nuxt 3.7–4.6). Generated pages are `route/index.html`; a link without the slash
     // takes one redirect on a plain static host (probed with Python's http.server).

@@ -540,14 +540,6 @@ export function checkRouterSlash(
 }
 
 /**
- * Keys this module implements that the core's `ADAPTER_LATER_KEYS["@comvi/nuxt"]` still lists as
- * `later` (a core request of lot D2): set aside from `checkRoutingOptions` and checked here with
- * the core's own codes. `module-keys.test.ts` fails once the core stops listing them, so this
- * set-aside goes with it. Here, not in `module.ts`: the module entry exports the module only.
- */
-export const SET_ASIDE: readonly string[] = ["trailingSlash", "redirectStatusCode"];
-
-/**
  * Fix round N2: `locales` (non-empty) and `defaultLocale` are required in the options Nuxt has
  * merged from the app and its layers (`nuxt.config`'s `comvi` is `Partial`, so the type cannot
  * say so); a missing one is a build error, never a warning or a silent `"en"`.
