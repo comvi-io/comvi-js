@@ -40,7 +40,7 @@ import {
   type PathnamesMap,
   type Template,
 } from "./runtime/_vendor/locale-routing";
-import { parseRouteName, routeNameOf } from "./runtime/routing/names";
+import { notPage, parseRouteName, routeNameOf } from "./runtime/routing/names";
 
 export { parseRouteName };
 
@@ -68,6 +68,8 @@ export const NUXT_ROUTE_ERRORS = {
   no_default_locale: "is missing",
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
+  domain_shared_render:
+    "renders a page once for every host, so one domain's page would be served on every domain of `comvi.domains`",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -597,17 +599,15 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
     );
 }
 
-/** A route that renders no page of the app (a server route, Nuxt's and Nitro's internals). */
-const notPage = (path: string) => /^\/(api(\/|$)|_|__)/.test(path);
-
 /**
- * Domains beside Nitro: a page is rendered for the host that asked,
- * so with domains no page may be rendered once for every host. Knowable at build: a prerendered
- * page (`nitro.prerender.routes` with a page path, the crawler, a `routeRules` entry with
- * `prerender`), and a cached one (`swr`, `isr`, `cache`): Nitro's cache keys a page by its path,
- * and its prerenderer and cache wrapper send no `Host` of a domain. A server route stays allowed.
- * The rest is caught at runtime: a page a prerender renders answers an error the module turns
- * into this one (`checkPrerendered`).
+ * Domains beside Nitro: a page is rendered for the host that asked, so with domains no page may
+ * be rendered once for every host. Knowable at build: a prerendered page (`nitro.prerender.routes`
+ * with a page path, the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`,
+ * `isr`, `cache`, `static`): Nitro's cache keys a page by its path, and its prerenderer and cache
+ * wrapper send no `Host` of a domain. A path that renders no page (`notPage`) stays allowed. The
+ * module runs this on the config, and again on Nitro's final options before its build (a later
+ * module, an inline `defineRouteRules`); a page a prerender renders all the same answers an error
+ * the module turns into a build error (`checkPrerendered`).
  */
 export function checkStatic(
   nitro: {
@@ -617,46 +617,41 @@ export function checkStatic(
   domains: readonly unknown[] | undefined,
 ): void {
   if (!domains?.length) return;
-  // the core's one static-build code, the setting named (`why` documents each case here)
-  const fail = (where: string, _why: string) =>
-    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", where);
+  const fail = (where: string, why: string) => {
+    throw routeError("domain_shared_render", where, `: ${why} Remove the rule, or the domains.`);
+  };
+  const prerendered = "a prerendered page is one host's answer.";
   const page = (nitro.prerender?.routes ?? []).find((r) => !notPage(r));
-  if (page)
-    fail(
-      `\`nitro.prerender.routes\` has "${page}"`,
-      "a prerendered page would serve one host's answer to every domain.",
-    );
+  if (page) fail(`\`nitro.prerender.routes\` has "${page}"`, prerendered);
   if (nitro.prerender?.crawlLinks)
     fail("`nitro.prerender.crawlLinks`", "the crawler prerenders the pages it finds for one host.");
   for (const [path, rule] of Object.entries(nitro.routeRules ?? {})) {
     if (!rule || notPage(path)) continue;
-    if (rule.prerender)
-      fail(
-        `\`routeRules["${path}"].prerender\``,
-        "a prerendered page would serve one host's answer to every domain.",
-      );
-    for (const key of ["swr", "isr", "cache"])
+    if (rule.prerender) fail(`\`routeRules["${path}"].prerender\``, prerendered);
+    for (const key of ["swr", "isr", "cache", "static"])
       if (rule[key])
-        fail(
-          `\`routeRules["${path}"].${key}\``,
-          "a cached page is keyed by its path, so one domain's render would be served to every domain.",
-        );
+        fail(`\`routeRules["${path}"].${key}\``, "a cached page is keyed by its path.");
   }
 }
 
-/** The pages a prerender refused under domains (their status text, `use-hosts`'s), as the build error. */
+/**
+ * The pages a prerender refused under domains (their status text, `use-hosts`'s), as the build
+ * error: `domain_static` in a static build, else the prerender named.
+ */
 export function checkPrerendered(
   failed: readonly { route: string; error?: { statusMessage?: string } }[],
   refused: string,
+  isStatic: boolean,
 ): void {
   const bad = failed.filter((r) => r.error?.statusMessage?.includes(refused)).map((r) => r.route);
-  if (bad.length)
-    checkStaticBuild(
-      ["prerender"],
-      "@comvi/nuxt",
-      "comvi.",
-      `\`nitro.prerender\` of ${bad.join(", ")}`,
-    );
+  if (!bad.length) return;
+  const where = `\`nitro.prerender\` of ${bad.join(", ")}`;
+  if (isStatic) checkStaticBuild(["prerender"], "@comvi/nuxt", "comvi.", where);
+  throw routeError(
+    "domain_shared_render",
+    where,
+    ": a prerendered page is one host's answer. Remove the page from the prerender, or the domains.",
+  );
 }
 
 /**

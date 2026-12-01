@@ -20,6 +20,7 @@ import {
   checkLayerOptions,
   checkPrefixHeads,
   checkTrust,
+  checkStatic,
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
@@ -464,6 +465,10 @@ describe("the module's build errors: every code has a fixture", () => {
       ]),
     prefix_reserved: () => checkPrefixHeads([], ["en", "api"]),
     trust_without_domains: () => checkTrust(true, undefined),
+    domain_shared_render: () =>
+      checkStatic({ routeRules: { "/about": { swr: 60 } } }, [
+        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+      ]),
     no_locales: () => checkRequired({ locales: [], defaultLocale: "en" }),
     no_default_locale: () => checkRequired({ locales: ["en"] }),
     layer_merge: () =>

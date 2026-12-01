@@ -18,6 +18,8 @@ import { hostsFor, type HostsData, type RequestHosts } from "./hosts";
 
 export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
   const hosts = hostsFor(use, data);
+  /** The no-`Host` warning is printed once per server process. */
+  let warned = false;
   /** One setup per app (per request on the server), not per caller. */
   const memo = new WeakMap<object, RequestHosts>();
   return function useHosts(
@@ -39,7 +41,14 @@ export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
     if (import.meta.server) {
       state.value ??=
         hosts.host((name) => useRequestHeaders(["host", "x-forwarded-host"])[name]) ?? "";
-      if (import.meta.dev && data.domains?.length && !hosts.known(state.value))
+      // No `Host` at all: a cache wrapper rendered the page (the build refuses every cache
+      // rule it can see; this is one it could not), in production too, once.
+      if (state.value === "" && data.domains?.length && !warned) {
+        warned = true;
+        console.warn(
+          "[@comvi/nuxt] a page rendered with no `Host` header under `comvi.domains`: it renders as without domains, and a cache that stored it serves it on every domain. Remove the cache rule of the page.",
+        );
+      } else if (import.meta.dev && data.domains?.length && !hosts.known(state.value))
         console.warn(
           `[@comvi/nuxt] a page rendered for the host "${state.value}", which is no domain of \`comvi.domains\`: it renders as without domains. A cache that serves one render to every host (\`routeRules\` swr, isr, cache) cannot be used with domains.`,
         );

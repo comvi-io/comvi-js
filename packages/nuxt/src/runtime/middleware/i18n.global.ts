@@ -28,6 +28,7 @@ import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
+import { notPage } from "../routing/names";
 
 type Navigating = {
   _comviShown?: string;
@@ -95,7 +96,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     }
   }
   // Nuxt internals and API endpoints are not pages.
-  if (pathname.startsWith("/_nuxt") || pathname === "/api" || pathname.startsWith("/api/")) return;
+  if (notPage(pathname)) return;
 
   const i18n = nuxtApp.$i18n;
   const cookie = useLocaleCookie();

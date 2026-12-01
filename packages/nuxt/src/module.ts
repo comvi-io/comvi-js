@@ -612,30 +612,30 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       };
     });
 
-    // B1: a page a prerender renders under domains answers `PRERENDER_REFUSED` (use-hosts):
-    // Nitro would log it and go on (`failOnError` is off by default); the build stops instead.
+    // Under domains, Nitro's FINAL options are checked again just before its build: a later
+    // module's `nitro:config` or `nitro:init`, and inline `defineRouteRules` (Nuxt hands those to
+    // Nitro after it is created). A page a prerender renders all the same answers
+    // `PRERENDER_REFUSED` (use-hosts): Nitro would log it and go on (`failOnError` is off by
+    // default); the build stops instead.
+    type NitroLike = {
+      options: Parameters<typeof checkStatic>[0] & { static?: boolean };
+      hooks: { hook(name: string, fn: (arg: never) => void): void };
+    };
     if (domains)
-      (
-        nuxt as unknown as {
-          hook(
-            name: "nitro:init",
-            fn: (nitro: {
-              hooks: {
-                hook(
-                  name: "prerender:done",
-                  fn: (o: {
-                    failedRoutes: { route: string; error?: { statusMessage?: string } }[];
-                  }) => void,
-                ): void;
-              };
-            }) => void,
-          ): void;
-        }
-      ).hook("nitro:init", (nitro) => {
-        nitro.hooks.hook("prerender:done", ({ failedRoutes }) =>
-          checkPrerendered(failedRoutes, "comvi domain_static"),
-        );
-      });
+      (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: NitroLike) => void): void }).hook(
+        "nitro:init",
+        (nitro) => {
+          nitro.hooks.hook("build:before", () => checkStatic(nitro.options, domains));
+          nitro.hooks.hook(
+            "prerender:done",
+            ({
+              failedRoutes,
+            }: {
+              failedRoutes: { route: string; error?: { statusMessage?: string } }[];
+            }) => checkPrerendered(failedRoutes, "comvi domain_static", !!nitro.options.static),
+          );
+        },
+      );
 
     addPlugin({ src: resolve("./runtime/plugin"), mode: "all" });
 

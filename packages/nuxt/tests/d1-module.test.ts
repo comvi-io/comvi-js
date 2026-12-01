@@ -444,7 +444,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       { routeRules: { "/x": { cache: { maxAge: 60 } } } },
       '`routeRules["/x"].cache`',
     ],
-  ])("%s is domain_static", async (_n, nitro, text) => {
+  ])("%s is domain_shared_render", async (_n, nitro, text) => {
     const { checkStatic } = await import("../src/routes");
     let error: (Error & { code?: string }) | undefined;
     try {
@@ -452,14 +452,14 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     } catch (e) {
       error = e as Error & { code?: string };
     }
-    expect(error?.code).toBe("domain_static");
+    expect(error?.code).toBe("domain_shared_render");
     expect(error?.message).toContain(text);
   });
 
   it("server routes, internals, `cache: false` and an app without domains pass", async () => {
     const { checkStatic } = await import("../src/routes");
     const ok = {
-      prerender: { routes: ["/api/sitemap.xml", "/_robots.txt", "/__nuxt_error"] },
+      prerender: { routes: ["/api/sitemap.xml", "/_nuxt/robots.txt", "/__nuxt_error"] },
       routeRules: { "/api/**": { swr: 60, prerender: true }, "/x": { cache: false } },
     };
     expect(() => checkStatic(ok as never, D)).not.toThrow();
@@ -475,17 +475,17 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       { route: "/about", error: { statusMessage: PRERENDER_REFUSED } },
       { route: "/x", error: { statusMessage: "Not Found" } },
     ];
-    expect(() => checkPrerendered(failed, PRERENDER_REFUSED)).toThrow(
+    expect(() => checkPrerendered(failed, PRERENDER_REFUSED, true)).toThrow(
       "(`nitro.prerender` of /about)",
     );
-    expect(() => checkPrerendered(failed.slice(1), PRERENDER_REFUSED)).not.toThrow();
+    expect(() => checkPrerendered(failed.slice(1), PRERENDER_REFUSED, true)).not.toThrow();
   });
 
   it("the module reads the refusal by the runtime's own text", async () => {
     const source = (await import("node:fs")).readFileSync(join(HERE, "../src/module.ts"), "utf8");
     const { PRERENDER_REFUSED } = await import("../src/runtime/routing/use-hosts");
     expect(source).toContain(
-      `checkPrerendered(failedRoutes, ${JSON.stringify(PRERENDER_REFUSED)})`,
+      `checkPrerendered(failedRoutes, ${JSON.stringify(PRERENDER_REFUSED)},`,
     );
   });
 
@@ -502,6 +502,94 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       plain.hooks.get("nitro:config")!({ routeRules: { "/x": { swr: 1 } } }),
     ).not.toThrow();
     expect(plain.hooks.has("nitro:init")).toBe(false);
+  });
+});
+
+describe("review R2d S1/S2: every form that renders a page once for every host, the reason named", () => {
+  const D = [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }];
+  const thrown = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      return e as Error & { code?: string };
+    }
+    return undefined;
+  };
+
+  it.each([
+    [
+      "a page whose path starts with _",
+      { routeRules: { "/_legal": { swr: 60 } } },
+      '`routeRules["/_legal"].swr`',
+    ],
+    [
+      "Nitro's static rule",
+      { routeRules: { "/about": { static: true } } },
+      '`routeRules["/about"].static`',
+    ],
+    [
+      "a prerendered page whose path starts with _",
+      { prerender: { routes: ["/_legal"] } },
+      '"/_legal"',
+    ],
+  ])("%s", async (_n, nitro, where) => {
+    const { checkStatic } = await import("../src/routes");
+    const error = thrown(() => checkStatic(nitro as never, D));
+    expect(error?.code).toBe("domain_shared_render");
+    expect(error?.message).toContain(where);
+  });
+
+  it("a cache rule's message names the reason and says to remove the rule, not to build for a server", async () => {
+    const { checkStatic } = await import("../src/routes");
+    const error = thrown(() => checkStatic({ routeRules: { "/about": { swr: 60 } } }, D));
+    expect(error?.message).toBe(
+      '[@comvi/nuxt] `routeRules["/about"].swr` renders a page once for every host, so one domain\'s page would be served on every domain of `comvi.domains`: a cached page is keyed by its path. Remove the rule, or the domains.',
+    );
+  });
+
+  it("server routes and Nuxt's internals pass", async () => {
+    const { checkStatic } = await import("../src/routes");
+    const ok = {
+      prerender: { routes: ["/api/sitemap.xml", "/api", "/__nuxt_error", "/_nuxt/x.js"] },
+      routeRules: {
+        "/api/**": { swr: 60, prerender: true },
+        "/_nuxt/**": { cache: { maxAge: 1 } },
+        "/x": { cache: false },
+      },
+    };
+    expect(thrown(() => checkStatic(ok as never, D))).toBeUndefined();
+  });
+
+  it("Nitro's final config is checked again before its build (a later module, an inline rule, nitro:init)", async () => {
+    const stub = await setup({ domains: D });
+    const before: (() => unknown)[] = [];
+    const nitro = {
+      options: {
+        static: false,
+        routeRules: {} as Record<string, unknown>,
+        prerender: { routes: [] },
+      },
+      hooks: {
+        hook: (name: string, fn: () => unknown) => name === "build:before" && before.push(fn),
+      },
+    };
+    stub.hooks.get("nitro:init")!(nitro);
+    expect(before).toHaveLength(1);
+    expect(thrown(() => before[0]!())).toBeUndefined();
+    nitro.options.routeRules["/about"] = { swr: 60, cache: { swr: true, maxAge: 60 } };
+    expect(thrown(() => before[0]!())?.code).toBe("domain_shared_render");
+  });
+
+  it("a page a prerender rendered: domain_static in a static build, the prerender named otherwise", async () => {
+    const { checkPrerendered } = await import("../src/routes");
+    const { PRERENDER_REFUSED } = await import("../src/runtime/routing/use-hosts");
+    const failed = [{ route: "/about", error: { statusMessage: PRERENDER_REFUSED } }];
+    expect(thrown(() => checkPrerendered(failed, PRERENDER_REFUSED, true))?.code).toBe(
+      "domain_static",
+    );
+    const error = thrown(() => checkPrerendered(failed, PRERENDER_REFUSED, false));
+    expect(error?.code).toBe("domain_shared_render");
+    expect(error?.message).toContain("Remove the page from the prerender");
   });
 });
 

@@ -611,9 +611,20 @@ const domainStand = (
         : [
             { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
             ...(forms
-              ? ["routes", "rule", "crawl", "swr", "hook"].map((form) => ({
+              ? [
+                  "routes",
+                  "rule",
+                  "crawl",
+                  "swr",
+                  "hook",
+                  "inline",
+                  "late",
+                  "init",
+                  "underscore",
+                  "static",
+                ].map((form) => ({
                   env: { COMVI_E2E_STATIC: form },
-                  text: STATIC_TEXT,
+                  text: SHARED_TEXT,
                 }))
               : []),
           ],
@@ -659,6 +670,8 @@ function neverDomainChecks() {
   ];
 }
 const STATIC_TEXT = "cannot be used with a static build";
+/** Every other form (review R2d S1/S2): the rule named, the reason given. */
+const SHARED_TEXT = "renders a page once for every host";
 
 /** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {

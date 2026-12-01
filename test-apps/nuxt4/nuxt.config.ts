@@ -66,9 +66,25 @@ const STATIC = process.env.COMVI_E2E_STATIC;
 /** The small map of the `never` and the domains variants. */
 const SMALL = !!(NEVER || DOMAINS);
 
+type Hooks = { hook: (name: string, fn: (arg: never) => void) => void };
+const lateRule = (_options: unknown, nuxt: Hooks) =>
+  nuxt.hook("nitro:config", (config: { routeRules?: Record<string, unknown> }) => {
+    config.routeRules = { ...config.routeRules, "/about": { swr: 60 } };
+  });
+const initRule = (_options: unknown, nuxt: Hooks) =>
+  nuxt.hook("nitro:init", (nitro: { options: { routeRules: Record<string, unknown> } }) => {
+    nitro.options.routeRules["/about"] = { swr: 60 };
+  });
+
 export default defineNuxtConfig({
-  extends: D2 ? ["./layer"] : [],
-  modules: ["@comvi/nuxt"],
+  extends: [...(D2 ? ["./layer"] : []), ...(STATIC === "inline" ? ["./static-layer"] : [])],
+  modules: [
+    "@comvi/nuxt",
+    // comvi-e2e (review R2d S1): a later module that adds a cache rule in its own `nitro:config`,
+    // and one that sets it on Nitro's options in `nitro:init` (domains builds that must fail).
+    ...(STATIC === "late" ? [lateRule as never] : []),
+    ...(STATIC === "init" ? [initRule as never] : []),
+  ],
   css: ["~/assets/css/main.css"],
   sourcemap: false,
   // A page one render serves to everyone (the e2e checks that a request carrying the
@@ -78,6 +94,9 @@ export default defineNuxtConfig({
     ? {
         ...(STATIC === "rule" ? { "/about": { prerender: true } } : {}),
         ...(STATIC === "swr" ? { "/about": { swr: 60 } } : {}),
+        // review R2d S1: a page whose path starts with "_", and Nitro's `static` rule
+        ...(STATIC === "underscore" ? { "/_legal": { swr: 60 } } : {}),
+        ...(STATIC === "static" ? { "/about": { static: true } } : {}),
       }
     : { "/cached": { swr: 60 }, "/uk/cached": { isr: 60 } },
   vite: {

@@ -413,6 +413,15 @@ describe("fix round B1/S6: the host on a render no domain asked for", () => {
     expect(useState("comvi:host").value).toBe("");
   });
 
+  it("no Host at all under domains: a warning in production too (a cache wrapper rendered the page)", () => {
+    onPage("a.test", "en", "about", "/about");
+    setMockRequestHeaders({});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    useLocalePath()("/about", "de");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("no `Host` header");
+  });
+
   it("development warns once a page renders for a host that is no domain", () => {
     onPage("evil.test", "en", "about", "/about");
     vi.stubGlobal("__COMVI_TEST_DEV__", true);

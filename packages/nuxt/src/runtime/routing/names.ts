@@ -15,6 +15,13 @@ import type {
  */
 
 /**
+ * A path that renders no page of the app: Nuxt's assets and internals (`/_nuxt…`, `/__nuxt…`)
+ * and API endpoints (`/api`, `/api/…`). The route middleware leaves them alone, and the build
+ * checks of `comvi.domains` let a rule on them stand.
+ */
+export const notPage = (path: string): boolean => /^\/(_{1,2}nuxt|api(\/|$))/.test(path);
+
+/**
  * The route of a page in a locale: the source name, with `___<locale>` on a prefixed clone, and
  * `___<locale>___default` on the unprefixed record of another locale than the first (`never`).
  */
