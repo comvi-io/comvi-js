@@ -4,6 +4,8 @@ dist
 !packages/core/tests/dist/
 !packages/react/tests/dist/
 !packages/next/tests/dist/
+# the bundler matrix stub of next (createRedirect imports next/dist/api/navigation.react-server)
+!scripts/bundler-matrix/app/stubs/next/dist/
 !packages/cli/tests/dist/
 coverage
 *.local
