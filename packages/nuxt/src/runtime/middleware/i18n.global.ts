@@ -226,6 +226,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     { _comviReselected?: string } | undefined;
   const followed = !!holder && holder._comviReselected === pathname;
   if (followed) delete holder!._comviReselected;
+  // 5.9 (the D2 review): a redirect whose locale the path names and whose target KEEPS that
+  // prefix writes no cookie: the target page's own load does. So a configured 301/308 is what
+  // a client without the cookie sees too (a first visit, a crawler). On the server Nuxt follows
+  // this redirect inside the same request, and that run answers with this redirect's response:
+  // it records nothing either (the mark below); the browser's request for the Location writes
+  // it. A redirect that drops the request's prefix (the named switch) still writes it.
+  const dropsPrefix = !!urlLocale && !extractLocaleFromPath(localized, locales);
+  const via = reselected || followed ? "detected" : detected.via;
+  const deferred = verdict === true && via === "path" && !dropsPrefix;
   /** This response writes the locale cookie (5.9 decides the status after it). */
   let writes = false;
   // An answer that is not the page or a redirect (the 404 of a table defect) records nothing;
@@ -243,6 +252,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       if (
         cookie &&
         !detected.implied &&
+        !deferred &&
         cookie.value !== rendered &&
         context?._comviCookie !== rendered &&
         // Nuxt renders an HTML error page in a second app, on an internal request with a fresh
@@ -270,15 +280,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // to, or the next request would select the stale one again (as in `@comvi/next`).
     const keepsQuery =
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
-    if ((reselected || followed) && holder) holder._comviReselected = localized;
+    if ((reselected || followed || (deferred && import.meta.server)) && holder)
+      holder._comviReselected = localized;
     // A redirect that drops the request's prefix (`/en/about` → `/about` under `as-needed`, any
     // prefix under `never`) carries a named switch: it counts as writing the cookie (a cached
     // permanent redirect would skip the next switch's write). A reselected locale (5.3) came
     // from the sources, not the path.
-    const dropsPrefix = !!urlLocale && !extractLocaleFromPath(localized, locales);
     return redirect(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
-      reselected || followed ? "detected" : detected.via,
+      via,
       writes || dropsPrefix,
     );
   }

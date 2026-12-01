@@ -1145,6 +1145,9 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/de/a-propos", cookies: EN },
     expected: { ...to("/de/ueber-uns", "de", "de"), then: page("de") },
+    differs: {
+      nuxt: "pending: the D2 review's decision (a path-locale redirect that keeps the prefix writes no cookie and takes the configured status) is in the Nuxt adapter; the row changes in the core's D2 fix round",
+    },
   },
   {
     why: "5.9 (a pathname redirect a client-router fetch makes: no cookie written): 308",

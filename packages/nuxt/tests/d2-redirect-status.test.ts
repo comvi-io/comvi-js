@@ -5,7 +5,25 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { NuxtPage } from "@nuxt/schema";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import middleware from "../src/runtime/middleware/i18n.global";
+import { generateRoutes } from "../src/routes";
+import {
+  endNavigation,
+  fakeInstance,
+  getMockCookieWrites,
+  mockRuntimeConfig,
+  resetMocks,
+  setMockCookie,
+  setMockI18n,
+  setMockRequestHeaders,
+  setRouterOverride,
+  useNuxtApp,
+} from "./mocks/nuxt-app";
+import { setPathnames } from "./mocks/comvi-pathnames";
 
 const RUNTIME = join(__dirname, "../src/runtime");
 const files = (dir: string): string[] =>
@@ -38,5 +56,89 @@ describe("source gate: a redirect status comes only from redirectStatus", () => 
   it("the middleware asks redirectStatus", () => {
     const text = readFileSync(join(RUNTIME, "middleware/i18n.global.ts"), "utf8");
     expect(text).toMatch(/redirectStatus\(/);
+  });
+});
+
+// --- The cookie and the status of a path-locale redirect (the D2 review's decision) ---------
+const PAGES: NuxtPage[] = [
+  { name: "index", path: "/" },
+  { name: "about", path: "/about" },
+];
+
+/** One request's run on the server; `context` is the request's (Nuxt follows its redirects in it). */
+async function serve(url: string, context: Record<string, unknown>, cookie?: string) {
+  vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+  mockRuntimeConfig.public.comvi.redirectStatusCode = 308;
+  const { map, tables } = generateRoutes(
+    PAGES.map((p) => ({ ...p })),
+    {
+      pathnames: { "/about": { de: "/ueber-uns" } },
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+    },
+    {},
+  );
+  setPathnames(structuredClone(map), { unprefixed: [], names: tables.names });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: PAGES.map((p) => ({ path: p.path, name: p.name, component: {} })) as RouteRecordRaw[],
+  });
+  setRouterOverride(router);
+  setMockI18n(fakeInstance("en"));
+  if (cookie) setMockCookie("comvi_locale", cookie);
+  (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+    event: { node: { req: { url } }, context },
+  };
+  const before = getMockCookieWrites("comvi_locale").length;
+  const r = router.resolve(url);
+  const result = (await middleware({
+    name: r.name,
+    path: r.path,
+    fullPath: url,
+    params: {},
+    matched: r.matched,
+    query: {},
+  })) as { path?: string; redirectCode?: number } | undefined;
+  if (result === undefined) endNavigation();
+  return {
+    status: result?.redirectCode ?? 200,
+    location: result?.path ?? null,
+    cookie: getMockCookieWrites("comvi_locale").slice(before).at(-1) ?? null,
+  };
+}
+
+describe("5.9: a path-locale redirect that keeps the prefix writes no cookie", () => {
+  beforeEach(() => {
+    resetMocks();
+    mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+    setMockRequestHeaders({ "sec-fetch-dest": "document" });
+  });
+  afterEach(() => setRouterOverride(null));
+
+  it("a client without the cookie (curl, a crawler) gets the configured 308, no Set-Cookie", async () => {
+    const context = {};
+    expect(await serve("/de/about", context)).toEqual({
+      status: 308,
+      location: "/de/ueber-uns",
+      cookie: null,
+    });
+    // Nuxt follows the redirect in the same request: that run answers with the 308 response,
+    // so it records nothing either.
+    expect(await serve("/de/ueber-uns", context)).toEqual({
+      status: 200,
+      location: null,
+      cookie: null,
+    });
+    // The browser's own request for the Location is a new document load: it records de.
+    expect((await serve("/de/ueber-uns", {})).cookie).toBe("de");
+  });
+
+  it("a redirect that drops the request's prefix (the named switch) writes it and is 307", async () => {
+    expect(await serve("/en/about", {}, "de")).toEqual({
+      status: 307,
+      location: "/about",
+      cookie: "en",
+    });
   });
 });
