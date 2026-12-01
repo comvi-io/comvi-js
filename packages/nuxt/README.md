@@ -459,8 +459,9 @@ carries the locale's prefix once (`/de/about`), which records the choice and red
 public path (`/ueber-uns`). Two pages may share a path across locales only as the same page: the
 build checks it. There is no hreflang.
 
-Named limit: a prefix is removed once per request; `/de/en/about` takes two redirects, one per
-leading locale code.
+Named limit: a prefix is removed once per middleware run; `/de/en/about` takes two redirects on a
+client navigation, one per leading locale code (on a direct entry Nuxt's server follows them
+inside the request: one 307).
 
 Limits:
 

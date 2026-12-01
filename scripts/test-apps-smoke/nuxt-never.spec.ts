@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test as base, expect, request as http, type Page } from "@playwright/test";
 
 /**
  * Lot C1: `localePrefix: "never"` with `comvi.pathnames` (routing contract 5.10) on a production
@@ -39,12 +39,9 @@ const markOf = (html: string) =>
 const cookieOf = async (page: Page) =>
   (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
 
-/** A direct entry, every redirect followed by hand. */
-async function enter(
-  request: APIRequestContext,
-  url: string,
-  headers: Record<string, string> = {},
-) {
+/** A direct entry from a fresh client (no cookie jar), every redirect followed by hand. */
+async function enter(_: unknown, url: string, headers: Record<string, string> = {}) {
+  const request = await http.newContext({ baseURL: BASE });
   const statuses: number[] = [];
   const cookies: string[] = [];
   let cookie = headers.cookie;
@@ -61,6 +58,7 @@ async function enter(
       }
     if (r.status() !== 307 || statuses.length > 4) {
       const html = await r.text();
+      await request.dispose();
       return { statuses, final: url, cookies, page: markOf(html), html };
     }
     url = new URL(r.headers()["location"]!, new URL(url, BASE)).pathname;
@@ -82,8 +80,10 @@ test("N1: direct entry: the slug's locale, a cookie over the slug, the prefix re
     // outside i18n: served, nothing written; 404 with a prefix
     ["/internal", { cookie: "comvi_locale=de" }, [200], "/internal", []],
     ["/de/internal", {}, [404], "/de/internal", []],
-    // named limit: one leading code removed per request
-    ["/de/en/blog/x", {}, [307, 307, 200], "/blog/x", ["comvi_locale=de", "comvi_locale=en"]],
+    // named limit: one leading code removed per middleware run. On a direct entry Nuxt's server
+    // router follows the middleware's own redirects inside the request: ONE HTTP 307, with the
+    // locale of the last code (the matrix row counts the runs: two).
+    ["/de/en/blog/x", {}, [307, 200], "/blog/x", ["comvi_locale=en"]],
   ];
   for (const [url, headers, statuses, final, cookies] of rows) {
     const r = await enter(request, url, headers);

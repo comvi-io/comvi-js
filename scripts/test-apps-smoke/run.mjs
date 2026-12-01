@@ -221,7 +221,14 @@ const APPS = {
     major: 4,
     sameSrcAs: "nuxt4",
     spec: "nuxt-never.spec.ts",
-    floor: { from: "nuxt4", pins: { nuxt: "4.6.2" }, overrides: {}, env: { COMVI_E2E_NEVER: "1" } },
+    // vite as the workspace resolves it: a fresh install takes vite 8.4.0, whose build of
+    // Nuxt 4.6.2 fails on unctx ("resolved as a module now, but it was an external module").
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_NEVER: "1" },
+    },
     checks: neverChecks(),
   },
   "nuxt4-floor": {
