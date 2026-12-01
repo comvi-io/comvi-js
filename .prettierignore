@@ -4,6 +4,7 @@ dist-*
 coverage
 .turbo
 .next
+.next-d2
 .nuxt
 .output
 .svelte-kit

@@ -28,6 +28,8 @@ export default [
       "**/coverage/**",
       "**/.turbo/**",
       "**/.next/**",
+      // the D2 variant build of the Next test apps (scripts/test-apps-smoke/run.mjs)
+      "**/.next-d2/**",
       "**/.nuxt/**",
       "**/.output/**",
       "**/.svelte-kit/**",
