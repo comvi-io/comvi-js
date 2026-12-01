@@ -320,14 +320,20 @@ A translation renames literal segments only: `[name]`, `[[name]]` and `[...name]
 place and their name (`/blog/[slug]` → `/artikel/[slug]`, not `/[slug]`). A key's literal segments
 use `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` only; values are readable text in any script
 (`/über-uns`), sent encoded. `/de/blog/hello` redirects once (307) to `/de/artikel/hello`; a URL
-that names a page by another locale's path redirects to this locale's. The map's paths are
-case-sensitive: `/de/artikel/NEU` is the `[slug]` page even beside a `/blog/new` → `/artikel/neu`.
+that names a page by another locale's literal path (`/de/about` for `/ueber-uns`) redirects to
+this locale's. The map's paths are case-sensitive: `/de/artikel/NEU` is the `[slug]` page even
+beside a `/blog/new` → `/artikel/neu`. A child of a renamed page keeps its own path: `/about/team`
+stays `/de/about/team` unless the map names it too. A trailing slash stays as written, except on
+a locale's root: `/de/` redirects to `/de`, with a map or without one.
 
 `useLocalePath()`, `<NuxtLinkLocale>` and `useLocaleRoute()` take the page's own path
-(`/blog/hello`), any locale's path of it (`/artikel/hello`) or a named route (`{ name: "blog-slug",
-params }`), and return the path in the target locale. `useSwitchLocalePath()` and
-`useLocaleHead()` read the page on screen by its route, so its params carry over, and canonical
-and hreflang name each locale's own path.
+(`/blog/hello`), a literal path that one page has in some locale (`/ueber-uns`), or a named route
+(`{ name: "blog-slug", params }`), and return the path in the target locale. A path that matches
+another locale's PATTERN (`/artikel/hello`) is not read as that page: write the page's own path
+or its name. `useSwitchLocalePath()` and `useLocaleHead()` read the page on screen by its route,
+so its params carry over; canonical and hreflang name each locale's own path, and a locale where
+that path is another page's gets no alternate. Under `localePrefix: "never"` one URL serves every
+locale: `useLocaleHead()` writes the canonical and no hreflang.
 
 The module checks the map against your pages at build time, and stops the build when:
 
@@ -335,14 +341,22 @@ The module checks the map against your pages at build time, and stops the build 
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes):
   rename it with `definePageMeta({ name })`;
 - two pages have one route name (`p/[id].vue` and `p/[[id]].vue`): name one of them;
-- an `alias` of a page outside the map matches the map's paths: list the page with `{}`.
+- an `alias` of any page matches the map's paths, or starts with a locale code;
+- a page outside the map overlaps it and, listed, breaks one of the rules above (`listed_page`);
+- a page the module cannot read as a template (`post-[id].vue`, a `path` with a custom pattern)
+  could match the map's URLs (`unsupported_page`): give it whole-segment parameters;
+- a root optional page (`[[x]].vue`) sits beside the map: write `[x].vue`;
+- Nuxt does not scan page meta (3.7–3.9, or `experimental.scanPageMeta: false`) and a page sets
+  `name`, `path`, `alias` or `redirect` in `definePageMeta`;
+- `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect.
 
 A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
-is listed by the module, as if written with `{}`, and follows the same rules; a root catch-all is
-then every locale's own path for any URL no other page has. `[...name]` also matches the empty
-path, as Nuxt's own catch-all does. A URL that differs only in case from a page that overlaps
-nothing of the map still reaches that page. `pathnames` with `localePrefix: "never"` arrives in a
-later 0.8 release and stops the build until then.
+is listed by the module, as if written with `{}`, follows the same rules and is case-sensitive like
+the map's pages; a root catch-all is then every locale's own path for any URL no other page has.
+`[...name]` also matches the empty path, as Nuxt's own catch-all does, except at the root. A URL
+that differs only in case from a page that overlaps nothing of the map still reaches that page.
+`pathnames` with `localePrefix: "never"` arrives in a later 0.8 release and stops the build until
+then.
 
 ## Limits
 
