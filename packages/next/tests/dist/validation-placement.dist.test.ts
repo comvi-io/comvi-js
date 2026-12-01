@@ -195,4 +195,15 @@ describe("routing configuration checks in the built files", () => {
     const config = { locales, defaultLocale: "en", pathnames: { "/about": { de: "/ueber-uns" } } };
     expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
   });
+
+  // The core's round 3: the reserved first segment is any case. This map redirected forever.
+  it("the build fails on a locale code in another case as a first segment (locale_segment)", async () => {
+    duringBuild();
+    const config = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      pathnames: { "/a": { en: "/EN/b" }, "/b": { en: "/EN/a" } },
+    };
+    expect(await call("index.server.js", "defineRouting", config)).toContain("(locale_segment)");
+  });
 });

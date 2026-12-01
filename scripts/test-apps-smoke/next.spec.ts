@@ -1011,3 +1011,42 @@ test("12f: C1, a named limit: usePathname on a displaced key's page whose key is
   await expect.poll(() => errors.some((e) => /#418|hydrat/i.test(e))).toBe(true);
   errors.splice(0, errors.length, ...errors.filter((e) => !/#418|hydrat/i.test(e)));
 });
+
+test("12g: core round 3: a page without a URL in a locale — hreflang omits it, the switch to it is inert, its canonical path there goes to the owner", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // `/p/blog/[slug]` with slug `neu`: its German URL `/de/p/artikel/neu` is `/p/blog/new`'s.
+  const get = isolatedGet(playwright, baseURL!);
+  const en = await get("/p/blog/neu");
+  expect(en.status).toBe(200);
+  expect(markerIn(en.text)).toEqual({ page: "/p/blog/[slug]", params: { slug: "neu" } });
+  const seo = seoLinks(en.text);
+  expect(seo.canonical).toEqual([`${SITE}/p/blog/neu`]);
+  expect([...seo.alternates].sort()).toEqual(
+    [
+      ["en", `${SITE}/p/blog/neu`],
+      ...OTHER.map((l) => [l, `${SITE}/${l}/p/blog/neu`] as const),
+      ["x-default", `${SITE}/p/blog/neu`],
+    ].sort(),
+  );
+  // The switch link to de, server-rendered: a plain <a> without href, disabled.
+  expect(markup(en.text)).toMatch(/<a [^>]*data-testid="switch-de"[^>]*>/);
+  const tag = /<a [^>]*data-testid="switch-de"[^>]*>/.exec(markup(en.text))![0];
+  expect(tag).not.toMatch(/\shref=/);
+  expect(tag).toMatch(/aria-disabled="true"/);
+  // In the browser: clicking it does nothing.
+  await page.goto("/p/blog/neu");
+  await hydrated(page);
+  await text(page, "switch-de").click();
+  await expect(text(page, "nav-locale")).toHaveText("en");
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/p\/blog\/neu$/);
+  // A request for its German canonical path is redirected to the page that owns that URL.
+  const de = await walk(get, baseURL!, "/de/p/blog/neu");
+  expect({ path: de.path, redirects: de.redirects, marker: markerIn(de.text) }).toEqual({
+    path: "/de/p/artikel/neu",
+    redirects: 1,
+    marker: { page: "/p/blog/new", params: {} },
+  });
+});

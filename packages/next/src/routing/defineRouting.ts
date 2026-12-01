@@ -109,7 +109,8 @@ export interface GetPathnameOptions {
  * Creates a getPathname function bound to your routing configuration.
  *
  * Use this to construct localized pathnames for sitemaps, hreflang tags, and
- * canonical URLs.
+ * canonical URLs. It returns `""` when the page has no URL in `locale` (its URL there is
+ * another page's): leave that entry out.
  *
  * @example
  * ```typescript

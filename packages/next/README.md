@@ -431,6 +431,12 @@ export const config = {
 
 Limits:
 
+- A page has a URL in a locale only when that URL, read in that locale, is the same page with the
+  same values. With `/blog/[slug]` → de `/artikel/[slug]` beside `/news` → de `/artikel/neu`, the
+  blog post `neu` has no German URL (`/artikel/neu` is `/news`): `getAlternates()` leaves `de`
+  out, `getPathname()` returns `""`, a `<Link locale="de">` to it renders an inert `<a>` without
+  `href` (`aria-disabled`), `push`/`replace`/`prefetch` do nothing, and a development build warns.
+  A request for `/de/blog/neu` goes to `/de/artikel/neu`, the `/news` page.
 - With `localePrefix: "never"`, a page folder at another locale's translated path
   (`artikel/help` beside `/blog/[slug]` → de `/artikel/[slug]`) and a root catch-all beside
   translated pages have no accepted map in 0.8: one unprefixed URL would be two pages. Use a
