@@ -436,6 +436,26 @@ describe("B2: rest params are encoded once, per element", () => {
   });
 });
 
+describe("B2: a trailing slash on a catch-all is no empty element", () => {
+  it("/de/doku/a/ reads [a]", () => {
+    app(
+      [
+        { name: "index", path: "/" },
+        { name: "docs-path", path: "/docs/:path(.*)*" },
+      ],
+      { "/docs/[...path]": { de: "/doku/[...path]" } },
+    );
+    setMockRoute({
+      name: "docs-path___de",
+      path: "/de/doku/a/",
+      fullPath: "/de/doku/a/",
+      params: { path: ["a", ""] },
+    });
+    useState("i18n-locale", () => "de").value = "de";
+    expect(useSwitchLocalePath()("en")).toBe("/en/docs/a/");
+  });
+});
+
 describe("B3: a locale outside `locales` is never a raw prefix", () => {
   it.each(["", "/", "//x", "\\"])("switchPath %j", (locale) => {
     for (const mode of ["never", "as-needed"] as const)
@@ -492,6 +512,34 @@ describe("B5: alternates never name another page", () => {
       link: Array<Record<string, string>>;
     };
     expect(head.link.map((l) => l.hreflang ?? l.rel)).toEqual(["canonical", "en", "x-default"]);
+  });
+
+  it('a switch to that locale is inert: switchLocalePath gives "", <NuxtLinkLocale> no link to /news', () => {
+    app(PAGES(), MAP);
+    setMockRoute({
+      name: "blog-slug",
+      path: "/blog/neu",
+      fullPath: "/blog/neu",
+      params: { slug: "neu" },
+    });
+    useState("i18n-locale", () => "en").value = "en";
+    expect(useSwitchLocalePath()("de")).toBe("");
+    expect(useLocalePath()({ name: "blog-slug", params: { slug: "neu" } }, "de")).toBe("");
+    expect(useLocalePath()("/blog/neu", "de")).toBe("");
+    const wrapper = mount(NuxtLinkLocale, {
+      props: { to: "/blog/neu", locale: "de" },
+      attrs: { onClick: () => {}, class: "x" },
+      slots: { default: () => "Deutsch" },
+    });
+    expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
+    const a = wrapper.find("a");
+    expect([
+      a.attributes("href"),
+      a.attributes("aria-disabled"),
+      a.attributes("role"),
+      a.text(),
+      a.classes(),
+    ]).toEqual([undefined, "true", "link", "Deutsch", ["x"]]);
   });
 
   it("a switch to de that fails on /de/blog/neu answers /blog/neu (the render locale's fixed point)", async () => {

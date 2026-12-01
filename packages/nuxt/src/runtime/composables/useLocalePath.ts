@@ -158,15 +158,12 @@ export function useLocalePath() {
       try {
         const route = router.resolve(resolvedPath);
         const q = route.fullPath.search(/[?#]/);
+        const path = currentPath(route as unknown as RouteLike, route.path, targetLocale, settings);
+        // No URL in that locale (another page's there): "" as `formatUrl` answers.
+        if (path === undefined) return "";
         return (
-          finishUrl(
-            settings,
-            currentPath(route as unknown as RouteLike, route.path, targetLocale, settings).replace(
-              /^[/\\]+/,
-              "/",
-            ),
-            targetLocale,
-          ) + (q < 0 ? "" : route.fullPath.slice(q))
+          finishUrl(settings, path.replace(/^[/\\]+/, "/"), targetLocale) +
+          (q < 0 ? "" : route.fullPath.slice(q))
         );
       } catch {
         // A partially mocked router in tests: below.

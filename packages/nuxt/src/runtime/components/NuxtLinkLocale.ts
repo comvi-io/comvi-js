@@ -54,6 +54,26 @@ export default defineComponent({
         : path;
     });
 
-    return () => h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+    // No URL in that locale (the page's path there is another page's): an inert link, never
+    // a link to another page (design note D.6, the part this needs: a plain `<a>` without
+    // `href`, its handlers dropped, marked disabled).
+    return () =>
+      localizedTo.value === ""
+        ? h(
+            "a",
+            {
+              ...Object.fromEntries(
+                Object.entries(attrs).filter(
+                  ([k]) =>
+                    !/^on[A-Z]/.test(k) && !["href", "target", "rel", "download"].includes(k),
+                ),
+              ),
+              role: "link",
+              "aria-disabled": "true",
+              "data-comvi-disabled": "",
+            },
+            slots.default?.(),
+          )
+        : h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
   },
 });

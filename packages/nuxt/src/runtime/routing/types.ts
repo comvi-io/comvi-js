@@ -37,8 +37,13 @@ export interface RoutingApi {
   ): true | undefined | unknown;
   /** The route of the page a route name names, in a locale. */
   routeNameIn(name: string, locale: string, config: RoutingConfig): string;
-  /** The prefix-less path of the route on screen in a locale. */
-  currentPath(route: RouteLike, pathname: string, locale: string, config: RoutingConfig): string;
+  /** The prefix-less path of the route on screen in a locale; `undefined`: it has none there. */
+  currentPath(
+    route: RouteLike,
+    pathname: string,
+    locale: string,
+    config: RoutingConfig,
+  ): string | undefined;
   /** The same for an alternate link: `undefined` where that URL is another page's. */
   alternatePath(
     route: RouteLike,

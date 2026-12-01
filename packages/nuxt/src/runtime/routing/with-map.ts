@@ -9,6 +9,7 @@ import {
   compilePathnames,
   encodeSegment,
   formatUrl,
+  pathIn,
   pathOf,
   resolvePath,
   routingWork,
@@ -94,7 +95,9 @@ function identityOf(route: RouteLike): PageRef | undefined {
   const captures: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(route.params)) {
     if (Array.isArray(value)) {
-      if (value.length) captures[name] = value.map(encodeURIComponent);
+      // Nuxt's `(.*)*` gives a trailing slash an empty last element; the core reads none.
+      const segments = value[value.length - 1] === "" ? value.slice(0, -1) : value;
+      if (segments.length) captures[name] = segments.map(encodeURIComponent);
     } else if (value) captures[name] = encodeURIComponent(value);
   }
   return { key: entry[1], captures };
@@ -148,39 +151,25 @@ export function routeNameIn(name: string, locale: string): string {
   return byLocale().get(source)?.get(locale) ?? source;
 }
 
+/**
+ * The prefix-less path of the route on screen in a locale: a page of the map by its identity,
+ * through the core's `pathIn` (`undefined` when that URL is another page's there: a switch to
+ * it is inert, an alternate is left out); any other route by its path without the prefix.
+ */
 export function currentPath(
   route: RouteLike,
   pathname: string,
   locale: string,
   config: RoutingConfig,
-): string {
+): string | undefined {
   const rest = splitLocalePrefix(pathname, config.locales).rest;
   const ref = identityOf(route);
-  return ref ? pathOf(compiled(), ref, locale)! + trailing(rest) : rest;
+  if (!ref) return rest;
+  const path = pathIn(compiled(), ref, locale);
+  return path === undefined ? undefined : path + trailing(rest);
 }
 
-/**
- * An alternate of the page on screen in a locale: its path there, or `undefined` when that
- * path is another page's in that locale (the core's fixed point moves it), so no alternate
- * names a different page.
- */
-export function alternatePath(
-  route: RouteLike,
-  pathname: string,
-  locale: string,
-  config: RoutingConfig,
-): string | undefined {
-  const ref = identityOf(route);
-  if (!ref) return splitLocalePrefix(pathname, config.locales).rest;
-  const path = pathOf(compiled(), ref, locale)!;
-  const there = resolvePath(compiled(), path, locale, unprefixed, locale);
-  return there &&
-    there.t === 0 &&
-    there.key === ref.key &&
-    normalized(there.captures) === normalized(ref.captures)
-    ? path
-    : undefined;
-}
+export const alternatePath = currentPath;
 
 export const localizeHref = (href: string, locale: string, config: RoutingConfig): string =>
   formatUrl(compiled(), config, href, locale);

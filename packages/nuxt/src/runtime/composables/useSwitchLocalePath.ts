@@ -67,6 +67,8 @@ export function useSwitchLocalePath() {
       defaultLocale,
       localePrefix,
     });
+    // The page has no URL in that locale (its path there is another page's): no link.
+    if (cleanPath === undefined) return "";
 
     // Apply prefix based on mode and keep the configured locale query in sync.
     const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);

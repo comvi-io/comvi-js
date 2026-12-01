@@ -126,6 +126,12 @@ describe("build-time validation of comvi.pathnames", () => {
     expect(error?.message).toMatch(/^\[@comvi\/nuxt\] /);
   });
 
+  it("the reserved first segment in any case (core round 3): a loop is a build error", async () => {
+    await expect(
+      setup({ pathnames: { "/a": { en: "/EN/b" }, "/b": { en: "/EN/a" } } }),
+    ).rejects.toThrow(expect.objectContaining({ code: "locale_segment" }));
+  });
+
   it('pathnames with localePrefix: "never" is `later` (C1), after the grammar', async () => {
     await expect(
       setup({ localePrefix: "never", pathnames: { "/a/[x]": { de: "/b/[y]" } } }),
