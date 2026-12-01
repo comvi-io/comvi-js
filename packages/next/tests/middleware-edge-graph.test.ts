@@ -243,8 +243,9 @@ const VALIDATOR_ONLY = [
   "unprefixed_overlap",
   // the plugins' configuration checks (lot D1 integration, Next request 4): `checkUse` runs them
   // in the build phase too, still in neither production Edge nor production client bundle
+  // (`link_origin` is not listed: like `use_missing`, the production middleware throws it, as a
+  // short code, when `alternateLinks` has no usable origin and there are no domains)
   "domain_duplicate",
-  "link_origin",
 ];
 
 const shippedText = async (entry: Entry, conditions: string[]): Promise<string> => {
