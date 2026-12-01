@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { getAlternates, LocaleParams } from "@comvi/next";
+import { getAlternates, Link, LocaleParams } from "@comvi/next";
 import { routing } from "@/i18n/routing";
 import { PathPage } from "../../PathPage";
 import { PostSwitcher } from "./PostSwitcher";
 
 /** A post whose slug is translated: the same article under a slug per locale. */
-const ARTICLES = [{ en: "hello", de: "hallo", fr: "bonjour" }];
+const ARTICLES = [
+  { en: "hello", de: "hallo", fr: "bonjour" },
+  { en: "world", de: "welt", fr: "monde" },
+];
 const KEY = "/p/post/[slug]";
 
 /** The article's slug in every locale (the English one where it has none). */
@@ -36,6 +39,13 @@ export default async function Page({ params }: { params: Params }) {
       <PathPage page={KEY} params={params} />
       <LocaleParams value={slugs(locale, decodeURIComponent(slug))} />
       <PostSwitcher />
+      {/* Fix round item 5: a client navigation to another post (the values must follow). */}
+      <Link
+        href={{ pathname: KEY, params: { slug: slug === "world" ? "hello" : "world" } }}
+        data-testid="go-other-post"
+      >
+        other post
+      </Link>
     </>
   );
 }

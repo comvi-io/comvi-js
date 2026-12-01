@@ -1255,6 +1255,26 @@ test("13d: 5.2 translated slugs: <LocaleParams> + useSwitchLocalePath, hreflang 
   await text(page, "go-about").click();
   await expect(page).toHaveURL(/\/de\/p\/ueber-uns$/);
   await expect(text(page, "lsw-en")).toHaveText("/en/p/about");
+  // Fix round item 5: post -> another post by client navigation: the second post's slugs,
+  // never the first's.
+  await page.goto("/p/post/hello");
+  await hydrated(page);
+  await expect(text(page, "lsw-de")).toHaveText("/de/p/beitrag/hallo");
+  const stale: string[] = [];
+  await text(page, "go-other-post").click();
+  await expect(page).toHaveURL(/\/p\/post\/world$/);
+  await expect
+    .poll(async () => {
+      const shown = await text(page, "lsw-de").textContent();
+      if (shown === "/de/p/beitrag/hallo" || shown === "/de/p/world") stale.push(shown);
+      return shown;
+    })
+    .toBe("/de/p/beitrag/welt");
+  await expect(text(page, "sls-de")).toHaveAttribute("href", "/de/p/beitrag/welt");
+  expect(
+    stale.filter((s) => s.endsWith("/hallo")),
+    "the first post's slug on the second",
+  ).toEqual([]);
   // And back to English by the page switcher.
   await page.goto("/de/p/beitrag/hallo");
   await hydrated(page);

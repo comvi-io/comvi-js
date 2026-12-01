@@ -1,10 +1,10 @@
 "use client";
 
 import { usePathname } from "next/navigation.js";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocale } from "@comvi/react";
 import { useLocaleParamsStore, useRoutingConfig } from "./context";
-import { currentPage, unusableLocales } from "./utils";
+import { currentPage, stripLocalePrefix, unusableLocales } from "./utils";
 
 declare const __DEV__: boolean;
 import type { LocaleParamsValue } from "./types";
@@ -20,8 +20,9 @@ export interface LocaleParamsProps {
 /**
  * Tells the locale switcher (`useSwitchLocalePath`) this page's translated parameter values
  * (routing contract 5.2): render it in the page, anywhere. Renders nothing. The values are
- * for this page's URL only: they are dropped when the page goes, and a switcher on another
- * URL ignores them.
+ * bound to the page they are given on: dropped when it goes, and when the URL changes while
+ * this stays mounted with the same `value` (in a layout); a switcher on another URL ignores
+ * them. Render one per page: of two, the last mounted wins whole.
  *
  * Limit: the values arrive after hydration, so a switcher that renders before the page (in a
  * layout) has the untranslated value in the server HTML until then.
@@ -44,13 +45,29 @@ export function LocaleParams({ value }: LocaleParamsProps): null {
     unusableLocales(page.compiled, page.ref, page.rest, value, false);
   }
   const json = JSON.stringify(value);
+  // The page the values belong to, without the locale prefix (the `as-needed` strip of
+  // `/en/…` is the same page). Bound when the values are given; a new pathname with the same
+  // values (a layout or template kept mounted) drops them: they never reach another URL.
+  const path = routing ? stripLocalePrefix(pathname, routing.locales) : pathname;
+  const bound = useRef<{ json: string; path: string; entry?: object }>(undefined);
   useEffect(() => {
     if (!store) return;
-    const entry = { pathname, value: JSON.parse(json) as LocaleParamsValue };
-    store.set(entry);
-    return () => {
-      if (store.get() === entry) store.set(undefined);
-    };
-  }, [store, pathname, json]);
+    const was = bound.current;
+    if (!was || was.json !== json) {
+      const entry = { pathname: path, value: JSON.parse(json) as LocaleParamsValue };
+      store.set(entry);
+      bound.current = { json, path, entry };
+    } else if (was.path !== path) {
+      if (was.entry && store.get() === was.entry) store.set(undefined);
+      bound.current = { json, path };
+    }
+  }, [store, path, json]);
+  useEffect(
+    () => () => {
+      const entry = bound.current && bound.current.entry;
+      if (store && entry && store.get() === entry) store.set(undefined);
+    },
+    [store],
+  );
   return null;
 }

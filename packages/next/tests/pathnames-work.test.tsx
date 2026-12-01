@@ -111,7 +111,10 @@ function clientRenders(config: RoutingConfig, n: number) {
         c
       </Link>
       <Switcher />
-      <LocaleParams value={{ fr: { slug: "y" } }} />
+      {/* Values only where the page has the parameter (fix round item 2: else param_unknown). */}
+      <LocaleParams
+        value={c.pathnames && "/blog/[slug]" in c.pathnames ? { fr: { slug: "y" } } : {}}
+      />
     </I18nProvider>
   );
   const { rerender, unmount } = render(tree(config));

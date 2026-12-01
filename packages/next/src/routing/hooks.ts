@@ -230,7 +230,10 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const store = useLocaleParamsStore() ?? NO_STORE;
   const entry = useSyncExternalStore(store.subscribe, store.get, none);
   // Values are for the page they were given on only.
-  const values = entry && entry.pathname === pathname ? entry.value : undefined;
+  const values =
+    entry && routing && entry.pathname === stripLocalePrefix(pathname, routing.locales)
+      ? entry.value
+      : undefined;
   return useCallback(
     (target: string) => switchLocalePath(routing, pathname, current, target, values),
     [routing, pathname, current, values],
