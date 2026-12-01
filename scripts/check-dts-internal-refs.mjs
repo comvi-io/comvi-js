@@ -42,10 +42,7 @@ export const DTS_PROCESS_LABEL =
  * Packages whose declarations still carry process labels another lot removes, with the reason;
  * the release plan's pattern above still applies to them. An entry is removed with its cleanup.
  */
-export const LABELS_PENDING = {
-  "@comvi/nuxt":
-    "its own module and routing comments (runtime/routing/*.d.ts), which the Nuxt lot of D1 cleans; its vendored routing core is clean",
-};
+export const LABELS_PENDING = {};
 
 export function isDeclarationFile(file) {
   return /\.d\.(ts|mts|cts)$/.test(file);
