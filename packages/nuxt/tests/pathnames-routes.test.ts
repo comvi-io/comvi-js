@@ -425,7 +425,7 @@ describe("the module's build errors: every code has a fixture", () => {
     alias_overlap: () =>
       generate(undefined, [
         ...scan().filter((p) => p.name !== "slug"),
-        { name: "info", path: "/info", alias: "/artikel/help", file: "/app/pages/info.vue" },
+        { name: "info", path: "/info", alias: "/blog/sale", file: "/app/pages/info.vue" },
       ]),
     listed_page: () =>
       generate(undefined, [
@@ -470,7 +470,7 @@ describe("the module's build errors: every code has a fixture", () => {
       '[@comvi/nuxt] The route name "p-id" of `pages/p/[[id]].vue` has the same route name as another page (`pages/p/[id].vue`): give one of them its own name with `definePageMeta({ name })`.',
     );
     expect(fixtures.alias_overlap).toThrow(
-      '[@comvi/nuxt] The alias "/artikel/help" of `pages/info.vue` is an alias that matches the URLs of `comvi.pathnames`: give the alias a path no page of the map has, or list the page under that path in `comvi.pathnames`.',
+      '[@comvi/nuxt] The alias "/blog/sale" of `pages/info.vue` is an alias that matches the URLs of `comvi.pathnames`: in some locale that URL is a page of `comvi.pathnames` (or another locale\'s path of one). Give the alias a path no page of the map answers.',
     );
     expect(fixtures.unsupported_page).toThrow(
       '[@comvi/nuxt] `pages/blog/post-[id].vue` ("/blog/post-:id()") has a path the module cannot read as a template, beside `comvi.pathnames` (`comvi.pathnames["/blog/[slug]"]` matches the same URLs): rename the page to whole-segment parameters (`[id].vue`), or give it a path the map does not match.',

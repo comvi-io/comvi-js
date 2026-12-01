@@ -689,3 +689,41 @@ describe("fix round 2, S-1: the page-meta check reads the top-level keys", () =>
     expect(() => checkPageMeta(page(code))).toThrow(expect.objectContaining({ code: "page_meta" })),
   );
 });
+
+describe("fix round 2, S-2: a literal alias beside a root dynamic page", () => {
+  const PAGES = (alias: string | string[]): NuxtPage[] => [
+    { name: "index", path: "/" },
+    { name: "about", path: "/about" },
+    { name: "blog-slug", path: "/blog/:slug()" },
+    { name: "slug", path: "/:slug(.*)*" },
+    { name: "old", path: "/old-about", alias },
+  ];
+  const MAP: PathnamesMap = {
+    "/about": { de: "/ueber" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+  };
+
+  it.each([5, 4] as const)(
+    "vue-router %d: accepted, the alias renders its page in every locale",
+    async (major) => {
+      vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+      const { router } = app(PAGES("/legacy-page"), MAP, major);
+      expect(await visit(router, "/legacy-page")).toEqual({ page: "old", params: {} });
+      expect(await visit(router, "/de/legacy-page", "de")).toEqual({
+        page: "old___de",
+        params: {},
+      });
+    },
+  );
+
+  it.each([
+    ["another locale moves it", "/blog/sale"],
+    ["a literal record", "/about"],
+    ["a localized literal record", "/ueber"],
+    ["with parameters", "/x/:id()"],
+  ])("rejected: %s", (_, alias) => {
+    expect(() => generateRoutes(PAGES(alias), opts(MAP), {})).toThrow(
+      expect.objectContaining({ code: "alias_overlap" }),
+    );
+  });
+});

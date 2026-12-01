@@ -16,8 +16,11 @@
 import { readFileSync } from "node:fs";
 import type { NuxtPage } from "@nuxt/schema";
 import {
+  encodePath,
   encodeSegment,
   formatUrl,
+  pathOf,
+  resolvePath,
   compilePathnames,
   intersects,
   localeFreeSegment,
@@ -331,27 +334,6 @@ export function checkPages(
       );
     }
   }
-  // Every alias of every page, against every record and key (fix round A5).
-  for (const s of all) {
-    for (const alias of toArray(s.page.alias)) {
-      if (typeof alias !== "string" || isExternal(alias)) continue;
-      const absolute = join(s.parent, alias);
-      if (splitLocalePrefix(absolute, locales).locale !== undefined) {
-        throw routeError(
-          "alias_locale",
-          `The alias "${alias}" of ${relPath(s.page.file)}`,
-          `: the module gives every locale its own URL; write the alias without the locale, or remove it.`,
-        );
-      }
-      if (overlaps(loose(absolute))) {
-        throw routeError(
-          "alias_overlap",
-          `The alias "${alias}" of ${relPath(s.page.file)}`,
-          `: give the alias a path no page of the map has, or list the page under that path in \`comvi.pathnames\`.`,
-        );
-      }
-    }
-  }
   if (Object.keys(listed).length) {
     try {
       validatePathnames(effective, locales, "@comvi/nuxt", { emptyRest: true, unprefixed });
@@ -363,6 +345,47 @@ export function checkPages(
         `${relPath(listed[key]!.page.file)} ("${key}")`,
         `, and the map then fails: ${(error as Error).message.replace("[@comvi/nuxt] ", "")} Add the page to \`comvi.pathnames\` with the paths it should have, or change its path.`,
       );
+    }
+  }
+  // Every alias of every page, against every record and key (fix rounds A5, 2 S-2). A
+  // LITERAL alias that overlaps the map is accepted only where it cannot take another page's
+  // URL: in every locale the core reads it as no page, or as a page whose URL there is the
+  // alias itself and whose record is not all-literal (vue-router ranks the static alias above
+  // that dynamic record; the identity check leaves alias routes alone).
+  const c = compilePathnames(effective, true);
+  for (const s of all) {
+    for (const alias of toArray(s.page.alias)) {
+      if (typeof alias !== "string" || isExternal(alias)) continue;
+      const absolute = join(s.parent, alias);
+      if (splitLocalePrefix(absolute, locales).locale !== undefined) {
+        throw routeError(
+          "alias_locale",
+          `The alias "${alias}" of ${relPath(s.page.file)}`,
+          `: the module gives every locale its own URL; write the alias without the locale, or remove it.`,
+        );
+      }
+      if (!overlaps(loose(absolute))) continue;
+      const literal = !absolute.includes(":");
+      const owned =
+        literal &&
+        !!c &&
+        locales.every((locale) => {
+          const r = resolvePath(c, absolute, locale, unprefixed, locale);
+          if (!r) return true;
+          if (r.t !== 0) return false;
+          const record =
+            (effective[r.key] && (effective[r.key] as Record<string, string>)[locale]) || r.key;
+          return pathOf(c, r, locale) === encodePath(absolute) && /[[\]]/.test(record);
+        });
+      if (!owned) {
+        throw routeError(
+          "alias_overlap",
+          `The alias "${alias}" of ${relPath(s.page.file)}`,
+          literal
+            ? `: in some locale that URL is a page of \`comvi.pathnames\` (or another locale's path of one). Give the alias a path no page of the map answers.`
+            : `: an alias with parameters cannot sit on the URLs of \`comvi.pathnames\`. Give it a literal path, or a path the map does not match.`,
+        );
+      }
     }
   }
   return effective;
