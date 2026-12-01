@@ -192,7 +192,7 @@ describe("a page outside i18n", () => {
     });
   }
 
-  it("<Link href='/admin'> in de and as a switch to fr: /admin (always)", () => {
+  it("<Link href='/admin'> in de is /admin (always); a switch to fr is inert (the page is in no locale)", () => {
     const routing = with_("always");
     render(
       <>
@@ -209,16 +209,18 @@ describe("a page outside i18n", () => {
       { wrapper: wrap("de", routing) },
     );
     expect(screen.getByTestId("a").getAttribute("href")).toBe("/admin");
-    expect(screen.getByTestId("b").getAttribute("href")).toBe("/admin");
+    expect(screen.getByTestId("b").hasAttribute("href")).toBe(false);
+    expect(screen.getByTestId("b").getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByTestId("c").getAttribute("href")).toContain('"pathname":"/admin"');
   });
 
-  it("push in de and with a locale: the unprefixed key path", () => {
+  it("push in de: the unprefixed key path; a push naming another locale does nothing", () => {
     const r = renderHook(() => useLocalizedRouter(), { wrapper: wrap("de", with_("always")) })
       .result.current;
     r.push("/admin");
     r.push("/admin", { locale: "fr" });
-    expect(nav.router.push.mock.calls.map((c) => c[0])).toStrictEqual(["/admin", "/admin"]);
+    expect(nav.router.push.mock.calls.map((c) => c[0])).toStrictEqual(["/admin"]);
+    expect(document.cookie).toContain("comvi_locale=en");
   });
 
   it("usePathname on /admin is /admin, on /fr/a-propos /about", () => {

@@ -223,6 +223,24 @@ describe("useSwitchLocalePath", () => {
 });
 
 describe("getAlternates with params", () => {
+  it("a name the page's key does not have is an error (param_unknown); undefined keeps the value", () => {
+    const routing = defineRouting(MAP);
+    let code: string | undefined;
+    try {
+      getAlternates(routing, { locale: "de", href: "/blog/hello", params: { de: { slugg: "x" } } });
+    } catch (error) {
+      code = (error as { code?: string }).code;
+    }
+    expect(code).toBe("param_unknown");
+    expect(
+      getAlternates(routing, {
+        locale: "de",
+        href: "/blog/hello",
+        params: { de: { slug: undefined } },
+      }).canonical,
+    ).toBe("/de/artikel/hello");
+  });
+
   it("each locale's own slug in hreflang and canonical", () => {
     expect(
       getAlternates(defineRouting(MAP), {

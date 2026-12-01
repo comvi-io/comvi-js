@@ -544,7 +544,8 @@ export function LocaleSwitcher() {
 redirects to the public one) and the public URL for the current one; `""` where the page has no
 URL in that locale. `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
-that gave them: they are dropped when it goes and ignored on any other URL.
+that gave them: they are dropped when it goes and ignored on any other URL. A name the page's key
+does not have is an error (`param_unknown`), and `undefined` keeps the current value.
 
 Limits:
 

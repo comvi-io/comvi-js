@@ -3,6 +3,7 @@ import {
   canonicalOf,
   compilePathnames,
   enabledIn,
+  outsideI18n,
   formatUrl,
   extractLocaleFromPath,
   pageUrl,
@@ -312,12 +313,17 @@ export const localizeUrlObject = (
 /**
  * Development only: an href that has no URL in a locale (`""` from the helper) because its
  * URL there is another page's (core round 3). Once per (href, locale). A locale where the
- * page is `false` (5.3) is the app's own configuration: no warning.
+ * page is `false`, and a switch to a page outside i18n (5.3), are the app's own
+ * configuration: no warning.
  */
 export function warnNoUrl(routing: Routing | null, href: string, locale: string): void {
   if (!__DEV__ || warned.has(`${locale}\n${href}`)) return;
   const page = routing && pageOf(routing, href);
-  if (page && !enabledIn(page.compiled, page.ref.key, locale)) return;
+  if (
+    page &&
+    (!enabledIn(page.compiled, page.ref.key, locale) || outsideI18n(page.compiled, page.ref.key))
+  )
+    return;
   warned.add(`${locale}\n${href}`);
   console.warn(
     `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
