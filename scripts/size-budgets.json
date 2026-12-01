@@ -439,6 +439,7 @@
       "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 9315,
       "ceilingBytes": 9315,
       "baseline": {
@@ -471,6 +472,7 @@
       "define": {
         "process.env.NEXT_RUNTIME": "\"edge\""
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 6060,
       "ceilingBytes": 6060,
       "baseline": {
@@ -489,6 +491,7 @@
       "define": {
         "process.env.NEXT_RUNTIME": "\"nodejs\""
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 11426,
       "ceilingBytes": 11426,
       "baseline": {
@@ -507,6 +510,7 @@
       "define": {
         "process.env.NEXT_RUNTIME": "\"edge\""
       },
+      "presentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 6799,
       "ceilingBytes": 6799,
       "baseline": {
@@ -522,6 +526,7 @@
       "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-domains.ts",
       "external": ["next", "next/*", "react", "react/*"],
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 14156,
       "ceilingBytes": 14156,
       "baseline": {
@@ -562,6 +567,7 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 14794,
       "ceilingBytes": 14794,
       "baseline": {
@@ -602,6 +608,7 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 18601,
       "ceilingBytes": 18601,
       "baseline": {
@@ -644,6 +651,8 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
+      "presentText": ["name:\"domains\""],
+      "absentText": ["name:\"alternateLinks\""],
       "gzipBudgetBytes": 19484,
       "ceilingBytes": 19484,
       "baseline": {
@@ -689,6 +698,7 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 15504,
       "ceilingBytes": 15504,
       "baseline": {
@@ -734,6 +744,7 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
       "gzipBudgetBytes": 19291,
       "ceilingBytes": 19291,
       "baseline": {
@@ -781,6 +792,7 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
+      "presentText": ["name:\"domains\""],
       "gzipBudgetBytes": 20553,
       "ceilingBytes": 20553,
       "baseline": {

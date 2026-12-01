@@ -12,7 +12,7 @@ import {
 } from "./url";
 import type { RequestInfo, RequestScope, RoutingPlugin } from "./plugins";
 import { requestHost } from "./host";
-import { BUILTIN } from "./brand";
+import { builtin } from "./brand";
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
 declare const __DEV__: boolean | undefined;
@@ -265,9 +265,8 @@ export function domainsUnprefixed(
  * selection, the host's scope and the destination of every URL of the request; the shared
  * unprefixed table of the domain defaults. Without `routing.domains` it does nothing.
  */
-export const domains: RoutingPlugin = {
+export const domains: RoutingPlugin = /* @__PURE__ */ builtin<RoutingPlugin>({
   name: "domains",
-  [BUILTIN]: true,
   destOf: (routing, host, protocol, basePath) =>
     routing.domains && routing.domains.length
       ? domainDestOf(routing.domains, routing.defaultLocale, host, protocol, basePath)
@@ -306,4 +305,4 @@ export const domains: RoutingPlugin = {
       },
     };
   },
-};
+});
