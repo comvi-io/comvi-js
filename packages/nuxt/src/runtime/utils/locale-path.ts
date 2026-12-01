@@ -1,7 +1,6 @@
 /**
  * Thin adapter over the shared locale-routing primitives: re-exports the shared
- * implementations and keeps the nuxt-side POSITIONAL `buildLocalizedPath`
- * signature the runtime composables and the global middleware call.
+ * implementations the runtime composables and the global middleware call.
  *
  * The import is `../_vendor/locale-routing`, a COMMITTED copy of
  * `packages/locale-routing/src/index.ts` (`pnpm --filter @comvi/nuxt vendor`,
@@ -10,7 +9,7 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import { prefixPath, splitPathAndSuffix, type LocalePrefixMode } from "../_vendor/locale-routing";
+import { finishUrl, splitPathAndSuffix, type LocalePrefixMode } from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -44,22 +43,6 @@ export function isQueryOrFragmentOnly(target: string): boolean {
 }
 
 /**
- * Build a localized path based on prefix mode.
- *
- * Preserves trailing slashes: if the input ends with "/" the output will too.
- *
- * @param path - Clean path (without locale prefix)
- */
-export function buildLocalizedPath(
-  path: string,
-  locale: string,
-  defaultLocale: string,
-  localePrefix: LocalePrefixMode,
-): string {
-  return prefixPath(path, locale, defaultLocale, localePrefix);
-}
-
-/**
  * The URL of a NAMED switch (routing contract 2.4): it always names its locale by its
  * prefix, so the default locale's path under `as-needed`, and every path under `never`,
  * gains one (`/en/about`, `/de/about`). The route middleware answers it with a 307 to the
@@ -70,12 +53,18 @@ export function buildLocalizedPath(
 export function switchPath(
   localized: string,
   locale: string,
-  defaultLocale: string,
-  localePrefix: LocalePrefixMode,
+  routing: {
+    defaultLocale: string;
+    localePrefix: LocalePrefixMode;
+    trailingSlash?: boolean;
+  },
 ): string {
+  const { defaultLocale, localePrefix } = routing;
   if (localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale))
     return localized;
   if (!localized.startsWith("/") || localized.startsWith("//")) return localized;
   const { pathname, suffix } = splitPathAndSuffix(localized);
-  return `/${locale}${pathname === "/" ? "" : pathname}${suffix}`;
+  // The core's prefix stage: the locale is one encoded segment (fix round B3); the slash policy
+  // (5.7) makes the prefixed root `/en/` under `true`.
+  return finishUrl({ ...routing, localePrefix: "always" }, pathname, locale) + suffix;
 }

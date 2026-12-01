@@ -274,7 +274,7 @@ export const domains: RoutingPlugin = {
       : undefined,
   // development and build only: Next's production build folds `__DEV__` and drops the validator
   check:
-    typeof __DEV__ === "undefined" || __DEV__
+    import.meta.dev !== false
       ? (routing, pkg) => validateDomains(routing.domains, routing.locales, pkg)
       : undefined,
   setup(routing) {

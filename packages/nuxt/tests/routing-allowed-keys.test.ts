@@ -1,7 +1,7 @@
 /**
  * Routing contract 2.1, the allowed keys (§6 gate) of the Nuxt module: every routing key
- * either changes a row of the shared matrix or throws `later` in this release (in Nuxt,
- * `pathnames` too, until lot B); an exception is data with its reason. The test walks
+ * either changes a row of the shared matrix or throws `later` in this release; an
+ * exception is data with its reason. The test walks
  * the exported list, not names written here.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ vi.mock("@nuxt/kit", () => ({
   addServerPlugin: vi.fn(),
   addRouteMiddleware: vi.fn(),
   extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
 }));
 
 const setup = async (options: Record<string, unknown>) => {
@@ -44,8 +45,8 @@ const setup = async (options: Record<string, unknown>) => {
   );
 };
 
-/** Keys a later 0.8 release implements in Nuxt: the shared ones and `pathnames` (lot B). */
-const NUXT_LATER = [...LATER_KEYS, "pathnames"];
+/** Keys a later 0.8 release implements in Nuxt: the shared ones (`pathnames` landed in lot B). */
+const NUXT_LATER = [...LATER_KEYS];
 const changing = keysThatChangeARow();
 
 /** The expected schema, written here independently of the exported list (review item 19). */
@@ -77,8 +78,7 @@ describe("comvi routing keys", () => {
     "%s changes a matrix answer, throws later, or is a recorded exception",
     async (key) => {
       if (NUXT_LATER.includes(key)) {
-        const value = key === "pathnames" ? { "/about": { de: "/ueber-uns" } } : true;
-        await expect(setup({ [key]: value })).rejects.toThrow("is not available yet");
+        await expect(setup({ [key]: true })).rejects.toThrow("is not available yet");
         return;
       }
       expect(

@@ -155,3 +155,23 @@ describe("@comvi/nuxt exports, from the packed tarball", () => {
     expect(statSync(join(pkg, "dist/runtime")).isDirectory()).toBe(true);
   });
 });
+
+describe("the module entry's value exports (fix round S2)", () => {
+  it("are exactly the documented ones: the module (default)", async () => {
+    const mod = await import("../src/module");
+    expect(Object.keys(mod).sort()).toEqual(["default"]);
+  });
+
+  it("the packed dist/module.mjs exports the module only", () => {
+    const text = readFileSync(join(pkgDir, "dist/module.mjs"), "utf8");
+    const exported = [...text.matchAll(/^export\s*\{([^}]*)\}/gm)].flatMap((m) =>
+      m[1]!.split(",").map((s) =>
+        s
+          .trim()
+          .split(/\s+as\s+/)
+          .pop()!,
+      ),
+    );
+    expect(exported.filter(Boolean).sort()).toEqual(["default"]);
+  });
+});

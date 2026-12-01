@@ -23,6 +23,7 @@ describe("nuxt's routing options are the shared schema", () => {
     expectTypeOf<NuxtI18nOptions["defaultLocale"]>().toEqualTypeOf<
       RoutingOptions["defaultLocale"]
     >();
+    expectTypeOf<NuxtI18nOptions["pathnames"]>().toEqualTypeOf<RoutingOptions["pathnames"]>();
   });
 
   it("rejects the spellings 0.5 does not have", () => {

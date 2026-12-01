@@ -1,0 +1,70 @@
+/**
+ * Every `comvi` options object a README code block shows goes through the module's own setup
+ * (lot D2): the option checks (`trailingSlash`, `redirectStatusCode`, unknown keys, `pathnames`
+ * by the shared grammar). A layer's snippet sets part of the options: the app's required ones
+ * (`locales`, `defaultLocale`, `timeZone`) are filled in under it.
+ */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@nuxt/kit", () => ({
+  defineNuxtModule: (definition: unknown) => definition,
+  createResolver: () => ({ resolve: (path: string) => `/resolved/${path}` }),
+  findPath: vi.fn(async () => undefined),
+  addPlugin: vi.fn(),
+  addTemplate: vi.fn(),
+  addImports: vi.fn(),
+  addComponent: vi.fn(),
+  addServerImports: vi.fn(),
+  addServerPlugin: vi.fn(),
+  addRouteMiddleware: vi.fn(),
+  extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
+}));
+
+const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
+/** The object literal after `comvi:` in a block (balanced braces). */
+function comviOf(code: string): Record<string, unknown> {
+  const start = code.indexOf("{", code.indexOf("comvi:"));
+  let depth = 0;
+  let end = start;
+  for (; end < code.length; end++) {
+    if (code[end] === "{") depth++;
+    if (code[end] === "}" && --depth === 0) break;
+  }
+  return new Function(`return (${code.slice(start, end + 1)})`)();
+}
+const blocks = [...README.matchAll(/```(?:ts|js|typescript|javascript)\b([^\n]*)\n([\s\S]*?)```/g)]
+  .filter((m) => /\bcomvi:\s*\{/.test(m[2]!))
+  .map((m) => ({ title: m[1]!.trim(), comvi: comviOf(m[2]!) }));
+
+describe("README comvi snippets build", () => {
+  it("covers the D2 options", () => {
+    const keys = blocks.flatMap((b) => Object.keys(b.comvi));
+    expect(keys).toContain("trailingSlash");
+    expect(keys).toContain("redirectStatusCode");
+  });
+
+  it.each(blocks)("$title", async ({ comvi }) => {
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await expect(
+      definition.setup(
+        { locales: ["en"], defaultLocale: "en", timeZone: "UTC", ...comvi },
+        {
+          hook: vi.fn(),
+          options: {
+            runtimeConfig: { public: {} },
+            srcDir: "/absent-src",
+            rootDir: "/absent-root",
+            build: { transpile: [] },
+            vite: { optimizeDeps: { include: [] } },
+            _layers: [{ cwd: "/absent-root", config: {} }],
+          },
+        },
+      ),
+    ).resolves.toBeUndefined();
+  });
+});

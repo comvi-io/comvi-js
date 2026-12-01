@@ -2388,6 +2388,83 @@ Provisional, owner 30.11.2026 — final ceilings are set by the owner at release
 
 The other Next rows did not move: edge 3,904, client 8,025, server 6,063, plugin 12,520.
 
+## 2026-12-01: lot B-Nuxt (localized pathnames in `@comvi/nuxt`), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Before:
+`a689580e` (routing integration after B1r); after: the lot's last commit. Three rows rebaselined to
+the measured value: budget = ceiling = ceil(measured × 1.05).
+
+| Row            | Before |  After |    Budget → new | What cost the bytes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------- | -----: | -----: | --------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-nuxt-client | 10,948 | 12,964 | 10,950 → 13,613 | measured cumulatively, one runtime file at a time over the base's: `useLocalePath` through the core's `formatUrl` (the compiled map, `resolveHref`, `pathOf`, the URL stages; the name table read `routeNameIn`) +1,362; the route middleware (`resolvePath` to the fixed point, decode and render locale, `samePath`, the trailing slash) +427; `useSwitchLocalePath` through the page identity (`currentPath`, params encoded once per segment) +115; `useLocaleHead` through `collectAlternates` +112. The validator is not in this graph (a gate bundles the client files and fails on `validatePathnames`) |
+| fw-nuxt-server | 11,421 | 13,430 | 11,975 → 14,102 | the same files: +1,351, +433, +125, +100                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| fw-nuxt-module | 18,360 | 22,669 | 18,793 → 23,803 | the route table of design note C.1–C.3 with the pages it lists, the module's build errors and the core functions it pulls (`compilePathnames`, `formatUrl`, `intersects`, `parseTemplate`, `rootTail`, `localeFreeSegment`): +3,536 (the generator stubbed out: 19,133); the rest +773: the runtime template that waits for the pages, the `pages:routerOptions` file, the name tables of the generator without a map, validation with the Nuxt grammar and the unprefixed table, the `never` stub (Node tooling, not shipped to a browser)                                                                     |
+
+Measured with `scripts/size-check.mjs`'s own `runSizeCheck` on the three rows, the runtime files
+reverted to `a689580e` and put back one at a time (client 10,948 → 12,310 → 12,737 → 12,852 →
+12,964; server 11,421 → 12,772 → 13,205 → 13,330 → 13,430). gzip is not additive across rows.
+
+Re-measured after merging `routing/integration` @ `4ec3c616` (B1r round 2) into the lot, same rule:
+
+| Row            | Integration `4ec3c616` | This lot after the merge |    Budget → new | Lot's cost |
+| -------------- | ---------------------: | -----------------------: | --------------: | ---------: |
+| fw-nuxt-client |                 10,981 |                   13,079 | 13,613 → 13,733 |     +2,098 |
+| fw-nuxt-server |                 11,455 |                   13,546 | 14,102 → 14,224 |     +2,091 |
+| fw-nuxt-module |                 18,649 |                   23,009 | 23,803 → 24,160 |     +4,360 |
+
+The split per piece is the one above (measured before the merge); the merge adds the round-2
+core (`localeOf`, case-insensitive `localeFreeSegment`, the `finishUrl` prefix rule, the new
+checks) to what the lot's files pull in.
+
+## 2026-12-01: lot B-Nuxt fix round (two reviews), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Every Nuxt row
+rebaselined to its measured value (budget = ceiling = ceil(measured × 1.05)); two rows added: the
+same graphs in an app WITH `comvi.pathnames` (`#build/comvi.pathnames` is `runtime/routing/with-map`).
+The no-map rows measure `runtime/routing/no-map` (the prefix only: no matcher, no name table; the
+vendored core's development test is `import.meta.dev !== false`, so error texts and work counters
+fold away in production).
+
+| Row                | Lot A (integration) | Lot B-Nuxt (`f8bb7c73`) | Fix round |    Budget → new |
+| ------------------ | ------------------: | ----------------------: | --------: | --------------: |
+| fw-nuxt-client     |              10,981 |                  13,079 |    11,678 | 13,733 → 12,262 |
+| fw-nuxt-client-map |                   — |                       — |    13,776 |      new 14,465 |
+| fw-nuxt-server     |              11,455 |                  13,546 |    12,128 | 14,224 → 12,735 |
+| fw-nuxt-server-map |                   — |                       — |    14,189 |      new 14,899 |
+| fw-nuxt-module     |              18,649 |                  23,009 |    26,159 | 24,160 → 27,467 |
+
+What an app without a map still pays over lot A (+697 client), measured one runtime file at a
+time over the integration runtime (before the round-3 inert link and `pathIn`): the no-map
+implementation itself (naming rule read from the end, prefix-only URL helpers) about +225 (it
+replaces inline code), `useLocaleHead` through `collectAlternates` (no hreflang under `never`)
++153, the middleware's verdict call +96, `useLocalePath` (locale check, named target from the
+route) +64, `<NuxtLinkLocale>` locale check +19, `useSwitchLocalePath` +16; round 3 added the
+inert link of `<NuxtLinkLocale>` and `pathIn` (with-map only) — about +120 on the no-map row.
+The module row (+3,150 over the lot's) carries the fix round's build checks (aliases, unsupported
+and root-optional pages, case-insensitive listing, page meta, early404, reruns) and the core's
+round 3 (+462 on the integration branch).
+
+## 2026-12-01: lot B-Nuxt fix round 2 (re-review), Node v24.22.1
+
+Provisional, owner 30.11.2026. Measured after merging `routing/integration` @ `6c57c436` (the Next
+adapter, lot C1's core additions); every Nuxt row rebaselined: budget = ceiling = ceil(measured ×
+1.05). Also repaired: the merged JSON carried a B-Next note in the NAME of `fw-nuxt-client`
+(moved back to `fw-next-client-default`'s note).
+
+| Row                | Fix round 1 | Fix round 2 |    Budget → new |
+| ------------------ | ----------: | ----------: | --------------: |
+| fw-nuxt-client     |      11,678 |      11,845 | 12,262 → 12,438 |
+| fw-nuxt-client-map |      13,776 |      14,473 | 14,465 → 15,197 |
+| fw-nuxt-server     |      12,128 |      12,434 | 12,735 → 13,056 |
+| fw-nuxt-server-map |      14,189 |      15,019 | 14,899 → 15,770 |
+| fw-nuxt-module     |      26,159 |      27,548 | 27,467 → 28,926 |
+
+What moved: the direct-entry spelling check in the middleware (request line, external
+redirect), the cookie written once after the verdict, the inert link's custom slot and attribute
+filter (both rows); `pathIn`'s round-trip read and the exact/decoded verdict (map rows); the
+core's C1 additions on the integration branch (`unprefixedLocales`, new codes) in every row;
+the module's page-meta key reader, alias rule, unreadable-page check and hook choice.
+
 ## 2026-12-01: lot C1-core (`false`, template hrefs, translated params), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. No row fails:
@@ -2431,6 +2508,50 @@ What cost the bytes: S2, the stage-4 prefix decision factored out of `finishUrl`
 helper that `pageUrl` shares (every row that bundles `finishUrl`); N1/N2, the `false_overlap`
 sentence and fix and the longer `false_param` sentence (the rows that keep the validator's
 text: the Next proxy and the Nuxt module). S1, S3, N3/N4, N9 and the tests moved no row.
+
+## 2026-12-01: lot C1-Nuxt (`false`, `never` + `pathnames`, params, `useLocaleParams`), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Four rows
+rebaselined to the measured value (budget = ceiling = ceil(measured × 1.05)); `fw-nuxt-module`
+moved within its budget. The four runtime fixtures now import `#build/comvi.pathnames`'s module
+as a namespace (`import * as routing`), as the template's `export *` does, instead of listing
+its exports by name (the list went stale when the routing API changed): at the lot's start that
+alone is +82 / +94 / +79 / +109 B (client / client-map / server / server-map). Measured with
+`runSizeCheck` on the Nuxt rows, `packages/nuxt/src` checked out at each lot commit and built
+(the fixtures as at the end):
+
+| Step (commit)                                                             |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`1e9bbefa`, integration 266ae143 merged)                           |     11,927 |     14,567 |     12,513 |     15,128 |     27,677 |
+| A build: `false` routes, `false_nested`, core U (`642777a8`)              |          0 |          0 |          0 |          0 |       +299 |
+| A middleware: t 1 / t 2, reselection, 404 (`392ded42`)                    |       +280 |       +217 |       +265 |       +210 |          0 |
+| A composables/head: `routeUrl`, `alternatesOf`, inert switch (`2a05693c`) |         −3 |       +124 |         −4 |       +127 |          0 |
+| B `never` + `pathnames`: slug, `___default` names (`1c96a677`)            |        +66 |       +127 |        +60 |       +131 |        +74 |
+| C params: `encodeCaptures`, template form (`ec735cd0`)                    |        +53 |       +110 |        +56 |       +125 |          0 |
+| C `useLocaleParams` (`0d0f0dd7`)                                          |       +150 |       +225 |       +126 |       +188 |         +7 |
+| fixes from the real app (`8b6d809a`)                                      |        +34 |        +41 |        +30 |        +39 |          0 |
+| core review round merged (`6d932f76`)                                     |         −2 |       +191 |        +12 |       +184 |       +332 |
+| review pick-up: reselection by `pageUrl` (`d6cfbbc6`)                     |        +17 |         +8 |        +10 |        +13 |          0 |
+| **end**                                                                   | **12,522** | **15,610** | **13,068** | **16,145** | **28,389** |
+
+Budgets: client 12,438 → 13,149; client-map 15,197 → 16,391; server 13,056 → 13,722; server-map
+15,770 → 16,953; module 28,926 (unchanged). An app without a map still ships no matcher (the
+esbuild graph gate and the client text checks are unchanged and green); what it pays is the
+middleware's 5.3 branches, `useLocaleParams` (consulted by the switch, the link and the head) and
+the `alternates`/`routeUrl` seam.
+
+After the table above (same day, same method, no budget changed):
+
+| Step (commit)                                                                                                                                     |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| docs-snippets and smoke only (`780c749b`)                                                                                                         |     12,522 |     15,610 |     13,068 |     16,145 |     28,389 |
+| core `hasUrl` merged (`fb19f8e6`)                                                                                                                 |          0 |        +26 |          0 |        +25 |        +23 |
+| values validated per locale (production: no URL; development: thrown where given), inert `to=""` (`18b9f131`, with `pageUrl` for the reselection) |        +24 |       +206 |        +20 |       +193 |          0 |
+| the reselection through the core's `hasUrl` instead of `pageUrl`                                                                                  |          0 |        +11 |          0 |        +15 |          0 |
+| **end**                                                                                                                                           | **12,546** | **15,853** | **13,088** | **16,378** | **28,412** |
+
+In the Nuxt graphs `pageUrl` stays (the links and the head need the URL string), so `hasUrl` adds its
+own small function rather than saving the encoder: +11 / +15 B on the map rows.
 
 ## 2026-12-01: lot C1-Next (`false`, template hrefs, translated params in `@comvi/next`), Node v24.22.1
 
@@ -2480,6 +2601,42 @@ built as a plain URL with the base path and the query. The client fixture render
 only: the navigation items (BLOCKER, 1, 2, 5, 6, 11) add bytes no fixture measures. Budgets
 lowered to ceil(measured × 1.05).
 
+## 2026-12-01: lot C1-Nuxt fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026. Same method as the C1-Nuxt table (the Nuxt rows, `packages/nuxt/src`
+at each commit, the fixtures as at the end). Four rows rebaselined (budget = ceiling =
+ceil(measured × 1.05)); `fw-nuxt-module` within budget.
+
+| Step (commit)                                                                                  |     client | client-map |     server | server-map |     module |
+| ---------------------------------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`4492326a`; the integration merge `84fc8338` moved nothing)                             |     12,546 |     15,853 |     13,088 |     16,378 |     28,412 |
+| S3 no `/undefined`: 404 when the rendered locale has no URL (`2083c4f7`)                       |        +11 |        +26 |        +23 |        +25 |          0 |
+| S4 Accept-Language among the allowed locales (`56ef976a`)                                      |         +8 |         +8 |         +9 |         +7 |          0 |
+| S8 numbers in params (`183ee849`)                                                              |          0 |        +59 |          0 |        +60 |          0 |
+| S5 the reselection's followed run writes no cookie (`0a3f23f0`)                                |        +52 |        +48 |        +52 |        +52 |          0 |
+| S1/S2/N4 useLocaleParams per component, any page through the router, dev re-check (`bb4df7ea`) |       +595 |       +583 |       +635 |       +624 |          0 |
+| S1c parent values while active (`9da508a4`)                                                    |         +2 |         +2 |         +3 |         +2 |          0 |
+| S6/S7 a nested section out of i18n (`eca2dc4c`)                                                |          0 |          0 |          0 |          0 |       +123 |
+| S9 the 5.3 branch and the slug read behind `#build/comvi.pathnames` (`42a2a5d0`)               |        −17 |       +143 |        −17 |       +145 |          0 |
+| N2 inert slot props (`4be74d7a`)                                                               |        +20 |        +18 |        +20 |        +20 |          0 |
+| N6 no dead never records (`c00ef3c0`)                                                          |          0 |          0 |          0 |          0 |       +118 |
+| N5 no cookie in the error app (`33436bf2`)                                                     |         −1 |          0 |         +6 |         +6 |          0 |
+| **end**                                                                                        | **13,216** | **16,740** | **13,819** | **17,319** | **28,653** |
+
+Budgets: client 13,149 → 13,877; client-map 16,391 → 17,577; server 13,722 → 14,510; server-map
+16,953 → 18,185. What an app without a map pays for S2 (useLocaleParams off the map: the
+component-bound slot, the merge over the route's params, the router resolution, the head
+override): about +595 B of the +670. S9 moved the 5.3 branch out of the no-map graph (−17 B on
+the no-map rows; the map rows carry it, +143/+145). The fixtures keep the namespace import: an
+app's bundle keeps every export of `#build/comvi.pathnames` that a runtime file imports, which
+is all of them.
+
+After the merge of `routing/integration` @ `21763972` (Next's D2, the core's 5.7/5.9 checks):
+`fw-nuxt-module` 28,653 → 28,942 (+289, the vendored core the module bundles), budget 28,926 →
+30,390. The Nuxt runtime rows did not move. `fw-next-middleware-edge` (4,616 vs 4,589) and
+`fw-next-proxy-node` (8,177 vs 8,121) fail on the integration branch itself (`packages/next` and
+`packages/locale-routing` are identical to it): left to the Next lot.
+
 ## 2026-12-01: lot D2 (core + Next: 5.7 `trailingSlash`, 5.9 `redirectStatusCode`, 5.1 `createRedirect`, X1, X2), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
@@ -2515,6 +2672,33 @@ commit on `routing/integration` (the core and the adapter checked out at each co
 - `fw-next-plugin-node` was not walked per commit (the plugin is unchanged): the figure is the
   final run's.
 
+## 2026-12-01: lot D2-Nuxt (5.7 `trailingSlash`, 5.9 `redirectStatusCode`, layers, X1), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit (`packages/nuxt/src` at each commit, `pnpm --filter @comvi/nuxt build`,
+`node scripts/size-check.mjs`); start = the merge of `routing/integration` @ `cfba2c1d`
+(`0c7eb630`; +85/+85/+75/+72/0 over `f8fc11ca` from the vendored core). Every row within
+budget: nothing rebaselined.
+
+| Step (commit)                                                       |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| start (`0c7eb630`)                                                  |     13,301 |     16,812 |     13,894 |     17,391 |     28,942 |
+| X1 the reader takes the core's candidates (`21ec522b`)              |         −2 |         −3 |          0 |         −3 |          0 |
+| A `trailingSlash` in every URL, settle ignores a slash (`c6d8cf77`) |        +66 |        +75 |        +70 |        +68 |       +195 |
+| `""` is no URL in `localePath` (`4564623c`)                         |         +4 |         +3 |         +5 |         +3 |          0 |
+| B `redirectStatus` for every redirect (`0c172eb2`)                  |        +93 |        +80 |        +92 |        +96 |        +29 |
+| B a path-locale redirect defers the cookie (`82c924cd`)             |        +27 |        +17 |        +15 |        +28 |          0 |
+| D layers: lookup in `_layers`, `layer_merge` (`e2a2f224`)           |          0 |          0 |          0 |          0 |       +283 |
+| **end**                                                             | **13,489** | **16,984** | **14,076** | **17,583** | **29,449** |
+
+- A (runtime): the policy threaded into every `RoutingShape` and `switchPath`, stage 5 on the
+  router's URLs of `useLocaleParams`, `bare()` in `settle` (both implementations), the outside-i18n
+  URL through `finishUrl`. A (module): the value check, `checkRouterSlash` and `slash_strict`.
+- B (runtime): `redirectStatus` and `LocaleVia` in the middleware, the `writes` record and
+  `dropsPrefix`; the deferral reuses the follow-up mark. B (module): the status value check.
+- D is build-time only (module row). An app without a map pays A and B in the middleware and the
+  link helpers (+188 B client), no map-only part.
+
 ## 2026-12-01: lot D2 fix round (core + Next), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
@@ -2538,6 +2722,41 @@ commit (core and adapter sources checked out at each commit, built, `size-check`
   through `prefixUse`.
 - S5 adds 0 to every row (no fixture renders `<Link>` or calls `getPathname`).
 - Nuxt rows: at `cfba2c1d` and the final commit only (+9 each: N1 in the vendored core).
+
+## 2026-12-01: lot D2-Nuxt fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026. Same method (per commit, `packages/nuxt/src` at each commit).
+Start = `d82402a9` (13,489 / 16,984 / 14,076 / 17,583 / 29,449). All within budget; nothing
+rebaselined.
+
+| Step (commit)                                                 |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| S2 `SET_ASIDE` off the entry (`967c43d9`)                     |          0 |          0 |          0 |          0 |         +2 |
+| S1 every array option from two layers (`60e2b78d`)            |          0 |          0 |          0 |          0 |        +75 |
+| N6 `getPathname("")` (`f2be258e`; no fixture imports it)      |          0 |          0 |          0 |          0 |          0 |
+| N2 required `locales`/`defaultLocale` (`aec2950c`)            |          0 |          0 |          0 |          0 |        +80 |
+| N7 dev-only strict warning (`f99dfccb`; folded in production) |         −1 |          0 |          0 |          0 |          0 |
+| N8 the generate warning (`7049b306`)                          |          0 |          0 |          0 |          0 |       +132 |
+| merge `08166c60` (vendored core: fail-safe status and slash)  |        +39 |        +39 |        +34 |        +37 |         +8 |
+| mirror S2 `dropsPrefix` by the mode (`53bdb462`)              |         +3 |         −5 |        +11 |         +5 |          0 |
+| mirror S5 `{ path: "" }` is no URL (`1b2b8e14`)               |        +21 |        +19 |        +19 |        +20 |          0 |
+| **end**                                                       | **13,551** | **17,037** | **14,140** | **17,645** | **29,746** |
+
+## 2026-12-01: integration glue (Nuxt takes `trailingSlash`/`redirectStatusCode` from the core), Node v24.22.1
+
+Measured at `81d46db2` (core and Nuxt sources at that commit, built, `size-check`) and at the
+glue commits. Every other row is unchanged; nothing rebaselined.
+
+| Row                | before |  after | delta |
+| ------------------ | -----: | -----: | ----: |
+| fw-next-proxy-node |  8,300 |  8,284 |   −16 |
+| fw-nuxt-client     | 13,551 | 13,552 |    +1 |
+| fw-nuxt-server-map | 17,645 | 17,644 |    −1 |
+| fw-nuxt-module     | 29,746 | 29,634 |  −112 |
+
+- Core: `ADAPTER_LATER_KEYS` loses its `@comvi/nuxt` entry (−16 in the proxy row, which keeps
+  the build-time check; ±1 in two Nuxt runtime rows from the vendored copy's compression).
+- Nuxt module: `SET_ASIDE` and the module's own copy of the two value checks removed (−112).
 
 ## 2026-12-01 — lot D1-core (`routing/d1-core`), Node v24.22.1
 

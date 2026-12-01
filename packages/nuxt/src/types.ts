@@ -35,6 +35,7 @@ export type {
 import type {
   LocaleCookieConfig,
   LocaleDetectionConfig,
+  PathnamesMap,
   ResolvedLocaleDetection as SharedResolvedLocaleDetection,
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
@@ -51,8 +52,7 @@ export interface NuxtI18nOptions {
   locales: (string | LocaleObject)[];
 
   /**
-   * The locale of a URL or request that names no supported one.
-   * @default 'en'
+   * The locale of a URL or request that names no supported one. Required.
    */
   defaultLocale: string;
 
@@ -80,6 +80,32 @@ export interface NuxtI18nOptions {
 
   /** Where a URL that names no locale reads it from, or `false` for none. */
   localeDetection?: LocaleDetectionConfig | false;
+
+  /**
+   * Every URL the module makes (links, the language switch, canonical and hreflang, every
+   * redirect of the route middleware) ends with one `/` (`true`) or none (`false`). The root
+   * is `/de/` under `true`; a last segment with a dot (`/v1.2`) keeps no slash. The middleware
+   * never redirects a request for its slash alone: both spellings are the same page.
+   * Unset: the slash as the link was written.
+   */
+  trailingSlash?: boolean;
+
+  /**
+   * The HTTP status of a routing redirect whose locale the URL itself names (its prefix, or the
+   * default locale a path without one is) and that writes no cookie: 301, 302, 303, 307 or 308.
+   * Every other routing redirect is 307: a locale from the cookie, a header or the query may
+   * change on the next visit, and a cached permanent redirect would keep the old answer.
+   * @default 307
+   */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+
+  /**
+   * Localized pathnames: a page's path (its file's route, the key) and its path in each locale
+   * that renames it. A translation renames literal segments only; `[name]`, `[[name]]` and
+   * `[...name]` keep their place and name.
+   * @example { "/about": { de: "/ueber-uns" }, "/blog/[slug]": { de: "/artikel/[slug]" } }
+   */
+  pathnames?: PathnamesMap;
 
   /**
    * The time zone both the server and the browser format dates in. Required: a server
@@ -187,12 +213,20 @@ export interface NuxtI18nRuntimeConfig {
     head?: boolean;
     localeCookie: ResolvedLocaleCookie | false;
     localeDetection: ResolvedLocaleDetection | false;
+    /** `comvi.trailingSlash` (routing contract 5.7); absent: as written. */
+    trailingSlash?: boolean;
+    /** `comvi.redirectStatusCode` (routing contract 5.9); absent: 307. */
+    redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
   };
 }
 
 declare module "@nuxt/schema" {
   interface NuxtConfig {
-    comvi?: NuxtI18nOptions;
+    /**
+     * Partial: a layer sets part of the options and Nuxt merges the layers (routing contract
+     * 5.10); the module's build checks what the merged options must have (`timeZone`).
+     */
+    comvi?: Partial<NuxtI18nOptions>;
   }
   interface NuxtOptions {
     comvi?: NuxtI18nOptions;

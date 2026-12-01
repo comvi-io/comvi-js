@@ -1,12 +1,8 @@
-import { useRuntimeConfig, useRoute } from "#app";
-import {
-  stripLocalePrefix,
-  buildLocalizedPath,
-  splitPathAndSuffix,
-  setQueryParamInSuffix,
-  switchPath,
-} from "../utils/locale-path";
+import { useRuntimeConfig, useRoute, useRouter } from "#app";
+import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
+import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
+import { offMapPath, useCurrentParams } from "./useLocaleParams";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -36,10 +32,13 @@ import { useLocale } from "../utils/locale";
  */
 export function useSwitchLocalePath() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix, localeDetection } = config.public.comvi;
+  const { locales, defaultLocale, localePrefix, localeDetection, trailingSlash } =
+    config.public.comvi;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const current = useLocale();
+  const currentParams = useCurrentParams();
+  const router = useRouter();
 
   /**
    * @param locale - must be in the configured locales list; an unknown one
@@ -58,16 +57,23 @@ export function useSwitchLocalePath() {
 
     const { pathname, suffix } = splitPathAndSuffix(route.fullPath || route.path);
 
-    // A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
-    // one `/` in the core's `finishUrl` (through `buildLocalizedPath`).
-    const cleanPath = stripLocalePrefix(pathname, locales);
-
-    // Apply prefix based on mode and keep the configured locale query in sync.
-    const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
+    // The page on screen in the target locale (a page of `comvi.pathnames` by its route name
+    // and params), else the path without its prefix; a switch to another locale names it by its
+    // prefix. A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
+    // one `/` in the core's `finishUrl`. No URL there (switched off, another page's URL, or a
+    // page outside i18n): "" (5.3).
+    const settings = { locales, defaultLocale, localePrefix, trailingSlash };
+    const sw = locale !== current.value;
+    const values = currentParams(route);
+    // A page off the map: its values merged over its params, through the router (fix S2).
+    const off = isMapped(route)
+      ? undefined
+      : offMapPath(router, route, locale, values, settings, (n, l) => routeNameIn(n, l, settings));
     const localizedPath =
-      locale === current.value
-        ? publicPath
-        : switchPath(publicPath, locale, defaultLocale, localePrefix);
+      off === undefined
+        ? routeUrl(route, pathname, locale, settings, sw, values)
+        : off && (sw ? switchPath(off, locale, settings) : off);
+    if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it
     // does not carry is not added.
     const localizedSuffix =

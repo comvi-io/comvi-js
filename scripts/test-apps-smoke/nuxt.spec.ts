@@ -898,11 +898,20 @@ test("17: the whole catalog route missing (under /api and outside it): the marke
 });
 
 /**
+ * The app has the pathnames fixture's root catch-all (`[...slug].vue`) or not: the Nuxt 3 app
+ * removes it in its nuxt.config (fix round E3), so a path no page matches is still a 404
+ * through the route middleware there.
+ */
+const HAS_CATCH_ALL = !fs
+  .readFileSync(path.join(APP_DIR, "nuxt.config.ts"), "utf8")
+  .includes("comvi-e2e: no root catch-all");
+/**
  * Nuxt versions that print their own `[nuxt] error caught during app initialization … Page not
- * found` when a 404 page hydrates: a plain Nuxt app without Comvi prints it on exactly these
- * (the floors of the peer range; Nuxt 4.0.0 with nitropack 2.12.9), not on 3.21.11 or 4.6.2
- * (packages/nuxt/README.md, Version notes). Test 18 lets through that one message on them, and
- * requires it, so the exclusion cannot outlive the defect unnoticed.
+ * found` when a 404 page that NO route matches hydrates: a plain Nuxt app without Comvi prints it
+ * on exactly these (the floors of the peer range; Nuxt 4.0.0 with nitropack 2.12.9), not on
+ * 3.21.11 or 4.6.2 (packages/nuxt/README.md, Version notes). Test 18 lets that one message
+ * through on them, and requires it, so the exclusion cannot outlive the defect unnoticed. With
+ * the root catch-all a route always matches and no version prints it.
  */
 const NUXT_404_HYDRATION_MESSAGE = ["3.7.0", "4.0.0"];
 const NUXT_VERSION: string = JSON.parse(
@@ -916,12 +925,13 @@ test("18: a translated error page is unchanged", async ({ page, request, errors 
     ["/xx/nope", "en"],
   ] as const) {
     const r = await get(request, url, { accept: "text/html" });
+    if (url === "/xx/nope") expect(r.status(), url).toBe(404);
     expect(testText(await r.text(), "error-title"), url).toBe(catalog(locale)["home.title"]);
   }
   await page.goto("/xx/nope");
   await hydrated(page);
   await expect(id(page, "error-title")).toHaveText(EN["home.title"]);
-  if (NUXT_404_HYDRATION_MESSAGE.includes(NUXT_VERSION)) {
+  if (!HAS_CATCH_ALL && NUXT_404_HYDRATION_MESSAGE.includes(NUXT_VERSION)) {
     const at = errors.findIndex((e) =>
       /^error: \[nuxt\] error caught during app initialization \S+: Page not found: \/xx\/nope(\n|$)/.test(
         e,
@@ -953,4 +963,521 @@ test("18b: an outside request carrying the catalog header gets a 404 and leaves 
       expect(testText(await r.text(), "title"), url).toBe(catalog(locale)["home.title"]);
     }
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Lot B-Nuxt: localized pathnames (`comvi.pathnames` in the app's nuxt.config). Each row: the
+// URL, then the page the visitor ends on (its key and params, rendered by `PageMark`), the
+// final pathname, and how many redirects it took, on a direct entry (the server, every
+// redirect followed by hand) and on a client navigation (the router's guards counted).
+// ---------------------------------------------------------------------------------------------
+
+const UK_ABOUT = "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81";
+const PATHNAMES: Array<{
+  url: string;
+  /** the page's key (`null`: the index page, which shows no mark) */
+  page: string | null;
+  /** only in the app with the root catch-all */
+  catchAll?: boolean;
+  params: Record<string, unknown>;
+  final: string;
+  redirects: number;
+  /** A direct entry that differs from a client navigation (what the server is handed). */
+  entry?: { final: string; redirects: number };
+}> = [
+  // a literal page, and another locale's literal redirecting to this locale's
+  { url: "/de/ueber-uns", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 0 },
+  { url: "/de/about", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 1 },
+  // (`/en/ueber-uns` is the root catch-all's URL in English here: a listed `[...slug]` is
+  // every locale's own record, read before another locale's literal. The matrix row without
+  // a catch-all redirects it to `/about`.)
+  // [slug]
+  {
+    url: "/de/artikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 0,
+  },
+  {
+    url: "/de/blog/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
+  },
+  // a static sibling beside the dynamic page, and the case rule (F.2 #23)
+  { url: "/de/artikel/neu", page: "/blog/new", params: {}, final: "/de/artikel/neu", redirects: 0 },
+  {
+    url: "/de/artikel/NEU",
+    page: "/blog/[slug]",
+    params: { slug: "NEU" },
+    final: "/de/artikel/NEU",
+    redirects: 0,
+  },
+  // [...path], empty and not
+  { url: "/de/doku", page: "/docs/[...path]", params: {}, final: "/de/doku", redirects: 0 },
+  {
+    url: "/de/doku/a/b",
+    page: "/docs/[...path]",
+    params: { path: ["a", "b"] },
+    final: "/de/doku/a/b",
+    redirects: 0,
+  },
+  // the canonical owner (B.3): one redirect, never one per hop
+  { url: "/de/neu/sale", page: "/news/sale", params: {}, final: "/de/rabatt", redirects: 1 },
+  { url: "/de/neu/7", page: "/news/[id]", params: { id: "7" }, final: "/de/neu/7", redirects: 0 },
+  // a nested child (its own record; the parent renders around it)
+  {
+    url: "/de/mannschaft/anna",
+    page: "/team/[member]",
+    params: { member: "anna" },
+    final: "/de/mannschaft/anna",
+    redirects: 0,
+  },
+  // a root catch-all outside the map beside translated routes (F.2 #24)
+  {
+    catchAll: true,
+    url: "/de/cms/x",
+    page: "/[...slug]",
+    params: { slug: ["cms", "x"] },
+    final: "/de/cms/x",
+    redirects: 0,
+  },
+  {
+    catchAll: true,
+    url: "/cms/x",
+    page: "/[...slug]",
+    params: { slug: ["cms", "x"] },
+    final: "/cms/x",
+    redirects: 0,
+  },
+  // a value outside ASCII in both hex cases, and an encoded slash kept as one segment
+  { url: UK_ABOUT, page: "/about", params: {}, final: UK_ABOUT, redirects: 0 },
+  {
+    url: UK_ABOUT.toLowerCase(),
+    page: "/about",
+    params: {},
+    final: UK_ABOUT,
+    redirects: 1,
+  },
+  {
+    url: "/de/artikel/a%2Fb",
+    page: "/blog/[slug]",
+    params: { slug: "a/b" },
+    final: "/de/artikel/a%2Fb",
+    redirects: 0,
+  },
+  // fix rounds A1 and 2 B-1: another spelling of the static page's URL goes to it (the [slug]
+  // page never renders), on direct entry as on a client navigation.
+  {
+    url: "/de/artikel/%6Eeu",
+    page: "/blog/new",
+    params: {},
+    final: "/de/artikel/neu",
+    redirects: 1,
+  },
+  {
+    url: "/de/%61rtikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
+  },
+  // fix round A2: a locale prefix in another case is one redirect to the configured case
+  { url: "/DE", page: null, params: {}, final: "/de", redirects: 1 },
+  { url: "/DE/", page: null, params: {}, final: "/de", redirects: 1 },
+  {
+    url: "/DE/artikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
+  },
+  { url: "/DE/ueber-uns", page: "/about", params: {}, final: "/de/ueber-uns", redirects: 1 },
+  {
+    url: "/De/doku/a",
+    page: "/docs/[...path]",
+    params: { path: ["a"] },
+    final: "/de/doku/a",
+    redirects: 1,
+  },
+  // fix round A3, lot D2 (5.7): /de/ is the index page, answered where it stands (no redirect
+  // for a slash alone)
+  { url: "/de/", page: null, params: {}, final: "/de/", redirects: 0 },
+];
+
+/** The innermost page mark (a nested child renders inside its parent's). */
+const markOf = (html: string) => {
+  const m = [
+    ...markup(html).matchAll(/data-page="([^"]*)" data-testid="page-mark"[^>]*>([^<]*)</g),
+  ].pop();
+  return m && { page: m[1]!, params: JSON.parse(m[2]!.replace(/&quot;/g, '"')) };
+};
+
+const ROWS = PATHNAMES.filter((row) => HAS_CATCH_ALL || !row.catchAll);
+
+test("19a: pathnames, direct entry: the page, its params, the final URL and the redirect count", async ({
+  request,
+}) => {
+  for (const row of ROWS) {
+    let url = row.url;
+    let redirects = 0;
+    let r = await get(request, url, {
+      cookie: `comvi_locale=${row.final.split("/")[1] === "de" ? "de" : row.final.startsWith("/uk") ? "uk" : "en"}`,
+    });
+    // Every Location followed whole (path, query and hash), as a browser does.
+    while (r.status() === 307 && redirects < 3) {
+      redirects++;
+      const next = new URL(r.headers()["location"]!, new URL(url, BASE));
+      url = next.pathname;
+      r = await get(request, next.pathname + next.search + next.hash);
+    }
+    const want = row.entry ?? row;
+    expect({
+      url: row.url,
+      status: r.status(),
+      final: url,
+      redirects,
+      mark: markOf(await r.text()),
+    }).toEqual({
+      url: row.url,
+      status: 200,
+      final: want.final,
+      redirects: want.redirects,
+      mark: row.page === null ? undefined : { page: row.page, params: row.params },
+    });
+  }
+  // A path outside the CMS (or no page at all) is the app's 404, as before.
+  expect((await get(request, "/de/nope")).status()).toBe(404);
+});
+
+test("19b: pathnames, canonical and hreflang name each locale's own path of the page", async ({
+  request,
+}) => {
+  const html = await (await get(request, "/de/artikel/hello")).text();
+  expect(html).toMatch(/<link rel="canonical" href="https:\/\/example.com\/de\/artikel\/hello">/);
+  for (const [lang, href] of [
+    ["en-US", "/blog/hello"],
+    ["de-DE", "/de/artikel/hello"],
+    ["uk-UA", "/uk/blog/hello"],
+    ["x-default", "/blog/hello"],
+  ])
+    expect(html).toContain(
+      `<link rel="alternate" hreflang="${lang}" href="https://example.com${href}">`,
+    );
+  const about = await (await get(request, UK_ABOUT)).text();
+  expect(about).toContain(`<link rel="canonical" href="https://example.com${UK_ABOUT}">`);
+  expect(about).toContain(
+    '<link rel="alternate" hreflang="de-DE" href="https://example.com/de/ueber-uns">',
+  );
+});
+
+test("19c: pathnames, client navigation: the page, its params, the final URL and the redirect count", async ({
+  page,
+}) => {
+  await page.goto("/de");
+  await hydrated(page);
+  for (const row of ROWS) {
+    const result = await page.evaluate(async (url) => {
+      const w = window as unknown as { __comviNav?: number };
+      const app = (
+        document.querySelector("#__nuxt") as unknown as {
+          __vue_app__: { config: { globalProperties: { $router: any } } };
+        }
+      ).__vue_app__;
+      const router = app.config.globalProperties.$router;
+      // Every navigation the router starts runs the app's own global middleware first
+      // (`middleware/00.nav-count.global.ts`): the route middleware's redirects are counted.
+      // From an unrelated page: a redirect to the URL on screen would be a duplicate.
+      await router.push("/uk/plurals");
+      for (let i = 0; i < 100 && location.pathname !== "/uk/plurals"; i++)
+        await new Promise((r) => setTimeout(r, 20));
+      const before = w.__comviNav ?? 0;
+      const failure = await router.push(url);
+      for (let i = 0; i < 100; i++) {
+        if (router.currentRoute.value.fullPath === location.pathname + location.search) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      // The innermost page: a nested child renders inside its parent's mark.
+      const mark = [...document.querySelectorAll('[data-testid="page-mark"]')].pop();
+      return {
+        ok:
+          !document.querySelector('[data-testid="error-title"]') &&
+          !(failure && failure.type !== 2 && failure.type !== 1),
+        final: location.pathname,
+        redirects: (w.__comviNav ?? 0) - before - 1,
+        page: mark ? mark.getAttribute("data-page") : null,
+        params: mark ? JSON.parse(mark.textContent!) : {},
+      };
+    }, row.url);
+    expect({ url: row.url, ...result }).toEqual({
+      url: row.url,
+      ok: true,
+      failure: undefined,
+      final: row.final,
+      redirects: row.redirects,
+      page: row.page,
+      params: row.params,
+    });
+  }
+});
+
+test("19d: direct entry in a browser: the page after hydration, the address bar, no mismatch (fix round 2, B-1)", async ({
+  page,
+}) => {
+  const mismatches: string[] = [];
+  page.on("console", (m) => /mismatch/i.test(m.text()) && mismatches.push(m.text()));
+  for (const [url, final, mark] of [
+    ["/de/artikel/%6Eeu", "/de/artikel/neu", "/blog/new"],
+    ["/de/%61rtikel/hello", "/de/artikel/hello", "/blog/[slug]"],
+    [UK_ABOUT.toLowerCase(), UK_ABOUT, "/about"],
+  ] as const) {
+    await page.goto(url);
+    await hydrated(page);
+    expect([
+      url,
+      new URL(page.url()).pathname,
+      await page.locator('[data-testid="page-mark"]').last().getAttribute("data-page"),
+    ]).toEqual([url, final, mark]);
+  }
+  expect(mismatches).toEqual([]);
+});
+
+test("20: the production client build carries nothing of development or validation (fix round D1)", async () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }))
+      if (e.isDirectory()) walk(path.join(dir, e.name));
+      else if (e.name.endsWith(".js")) files.push(path.join(dir, e.name));
+  };
+  walk(path.join(APP_DIR, ".output/public"));
+  const client = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  expect(client.length).toBeGreaterThan(1000);
+  // Sentences only: identifiers are renamed by the minifier, so a name would pass vacuously.
+  for (const text of [
+    "matches the same URLs",
+    "must keep the shape of its key",
+    "is not available yet",
+    "Please report this with your comvi.pathnames",
+    // fix N7: the development-only strict-router warning
+    "the router is strict",
+  ])
+    expect(client, text).not.toContain(text);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Lot C1: `false` and translated parameter values in the app's map. `/internal` is a page
+// outside i18n, `/promo` is switched off in German, `/post/[slug]` names its slug in each
+// locale with `useLocaleParams` (`hello` / `hallo` / `pryvit`).
+// ---------------------------------------------------------------------------------------------
+
+/** A direct entry, every redirect followed by hand: the statuses, the final URL, Set-Cookie. */
+async function enter(request: APIRequestContext, url: string, cookie?: string) {
+  const statuses: number[] = [];
+  const cookies: string[] = [];
+  let r = await get(request, url, cookie ? { cookie: `comvi_locale=${cookie}` } : {});
+  for (;;) {
+    statuses.push(r.status());
+    const set = r.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie");
+    cookies.push(
+      ...set.map((h) => h.value.split(";")[0]!).filter((c) => c.startsWith("comvi_locale=")),
+    );
+    if (r.status() !== 307 || statuses.length > 3) break;
+    url = new URL(r.headers()["location"]!, new URL(url, BASE)).pathname;
+    r = await get(request, url, cookie ? { cookie: `comvi_locale=${cookie}` } : {});
+  }
+  const html = await r.text();
+  return { statuses, final: url, cookies, mark: markOf(html), html };
+}
+
+test("21a: false, direct entry: outside i18n bypassed (no cookie), 404 with a prefix, a locale switched off 404s, the others answer", async ({
+  request,
+}) => {
+  const rows: Array<[string, string | undefined, number[], string, string | null]> = [
+    ["/internal", "de", [200], "/internal", "/internal"],
+    ["/de/internal", undefined, [404], "/de/internal", null],
+    ["/uk/internal", "uk", [404], "/uk/internal", null],
+    ["/de/promo", "de", [404], "/de/promo", null],
+    ["/promo", "de", [200], "/promo", "/promo"],
+    ["/uk/akciya", "uk", [200], "/uk/akciya", "/promo"],
+    ["/uk/promo", "uk", [307, 200], "/uk/akciya", "/promo"],
+    ["/post/hello", undefined, [200], "/post/hello", "/post/[slug]"],
+    ["/de/beitrag/hallo", "de", [200], "/de/beitrag/hallo", "/post/[slug]"],
+    ["/de/post/hallo", "de", [307, 200], "/de/beitrag/hallo", "/post/[slug]"],
+    // fix S7: a section with a nested layout out of i18n (`ops.vue` + `ops/index.vue` + `ops/logs.vue`)
+    ["/ops", "de", [200], "/ops", "/ops"],
+    ["/ops/logs", "de", [200], "/ops/logs", "/ops/logs"],
+    ["/de/ops/logs", undefined, [404], "/de/ops/logs", null],
+  ];
+  for (const [url, cookie, statuses, final, page] of rows) {
+    const r = await enter(request, url, cookie);
+    expect({ url, statuses: r.statuses, final: r.final, page: r.mark?.page ?? null }).toEqual({
+      url,
+      statuses,
+      final,
+      page,
+    });
+  }
+  // A page outside i18n writes no cookie, whatever the request carries.
+  expect((await enter(request, "/internal", "de")).cookies).toEqual([]);
+  expect((await enter(request, "/internal")).cookies).toEqual([]);
+  expect((await enter(request, "/ops/logs", "de")).cookies).toEqual([]);
+  // fix N5: an HTML 404 (Nuxt renders its error page in a second app) carries ONE Set-Cookie.
+  for (const url of ["/de/zzz", "/de/promo"]) {
+    const r = await get(request, url, { accept: "text/html", "sec-fetch-dest": "document" });
+    const set = r
+      .headersArray()
+      .filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("comvi_locale="));
+    expect([url, r.status(), set.length <= 1]).toEqual([url, 404, true]);
+  }
+  // The 404s write none either.
+  expect((await enter(request, "/de/internal")).cookies).toEqual([]);
+  expect((await enter(request, "/de/promo")).cookies).toEqual([]);
+});
+
+test("21b: false and values in the server HTML: alternates leave the disabled locale out, none for a page outside i18n, each locale's own slug; the inert link", async ({
+  request,
+}) => {
+  const link = (lang: string, href: string) =>
+    `<link rel="alternate" hreflang="${lang}" href="https://example.com${href}">`;
+  const post = (await enter(request, "/post/hello")).html;
+  expect(post).toContain('<link rel="canonical" href="https://example.com/post/hello">');
+  expect(post).toContain(link("de-DE", "/de/beitrag/hallo"));
+  expect(post).toContain(link("uk-UA", "/uk/post/pryvit"));
+  // The page's own links come after its values; the layout's switch renders before them on
+  // the server (the named limit): the untranslated slug until hydration.
+  expect(testAttr(post, "page-switch-de", "href")).toBe("/de/beitrag/hallo");
+  expect(testAttr(post, "page-link-uk", "href")).toBe("/uk/post/pryvit");
+  expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hello");
+  const promo = (await enter(request, "/promo")).html;
+  expect(promo).not.toContain('hreflang="de-DE"');
+  expect(promo).toContain(link("uk-UA", "/uk/akciya"));
+  const inert = /<a\b[^>]*data-testid="promo-de"[^>]*>/.exec(promo)?.[0] ?? "";
+  expect(inert).toContain('role="link"');
+  expect(inert).toContain('aria-disabled="true"');
+  expect(inert).not.toContain("href=");
+  expect(testAttr(promo, "promo-uk", "href")).toBe("/uk/akciya");
+  const internal = (await enter(request, "/internal")).html;
+  expect(internal).not.toContain('rel="canonical"');
+  expect(internal).not.toContain('rel="alternate"');
+});
+
+test("21b2: useLocaleParams is per request: concurrent renders with an await before the values carry each its own hreflang", async ({
+  request,
+}) => {
+  // The values live on the request's Nuxt app; the page awaits before setting them (fix N3).
+  const urls = Array.from({ length: 20 }, (_, i) => (i % 2 ? "/post/hello" : "/post/world"));
+  const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
+  pages.forEach((html, i) => {
+    const de = /<link rel="alternate" hreflang="de-DE" href="([^"]*)">/.exec(html)?.[1];
+    expect([urls[i], de]).toEqual([
+      urls[i],
+      `https://example.com/de/beitrag/${urls[i] === "/post/hello" ? "hallo" : "welt"}`,
+    ]);
+  });
+});
+
+test("21c: in a browser: after hydration the layout's switch names the translated slug and lands there; console clean", async ({
+  page,
+}) => {
+  await page.goto("/post/hello");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  await id(page, "switch-de").click();
+  await expect(page).toHaveURL(/\/de\/beitrag\/hallo$/);
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');
+  expect(await cookieOf(page)).toBe("de");
+  // Post → another post by a client navigation: the first post's values never reach it.
+  await page.evaluate(async () => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    await app.config.globalProperties.$router.push("/de/beitrag/other");
+  });
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"other"}');
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/post/other");
+  await page.goBack();
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');
+  // Navigating away clears them: another page's switch has its own path.
+  await id(page, "nav-plurals").click();
+  await expect(page).toHaveURL(/\/de\/plurals$/);
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/plurals");
+});
+
+test("21d: in a browser: the inert link does nothing; a page outside i18n leaves the cookie alone; a client navigation to a disabled locale is the 404", async ({
+  page,
+}) => {
+  await page.goto("/promo");
+  await hydrated(page);
+  expect(await cookieOf(page)).toBeUndefined();
+  // Playwright refuses to act on an aria-disabled element: the events are dispatched.
+  await expect(id(page, "promo-de")).toBeDisabled();
+  await id(page, "promo-de").dispatchEvent("click");
+  await id(page, "promo-de").dispatchEvent("keydown", { key: "Enter" });
+  expect(new URL(page.url()).pathname).toBe("/promo");
+  await page.goto("/internal");
+  await hydrated(page);
+  await expect(id(page, "page-mark")).toHaveAttribute("data-page", "/internal");
+  expect(await cookieOf(page)).toBeUndefined();
+  // A client navigation: the router's push to a URL the routing answers with a 404.
+  const shown = await page.evaluate(async () => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    // The route middleware ends the navigation with Nuxt's 404: the push rejects with it.
+    const failure = await app.config.globalProperties.$router.push("/de/promo").then(
+      () => null,
+      (e: { statusCode?: number }) => e.statusCode ?? String(e),
+    );
+    for (let i = 0; i < 100 && !document.querySelector('[data-testid="error-title"]'); i++)
+      await new Promise((r) => setTimeout(r, 20));
+    return { failure, error: !!document.querySelector('[data-testid="error-title"]') };
+  });
+  expect(shown).toEqual({ failure: 404, error: true });
+  expect(await cookieOf(page)).toBeUndefined();
+});
+
+test("21e (fix S1): useLocaleParams belongs to the component: an aborted navigation, a KeepAlive return and a persistent parent", async ({
+  page,
+}) => {
+  const push = (url: string) =>
+    page.evaluate(async (to) => {
+      const app = (
+        document.querySelector("#__nuxt") as unknown as {
+          __vue_app__: { config: { globalProperties: { $router: any } } };
+        }
+      ).__vue_app__;
+      await app.config.globalProperties.$router.push(to).catch(() => {});
+    }, url);
+  // (a) a navigation a guard aborts: the page and its values stay
+  await page.goto("/post/hello");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  await push("/plurals?abort=1");
+  expect(new URL(page.url()).pathname).toBe("/post/hello");
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  // (b) a kept-alive page brought back sets its values again
+  await page.goto("/shop/a");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/a-de");
+  await push("/shop/b");
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/b-de");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/shop\/a$/);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/laden/a-de");
+  // (c) a persistent parent: one answer per URL, whatever the way there
+  await page.goto("/club/a");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/verein/mitglied");
+  await page.goto("/club/b");
+  await hydrated(page);
+  await push("/club/a");
+  await expect(page).toHaveURL(/\/club\/a$/);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/verein/mitglied");
 });

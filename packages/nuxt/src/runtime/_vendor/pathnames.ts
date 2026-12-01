@@ -263,7 +263,7 @@ export function compilePathnames(
   // placement: production runs what development accepted).
   const parse = (path: string, key: string, locale?: string): Template => {
     const t = parseTemplate(path, emptyRest);
-    if ((typeof __DEV__ === "undefined" || __DEV__) && Array.isArray(t)) {
+    if (import.meta.dev !== false && Array.isArray(t)) {
       const where = '`pathnames["' + key + '"]' + (locale ? '["' + locale + '"]' : "") + "`";
       throw routingError(emptyRest ? "@comvi/nuxt" : "@comvi/next", t[0], where, t[1]);
     }
@@ -275,7 +275,7 @@ export function compilePathnames(
   if (c) return c as never;
   const keys = Object.keys(p);
   if (!keys.length) return undefined;
-  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.compile++;
+  if (import.meta.dev !== false) routingWork.compile++;
   c = {
     p: new Map(),
     k: new Map(),
@@ -358,7 +358,7 @@ function split(path: string): Split | undefined {
 
 /** The captures of a URL against a template, or `undefined`. */
 function match(t: Template, s: Split): Record<string, string | string[]> | undefined {
-  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.tests++;
+  if (import.meta.dev !== false) routingWork.tests++;
   const k = t.f.length;
   const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
@@ -533,7 +533,7 @@ export function resolvePath(
   for (let n = c.b; ;) {
     if (isLiteral(c.p.get(hit.key)!.k)) break;
     if (n-- === 0) {
-      if (typeof __DEV__ === "undefined" || __DEV__) routingWork.capped++;
+      if (import.meta.dev !== false) routingWork.capped++;
       break;
     }
     // (A root canonical or public path cannot come from a validated map; it ends the walk.)

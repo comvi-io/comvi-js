@@ -18,6 +18,7 @@ const nuxtKitMocks = {
   addServerPlugin: vi.fn(),
   addRouteMiddleware: vi.fn(),
   extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
 };
 
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
@@ -47,6 +48,7 @@ vi.mock("@nuxt/kit", () => ({
     extendPagesHandler = handler;
     nuxtKitMocks.extendPages(handler);
   },
+  updateTemplates: (...args: unknown[]) => nuxtKitMocks.updateTemplates(...args),
 }));
 
 function createNuxtStub() {
@@ -142,23 +144,6 @@ describe("nuxt module setup", () => {
     expect(nuxt.options.vite.optimizeDeps.include).toEqual(
       expect.arrayContaining(["@comvi/vue", "@comvi/core"]),
     );
-  });
-
-  it("warns when required locale options are missing", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    await moduleDefinition.setup(
-      {
-        locales: [],
-        defaultLocale: "en",
-      },
-      nuxt,
-    );
-
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("No locales configured"));
   });
 
   it("stays quiet when locales are configured", async () => {
@@ -911,12 +896,8 @@ describe("nuxt module setup", () => {
 
       expect(meta.name).toBe("@comvi/nuxt");
       expect(meta.configKey).toBe("comvi");
-      expect(defaults).toEqual({
-        locales: [],
-        defaultLocale: "en",
-        localePrefix: "as-needed",
-        head: true,
-      });
+      // No `locales` or `defaultLocale` default: both are required (fix N2).
+      expect(defaults).toEqual({ localePrefix: "as-needed", head: true });
     });
 
     it("registers the plugin, @comvi/vue's composables, the routing composables, <T>, the Nitro utility and its request-end plugin", async () => {
@@ -931,6 +912,7 @@ describe("nuxt module setup", () => {
         { name: "useI18n", from: "/resolved/./runtime/composables/useI18n" },
         { name: "useFormat", from: "/resolved/./runtime/composables/useI18n" },
         { name: "useLocaleHead", from: "/resolved/./runtime/composables/useLocaleHead" },
+        { name: "useLocaleParams", from: "/resolved/./runtime/composables/useLocaleParams" },
         { name: "useLocalePath", from: "/resolved/./runtime/composables/useLocalePath" },
         { name: "useLocaleRoute", from: "/resolved/./runtime/composables/useLocaleRoute" },
         { name: "useRouteConfig", from: "/resolved/./runtime/composables/useRouteConfig" },

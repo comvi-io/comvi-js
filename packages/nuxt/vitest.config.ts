@@ -20,7 +20,15 @@ const importMetaSeam = {
   name: "comvi-import-meta-seam",
   enforce: "pre" as const,
   transform(code: string, id: string) {
-    if (!/\.[mc]?ts$/.test(id) || id.includes("node_modules") || !/\/src\//.test(id)) return null;
+    // The vendored core is left alone: its `import.meta.dev !== false` reads Node's
+    // `undefined` (development texts), as in the module at build time.
+    if (
+      !/\.[mc]?ts$/.test(id) ||
+      id.includes("node_modules") ||
+      !/\/src\//.test(id) ||
+      id.includes("/_vendor/")
+    )
+      return null;
     if (
       !code.includes("import.meta.server") &&
       !code.includes("import.meta.dev") &&
@@ -64,6 +72,8 @@ export default defineConfig({
       "#app": resolve(__dirname, "./tests/mocks/nuxt-app.ts"),
       "#build/comvi.options": resolve(__dirname, "./tests/mocks/comvi-options.ts"),
       "#build/comvi.detection": resolve(__dirname, "./tests/mocks/comvi-detection.ts"),
+      "#build/comvi.pathnames-data": resolve(__dirname, "./tests/mocks/comvi-pathnames-data.ts"),
+      "#build/comvi.pathnames": resolve(__dirname, "./tests/mocks/comvi-pathnames.ts"),
       "#components": resolve(__dirname, "./tests/mocks/nuxt-components.ts"),
       // The Nitro build's names for the same generated modules, and Nitro's own
       // auto-import entry: what the server utility imports.

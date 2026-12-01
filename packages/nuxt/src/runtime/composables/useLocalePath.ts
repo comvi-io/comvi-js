@@ -1,13 +1,11 @@
-import { useRuntimeConfig, useRouter } from "#app";
+import { useRoute, useRuntimeConfig, useRouter } from "#app";
+import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
-import {
-  stripLocalePrefix,
-  buildLocalizedPath,
-  splitPathAndSuffix,
-  isExternalTarget,
-  isQueryOrFragmentOnly,
-} from "../utils/locale-path";
+import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
+import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
+import type { RouteLike } from "../routing/names";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -117,14 +115,42 @@ const appendQueryAndHash = (
  * ```
  */
 export function useLocalePath() {
+  const url = useLocaleUrl();
+  return (path: RouteLocationRaw, locale?: string): string => url(path, locale);
+}
+
+/**
+ * `useLocalePath()`'s function with one more argument, for `<NuxtLinkLocale>` (not
+ * auto-imported): `sw`, a named switch to `locale` (its prefix named in every mode; a page
+ * outside i18n has none, 5.3).
+ */
+export function useLocaleUrl() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix } = config.public.comvi;
+  const { locales, defaultLocale, localePrefix, trailingSlash } = config.public.comvi;
   const current = useLocale();
   const router = useRouter();
+  const route = useRoute();
+  const currentParams = useCurrentParams();
 
-  /** @param locale - defaults to the current locale. */
-  function localePath(path: RouteLocationRaw, locale?: string): string {
-    const targetLocale = locale || current.value || defaultLocale;
+  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
+
+  /** @param locale - defaults to the current locale; one outside `locales` is the default. */
+  function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
+    // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
+    // root is written "/" (lot D2, as in `@comvi/next`).
+    if (
+      path === "" ||
+      (typeof path === "object" && path !== null && "path" in path && path.path === "")
+    )
+      return "";
+    let targetLocale = locale || current.value || defaultLocale;
+    if (!locales.includes(targetLocale)) {
+      if (import.meta.dev)
+        console.warn(
+          `[@comvi/nuxt] localePath called with invalid locale "${targetLocale}". Available locales: ${locales.join(", ")}`,
+        );
+      targetLocale = defaultLocale;
+    }
 
     // Only an app-internal path is localized, and the check runs BEFORE the
     // router: vue-router resolves `{ path: "https://example.com/a" }` as a
@@ -134,6 +160,8 @@ export function useLocalePath() {
     // `?query` / `#fragment` are returned as the caller wrote them; a route
     // object's `query`/`hash` are written onto the target here, since the
     // router never gets to append them.
+    // A switch link to the page on screen names each locale's own slug (`useLocaleParams`).
+    const now = sw ? { route, values: currentParams(route) } : undefined;
     const written = rawTargetPath(path);
     if (written !== undefined && (isExternalTarget(written) || isQueryOrFragmentOnly(written))) {
       return typeof path === "string" ? written : appendQueryAndHash(written, path);
@@ -141,20 +169,55 @@ export function useLocalePath() {
 
     let resolvedPath = path;
 
-    // Handle named routes by appending the correct locale suffix
+    // A switch link to the page on screen when it is off the map and set values: its values
+    // merged over its params through the router (fix S2), as `useSwitchLocalePath()`.
+    if (now?.values && !isMapped(route)) {
+      const nameOf = (n: unknown) => routeNameIn(String(n), targetLocale, settings);
+      const same =
+        typeof path === "string"
+          ? path === route.path || path === route.fullPath
+          : !!path &&
+            "name" in path &&
+            !!path.name &&
+            nameOf(path.name) === nameOf(route.name) &&
+            JSON.stringify(("params" in path && path.params) || {}) ===
+              JSON.stringify(route.params);
+      const off =
+        same &&
+        offMapPath(router, route, targetLocale, now.values, settings, (n, l) =>
+          routeNameIn(n, l, settings),
+        );
+      if (typeof off === "string") return off && switchPath(off, targetLocale, settings);
+    }
+
+    // A named route: the route of the same page in the target locale (the module's name
+    // table, a name read from its end), and its URL from the page's identity, never by
+    // reading the router's localized path back through the map (fix round B1).
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
-      const nameStr = String(path.name);
-      // The user may have passed the suffix manually.
-      const baseName = nameStr.split("___")[0];
-
-      const shouldPrefix =
-        localePrefix === "always" ||
-        (localePrefix === "as-needed" && targetLocale !== defaultLocale);
-
+      // A page of `comvi.pathnames`: the template form `{ name, params }` through the core's
+      // encoder (5.5), its errors the core's; the URL from the page's identity.
+      const named = namedUrl(
+        String(path.name),
+        ("params" in path && path.params ? path.params : {}) as Record<string, string>,
+        targetLocale,
+        settings,
+        sw,
+        now,
+      );
+      if (named !== undefined) return named && appendQueryAndHash(named, path);
       resolvedPath = {
         ...path,
-        name: shouldPrefix ? `${baseName}___${targetLocale}` : baseName,
+        name: routeNameIn(String(path.name), targetLocale, settings),
       };
+      try {
+        const route = router.resolve(resolvedPath);
+        const q = route.fullPath.search(/[?#]/);
+        const url = routeUrl(route as unknown as RouteLike, route.path, targetLocale, settings, sw);
+        // No URL in that locale (5.3): "" as `formatUrl` answers.
+        return url && url + (q < 0 ? "" : route.fullPath.slice(q));
+      } catch {
+        // A partially mocked router in tests: below.
+      }
     }
 
     let fullPath = "/";
@@ -168,9 +231,9 @@ export function useLocalePath() {
         fullPath = path.path;
       } else if (typeof resolvedPath === "object" && "name" in resolvedPath) {
         // Unresolvable named route (a partially mocked router in tests):
-        // synthesize a path from the name.
+        // synthesize a path from the name of the page.
         const nameParams = resolvedPath.name
-          ? `/${String(resolvedPath.name).replace(/___.*$/, "")}`
+          ? `/${String(path && typeof path === "object" && "name" in path ? path.name : "")}`
           : "";
         const queryStr = toQueryString(resolvedPath.query as QueryRecord | undefined);
         const hashStr = resolvedPath.hash ? String(resolvedPath.hash) : "";
@@ -178,17 +241,24 @@ export function useLocalePath() {
       }
     }
 
-    const { pathname, suffix } = splitPathAndSuffix(fullPath);
-
-    const normalizedPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
-
-    // A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
-    // one `/` in the core's `finishUrl` (through `buildLocalizedPath`); interior doubled
-    // slashes stay as the caller wrote them, as in next's `localizePathname`.
-    const cleanPath = stripLocalePrefix(normalizedPath, locales);
-
-    // Apply prefix based on mode and preserve query/hash
-    return `${buildLocalizedPath(cleanPath, targetLocale, defaultLocale, localePrefix)}${suffix}`;
+    // The path without a locale prefix, then the core's URL stages (design note A.3): a page
+    // of `comvi.pathnames` (the canonical form or any locale's literal) becomes its path in
+    // the target locale; the prefix by mode. A leading run of `/` and `\` left by prefix
+    // stripping (`/en//evil.com`) becomes one `/` in `finishUrl`; interior doubled slashes
+    // stay as the caller wrote them, as in next's `localizePathname`.
+    const q = fullPath.search(/[?#]/);
+    const pathname = q < 0 ? fullPath : fullPath.slice(0, q);
+    const cleanPath = stripLocalePrefix(
+      pathname.startsWith("/") ? pathname : `/${pathname}`,
+      locales,
+    ).replace(/^[/\\]+/, "/");
+    return localizeHref(
+      cleanPath + (q < 0 ? "" : fullPath.slice(q)),
+      targetLocale,
+      settings,
+      sw,
+      now,
+    );
   }
 
   return localePath;

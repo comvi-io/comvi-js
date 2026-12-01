@@ -7,7 +7,27 @@ import es from "../locales/es.json";
 type NuxtVitePlugin = NonNullable<NonNullable<NuxtConfig["vite"]>["plugins"]>[number];
 const tailwindVitePlugin = tailwindcss() as unknown as NuxtVitePlugin;
 
+/**
+ * comvi-e2e: the `never` variant (lot C1, the `nuxt4-never` stand of the smoke runner, set by
+ * `COMVI_E2E_NEVER=1` at build time): one unprefixed URL table for every locale, a small map,
+ * no root catch-all (beside a translated dynamic page under `never` it is a build error).
+ */
+const NEVER = process.env.COMVI_E2E_NEVER === "1";
+/** comvi-e2e: `redirectOn: "all"` (the `nuxt4-all` stand: a reselection a real request reaches). */
+const ALL = process.env.COMVI_E2E_ALL === "1";
+/** comvi-e2e: no `comvi.pathnames` (the `nuxt4-nomap` stand: `useLocaleParams` without a map). */
+const NOMAP = process.env.COMVI_E2E_NOMAP === "1";
+
+/**
+ * comvi-e2e: lot D2 (the `*-d2` stands of the smoke runner, `COMVI_E2E_D2=1`): the app extends
+ * `./layer`, which gives the i18n factory (the stand removes `app/comvi.i18n.ts`), the page
+ * `/layered` and the module options `trailingSlash: true`, `redirectStatusCode: 308` and a
+ * `pathnames` key, merged into this config by Nuxt.
+ */
+const D2 = process.env.COMVI_E2E_D2 === "1";
+
 export default defineNuxtConfig({
+  extends: D2 ? ["./layer"] : [],
   modules: ["@comvi/nuxt"],
   css: ["~/assets/css/main.css"],
   sourcemap: false,
@@ -36,14 +56,62 @@ export default defineNuxtConfig({
       { code: "ar", name: "Arabic", language: "ar-SA", dir: "rtl" },
     ],
     defaultLocale: "en",
-    localePrefix: "as-needed",
+    // comvi-e2e (fix round S1): the app's own `order`, beside the layer's under the conflict build.
+    ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
+      ? { localeDetection: { order: ["cookie" as const] } }
+      : {}),
+    localePrefix: NEVER ? "never" : "as-needed",
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
     messages: { es },
+    // Localized pathnames (lot B-Nuxt): the pages under `app/pages/{about,blog,docs,news,team}`
+    // and a root catch-all outside the map (`[...slug].vue`), which the module lists.
+    ...(ALL ? { localeDetection: { redirectOn: "all" as const } } : {}),
+    pathnames: NOMAP
+      ? undefined
+      : NEVER
+        ? {
+            "/about": { de: "/ueber-uns", fr: "/a-propos" },
+            "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
+            "/internal": false,
+            "/post/[slug]": { de: "/beitrag/[slug]" },
+          }
+        : {
+            "/about": { de: "/ueber-uns", uk: "/про-нас" },
+            "/blog/[slug]": { de: "/artikel/[slug]" },
+            "/blog/new": { de: "/artikel/neu" },
+            "/docs/[...path]": { de: "/doku/[...path]" },
+            "/news/[id]": { de: "/neu/[id]" },
+            "/news/sale": { de: "/rabatt" },
+            "/team": { de: "/mannschaft" },
+            "/team/[member]": { de: "/mannschaft/[member]" },
+            // Lot C1: a page outside i18n, a page switched off in German, translated values.
+            "/internal": false,
+            "/promo": { de: false, uk: "/akciya" },
+            "/post/[slug]": { de: "/beitrag/[slug]" },
+            // Fix S7: a section with a nested layout, out of i18n whole.
+            "/ops": false,
+            "/ops/logs": false,
+            // Fix S1: a kept-alive child and a persistent parent with useLocaleParams.
+            "/shop/[item]": { de: "/laden/[item]" },
+            "/club/[member]": { de: "/verein/[member]" },
+          },
     // No `i18nModule`: `app/comvi.i18n.ts` is picked up by convention (srcDir, then
     // rootDir). The Nuxt 3 test app names it explicitly, so both paths stay exercised.
   },
+
+  hooks: NEVER
+    ? {
+        "pages:extend"(pages) {
+          const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));
+          if (at >= 0) pages.splice(at, 1);
+        },
+      }
+    : {},
+
+  // comvi-e2e: pages `nuxt generate` writes besides the crawl (lot C1 probes of `false` and `never`).
+  nitro: { prerender: { routes: process.env.COMVI_E2E_PRERENDER?.split(",") ?? [] } },
 
   devtools: { enabled: false },
   telemetry: false,

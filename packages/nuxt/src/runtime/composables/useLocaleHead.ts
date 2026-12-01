@@ -1,11 +1,12 @@
-import { useHead, useRuntimeConfig, useRoute, useRequestURL } from "#app";
+import { useHead, useRuntimeConfig, useRoute, useRequestURL, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 // The core's direction of a tag (the one the instance derives `dir` from), applied to
 // the tag `lang` uses.
 import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
-import { stripLocalePrefix, buildLocalizedPath } from "../utils/locale-path";
+import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
+import { offMapPath, useCurrentParams } from "./useLocaleParams";
 
 export interface LocaleHeadOptions {
   /**
@@ -68,9 +69,13 @@ export interface LocaleHeadOptions {
  */
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
-  const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
+  const { locales, localeObjects, defaultLocale, localePrefix, trailingSlash } =
+    config.public.comvi;
+  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
   const current = useLocale();
   const route = useRoute();
+  const currentParams = useCurrentParams();
+  const router = useRouter();
 
   const {
     addOgLocale = true,
@@ -97,20 +102,10 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
     }
   };
 
-  const getCleanPath = () => {
-    return stripLocalePrefix(route.path, locales);
-  };
-
-  const buildLocalizedUrl = (baseUrl: string, path: string, locale: string) => {
-    const localizedPath = buildLocalizedPath(path, locale, defaultLocale, localePrefix);
-    return `${baseUrl}${localizedPath}`;
-  };
-
   const headConfig = computed(() => {
     const currentLocale = current.value || defaultLocale;
     const localeObj = localeObjects[currentLocale];
     const baseUrl = getBaseUrl();
-    const cleanPath = getCleanPath();
 
     const head: Record<string, unknown> = {};
 
@@ -162,29 +157,52 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
 
     const link: Array<Record<string, string>> = [];
 
-    if (baseUrl) {
-      if (addCanonical) {
-        link.push({
-          rel: "canonical",
-          href: buildLocalizedUrl(baseUrl, cleanPath, currentLocale),
-        });
+    if (baseUrl && (addCanonical || addAlternateLinks)) {
+      // The page's SEO URL in each locale (design note A.4): a page of `comvi.pathnames` by its
+      // identity through the core's `alternatesOf` (a locale where it has no URL left out, a
+      // page outside i18n none at all, 5.3), any other by its path; one URL serves every locale
+      // under `never`, so there are no alternates there.
+      const values = currentParams(route);
+      const alternates = {
+        ...alternatesOf(
+          route,
+          route.path,
+          currentLocale,
+          settings,
+          localePrefix !== "never",
+          values,
+        ),
+      };
+      // A page off the map: each locale's values through the router (fix S2); a locale whose
+      // values cannot be used is left out.
+      if (values && !isMapped(route)) {
+        const urlOf = (l: string) =>
+          offMapPath(router, route, l, values, settings, (n, to) => routeNameIn(n, to, settings));
+        const own = urlOf(currentLocale);
+        if (own !== undefined) alternates.canonical = own || undefined;
+        if (alternates.languages) {
+          const languages = { ...alternates.languages };
+          for (const l of locales) {
+            const url = urlOf(l);
+            if (url) languages[l] = url;
+            else if (url === "") delete languages[l];
+          }
+          if (languages[defaultLocale]) languages["x-default"] = languages[defaultLocale];
+          else delete languages["x-default"];
+          alternates.languages = languages;
+        }
       }
-
+      if (addCanonical && alternates.canonical) {
+        link.push({ rel: "canonical", href: baseUrl + alternates.canonical });
+      }
       if (addAlternateLinks) {
-        for (const locale of locales) {
+        for (const [locale, href] of Object.entries(alternates.languages ?? {})) {
           link.push({
             rel: "alternate",
-            hreflang: localeObjects[locale]?.language || locale,
-            href: buildLocalizedUrl(baseUrl, cleanPath, locale),
+            hreflang: locale === "x-default" ? locale : localeObjects[locale]?.language || locale,
+            href: baseUrl + href,
           });
         }
-
-        // x-default points at the default locale.
-        link.push({
-          rel: "alternate",
-          hreflang: "x-default",
-          href: buildLocalizedUrl(baseUrl, cleanPath, defaultLocale),
-        });
       }
     }
 

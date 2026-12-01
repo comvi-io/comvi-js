@@ -1,0 +1,33 @@
+// Framework size fixture (an app WITH `comvi.pathnames`): the Nuxt SERVER graph of @comvi/nuxt 0.8 (for the record, not a
+// transfer cost) — the client graph's modules built with `import.meta.server`, plus the
+// Nitro utility `useTranslation(event)` and the request-end Nitro plugin. Reached by PATH, as
+// the client row: the module registers them; no `exports` subpath reaches them.
+import plugin from "@comvi/nuxt/dist/runtime/plugin.js";
+import middleware from "@comvi/nuxt/dist/runtime/middleware/i18n.global.js";
+import { useI18n, useFormat } from "@comvi/nuxt/dist/runtime/composables/useI18n.js";
+import { useLocalePath } from "@comvi/nuxt/dist/runtime/composables/useLocalePath.js";
+import { useSwitchLocalePath } from "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js";
+import { useLocaleHead } from "@comvi/nuxt/dist/runtime/composables/useLocaleHead.js";
+import T from "@comvi/nuxt/dist/runtime/components/T.js";
+import NuxtLinkLocale from "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js";
+// What `#build/comvi.pathnames` is in an app WITH `comvi.pathnames`: the core's matcher and the
+// route name table (the map's data, `#build/comvi.pathnames-data`, is the app's and external).
+// Every export, as the template's `export *` re-exports them (no list of names to go stale).
+import * as routing from "@comvi/nuxt/dist/runtime/routing/with-map.js";
+import { useTranslation } from "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js";
+import requestEnd from "@comvi/nuxt/dist/runtime/server/plugins/comvi.js";
+
+console.log(
+  plugin,
+  middleware,
+  useI18n,
+  useFormat,
+  useLocalePath,
+  useSwitchLocalePath,
+  useLocaleHead,
+  T,
+  NuxtLinkLocale,
+  routing,
+  useTranslation,
+  requestEnd,
+);

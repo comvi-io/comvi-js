@@ -37,8 +37,7 @@ integration meets the request (an H3 event against Next's request APIs).
 
 **Shared options share names.** An option present in both has the same name, values and default. A
 capability present in one only is a documented limitation of the other, until the release that
-brings it (`pathnames` in Nuxt: the module validates the map and throws "not available yet" until
-then). A name is not shared when the meaning differs.
+brings it. A name is not shared when the meaning differs.
 
 ### Shared, with one implementation
 
@@ -113,9 +112,9 @@ decisions as implemented:
   `defineRouting` in its development build only; Nuxt at module build.
 - **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
   both adapters. An allowed key whose release has not come (`domains`, `localePrefixes`,
-  `trailingSlash`, `redirectStatusCode`, `trustForwardedHost`, `use`, Nuxt's `alternateLinks`, a
-  `comvi.i18n` file in a Nuxt layer) throws "not available yet" rather than being accepted and
-  doing nothing.
+  `trustForwardedHost`, `use`, Nuxt's `alternateLinks`) throws "not available yet" rather than
+  being accepted and doing nothing. `trailingSlash`, `redirectStatusCode` and a `comvi.i18n` file
+  in a Nuxt layer landed in lot D2.
 - **Encoding.** The map is readable text; requests and the map are compared in one encoded form
   (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
   encoded.
@@ -141,13 +140,60 @@ decisions as implemented:
   (the routing provider), because its middleware cannot tell a client navigation from a prefetch;
   Nuxt's route middleware writes it for every navigation to a prefixed URL. Nuxt lost the "from
   `/de/X` to `/X` is a switch" heuristic.
-- **Redirects are 307 in both** (Nuxt gave 302).
+- **Redirects are 307 in both** (Nuxt gave 302), except where `redirectStatusCode` applies.
+- **`trailingSlash` (5.7, lot D2) in both:** every URL either adapter makes (links, the switch,
+  canonical, hreflang, every redirect) goes through the core's stage 5; neither middleware
+  redirects for a slash alone. The framework: Next's own `trailingSlash` redirects before the
+  middleware, so a mismatch is the build error `slash_mismatch`; Nuxt and Nitro redirect on no
+  slash and vue-router matches both spellings, so Nuxt has nothing to compare, and the one
+  setting that breaks it, `router.options.strict` with `trailingSlash: true`, is the build error
+  `slash_strict`. Nuxt also stopped redirecting `/de/` to `/de` (lot B's pin).
+- **`redirectStatusCode` (5.9, lot D2) in both:** one core function, `redirectStatus(via,
+writesCookie, configured)`, after the cookie decision; a redirect that drops the request's prefix
+  counts as writing. A path-locale redirect that keeps the prefix writes no cookie (the D2
+  review), so a client without the cookie sees the configured status. Nuxt's server follows the
+  middleware's redirect inside the same request and answers with its status; that run records
+  nothing, and the browser's request for the `Location` writes the cookie. In the browser Nuxt's
+  redirects have no status (a client navigation); the matrix's client rows read "redirected".
+- **Layers (5.10, Nuxt only):** `comvi.i18n` is looked up in `_layers` (the app first), the first
+  found wins, factories are not merged; a list or a map key from two layers is the build error
+  `layer_merge`. Next has no layers.
 - **`Routing<T, P>`** in Next is what `defineRouting` returns and every public function takes; the
   router methods take an options object (`push(href, { locale, scroll })`).
-- **Repeated locales** (layers merge arrays) collapse to one, the first one winning;
+- **Repeated locales** in one list collapse to one, the first one winning (from two layers they
+  are `layer_merge`);
   `useLocaleHead` puts `app.baseURL` between the origin and every path.
 
 ### Named differences and limits
+
+- **5.3 and 5.2 (lot C1 and its fix round, 2026-12-01).** The same answers as Next, through the
+  same core: a page outside i18n bypasses i18n at its own URL, 404s under a prefix, is one
+  unprefixed record of the route table (Next: a file outside `app/[locale]`); a locale switched
+  off 404s from the prefix, otherwise one reselection among the locales where the page has a URL
+  (Accept-Language read among those locales, not skipped). Decided for both adapters:
+  - `to=""` / `href=""` is ALWAYS the inert link (`<NuxtLinkLocale>`, `<Link>`): what the helpers
+    answer for a locale with no URL, never a link to the locale's home;
+  - `switchLocalePath` keeps the current query and hash (and sets the locale query parameter when
+    the URL carries it); @nuxtjs/i18n keeps both too (`src/runtime/routing/routing.ts` @
+    `32ea9fd1`, l. 83–114).
+    Named differences:
+  - **`useLocaleParams` works for any page in Nuxt; Next needs the page in `pathnames`.** Nuxt
+    has a route table with a name per page and locale, so the router resolves an unmapped page's
+    route in another locale from merged params; Next has no route table at runtime, and only a
+    `pathnames` key tells which segment of a URL is which parameter.
+  - **The reselection writes no cookie in Nuxt within its request or navigation**: Nuxt follows
+    the middleware's own redirect inside the request (server) or navigation (browser), and that
+    run is marked; in Next the follow-up request records the locale. In Nuxt too, a reselection
+    that redirects to a prefixed URL is a 307 the browser follows with a new request, which
+    records that locale (named limit in both).
+  - Nuxt-only build rule `false_nested`: a nested section leaves i18n whole (every page `false`)
+    or not at all, and a page with child pages cannot be `false` in one locale.
+  - The template form of a link is the named route `{ name, params }` in Nuxt (Next:
+    `{ pathname, params }`); numbers in Nuxt's params are written as strings (vue-router and typed
+    pages accept them), then the same encoder and errors.
+  - Translated values: `useLocaleParams(value)` (Next: `<LocaleParams value>`); in Nuxt they
+    belong to the calling component while it is active. A switch rendered before the page sets
+    them (in `app.vue` or a layout) has the slug on screen in the server HTML until hydration.
 
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,
@@ -161,9 +207,27 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
 - **`[...name]` and the empty path.** In Nuxt a `[...slug]` page matches the empty rest (`/docs`
   shows `pages/docs/[...slug].vue`, observed on Nuxt 3.7.0 and 4.6.2); in Next that is
   `[[...slug]]`. The contract keeps each framework's meaning of its own file name.
-- **Encoded route records in Nuxt 4.** Nuxt 4.6.2 gives a non-ASCII page file an encoded route path
-  and does not match a raw non-ASCII path a module adds (404 on the server); Nuxt 3.7.0 matches
-  both. Translated paths in Nuxt (a later 0.8 release) are written into route records encoded.
+- **Encoded route records in Nuxt.** Nuxt 4.6.2 matches a record against the encoded path, Nuxt
+  3.7.0 against the decoded one (lot B-Nuxt probe #4, the same vue-router matcher underneath). A
+  translated path outside ASCII is registered encoded, with its readable form as an alias, so
+  both match; a request with a lower-case escape (`%c3%bc`) is redirected once to the
+  upper-case form the core emits (the map's records are case-sensitive).
+- **Case outside the map (lot B-Nuxt, design note C.6).** The map's records, and every page the
+  Nuxt module lists itself, are registered case-sensitive in both adapters (`/de/artikel/NEU` is
+  a slug, not the literal sibling `/artikel/neu`). A URL that differs only in case from a page
+  that overlaps nothing of the map (`/de/HELP`) is served by vue-router's default in Nuxt and is
+  a 404 from Next's file router.
+- **Unmapped pages.** Next cannot see its files: a file outside the map that overlaps a record or
+  key of the map must be listed with `{}`. The Nuxt module lists such a page itself (and every
+  page that overlaps a listed one, so that vue-router's bonus for a case-sensitive segment ranks
+  them as the map does); an `alias` of an unlisted page that overlaps the map is a build error.
+- **A malformed percent-escape** (`%ZZ`, a lone `%`) is off the map in both adapters and passes
+  through untouched, no redirect and no rewrite. vue-router then matches it as a parameter of a
+  map record in Nuxt (`/de/artikel/%ZZ` renders the `[slug]` page with `%ZZ`); Next's route
+  matcher throws on it.
+- **File-tree rules.** `[id]` and `[slug]` at one level, or a page next to its `[[...x]]`, are
+  Next build errors that Comvi does not repeat; Nuxt has no such rule, and two Nuxt pages with
+  one route name (`p/[id].vue` and `p/[[id]].vue`) are a build error of the module.
 - **Pages that are not pages.** Next's middleware skips `/api`; Nuxt's `useTranslation(event)`
   resolves the locale by `order` without the implied default (an API path is not a locale's URL).
 - **Static hosting** (`nuxt generate`, Next `output: "export"`), in two phases:
@@ -250,7 +314,9 @@ localized slug of exactly one locale (not a slug two locales share, not another 
 that locale, ranked just before `accept-language` in `localeDetection.order`. So "resolved from the
 cookie" still holds whenever the cookie is set (default order); a visitor without one gets the slug's locale rather
 than a redirect to the default locale's URL, and with `localeDetection: false` the slug decides.
-Nuxt has no `pathnames`, so its row is unchanged.
+Since lot C1 (2026-12-01) Nuxt does the same: the route middleware and the plugin pass the slug's
+locale to the shared selection (`detect.ts`); `useTranslation(event)` in a server route does not
+read it (a server route is not a page).
 
 Since 0.8 the mechanism is the same: a named switch goes to the locale-prefixed URL in both
 (above). Before, Nuxt's middleware, which runs in the browser on every navigation, recognised a

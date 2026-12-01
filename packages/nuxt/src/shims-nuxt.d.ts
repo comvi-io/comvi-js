@@ -7,6 +7,8 @@ type ComviRuntimeConfig = {
 };
 
 type NuxtRouteLike = {
+  name?: unknown;
+  matched?: readonly { aliasOf?: unknown }[];
   path: string;
   fullPath: string;
   params: Record<string, string | string[] | undefined>;
@@ -45,7 +47,11 @@ declare module "#app" {
      * per-request instance to the Nitro teardown through this event's context.
      * Nuxt's own type has `event` required; optional is the safer shim.
      */
-    ssrContext?: { event?: import("h3").H3Event; url?: string; [key: string]: unknown };
+    ssrContext?: {
+      event?: import("h3").H3Event & { node?: { req?: { url?: string } } };
+      url?: string;
+      [key: string]: unknown;
+    };
     hook(name: string, callback: (...args: unknown[]) => unknown): void;
     $i18n: import("@comvi/vue").VueI18n;
     isHydrating?: boolean;
@@ -80,9 +86,11 @@ declare module "#app" {
     to: string,
     options?: {
       redirectCode?: number;
+      external?: boolean;
     },
   ): unknown;
   export function useRoute(): NuxtRouteLike;
+  export function abortNavigation(error?: Error): unknown;
   export function useRouter(): {
     resolve(to: import("vue-router").RouteLocationRaw): import("vue-router").RouteLocationResolved;
     afterEach(
@@ -93,6 +101,7 @@ declare module "#app" {
       ) => void,
     ): () => void;
     onError(hook: () => void): () => void;
+    options?: { strict?: boolean };
   };
   export function useHead(input: unknown): void;
   export function createError(input: {

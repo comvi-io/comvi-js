@@ -5,6 +5,7 @@ import type {
   NuxtI18nRuntimeConfig,
 } from "../../src/types";
 import { runtimeLocaleKeys } from "./locale-options";
+import { setPathnames } from "./comvi-pathnames";
 
 const stateStore = new Map<string, any>();
 
@@ -299,6 +300,11 @@ export function setNavigateToRouter(router: { push(to: string): Promise<unknown>
   navigateRouter = router;
 }
 
+/** Nuxt's: the navigation ends with this error (the middleware's 404). */
+export function abortNavigation(error?: Error) {
+  return { aborted: error ?? true };
+}
+
 export function navigateTo(path: string, options?: any) {
   if (navigateRouter && !(mockNuxtApp as Record<string, unknown>)._processingMiddleware) {
     navigations.push(path);
@@ -344,6 +350,8 @@ function resetRuntimeConfig() {
 
 export function resetMocks() {
   stateStore.clear();
+  // An app without `comvi.pathnames` and with no cloned route names, unless a test sets them.
+  setPathnames(undefined);
   mockNuxtApp.$i18n = null;
   // What the module's runtime keeps on the app: its one cookie ref, the navigation count.
   afterEachHooks.length = 0;
@@ -357,9 +365,11 @@ export function resetMocks() {
     "_comviTarget",
     "_comviCookie",
     "_comviShown",
+    "_comviLocaleParams",
     "_comviTargetEnds",
     "_processingMiddleware",
     "payload",
+    "ssrContext",
   ])
     delete (mockNuxtApp as Record<string, unknown>)[key];
   cookieStore.clear();

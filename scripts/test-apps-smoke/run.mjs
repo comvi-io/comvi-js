@@ -183,6 +183,177 @@ function nuxtChecks() {
 }
 const NUXT_LANG = { en: "en-US", uk: "uk-UA", ar: "ar-SA", arDir: true };
 
+/** The `never` variant of the Nuxt 4 app (`COMVI_E2E_NEVER=1`, lot C1): one unprefixed table. */
+function neverChecks() {
+  return [
+    { name: "/ is English", path: "/", status: 200, lang: "en-US" },
+    {
+      name: "a German path on a first visit is German (the slug's locale)",
+      path: "/ueber-uns",
+      headers: { "accept-language": "fr" },
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "a prefix selects the locale and is removed",
+      path: "/de/about",
+      redirect: "/ueber-uns",
+    },
+    {
+      name: "a cookie wins over the slug",
+      path: "/ueber-uns",
+      headers: { cookie: "comvi_locale=en" },
+      redirect: "/about",
+    },
+    { name: "a page outside i18n is served", path: "/internal", status: 200 },
+    { name: "a page outside i18n with a prefix is a 404", path: "/de/internal", status: 404 },
+  ];
+}
+
+/**
+ * The D2 stands (`COMVI_E2E_D2=1`): the app extends `./layer`, whose module options are
+ * `trailingSlash: true` and `redirectStatusCode: 308`, and whose factory is the app's. Over plain
+ * HTTP, without a cookie unless named (a crawler, a first visit), each redirect class's status.
+ */
+function d2Checks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "the layer's factory renders the page (5.10)",
+      path: "/",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+      responseHeaders: { "x-comvi-factory": "layer" },
+      has: ['href="/de/"'],
+    },
+    {
+      name: "5.9 a path-locale redirect without a cookie: the configured 308, no Set-Cookie (5.7 slash)",
+      path: "/de/about",
+      headers: DOC,
+      redirect: "/de/ueber-uns/",
+      status: 308,
+      noSetCookie: true,
+    },
+    {
+      name: "5.7 the page's URL without the slash is answered where it stands",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.7 canonical and hreflang carry the slash",
+      path: "/de/ueber-uns/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'rel="canonical" href="https://example.com/de/ueber-uns/"',
+        'hreflang="en-US" href="https://example.com/about/"',
+      ],
+    },
+    {
+      name: "5.7 the dot rule on a dotted parameter value: no slash",
+      path: "/de/artikel/node.js",
+      headers: DOC,
+      status: 200,
+      has: [
+        'rel="canonical" href="https://example.com/de/artikel/node.js"',
+        'hreflang="en-US" href="https://example.com/blog/node.js"',
+      ],
+    },
+    {
+      name: "5.9 the default's prefix dropped (the named switch): 307",
+      path: "/en/about",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      redirect: "/about/",
+      status: 307,
+    },
+    {
+      name: "5.9 the locale from the cookie: 307",
+      path: "/",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      redirect: "/de/",
+      status: 307,
+    },
+    {
+      name: "5.10 a layer's page with the layer's pathnames key: 308 to its German path",
+      path: "/de/layered",
+      headers: DOC,
+      redirect: "/de/geschichtet/",
+      status: 308,
+    },
+    {
+      name: "5.10 the layer's page in German",
+      path: "/de/geschichtet/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ['data-page="/layered"'],
+    },
+  ];
+}
+
+/** Fix N9: the D2 stand under `trailingSlash: false`. */
+function noSlashChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "5.7 false: links carry no slash; canonical and hreflang neither",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'href="/de"',
+        'rel="canonical" href="https://example.com/de/ueber-uns"',
+        'hreflang="en-US" href="https://example.com/about"',
+      ],
+      hasNot: ['href="/de/"', 'href="https://example.com/de/ueber-uns/"'],
+    },
+    {
+      name: "5.7 false: the URL with a slash is answered where it stands",
+      path: "/de/ueber-uns/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.9 + 5.7 false: the path-locale redirect is 308 to the URL without the slash",
+      path: "/de/about/",
+      headers: DOC,
+      redirect: "/de/ueber-uns",
+      status: 308,
+      noSetCookie: true,
+    },
+  ];
+}
+
+/** A D2 stand: the D2 variant of `from`, installed like a floor. */
+const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-d2.spec.ts",
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_D2: "1" },
+    dropFiles: ["app/comvi.i18n.ts"],
+    mustFail: [
+      {
+        env: { COMVI_E2E_LAYER_CONFLICT: "1" },
+        text: "`comvi.localeDetection.order` is set in more than one layer",
+      },
+    ],
+  },
+  checks: d2Checks(),
+});
+
 const APPS = {
   next: {
     kind: "next",
@@ -223,6 +394,100 @@ const APPS = {
     floor: { from: "nuxt", pins: { nuxt: "3.7.0", "@nuxt/schema": "3.7.0" }, overrides: {} },
     checks: nuxtChecks(),
   },
+  // Fix round 2, S-4: the Nuxt 3 app WITH the pathnames fixture's root catch-all (test-apps/nuxt
+  // drops it so scenario 18 keeps an app where no route matches), so the root-tail pattern, the
+  // listing and the `/DE/…` rows run on Nuxt 3 and vue-router 4 too. Installed like a floor.
+  "nuxt3-catchall": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 3,
+    node: 22,
+    sameSrcAs: "nuxt",
+    floor: {
+      from: "nuxt",
+      pins: { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
+      overrides: {},
+      keepCatchAll: true,
+    },
+    checks: nuxtChecks(),
+  },
+  // Lot C1: `localePrefix: "never"` with `comvi.pathnames`, the Nuxt 4 app built with
+  // `COMVI_E2E_NEVER=1` (its nuxt.config's variant). Installed like a floor (its own build
+  // output), on the Nuxt the workspace app has; its own spec, `nuxt-never.spec.ts`.
+  "nuxt4-never": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-never.spec.ts",
+    // vite as the workspace resolves it: a fresh install takes vite 8.4.0, whose build of
+    // Nuxt 4.6.2 fails on unctx ("resolved as a module now, but it was an external module").
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_NEVER: "1" },
+    },
+    checks: neverChecks(),
+  },
+  // Lot C1 fix round: the same app with `redirectOn: "all"` (a reselection a real request
+  // reaches) and without a map (`useLocaleParams` through the router).
+  "nuxt4-all": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-all.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_ALL: "1" },
+    },
+    checks: [{ name: "/ is English", path: "/", status: 200, lang: "en-US" }],
+  },
+  "nuxt4-nomap": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-nomap.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_NOMAP: "1" },
+    },
+    checks: [{ name: "/ is English", path: "/", status: 200, lang: "en-US" }],
+  },
+  // Lot D2: trailingSlash + redirectStatusCode 308 + the layer (factory, page, options), on both
+  // majors and both floors.
+  "nuxt4-d2": d2Stand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-d2": d2Stand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
+  "nuxt-floor-d2": d2Stand("nuxt", 3, { nuxt: "3.7.0", "@nuxt/schema": "3.7.0" }, { node: 22 }),
+  "nuxt4-floor-d2": d2Stand(
+    "nuxt4",
+    4,
+    { nuxt: "4.0.0" },
+    {
+      node: 22,
+      overrides: { nitropack: "2.12.9" },
+    },
+  ),
+  // Fix N9: the same stand with `trailingSlash: false` (the layer reads COMVI_E2E_SLASH_FALSE).
+  "nuxt4-d2-noslash": (() => {
+    const stand = d2Stand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } });
+    return {
+      ...stand,
+      spec: "nuxt-d2-noslash.spec.ts",
+      floor: {
+        ...stand.floor,
+        env: { ...stand.floor.env, COMVI_E2E_SLASH_FALSE: "1" },
+        mustFail: [],
+      },
+      checks: noSlashChecks(),
+    };
+  })(),
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
@@ -446,6 +711,11 @@ export function evaluate(check, response) {
   }
   if (check.status !== undefined && status !== check.status)
     problems.push(`status ${status}, expected ${check.status}`);
+  for (const [name, value] of Object.entries(check.responseHeaders ?? {})) {
+    const got = response.headers?.get(name) ?? null;
+    if (got !== value)
+      problems.push(`header ${name} is ${JSON.stringify(got)}, expected ${JSON.stringify(value)}`);
+  }
   if (check.lang !== undefined) {
     const lang = htmlAttr(body, "lang");
     if (lang !== check.lang)
@@ -520,8 +790,16 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
   for (const file of app.forbidFiles ?? [])
     if (fs.existsSync(path.join(dir, file))) problems.push(`${file} must not exist`);
   if (app.sameSrcAs)
-    for (const sub of app.kind === "next" ? ["src"] : ["app", "server"])
-      problems.push(...srcDrift(path.join(ROOT, "test-apps", app.sameSrcAs), dir, sub));
+    for (const sub of app.kind === "next" ? ["src"] : ["app", "server", "layer"])
+      problems.push(
+        ...srcDrift(path.join(ROOT, "test-apps", app.sameSrcAs), dir, sub).filter(
+          // A file the stand drops on purpose (lot D2: the app's own factory) is no drift.
+          (p) =>
+            !(app.floor?.dropFiles ?? []).some(
+              (f) => p === `${f} differs from test-apps/${app.sameSrcAs}/${f}`,
+            ),
+        ),
+      );
   return problems;
 }
 
@@ -733,6 +1011,23 @@ async function buildFloors(names) {
       const dir = appDir(name);
       fs.rmSync(dir, { recursive: true, force: true });
       copyTree(path.join(ROOT, "test-apps", floor.from), dir);
+      // Lot D2: the layer's i18n factory must be the first found, so the app's own goes.
+      for (const file of floor.dropFiles ?? []) {
+        if (!fs.existsSync(path.join(dir, file))) throw new Error(`${name}: no ${file} to drop`);
+        fs.rmSync(path.join(dir, file));
+      }
+      if (floor.keepCatchAll) {
+        // The nuxt.config hook that drops the root catch-all (and its marker comment) goes.
+        const config = path.join(dir, "nuxt.config.ts");
+        const text = fs.readFileSync(config, "utf8");
+        const kept = text.replace(
+          /\n {2}\/\/ comvi-e2e: no root catch-all[\s\S]*?\n {2}},\n/,
+          "\n",
+        );
+        if (kept === text)
+          throw new Error(`${name}: the catch-all hook of test-apps/nuxt was not found`);
+        fs.writeFileSync(config, kept);
+      }
       const source = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
       const pin = (deps) =>
         Object.fromEntries(Object.entries(deps ?? {}).map(([d, v]) => [d, floor.pins[d] ?? v]));
@@ -751,7 +1046,7 @@ async function buildFloors(names) {
         path.join(dir, ".npmrc"),
         FLOOR_NPMRC + isolatedCache(dir) + scopeRegistryLine(registry.url),
       );
-      const env = tempInstallEnv(process.env, { CI: "1", ...NUXT_ENV });
+      const env = tempInstallEnv(process.env, { CI: "1", ...NUXT_ENV, ...floor.env });
       console.log(`test-apps-smoke: installing the ${name} stand in ${dir}`);
       const install = await run("pnpm", ["install", "--no-frozen-lockfile", "--ignore-workspace"], {
         cwd: dir,
@@ -764,6 +1059,23 @@ async function buildFloors(names) {
         ["@comvi/nuxt"],
         { installDir: dir, packages: closure },
       );
+      // Builds that must fail with a code (fix round S1: an array option from two layers), before
+      // the good build, which owns `.output`.
+      for (const bad of floor.mustFail ?? []) {
+        const failed = await run("pnpm", ["run", "build"], {
+          cwd: dir,
+          env: { ...env, ...bad.env },
+        });
+        const text = failed.stdout + failed.stderr;
+        if (!text.includes(bad.text))
+          throw new Error(
+            `nuxi build of the ${name} stand with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${text.slice(-2000)}`,
+          );
+        console.log(
+          `test-apps-smoke: nuxi build of ${name} with ${JSON.stringify(bad.env)} fails with ${bad.text}, as it must`,
+        );
+        fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
+      }
       const build = await run("pnpm", ["run", "build"], { cwd: dir, env, stdio: "inherit" });
       if (build.status !== 0) throw new Error(`nuxi build of the ${name} stand failed`);
     }
@@ -811,7 +1123,7 @@ function run(command, args, options) {
 }
 
 /** Runs `next.spec.ts` / `nuxt.spec.ts` against the served app; its output on failure. */
-async function browserScenarios(name, app, dir, base, spec = `${app.kind}.spec.ts`) {
+async function browserScenarios(name, app, dir, base, spec = app.spec ?? `${app.kind}.spec.ts`) {
   const run_ = await run(
     path.join(ROOT, "node_modules/.bin/playwright"),
     ["test", "-c", path.join(HERE, "playwright.config.ts")],
@@ -894,6 +1206,7 @@ async function smoke(name) {
             status: res.status,
             location: res.headers.get("location"),
             setCookie: res.headers.getSetCookie(),
+            headers: res.headers,
             body: await res.text(),
           });
         } catch (error) {
@@ -907,7 +1220,7 @@ async function smoke(name) {
       name:
         app.kind === "next"
           ? "next.spec.ts (lot 6a scenarios, Chromium)"
-          : "nuxt.spec.ts (lot 7 scenarios, Chromium)",
+          : `${app.spec ?? "nuxt.spec.ts"} (Chromium)`,
       problems: await browserScenarios(
         name,
         app,

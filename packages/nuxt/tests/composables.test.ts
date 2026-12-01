@@ -204,6 +204,7 @@ describe("useLocalePath - named routes", () => {
     "resolves the named route as $expectedName for $locale in $mode mode",
     ({ mode, locale, expectedName }) => {
       mockRuntimeConfig.public.comvi.localePrefix = mode;
+      // Without a map the clone's name follows the module's naming rule (no table ships).
       const seen = captureResolve();
       const localePath = useLocalePath();
 

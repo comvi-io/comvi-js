@@ -10,6 +10,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
+// @ts-expect-error -- a plain ESM script without types
+import { DEV_TEST, rewrite } from "../scripts/vendor-locale-routing.mjs";
 
 const SOURCE_DIR = resolve(__dirname, "../../locale-routing/src");
 const VENDOR_DIR = resolve(__dirname, "../src/runtime/_vendor");
@@ -43,7 +45,17 @@ describe("vendored locale-routing", () => {
     expect(
       body,
       `The vendored copy has drifted from packages/locale-routing/src/${file.name}. Run \`${REGENERATE}\` and commit the result.`,
-    ).toBe(readFileSync(resolve(SOURCE_DIR, file.name), "utf8"));
+    ).toBe(rewrite(readFileSync(resolve(SOURCE_DIR, file.name), "utf8")));
+  });
+
+  it("rewrites the development test, and only it", () => {
+    const source = files.map((f) => readFileSync(resolve(SOURCE_DIR, f.name), "utf8")).join("");
+    const vendored = files.map((f) => readFileSync(f.vendored, "utf8")).join("");
+    expect(source.split(DEV_TEST).length - 1).toBeGreaterThan(0);
+    expect(vendored).not.toContain(DEV_TEST);
+    expect(vendored.split("import.meta.dev !== false").length - 1).toBe(
+      source.split(DEV_TEST).length - 1,
+    );
   });
 
   it("holds no vendored file without a source", () => {

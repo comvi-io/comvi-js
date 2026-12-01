@@ -1,8 +1,7 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
 import { useRuntimeConfig } from "#app";
-import { useLocalePath } from "../composables/useLocalePath";
-import { switchPath } from "../utils/locale-path";
+import { useLocaleUrl } from "../composables/useLocalePath";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -16,6 +15,10 @@ import { useLocale } from "../utils/locale";
  * <NuxtLinkLocale to="/about" locale="de">Über uns</NuxtLinkLocale>
  * ```
  */
+/** What never lands on the inert `<a>`: handlers, link targets and NuxtLink's own props. */
+const NOT_ON_A =
+  /^(on[A-Z].*|href|target|rel|download|custom|active-?[cC]lass|exact-?[aA]ctive-?[cC]lass|prefetch|no-?[pP]refetch|replace|external|no-?[rR]el|prefetch-?[oO]n|prefetched-?[cC]lass)$/;
+
 export default defineComponent({
   name: "NuxtLinkLocale",
 
@@ -37,21 +40,53 @@ export default defineComponent({
   },
 
   setup(props, { slots, attrs }) {
-    const localePath = useLocalePath();
-    const { defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
+    const localeUrl = useLocaleUrl();
+    const { locales, defaultLocale } = useRuntimeConfig().public.comvi;
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
     // in every mode (routing contract 2.4), so it works in a new tab and from a copied URL;
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
-      const path = localePath(props.to, props.locale);
-      const { locale } = props;
-      return locale && locale !== current.value
-        ? switchPath(path, locale, defaultLocale, localePrefix)
-        : path;
+      // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
+      // prefix (fix round B3).
+      const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
+      // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
+      // never the current page or the locale's home.
+      if (props.to === "" || (typeof props.to === "object" && props.to.path === "")) return "";
+      return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
     });
 
-    return () => h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+    // No URL in that locale (the page's path there is another page's): an inert link, never a
+    // link to another page (design note D.6, the part this needs): a plain `<a>` without
+    // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
+    // slot gets NuxtLink's slot props, inert.
+    return () => {
+      if (localizedTo.value !== "") return h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+      if (attrs.custom !== undefined && attrs.custom !== false)
+        return slots.default?.({
+          href: undefined,
+          navigate: () => {},
+          route: undefined,
+          rel: null,
+          target: null,
+          isExternal: false,
+          isActive: false,
+          isExactActive: false,
+          prefetch: () => {},
+          prefetched: false,
+          shouldPrefetch: false,
+        });
+      return h(
+        "a",
+        {
+          ...Object.fromEntries(Object.entries(attrs).filter(([k]) => !NOT_ON_A.test(k))),
+          role: "link",
+          "aria-disabled": "true",
+          "data-comvi-disabled": "",
+        },
+        slots.default?.(),
+      );
+    };
   },
 });

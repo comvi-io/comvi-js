@@ -84,7 +84,7 @@ export function alternateLinks(options: AlternateLinksOptions = {}): RoutingPlug
     [BUILTIN]: true,
     // development and build only (Next's production build drops it with `__DEV__`)
     check:
-      typeof __DEV__ === "undefined" || __DEV__
+      import.meta.dev !== false
         ? (routing, pkg) => {
             const withDomains = !!(routing.domains && routing.domains.length);
             const m = origin === undefined ? undefined : ORIGIN.exec(origin);

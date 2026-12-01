@@ -7,7 +7,19 @@ import es from "../locales/es.json";
 type NuxtVitePlugin = NonNullable<NonNullable<NuxtConfig["vite"]>["plugins"]>[number];
 const tailwindVitePlugin = tailwindcss() as unknown as NuxtVitePlugin;
 
+/** comvi-e2e: the `never` variant (lot C1), as in test-apps/nuxt4 (`COMVI_E2E_NEVER=1`). */
+const NEVER = process.env.COMVI_E2E_NEVER === "1";
+
+/**
+ * comvi-e2e: lot D2 (the `*-d2` stands of the smoke runner, `COMVI_E2E_D2=1`): the app extends
+ * `./layer`, which gives the i18n factory (the stand removes `app/comvi.i18n.ts`), the page
+ * `/layered` and the module options `trailingSlash: true`, `redirectStatusCode: 308` and a
+ * `pathnames` key, merged into this config by Nuxt.
+ */
+const D2 = process.env.COMVI_E2E_D2 === "1";
+
 export default defineNuxtConfig({
+  extends: D2 ? ["./layer"] : [],
   modules: ["@comvi/nuxt"],
   srcDir: "app/",
   // Nuxt 3 looks for `server/` in `srcDir`; the source is shared with the Nuxt 4 app.
@@ -39,15 +51,62 @@ export default defineNuxtConfig({
       { code: "ar", name: "Arabic", language: "ar-SA", dir: "rtl" },
     ],
     defaultLocale: "en",
-    localePrefix: "as-needed",
+    // comvi-e2e (fix round S1): the app's own `order`, beside the layer's under the conflict build.
+    ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
+      ? { localeDetection: { order: ["cookie" as const] } }
+      : {}),
+    localePrefix: NEVER ? "never" : "as-needed",
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
     messages: { es },
+    // Localized pathnames (lot B-Nuxt): the pages under `app/pages/{about,blog,docs,news,team}`
+    // and a root catch-all outside the map (`[...slug].vue`), which the module lists.
+    pathnames: NEVER
+      ? {
+          "/about": { de: "/ueber-uns", fr: "/a-propos" },
+          "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
+          "/internal": false,
+          "/post/[slug]": { de: "/beitrag/[slug]" },
+        }
+      : {
+          "/about": { de: "/ueber-uns", uk: "/про-нас" },
+          "/blog/[slug]": { de: "/artikel/[slug]" },
+          "/blog/new": { de: "/artikel/neu" },
+          "/docs/[...path]": { de: "/doku/[...path]" },
+          "/news/[id]": { de: "/neu/[id]" },
+          "/news/sale": { de: "/rabatt" },
+          "/team": { de: "/mannschaft" },
+          "/team/[member]": { de: "/mannschaft/[member]" },
+          // Lot C1: a page outside i18n, a page switched off in German, translated values.
+          "/internal": false,
+          "/promo": { de: false, uk: "/akciya" },
+          "/post/[slug]": { de: "/beitrag/[slug]" },
+          // Fix S7: a section with a nested layout, out of i18n whole.
+          "/ops": false,
+          "/ops/logs": false,
+          // Fix S1: a kept-alive child and a persistent parent with useLocaleParams.
+          "/shop/[item]": { de: "/laden/[item]" },
+          "/club/[member]": { de: "/verein/[member]" },
+        },
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.
-    i18nModule: "./comvi.i18n.ts",
+    // Under D2 the layer's factory is the one: looked up through the layers (5.10).
+    i18nModule: D2 ? undefined : "./comvi.i18n.ts",
   },
+
+  // comvi-e2e: no root catch-all. This app (Nuxt 3, and the 3.7.0 floor) keeps a path that no
+  // page matches a 404 through the route middleware (fix round E3); the Nuxt 4 app keeps the
+  // fixture's root catch-all. Registered before the module's own hook, so it runs first.
+  hooks: {
+    "pages:extend"(pages) {
+      const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));
+      if (at >= 0) pages.splice(at, 1);
+    },
+  },
+
+  // comvi-e2e: pages `nuxt generate` writes besides the crawl (lot C1 probes of `false` and `never`).
+  nitro: { prerender: { routes: process.env.COMVI_E2E_PRERENDER?.split(",") ?? [] } },
 
   devtools: { enabled: false },
   telemetry: false,

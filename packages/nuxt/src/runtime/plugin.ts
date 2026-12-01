@@ -1,13 +1,20 @@
-import { createError, defineNuxtPlugin, useRequestHeaders, useRuntimeConfig } from "#app";
+import {
+  createError,
+  defineNuxtPlugin,
+  useRequestHeaders,
+  useRouter,
+  useRuntimeConfig,
+} from "#app";
 import { createI18n, useI18n, type VueI18n } from "@comvi/vue";
 import { handover, type Handover } from "@comvi/core/ssr";
 import { config, options } from "#build/comvi.options";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
-import { isDocumentRequest, useLocaleCookie } from "./utils/cookie";
+import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
 import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
+import { slugOf } from "#build/comvi.pathnames";
 
 /**
  * The instance of the app: one per request on the server, one per page load in the
@@ -28,6 +35,13 @@ export default defineNuxtPlugin({
   async setup(nuxtApp) {
     const runtime = useRuntimeConfig();
     const routing = runtime.public.comvi;
+    // Development only (fix N7): the build checks `router.options.strict` in nuxt.config; one set
+    // in `app/router.options.ts` is seen here. A strict router matches no URL with a slash to a
+    // page without one, so every URL `trailingSlash: true` makes would 404.
+    if (import.meta.dev && routing.trailingSlash === true && useRouter().options?.strict)
+      console.warn(
+        "[@comvi/nuxt] `comvi.trailingSlash` is true and the router is strict (`router.options.strict`): it matches no URL that ends with a slash to a page without one. Turn `strict` off, or set `comvi.trailingSlash: false`.",
+      );
     const cookie = useLocaleCookie();
     const payload = nuxtApp.payload.comvi as Handover | undefined;
     const event = import.meta.server ? nuxtApp.ssrContext?.event : undefined;
@@ -63,18 +77,14 @@ export default defineNuxtPlugin({
           query: Object.fromEntries([...params.keys()].map((key) => [key, params.get(key)])),
           cookie: cookie?.value,
           header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
+          // Under `never` with `comvi.pathnames`: the slug's locale, as the middleware reads it.
+          slug: slugOf(path, routing),
         },
         resolveAcceptLanguage,
       );
+      // The cookie is the route middleware's to write, after it has resolved the page (fix
+      // round C2: an effect only after resolution; the middleware runs for every page render).
       locale = detected.locale;
-      if (
-        import.meta.server &&
-        cookie &&
-        !detected.implied &&
-        cookie.value !== locale &&
-        isDocumentRequest()
-      )
-        cookie.value = locale;
     }
 
     const i18n = createI18n({ ...config, locale, ...options(event), ...payload });

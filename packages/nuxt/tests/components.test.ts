@@ -9,7 +9,7 @@ const localePathSpy = vi.fn((to: string | Record<string, unknown>, locale?: stri
 });
 
 vi.mock("../src/runtime/composables/useLocalePath", () => ({
-  useLocalePath: () => localePathSpy,
+  useLocaleUrl: () => localePathSpy,
 }));
 
 /** Mounts a component into a detached host and returns the rendered anchor. */
@@ -55,19 +55,19 @@ describe("NuxtLinkLocale component", () => {
     });
     const ukrainian = await renderLink({ to: "/about", locale: "uk", target: "_blank" });
 
-    expect(localePathSpy).toHaveBeenNthCalledWith(1, "/about", "de");
+    expect(localePathSpy).toHaveBeenNthCalledWith(1, "/about", "de", true);
     expect(german.getAttribute("href")).toBe("/de/about");
     expect(german.getAttribute("target")).toBe("_blank");
     expect(german.getAttribute("rel")).toBe("noreferrer");
 
-    expect(localePathSpy).toHaveBeenNthCalledWith(2, "/about", "uk");
+    expect(localePathSpy).toHaveBeenNthCalledWith(2, "/about", "uk", true);
     expect(ukrainian.getAttribute("href")).toBe("/uk/about");
   });
 
   it("uses current locale when no explicit locale prop is provided", async () => {
     const anchor = await renderLink({ to: "/contact", locale: undefined });
 
-    expect(localePathSpy).toHaveBeenCalledWith("/contact", undefined);
+    expect(localePathSpy).toHaveBeenCalledWith("/contact", undefined, false);
     expect(anchor.getAttribute("href")).toBe("/contact");
   });
 
@@ -85,7 +85,7 @@ describe("NuxtLinkLocale component", () => {
 
     const anchor = await renderLink({ to: routeObj, locale: "uk", class: "nav-link" });
 
-    expect(localePathSpy).toHaveBeenCalledWith(routeObj, "uk");
+    expect(localePathSpy).toHaveBeenCalledWith(routeObj, "uk", true);
     expect(anchor.getAttribute("href")).toBe("/uk/resolved");
     expect(anchor.getAttribute("class")).toBe("nav-link");
   });

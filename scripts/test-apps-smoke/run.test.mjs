@@ -404,3 +404,15 @@ test("lot D2: a check with noSetCookie fails on any Set-Cookie of the response, 
     "writes a cookie: comvi_locale=de; Path=/",
   ]);
 });
+
+test("evaluate: responseHeaders (lot D2) names a header that differs or is missing", () => {
+  const headers = new Headers({ "x-comvi-factory": "app" });
+  const base = { status: 200, location: null, body: "", setCookie: [], headers };
+  assert.deepEqual(evaluate({ responseHeaders: { "x-comvi-factory": "layer" } }, base), [
+    'header x-comvi-factory is "app", expected "layer"',
+  ]);
+  assert.deepEqual(evaluate({ responseHeaders: { "x-other": "1" } }, base), [
+    'header x-other is null, expected "1"',
+  ]);
+  assert.deepEqual(evaluate({ responseHeaders: { "x-comvi-factory": "app" } }, base), []);
+});

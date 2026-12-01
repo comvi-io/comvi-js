@@ -1,0 +1,847 @@
+/**
+ * Build time: the route table of `comvi.pathnames` (design note C.1–C.3) and the route name
+ * table the runtime reads (C.2). Never imported by the runtime.
+ *
+ * - Input is the SOURCE records only: the records it generates are remembered (a WeakSet,
+ *   unforgeable by a page's own meta), and a pass that receives them drops them and starts
+ *   from the previous source set plus the records it has not seen, children of a generated
+ *   parent included (an `extendPages` rerun is idempotent; the probes saw a fresh scan on every
+ *   rerun on Nuxt 3.7.0 and 4.6.2, so this is a guard).
+ * - Each record's FULL source template is resolved through its parent chain; a record whose
+ *   template is a key of the map (or a page the module lists, B.2) is cloned at the absolute
+ *   path of its record in the locale, every other record at the absolute source path. Deeper
+ *   paths inherit nothing (routing contract 2.5).
+ * - Map records are registered case-sensitive (`sensitive: true`, aliases included).
+ */
+import { readFileSync } from "node:fs";
+import type { NuxtPage } from "@nuxt/schema";
+import {
+  encodePath,
+  encodeSegment,
+  formatUrl,
+  pathOf,
+  resolvePath,
+  compilePathnames,
+  intersects,
+  localeFreeSegment,
+  catchAllPattern,
+  parseTemplate,
+  prefixUse,
+  rootTail,
+  splitLocalePrefix,
+  unprefixedLocales,
+  validatePathnames,
+  type LocalePrefixMode,
+  type PathnamesMap,
+  type Template,
+} from "./runtime/_vendor/locale-routing";
+import { parseRouteName, routeNameOf } from "./runtime/routing/names";
+
+export { parseRouteName };
+
+/** The module's own build errors (C.2, C.3, B.2, fix round A4–A7, C3): one table of codes. */
+export const NUXT_ROUTE_ERRORS = {
+  missing_page: "names no page of the app",
+  name_suffix: "ends in a locale suffix the module reserves for its own routes",
+  duplicate_name: "has the same route name as another page",
+  alias_overlap: "is an alias that matches the URLs of `comvi.pathnames`",
+  alias_locale: "is an alias that starts with a locale code",
+  listed_page: "is outside `comvi.pathnames` and overlaps the map, so the module lists it",
+  unsupported_page: "has a path the module cannot read as a template, beside `comvi.pathnames`",
+  root_optional: "is a root optional segment beside `comvi.pathnames`",
+  page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
+  early404: "cannot be used with `comvi.pathnames`",
+  false_nested:
+    "takes part of a nested section out of i18n, or a locale out of a page with child pages",
+  layer_merge:
+    "is set in more than one layer, and Nuxt would merge the values into one neither layer wrote",
+  no_locales: "is missing or empty",
+  no_default_locale: "is missing",
+  slash_strict:
+    "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
+} as const;
+export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
+
+/** An `Error` with the code, as `routingError` builds them. */
+export function routeError(code: NuxtRouteErrorCode, where: string, fix: string): Error {
+  const error = new Error(`[@comvi/nuxt] ${where} ${NUXT_ROUTE_ERRORS[code]}${fix}`) as Error & {
+    code: NuxtRouteErrorCode;
+  };
+  error.code = code;
+  return error;
+}
+
+/** The route name table: `[route name, [source name, key ("" off the map), locale]]`. */
+export interface RouteTables {
+  names: [string, [string, string, string]][];
+}
+
+export interface RouteOptions {
+  pathnames: PathnamesMap;
+  locales: readonly string[];
+  defaultLocale: string;
+  localePrefix: LocalePrefixMode;
+}
+
+/**
+ * A vue-router path as a `pathnames` template, or `undefined` when it is not one (a custom
+ * regex, a parameter inside a segment): `:x()` → `[x]`, `:x?` → `[[x]]`, `:x(.*)*` →
+ * `[...x]`, a literal decoded.
+ */
+export function toTemplate(path: string): string | undefined {
+  if (path === "/") return "/";
+  const out: string[] = [];
+  for (const s of path.split("/").slice(1)) {
+    const m = /^:(\w+)(\(\)|\?|\(\.\*\)\*)?$/.exec(s);
+    if (m) out.push(m[2] === "?" ? `[[${m[1]}]]` : m[2] === "(.*)*" ? `[...${m[1]}]` : `[${m[1]}]`);
+    else if (!s || /[:()*?+[\]\\]/.test(s)) return undefined;
+    else {
+      try {
+        out.push(decodeURIComponent(s));
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return "/" + out.join("/");
+}
+
+/**
+ * A root catch-all (fix rounds A2/A3, 2 B-3): one or more NON-EMPTY segments, the core's
+ * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's). On an UNPREFIXED record the
+ * FIRST segment is also no locale code in any case: `(LF(?:/[^/]+)*)+` with LF the core's
+ * `localeFreeSegment` — the first application of the repeated pattern is anchored after the
+ * leading `/` and takes the remaining segments with it (vue-router splits a repeated value on
+ * `/`), so no lookbehind is needed (Safari before 16.4 has none).
+ */
+const rootTailPattern = (first: boolean, locales: readonly string[], template: string) =>
+  first ? `(${localeFreeSegment(locales)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
+
+/**
+ * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
+ * B1r item 12, fix round A2/A3): `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
+ * catch-all at the root matches one or more non-empty segments; a parameter that is the first
+ * segment of an UNPREFIXED record never matches a locale code; literals in the core's encoded
+ * form, or `readable` as written.
+ */
+export function keyToRoutePath(
+  template: string,
+  unprefixed: boolean,
+  locales: readonly string[],
+  readable: boolean,
+): string {
+  const root = rootTail(template);
+  return template
+    .split("/")
+    .map((s, i) => {
+      if (!s.startsWith("[")) return readable ? s : encodeSegment(s);
+      const name = s.replace(/[[\].]/g, "");
+      const first = unprefixed && i === 1;
+      if (s.startsWith("[["))
+        return first ? `:${name}(${localeFreeSegment(locales)})?` : `:${name}?`;
+      if (s.startsWith("[..."))
+        return `:${name}${root ? rootTailPattern(first, locales, template) : catchAllPattern(template)}`;
+      return first ? `:${name}(${localeFreeSegment(locales)})` : `:${name}()`;
+    })
+    .join("/");
+}
+
+/**
+ * A path read loosely, for the overlap checks: literals lower-cased (vue-router matches a
+ * static segment in any case unless the record is case-sensitive), every segment the module
+ * cannot read as a template (`post-:id()`, `:id(\\d+)`) a parameter, a repeated one a
+ * catch-all, parameters renamed so two never clash.
+ */
+function loose(path: string): Template | undefined {
+  if (path === "/") return undefined;
+  const segments = path.split("/").slice(1);
+  const out: string[] = [];
+  for (const [i, s] of segments.entries()) {
+    const variable = /^:\w+\?$/.test(s) || (/[*+?]$/.test(s) && s.includes(":"));
+    // A variable-length segment that is not the last (fix round 2, B-2): from here on the
+    // path is read as a catch-all, an over-approximation of what it matches.
+    if (variable && i < segments.length - 1) {
+      out.push(`[...p${i}]`);
+      break;
+    }
+    if (/^:\w+\?$/.test(s)) out.push(`[[p${i}]]`);
+    else if (/[*+]$/.test(s) && s.includes(":")) out.push(`[...p${i}]`);
+    else if (s.includes(":")) out.push(`[p${i}]`);
+    else {
+      try {
+        out.push(decodeURIComponent(s).toLowerCase());
+      } catch {
+        out.push(s.toLowerCase());
+      }
+    }
+  }
+  const t = parseTemplate("/" + out.join("/"), true);
+  return Array.isArray(t) ? undefined : t;
+}
+function looseTemplate(template: string): Template | undefined {
+  const out = template
+    .split("/")
+    .slice(1)
+    .map((s, i) =>
+      s.startsWith("[[")
+        ? `[[p${i}]]`
+        : s.startsWith("[...")
+          ? `[...p${i}]`
+          : s.startsWith("[")
+            ? `[p${i}]`
+            : s.toLowerCase(),
+    );
+  const t = parseTemplate("/" + out.join("/"), true);
+  return Array.isArray(t) ? undefined : t;
+}
+
+const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
+const join = (parent: string, child: string) =>
+  child.startsWith("/") ? child : child ? (parent === "/" ? "" : parent) + "/" + child : parent;
+const toArray = <T>(v: T | T[] | undefined): T[] =>
+  v === undefined ? [] : Array.isArray(v) ? v : [v];
+
+/** A source record with its full source paths, resolved through the parent chain. */
+interface Source {
+  page: NuxtPage;
+  /** the parent's absolute path ("/" at the top) */
+  parent: string;
+  /** the absolute vue-router path */
+  path: string;
+  /** the template of `path`, or undefined */
+  template?: string;
+  children: Source[];
+}
+
+const isLocaleRoute = (page: NuxtPage) =>
+  /(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || !!page.file?.includes("[locale]");
+
+/** A template the core reads (a non-final variable segment is not one: B-2). */
+const readable = (t: string | undefined): t is string =>
+  t !== undefined && !Array.isArray(parseTemplate(t, true));
+
+function sources(pages: NuxtPage[], parent: string): Source[] {
+  return pages.map((page) => {
+    const path = join(parent, page.path);
+    return {
+      page,
+      parent,
+      path,
+      template: toTemplate(path),
+      children: sources(page.children ?? [], path),
+    };
+  });
+}
+
+function walk(list: Source[], fn: (s: Source) => void) {
+  for (const s of list) {
+    fn(s);
+    walk(s.children, fn);
+  }
+}
+
+const relPath = (file?: string) =>
+  file ? `\`${file.replace(/^.*?\/pages\//, "pages/")}\`` : "a page";
+
+/**
+ * Build-time checks of design note B.2/C.2/C.3 and the fix round (A4, A5), and the effective
+ * map: the user's map plus every page outside it that intersects a record or key of it,
+ * listed as `{}`. Overlaps are judged case-insensitively, as vue-router matches a page that
+ * is not case-sensitive.
+ */
+export function checkPages(
+  roots: Source[],
+  o: RouteOptions,
+  unprefixed: readonly string[],
+): PathnamesMap {
+  const { pathnames, locales } = o;
+  const keys = Object.keys(pathnames);
+  const records: Template[] = [];
+  const add = (t: string) => {
+    const l = looseTemplate(t);
+    if (l) records.push(l);
+  };
+  for (const key of keys) {
+    add(key);
+    for (const value of Object.values(pathnames[key] || {})) if (value) add(value);
+  }
+  const overlaps = (l: Template | undefined) => !!l && records.some((r) => intersects(l, r));
+  const all: Source[] = [];
+  walk(roots, (s) => all.push(s));
+  // Names over the whole tree, children included, before generation.
+  const named = new Map<string, Source>();
+  for (const s of all) {
+    const name = s.page.name;
+    if (!name) continue;
+    const parsed = parseRouteName(name, locales);
+    if (parsed.locale || name.endsWith("___default")) {
+      throw routeError(
+        "name_suffix",
+        `The route name "${name}" of ${relPath(s.page.file)}`,
+        `: rename it with \`definePageMeta({ name })\` so that it does not end in "___<locale>" or "___default".`,
+      );
+    }
+    const other = named.get(name);
+    if (other) {
+      throw routeError(
+        "duplicate_name",
+        `The route name "${name}" of ${relPath(s.page.file)}`,
+        ` (${relPath(other.page.file)}): give one of them its own name with \`definePageMeta({ name })\`.`,
+      );
+    }
+    named.set(name, s);
+  }
+  // Listed until nothing more overlaps: a page that overlaps a listed page is registered
+  // case-sensitive like it, or vue-router's bonus for a case-sensitive static segment would
+  // rank the listed page above it.
+  const effective: PathnamesMap = { ...pathnames };
+  const listed: Record<string, Source> = {};
+  for (let more = true; more;) {
+    more = false;
+    for (const s of all) {
+      const t = s.template;
+      if (!readable(t) || t === "/" || t in effective || !overlaps(looseTemplate(t))) continue;
+      effective[t] = {};
+      listed[t] = s;
+      add(t);
+      more = true;
+    }
+  }
+  // After listing: a page the module cannot read beside a listed one (a root catch-all) is
+  // judged too (fix round 2, B-2).
+  for (const s of all) {
+    if (!readable(s.template) && s.path !== "/" && overlaps(loose(s.path))) {
+      const entry = keys.find((k) => {
+        const l = loose(s.path);
+        return (
+          !!l &&
+          [k, ...Object.values(pathnames[k] || {})].some(
+            (t) => typeof t === "string" && intersects(l, looseTemplate(t)!),
+          )
+        );
+      });
+      throw routeError(
+        "unsupported_page",
+        `${relPath(s.page.file)} ("${s.path}")`,
+        ` (\`comvi.pathnames["${entry ?? keys[0]}"]\` matches the same URLs): rename the page to whole-segment parameters (\`[id].vue\`), or give it a path the map does not match.`,
+      );
+    }
+    if (s.template && /^\/\[\[\w+\]\]$/.test(s.template)) {
+      throw routeError(
+        "root_optional",
+        `${relPath(s.page.file)} ("${s.template}")`,
+        `: it would also answer the index page's URL. Write \`[${s.template.slice(3, -2)}].vue\`.`,
+      );
+    }
+  }
+  // 5.3 (lot C1): a page outside i18n is one top-level record, and a locale switched off
+  // takes the page's record out of that locale; a nested record shares its parent's, so
+  // neither can carry children, and a child cannot leave i18n alone.
+  // A section leaves i18n whole (fix S7): every page of a top-level subtree `false`, or none.
+  const isOut = (s: Source) => s.template !== undefined && pathnames[s.template] === false;
+  for (const root of roots) {
+    const nodes: Source[] = [];
+    walk([root], (n) => nodes.push(n));
+    const out = nodes.filter(isOut).length;
+    if (out && out !== nodes.length) {
+      throw routeError(
+        "false_nested",
+        `${relPath(root.page.file)} ("${root.path}")`,
+        `: nested pages share their parent's route, so a section leaves i18n whole. List every page under "${root.path}" as \`false\`, or none.`,
+      );
+    }
+  }
+  for (const s of all) {
+    const entry = s.template === undefined ? undefined : pathnames[s.template];
+    if (entry && s.children.length > 0 && Object.values(entry).includes(false)) {
+      throw routeError(
+        "false_nested",
+        `${relPath(s.page.file)} ("${s.template}")`,
+        `: nested pages share their parent's route, so a page with child pages is in every locale or in none. Take the locale's \`false\` out, or take the whole section out of i18n.`,
+      );
+    }
+  }
+  for (const key of keys) {
+    if (!all.some((s) => s.template === key)) {
+      throw routeError(
+        "missing_page",
+        `\`comvi.pathnames["${key}"]\``,
+        `: add the page, or remove the key from \`comvi.pathnames\`.`,
+      );
+    }
+  }
+  if (Object.keys(listed).length) {
+    try {
+      validatePathnames(effective, locales, "@comvi/nuxt", { emptyRest: true, unprefixed });
+    } catch (error) {
+      const key = Object.keys(listed).find((k) => (error as Error).message.includes(`["${k}"]`));
+      if (!key) throw error;
+      throw routeError(
+        "listed_page",
+        `${relPath(listed[key]!.page.file)} ("${key}")`,
+        `, and the map then fails: ${(error as Error).message.replace("[@comvi/nuxt] ", "")} Add the page to \`comvi.pathnames\` with the paths it should have, or change its path.`,
+      );
+    }
+  }
+  // Every alias of every page, against every record and key (fix rounds A5, 2 S-2). A
+  // LITERAL alias that overlaps the map is accepted only where it cannot take another page's
+  // URL: in every locale the core reads it as no page, or as a page whose URL there is the
+  // alias itself and whose record is not all-literal (vue-router ranks the static alias above
+  // that dynamic record; the identity check leaves alias routes alone).
+  const c = compilePathnames(effective, true);
+  for (const s of all) {
+    for (const alias of toArray(s.page.alias)) {
+      if (typeof alias !== "string" || isExternal(alias)) continue;
+      const absolute = join(s.parent, alias);
+      if (splitLocalePrefix(absolute, locales).locale !== undefined) {
+        throw routeError(
+          "alias_locale",
+          `The alias "${alias}" of ${relPath(s.page.file)}`,
+          `: the module gives every locale its own URL; write the alias without the locale, or remove it.`,
+        );
+      }
+      if (!overlaps(loose(absolute))) continue;
+      const literal = !absolute.includes(":");
+      const owned =
+        literal &&
+        !!c &&
+        locales.every((locale) => {
+          const r = resolvePath(c, absolute, locale, unprefixed, locale);
+          if (!r) return true;
+          if (r.t !== 0) return false;
+          const record =
+            (effective[r.key] && (effective[r.key] as Record<string, string>)[locale]) || r.key;
+          return pathOf(c, r, locale) === encodePath(absolute) && /[[\]]/.test(record);
+        });
+      if (!owned) {
+        throw routeError(
+          "alias_overlap",
+          `The alias "${alias}" of ${relPath(s.page.file)}`,
+          literal
+            ? `: in some locale that URL is a page of \`comvi.pathnames\` (or another locale's path of one). Give the alias a path no page of the map answers.`
+            : `: an alias with parameters cannot sit on the URLs of \`comvi.pathnames\`. Give it a literal path, or a path the map does not match.`,
+        );
+      }
+    }
+  }
+  return effective;
+}
+
+/**
+ * The top-level keys of the object literal `definePageMeta({ … })` passes, comments and strings
+ * skipped (fix round 2, S-1): plain, quoted and shorthand keys and methods; a spread is `...`
+ * (it cannot be read).
+ */
+export function metaKeys(code: string): string[] {
+  const at = code.search(/definePageMeta\s*\(\s*\{/);
+  if (at < 0) return [];
+  let i = code.indexOf("{", at) + 1;
+  let depth = 1;
+  let expectKey = true;
+  const keys: string[] = [];
+  const skipString = (q: string) => {
+    for (i++; i < code.length && code[i] !== q; i++) if (code[i] === "\\") i++;
+  };
+  while (i < code.length && depth > 0) {
+    const ch = code[i]!;
+    if (ch === "/" && code[i + 1] === "/") {
+      i = code.indexOf("\n", i);
+      if (i < 0) break;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      i = code.indexOf("*/", i + 2) + 2;
+      if (i < 2) break;
+      continue;
+    }
+    if (depth === 1 && expectKey && !/\s/.test(ch)) {
+      expectKey = false;
+      if (code.startsWith("...", i)) keys.push("...");
+      else if (ch === '"' || ch === "'") {
+        const start = i;
+        skipString(ch);
+        keys.push(code.slice(start + 1, i));
+      } else {
+        const m = /^[A-Za-z_$][\w$]*/.exec(code.slice(i));
+        if (m) {
+          keys.push(m[0]);
+          i += m[0].length;
+          continue;
+        }
+      }
+    }
+    if (ch === '"' || ch === "'" || ch === "`") skipString(ch);
+    else if (ch === "{" || ch === "[" || ch === "(") depth++;
+    else if (ch === "}" || ch === "]" || ch === ")") depth--;
+    else if (ch === "," && depth === 1) expectKey = true;
+    i++;
+  }
+  return keys;
+}
+
+/**
+ * Nuxt without page-meta scanning (3.7–3.9, or `experimental.scanPageMeta: false`) applies a
+ * page's `definePageMeta` `name`, `path`, `alias` or `redirect` at runtime, over every route
+ * the module generated from it: a build error (fix round A7).
+ */
+export function checkPageMeta(pages: NuxtPage[]): void {
+  for (const page of pages) {
+    if (page.file) {
+      let code = "";
+      try {
+        code = readFileSync(page.file, "utf8");
+      } catch {
+        // A page without a readable file has no macro.
+      }
+      const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
+      if (key) {
+        throw routeError(
+          "page_meta",
+          `${relPath(page.file)} (\`${key === "..." ? "a spread" : key}\`)`,
+          `: set \`experimental.scanPageMeta\` to true (Nuxt 3.10 or later), or move the ${key === "..." ? "fields" : key} out of \`definePageMeta\` (a page's own file name, or \`comvi.pathnames\`).`,
+        );
+      }
+    }
+    checkPageMeta(page.children ?? []);
+  }
+}
+
+/**
+ * `experimental.early404` (Nuxt 4) answers a URL no page record has with a 404 in Nitro,
+ * before the route middleware: `/de/about` (a key a locale renames) would never be redirected
+ * (fix round C3). A build error until the module registers those URLs.
+ */
+export function checkExperimental(experimental: Record<string, unknown> | undefined): void {
+  if (experimental?.early404)
+    throw routeError(
+      "early404",
+      "`experimental.early404`",
+      ": Nitro would answer a key a locale renames (`/de/about`) with a 404 before the route middleware redirects it. Turn `experimental.early404` off.",
+    );
+}
+
+/**
+ * Routing contract 5.7 against the framework: vue-router (`strict` off, Nuxt's default) matches
+ * one trailing slash both ways, and neither Nuxt nor Nitro redirects for a slash. A strict router
+ * (`router.options.strict` in nuxt.config) matches `/about/` to no page, so every URL
+ * `trailingSlash: true` makes would be a 404: a build error. A `router.options.ts` file is
+ * not read (named limit).
+ */
+export function checkRouterSlash(
+  trailingSlash: boolean | undefined,
+  router: { options?: { strict?: boolean } } | undefined,
+): void {
+  if (trailingSlash === true && router?.options?.strict === true)
+    throw routeError(
+      "slash_strict",
+      "`comvi.trailingSlash` (true)",
+      ": turn `router.options.strict` off, or set `comvi.trailingSlash: false`.",
+    );
+}
+
+/**
+ * Fix round N2: `locales` (non-empty) and `defaultLocale` are required in the options Nuxt has
+ * merged from the app and its layers (`nuxt.config`'s `comvi` is `Partial`, so the type cannot
+ * say so); a missing one is a build error, never a warning or a silent `"en"`.
+ */
+export function checkRequired(options: { locales?: unknown; defaultLocale?: unknown }): void {
+  if (!Array.isArray(options.locales) || options.locales.length === 0)
+    throw routeError(
+      "no_locales",
+      "`comvi.locales`",
+      ': list the app\'s locales in nuxt.config (or one layer), e.g. `locales: ["en", "de"]`.',
+    );
+  if (options.defaultLocale === undefined || options.defaultLocale === "")
+    throw routeError(
+      "no_default_locale",
+      "`comvi.defaultLocale`",
+      ": name the locale of a URL that names none, one of `comvi.locales`.",
+    );
+}
+
+/** The part of a Nuxt layer the module reads (`nuxt.options._layers`, the app first). */
+export interface NuxtLayer {
+  cwd?: string;
+  config?: { srcDir?: string; rootDir?: string; comvi?: Record<string, unknown> };
+}
+
+/** `comvi` keys whose value is a map: merged by key, a key from one layer. */
+const LAYER_MAPS = ["pathnames", "localePrefixes"];
+/**
+ * Array options (dotted paths) that may come from two layers, each with the reason Nuxt's
+ * concatenation is what the app means. None: every array option is one layer's.
+ */
+export const LAYER_MERGEABLE_ARRAYS: Readonly<Record<string, string>> = {};
+
+/** The dotted paths of every array in a layer's `comvi` (any depth; the maps by key above). */
+function arrayPaths(value: unknown, prefix: string, out: string[]): string[] {
+  if (Array.isArray(value)) out.push(prefix);
+  else if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype)
+    for (const [k, v] of Object.entries(value)) arrayPaths(v, prefix ? prefix + "." + k : k, out);
+  return out;
+}
+
+/**
+ * Routing contract 5.10: Nuxt merges the `comvi` options of the layers with `defu` (the app's
+ * value first, arrays CONCATENATED, objects merged key by key), so an array or a map set in two
+ * layers reaches the module as one value neither layer wrote (a locale list with another
+ * layer's codes appended; `localeDetection.order` of `["cookie"]` with a layer's sources
+ * appended; one page's translations from two layers). Every array option, at any depth, must
+ * come from one layer (fix round S1: walked, not listed), unless `LAYER_MERGEABLE_ARRAYS`
+ * names it; a map is merged by its keys, each key from one layer. Other values follow Nuxt's
+ * merge: the app's value first, the fields of an object one by one.
+ */
+export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
+  const name = (l: NuxtLayer) => l.config?.rootDir ?? l.cwd ?? "?";
+  const fail = (where: string, owners: NuxtLayer[]) => {
+    throw routeError(
+      "layer_merge",
+      where,
+      ` (${owners.map(name).join(", ")}): set it in one layer${where.includes("[") ? ", or remove the key from all but one" : ""}.`,
+    );
+  };
+  const arrays = new Map<string, NuxtLayer[]>();
+  for (const l of layers)
+    for (const path of arrayPaths(l.config?.comvi, "", []))
+      if (!(path in LAYER_MERGEABLE_ARRAYS)) arrays.set(path, [...(arrays.get(path) ?? []), l]);
+  for (const [path, owners] of arrays) if (owners.length > 1) fail("`comvi." + path + "`", owners);
+  for (const key of LAYER_MAPS) {
+    const seen = new Map<string, NuxtLayer[]>();
+    for (const l of layers) {
+      const map = l.config?.comvi?.[key];
+      if (map && typeof map === "object")
+        for (const k of Object.keys(map)) seen.set(k, [...(seen.get(k) ?? []), l]);
+    }
+    for (const [k, owners] of seen)
+      if (owners.length > 1) fail("`comvi." + key + "[" + JSON.stringify(k) + "]`", owners);
+  }
+}
+
+/** What one pass keeps for the next: the source set, and the records it generated. */
+export interface GenerateState {
+  sources?: NuxtPage[];
+  generated?: WeakSet<NuxtPage>;
+}
+
+/** The source set of a pass (fix round A9). */
+function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
+  const generated = (state.generated ??= new WeakSet());
+  if (!pages.some((p) => generated.has(p))) return pages.slice();
+  // Children a pass added under a generated record join the source record it came from.
+  const added = new Map<string, NuxtPage[]>();
+  const collect = (list: NuxtPage[]) => {
+    for (const p of list) {
+      if (!generated.has(p)) continue;
+      const src = (p.meta?.comvi as { src: string }).src;
+      for (const child of p.children ?? []) {
+        if (generated.has(child)) collect([child]);
+        else {
+          const into = added.get(src) ?? [];
+          if (!into.some((c) => c.path === child.path && c.name === child.name)) into.push(child);
+          added.set(src, into);
+        }
+      }
+    }
+  };
+  collect(pages);
+  const attach = (list: NuxtPage[], parent: string): NuxtPage[] =>
+    list.map((p) => {
+      const path = join(parent, p.path);
+      const extra = (added.get(path) ?? []).filter(
+        (c) => !(p.children ?? []).some((own) => own.path === c.path && own.name === c.name),
+      );
+      const children = p.children ? attach(p.children, path) : undefined;
+      return extra.length || children !== p.children
+        ? { ...p, children: [...(children ?? []), ...extra] }
+        : p;
+    });
+  return [...attach(state.sources ?? [], "/"), ...pages.filter((p) => !generated.has(p))];
+}
+
+/**
+ * The route table for `always` and `as-needed` with a map (C.1–C.3), in place of `pages`'
+ * contents; returns the effective map and the name table.
+ */
+export function generateRoutes(
+  pages: NuxtPage[],
+  o: RouteOptions,
+  state: GenerateState,
+): { map: PathnamesMap; tables: RouteTables } {
+  const { locales, defaultLocale, localePrefix } = o;
+  const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
+  state.sources = input;
+  const unprefixed = unprefixedLocales(localePrefix, locales) ?? [];
+  const roots = sources(input, "/");
+  const map = checkPages(roots, o, unprefixed);
+  const c = compilePathnames(map, true)!;
+  const routing = { defaultLocale, localePrefix };
+  const tables: RouteTables = { names: [] };
+  const routeOf = new Map<string, Map<string, string>>();
+  const sourceNames = new Set<string>();
+  walk(roots, (s) => s.page.name && sourceNames.add(s.page.name));
+  // `prefix + path` for a record of the map in this locale, else for the source path; the
+  // first dynamic segment of an unprefixed record never takes a locale code (A2).
+  const pathIn = (path: string, locale: string, prefix: string) => {
+    const t = toTemplate(path);
+    const page = t && t !== "/" ? map[t] : undefined;
+    if (page) {
+      const record = page[locale] || t!;
+      return {
+        path: prefix + keyToRoutePath(record, !prefix, locales, false),
+        readable: prefix + keyToRoutePath(record, !prefix, locales, true),
+        key: t!,
+      };
+    }
+    if (path === "/") return { path: prefix || "/" };
+    if (prefix) return { path: prefix + path };
+    const free = localeFreeSegment(locales);
+    return {
+      path: path
+        .replace(/^\/:(\w+)\(\)(?=\/|$)/, `/:$1(${free})`)
+        .replace(/^\/:(\w+)\?(?=\/|$)/, `/:$1(${free})?`)
+        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, locales, "/[...x]")}`),
+    };
+  };
+  const redirectIn = (
+    redirect: NuxtPage["redirect"],
+    locale: string,
+    from: string,
+  ): NuxtPage["redirect"] => {
+    // A relative target is read against the source record; the suffix is split off before
+    // the prefix; a leading run of slashes left by the split is one slash (A6).
+    const local = (href: string) => {
+      if (isExternal(href)) return href;
+      const url = new URL(href, "http://x" + from);
+      const rest = splitLocalePrefix(url.pathname, locales).rest.replace(/^[/\\]+/, "/");
+      return formatUrl(c, routing, rest + url.search + url.hash, locale);
+    };
+    if (typeof redirect === "string") return local(redirect);
+    if (redirect && typeof redirect === "object") {
+      const r = redirect as Record<string, unknown>;
+      if (typeof r.path === "string") return { ...r, path: local(r.path) } as never;
+      if (typeof r.name === "string" && sourceNames.has(r.name))
+        return { ...r, name: routeOf.get(r.name)?.get(locale) ?? r.name } as never;
+    }
+    return redirect;
+  };
+  const clone = (s: Source, locale: string, prefix: string): NuxtPage | undefined => {
+    // A locale `false` gets no route of the page (5.3).
+    const entry = s.template === undefined || s.template === "/" ? undefined : map[s.template];
+    if (entry && entry[locale] === false) return;
+    const { path, key, readable } = pathIn(s.path, locale, prefix);
+    const source = s.page.name;
+    let name: string | undefined;
+    if (source) {
+      name = routeNameOf(source, locale, !!prefix, !prefix && locale !== defaultLocale);
+      let byLocale = routeOf.get(source);
+      if (!byLocale) routeOf.set(source, (byLocale = new Map()));
+      byLocale.set(locale, name);
+      tables.names.push([name, [source, key ?? "", locale]]);
+    }
+    const alias = toArray(s.page.alias).map((a) =>
+      typeof a !== "string" || isExternal(a) ? a : pathIn(join(s.parent, a), locale, prefix).path,
+    );
+    // A literal outside ASCII is registered encoded and, as an alias, readable: probe #4 saw
+    // Nuxt 3.7.0 hand vue-router the DECODED path and Nuxt 4 the encoded one, on the same
+    // vue-router matcher.
+    if (readable && readable !== path) alias.unshift(readable);
+    const page = {
+      ...s.page,
+      path,
+      name,
+      ...(alias.length
+        ? { alias: Array.isArray(s.page.alias) || alias.length > 1 ? alias : alias[0] }
+        : {}),
+      meta: { ...s.page.meta, comvi: { src: s.path, locale, ...(key ? { key } : {}) } },
+      ...(key ? { sensitive: true } : {}),
+      children: s.children.flatMap((child) => {
+        const page = clone(child, locale, prefix);
+        return page ? [page] : [];
+      }),
+    } as NuxtPage;
+    state.generated!.add(page);
+    return page;
+  };
+  // A page `false` (5.3) is ONE record at its key path in every mode, never cloned: an
+  // unprefixed record of the map (case-sensitive, the core's first-segment and tail rules),
+  // named by its source name, its alias and redirect as written.
+  const outside = (s: Source): NuxtPage => {
+    const key = s.template!;
+    const source = s.page.name;
+    if (source) tables.names.push([source, [source, key, defaultLocale]]);
+    const page = {
+      ...s.page,
+      path: keyToRoutePath(key, true, locales, false),
+      meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
+      sensitive: true,
+      // A section outside i18n (fix S7): its child pages, absolute, are outside it too.
+      ...(s.children.length ? { children: s.children.map(outside) } : {}),
+    } as NuxtPage;
+    state.generated!.add(page);
+    return page;
+  };
+  const clones: [Source, NuxtPage][] = [];
+  const out: NuxtPage[] = [];
+  for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
+  // Under `never` one unprefixed table (C.1): the default locale's records, then each other
+  // locale's where its paths differ from every record already there (one record per path).
+  const signature = (s: Source, locale: string): string =>
+    pathIn(s.path, locale, "").path + "(" + s.children.map((c) => signature(c, locale)) + ")";
+  const order =
+    localePrefix === "never"
+      ? [defaultLocale, ...locales.filter((l) => l !== defaultLocale)]
+      : locales;
+  const seen = new Map<Source, Set<string>>();
+  for (const locale of order) {
+    const prefix = prefixUse(localePrefix, locale === defaultLocale) === 1 ? `/${locale}` : "";
+    for (const s of roots) {
+      if (s.template && map[s.template] === false) continue;
+      if (localePrefix === "never") {
+        const own = signature(s, locale);
+        const paths = seen.get(s) ?? new Set<string>();
+        seen.set(s, paths);
+        if (paths.has(own)) continue;
+        paths.add(own);
+      }
+      const page = clone(s, locale, prefix);
+      if (page) clones.push([s, page]);
+    }
+  }
+  // Under `never` a cloned root's children keep no copy of a path already in the table (its
+  // child of the same path in an earlier locale answers it): no dead record (fix N6).
+  if (localePrefix === "never") {
+    const taken = new Set<string>();
+    const dropped = new Set<string>();
+    const prune = (page: NuxtPage, root: boolean): boolean => {
+      if (!root && taken.has(page.path)) {
+        const drop = (p: NuxtPage) => {
+          if (p.name) dropped.add(p.name);
+          (p.children ?? []).forEach(drop);
+        };
+        drop(page);
+        return false;
+      }
+      taken.add(page.path);
+      if (page.children) page.children = page.children.filter((c) => prune(c, false));
+      return true;
+    };
+    for (const [, page] of clones) prune(page, true);
+    tables.names = tables.names.filter(([name]) => !dropped.has(name));
+  }
+  // Redirects last: a `{ name }` target needs every clone's name. A child switched off in
+  // the clone's locale has no record there: the source children are matched by source path.
+  const fix = (s: Source, page: NuxtPage) => {
+    const { locale } = page.meta!.comvi as { locale: string };
+    if (s.page.redirect !== undefined) page.redirect = redirectIn(s.page.redirect, locale, s.path);
+    for (const child of page.children ?? []) {
+      const src = (child.meta!.comvi as { src: string }).src;
+      fix(
+        s.children.find((c) => c.path === src)!,
+        child,
+      );
+    }
+  };
+  for (const [s, page] of clones) fix(s, page);
+  pages.splice(0, pages.length, ...out, ...clones.map(([, page]) => page));
+  return { map, tables };
+}
