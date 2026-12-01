@@ -2377,3 +2377,13 @@ over the namespaces sharing the unprefixed table, a memo of template pairs, and 
 first-violation ordering that keeps the reported error unchanged). Measured on the validator
 alone (esbuild, min+gz): 3,526 → 3,995 (+469). Every other row is unchanged; the Next rows do
 not bundle the validator in production.
+
+## 2026-12-01: B-Next after the core's round 3, Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row                | before | after |        budget | what cost the bytes                                                                                                                                                                                                    |
+| ------------------ | -----: | ----: | ------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-proxy-node |  6,631 | 7,102 | 6,963 → 7,458 | the core's round-3 validator (indexed pair search and memo; +469 by the core's measure), which Next 16's Node proxy keeps (it never runs there); the inert link and the `""` handling of the adapter add 0 to this row |
+
+The other Next rows did not move: edge 3,904, client 8,025, server 6,063, plugin 12,520.
