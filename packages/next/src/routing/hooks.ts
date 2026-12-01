@@ -203,6 +203,16 @@ const NO_STORE: LocaleParamsStore = {
   subscribe: () => () => {},
 };
 const none = () => undefined;
+const noSuffix = () => "";
+const readSuffix = () => location.search + location.hash;
+function subscribeLocation(listener: () => void): () => void {
+  addEventListener("popstate", listener);
+  addEventListener("hashchange", listener);
+  return () => {
+    removeEventListener("popstate", listener);
+    removeEventListener("hashchange", listener);
+  };
+}
 
 /**
  * The current page's URL in another locale, for a locale switcher (routing contract 5.2,
@@ -213,9 +223,12 @@ const none = () => undefined;
  * `false` there, or the page is outside i18n): `<Link href={…} locale={…}>` renders it as the
  * inert link, or leave the item out.
  *
- * Limits: the values arrive after hydration (a switcher rendered on the server, e.g. in a
- * layout, has the untranslated value in the HTML until hydration); the query and hash of the
- * current URL are not carried.
+ * The current URL's query and hash are kept (as `@nuxtjs/i18n` keeps them).
+ *
+ * Limits: the values, the query and the hash arrive after hydration (a switcher rendered on
+ * the server, e.g. in a layout, has the untranslated value and no query in the HTML until
+ * hydration); a change of the query alone (a `router.push("?x=1")`) shows at the switcher's
+ * next render.
  *
  * @example
  * ```tsx
@@ -234,8 +247,14 @@ export function useSwitchLocalePath(): (locale: string) => string {
     entry && routing && entry.pathname === stripLocalePrefix(pathname, routing.locales)
       ? entry.value
       : undefined;
+  // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after
+  // hydration (the server has no hash, and `useSearchParams` would need a Suspense boundary).
+  const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);
   return useCallback(
-    (target: string) => switchLocalePath(routing, pathname, current, target, values),
-    [routing, pathname, current, values],
+    (target: string) => {
+      const url = switchLocalePath(routing, pathname, current, target, values);
+      return url && url + suffix;
+    },
+    [routing, pathname, current, values, suffix],
   );
 }

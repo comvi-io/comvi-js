@@ -580,8 +580,9 @@ Limits:
 - `<LocaleParams>` hands its values over after hydration: in the server HTML every switcher,
   in a layout or in the page, has the untranslated value (`/de/artikel/hello`), so a crawler or
   a visitor without JavaScript following it reaches the German page under the English slug.
-  `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` does not
-  carry the current URL's query or hash.
+  `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
+  current URL's query and hash (as `@nuxtjs/i18n` does), read from the browser after
+  hydration: the server HTML has neither.
 - The 404 of a page outside i18n or of a locale switched off is your root not-found
   (`app/not-found.tsx`), not `app/[locale]/not-found.tsx`, which Next.js renders only for
   `notFound()` inside `[locale]`.
