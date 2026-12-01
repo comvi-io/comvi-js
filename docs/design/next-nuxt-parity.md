@@ -148,16 +148,34 @@ decisions as implemented:
 
 ### Named differences and limits
 
-- **5.3 and 5.2 (lot C1, Nuxt, 2026-12-01).** The same answers as Next, through the same core:
-  a page outside i18n bypasses i18n at its own URL, 404s under a prefix, is one unprefixed record
-  of the route table (Next: a file outside `app/[locale]`); a locale switched off 404s from the
-  prefix, otherwise one reselection; path helpers `""`, the link inert. Nuxt-only: a page `false`
-  (wholly, or in a locale) cannot have child pages, nor can a child page be `false` as a whole
-  (`false_nested`: a nested record shares its parent's route). The template form of a link is the
-  named route `{ name, params }` (Next: `{ pathname, params }`); its params go through the same
-  encoder and errors. Translated values: `useLocaleParams(value)` (Next: `<LocaleParams value>`);
-  a switch rendered before the page sets them (in `app.vue` or a layout) has the slug on screen
-  in the server HTML until hydration.
+- **5.3 and 5.2 (lot C1 and its fix round, 2026-12-01).** The same answers as Next, through the
+  same core: a page outside i18n bypasses i18n at its own URL, 404s under a prefix, is one
+  unprefixed record of the route table (Next: a file outside `app/[locale]`); a locale switched
+  off 404s from the prefix, otherwise one reselection among the locales where the page has a URL
+  (Accept-Language read among those locales, not skipped). Decided for both adapters:
+  - `to=""` / `href=""` is ALWAYS the inert link (`<NuxtLinkLocale>`, `<Link>`): what the helpers
+    answer for a locale with no URL, never a link to the locale's home;
+  - `switchLocalePath` keeps the current query and hash (and sets the locale query parameter when
+    the URL carries it); @nuxtjs/i18n keeps both too (`src/runtime/routing/routing.ts` @
+    `32ea9fd1`, l. 83–114).
+    Named differences:
+  - **`useLocaleParams` works for any page in Nuxt; Next needs the page in `pathnames`.** Nuxt
+    has a route table with a name per page and locale, so the router resolves an unmapped page's
+    route in another locale from merged params; Next has no route table at runtime, and only a
+    `pathnames` key tells which segment of a URL is which parameter.
+  - **The reselection writes no cookie in Nuxt within its request or navigation**: Nuxt follows
+    the middleware's own redirect inside the request (server) or navigation (browser), and that
+    run is marked; in Next the follow-up request records the locale. In Nuxt too, a reselection
+    that redirects to a prefixed URL is a 307 the browser follows with a new request, which
+    records that locale (named limit in both).
+  - Nuxt-only build rule `false_nested`: a nested section leaves i18n whole (every page `false`)
+    or not at all, and a page with child pages cannot be `false` in one locale.
+  - The template form of a link is the named route `{ name, params }` in Nuxt (Next:
+    `{ pathname, params }`); numbers in Nuxt's params are written as strings (vue-router and typed
+    pages accept them), then the same encoder and errors.
+  - Translated values: `useLocaleParams(value)` (Next: `<LocaleParams value>`); in Nuxt they
+    belong to the calling component while it is active. A switch rendered before the page sets
+    them (in `app.vue` or a layout) has the slug on screen in the server HTML until hydration.
 
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,

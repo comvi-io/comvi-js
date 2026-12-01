@@ -331,9 +331,9 @@ a locale's root: `/de/` redirects to `/de`, with a map or without one.
 (`{ name: "blog-slug", params }`), and return the path in the target locale. A path that matches
 another locale's PATTERN (`/artikel/hello`) is not read as that page: write the page's own path
 or its name. A named route of a page of the map is a template: `{ name: "blog-slug", params: {
-slug: "a/b" } }` gives `/de/artikel/a%2Fb`. Its params are decoded strings (a list for `[...name]`),
-encoded once per segment; a missing required param, an empty, `.` or `..` value, a list for a
-single param or a value that is not a string throws (`param_missing`, `param_value`,
+slug: "a/b" } }` gives `/de/artikel/a%2Fb`. Its params are decoded strings or numbers (a list for
+`[...name]`), encoded once per segment; a missing required param, an empty, `.` or `..` value, a
+list for a single param or another kind of value throws (`param_missing`, `param_value`,
 `param_kind`). `useSwitchLocalePath()` and `useLocaleHead()` read the page on screen by its route,
 so its params carry over; canonical and hreflang name each locale's own path, and a locale where
 that path is another page's gets no alternate. Under `localePrefix: "never"` one URL serves every
@@ -399,9 +399,11 @@ A locale `false` for a page:
 - gets no route of the page: `/de/about` answers 404;
 - is never chosen for that page by detection: `/about` with a `de` cookie under `redirectOn:
 "all"` reads the same sources again, skipping `de` (here the default `en`), and writes no
-  cookie; with no locale left the answer is 404 (in the locale first chosen). Named limit: when
-  the reselection redirects to a prefixed URL (`/uk/…`), that next request records `uk` in the
-  cookie, as any prefixed URL does;
+  cookie (nor does the run of its redirect inside the same request or navigation); with no locale
+  left the answer is 404 (in the locale first chosen). Accept-Language is read among the locales
+  where the page has a URL (`de,uk;q=0.5` with `de` off gives `uk`). Named limit: when the
+  reselection on a direct entry redirects to a prefixed URL (`/uk/…`), the browser's next request
+  is a new document load, which records `uk` in the cookie as any prefixed URL does;
 - gives `""` from `useLocalePath()`, `useSwitchLocalePath()` and a named route, with no warning,
   and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`, or let
   `<NuxtLinkLocale :to="switchLocalePath(l)" :locale="l">` render the inert link (a `to` of `""`
@@ -451,7 +453,9 @@ locale.
 ### Translated parameter values: `useLocaleParams`
 
 A page whose params differ by locale (a slug from a CMS) names them with `useLocaleParams()`; the
-language switch, a `<NuxtLinkLocale locale>` link to the page and hreflang use them:
+language switch, a `<NuxtLinkLocale locale>` link to the page and hreflang use them. Any page
+works, in an app with or without `pathnames`: off the map the locale's values replace the route's
+params by name and the router builds the URL.
 
 ```vue title="pages/blog/[slug].vue"
 <script setup lang="ts">
@@ -465,9 +469,15 @@ The values are decoded; `undefined`, like a param a locale does not give, keeps 
 screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
 `..`, a list for a single param) throws where you give it (`param_unknown`, `param_missing`,
 `param_value`, `param_kind`); in production that locale simply has no URL (the switch gives `""`,
-hreflang leaves it out). They belong to
-the page that set them, which is the page on screen at its URL: another page never uses them, and
-they are cleared when the app navigates away. On the server they live with the request.
+hreflang leaves it out).
+
+They belong to the component that calls `useLocaleParams()`, while it is active: set in its setup
+(and again when `<KeepAlive>` brings it back), gone when it is unmounted or deactivated. An
+aborted navigation changes nothing. A ref or a getter is read when a link is made, for the page
+on screen then. A plain value from the page applies to the URL it was set on; from a parent page
+or a layout it applies to whatever page is on screen while that component is active, and a name
+that page does not have is ignored (give a layout a getter). On the server they live with the
+request.
 Named limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a
 layout) has the slug on screen in the server HTML, and the translated slug once the page has
 hydrated. A switch inside the page, and hreflang, have it in the server HTML.
@@ -497,6 +507,10 @@ off; a cookie wins over it (`/ueber-uns` with an `en` cookie redirects to `/abou
 carries the locale's prefix once (`/de/about`), which records the choice and redirects to the
 public path (`/ueber-uns`). Two pages may share a path across locales only as the same page: the
 build checks it. There is no hreflang.
+
+Named limit: a path two locales share (`/artikel/[slug]` for `de` and `fr`) is one route, named
+after the first of them (`blog-slug___de___default`), so `useLocaleRoute()(…, "fr")` answers that
+route; its URL is right in every locale.
 
 Named limit: a prefix is removed once per middleware run; `/de/en/about` takes two redirects on a
 client navigation, one per leading locale code (on a direct entry Nuxt's server follows them
