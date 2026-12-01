@@ -21,6 +21,7 @@ vi.mock("@nuxt/kit", () => ({
   addServerPlugin: vi.fn(),
   addRouteMiddleware: vi.fn(),
   extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
 }));
 
 const nuxtStub = (layers: unknown[] = []) =>

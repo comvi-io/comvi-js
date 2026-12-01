@@ -10,6 +10,7 @@ import {
   addServerPlugin,
   addRouteMiddleware,
   extendPages,
+  updateTemplates,
 } from "@nuxt/kit";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
@@ -358,15 +359,32 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       throw routingError("@comvi/nuxt", "later", '`comvi.pathnames` with `localePrefix: "never"`');
     // What the runtime reads: the effective map (the app's, plus the pages the module lists)
     // and the route name tables, written once the pages are known.
+    // The pages are known in `extendPages`, which Nuxt 3.7 calls from the getContents of its
+    // own `routes.mjs`, generated beside this template: so this one waits for it (Nuxt 4
+    // resolves the pages before any template). A later pass with other tables (a page added
+    // in development) regenerates it.
     let runtimeMap: PathnamesMap | undefined;
     let tables: RouteTables = { names: {}, routes: {} };
+    let pagesKnown!: () => void;
+    const known = new Promise<void>((resolve) => (pagesKnown = resolve));
+    if (routing.localePrefix === "never") pagesKnown();
+    let written: string | undefined;
+    const pathnamesContents = () =>
+      `export const pathnames = ${runtimeMap ? JSON.stringify(runtimeMap) : "undefined"};\n` +
+      `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
+      `export const names = ${JSON.stringify(tables.names)};\n` +
+      `export const routes = ${JSON.stringify(tables.routes)};\n`;
+    const pagesDone = () => {
+      pagesKnown();
+      if (written !== undefined && written !== pathnamesContents())
+        void updateTemplates({ filter: (t) => t.filename === "comvi.pathnames.mjs" });
+    };
     addTemplate({
       filename: "comvi.pathnames.mjs",
-      getContents: () =>
-        `export const pathnames = ${runtimeMap ? JSON.stringify(runtimeMap) : "undefined"};\n` +
-        `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
-        `export const names = ${JSON.stringify(tables.names)};\n` +
-        `export const routes = ${JSON.stringify(tables.routes)};\n`,
+      getContents: async () => {
+        await known;
+        return (written = pathnamesContents());
+      },
     });
 
     // A function cannot travel through runtime config: it goes into
@@ -501,6 +519,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             { pathnames, locales: localeCodes, defaultLocale, localePrefix },
             state,
           ));
+          pagesDone();
           return;
         }
         const localizedPages: NuxtPage[] = [];
@@ -640,6 +659,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           }
         }
         tables = namesOf(pages, localeCodes);
+        pagesDone();
       });
     }
   },

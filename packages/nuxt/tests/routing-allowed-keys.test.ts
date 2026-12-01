@@ -23,6 +23,7 @@ vi.mock("@nuxt/kit", () => ({
   addServerPlugin: vi.fn(),
   addRouteMiddleware: vi.fn(),
   extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
 }));
 
 const setup = async (options: Record<string, unknown>) => {

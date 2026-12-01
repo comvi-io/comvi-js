@@ -18,6 +18,7 @@ const nuxtKitMocks = {
   addServerPlugin: vi.fn(),
   addRouteMiddleware: vi.fn(),
   extendPages: vi.fn(),
+  updateTemplates: vi.fn(),
 };
 
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
@@ -47,6 +48,7 @@ vi.mock("@nuxt/kit", () => ({
     extendPagesHandler = handler;
     nuxtKitMocks.extendPages(handler);
   },
+  updateTemplates: (...args: unknown[]) => nuxtKitMocks.updateTemplates(...args),
 }));
 
 function createNuxtStub() {

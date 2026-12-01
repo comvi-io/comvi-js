@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 
-const templates = new Map<string, () => string>();
+const templates = new Map<string, () => string | Promise<string>>();
+const updateTemplates = vi.fn();
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
 
 vi.mock("@nuxt/kit", () => ({
@@ -18,7 +19,7 @@ vi.mock("@nuxt/kit", () => ({
   createResolver: () => ({ resolve: (path: string) => `/resolved/${path}` }),
   findPath: vi.fn(async () => undefined),
   addPlugin: vi.fn(),
-  addTemplate: (t: { filename: string; getContents: () => string }) => {
+  addTemplate: (t: { filename: string; getContents: () => string | Promise<string> }) => {
     templates.set(t.filename, t.getContents);
     return { dst: `/build/${t.filename}` };
   },
@@ -30,6 +31,7 @@ vi.mock("@nuxt/kit", () => ({
   extendPages: (handler: (pages: NuxtPage[]) => void) => {
     extendPagesHandler = handler;
   },
+  updateTemplates: (...args: unknown[]) => updateTemplates(...args),
 }));
 
 /** Temporary files the tests import live under the package (Vite serves files there only). */
@@ -73,12 +75,13 @@ async function runtimeTemplate() {
   const dir = mkdtempSync(join(HERE, ".tmp-pathnames-"));
   dirs.push(dir);
   const file = join(dir, "comvi.pathnames.mjs");
-  writeFileSync(file, templates.get("comvi.pathnames.mjs")!());
+  writeFileSync(file, await templates.get("comvi.pathnames.mjs")!());
   return import(/* @vite-ignore */ file);
 }
 
 beforeEach(() => {
   templates.clear();
+  updateTemplates.mockReset();
   extendPagesHandler = undefined;
 });
 
@@ -112,6 +115,41 @@ describe("build-time validation of comvi.pathnames", () => {
 });
 
 describe("the runtime template", () => {
+  it("waits for the pages (Nuxt 3.7 runs extendPages inside its own routes template)", async () => {
+    await setup({ pathnames: { "/a": { de: "/b" } } });
+    let done = false;
+    const contents = Promise.resolve(templates.get("comvi.pathnames.mjs")!()).then((c) => {
+      done = true;
+      return c;
+    });
+    await new Promise((r) => setImmediate(r));
+    expect(done).toBe(false);
+    extendPagesHandler!([{ name: "a", path: "/a" }]);
+    expect(await contents).toContain('"/a":{"de":"/b"}');
+    expect(updateTemplates).not.toHaveBeenCalled();
+    // A later pass with other tables (a page added in development) regenerates it.
+    extendPagesHandler!([
+      { name: "a", path: "/a" },
+      { name: "c", path: "/c" },
+    ]);
+    expect(updateTemplates).toHaveBeenCalledTimes(1);
+    expect(updateTemplates.mock.calls[0]![0].filter({ filename: "comvi.pathnames.mjs" })).toBe(
+      true,
+    );
+    // The same tables again: nothing to regenerate.
+    await templates.get("comvi.pathnames.mjs")!();
+    extendPagesHandler!([
+      { name: "a", path: "/a" },
+      { name: "c", path: "/c" },
+    ]);
+    expect(updateTemplates).toHaveBeenCalledTimes(1);
+  });
+
+  it("never without a map: written at once (no extendPages)", async () => {
+    await setup({ localePrefix: "never" });
+    expect(await templates.get("comvi.pathnames.mjs")!()).toContain("export const names = {}");
+  });
+
   it("without a map: no map, the clone name tables of lot A's generator", async () => {
     await setup({});
     const pages: NuxtPage[] = [
