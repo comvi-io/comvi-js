@@ -76,6 +76,11 @@ import {
   alternatesOf,
   canonicalOf,
   checkLocalePrefixes,
+  domainDestOf,
+  domainRedirectUrl,
+  domainScope,
+  domainsUnprefixed,
+  type DomainConfig,
   compilePathnames,
   encodeSegment,
   finishUrl,
@@ -2608,5 +2613,339 @@ describe("the property gate (design note F.2 #1)", () => {
       validatePathnames(CODEX_LOOP.map, CODEX_LOOP.locales, "@comvi/gate", { emptyRest: false }),
     ).toThrow(/must keep the shape of its key/);
     expect(defects(CODEX_LOOP).length).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// D1: domains (routing contract 5.4), from their OWN random stream, so the corpus above is
+// unchanged. 2–3 domains with overlapping locales over a generated configuration (one without
+// `false`: 5.3 × domains is the unit tests'), a `Host` per request (each domain, one in upper
+// case, an unknown host), the model of the wired middleware (D.1 with the scope before
+// selection and the destination of every URL) against a reference written from the text:
+// destination first, the prefix by THAT domain's default, home domains, a cross-domain 307
+// without a cookie, an unknown host as no domains.
+// ---------------------------------------------------------------------------
+
+interface DomainCase extends Config {
+  domains: DomainConfig[];
+}
+const HOSTS = ["d0.test", "d1.test:8080", "d2.test"];
+
+export function domainCorpus(count = 90): DomainCase[] {
+  const rng = mulberry32(SEED ^ 0xd0a1);
+  const keep = offRng;
+  offRng = mulberry32(SEED ^ 0xd0a2);
+  const out: DomainCase[] = [];
+  try {
+    for (let guard = 0; out.length < count && guard < count * 20; guard++) {
+      const config = generate(rng, rng() < 0.5 ? "next" : "nuxt");
+      if (JSON.stringify(config.map).includes("false")) continue;
+      if (rng() < 0.25) config.mode = "prefix_and_default";
+      if (rng() < 0.3 && impliesDefault(config.mode)) config.redirectOn = "all";
+      const { locales } = config;
+      const n = rng() < 0.5 ? 2 : 3;
+      const domains: Array<DomainConfig & { locales: string[] }> = [];
+      for (let i = 0; i < n; i++) {
+        const d = locales[(i + Math.floor(rng() * 2)) % locales.length]!;
+        const own = [d, ...locales.filter((l) => l !== d && rng() < 0.45)];
+        domains.push({ domain: HOSTS[i]!, defaultLocale: d, locales: own });
+      }
+      // every locale in some domain (the union is the top locales)
+      for (const l of locales)
+        if (!domains.some((d) => d.locales.includes(l))) domains[0]!.locales.push(l);
+      out.push({ ...config, domains });
+    }
+  } finally {
+    offRng = keep;
+  }
+  return out;
+}
+
+/** Reference, from the text: the domain a host is (exact with port, without case). */
+const refHere = (dc: DomainCase, host: string | undefined) =>
+  host ? dc.domains.find((d) => d.domain.toLowerCase() === host.toLowerCase()) : undefined;
+/** Reference: the home of a locale: where it is the default, else the first that lists it. */
+const refHome = (dc: DomainCase, l: string) =>
+  dc.domains.find((d) => d.defaultLocale === l) ?? dc.domains.find((d) => d.locales.includes(l))!;
+/** Reference: U with the domain defaults (2.2). */
+const refShared = (dc: DomainCase) => {
+  if (dc.mode === "never") return dc.locales;
+  if (dc.mode === "always") return undefined;
+  const u = [...new Set([dc.locales[0]!, ...dc.domains.map((d) => d.defaultLocale)])];
+  return u.length > 1 ? u : undefined;
+};
+
+/**
+ * The reference's answer to a request on `host`: `200 <locale> <page>` or `307 <location>
+ * <locale> cookie|-`. Selection: the prefix; else step 4 (the domain's default); else the
+ * cookie when the host serves it; else under never the slug's locale when the host serves it;
+ * else the domain's (or the top) default. The destination: this host when it serves the
+ * locale, an unknown host as no domains, else the locale's home with its origin; the prefix
+ * by the destination's default; a cross-domain redirect writes no cookie.
+ */
+function refDomainOutcome(dc: DomainCase, host: string, path: string, cookie?: string): string {
+  const here = refHere(dc, host);
+  const scope = here ? here.locales : dc.locales;
+  const def = here ? here.defaultLocale : dc.locales[0]!;
+  const segments = path.split("/");
+  const urlLocale = segments[1] ? refPrefixLocale(dc, segments[1]) : undefined;
+  const rest = urlLocale ? "/" + segments.slice(2).join("/") : path;
+  let locale: string;
+  if (urlLocale) locale = urlLocale;
+  else if (refImplied(dc) && rest !== "/") locale = def;
+  else if (cookie && scope.includes(cookie)) locale = cookie;
+  else {
+    let slug: string | undefined;
+    const url = refSplit(rest);
+    if (dc.mode === "never" && url && !refWinner(dc, "", url)) {
+      const found = dc.locales.filter((l) => refWinner(dc, l, url));
+      if (found.length === 1) slug = found[0];
+    }
+    locale = slug && scope.includes(slug) ? slug : def;
+  }
+  const via = urlLocale ? "path" : refImplied(dc) && rest !== "/" ? "implied" : "other";
+  const hit = malformed(rest)
+    ? undefined
+    : refResolve(dc, rest, urlLocale ?? locale, refShared(dc), locale);
+  const page = hit ? refFill(recordText(dc, hit.key, locale)!, hit.captures) : rest;
+  // a prefixed root is the bare prefix (`/de`, `/de/` under trailingSlash true)
+  const withPrefix = page === "/" ? "" : page;
+  // the destination, then the prefix by its default
+  const dest = here && !here.locales.includes(locale) ? refHome(dc, locale) : undefined;
+  const destDefault = dest ? dest.defaultLocale : def;
+  const kept = dc.mode === "prefix_and_default" && urlLocale === locale && locale === destDefault;
+  const prefixed =
+    dc.mode === "always" ||
+    ((dc.mode === "as-needed" || dc.mode === "prefix_and_default") && locale !== destDefault) ||
+    kept;
+  const local = prefixed
+    ? refSlash(dc, withPrefix, `/${refPrefixText(dc, locale)}`)
+    : refSlash(dc, page, "");
+  const id = hit ? JSON.stringify([hit.key, Object.entries(hit.captures).sort()]) : "-";
+  // a cross-domain redirect carries the prefix in every mode (the destination has no cookie)
+  if (dest)
+    return `307 https://${dest.domain}${refSlash(dc, withPrefix, `/${refPrefixText(dc, locale)}`)} ${locale} - ${id}`;
+  if (sameUrl(local, path)) return `200 ${locale} ${id}`;
+  return `307 ${local} ${locale} ${via !== "implied" && cookie !== locale ? "cookie" : "-"} ${id}`;
+}
+
+/** The model of the wired adapter (D.1 + D1's two plugin points), from the core. */
+function domainMiddleware(
+  dc: DomainCase,
+  c: CompiledPathnames,
+  host: string,
+  path: string,
+  cookie?: string,
+): string {
+  const { locales, mode } = dc;
+  const routing = {
+    defaultLocale: locales[0]!,
+    localePrefix: mode,
+    locales,
+    trailingSlash: dc.trailingSlash,
+    localePrefixes: dc.prefixes,
+  };
+  const scope = domainScope(dc.domains, host);
+  const destOf = domainDestOf(dc.domains, routing.defaultLocale, host, "https:");
+  const { locale: urlLocale, rest } = splitLocalePrefix(path, locales, dc.prefixes);
+  const selected = selectLocale(
+    {
+      locales,
+      defaultLocale: routing.defaultLocale,
+      localePrefix: mode,
+      localePrefixes: dc.prefixes,
+      localeDetection: { order: ["cookie"], redirectOn: dc.redirectOn ?? "root" },
+    },
+    path,
+    (source) => (source === "cookie" ? cookie : undefined),
+    mode === "never" ? slugLocale(c, rest) : undefined,
+    { scope },
+  );
+  const locale = selected.locale;
+  const r = malformed(rest)
+    ? undefined
+    : resolvePath(
+        c,
+        rest,
+        urlLocale ?? locale,
+        domainsUnprefixed(mode, locales, routing.defaultLocale, dc.domains),
+        locale,
+      );
+  const page = r && r.t === 0 ? r : undefined;
+  const dest = destOf(locale, 0);
+  const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale, {
+    op: incomingOp(routing, urlLocale, locale, dest),
+    dest,
+  });
+  const id = page ? JSON.stringify([page.key, Object.entries(page.captures).sort()]) : "-";
+  if (dest.o)
+    return `307 ${domainRedirectUrl(routing, page ? pathOf(c, page, locale)! : rest, locale, dest)} ${locale} - ${id}`;
+  if (sameUrl(want, path)) return `200 ${locale} ${id}`;
+  const writes = selected.via !== "implied" && cookie !== locale;
+  return `307 ${want} ${locale} ${writes ? "cookie" : "-"} ${id}`;
+}
+
+export function runDomainGate(cases: readonly DomainCase[]) {
+  const result = {
+    cases: cases.length,
+    accepted: 0,
+    requests: 0,
+    crossDomain: 0,
+    crossAndPath: 0,
+    crossThenDrop: 0,
+    unknownHost: 0,
+    absolute: 0,
+    alternates: 0,
+    failures: [] as string[],
+  };
+  cases.forEach((dc, index) => {
+    const fail = (what: string) => {
+      if (result.failures.length < 12)
+        result.failures.push(`domains seed=${SEED} case=${index} ${JSON.stringify(dc)}\n  ${what}`);
+    };
+    const U = domainsUnprefixed(dc.mode, dc.locales, dc.locales[0]!, dc.domains);
+    try {
+      validatePathnames(dc.map, dc.locales, "@comvi/gate", {
+        emptyRest: dc.grammar === "nuxt",
+        unprefixed: U,
+        prefixes: dc.prefixes,
+      });
+    } catch {
+      return;
+    }
+    result.accepted++;
+    const c = compilePathnames(dc.map as PathnamesMap, dc.grammar === "nuxt")!;
+    const allowed = new Set(dc.domains.map((d) => d.domain.toLowerCase()));
+    const absoluteOk = (url: string, what: string) => {
+      if (!/^https?:/.test(url)) return;
+      result.absolute++;
+      if (!allowed.has(new URL(url).host)) fail(`${what}: ${url} is on no configured domain`);
+    };
+    const tokens = [...requestTokens(dc).base, "z"];
+    const short = urls(tokens)
+      .filter((u) => u.length <= 2)
+      .map((u) => "/" + u.join("/"));
+    const paths = [
+      ...short,
+      ...dc.locales.flatMap((l) =>
+        short.map((p) => `/${refPrefixText(dc, l)}${p === "/" ? "" : p}`),
+      ),
+    ];
+    for (const host of [...HOSTS, HOSTS[0]!.toUpperCase(), "unknown.test"])
+      for (const cookie of [undefined, ...dc.locales])
+        for (const path of paths) {
+          result.requests++;
+          const got = domainMiddleware(dc, c, host, path, cookie);
+          const want = refDomainOutcome(dc, host, path, cookie);
+          if (got !== want) {
+            fail(`(i) on ${host} ${path} [cookie ${cookie}] is ${got}; the reference says ${want}`);
+            continue;
+          }
+          if (host === "unknown.test") result.unknownHost++;
+          const [status, location, locale] = got.split(" ");
+          if (status !== "307") continue;
+          absoluteOk(location!, `${host} ${path}`);
+          // follow it once: on the destination host (a cross-domain redirect: a fresh cookie jar)
+          const cross = /^https?:/.test(location!);
+          const nextHost = cross ? new URL(location!).host : host;
+          const nextPath = cross ? new URL(location!).pathname : location!;
+          if (cross) {
+            result.crossDomain++;
+            if (urlLocaleOf(dc, path) && !sameUrl(stripLocalePrefixText(dc, path), nextPath))
+              result.crossAndPath++;
+          }
+          const nextCookie = cross ? undefined : got.includes(" cookie ") ? locale : cookie;
+          const second = domainMiddleware(dc, c, nextHost, nextPath, nextCookie);
+          if (second.startsWith(`200 ${locale} `)) continue;
+          // the bound across domains: the destination's prefix drop, which records the choice,
+          // and then the page; never a third response
+          const [s2, l2, loc2, writes2] = second.split(" ");
+          const third =
+            cross &&
+            s2 === "307" &&
+            loc2 === locale &&
+            writes2 === "cookie" &&
+            !/^https?:/.test(l2!)
+              ? domainMiddleware(dc, c, nextHost, l2!, locale)
+              : undefined;
+          if (third && third.startsWith(`200 ${locale} `)) {
+            result.crossThenDrop++;
+            continue;
+          }
+          fail(
+            `(a) on ${host} ${path} [cookie ${cookie}] -> ${location} -> ${second}${third ? ` -> ${third}` : ""}: more than the bound`,
+          );
+        }
+    // alternates on the homes, from every host; absolute URLs on configured domains
+    for (const u of urls(tokens).filter((x) => x.length && x.length <= 2)) {
+      const owner = refWinner(dc, "", u);
+      if (!owner) continue;
+      for (const host of [...HOSTS, "unknown.test"]) {
+        const destOf = domainDestOf(dc.domains, dc.locales[0]!, host, "https:");
+        const routing = {
+          defaultLocale: dc.locales[0]!,
+          localePrefix: dc.mode,
+          locales: dc.locales,
+          trailingSlash: dc.trailingSlash,
+          localePrefixes: dc.prefixes,
+        };
+        const alt = alternatesOf(c, routing, owner, dc.locales[0]!, true, undefined, destOf);
+        result.alternates++;
+        for (const [l, url] of Object.entries(alt.languages ?? {})) {
+          absoluteOk(url, `alternates ${l}`);
+          const code = l === "x-default" ? dc.locales[0]! : l;
+          const home = refHome(dc, code);
+          // the path, from the text: the prefix decided by the HOME's default (E4)
+          const text = refFill(recordText(dc, owner.key, code)!, owner.captures);
+          const prefixed =
+            dc.mode === "always" ||
+            ((dc.mode === "as-needed" || dc.mode === "prefix_and_default") &&
+              code !== home.defaultLocale);
+          const want =
+            `https://${home.domain}` +
+            (prefixed
+              ? refSlash(dc, text === "/" ? "" : text, `/${refPrefixText(dc, code)}`)
+              : refSlash(dc, text, ""));
+          if (url !== want)
+            fail(
+              `(k) the ${l} alternate of ${owner.key} from ${host} is ${url}; the reference says ${want}`,
+            );
+          if (new URL(url).host !== home.domain.toLowerCase())
+            fail(
+              `(k) the ${l} alternate of ${owner.key} from ${host} is ${url}; its home is ${home.domain}`,
+            );
+        }
+        for (const l of dc.locales)
+          for (const op of [0, 1, 2] as const)
+            absoluteOk(
+              pageUrl(c, routing, owner, l, { op, dest: destOf(l, op) }),
+              `pageUrl ${l} op ${op}`,
+            );
+      }
+    }
+  });
+  return result;
+}
+const urlLocaleOf = (dc: DomainCase, path: string) => refPrefixLocale(dc, path.split("/")[1] ?? "");
+const stripLocalePrefixText = (dc: DomainCase, path: string) =>
+  urlLocaleOf(dc, path) ? "/" + path.split("/").slice(2).join("/") : path;
+
+describe("the property gate with domains (D1, its own stream)", () => {
+  const result = runDomainGate(domainCorpus());
+  it("every request: the reference's answer, at most ONE response to the page, absolute URLs on configured domains, alternates on the homes", () => {
+    expect(result.failures, result.failures.join("\n")).toEqual([]);
+  });
+  it("is not vacuous", () => {
+    const summary = JSON.stringify({ ...result, failures: result.failures.length });
+    expect(result.accepted, summary).toBeGreaterThan(30);
+    for (const n of [
+      "crossDomain",
+      "crossThenDrop",
+      "crossAndPath",
+      "unknownHost",
+      "absolute",
+      "alternates",
+    ] as const)
+      expect(result[n], `${n} ${summary}`).toBeGreaterThan(0);
   });
 });

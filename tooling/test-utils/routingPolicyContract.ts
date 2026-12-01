@@ -55,6 +55,11 @@ export interface PolicyRequest {
   cookies?: Record<string, string>;
   /** Request headers, lower-case names. */
   headers?: Record<string, string>;
+  /**
+   * D1: the request's `Host` (routing contract 5.4). Absent: the adapter's test host, which is
+   * no configured domain.
+   */
+  host?: string;
 }
 
 /** Every row uses the same routing: four locales, `en` the default, `as-needed`. */
@@ -358,7 +363,15 @@ export const COOKIE_CONTROL_CASES: readonly CookieCase[] = [
 
 /** The settings of a 2.4 row: the B6 vocabulary plus the prefix mode and the map. */
 export interface ResponseSettings extends RoutingPolicySettings {
-  localePrefix?: "always" | "as-needed" | "never";
+  localePrefix?: "always" | "as-needed" | "never" | "prefix_and_default";
+  /** 5.6: custom prefixes by locale code */
+  localePrefixes?: Record<string, string>;
+  /** 5.4: the domains (Next: data in `defineRouting` plus `use: [domains]`; Nuxt: the module key) */
+  domains?: Array<{ domain: string; defaultLocale: string; locales: string[] }>;
+  /** 5.4: read `X-Forwarded-Host` */
+  trustForwardedHost?: boolean;
+  /** 5.9: the `Link` header (Next: `use: [alternateLinks]`; Nuxt: the module key) */
+  alternateLinks?: true;
   /** `false` for a page outside i18n, a locale `false` for a page switched off there (5.3) */
   pathnames?: Record<string, Record<string, string | false> | false>;
   /** 5.7: the slash of every generated URL and `Location`; unset: as written */
@@ -375,7 +388,10 @@ export interface PolicyResponse {
    * i18n with a prefix).
    */
   status: 200 | 301 | 302 | 303 | 307 | 308 | 404;
-  /** The redirect target: path and query, no origin. `null` for a 200 and a 404. */
+  /**
+   * The redirect target: path and query, no origin; an absolute URL for a redirect to another
+   * domain (5.4). `null` for a 200 and a 404.
+   */
   location: string | null;
   /**
    * The locale the page renders in (for a redirect: the locale it redirects to; for a 404: the
@@ -385,6 +401,8 @@ export interface PolicyResponse {
   locale: string | null;
   /** The locale cookie the response (or, in Next, the browser) writes; `null`: none. */
   cookie: string | null;
+  /** 5.9: the `Link` header the response carries; `null`: none; absent: not asserted. */
+  link?: string | null;
   /**
    * For a redirect: the answer to following its `Location` once, as the same kind of
    * request, with the cookie the first response wrote. A redirect that undoes the locale
@@ -517,6 +535,236 @@ const PENDING_X1 = {
 };
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
+
+/**
+ * The rows of lot D1 (5.4 domains, 5.6 custom prefixes, 5.11 `prefix_and_default`, 5.9 the
+ * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); each
+ * adapter lot of D1 turns them on.
+ */
+const PENDING_D1 = {
+  next: "pending: the Next adapter lot of D1 (`use: [domains, alternateLinks]`, localePrefixes, prefix_and_default: `later` in the adapter until it lands)",
+  nuxt: "pending: the Nuxt adapter lot of D1 (module keys `domains`, `alternateLinks`, localePrefixes, prefix_and_default: `later` in the module until it lands)",
+};
+/** 5.4: a.test (en, also de), b.test (home of de), c.test:8080 (fr, uk). */
+const DOMAINS = [
+  { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
+  { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  { domain: "c.test:8080", defaultLocale: "fr", locales: ["fr", "uk"] },
+];
+const PAD = { localePrefix: "prefix_and_default" } as const;
+const UA = { localePrefixes: { uk: "/ua" } } as const;
+const LINKS_ABOUT =
+  '<https://a.test/about>; rel="alternate"; hreflang="en", <https://a.test/de/about>; rel="alternate"; hreflang="de", <https://a.test/fr/about>; rel="alternate"; hreflang="fr", <https://a.test/uk/about>; rel="alternate"; hreflang="uk", <https://a.test/about>; rel="alternate"; hreflang="x-default"';
+
+function D1_ROWS(): ResponseCase[] {
+  const rows: Array<Omit<ResponseCase, "differs">> = [
+    // 5.11
+    {
+      why: "5.11: /en/about (the default WITH its prefix) is 200 and records the cookie",
+      kind: "document",
+      settings: PAD,
+      request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: page("en", "en"),
+    },
+    {
+      why: "5.11: /about is the default's public URL (step 4: implied, no cookie)",
+      kind: "document",
+      settings: PAD,
+      request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: page("en"),
+    },
+    {
+      why: "5.11: / with a de cookie detects as under as-needed",
+      kind: "document",
+      settings: PAD,
+      request: { path: "/", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: { ...to("/de", "de"), then: page("de") },
+    },
+    {
+      why: '5.11: redirectOn "all" detects on /about',
+      kind: "document",
+      settings: { ...PAD, localeDetection: { redirectOn: "all" } },
+      request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: { ...to("/de/about", "de"), then: page("de") },
+    },
+    {
+      why: "5.11: the named switch to en keeps its prefix, now without a redirect",
+      kind: "switch",
+      from: "/de/about",
+      settings: PAD,
+      request: { path: "/en/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: page("en", "en"),
+    },
+    {
+      why: "5.11: canonical and hreflang do not shift: the Link header names /about for en and x-default",
+      kind: "document",
+      settings: { ...PAD, alternateLinks: true },
+      request: { path: "/en/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: { ...page("en"), link: LINKS_ABOUT },
+    },
+    // 5.6
+    {
+      why: "5.6: /ua/about is uk (the prefix names the code; the cookie keeps the code)",
+      kind: "document",
+      settings: UA,
+      request: { path: "/ua/about" },
+      expected: page("uk", "uk"),
+    },
+    {
+      why: "5.6: /uk/about with the prefix /ua is no locale: it goes as written (the default's path; the framework decides its 404)",
+      kind: "document",
+      settings: UA,
+      request: { path: "/uk/about", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: page("en"),
+    },
+    {
+      why: "5.6: / with a uk cookie redirects to the custom prefix",
+      kind: "document",
+      settings: UA,
+      request: { path: "/", cookies: { [DEFAULT_COOKIE]: "uk" } },
+      expected: { ...to("/ua", "uk"), then: page("uk") },
+    },
+    {
+      why: "5.6: under never accepted and inert",
+      kind: "document",
+      settings: { ...UA, localePrefix: "never" },
+      request: { path: "/ua/about", cookies: { [DEFAULT_COOKIE]: "uk" } },
+      expected: page("uk"),
+    },
+    // 5.4 and its revision-10 clarifications
+    {
+      why: "5.4: a.test serves de with its prefix",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/de/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: page("de"),
+    },
+    {
+      why: "5.4: step 4 on b.test gives the domain's default",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "b.test" },
+      expected: page("de"),
+    },
+    {
+      why: "5.4: on / detection chooses among the domain's locales (a cookie for another domain's locale is not one)",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/", host: "b.test", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: page("de", "de"),
+    },
+    {
+      why: "5.4: Accept-Language on / is matched against the domain's locales",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/", host: "a.test", headers: { "accept-language": "fr,de;q=0.5" } },
+      expected: { ...to("/de", "de", "de"), then: page("de") },
+    },
+    {
+      why: "5.4: /fr/… on a foreign domain is a 307 to fr's home, prefixed, no cookie; the destination writes and drops its default's prefix",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/fr/about", host: "b.test", cookies: { [DEFAULT_COOKIE]: "de" } },
+      expected: {
+        ...to("https://c.test:8080/fr/about", "fr"),
+        then: { ...to("/about", "fr", "fr"), then: page("fr") },
+      },
+    },
+    {
+      why: "5.4: a cross-domain redirect and a pathname redirect coincide: ONE response carries both",
+      kind: "document",
+      settings: { domains: DOMAINS, pathnames: { "/about": { fr: "/a-propos" } } },
+      request: { path: "/fr/about", host: "a.test" },
+      expected: {
+        ...to("https://c.test:8080/fr/a-propos", "fr"),
+        then: { ...to("/a-propos", "fr", "fr"), then: page("fr") },
+      },
+    },
+    {
+      why: "5.4: the named switch keeps the prefix across domains; the destination drops it and writes",
+      kind: "switch",
+      from: "/about",
+      settings: { domains: DOMAINS },
+      request: { path: "/fr/about", host: "c.test:8080" },
+      expected: { ...to("/about", "fr", "fr"), then: page("fr") },
+    },
+    {
+      why: "5.4: an unknown host is as without domains",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/fr/about", host: "x.test", cookies: { [DEFAULT_COOKIE]: "fr" } },
+      expected: page("fr"),
+    },
+    {
+      why: "5.4: the host is compared without case",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "B.TEST" },
+      expected: page("de"),
+    },
+    {
+      why: "5.4: the host is compared with its port (c.test without :8080 is unknown)",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "c.test" },
+      expected: page("en"),
+    },
+    {
+      why: "5.4: X-Forwarded-Host is ignored without trustForwardedHost",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "a.test", headers: { "x-forwarded-host": "b.test" } },
+      expected: page("en"),
+    },
+    {
+      why: "5.4: X-Forwarded-Host is the host with trustForwardedHost",
+      kind: "document",
+      settings: { domains: DOMAINS, trustForwardedHost: true },
+      request: { path: "/about", host: "a.test", headers: { "x-forwarded-host": "b.test" } },
+      expected: page("de"),
+    },
+    // 5.9: the Link header on continued responses only
+    {
+      why: "5.9: the Link header on a continued response, absolute on the request's origin",
+      kind: "document",
+      settings: { alternateLinks: true },
+      request: { path: "/about", host: "a.test" },
+      expected: { ...page("en"), link: LINKS_ABOUT },
+    },
+    {
+      why: "5.9: no Link header on a redirect",
+      kind: "document",
+      settings: { alternateLinks: true },
+      request: { path: "/en/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: { ...to("/about", "en"), link: null },
+    },
+    {
+      why: "5.9: no Link header on the routing's own 404 (a page false in the locale)",
+      kind: "document",
+      settings: { alternateLinks: true, pathnames: { "/about": { de: false } } },
+      request: { path: "/de/about", host: "a.test" },
+      expected: { ...notFound("de"), link: null },
+    },
+    {
+      why: "5.9: no Link header under never without domains (one URL serves every locale)",
+      kind: "document",
+      settings: { alternateLinks: true, localePrefix: "never" },
+      request: { path: "/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
+      expected: { ...page("en"), link: null },
+    },
+    {
+      why: "5.9 with 5.4: every locale on its home, x-default the top default's home",
+      kind: "document",
+      settings: { alternateLinks: true, domains: DOMAINS },
+      request: { path: "/about", host: "b.test" },
+      expected: {
+        ...page("de"),
+        link: '<https://a.test/about>; rel="alternate"; hreflang="en", <https://b.test/about>; rel="alternate"; hreflang="de", <https://c.test:8080/about>; rel="alternate"; hreflang="fr", <https://c.test:8080/uk/about>; rel="alternate"; hreflang="uk", <https://a.test/about>; rel="alternate"; hreflang="x-default"',
+      },
+    },
+  ];
+  return rows.map((row) => ({ ...row, differs: PENDING_D1 }));
+}
 
 export const RESPONSE_CASES: readonly ResponseCase[] = [
   // The table of 2.4, `as-needed`, `defaultLocale: "en"`.
@@ -1316,6 +1564,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: { ...to("/about", "en"), then: page("en") },
     differs: PENDING_D2,
   },
+  ...D1_ROWS(),
 ];
 
 /**

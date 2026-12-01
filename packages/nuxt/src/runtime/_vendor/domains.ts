@@ -1,7 +1,15 @@
 // GENERATED from packages/locale-routing/src/domains.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
 import { routingError } from "./validate";
-import { hasPrefixes, prefixUse, type Dest, type DestOf, type LocalePrefixMode } from "./url";
+import {
+  finishUrl,
+  hasPrefixes,
+  prefixUse,
+  type Dest,
+  type DestOf,
+  type LocalePrefixMode,
+  type RoutingShape,
+} from "./url";
 import type { RequestInfo, RequestScope, RoutingPlugin } from "./plugins";
 import { requestHost } from "./host";
 
@@ -148,6 +156,26 @@ export function domainDestOf(
       ? { d: home.defaultLocale, o: originOf(home, protocol, basePath) }
       : { d: defaultLocale };
   };
+}
+
+/**
+ * THE `Location` of a redirect to another domain (`dest.o` set): absolute on the destination
+ * and ALWAYS prefixed, whatever the mode (`never` included), because the destination has no
+ * cookie for the locale and its `/` would detect again: the URL carries the locale, the
+ * destination selects it by its path and writes the cookie (5.4, revision 10: "the destination
+ * writes"); this response writes none and is 307 (a cookie may change the next answer). The
+ * request's own path change happens in this SAME response (the page's public path in the
+ * locale). Bound: such a request reaches its page in at most two responses, this one and, where
+ * the locale is the destination's default under `as-needed` or any locale under `never`, the
+ * destination's prefix drop that records the choice (the named switch's redirect).
+ */
+export function domainRedirectUrl(
+  routing: RoutingShape,
+  path: string,
+  locale: string,
+  dest: Dest,
+): string {
+  return finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest });
 }
 
 /**

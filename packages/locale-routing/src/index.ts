@@ -684,8 +684,13 @@ export function selectLocale(
     pathname !== "" &&
     (!localeDetection || localeDetection.redirectOn !== "all");
   let found: string | undefined;
+  // D1: with a host's scope, an answer the host does not serve is no answer (the next source
+  // is read), as a reader matched against the candidates would say
+  const scoped = !!(options && options.scope);
   const accept = (candidate: string | undefined) =>
-    candidate && (!ok || ok(candidate)) ? candidate : undefined;
+    candidate && (!ok || ok(candidate)) && (!scoped || locales.includes(candidate))
+      ? candidate
+      : undefined;
   // X1: with `ok`, a source is read against the locales that pass it (an `Accept-Language` of
   // `en,de;q=0.5` with `en` switched off answers `de`, not nothing).
   // D1: a host's scope is the candidates too (`Accept-Language: fr,de` on a domain serving

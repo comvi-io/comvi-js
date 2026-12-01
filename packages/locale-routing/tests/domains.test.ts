@@ -199,6 +199,22 @@ describe("selection on a domain (scope)", () => {
       via: "detected",
     });
   });
+  it("a source naming a locale the host does not serve is skipped, not the end of the search", () => {
+    // a reader that ignores the candidates (a custom one): the cookie names another domain's locale
+    const blind = (source: LocaleDetectionSource) =>
+      source === "cookie" ? "en" : source === "accept-language" ? "de" : undefined;
+    expect(selectLocale(config, "/", blind, undefined, { scope })).toEqual({
+      locale: "de",
+      via: "detected",
+    });
+    // under never, the slug of the host's locale after a foreign cookie
+    expect(
+      selectLocale(config, "/", (s) => (s === "cookie" ? "fr" : undefined), "de", { scope }),
+    ).toEqual({
+      locale: "de",
+      via: "detected",
+    });
+  });
   it("a prefix of a foreign locale is still the path's locale (the adapter redirects to its home)", () => {
     expect(selectLocale(config, "/fr/x", read({}), undefined, { scope })).toEqual({
       locale: "fr",

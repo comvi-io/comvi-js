@@ -95,7 +95,10 @@ function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "docum
     ...settings,
     ...(answer === undefined ? {} : { detectLocale: () => answer }),
   };
-  const response = createMiddleware(config)(request(req.path, req, kind));
+  // (D1's rows, with `prefix_and_default`, domains or custom prefixes, are pending here)
+  const response = createMiddleware(config as Parameters<typeof createMiddleware>[0])(
+    request(req.path, req, kind),
+  );
   const header = response.headers.get("location");
   let location: string | null = null;
   if (header) {
@@ -219,7 +222,12 @@ function respond(
   if (kind === "client" && result.status === 200 && cookie === null) {
     // What the routing provider writes in the browser once the page has landed.
     const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
-    const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
+    const routing: Routing = defineRouting({
+      locales,
+      defaultLocale,
+      localePrefix: localePrefix as Routing["localePrefix"],
+      localeCookie,
+    });
     const previous = from
       ? (run(settings, { ...req, path: from }).locale ?? undefined)
       : (expected.locale ?? undefined);

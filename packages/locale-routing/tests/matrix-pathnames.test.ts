@@ -32,7 +32,15 @@ import {
   type PathnamesMap,
 } from "../src/index";
 
-const rows = RESPONSE_CASES.filter((row) => row.settings.pathnames && row.request.path !== "/");
+// (lot D1's rows, with a host, domains or the Link header, are matrix-d1.test.ts's)
+const rows = RESPONSE_CASES.filter(
+  (row) =>
+    row.settings.pathnames &&
+    row.request.path !== "/" &&
+    !row.request.host &&
+    !row.settings.domains &&
+    !row.settings.alternateLinks,
+);
 
 function answer({ settings, request, detectLocale, kind }: ResponseCase) {
   const map = settings.pathnames as PathnamesMap;
