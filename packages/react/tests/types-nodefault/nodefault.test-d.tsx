@@ -18,7 +18,6 @@ declare module "@comvi/core" {
   }
 }
 
- 
 declare const loose: any;
 
 export function Component() {
