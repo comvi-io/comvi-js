@@ -28,7 +28,7 @@ import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
-import { notPage } from "../routing/names";
+import { notPage, type RouteLike } from "../routing/names";
 import { routing as baked } from "#build/comvi.routing";
 
 type Navigating = {
@@ -49,7 +49,7 @@ type Navigating = {
  * At hydration it does nothing: the server resolved this URL, and the instance starts in
  * the payload's locale.
  */
-export default defineNuxtRouteMiddleware(async (to) => {
+export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
 
@@ -310,7 +310,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
       rendered !== shown &&
       cookie.value !== rendered &&
       extractLocaleFromPath(pathname, locales, localePrefixes) === rendered &&
-      !keepsCookie(rendered, cookie.value, page, settings)
+      !keepsCookie(
+        rendered,
+        cookie.value,
+        page,
+        settings,
+        from && { route: from as unknown as RouteLike, locale: shown },
+      )
     ) {
       state._comviCookie = { ref: cookie, value: rendered };
     }

@@ -58,3 +58,20 @@ test("A4: a client navigation that reselects writes no cookie", async ({ page })
   await expect(page.getByTestId("page-mark")).toHaveAttribute("data-page", "/promo");
   expect(await cookieOf(page)).toBe("de");
 });
+
+test("A6 (orchestrator 02.12): the switcher between two locales of the same page writes the cookie; the next page opened is Ukrainian", async ({
+  page,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: "comvi_locale", value: "de", url: process.env.E2E_BASE_URL! }]);
+  // /promo has no German URL: the reselection shows it in English, the cookie stays de (A1)
+  await page.goto("/promo");
+  await hydrated(page);
+  expect(await cookieOf(page)).toBe("de");
+  await page.getByTestId("switch-uk").click();
+  await expect(page).toHaveURL(/\/uk\/akciya$/);
+  expect(await cookieOf(page)).toBe("uk");
+  await page.goto("/about");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk-UA");
+});

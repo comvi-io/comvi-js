@@ -4,6 +4,7 @@
  * in a REAL vue-router; the middleware runs on what that router matched, on the server and in
  * the browser.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import middleware from "../src/runtime/middleware/i18n.global";
 import { generateRoutes } from "../src/routes";
-import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
+import type { LocalePrefixMode, PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 import {
   endNavigation,
   fakeInstance,
@@ -55,7 +56,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
       }) as RouteRecordRaw,
   );
 
-let MODE: "as-needed" | "always" = "as-needed";
+let MODE: LocalePrefixMode = "as-needed";
 function app(map: PathnamesMap = MAP) {
   const pages = PAGES();
   const { map: effective, tables } = generateRoutes(
@@ -73,7 +74,15 @@ function app(map: PathnamesMap = MAP) {
 /** The middleware for `url` as the router matched it: its answer, the locale calls, the cookie. */
 async function visit(
   url: string,
-  o: { server?: boolean; raw?: string; start?: string; cookie?: string; fail?: boolean } = {},
+  o: {
+    server?: boolean;
+    raw?: string;
+    start?: string;
+    cookie?: string;
+    fail?: boolean;
+    /** A client navigation's `from`: the URL on screen. */
+    from?: string;
+  } = {},
 ) {
   const router = app();
   vi.stubGlobal("__COMVI_TEST_SERVER__", o.server ?? true);
@@ -94,14 +103,25 @@ async function visit(
       event: { node: { req: { url: o.raw } }, context: {} },
     };
   const r = router.resolve(url);
-  const result = (await middleware({
-    name: r.name,
-    path: r.path,
-    fullPath: url,
-    params: r.params as Record<string, string>,
-    matched: r.matched,
-    query: {},
-  })) as { path?: string; external?: boolean; aborted?: { statusCode: number } } | undefined;
+  const f = o.from === undefined ? undefined : router.resolve(o.from);
+  const result = (await middleware(
+    {
+      name: r.name,
+      path: r.path,
+      fullPath: url,
+      params: r.params as Record<string, string>,
+      matched: r.matched,
+      query: {},
+    },
+    f && {
+      name: f.name,
+      path: f.path,
+      fullPath: o.from!,
+      params: f.params as Record<string, string>,
+      matched: f.matched,
+      query: {},
+    },
+  )) as { path?: string; external?: boolean; aborted?: { statusCode: number } } | undefined;
   if (result === undefined) endNavigation();
   const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
   return {
@@ -475,5 +495,49 @@ describe("owner 02.12, case 9: never", () => {
     expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "never" } as never)).toBe(
       false,
     );
+  });
+});
+
+/**
+ * Orchestrator decision 02.12 (round 2): a client navigation between two locales of the SAME page
+ * is a language switch, whoever made the link: the cookie is written to the target locale, before
+ * the rule above. A navigation from another page keeps it.
+ */
+describe("a switch between two locales of the same page writes the cookie", () => {
+  it.each([
+    ["as-needed", "/about"],
+    ["always", "/en/about"],
+    [PREFIX_AND_DEFAULT, "/en/about"],
+  ] as const)(
+    "%s: the reported trace: cookie de, on %s, to /uk/pro-nas → uk",
+    async (mode, from) => {
+      MODE = mode;
+      expect(
+        await visit("/uk/pro-nas", { server: false, start: "en", cookie: "de", from }),
+      ).toMatchObject({ locale: "uk", cookie: "uk" });
+    },
+  );
+
+  it("a plain link from another page of the same locale keeps de", async () => {
+    MODE = "always";
+    expect(
+      await visit("/en/about", { server: false, start: "en", cookie: "de", from: "/en" }),
+    ).toMatchObject({ locale: "en", cookie: null });
+  });
+
+  it("another page in another locale (/de → /en/about) keeps de", async () => {
+    MODE = "always";
+    expect(
+      await visit("/en/about", { server: false, start: "de", cookie: "de", from: "/de" }),
+    ).toMatchObject({ locale: "en", cookie: null });
+  });
+
+  it("named limit: a hard document load of the switch URL (no `from`) keeps de", async () => {
+    MODE = "always";
+    expect(await visit("/uk/pro-nas", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "uk",
+      cookie: null,
+    });
   });
 });

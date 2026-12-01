@@ -499,8 +499,10 @@ A locale `false` for a page:
   left the answer is 404 (in the locale first chosen). Accept-Language is read among the locales
   where the page has a URL (`de,uk;q=0.5` with `de` off gives `uk`). A page that has no URL in the
   visitor's language never changes their language cookie: opening `/uk/…` of it, after that
-  redirect or from any link, keeps `de`, and the next page is German again (a named switch on
-  the page still writes);
+  redirect or from any link, keeps `de`, and the next page is German again. A switch from
+  another locale of the same page (`/about` → `/uk/pro-nas` in the browser) writes it, whoever
+  made the link. Named limit: a switch link opened as a new document load (no JavaScript, a new
+  tab) has no page it comes from and keeps the cookie;
 - gives `""` from `useLocalePath()`, `useSwitchLocalePath()` and a named route, with no warning,
   and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`, or let
   `<NuxtLinkLocale :to="switchLocalePath(l)" :locale="l">` render the inert link (a `to` of `""`

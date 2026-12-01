@@ -113,10 +113,11 @@ export interface RoutingApi {
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
   /** Owner 02.12: the page has no URL in the stored cookie's locale, so landing on it keeps the cookie. */
   keepsCookie(
-    shown: string,
+    rendered: string,
     stored: string | null | undefined,
     page: PageRef | undefined,
     config: RoutingConfig,
+    from?: { route: RouteLike; locale: string },
   ): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string | undefined;

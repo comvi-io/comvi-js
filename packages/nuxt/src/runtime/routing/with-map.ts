@@ -128,23 +128,31 @@ export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): bo
 /**
  * Owner decision 02.12.2026: a page that has no URL in the stored cookie's locale (switched off
  * there, or its URL there is another page's) does not change the visitor's language cookie when
- * a request or navigation lands on its prefixed URL; a named switch still writes. Stateless: the
- * inputs the core's rule takes (shown locale, stored locale, page, routing, destination); after
- * the trunk merge this body is that one core call.
+ * a request or navigation lands on its prefixed URL. A client navigation from another locale of
+ * the same page (`from`) is a switch and writes (orchestrator, 02.12 round 2); a hard document
+ * load has no `from` and keeps it (named limit). Stateless: after the trunk merge this body is the
+ * core's one call.
  */
 export const keepsCookie = (
-  shown: string,
+  rendered: string,
   stored: string | null | undefined,
   page: PageRef | undefined,
   config: RoutingConfig,
-): boolean =>
+  from?: { route: RouteLike; locale: string },
+): boolean => {
   // Under `never` a prefixed URL is only a named switch's transit (it records the choice).
-  config.localePrefix !== "never" &&
-  !!page &&
-  typeof stored === "string" &&
-  stored !== shown &&
-  config.locales.includes(stored) &&
-  !hasUrl(page, stored, config);
+  if (config.localePrefix === "never" || !page) return false;
+  if (typeof stored !== "string" || stored === rendered || !config.locales.includes(stored))
+    return false;
+  // A client navigation from another locale of the SAME page is a language switch, whoever made
+  // the link: the cookie follows it.
+  if (from && from.locale !== rendered) {
+    const own = identityOf(from.route);
+    if (own && own.key === page.key && normalized(own.captures) === normalized(page.captures))
+      return false;
+  }
+  return !hasUrl(page, stored, config);
+};
 
 /** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed: 5.3). */
 export function publicPath(

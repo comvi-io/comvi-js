@@ -181,8 +181,10 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
     `pathnames` key tells which segment of a URL is which parameter.
   - **A page missing in the visitor's language keeps their cookie** (owner, 02.12.2026), in
     both: a request or navigation that lands on a page with no URL in the stored cookie's locale
-    writes no cookie, the reselection's redirect and its follow-up included; a named switch
-    still writes. Nuxt calls the rule from its pathnames module (`keepsCookie`).
+    writes no cookie, the reselection's redirect and its follow-up included. A client
+    navigation from another locale of the same page is a switch and writes (Nuxt reads the
+    navigation's `from`); a new document load of a switch URL keeps the cookie (named limit).
+    Nuxt calls the rule from its pathnames module (`keepsCookie`).
   - Nuxt-only build rule `false_nested`: a nested section leaves i18n whole (every page `false`)
     or not at all, and a page with child pages cannot be `false` in one locale.
   - The template form of a link is the named route `{ name, params }` in Nuxt (Next:
