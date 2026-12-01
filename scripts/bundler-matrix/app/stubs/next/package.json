@@ -12,8 +12,7 @@
     "./navigation": "./navigation.js",
     "./navigation.js": "./navigation.js",
     "./server": "./server.js",
-    "./server.js": "./server.js",
-    "./dist/api/navigation.react-server.js": "./dist/api/navigation.react-server.js"
+    "./server.js": "./server.js"
   },
   "sideEffects": false
 }

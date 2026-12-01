@@ -95,9 +95,10 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "next/headers.js",
       "next/navigation.js",
       "next/link.js",
-      // `createRedirect`'s `redirect` (server build only): Next's own server-layer target of
-      // `next/navigation`, which Route Handlers can load.
-      "next/dist/api/navigation.react-server.js",
+      // Bare, in the `react-server` build only (`createGetI18n`, `createRedirect`): what Next
+      // aliases per layer, which a Route Handler needs (lot D2 fix round B1).
+      "next/headers",
+      "next/navigation",
       // The bare side-effect import at the top of `src/server/getI18n.ts`. External so
       // the emitted `dist/server/getI18n.js` keeps it verbatim for the APP's bundler to
       // resolve per condition; inlined, it would be either a throw or nothing.

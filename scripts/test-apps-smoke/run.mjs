@@ -80,6 +80,30 @@ function nextChecks() {
       noSetCookie: true,
     },
     {
+      name: "createGetI18n in a Route Handler (built under Turbopack on Next 16)",
+      path: "/api/t",
+      status: 200,
+      json: { home: "Startseite" },
+    },
+    {
+      name: "createRedirect in a Route Handler that also calls createGetI18n",
+      path: "/api/t?go",
+      status: 307,
+      redirect: "/de/p/ueber-uns",
+    },
+    {
+      name: "createGetI18n in robots.ts (a metadata route)",
+      path: "/robots.txt",
+      status: 200,
+      has: ["home=Startseite"],
+    },
+    {
+      name: "the root's server build with createRedirect in sitemap.ts",
+      path: "/sitemap.xml",
+      status: 200,
+      has: ["https://example.com/de/p/ueber-uns", "https://example.com/p/about"],
+    },
+    {
       name: "createRedirect in a Route Handler: 307 to the localized URL",
       path: "/api/r",
       status: 307,
