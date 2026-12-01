@@ -2871,3 +2871,31 @@ file keeps the routing side's rows and shapes. `pnpm size` on the merge measures
 removed): lot K2 changes types only and adds **0 B**. No row is rebaselined. The K2 entry above
 records the budgets K2 set on its own line; the routing rebaselines of the same rows (budget =
 ceil(measured × 1.05)) are the ones in effect.
+
+## 2026-12-01 — lot D1-Next (prefix_and_default, localePrefixes, domains, alternateLinks in @comvi/next)
+
+Node v24.22.1, min+gz, each commit's `packages/next/src` built over the same core. Three rows
+rebaselined, two new; provisional, owner 30.11.2026 — final ceilings are set by the owner at
+release.
+
+| Row                             | 255f0275 |   A |    B |   C mw |   D | C nav |   F | E,G |    H |  final | budget         |
+| ------------------------------- | -------: | --: | ---: | -----: | --: | ----: | --: | --: | ---: | -----: | -------------- |
+| fw-next-client-default          |    8,202 | +35 |  +72 |   +449 |   0 |  +107 |   0 |  +6 |    0 |  8,871 | 8,339 → 9,315  |
+| fw-next-middleware-edge         |    4,876 | +39 |  +45 |   +760 | +43 |    +1 |  +8 |  −1 |    0 |  5,771 | 5,120 → 6,060  |
+| fw-next-proxy-node              |    8,704 | +83 | +263 | +1,108 | +44 |    +4 |  +2 |   0 | +673 | 10,881 | 9,140 → 11,426 |
+| fw-next-middleware-edge-plugins |        — |     |      |        |     |       |     |     |      |  6,475 | 6,799 (new)    |
+| fw-next-client-domains          |        — |     |      |        |     |       |     |     |      | 13,481 | 14,156 (new)   |
+
+- Of C mw's growth, the core's `domains` object (computed `[BUILTIN]` key) accounts for
+  client +445, Edge +418, proxy +386: once `@comvi/next` imports it (its root exports
+  `domains`), the vendored core keeps it and esbuild cannot drop an object literal with a
+  computed key. Measured by stubbing Next's `domains` out: client 8,420, Edge 5,354, proxy 9,822.
+  The real Next 15 (webpack) and Next 16 (Turbopack) builds drop it (the smoke's zero-bytes
+  check on the main apps' middleware and browser chunks); core request 5 makes esbuild drop it too.
+- What a no-domains app pays for this lot without that object: client +218 (A +35, B +72, the
+  destination context +111), Edge +478 (the plugin wiring: `routingPlugins`, the request info
+  and scope, `customLocale`, `incomingOp`, the cross-domain branch, the origin header, the
+  continued headers; A +39, B +45), proxy +1,118 + H's +673 (the build-time check the Node proxy
+  keeps: `checkUse`, `routingPlugins` for `U`, `checkLocalePrefixes`, `validateDomains`, the
+  options view).
+- With the plugins: Edge 6,475 (+704 over the no-plugin row).
