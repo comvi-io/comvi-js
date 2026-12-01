@@ -5,6 +5,8 @@
  * the browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import middleware from "../src/runtime/middleware/i18n.global";
@@ -69,7 +71,7 @@ function app(map: PathnamesMap = MAP) {
 /** The middleware for `url` as the router matched it: its answer, the locale calls, the cookie. */
 async function visit(
   url: string,
-  o: { server?: boolean; raw?: string; start?: string; cookie?: string } = {},
+  o: { server?: boolean; raw?: string; start?: string; cookie?: string; fail?: boolean } = {},
 ) {
   const router = app();
   vi.stubGlobal("__COMVI_TEST_SERVER__", o.server ?? true);
@@ -80,7 +82,7 @@ async function visit(
   // setLocale of the middleware runs inside its navigation count.
   instance.setLocale = (l: string) => (
     calls.push((useNuxtApp() as { _comviNavigating?: number })._comviNavigating ? l : `${l}!`),
-    setLocale(l)
+    o.fail ? Promise.resolve(new Error("load_failed")) : setLocale(l)
   );
   setMockI18n(instance);
   if (o.cookie) setMockCookie("comvi_locale", o.cookie);
@@ -168,6 +170,26 @@ describe("t 2: a page outside i18n", () => {
 });
 
 describe("t 1: the page is switched off in the selected locale", () => {
+  it("fix S3: a reselection whose catalogs fail to load: the locale on screen has no URL for the page → 404, never /undefined", async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    for (const server of [true, false]) {
+      const answer = await visit("/about", { server, cookie: "de", start: "de", fail: true });
+      expect(answer).toMatchObject({ status: 404, cookie: null });
+      expect(String(answer.location)).not.toContain("undefined");
+    }
+  });
+
+  it("fix S3: no runtime file asserts a URL the core may not have (pathOf/pathIn/pageUrl(...)!)", () => {
+    const dir = join(__dirname, "../src/runtime");
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter(
+      (f) => f.endsWith(".ts") && !f.startsWith("_vendor"),
+    );
+    const hits = files.filter((f) =>
+      /\b(pathOf|pathIn|pageUrl)\([^;]*?\)!/.test(readFileSync(join(dir, f), "utf8")),
+    );
+    expect(hits).toEqual([]);
+  });
+
   it.each([true, false])("the locale from the prefix: 404 (server %s)", async (server) => {
     expect(await visit("/de/about", { server, cookie: "en" })).toMatchObject({
       status: 404,

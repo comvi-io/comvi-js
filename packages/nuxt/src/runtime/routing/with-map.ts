@@ -74,8 +74,16 @@ export const slugOf = (rest: string): string | undefined => slugLocale(compiled(
 export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
   coreHasUrl(compiled(), config, page, locale);
 
-export const publicPath = (page: PageRef | undefined, rest: string, render: string): string =>
-  page ? pathOf(compiled(), page, render)! + trailing(rest) : rest;
+/** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed: 5.3). */
+export function publicPath(
+  page: PageRef | undefined,
+  rest: string,
+  render: string,
+): string | undefined {
+  if (!page) return rest;
+  const path = pathOf(compiled(), page, render);
+  return path === undefined ? undefined : path + trailing(rest);
+}
 
 /** A segment that does not decode (`%ZZ`, `%FF`): such a path is off the map. */
 const malformed = (path: string) =>

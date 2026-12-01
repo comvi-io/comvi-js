@@ -131,6 +131,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // unprefixed, writing nothing.
     if (urlLocale) return notFound();
     const own = publicPath(r, rest, detected.locale);
+    if (own === undefined) return notFound();
     const verdict = settle(to, r, pathname, own, exact);
     if (verdict === undefined) return;
     return verdict === true ? redirect(own + suffix) : verdict;
@@ -191,11 +192,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const again = pageOf(rest, decode, rendered);
     page = again && again.t === 0 ? again : undefined;
   }
-  const localized = finishUrl(
-    { defaultLocale, localePrefix },
-    publicPath(page, rest, rendered),
-    rendered,
-  );
+  // The locale that rendered may have no URL for the page: a reselection whose switch failed
+  // keeps a locale the page is switched off in (fix round S3). That is the 404, not a URL.
+  const path = publicPath(page, rest, rendered);
+  if (path === undefined) return notFound();
+  const localized = finishUrl({ defaultLocale, localePrefix }, path, rendered);
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);

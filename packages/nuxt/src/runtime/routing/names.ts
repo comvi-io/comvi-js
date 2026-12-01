@@ -78,7 +78,7 @@ export interface RoutingApi {
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
-  publicPath(page: PageRef | undefined, rest: string, render: string): string;
+  publicPath(page: PageRef | undefined, rest: string, render: string): string | undefined;
   /**
    * The request `pathname` against the public URL `localized` and the page the map resolved:
    * `undefined` it is the page's URL; `true` redirect to `localized`; anything else ends the
