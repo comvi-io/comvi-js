@@ -603,19 +603,21 @@ export function toLocalized(
 }
 
 // ---------------------------------------------------------------------------
-// Values the app supplies (5.5; design note A.3 stages 1 and 3): DECODED parameter
+// Values the app supplies (5.5, 5.2; design note A.3 stages 1 and 3): DECODED parameter
 // values, encoded once per segment into wire captures. Not in the middleware.
 // ---------------------------------------------------------------------------
 
 /** Parameter values as the app writes them: decoded; a list for a catch-all. */
 export type ParamValues = Readonly<Record<string, string | readonly string[] | undefined>>;
+/** Translated parameter values per locale (5.2): `{ de: { slug: "hallo" } }`. */
+export type LocaleParams<L extends string = string> = Readonly<Partial<Record<L, ParamValues>>>;
 
 /** Own properties only: params may come from JSON (`__proto__`) or name `constructor`. */
 const has = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
 
 /**
  * Encode `params` into `out` for the page `key`: every parameter of the key (`all`), or only
- * those `params` names. Absent, `undefined`, `""` and `[]` are no value: an
+ * those `params` names (an override). Absent, `undefined`, `""` and `[]` are no value: an
  * error for `[name]` and a one-or-more catch-all (`param_missing`), absent for an optional
  * tail. Each value, and each element of a catch-all, is one segment: `encodeURIComponent`
  * once (`/` → `%2F`, `%` → `%25`); `.`, `..` or an empty element throw (`param_value`), a
@@ -680,4 +682,24 @@ export function templateRef(c: CompiledPathnames, pathname: string, params: Para
       '`pathname` "' + pathname + '"',
     );
   return { key: pathname, captures: encodeCaptures(c, pathname, params) };
+}
+
+/**
+ * The identity whose URL in `locale` uses the translated values (5.2): `ref`'s captures,
+ * overridden by name with `values[locale]` (decoded, encoded once; the errors of
+ * {@link encodeCaptures}); a parameter the locale does not give keeps its value. The
+ * middleware never reads values: it neither knows nor redirects to a translated slug.
+ */
+export function localizedRef(
+  c: CompiledPathnames,
+  ref: PageRef,
+  values: LocaleParams | undefined,
+  locale: string,
+): PageRef {
+  const own = values && has(values, locale) ? values[locale] : undefined;
+  if (!own) return ref;
+  const captures: Record<string, string | readonly string[]> = Object.create(null);
+  for (const n in ref.captures) if (has(ref.captures, n)) captures[n] = ref.captures[n]!;
+  encodeInto(c as never as Compiled, ref.key, own, captures, false);
+  return { key: ref.key, captures };
 }

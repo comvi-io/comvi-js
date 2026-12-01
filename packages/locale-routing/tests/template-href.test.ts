@@ -1,12 +1,16 @@
 /**
- * A template href with params (routing contract 5.5, design note A.3 stages 1 and 3):
- * `{ pathname: "/blog/[slug]", params }` names a page by its key; params are DECODED values,
- * encoded once per segment. The URL goes through the same `pathIn` rule (may be `""`).
+ * A template href with params (routing contract 5.5, design note A.3 stages 1 and 3) and
+ * translated parameter values (5.2): `{ pathname: "/blog/[slug]", params }` names a page by
+ * its key; params are DECODED values, encoded once per segment; a locale's values override
+ * the current ones by name. The URL goes through the same `pathIn` rule (may be `""`).
  */
 import { describe, expect, it } from "vitest";
 import {
+  alternatesOf,
   compilePathnames,
   encodeCaptures,
+  formatUrl,
+  localizedRef,
   pageUrl,
   resolvePath,
   templateRef,
@@ -149,6 +153,71 @@ describe("templateRef and pageUrl: the template href", () => {
       t: 0,
       key: "/blog/[slug]",
       captures: { slug: "a%2Fb" },
+    });
+  });
+});
+
+describe("translated parameter values (5.2)", () => {
+  const VALUES = { de: { slug: "hallo" }, fr: { slug: "bonjour", section: "s" } };
+  const ref = templateRef(c, "/[section]/[slug]", { section: "news", slug: "hello" });
+
+  it("merged by name: a parameter the locale does not give keeps the current value", () => {
+    expect(localizedRef(c, ref, VALUES, "de")).toEqual({
+      key: "/[section]/[slug]",
+      captures: { section: "news", slug: "hallo" },
+    });
+    expect(localizedRef(c, ref, VALUES, "fr").captures).toEqual({ section: "s", slug: "bonjour" });
+    expect(localizedRef(c, ref, VALUES, "en")).toEqual(ref);
+    expect(localizedRef(c, ref, undefined, "de")).toEqual(ref);
+  });
+
+  it("the override is a decoded value, encoded once; its errors are those of B", () => {
+    expect(localizedRef(c, ref, { de: { slug: "a/ü" } }, "de").captures).toEqual({
+      section: "news",
+      slug: "a%2F%C3%BC",
+    });
+    expect(thrown(() => localizedRef(c, ref, { de: { slug: ".." } }, "de"))?.code).toBe(
+      "param_value",
+    );
+    expect(thrown(() => localizedRef(c, ref, { de: { slug: "" } }, "de"))?.code).toBe(
+      "param_missing",
+    );
+    expect(thrown(() => localizedRef(c, ref, { de: { slug: ["x"] } }, "de"))?.code).toBe(
+      "param_kind",
+    );
+    // own properties only: a locale named like an Object member, an inherited record
+    expect(localizedRef(c, ref, VALUES, "constructor")).toEqual(ref);
+    expect(localizedRef(c, ref, Object.create({ de: { slug: "evil" } }), "de")).toEqual(ref);
+    expect(localizedRef(c, ref, { de: JSON.parse('{"__proto__": {"x": 1}}') }, "de")).toEqual(ref);
+  });
+
+  it("pageUrl, formatUrl and alternatesOf take the same map", () => {
+    const post = templateRef(c, "/blog/[slug]", { slug: "hello" });
+    const values = { de: { slug: "hallo" } };
+    expect(pageUrl(c, AS_NEEDED, post, "de", { values })).toBe("/de/artikel/hallo");
+    expect(pageUrl(c, AS_NEEDED, post, "en", { values })).toBe("/blog/hello");
+    expect(formatUrl(c, AS_NEEDED, "/blog/hello?x=1", "de", { values })).toBe(
+      "/de/artikel/hallo?x=1",
+    );
+    expect(alternatesOf(c, { ...AS_NEEDED, locales: LOCALES }, post, "de", true, values)).toEqual({
+      canonical: "/de/artikel/hallo",
+      languages: {
+        en: "/blog/hello",
+        de: "/de/artikel/hallo",
+        fr: "/fr/blog/hello",
+        "x-default": "/blog/hello",
+      },
+    });
+    // a translated value that names another page has no URL there: left out, never that page
+    expect(pageUrl(c, AS_NEEDED, post, "de", { values: { de: { slug: "new" } } })).toBe("");
+  });
+
+  it("the middleware knows no values: an untranslated slug in German is the page, no redirect", () => {
+    expect(resolvePath(c, "/artikel/hello", "de")).toMatchObject({
+      t: 0,
+      key: "/blog/[slug]",
+      captures: { slug: "hello" },
+      via: 1,
     });
   });
 });

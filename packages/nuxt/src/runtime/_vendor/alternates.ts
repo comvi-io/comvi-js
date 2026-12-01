@@ -1,6 +1,6 @@
 // GENERATED from packages/locale-routing/src/alternates.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { outsideI18n, type CompiledPathnames, type PageRef } from "./pathnames";
+import { outsideI18n, type CompiledPathnames, type LocaleParams, type PageRef } from "./pathnames";
 import { pageUrl, type RoutingShape } from "./url";
 
 /** A page's SEO URLs (design note A.4). `canonical` is optional: a page disabled in the locale has none. */
@@ -44,7 +44,8 @@ export function collectAlternates(
  * The alternates of a page identity (5.3): each locale's {@link pageUrl} for SEO (no query,
  * no hash), through {@link collectAlternates}. A locale where the page is `false` (or whose
  * URL there is another page's) is left out; `{}` in such a locale, and for a page outside
- * i18n (its one URL is not localized).
+ * i18n (its one URL is not localized). `values`: translated parameter values (5.2), so
+ * hreflang and canonical name each locale's own slug.
  */
 export function alternatesOf(
   c: CompiledPathnames,
@@ -52,6 +53,7 @@ export function alternatesOf(
   ref: PageRef,
   locale: string,
   langs: boolean,
+  values?: LocaleParams,
 ): Alternates {
   return outsideI18n(c, ref.key)
     ? {}
@@ -60,6 +62,6 @@ export function alternatesOf(
         routing.defaultLocale,
         locale,
         langs,
-        (l) => pageUrl(c, routing, ref, l, { op: 2 }) || undefined,
+        (l) => pageUrl(c, routing, ref, l, { op: 2, values }) || undefined,
       );
 }

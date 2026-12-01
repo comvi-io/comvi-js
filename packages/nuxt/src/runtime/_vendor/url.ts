@@ -1,10 +1,12 @@
 // GENERATED from packages/locale-routing/src/url.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
 import {
+  localizedRef,
   outsideI18n,
   pathIn,
   resolveHref,
   type CompiledPathnames,
+  type LocaleParams,
   type PageRef,
 } from "./pathnames";
 
@@ -102,16 +104,17 @@ const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.s
  * Stages 2–6 of design note A.3 for a page identity: its URL in `locale` ({@link pathIn}),
  * prefixed by {@link finishUrl}; `""` when it has none there (the page is `false` in the
  * locale, 5.3, or its URL there is another page's, B1r3). A page outside i18n (`false`) has
- * one URL, its key path, never prefixed. `slash`: one trailing slash, as the href had it.
+ * one URL, its key path, never prefixed. `values`: translated parameter values (5.2,
+ * {@link localizedRef}). `slash`: one trailing slash, as the href had it.
  */
 export function pageUrl(
   c: CompiledPathnames,
   routing: RoutingShape,
   ref: PageRef,
   locale: string,
-  o: FinishOptions & { slash?: boolean } = {},
+  o: FinishOptions & { slash?: boolean; values?: LocaleParams } = {},
 ): string {
-  const path = pathIn(c, ref, locale);
+  const path = pathIn(c, (ref = localizedRef(c, ref, o.values, locale)), locale);
   if (path === undefined) return "";
   return finishUrl(
     outsideI18n(c, ref.key) ? { ...routing, localePrefix: "never" } : routing,
@@ -124,7 +127,7 @@ export function pageUrl(
 /**
  * Stages 0–7 of design note A.3 for an href the app wrote: an external, `?`- or `#`-only
  * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
- * page has no URL in `locale`); any other path
+ * page has no URL in `locale`; `values`: translated parameter values, 5.2); any other path
  * goes through {@link finishUrl}; then {@link suffixFor}. A string href is concrete: its
  * brackets are text; a template href is {@link templateRef} + {@link pageUrl}.
  */
@@ -133,7 +136,7 @@ export function formatUrl(
   routing: RoutingShape,
   href: string,
   locale: string,
-  o: FinishOptions & { queryParam?: string } = {},
+  o: FinishOptions & { queryParam?: string; values?: LocaleParams } = {},
 ): string {
   if (isExternal(href) || href[0] === "?" || href[0] === "#") return href;
   const { pathname, suffix } = splitPathAndSuffix(href);
