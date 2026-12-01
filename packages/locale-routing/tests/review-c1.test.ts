@@ -207,3 +207,25 @@ describe("N9: no helper bypasses the identity rule", () => {
     expect(resolvePath(hop, "/b/c/b", "en")).toEqual({ t: 2, key: "/c/b/b", captures: {} });
   });
 });
+
+describe("N8: a whole section outside i18n", () => {
+  it('"/admin/[...path]": false — /admin/%ZZ and /Admin/x are unmapped (they go through i18n)', () => {
+    const c = compiled({ "/admin/[...path]": false });
+    expect(resolvePath(c, "/admin/users", "en")).toMatchObject({ t: 2 });
+    expect(resolvePath(c, "/admin/%ZZ", "en")).toBeUndefined();
+    expect(resolvePath(c, "/Admin/x", "en")).toBeUndefined();
+  });
+
+  it("Next: /admin itself is not covered by [...path] (one or more), [[...path]] covers it", () => {
+    expect(resolvePath(compiled({ "/admin/[...path]": false }), "/admin", "en")).toBeUndefined();
+    expect(resolvePath(compiled({ "/admin/[[...path]]": false }), "/admin", "en")).toMatchObject({
+      t: 2,
+    });
+  });
+
+  it("Nuxt: [...path] matches zero segments, so /admin is covered", () => {
+    expect(
+      resolvePath(compiled({ "/admin/[...path]": false }, true), "/admin", "en"),
+    ).toMatchObject({ t: 2, key: "/admin/[...path]" });
+  });
+});
