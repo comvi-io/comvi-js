@@ -5,7 +5,7 @@
  * (tsconfig.test-types-nodefault.json): each line marked `// error: TSxxxx <text>` gets that
  * diagnostic (tooling/pin-diagnostics.mjs), every other line compiles.
  */
-import { useI18n, type GetI18n } from "@comvi/next";
+import { useI18n, type GetI18n, type GetI18nOptions } from "@comvi/next";
 
 declare module "@comvi/next" {
   interface Catalogs {
@@ -30,3 +30,7 @@ export function client(): string {
   useI18n(); // error: TS2684 BareCall<"no default namespace: call useI18n(
   return useI18n("shop").t("cart.title", { count: 1 });
 }
+
+// `GetI18nOptions` names a namespace: there is no `default` to fall back to (K2 review item 6).
+export const opts: GetI18nOptions = { locale: "en" }; // error: TS2322 Property 'ns' is missing
+export const named: GetI18nOptions = { ns: "shop", locale: "en" };

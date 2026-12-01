@@ -4,9 +4,11 @@
  * `pnpm test:types` (tsconfig.test-types-nodefault.json): each line marked `// error: TSxxxx <text>` gets that
  * diagnostic (tooling/pin-diagnostics.mjs), every other line compiles.
  */
-import { expectTypeOf, it } from "vitest";
 import type { H3Event } from "h3";
-import { useTranslation } from "../../src/runtime/server/utils/useTranslation";
+import {
+  useTranslation,
+  type UseTranslationOptions,
+} from "../../src/runtime/server/utils/useTranslation";
 
 declare module "@comvi/core" {
   interface Catalogs {
@@ -24,6 +26,6 @@ export async function route(event: H3Event): Promise<string[]> {
   return [t("title"), t("dash", { ns: "admin" })];
 }
 
-it("compiles as declared above", () => {
-  expectTypeOf(route).toBeFunction();
-});
+// `UseTranslationOptions` names a namespace: there is no `default` to fall back to.
+export const opts: UseTranslationOptions = { locale: "en" }; // error: TS2322 Property 'ns' is missing
+export const named: UseTranslationOptions = { ns: "shop", locale: "en" };

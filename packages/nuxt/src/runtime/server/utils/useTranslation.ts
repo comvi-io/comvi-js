@@ -20,7 +20,8 @@ import { track } from "../../utils/instances";
 /**
  * The options of `useTranslation(event, options)`. `NS` is the namespace of `t()`: with
  * generated catalogs, a declared one, and `ns` is required unless it is `default` — so
- * `UseTranslationOptions<"shop">` names `shop` in every value of it.
+ * `UseTranslationOptions<"shop">` names `shop` in every value of it. Where the catalogs declare no
+ * `default`, `ns` is required in `UseTranslationOptions` too.
  */
 export type UseTranslationOptions<NS extends string = "default"> = {
   /** Overrides detection; must be one of `comvi.locales`. */
@@ -31,10 +32,15 @@ export type UseTranslationOptions<NS extends string = "default"> = {
       ns?: NS;
     }
   : [NS] extends ["default"]
-    ? {
-        /** The namespace of `t()`; default `default`. A declared one. */
-        ns?: NsArg<NS>;
-      }
+    ? "default" extends NsOf
+      ? {
+          /** The namespace of `t()`; default `default`. A declared one. */
+          ns?: NsArg<NS>;
+        }
+      : {
+          /** The namespace of `t()`. Required: the generated catalogs declare no `default`. */
+          ns: NsArg<string>;
+        }
     : {
         /** The namespace of `t()`, `NS`. A declared one. */
         ns: NsArg<NS>;

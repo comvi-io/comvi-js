@@ -50,7 +50,8 @@ export interface NextI18nOptions extends Omit<
 /**
  * The options of `getI18n()`. `NS` is the namespace `t` is bound to: with generated catalogs, a
  * declared one, and `ns` is required unless it is `default` — so `GetI18nOptions<"shop">` names
- * `shop` in every value of it, and `{ locale: "en" } satisfies GetI18nOptions<"shop">` errs.
+ * `shop` in every value of it, and `{ locale: "en" } satisfies GetI18nOptions<"shop">` errs. Where
+ * the catalogs declare no `default`, `ns` is required in `GetI18nOptions` too.
  */
 export type GetI18nOptions<NS extends string = "default"> = {
   /**
@@ -69,14 +70,23 @@ export type GetI18nOptions<NS extends string = "default"> = {
       ns?: NS | readonly [NS, ...string[]];
     }
   : [NS] extends ["default"]
-    ? {
-        /**
-         * The namespaces this render needs, loaded before the call resolves (with the
-         * `namespaces` option's). `t` is bound to the first one (default: `default`). Each name
-         * must be a declared namespace.
-         */
-        ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
-      }
+    ? "default" extends NsOf
+      ? {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one (default: `default`). Each
+           * name must be a declared namespace.
+           */
+          ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one. Required: the generated
+           * catalogs declare no `default`.
+           */
+          ns: NsArg<string> | readonly [NsArg<string>, ...NsArg<string>[]];
+        }
     : {
         /**
          * The namespaces this render needs, loaded before the call resolves (with the
