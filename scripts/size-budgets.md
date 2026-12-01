@@ -2454,3 +2454,12 @@ routing provider (`useSyncExternalStore`, subscribe/set) that `<LocaleParams>` a
 the reselection's error paths). B and C add 0 to these rows because no row's fixture renders a
 `<Link>`, calls the router or `getPathname` with a template (the client fixture renders the
 provider only). Budgets: ceil(measured × 1.05), ceiling = budget.
+
+After the core's review round (`56a5fff7`, merged: +0 on these rows), the middleware's
+reselection follows the core runner's recipe, `ok = l => pageUrl(c, { ...routing, locales },
+r, l) !== ""`, in place of `pathIn` (commit `87da38b6`):
+
+| Row                     | before | after |        budget | what cost the bytes                                                                                                                                                                                                  |
+| ----------------------- | -----: | ----: | ------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-middleware-edge |  4,219 | 4,913 | 4,430 → 5,159 | `pageUrl` brings `localizedRef` and the parameter encoder with its error paths (`routingError`) into the Edge graph, which the middleware never calls with values (+694); a core request asks for a value-free entry |
+| fw-next-proxy-node      |  7,586 | 8,190 | 7,966 → 8,600 | the same (+604)                                                                                                                                                                                                      |
