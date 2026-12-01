@@ -6,7 +6,7 @@
  * applied to another page, gone once the app navigates away; kept on the Nuxt app, which is one
  * per request on the server.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import { mount } from "@vue/test-utils";
@@ -152,21 +152,52 @@ describe("useLocaleParams", () => {
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hello");
   });
 
-  it("a misspelt name is the core's param_unknown (surfaced, not caught); undefined keeps the value", () => {
+  it("development: a bad value throws where it is given, with the core's code", () => {
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
     on("/blog/hello");
-    useLocaleParams({ de: { slugg: "hallo" } } as never);
-    expect(() => useSwitchLocalePath()("de")).toThrow(
+    expect(() => useLocaleParams({ de: { slugg: "hallo" } } as never)).toThrow(
       expect.objectContaining({ code: "param_unknown" }),
     );
+    expect(() => useLocaleParams({ de: { slug: ".." } })).toThrow(
+      expect.objectContaining({ code: "param_value" }),
+    );
+    expect(() => useLocaleParams({ de: { slug: "" } })).toThrow(
+      expect.objectContaining({ code: "param_missing" }),
+    );
+    // undefined keeps the value on screen
     useLocaleParams({ de: { slug: undefined } });
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hello");
   });
 
-  it("a value the core refuses is the core's error", () => {
+  it("production: a locale whose values are unusable has no URL; the others keep theirs, nothing throws", () => {
     on("/blog/hello");
-    useLocaleParams({ de: { slug: ".." } });
-    expect(() => useSwitchLocalePath()("de")).toThrow(
-      expect.objectContaining({ code: "param_value" }),
-    );
+    useLocaleParams({ de: { slug: ".." }, uk: { slug: "pryvit" } });
+    expect(useSwitchLocalePath()("de")).toBe("");
+    expect(useSwitchLocalePath()("uk")).toBe("/uk/blog/pryvit");
+    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+      link: Array<Record<string, string>>;
+    };
+    expect(head.link.filter((l) => l.hreflang).map((l) => l.hreflang)).toEqual([
+      "en",
+      "uk",
+      "x-default",
+    ]);
+    useLocaleParams({ de: { slugg: "x" } } as never);
+    expect(useSwitchLocalePath()("de")).toBe("");
+  });
+
+  it("post → another post by client navigation: the first post's values never reach the second", async () => {
+    const router = on("/blog/hello");
+    await router.push("/blog/hello");
+    delete (useNuxtApp() as { _comviLocaleParams?: unknown })._comviLocaleParams;
+    useLocaleParams({ de: { slug: "hallo" } });
+    await router.push("/blog/other");
+    setMockRoute({
+      name: "blog-slug",
+      path: "/blog/other",
+      fullPath: "/blog/other",
+      params: { slug: "other" },
+    });
+    expect(useSwitchLocalePath()("de")).toBe("/de/artikel/other");
   });
 });

@@ -796,10 +796,13 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
     ]);
   });
 
-  it('to="" is an ordinary link, not the inert one', () => {
+  // Lot C1 (coordinator, parity with Next): `to=""` is the answer of a helper for a locale the
+  // page has no URL in (`:to="switchLocalePath(l)"`), so it is the inert link too (this pinned
+  // an ordinary NuxtLink before).
+  it('to="" is the inert link', () => {
     setupInert();
     const wrapper = mount(NuxtLinkLocale, { props: { to: "" }, slots: { default: () => "x" } });
-    expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(true);
+    expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
   });
 });
 

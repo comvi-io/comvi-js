@@ -13,6 +13,7 @@ import {
   encodeSegment,
   finishUrl,
   formatUrl,
+  hasUrl as coreHasUrl,
   outsideI18n,
   pageUrl,
   resolveHref,
@@ -71,7 +72,7 @@ export const slugOf = (rest: string): string | undefined => slugLocale(compiled(
  * `pageUrl` is not `""`, so a URL whose first segment would read as a locale prefix is none).
  */
 export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
-  pageUrl(compiled(), config, page, locale) !== "";
+  coreHasUrl(compiled(), config, page, locale);
 
 export const publicPath = (page: PageRef | undefined, rest: string, render: string): string =>
   page ? pathOf(compiled(), page, render)! + trailing(rest) : rest;
@@ -142,6 +143,36 @@ function identityOf(route: RouteLike): PageRef | undefined {
   }
 }
 
+/**
+ * Translated values with the locales whose values the core refuses left out (and listed in
+ * `bad`): in production such a locale simply has no URL; development throws where the values
+ * are given (`checkParams`).
+ */
+function usable(
+  ref: PageRef,
+  values: LocaleParams | undefined,
+  config: RoutingConfig,
+): { values?: LocaleParams; bad: Set<string> } {
+  const bad = new Set<string>();
+  if (!values) return { bad };
+  const good: Record<string, LocaleParams[string]> = {};
+  for (const l of Object.keys(values)) {
+    try {
+      pageUrl(compiled(), config, ref, l, { values });
+      good[l] = values[l];
+    } catch {
+      bad.add(l);
+    }
+  }
+  return { values: good, bad };
+}
+
+/** Development: the core's error for values the page on screen cannot use, where they are given. */
+export function checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void {
+  const ref = identityOf(route);
+  if (ref) for (const l of Object.keys(values)) pageUrl(compiled(), config, ref, l, { values });
+}
+
 /** `current.values` when `ref` is the page on screen (the values belong to it alone, 5.2). */
 const valuesFor = (ref: PageRef, current?: Current): LocaleParams | undefined => {
   if (!current || !current.values) return;
@@ -168,8 +199,14 @@ export function namedUrl(
   if (!key) return;
   const ref = { key, captures: encodeCaptures(compiled(), key, params) };
   if (sw && outsideI18n(compiled(), key)) return "";
-  const values = valuesFor(ref, current);
-  return switched(pageUrl(compiled(), config, ref, locale, { values }), locale, config, sw);
+  const own = usable(ref, valuesFor(ref, current), config);
+  if (own.bad.has(locale)) return "";
+  return switched(
+    pageUrl(compiled(), config, ref, locale, { values: own.values }),
+    locale,
+    config,
+    sw,
+  );
 }
 
 /**
@@ -248,7 +285,12 @@ export function routeUrl(
   const ref = identityOf(route);
   if (!ref) return switched(finishUrl(config, rest, locale), locale, config, sw);
   if (sw && outsideI18n(compiled(), ref.key)) return "";
-  const url = pageUrl(compiled(), config, ref, locale, { values, slash: !!trailing(rest) });
+  const own = usable(ref, values, config);
+  if (own.bad.has(locale)) return "";
+  const url = pageUrl(compiled(), config, ref, locale, {
+    values: own.values,
+    slash: !!trailing(rest),
+  });
   return switched(url, locale, config, sw);
 }
 
@@ -262,7 +304,16 @@ export function alternates(
   values?: LocaleParams,
 ): Alternates {
   const ref = identityOf(route);
-  if (ref) return alternatesOf(compiled(), config, ref, locale, langs, values);
+  if (ref) {
+    const own = usable(ref, values, config);
+    const out = alternatesOf(compiled(), config, ref, locale, langs, own.values);
+    if (own.bad.has(locale)) return {};
+    for (const l of own.bad) {
+      if (out.languages) delete out.languages[l];
+      if (out.languages && l === config.defaultLocale) delete out.languages["x-default"];
+    }
+    return out;
+  }
   const rest = splitLocalePrefix(pathname, config.locales).rest;
   return collectAlternates(config.locales, config.defaultLocale, locale, langs, (l) =>
     finishUrl(config, rest, l, { op: 2 }),
@@ -279,6 +330,12 @@ export function localizeHref(
 ): string {
   const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
   if (sw && ref && outsideI18n(compiled(), ref.key)) return "";
-  const values = ref && valuesFor(ref, current);
-  return switched(formatUrl(compiled(), config, href, locale, { values }), locale, config, sw);
+  const own = ref ? usable(ref, valuesFor(ref, current), config) : { bad: new Set<string>() };
+  if (own.bad.has(locale)) return "";
+  return switched(
+    formatUrl(compiled(), config, href, locale, { values: own.values }),
+    locale,
+    config,
+    sw,
+  );
 }

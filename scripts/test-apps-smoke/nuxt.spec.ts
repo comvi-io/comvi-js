@@ -1372,6 +1372,19 @@ test("21c: in a browser: after hydration the layout's switch names the translate
   await expect(page).toHaveURL(/\/de\/beitrag\/hallo$/);
   await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');
   expect(await cookieOf(page)).toBe("de");
+  // Post → another post by a client navigation: the first post's values never reach it.
+  await page.evaluate(async () => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    await app.config.globalProperties.$router.push("/de/beitrag/other");
+  });
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"other"}');
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/post/other");
+  await page.goBack();
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');
   // Navigating away clears them: another page's switch has its own path.
   await id(page, "nav-plurals").click();
   await expect(page).toHaveURL(/\/de\/plurals$/);

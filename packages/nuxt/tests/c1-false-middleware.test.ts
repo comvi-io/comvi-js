@@ -197,6 +197,25 @@ describe("t 1: the page is switched off in the selected locale", () => {
     });
   });
 
+  it("named limit: a reselection answered with a redirect writes no cookie; the follow-up request at the prefixed URL records that locale", async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
+    expect(await visit("/about", { cookie: "de" })).toMatchObject({
+      status: 307,
+      location: "/uk/pro-nas",
+      cookie: null,
+    });
+    resetMocks();
+    mockRuntimeConfig.public.comvi.locales = LOCALES;
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    setMockRequestHeaders({ "sec-fetch-dest": "document" });
+    expect(await visit("/uk/pro-nas", { cookie: "de" })).toMatchObject({
+      status: 200,
+      locale: "uk",
+      cookie: "uk",
+    });
+  });
+
   it("no locale left (the default switched off too): 404 in the locale first selected", async () => {
     setLocaleOptions({ localeDetection: { redirectOn: "all" } });
     const pages = PAGES();

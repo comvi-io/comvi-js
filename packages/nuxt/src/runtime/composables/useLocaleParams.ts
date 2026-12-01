@@ -1,4 +1,5 @@
-import { useNuxtApp, useRoute, useRouter } from "#app";
+import { useNuxtApp, useRoute, useRouter, useRuntimeConfig } from "#app";
+import { checkParams } from "#build/comvi.pathnames";
 import { shallowRef, toValue, type MaybeRefOrGetter, type ShallowRef } from "vue";
 import type { LocaleParams } from "../_vendor/locale-routing";
 import type { RouteLike } from "../routing/names";
@@ -44,7 +45,15 @@ function state(): ShallowRef<Bound | undefined> {
  * ```
  */
 export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
-  state().value = { path: useRoute().path, value };
+  const route = useRoute();
+  // Development: values the page cannot use throw here, with the core's message. In
+  // production a locale whose values are unusable simply has no URL (the switch gives "",
+  // the head leaves it out).
+  if (import.meta.dev) {
+    const { locales, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
+    checkParams(route, toValue(value), { locales, defaultLocale, localePrefix });
+  }
+  state().value = { path: route.path, value };
 }
 
 /**

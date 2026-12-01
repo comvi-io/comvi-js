@@ -95,6 +95,18 @@ describe("a locale where the page is switched off", () => {
     });
   });
 
+  it('the documented switcher <NuxtLinkLocale :to="switchLocalePath(l)" :locale="l"> is inert on "", never a link to the locale\'s home', () => {
+    on("/about");
+    const to = useSwitchLocalePath()("de");
+    expect(to).toBe("");
+    for (const props of [{ to, locale: "de" }, { to }] as { to: string; locale: string }[]) {
+      const wrapper = mount(NuxtLinkLocale, { props, slots: { default: () => "Deutsch" } });
+      expect(wrapper.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
+      expect(wrapper.find("a").attributes("href")).toBeUndefined();
+      expect(wrapper.find("a").attributes("aria-disabled")).toBe("true");
+    }
+  });
+
   it("the alternates leave the locale out", () => {
     on("/about");
     const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {

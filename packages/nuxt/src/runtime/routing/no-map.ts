@@ -20,6 +20,7 @@ export const pageOf = (): undefined => undefined;
 export const hasUrl = (): boolean => true;
 export const slugOf = (): undefined => undefined;
 export const namedUrl = (): undefined => undefined;
+export const checkParams = (): void => {};
 export const publicPath = (_page: unknown, path: string): string => path;
 export const settle = (
   _r: unknown,

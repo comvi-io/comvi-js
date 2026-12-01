@@ -9,6 +9,8 @@ import { data, setData } from "./comvi-pathnames-data";
  */
 const impl = () => (data.pathnames ? withMap : noMap) as typeof withMap;
 export const pageOf = (...a: Parameters<typeof withMap.pageOf>) => impl().pageOf(...a);
+export const checkParams = (...a: Parameters<typeof withMap.checkParams>) =>
+  impl().checkParams(...a);
 export const namedUrl = (...a: Parameters<typeof withMap.namedUrl>) => impl().namedUrl(...a);
 export const slugOf = (...a: Parameters<typeof withMap.slugOf>) => impl().slugOf(...a);
 export const hasUrl = (...a: Parameters<typeof withMap.hasUrl>) => impl().hasUrl(...a);

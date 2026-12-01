@@ -51,6 +51,9 @@ export default defineComponent({
       // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
       // prefix (fix round B3).
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
+      // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
+      // never the current page or the locale's home.
+      if (props.to === "") return "";
       return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
     });
 

@@ -399,9 +399,13 @@ A locale `false` for a page:
 - gets no route of the page: `/de/about` answers 404;
 - is never chosen for that page by detection: `/about` with a `de` cookie under `redirectOn:
 "all"` reads the same sources again, skipping `de` (here the default `en`), and writes no
-  cookie; with no locale left the answer is 404 (in the locale first chosen);
+  cookie; with no locale left the answer is 404 (in the locale first chosen). Named limit: when
+  the reselection redirects to a prefixed URL (`/uk/…`), that next request records `uk` in the
+  cookie, as any prefixed URL does;
 - gives `""` from `useLocalePath()`, `useSwitchLocalePath()` and a named route, with no warning,
-  and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`;
+  and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`, or let
+  `<NuxtLinkLocale :to="switchLocalePath(l)" :locale="l">` render the inert link (a `to` of `""`
+  is the inert link, never the locale's home);
 - makes `<NuxtLinkLocale locale="de">` an inert link: an `<a role="link" aria-disabled="true">`
   without `href` or handlers, that does nothing;
 - leaves the locale out of hreflang (and out of `x-default` when it is the default locale).
@@ -425,8 +429,11 @@ useLocaleParams({ de: { slug: slugs.de }, uk: { slug: slugs.uk } });
 </script>
 ```
 
-The values are decoded; a name the page's path does not have is an error (`param_unknown`), and
-`undefined`, like a param a locale does not give, keeps the value on screen. They belong to
+The values are decoded; `undefined`, like a param a locale does not give, keeps the value on
+screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
+`..`, a list for a single param) throws where you give it (`param_unknown`, `param_missing`,
+`param_value`, `param_kind`); in production that locale simply has no URL (the switch gives `""`,
+hreflang leaves it out). They belong to
 the page that set them, which is the page on screen at its URL: another page never uses them, and
 they are cleared when the app navigates away. On the server they live with the request.
 Named limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a
