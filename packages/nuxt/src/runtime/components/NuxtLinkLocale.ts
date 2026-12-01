@@ -73,6 +73,9 @@ export default defineComponent({
           isExternal: false,
           isActive: false,
           isExactActive: false,
+          prefetch: () => {},
+          prefetched: false,
+          shouldPrefetch: false,
         });
       return h(
         "a",

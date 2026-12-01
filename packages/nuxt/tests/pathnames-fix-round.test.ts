@@ -757,7 +757,13 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
       },
     });
     expect(wrapper.find("a").exists()).toBe(false);
-    expect({ ...props, navigate: typeof props!.navigate }).toEqual({
+    // NuxtLink's custom slot props (Nuxt 4.6.2 `getCustomSlotProps`: prefetch, prefetched and
+    // shouldPrefetch added to 3.7.0's set), inert (fix round N2).
+    expect({
+      ...props,
+      navigate: typeof props!.navigate,
+      prefetch: typeof props!.prefetch,
+    }).toEqual({
       href: undefined,
       navigate: "function",
       route: undefined,
@@ -766,6 +772,9 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
       isExternal: false,
       isActive: false,
       isExactActive: false,
+      prefetch: "function",
+      prefetched: false,
+      shouldPrefetch: false,
     });
   });
 
