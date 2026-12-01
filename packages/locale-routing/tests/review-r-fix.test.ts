@@ -11,6 +11,8 @@ import {
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
   alternatesOf,
+  linkHeaderValue,
+  pathAlternates,
   compilePathnames,
   domainDestOf,
   finishUrl,
@@ -380,5 +382,32 @@ describe("owner 02.12: a page missing in the visitor's language does not change 
     const a = { key: "/blog/[slug]", captures: { slug: "a" } };
     const b = { key: "/blog/[slug]", captures: { slug: "b" } };
     expect(recordsLocale(c, routing, a, "uk", "de", { ref: b, locale: "en" })).toBe(true); // has a de URL
+  });
+});
+
+describe("C2 (R2b N5): the Link header's encoder and pathAlternates' locale-code rule", () => {
+  it("an unencoded astral character is one code point, percent-encoded as UTF-8", () => {
+    expect(linkHeaderValue({ languages: { en: "/😀" } }, "https://a.test")).toBe(
+      '<https://a.test/%F0%9F%98%80>; rel="alternate"; hreflang="en"',
+    );
+    // a lone surrogate stays U+FFFD
+    expect(linkHeaderValue({ languages: { en: "/\ud800" } }, "https://a.test")).toBe(
+      '<https://a.test/%EF%BF%BD>; rel="alternate"; hreflang="en"',
+    );
+  });
+  it("a path whose first segment is a locale code has no unprefixed URL (it would be read as that prefix)", () => {
+    const routing = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      localePrefix: "as-needed" as const,
+    };
+    expect(pathAlternates(routing, "/de/help", "de", true).languages).toEqual({
+      de: "/de/de/help",
+    });
+    expect(pathAlternates(routing, "/help", "de", true).languages).toEqual({
+      en: "/help",
+      de: "/de/help",
+      "x-default": "/help",
+    });
   });
 });

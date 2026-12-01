@@ -1,5 +1,13 @@
 import { outsideI18n, type CompiledPathnames, type LocaleParams, type PageRef } from "./pathnames";
-import { finishUrl, pageUrl, type DestOf, type RoutingShape } from "./url";
+import {
+  finishUrl,
+  impliedLocale,
+  localeOf,
+  pageUrl,
+  prefixUse,
+  type DestOf,
+  type RoutingShape,
+} from "./url";
 
 /** A page's SEO URLs. `canonical` is optional: a page disabled in the locale has none. */
 export interface Alternates {
@@ -143,10 +151,17 @@ export function pathAlternates(
   langs: boolean,
   destOf?: DestOf,
 ): Alternates {
+  // The locale-code rule of `pageUrl`: a path whose first segment is a locale's prefix has no
+  // URL where it would go unprefixed (the middleware would read that segment as the prefix).
+  const first = localeOf(path.split("/")[1] || "", routing.locales, routing.localePrefixes);
   return oneLocalePerUrl(
-    collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
-      finishUrl(routing, path, l, { op: 2, dest: destOf && destOf(l, 2) }),
-    ),
+    collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) => {
+      const dest = destOf && destOf(l, 2);
+      return first !== undefined &&
+        prefixUse(routing.localePrefix, l === impliedLocale(routing, dest)) !== 1
+        ? undefined
+        : finishUrl(routing, path, l, { op: 2, dest });
+    }),
     destOf,
   );
 }

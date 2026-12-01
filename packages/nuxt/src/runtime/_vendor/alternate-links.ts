@@ -15,7 +15,8 @@ import type { RoutingPlugin } from "./plugins";
 // ---------------------------------------------------------------------------
 
 /** A character a URI reference may hold as written (RFC 3986); every other is percent-encoded. */
-const URI = /[^\w\-.~:/?#[\]@!$&'()*+,;=%]/g;
+// (`u`: an astral character is ONE match, encoded whole, not two lone surrogates)
+const URI = /[^\w\-.~:/?#[\]@!$&'()*+,;=%]/gu;
 const encodeChar = (c: string) => {
   try {
     return encodeURIComponent(c);
