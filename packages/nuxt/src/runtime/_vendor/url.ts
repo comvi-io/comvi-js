@@ -69,12 +69,17 @@ export type PrefixUse = 0 | 1 | 2;
  * | `never` | 0 | 0 |
  */
 export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse {
-  return mode === "never"
-    ? 0
-    : mode === "always" || !isDefault
-      ? 1
+  // (a mode outside the table, a hand-built routing's, has no prefix, as before D1)
+  return mode === "always"
+    ? 1
+    : mode === "as-needed"
+      ? isDefault
+        ? 0
+        : 1
       : mode === "prefix_and_default"
-        ? 2
+        ? isDefault
+          ? 2
+          : 1
         : 0;
 }
 
