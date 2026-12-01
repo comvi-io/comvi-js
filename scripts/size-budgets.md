@@ -3005,3 +3005,20 @@ All rows within their budgets but the two new ones. Provisional, owner 30.11.202
   `checkPrefixHeads` (S2), `checkTrust` (N4), the origin's normalisation (N5).
 - The no-map domains rows: what an app with domains and without `pathnames` ships (the zero-bytes
   move of the cross-domain branch behind the hosts template was not made: not a clean small edit).
+
+## 2026-12-02 lot D1-Nuxt fix round merged with integration `c907d4dc` (Node v24.22.1)
+
+No rebaseline: every row within its budget. What an app WITHOUT `domains` and `alternateLinks`
+pays for the whole of D1, against the pre-D1 base `255f0275`:
+
+| Row                | before D1 |    now |                    delta |
+| ------------------ | --------: | -----: | -----------------------: |
+| fw-nuxt-client     |    13,657 | 14,174 |                     +517 |
+| fw-nuxt-client-map |    17,257 | 17,792 |                     +535 |
+| fw-nuxt-server     |    14,267 | 14,836 |                     +569 |
+| fw-nuxt-server-map |    17,850 | 18,451 |                     +601 |
+| fw-nuxt-module     |    30,356 | 32,982 | +2,626 (build time only) |
+
+With the keys on: client-domains 18,643, server-domains 19,721; without a map 15,131 and 17,217.
+The integration's tree-shakeable plugin values took 43/42 B off the domains rows and the module's
+plugin checks 1,264 B off the module row.
