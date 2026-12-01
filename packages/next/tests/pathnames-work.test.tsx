@@ -156,6 +156,25 @@ describe("a map with patterns: compiled once per map object", () => {
     expect(delta(() => run(config(PATTERNS()))).compile).toBe(1);
   });
 
+  // Probe F.1 #7 (`.omc/research/lotBN-probes/`): Next hands the routing provider a NEW
+  // `pathnames` object after a locale switch (the `[locale]` layout renders again and its
+  // props are deserialized again). The provider keeps the first map with the same content.
+  it("the browser, 20 renders each with a new map object of the same content: one compile", () => {
+    const tree = () => (
+      // A map no other test of this file has (the provider remembers the last one).
+      <I18nProvider payload={payloadFor("de")} routing={config({ ...PATTERNS(), "/only/[x]": {} })}>
+        <Link href="/blog/x">b</Link>
+      </I18nProvider>
+    );
+    expect(
+      delta(() => {
+        const { rerender, unmount } = render(tree());
+        for (let i = 1; i < 20; i++) rerender(tree());
+        unmount();
+      }).compile,
+    ).toBe(1);
+  });
+
   it("two middlewares and the server helpers over the same routing object: one compile", () => {
     const routing = defineRouting(config(PATTERNS()));
     expect(

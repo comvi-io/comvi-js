@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo } from "react";
 import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
-import type { Routing, RoutingConfig } from "./types";
+import type { Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
 
@@ -53,8 +53,25 @@ function basePath(): string {
   return base ? base.replace(/\/+$/, "") : "";
 }
 
+/**
+ * The `pathnames` map this document saw last, with its JSON. The core compiles a map once
+ * per object, but Next hands this provider a NEW object with the same content after a
+ * locale switch (the `[locale]` layout renders again and its props are deserialized again:
+ * probe F.1 #7). The first object with that content is kept, so the map compiles once.
+ */
+let lastMap: { json: string; map: Pathnames } | undefined;
+
+function sameMap(routing: RoutingConfig): RoutingConfig {
+  const map = routing.pathnames;
+  if (!map) return routing;
+  const json = JSON.stringify(map);
+  if (lastMap && lastMap.json === json) return { ...routing, pathnames: lastMap.map };
+  lastMap = { json, map };
+  return routing;
+}
+
 export function RoutingProvider({ routing, locale, children }: RoutingProviderProps) {
-  const value = useMemo(() => defineRouting(routing), [routing]);
+  const value = useMemo(() => defineRouting(sameMap(routing)), [routing]);
 
   // Keep the public URL in the address bar. A locale switch navigates to the
   // locale-prefixed URL and the middleware redirects it to the public one

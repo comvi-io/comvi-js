@@ -591,3 +591,273 @@ test("11b: the no-reload check of scenario 11 fails on a full reload or a full n
   await hydrated(page);
   await expect.poll(assign).toEqual({ marker: null, loads: 1 });
 });
+
+/**
+ * Lot B-Next item 6: localized pathnames (`app/[locale]/p`, `app/[locale]/[...slug]`). Each
+ * page renders its `pathnames` key (`data-page`) and its params as JSON (design note F.2).
+ * Asserted for each case, on direct entry (redirects walked one by one) and on client
+ * navigation (a `<Link>` with the canonical href): the marker, the params, the canonical
+ * and the hreflang tags, the final status and the number of redirects.
+ *
+ * Params are compared decoded: Next 15 hands a page its params percent-encoded as the URL
+ * has them, upper-case hex (`%C3%BC`, `a%2Fb`; probe F.1 #5 in `.omc/research/lotBN-probes`).
+ */
+interface PathCase {
+  name: string;
+  /** what the browser asks for first (direct entry) */
+  from: string;
+  /** where it lands, German, without the `/de` prefix */
+  de: string;
+  /** the page's canonical path: its key with the params */
+  canonical: string;
+  page: string;
+  /** decoded */
+  params: Record<string, string | string[]>;
+  redirects: 0 | 1;
+  /** the `<Link>` of `PathLinks` that reaches it by its canonical href */
+  link?: string;
+}
+const PATH_CASES: PathCase[] = [
+  {
+    name: "a literal page by its key",
+    from: "/de/p/about",
+    de: "/p/ueber-uns",
+    canonical: "/p/about",
+    page: "/p/about",
+    params: {},
+    redirects: 1,
+    link: "about",
+  },
+  {
+    name: "a literal page by its slug",
+    from: "/de/p/ueber-uns",
+    de: "/p/ueber-uns",
+    canonical: "/p/about",
+    page: "/p/about",
+    params: {},
+    redirects: 0,
+  },
+  {
+    name: "[slug] by its key",
+    from: "/de/p/blog/hello",
+    de: "/p/artikel/hello",
+    canonical: "/p/blog/hello",
+    page: "/p/blog/[slug]",
+    params: { slug: "hello" },
+    redirects: 1,
+    link: "slug",
+  },
+  {
+    name: "[...path]",
+    from: "/de/p/doku/a/b",
+    de: "/p/doku/a/b",
+    canonical: "/p/docs/a/b",
+    page: "/p/docs/[...path]",
+    params: { path: ["a", "b"] },
+    redirects: 0,
+    link: "rest",
+  },
+  {
+    name: "the canonical owner: /de/p/neu/sale is the static page",
+    from: "/de/p/neu/sale",
+    de: "/p/rabatt",
+    canonical: "/p/news/sale",
+    page: "/p/news/sale",
+    params: {},
+    redirects: 1,
+    link: "owner",
+  },
+  {
+    name: "the dynamic page keeps the ids no other page owns",
+    from: "/de/p/neu/7",
+    de: "/p/neu/7",
+    canonical: "/p/news/7",
+    page: "/p/news/[id]",
+    params: { id: "7" },
+    redirects: 0,
+    link: "news",
+  },
+  {
+    name: "a static sibling beside a dynamic page",
+    from: "/de/p/artikel/new",
+    de: "/p/artikel/neu",
+    canonical: "/p/blog/new",
+    page: "/p/blog/new",
+    params: {},
+    redirects: 1,
+    link: "sibling",
+  },
+  {
+    name: "a non-ASCII value, upper-case hex",
+    from: "/de/p/artikel/%C3%BC",
+    de: "/p/artikel/%C3%BC",
+    canonical: "/p/blog/%C3%BC",
+    page: "/p/blog/[slug]",
+    params: { slug: "ü" },
+    redirects: 0,
+    link: "umlaut",
+  },
+  {
+    name: "a non-ASCII value, lower-case hex: no redirect, the bytes as sent",
+    from: "/de/p/artikel/%c3%bc",
+    de: "/p/artikel/%c3%bc",
+    canonical: "/p/blog/%C3%BC",
+    page: "/p/blog/[slug]",
+    params: { slug: "ü" },
+    redirects: 0,
+  },
+  {
+    name: "a non-ASCII value by its key, lower-case hex: the captured bytes as written",
+    from: "/de/p/blog/%c3%bc",
+    de: "/p/artikel/%c3%bc",
+    canonical: "/p/blog/%C3%BC",
+    page: "/p/blog/[slug]",
+    params: { slug: "ü" },
+    redirects: 1,
+  },
+  {
+    name: "a%2Fb captured stays a%2Fb (one segment)",
+    from: "/de/p/blog/a%2Fb",
+    de: "/p/artikel/a%2Fb",
+    canonical: "/p/blog/a%2Fb",
+    page: "/p/blog/[slug]",
+    params: { slug: "a/b" },
+    redirects: 1,
+    link: "slash",
+  },
+  {
+    name: "a root [...slug] listed with {} beside translated routes",
+    from: "/de/catch/x",
+    de: "/catch/x",
+    canonical: "/catch/x",
+    page: "/[...slug]",
+    params: { slug: ["catch", "x"] },
+    redirects: 0,
+    link: "catch",
+  },
+];
+
+/** Percent-escapes in upper-case hex: how the SEO URLs are written (the core's encoded form). */
+const upperHex = (path: string) => path.replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase());
+/** The hreflang set of a German page of the fixture: only `de` has slugs. */
+const pathHreflangs = ({ de, canonical }: PathCase) =>
+  [
+    ["en", `${SITE}${canonical}`],
+    ["de", `${SITE}/de${upperHex(de)}`],
+    ...["fr", "es", "uk", "ar"].map((l) => [l, `${SITE}/${l}${canonical}`] as const),
+    ["x-default", `${SITE}${canonical}`],
+  ].sort();
+const decodeParams = (params: Record<string, string | string[]>) =>
+  Object.fromEntries(
+    Object.entries(params).map(([k, v]) => [
+      k,
+      Array.isArray(v) ? v.map(decodeURIComponent) : decodeURIComponent(v),
+    ]),
+  );
+const unescapeHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const markerIn = (html: string) => {
+  const m = /data-testid="path-page"[^>]*data-page="([^"]*)"[^>]*data-params="([^"]*)"/.exec(
+    markup(html),
+  );
+  return m && { page: m[1], params: decodeParams(JSON.parse(unescapeHtml(m[2]))) };
+};
+const markerOn = async (page: Page) => {
+  const p = text(page, "path-page");
+  return {
+    page: await p.getAttribute("data-page"),
+    params: decodeParams(JSON.parse((await p.getAttribute("data-params")) ?? "{}")),
+  };
+};
+
+test("12: localized pathnames on direct entry: one redirect at most, the page, its params, canonical and hreflang", async ({
+  playwright,
+  baseURL,
+}) => {
+  const get = isolatedGet(playwright, baseURL!);
+  for (const c of PATH_CASES) {
+    let path = c.from;
+    let redirects = 0;
+    let res = await get(path);
+    while (res.status >= 300 && res.status < 400) {
+      redirects += 1;
+      expect(redirects, `${c.name}: a second redirect`).toBeLessThanOrEqual(1);
+      const next = new URL(res.location!, baseURL);
+      expect(next.origin, `${c.name}: the redirect leaves the origin`).toBe(
+        new URL(baseURL!).origin,
+      );
+      path = next.pathname + next.search;
+      res = await get(path);
+    }
+    const seo = seoLinks(res.text);
+    expect({
+      name: c.name,
+      status: res.status,
+      redirects,
+      path,
+      marker: markerIn(res.text),
+      canonical: seo.canonical,
+      alternates: [...seo.alternates].sort(),
+    }).toEqual({
+      name: c.name,
+      status: 200,
+      redirects: c.redirects,
+      path: `/de${c.de}`,
+      marker: { page: c.page, params: c.params },
+      canonical: [`${SITE}/de${upperHex(c.de)}`],
+      alternates: pathHreflangs(c),
+    });
+  }
+  // The default locale on its unprefixed key: no redirect, the English page.
+  const en = await get("/p/blog/hello");
+  expect(en.status).toBe(200);
+  expect(en.text).toMatch(/<html lang="en"/);
+  expect(markerIn(en.text)).toEqual({ page: "/p/blog/[slug]", params: { slug: "hello" } });
+  // An unknown path under the root catch-all is still Next's 404.
+  expect((await get("/de/nothing-here")).status).toBe(404);
+});
+
+test("12b: localized pathnames on client navigation: <Link> by canonical href, no redirect, the page, its params, canonical", async ({
+  page,
+}) => {
+  const redirects: string[] = [];
+  page.on("response", (r) => r.status() >= 300 && r.status() < 400 && redirects.push(r.url()));
+  await page.goto("/de/p/ueber-uns");
+  await hydrated(page);
+  const documentState = await watchDocument(page);
+  for (const c of PATH_CASES.filter((x) => x.link)) {
+    await text(page, `go-${c.link}`).click();
+    await expect(page).toHaveURL(`/de${c.de}`);
+    await expect.poll(() => markerOn(page), c.name).toEqual({ page: c.page, params: c.params });
+    // `usePathname()`: the canonical path with concrete values.
+    await expect(text(page, "client-pathname"), c.name).toHaveText(c.canonical);
+    await expect
+      .poll(async () => seoLinks(await page.content()).canonical, c.name)
+      .toEqual([`${SITE}/de${upperHex(c.de)}`]);
+  }
+  expect(redirects, "a client navigation by a localized <Link> redirects nothing").toEqual([]);
+  expect(await documentState(), "client navigations, no full reload").toEqual(SAME_DOCUMENT);
+});
+
+test("12c: probe F.1 #7: the routing a Client Component gets keeps its pathnames object within a locale, not across a switch", async ({
+  page,
+}) => {
+  const objects = () => page.evaluate(() => document.documentElement.dataset.pathnamesObjects);
+  await page.goto("/de/p/ueber-uns");
+  await hydrated(page);
+  await expect.poll(objects).toBe("1");
+  for (const link of ["slug", "rest", "owner"]) {
+    await text(page, `go-${link}`).click();
+    await expect(page).toHaveURL(/\/de\/p\/(artikel|doku|rabatt)/);
+  }
+  expect(await objects(), "the same map object across navigations within a locale").toBe("1");
+  await text(page, "switch-uk").click();
+  await expect(text(page, "nav-locale")).toHaveText("uk");
+  await text(page, "switch-de").click();
+  await expect(text(page, "nav-locale")).toHaveText("de");
+  // The `[locale]` layout renders again on a switch: a new object with the same content.
+  // `RoutingProvider` keeps the first one, so the map compiles once (pathnames-work.test.tsx).
+  console.log(
+    `probe F.1 #7: distinct pathnames objects after two locale switches: ${await objects()}`,
+  );
+  expect(Number(await objects())).toBeGreaterThanOrEqual(1);
+});
