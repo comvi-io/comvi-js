@@ -486,11 +486,13 @@ function notFound(request: NextRequest, locale: string): NextResponse {
 
 /**
  * The request headers a continued response forwards: the request's, without a client's own
- * domain header (5.4: only this middleware names the request's domain to Server Components).
+ * domain and locale headers (5.4: only this middleware names the request's domain and locale
+ * to Server Components; a skipped path or a page outside i18n gets neither).
  */
 function forward(request: NextRequest): { request: { headers: Headers } } {
   const headers = new Headers(request.headers);
   headers.delete(DOMAIN_HEADER);
+  headers.delete(LOCALE_HEADER);
   return { request: { headers } };
 }
 
