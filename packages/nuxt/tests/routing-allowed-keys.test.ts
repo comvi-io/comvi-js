@@ -9,7 +9,7 @@ import {
   ALLOWED_KEY_EXCEPTIONS,
   keysThatChangeARow,
 } from "@comvi/test-utils/routingPolicyContract";
-import { LATER_KEYS, NUXT_ROUTING_KEYS } from "../src/runtime/_vendor/locale-routing";
+import { NUXT_ROUTING_KEYS } from "../src/runtime/_vendor/locale-routing";
 
 vi.mock("@nuxt/kit", () => ({
   defineNuxtModule: (definition: unknown) => definition,
@@ -45,12 +45,6 @@ const setup = async (options: Record<string, unknown>) => {
   );
 };
 
-/**
- * Keys a later 0.8 release implements in Nuxt: the shared ones (`pathnames` landed in lot B),
- * but those lot D1-Nuxt implements while the core still lists them (core request R1).
- */
-const NUXT_IMPLEMENTED = ["localePrefixes", "domains", "trustForwardedHost", "alternateLinks"];
-const NUXT_LATER = LATER_KEYS.filter((k) => !NUXT_IMPLEMENTED.includes(k));
 const changing = keysThatChangeARow();
 
 /** The expected schema, written here independently of the exported list (review item 19). */
@@ -79,12 +73,8 @@ it("the exported list is the expected schema", () => {
 
 describe("comvi routing keys", () => {
   it.each(EXPECTED.routing)(
-    "%s changes a matrix answer, throws later, or is a recorded exception",
+    "%s changes a matrix answer, or is a recorded exception",
     async (key) => {
-      if (NUXT_LATER.includes(key)) {
-        await expect(setup({ [key]: true })).rejects.toThrow("is not available yet");
-        return;
-      }
       expect(
         changing.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
         `${key}: no pair of matrix rows that differ in it answers differently, and it is not in ALLOWED_KEY_EXCEPTIONS`,

@@ -9,7 +9,7 @@
  * `localeDetection` are walked too, through the public entry point.
  */
 import { describe, expect, it } from "vitest";
-import { DEFINE_ROUTING_KEYS, LATER_KEYS, MIDDLEWARE_KEYS } from "@comvi/locale-routing";
+import { DEFINE_ROUTING_KEYS, MIDDLEWARE_KEYS } from "@comvi/locale-routing";
 import {
   ALLOWED_KEY_EXCEPTIONS,
   keysThatChangeARow,
@@ -96,25 +96,18 @@ describe.each([
     EXPECTED.defineRouting,
     (extra: object) => defineRouting({ ...BASE, ...extra } as never),
   ],
-] as const)("%s", (_name, keys, create) => {
-  it.each([...keys])(
-    "%s changes a matrix answer, throws later, or is a recorded exception",
-    (key) => {
-      if (LATER_KEYS.includes(key)) {
-        expect(() => create({ [key]: key === "use" ? [] : true })).toThrow("is not available yet");
-        return;
-      }
-      const pair = ADAPTER_PAIRS[key];
-      if (pair) {
-        expect(answer(pair.a, pair.path)).not.toEqual(answer(pair.b, pair.path));
-        return;
-      }
-      expect(
-        changing.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
-        `${key}: no pair of matrix rows that differ in it answers differently, and it is not in ALLOWED_KEY_EXCEPTIONS`,
-      ).toBe(true);
-    },
-  );
+] as const)("%s", (_name, keys, _create) => {
+  it.each([...keys])("%s changes a matrix answer, or is a recorded exception", (key) => {
+    const pair = ADAPTER_PAIRS[key];
+    if (pair) {
+      expect(answer(pair.a, pair.path)).not.toEqual(answer(pair.b, pair.path));
+      return;
+    }
+    expect(
+      changing.has(key) || key in ALLOWED_KEY_EXCEPTIONS,
+      `${key}: no pair of matrix rows that differ in it answers differently, and it is not in ALLOWED_KEY_EXCEPTIONS`,
+    ).toBe(true);
+  });
 });
 
 describe.each(["localeCookie", "localeDetection"] as const)("%s, nested", (group) => {

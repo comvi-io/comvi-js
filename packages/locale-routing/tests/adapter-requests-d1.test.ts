@@ -4,12 +4,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ADAPTER_LATER_KEYS,
-  ADAPTER_LATER_VALUES,
   checkRoutingOptions,
   checkStaticBuild,
   DEFINE_ROUTING_KEYS,
-  LATER_KEYS,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
   ROUTING_ERRORS,
@@ -22,23 +19,8 @@ const ADAPTERS = [
 ] as const;
 
 describe("(a) Next 1, Nuxt R1: the shared check takes the D1 options of both adapters", () => {
-  it("no D1 key is `later` for either adapter", () => {
-    for (const [pkg] of ADAPTERS)
-      for (const key of [
-        "domains",
-        "localePrefixes",
-        "trustForwardedHost",
-        "use",
-        "alternateLinks",
-      ]) {
-        expect(LATER_KEYS).not.toContain(key);
-        expect(ADAPTER_LATER_KEYS[pkg] || []).not.toContain(key);
-      }
-  });
-
   it("prefix-and-default is a mode of both adapters", () => {
     for (const [pkg, keys] of ADAPTERS) {
-      expect(ADAPTER_LATER_VALUES[pkg]).toBeUndefined();
       expect(() =>
         checkRoutingOptions({ ...BASE, localePrefix: "prefix-and-default" }, keys, pkg),
       ).not.toThrow();

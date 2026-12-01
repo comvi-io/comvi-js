@@ -225,24 +225,7 @@ export const NUXT_ROUTING_KEYS = [
   "trustForwardedHost",
   "alternateLinks",
 ] as const;
-/**
- * Allowed by the contract, implemented by a later 0.8 release: each throws `later` until then.
- * Empty: both adapters implement every routing key.
- */
-export const LATER_KEYS: readonly string[] = [];
-/**
- * Keys the core implements and an adapter does not yet, by the adapter's package name: each
- * throws `later` there until that adapter's lot lands (and empties its entry).
- */
-export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {};
 const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix-and-default"];
-/**
- * Values the core implements and an adapter does not yet, by the adapter's package name and
- * the key: each throws `later` there until that adapter's lot lands (and empties its entry).
- */
-export const ADAPTER_LATER_VALUES: Readonly<
-  Record<string, Readonly<Record<string, readonly unknown[]>>>
-> = {};
 /** RFC 9110 `token`: a cookie or header name, so nothing a `Set-Cookie` reads as an attribute. */
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -318,10 +301,9 @@ const OPTION_SCHEMA: Readonly<
 const TOP_REPLACED: Record<string, string> = { alternateLinks: ALTERNATE_LINKS_HINT };
 
 /**
- * Reject what the contract does not have: a top-level key outside `allowed`, an
- * allowed key whose release has not come yet (`later`), a `localePrefix` outside
- * the four modes (`prefix-and-default` `later` where `ADAPTER_LATER_VALUES` says), and an unknown
- * key inside `localeCookie` / `localeDetection`.
+ * Reject what the routing does not have: a top-level key outside `allowed`, a value outside
+ * its type or domain (the option schema), a `localePrefix` outside the four modes, and an
+ * unknown key inside `localeCookie` / `localeDetection`.
  * `prefix` is how the app wrote the options' place (`"comvi."` in Nuxt).
  */
 export function checkRoutingOptions(
@@ -338,16 +320,6 @@ export function checkRoutingOptions(
         ? TOP_REPLACED[key]
         : undefined;
       throw routingError(pkg, "unknown_key", where, use ? ": " + use : "");
-    }
-    // "Explicitly off" is the behaviour of this release, not a later one.
-    const value = record[key];
-    const off =
-      value === undefined ||
-      (key === "alternateLinks" && value === false) ||
-      (key === "domains" && Array.isArray(value) && value.length === 0);
-    const later = LATER_KEYS.includes(key) || (ADAPTER_LATER_KEYS[pkg] || []).includes(key);
-    if (later && !off) {
-      throw routingError(pkg, "later", where);
     }
   }
   // Every key's type and value domain, from the one schema.
@@ -417,9 +389,6 @@ export function checkRoutingOptions(
   const mode = record.localePrefix;
   if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {
     const where = "`" + prefix + "localePrefix`";
-    // the modes this adapter takes today (a later one is `later` below, not listed here)
-    const later = (ADAPTER_LATER_VALUES[pkg] || {}).localePrefix || [];
-    const modes = PREFIX_MODES.filter((m) => !later.includes(m));
     // the snake_case spelling of the fourth mode
     const kebab = String(mode).replace(/_/g, "-");
     const near = PREFIX_MODES.includes(kebab) ? ' (did you mean "' + kebab + '"?)' : "";
@@ -427,16 +396,9 @@ export function checkRoutingOptions(
       pkg,
       "invalid_value",
       where,
-      " " + modes.map((m) => '"' + m + '"').join(", ") + near,
+      " " + PREFIX_MODES.map((m) => '"' + m + '"').join(", ") + near,
     );
   }
-  for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES[pkg] || {}))
-    if (values.includes(record[key]))
-      throw routingError(
-        pkg,
-        "later",
-        "`" + prefix + key + "` (" + JSON.stringify(record[key]) + ")",
-      );
   for (const { key, use } of findUnknownRoutingOptionKeys(record)) {
     const hint = use ? ": use `" + prefix + use + "`" : "";
     throw routingError(pkg, "unknown_key", "`" + prefix + key + "`", hint);
