@@ -7,6 +7,7 @@
  * module (that would make them client references).
  */
 export { createGetI18n } from "./server/getI18n";
+export { createRedirect } from "./routing/redirect";
 export { I18nProvider } from "./server/I18nProvider";
 export { I18nClientOptions } from "./client/I18nClientOptions";
 export { hasLocale, createGetPathname } from "./routing/defineRouting";

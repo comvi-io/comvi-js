@@ -94,10 +94,10 @@ const rootTypes = declared(root.types);
 /**
  * Each build's contract: every value the root declares, but the ones only the other build
  * has. Client-only: the hooks (`use…`, by rule) and `<T>`, which renders through one. Server-only:
- * `createGetI18n`, which reads the request.
+ * `createGetI18n`, which reads the request, and `createRedirect`, Next's server `redirect`.
  */
 const CLIENT_ONLY = (n: string) => /^use[A-Z]/.test(n) || n === "T";
-const SERVER_ONLY = new Set(["createGetI18n"]);
+const SERVER_ONLY = new Set(["createGetI18n", "createRedirect"]);
 const contract = {
   "react-server": rootTypes.values.filter((n) => !CLIENT_ONLY(n)),
   default: rootTypes.values.filter((n) => !SERVER_ONLY.has(n)),
@@ -159,7 +159,7 @@ const PINNED = {
     "usePathname",
     "useSwitchLocalePath",
   ],
-  server: ["createGetI18n"],
+  server: ["createGetI18n", "createRedirect"],
 };
 
 describe("the @comvi/next root", () => {

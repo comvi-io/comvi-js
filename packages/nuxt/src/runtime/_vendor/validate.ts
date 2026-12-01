@@ -64,6 +64,8 @@ export const ROUTING_ERRORS = {
   param_unknown: "translates a parameter its key does not have",
   slash_mismatch:
     "differs from the framework's own trailing-slash setting, which redirects every URL that disagrees",
+  no_url:
+    'has no URL in that locale: the page is `false` there, or its URL there is another page\'s, or the href is ""',
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
@@ -544,4 +546,14 @@ export function checkFrameworkSlash(
     "`trailingSlash` (" + ours + ")",
     " (" + setting + ": " + framework + ")",
   );
+}
+
+/**
+ * Routing contract 5.1: the URL a server redirect goes to. `""` (the href has no URL in that
+ * locale, or is the `""` a path function returns for "no URL") is a bug, not a redirect to
+ * nowhere: `no_url`, `where` naming the href and the locale.
+ */
+export function requireUrl(pkg: string, url: string, where: string): string {
+  if (url === "") throw routingError(pkg, "no_url", where);
+  return url;
 }

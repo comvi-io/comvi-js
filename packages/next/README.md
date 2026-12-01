@@ -613,7 +613,7 @@ that disagrees with its own `trailingSlash` before the middleware runs, so a dif
 every link one more hop. `defineRouting` throws `slash_mismatch` in development and in `next build`
 when the two differ:
 
-```ts title="src/i18n/routing.ts"
+```ts title="src/i18n/routing.ts" check=group=next-d2
 import { defineRouting } from "@comvi/next";
 
 export const routing = defineRouting({
@@ -623,7 +623,7 @@ export const routing = defineRouting({
 });
 ```
 
-```ts title="next.config.ts"
+```ts title="next.config.ts" check=group=next-d2
 import { withComvi } from "@comvi/next/plugin";
 
 export default withComvi()({ trailingSlash: true });
@@ -643,7 +643,7 @@ changes it for one kind of redirect only: where the locale comes from the URL pa
 writes no locale cookie. Every other redirect stays 307, because a browser caches a permanent
 redirect and would replay it after the visitor picks another language:
 
-```ts title="src/middleware.ts"
+```ts title="src/middleware.ts" check=group=next-d2
 import { createMiddleware } from "@comvi/next/middleware";
 import { routing } from "./i18n/routing";
 
@@ -663,6 +663,44 @@ export default createMiddleware({ ...routing, redirectStatusCode: 308 });
 The status is decided after the cookie: a redirect that records the locale is 307, so the named
 switch (`<Link locale>`) keeps working after a permanent redirect was cached. Next.js's own
 trailing-slash redirect is 308 and is not the middleware's.
+
+## Redirects on the server: `createRedirect`
+
+`createRedirect(routing)` gives `redirect`, Next.js's `redirect` to a localized URL: the URL
+`<Link>` and `getPathname()` give for the same href. It works in Server Components, Server Actions
+and Route Handlers, and it is exported by the server build only (a Client Component navigates with
+`useLocalizedRouter()`):
+
+```ts title="src/i18n/navigation.ts" check=group=next-d2
+import { createRedirect } from "@comvi/next";
+import { routing } from "./routing";
+
+export const { redirect } = createRedirect(routing);
+```
+
+```tsx title="src/app/[locale]/old/page.tsx" check=group=next-d2
+import { redirect } from "@/i18n/navigation";
+
+type Props = { params: Promise<{ locale: "en" | "de" }> };
+export default async function Page({ params }: Props) {
+  const { locale } = await params;
+  redirect({ href: "/about", locale }); // "/de/about" for de, "/about" for en
+}
+```
+
+- `locale` is required: a Server Component has no current locale to fall back to.
+- `href` is what `<Link>` takes: a path, Next.js's URL object, or a template with `params`.
+- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): the
+  middleware records the locale in the cookie and redirects to the public URL. Use it to change the
+  visitor's language from a Server Action.
+- The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
+  in a Server Action. The redirect writes no cookie itself.
+- Next.js adds `basePath`; Comvi does not.
+- An href with no URL in that locale (a page `false` there, or `""`, a path function's "no URL")
+  throws `no_url` naming the href and the locale, and an unknown locale throws `unknown_locale`:
+  a redirect to nowhere is a bug.
+- There is no `permanentRedirect` twin: for a permanent one, call Next.js's `permanentRedirect`
+  with `getPathname()`.
 
 ## Routing configuration errors
 
@@ -718,6 +756,7 @@ to the wrong page. The codes:
 | `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                                      |
 | `param_unknown`      | translates a parameter its key does not have                                                                                                                      |
 | `slash_mismatch`     | differs from the framework's own trailing-slash setting, which redirects every URL that disagrees                                                                 |
+| `no_url`             | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
 
 ## Troubleshooting
 
