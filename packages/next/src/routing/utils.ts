@@ -4,8 +4,11 @@ import {
   compilePathnames,
   enabledIn,
   formatUrl,
+  extractLocaleFromPath,
   pageUrl,
   resolveHref,
+  suffixFor,
+  unprefixedLocales,
   routingError,
   templateRef,
   resolvePath,
@@ -18,6 +21,7 @@ import {
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { Href, HrefObject, LocaleParamsValue, Routing } from "./types";
+import { getSwitchRouting } from "./localeSwitch";
 
 declare const __DEV__: boolean;
 
@@ -117,9 +121,22 @@ export function hrefOf(
 ): string {
   const written = appPath(routing, href);
   if (!written) return href;
-  const { path, suffix, compiled } = written;
-  if (__DEV__ && compiled && !resolveHref(compiled, path))
-    warnForeignPattern(compiled, routing, path);
+  const { path, suffix, compiled, prefix } = written;
+  if (compiled && !resolveHref(compiled, path)) {
+    // A path written with a locale's prefix is first read in THAT locale, as the middleware
+    // reads it (`/de/artikel/hallo` is the blog page in any locale, e.g. a switch URL from
+    // `useSwitchLocalePath` handed to `<Link locale>`).
+    const found = prefix && resolvePath(compiled, path, prefix);
+    if (found && found.t === 0) {
+      const url = pageUrl(compiled, routing, found, locale, {
+        op,
+        values,
+        slash: path.length > 1 && path.endsWith("/"),
+      });
+      return url && url + suffixFor(suffix, op || 0, undefined, locale);
+    }
+    if (__DEV__) warnForeignPattern(compiled, routing, path);
+  }
   return formatUrl(
     compiled,
     routing,
@@ -205,7 +222,12 @@ function appPath(routing: Routing, href: string) {
   const path = withoutDots(
     stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/"),
   );
-  return { path, suffix, compiled: compilePathnames(routing.pathnames as PathnamesMap, false) };
+  return {
+    path,
+    suffix,
+    compiled: compilePathnames(routing.pathnames as PathnamesMap, false),
+    prefix: extractLocaleFromPath(normalizePath(pathname), routing.locales),
+  };
 }
 
 /** The page an href names (a key, or a parameter-less slug of one page), if the map has it. */
@@ -300,4 +322,42 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
   console.warn(
     `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
   );
+}
+
+/**
+ * The URL of the page on `pathname` (the browser's, with its prefix) in `target`, for a
+ * locale switch (`useSwitchLocalePath`, routing contract 5.2): the page the URL is in the
+ * current locale, with the translated `values` merged by name; another locale is a named
+ * switch (prefixed, 2.4), the current one its public URL; `""` where the page has none.
+ */
+export function switchLocalePath(
+  routing: Routing | null,
+  pathname: string,
+  current: string,
+  target: string,
+  values?: LocaleParamsValue<string>,
+): string {
+  const op = target === current ? 0 : 1;
+  if (!routing) {
+    const rest =
+      pathname === `/${current}`
+        ? "/"
+        : pathname.startsWith(`/${current}/`)
+          ? pathname.slice(current.length + 1)
+          : pathname;
+    return localizeHref(rest, target);
+  }
+  const rest = stripLocalePrefix(pathname, routing.locales);
+  const urlRouting = op ? getSwitchRouting(routing) : routing;
+  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
+  const found =
+    compiled &&
+    resolvePath(compiled, rest, current, unprefixedLocales(routing.localePrefix, routing.locales));
+  return found
+    ? pageUrl(compiled!, urlRouting, found, target, {
+        op,
+        values,
+        slash: rest.length > 1 && rest.endsWith("/"),
+      })
+    : formatUrl(compiled, urlRouting, rest, target, { op });
 }

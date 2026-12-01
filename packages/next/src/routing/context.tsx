@@ -1,12 +1,47 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { extractLocaleFromPath, stripLocalePrefix } from "@comvi/locale-routing";
-import type { Pathnames, Routing, RoutingConfig } from "./types";
+import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
 
 const RoutingContext = createContext<Routing | null>(null);
+
+/** Translated parameter values a page gave (`<LocaleParams>`), with the path they are for. */
+export interface LocaleParamsEntry {
+  pathname: string;
+  value: LocaleParamsValue<string>;
+}
+
+/**
+ * Where `<LocaleParams>` (in a page) leaves its values for `useSwitchLocalePath` (often in a
+ * layout, not under the page): one per routing provider. Nothing is set during a render, so
+ * a server render and the hydrating render have none.
+ */
+export interface LocaleParamsStore {
+  get: () => LocaleParamsEntry | undefined;
+  set: (entry: LocaleParamsEntry | undefined) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createParamsStore(): LocaleParamsStore {
+  let entry: LocaleParamsEntry | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => entry,
+    set: (next) => {
+      entry = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+const ParamsContext = createContext<LocaleParamsStore | null>(null);
 
 export interface RoutingProviderProps {
   routing: RoutingConfig;
@@ -72,6 +107,7 @@ function sameMap(routing: RoutingConfig): RoutingConfig {
 
 export function RoutingProvider({ routing, locale, children }: RoutingProviderProps) {
   const value = useMemo(() => defineRouting(sameMap(routing)), [routing]);
+  const [params] = useState(createParamsStore);
 
   // Keep the public URL in the address bar. A locale switch navigates to the
   // locale-prefixed URL and the middleware redirects it to the public one
@@ -107,7 +143,15 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
       );
     }
   }, [locale, value]);
-  return <RoutingContext.Provider value={value}>{children}</RoutingContext.Provider>;
+  return (
+    <RoutingContext.Provider value={value}>
+      <ParamsContext.Provider value={params}>{children}</ParamsContext.Provider>
+    </RoutingContext.Provider>
+  );
+}
+
+export function useLocaleParamsStore(): LocaleParamsStore | null {
+  return useContext(ParamsContext);
 }
 
 export function useRoutingConfig(): Routing | null {

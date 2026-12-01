@@ -2,9 +2,15 @@
 
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
-import { useCallback } from "react";
-import { useRoutingConfig } from "./context";
-import { getCanonicalPathname, stripLocalePrefix, urlOf, warnNoUrl } from "./utils";
+import { useCallback, useSyncExternalStore } from "react";
+import { useLocaleParamsStore, useRoutingConfig, type LocaleParamsStore } from "./context";
+import {
+  getCanonicalPathname,
+  stripLocalePrefix,
+  switchLocalePath,
+  urlOf,
+  warnNoUrl,
+} from "./utils";
 import type { Href, HrefPathname } from "./types";
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
@@ -187,4 +193,43 @@ export function useLocalizedRouter(): LocalizedRouter {
     refresh: router.refresh,
     prefetch,
   };
+}
+
+const NO_STORE: LocaleParamsStore = {
+  get: () => undefined,
+  set: () => {},
+  subscribe: () => () => {},
+};
+const none = () => undefined;
+
+/**
+ * The current page's URL in another locale, for a locale switcher (routing contract 5.2,
+ * the signature of `@nuxtjs/i18n`'s): `switchLocalePath("de")`. Another locale gets its
+ * prefixed URL (a named switch, which the middleware records and redirects to the public
+ * one); the current locale its public URL. The page's translated parameter values come from
+ * `<LocaleParams value>` in the page. `""` where the page has no URL in that locale (it is
+ * `false` there): leave the item out, or pass it to `<Link>`, which renders it inert.
+ *
+ * Limits: the values arrive after hydration (a switcher rendered on the server, e.g. in a
+ * layout, has the untranslated value in the HTML until then); the query and hash of the
+ * current URL are not carried.
+ *
+ * @example
+ * ```tsx
+ * const switchLocalePath = useSwitchLocalePath();
+ * <Link href={switchLocalePath("de")} locale="de">Deutsch</Link>
+ * ```
+ */
+export function useSwitchLocalePath(): (locale: string) => string {
+  const pathname = useNextPathname() ?? "/";
+  const routing = useRoutingConfig();
+  const current = useLocale();
+  const store = useLocaleParamsStore() ?? NO_STORE;
+  const entry = useSyncExternalStore(store.subscribe, store.get, none);
+  // Values are for the page they were given on only.
+  const values = entry && entry.pathname === pathname ? entry.value : undefined;
+  return useCallback(
+    (target: string) => switchLocalePath(routing, pathname, current, target, values),
+    [routing, pathname, current, values],
+  );
 }

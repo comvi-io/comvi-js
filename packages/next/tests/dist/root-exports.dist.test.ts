@@ -129,6 +129,7 @@ const PINNED = {
     "I18nClientOptions",
     "I18nProvider",
     "Link",
+    "LocaleParams",
     "api",
     "cdn",
     "createCatalogStore",
@@ -149,7 +150,15 @@ const PINNED = {
     "negotiate",
     "persist",
   ],
-  client: ["T", "useFormat", "useI18n", "useLocale", "useLocalizedRouter", "usePathname"],
+  client: [
+    "T",
+    "useFormat",
+    "useI18n",
+    "useLocale",
+    "useLocalizedRouter",
+    "usePathname",
+    "useSwitchLocalePath",
+  ],
   server: ["createGetI18n"],
 };
 

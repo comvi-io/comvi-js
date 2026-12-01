@@ -53,6 +53,8 @@ export {
   Link,
   usePathname,
   useLocalizedRouter,
+  useSwitchLocalePath,
+  LocaleParams,
   negotiate,
   cdn,
   api,
@@ -97,6 +99,7 @@ export type {
 } from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";
 export type { LocalizedLinkProps } from "./routing/Link";
+export type { LocaleParamsProps } from "./routing/LocaleParams";
 export type {
   LocalizedRouter,
   LocalizedNavigateOptions,

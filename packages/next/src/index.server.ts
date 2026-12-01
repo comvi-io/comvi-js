@@ -13,6 +13,7 @@ export { hasLocale, createGetPathname } from "./routing/defineRouting";
 export { defineRouting } from "./routing/defineRouting.server";
 export { getAlternates } from "./routing/alternates";
 export { Link } from "./routing/Link";
+export { LocaleParams } from "./routing/LocaleParams";
 export { detect, persist, devtools } from "./server/browserOnly";
 export { createI18n, negotiate } from "@comvi/core";
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
