@@ -132,11 +132,24 @@ describe("Next's own trailingSlash must agree (slash_mismatch)", () => {
     );
   });
 
-  it("accepts equal settings, and ours unset (as written) whatever Next's", () => {
+  it("N3: next.config trailingSlash true with ours unset throws, naming what to set", () => {
+    vi.stubEnv("__NEXT_TRAILING_SLASH", "true");
+    expect(() => defineRouting(BASE as never)).toThrow("set `trailingSlash: true` in the routing");
+  });
+
+  it("N2: with skipTrailingSlashRedirect Next redirects nothing: no check", () => {
+    vi.stubEnv("__NEXT_MANUAL_TRAILING_SLASH", "true");
+    vi.stubEnv("__NEXT_TRAILING_SLASH", "false");
+    expect(() => defineRouting({ ...BASE, trailingSlash: true } as never)).not.toThrow();
+    vi.stubEnv("__NEXT_TRAILING_SLASH", "true");
+    expect(() => defineRouting(BASE as never)).not.toThrow();
+  });
+
+  it("accepts equal settings, and ours unset (as written) with Next's default", () => {
     vi.stubEnv("__NEXT_TRAILING_SLASH", "true");
     expect(() => defineRouting({ ...BASE, trailingSlash: true } as never)).not.toThrow();
-    expect(() => defineRouting(BASE as never)).not.toThrow();
     vi.stubEnv("__NEXT_TRAILING_SLASH", "false");
+    expect(() => defineRouting(BASE as never)).not.toThrow();
     expect(() => defineRouting({ ...BASE, trailingSlash: false } as never)).not.toThrow();
   });
 });

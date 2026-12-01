@@ -141,13 +141,20 @@ describe("pages of the map: links, canonical and hreflang agree; the matcher is 
 describe("checkFrameworkSlash: the framework's own redirect must agree", () => {
   it("nothing to check where ours is unset or the framework's is unknown or equal", () => {
     for (const [ours, framework] of [
-      [undefined, true],
       [undefined, false],
       [true, undefined],
       [true, true],
       [false, false],
     ] as const)
       expect(() => checkFrameworkSlash("@comvi/next", ours, framework, "x")).not.toThrow();
+  });
+
+  it("N3: the framework's true with ours unset is slash_mismatch, naming what to set", () => {
+    expect(() =>
+      checkFrameworkSlash("@comvi/next", undefined, true, "next.config `trailingSlash`"),
+    ).toThrow(
+      "[@comvi/next] `trailingSlash` (unset) differs from the framework's own trailing-slash setting, which redirects every URL that disagrees (next.config `trailingSlash`: true; set `trailingSlash: true` in the routing): set both to the same value.",
+    );
   });
 
   it("a difference either way is slash_mismatch", () => {
