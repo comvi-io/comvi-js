@@ -1,14 +1,6 @@
 // GENERATED from packages/locale-routing/src/domains.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import {
-  finishUrl,
-  hasPrefixes,
-  prefixUse,
-  type Dest,
-  type DestOf,
-  type LocalePrefixMode,
-  type RoutingShape,
-} from "./url";
+import { hasPrefixes, prefixUse, type Dest, type DestOf, type LocalePrefixMode } from "./url";
 import type { RequestInfo, RequestScope, RoutingPlugin } from "./plugins";
 import { requestHost } from "./host";
 import { builtin } from "./brand";
@@ -61,7 +53,7 @@ const originOf = (d: DomainConfig, protocol: string, basePath = "") =>
 
 /**
  * THE destination of a URL in `locale` (design note A.2, E4), chosen BEFORE the prefix, which
- * {@link finishUrl} then decides by THAT destination's default (`Dest.d`):
+ * `finishUrl` then decides by THAT destination's default (`Dest.d`):
  * - navigate (`op` 0) and a named switch (`op` 1): this host when it serves the locale (a
  *   relative URL), else the locale's home, absolute; an unknown host: as without domains;
  * - SEO (`op` 2: canonical, hreflang, `Link`): always the locale's home, absolute.
@@ -85,31 +77,6 @@ export function domainDestOf(
       ? { d: home.defaultLocale, o: originOf(home, protocol, basePath) }
       : { d: defaultLocale };
   };
-}
-
-/**
- * THE `Location` of a redirect to another domain (`dest.o` set): absolute on the destination
- * and ALWAYS prefixed, whatever the mode (`never` included), because the destination has no
- * cookie for the locale and its `/` would detect again: the URL carries the locale, the
- * destination selects it by its path and writes the cookie (5.4, revision 10: "the destination
- * writes"); this response writes none. The request's own path change happens in this SAME
- * response (the page's public path in the locale). Bound: such a request reaches its page in at
- * most two responses, this one and, where the locale is the destination's default under
- * `as-needed` or any locale under `never`, the destination's prefix drop that records the choice
- * (the named switch's redirect); one under `always` and `prefix_and_default`.
- *
- * It is always 307, `redirectStatusCode` notwithstanding (review N1): the locale may come from
- * the path, but the destination's next response may drop that prefix and write the cookie, which
- * a cached permanent redirect would shortcut on a later visit; a second status rule for this one
- * case is not worth it.
- */
-export function domainRedirectUrl(
-  routing: RoutingShape,
-  path: string,
-  locale: string,
-  dest: Dest,
-): string {
-  return finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest });
 }
 
 /**

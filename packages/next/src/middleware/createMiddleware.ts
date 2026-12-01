@@ -6,6 +6,7 @@ import {
   checkUse,
   compilePathnames,
   customLocale,
+  domainRedirectUrl,
   encodePath,
   finishUrl,
   MIDDLEWARE_KEYS,
@@ -276,7 +277,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (queryParam && request.nextUrl.searchParams.has(queryParam))
         search = setQueryParamInSuffix(search, queryParam, locale);
       const away = NextResponse.redirect(
-        finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest }) + search,
+        domainRedirectUrl(routing, path, locale, dest) + search,
         307,
       );
       away.headers.set(LOCALE_HEADER, locale);
