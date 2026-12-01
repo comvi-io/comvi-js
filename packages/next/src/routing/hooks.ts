@@ -129,7 +129,7 @@ export function useLocalizedRouter(): LocalizedRouter {
         isSwitch ? getSwitchRouting(routing) : (routing ?? undefined),
       );
       if (url === "") {
-        warnNoUrl(href, target);
+        warnNoUrl(routing, href, target);
         return null;
       }
       if (targetLocale !== undefined && isAppNavigation(href))
@@ -161,7 +161,7 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: string, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
       const localizedHref = localizeHref(href, target ?? locale, routing ?? undefined);
-      if (localizedHref === "") warnNoUrl(href, target ?? locale);
+      if (localizedHref === "") warnNoUrl(routing, href, target ?? locale);
       else router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },
     [router, locale, routing],

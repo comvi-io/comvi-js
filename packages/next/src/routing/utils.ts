@@ -2,6 +2,7 @@ import type { UrlObject } from "url";
 import {
   canonicalOf,
   compilePathnames,
+  enabledIn,
   formatUrl,
   resolveHref,
   resolvePath,
@@ -10,6 +11,7 @@ import {
   toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
   type CompiledPathnames,
+  type PageRef,
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
@@ -104,16 +106,37 @@ const warned = new Set<string>();
  *   prefixed), and the query and the hash by the operation (`op` 2, SEO: dropped).
  */
 export function hrefOf(routing: Routing, href: string, locale: string, op?: 0 | 1 | 2): string {
-  if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return href;
-  if (href !== "" && href[0] !== "/" && href[0] !== "\\") return href;
+  const written = appPath(routing, href);
+  if (!written) return href;
+  const { path, suffix, compiled } = written;
+  if (__DEV__ && compiled && !resolveHref(compiled, path))
+    warnForeignPattern(compiled, routing, path);
+  return formatUrl(compiled, routing, path + suffix, locale, op ? { op } : undefined);
+}
+
+/**
+ * The app path an href names, as {@link hrefOf} reads it (locale prefix stripped, a leading
+ * run of `/` `\` one `/`, dot segments resolved), with the compiled map; `undefined` for an
+ * external, `?`/`#`-only or relative href.
+ */
+function appPath(routing: Routing, href: string) {
+  if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return;
+  if (href !== "" && href[0] !== "/" && href[0] !== "\\") return;
   const { pathname, suffix } = splitPathAndSuffix(href);
   const path = withoutDots(
     stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/"),
   );
-  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
-  if (__DEV__ && compiled && !resolveHref(compiled, path))
-    warnForeignPattern(compiled, routing, path);
-  return formatUrl(compiled, routing, path + suffix, locale, op ? { op } : undefined);
+  return { path, suffix, compiled: compilePathnames(routing.pathnames as PathnamesMap, false) };
+}
+
+/** The page an href names (a key, or a parameter-less slug of one page), if the map has it. */
+export function pageOf(
+  routing: Routing,
+  href: string,
+): { compiled: CompiledPathnames; ref: PageRef } | undefined {
+  const written = appPath(routing, href);
+  const ref = written && written.compiled && resolveHref(written.compiled, written.path);
+  return ref ? { compiled: written.compiled!, ref } : undefined;
 }
 
 /**
@@ -171,11 +194,14 @@ export const localizeUrlObject = (
 };
 
 /**
- * Development only: an href that has no URL in a locale (`""` from the helper: its URL there
- * is another page's, core round 3). Once per (href, locale).
+ * Development only: an href that has no URL in a locale (`""` from the helper) because its
+ * URL there is another page's (core round 3). Once per (href, locale). A locale where the
+ * page is `false` (5.3) is the app's own configuration: no warning.
  */
-export function warnNoUrl(href: string, locale: string): void {
+export function warnNoUrl(routing: Routing | null, href: string, locale: string): void {
   if (!__DEV__ || warned.has(`${locale}\n${href}`)) return;
+  const page = routing && pageOf(routing, href);
+  if (page && !enabledIn(page.compiled, page.ref.key, locale)) return;
   warned.add(`${locale}\n${href}`);
   console.warn(
     `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,

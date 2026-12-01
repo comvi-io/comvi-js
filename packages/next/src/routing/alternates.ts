@@ -1,7 +1,7 @@
-import { collectAlternates } from "@comvi/locale-routing";
+import { collectAlternates, outsideI18n } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { Routing } from "./types";
-import { hrefOf } from "./utils";
+import { hrefOf, pageOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -52,6 +52,9 @@ export function getAlternates<T extends string>(
       );
     return {};
   }
+  // A page outside i18n (5.3) has one URL, not localized: no alternates.
+  const page = pageOf(routing, href);
+  if (page && outsideI18n(page.compiled, page.ref.key)) return {};
   // Each locale's SEO URL once (the navigation helper, SEO operation: no query, no hash),
   // for `canonical`, `languages` and `x-default`. Under `never` there is no hreflang: no
   // URL belongs to one locale for every visitor (without `pathnames` one URL serves each

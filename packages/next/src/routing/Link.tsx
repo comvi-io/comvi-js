@@ -74,7 +74,7 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
   // every `on*` handler and the navigation props.
   const pathname = typeof localizedHref === "string" ? localizedHref : localizedHref.pathname;
   if (pathname === "") {
-    warnNoUrl(typeof href === "string" ? href : String(href.pathname), locale);
+    warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))
       if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;
