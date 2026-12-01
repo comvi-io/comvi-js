@@ -416,3 +416,55 @@ test("evaluate: responseHeaders (lot D2) names a header that differs or is missi
   ]);
   assert.deepEqual(evaluate({ responseHeaders: { "x-comvi-factory": "app" } }, base), []);
 });
+
+// Lot D1: the exact Location, the Link header, and every absolute URL's origin, parsed.
+const headersOf = (link) => ({ get: (name) => (name === "link" ? link : null) });
+
+test("evaluate: redirectTo compares the whole Location (an absolute one included)", () => {
+  const check = { redirectTo: "https://c.localhost:1/fr/a" };
+  assert.deepEqual(
+    evaluate(check, { status: 307, location: "https://c.localhost:1/fr/a", body: "" }),
+    [],
+  );
+  assert.equal(evaluate(check, { status: 307, location: "/fr/a", body: "" }).length, 1);
+});
+
+test("evaluate: link null forbids the header; a string is exact; linkHas each text", () => {
+  const response = {
+    status: 200,
+    location: null,
+    body: "",
+    headers: headersOf('<https://a/x>; rel="alternate"'),
+  };
+  assert.equal(evaluate({ link: null }, response).length, 1);
+  assert.deepEqual(evaluate({ link: '<https://a/x>; rel="alternate"' }, response), []);
+  assert.equal(evaluate({ link: "other" }, response).length, 1);
+  assert.deepEqual(evaluate({ linkHas: ["<https://a/x>"] }, response), []);
+  assert.equal(evaluate({ linkHas: ["<https://b/x>"] }, response).length, 1);
+  assert.deepEqual(
+    evaluate({ link: null }, { status: 200, location: null, body: "", headers: headersOf(null) }),
+    [],
+  );
+});
+
+test("evaluate: origins parses the Location and every Link URL; another origin, or one in a path, fails", () => {
+  const ok = ["https://a.localhost:1", "https://c.localhost:1"];
+  const at = (location, link = null) => ({
+    status: 307,
+    location,
+    body: "",
+    headers: headersOf(link),
+  });
+  assert.deepEqual(evaluate({ origins: ok }, at("https://c.localhost:1/fr")), []);
+  assert.deepEqual(evaluate({ origins: ok }, at("/fr")), []);
+  assert.equal(evaluate({ origins: ok }, at("https://evil.test/fr")).length, 1);
+  // `https://a.localhost:1@evil.test/` is evil.test's origin, whatever its text starts with
+  assert.equal(evaluate({ origins: ok }, at("https://a.localhost:1@evil.test/")).length, 1);
+  assert.equal(
+    evaluate(
+      { origins: ok },
+      at(null, '<https://a.localhost:1/>; rel="alternate", <https://evil.test/>; rel="alternate"'),
+    ).length,
+    1,
+  );
+});
