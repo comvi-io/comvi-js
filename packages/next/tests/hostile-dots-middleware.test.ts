@@ -97,3 +97,40 @@ describe("a client's x-comvi-locale never reaches a Server Component as written"
     );
   });
 });
+
+/**
+ * The routing's own 404 (5.3) is a rewrite to Next's `/_not-found`, a static page Next serves
+ * with `s-maxage=31536000`. Where the 404 was not decided by the URL alone (no prefix: the
+ * reselection read the cookie and Accept-Language, or the app's detector), the same URL is a
+ * redirect for another visitor, so the 404 must not be stored by a shared cache.
+ * (Under `never` every `false` form is rejected by the configuration check, so this case does
+ * not exist there.)
+ */
+describe("a routing 404 that depends on the visitor is not cacheable", () => {
+  for (const localePrefix of ["always", "as-needed", "prefix_and_default"] as const) {
+    const mw = createMiddleware({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      localePrefix,
+      pathnames: { "/x": { en: false } },
+      localeDetection: { redirectOn: "all" },
+    } as never);
+    const run = (path: string, cookie?: string) =>
+      mw(
+        new NextRequest(BASE + path, {
+          headers: cookie ? { cookie: `comvi_locale=${cookie}` } : {},
+        }),
+      );
+    it(`${localePrefix}: /x is a 404 for one visitor and a redirect for another`, () => {
+      const en = run("/x", "en");
+      expect(en.headers.get("x-middleware-rewrite")).toContain("/_not-found");
+      expect(run("/x", "de").headers.get("location")).toBeTruthy();
+      expect(en.headers.get("cache-control")).toBe("private, no-store");
+    });
+    it(`${localePrefix}: /en/x is a 404 by its URL alone: no header of ours`, () => {
+      const r = run("/en/x", "de");
+      expect(r.headers.get("x-middleware-rewrite")).toContain("/_not-found");
+      expect(r.headers.get("cache-control")).toBeNull();
+    });
+  }
+});

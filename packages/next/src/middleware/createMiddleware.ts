@@ -247,7 +247,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     let reselected = false;
     if (resolved && resolved.t) {
       // A locale the URL's prefix or the app's own detector named is not chosen again.
-      if (pathLocale || (resolved.t === 1 && custom)) return notFound(request, locale);
+      if (pathLocale || (resolved.t === 1 && custom)) return notFound(request, locale, !pathLocale);
       const page = resolved;
       if (page.t === 2) {
         // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
@@ -276,7 +276,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         ok,
         scope: scope.scope,
       });
-      if (!ok(again.locale)) return notFound(request, locale);
+      if (!ok(again.locale)) return notFound(request, locale, true);
       locale = again.locale;
       resolved = { t: 0, key: page.key, captures: page.captures, via: 2 };
       reselected = true;
@@ -478,9 +478,12 @@ function shouldSkipPath(pathname: string): boolean {
  * The 404 of routing contract 5.3: a rewrite to Next's own `/_not-found` route, the app's
  * root not-found with status 404 for a document, an RSC and a prefetch request (probed on
  * Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
- * the locale header names the locale the request selected.
+ * the locale header names the locale the request selected. `visitor`: the 404 was not decided
+ * by the URL alone (the detector, or the reselection's cookie and Accept-Language), so the same
+ * URL is a redirect for another visitor: `Cache-Control: private, no-store`, where Next would
+ * serve its static not-found page as cacheable for a year.
  */
-function notFound(request: NextRequest, locale: string): NextResponse {
+function notFound(request: NextRequest, locale: string, visitor: boolean): NextResponse {
   // A plain URL: Next's URL object would put back the request's trailing slash.
   const { basePath, search } = request.nextUrl;
   const url = new URL(basePath + "/_not-found" + search, request.url);
@@ -488,6 +491,7 @@ function notFound(request: NextRequest, locale: string): NextResponse {
   init.request.headers.set(LOCALE_HEADER, locale);
   const response = NextResponse.rewrite(url, init);
   response.headers.set(LOCALE_HEADER, locale);
+  if (visitor) response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 
