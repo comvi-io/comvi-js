@@ -138,6 +138,8 @@ export function useLocalizedRouter(): LocalizedRouter {
   const localizeNavigation = useCallback(
     (href: Href, targetLocale?: string): string | null => {
       const target = targetLocale ?? locale;
+      // `""` with a locale is a path function's "no URL" (`useSwitchLocalePath`): nothing.
+      if (href === "" && targetLocale !== undefined) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
       const url = urlOf(
         isSwitch ? getSwitchRouting(routing) : routing,
@@ -208,7 +210,8 @@ const none = () => undefined;
  * prefixed URL (a named switch, which the middleware records and redirects to the public
  * one); the current locale its public URL. The page's translated parameter values come from
  * `<LocaleParams value>` in the page. `""` where the page has no URL in that locale (it is
- * `false` there): leave the item out, or pass it to `<Link>`, which renders it inert.
+ * `false` there, or the page is outside i18n): `<Link href={…} locale={…}>` renders it as the
+ * inert link, or leave the item out.
  *
  * Limits: the values arrive after hydration (a switcher rendered on the server, e.g. in a
  * layout, has the untranslated value in the HTML until then); the query and hash of the
@@ -217,7 +220,7 @@ const none = () => undefined;
  * @example
  * ```tsx
  * const switchLocalePath = useSwitchLocalePath();
- * <Link href={switchLocalePath("de")} locale="de">Deutsch</Link>
+ * <Link href={switchLocalePath("de")} locale="de">Deutsch</Link> // inert where ""
  * ```
  */
 export function useSwitchLocalePath(): (locale: string) => string {
