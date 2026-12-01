@@ -1,7 +1,8 @@
 /**
  * Lot C1-Next fix round item 1: `<Link href={switchLocalePath(l)} locale={l}>` (the documented
- * composition) is the inert link where the page has no URL in `l` (`""`): `href=""` WITH an
- * explicit `locale` is "no URL". Without `locale`, `href=""` keeps lot B's pinned meaning.
+ * composition) is the inert link where the page has no URL in `l` (`""`): `href=""` is "no URL"
+ * with or without a `locale` (X2: the path functions' `""`, as NuxtLink renders `to=""`; lot B
+ * pinned it as the current locale's root without `locale`, which this replaces).
  * `push`/`replace("", { locale })` call no router and write no cookie.
  */
 import React from "react";
@@ -77,22 +78,29 @@ describe("<Link href={switchLocalePath(l)} locale={l}>", () => {
       expect(screen.getByTestId(`sw-${l}`).getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("href=\"\" without locale keeps lot B's meaning (the current locale's root)", () => {
+  it('href="" without locale is the inert link too (X2)', () => {
     render(
-      <Link href="" data-testid="plain">
+      <Link href="" data-testid="plain" onClick={() => {}}>
         x
       </Link>,
       { wrapper },
     );
-    expect(screen.getByTestId("plain").getAttribute("href")).toBe("/");
+    const plain = screen.getByTestId("plain");
+    expect(plain.hasAttribute("href")).toBe(false);
+    expect(plain.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it('push/replace("", { locale }) call no router and write no cookie', () => {
+  it('push/replace/prefetch("") call no router and write no cookie, with or without a locale (X2)', () => {
     const r = renderHook(() => useLocalizedRouter(), { wrapper }).result.current;
     r.push("", { locale: "de" });
     r.replace("", { locale: "fr" });
+    r.push("");
+    r.replace("");
+    r.prefetch("");
+    r.prefetch("", { locale: "de" });
     expect(nav.router.push).not.toHaveBeenCalled();
     expect(nav.router.replace).not.toHaveBeenCalled();
+    expect(nav.router.prefetch).not.toHaveBeenCalled();
     expect(document.cookie).toContain("comvi_locale=en");
   });
 });

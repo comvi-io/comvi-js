@@ -138,8 +138,9 @@ export function useLocalizedRouter(): LocalizedRouter {
   const localizeNavigation = useCallback(
     (href: Href, targetLocale?: string): string | null => {
       const target = targetLocale ?? locale;
-      // `""` with a locale is a path function's "no URL" (`useSwitchLocalePath`): nothing.
-      if (href === "" && targetLocale !== undefined) return null;
+      // `""` is a path function's "no URL" (`useSwitchLocalePath`): nothing, with or without a
+      // locale (X2).
+      if (href === "") return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
       const url = urlOf(
         isSwitch ? getSwitchRouting(routing) : routing,
@@ -179,6 +180,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   const prefetch = useCallback(
     (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
+      if (href === "") return; // "no URL" (X2)
       const localizedHref = urlOf(routing, href, target ?? locale);
       if (localizedHref === "")
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);

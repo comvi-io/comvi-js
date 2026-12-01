@@ -211,6 +211,22 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
 - **`_NEXTSEP_` in a captured segment.** Next's own route matcher strips a leading `_NEXTSEP_`
   from a parameter value (`/en/p/_NEXTSEP_q` gives `id = "q"`), with or without Comvi; the
   core captures the segment as written, and a Next page receives Next's value.
+- **`<LocaleParams>` needs a listed page in Next (lot D2, X3).** Next's `<LocaleParams>` and
+  `useSwitchLocalePath()` work on the page's URL text through the core's map: the middleware and
+  `<Link>` never see a route record, so a page's parameters are known only when its key is in
+  `pathnames` (`{}` is enough). On a page that is not listed `<LocaleParams>` throws
+  `param_unknown` in development (no silent no-op) and gives no switch URL in production. Nuxt's
+  `useLocaleParams` works for any page, because vue-router knows every route's parameters.
+- **A reselection's follow-up request (5.3).** The reselection itself writes no cookie in both.
+  In Next, when it redirects to a prefixed URL (`always`, or `redirectOn: "all"` to a locale other
+  than the default), the request for that URL is a document load with a locale prefix and records
+  that locale (a named limit). Nuxt writes none: the reselected locale is recorded only by a
+  named switch.
+- **`href=""` is "no URL" (lot D2, X2).** The path functions return `""` where a page has no URL
+  in a locale. `<Link href="">` renders the inert link with or without `locale`, and
+  `push("")`, `replace("")` and `prefetch("")` make no router call, as `<NuxtLink to="">` renders
+  no `href` in Nuxt. Lot B had pinned `<Link href="">` without `locale` as the current locale's
+  root.
 - **A custom Accept-Language matcher.** Next calls the function the app passes. Nuxt copies its
   source into the build (runtime config carries JSON only), so it must be self-contained: a
   function that closes over an import fails with a reference error at its first request.

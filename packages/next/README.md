@@ -507,7 +507,10 @@ A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`)
 `<LocaleParams value>` with its values; `useSwitchLocalePath()` gives a locale switcher the
 current page's URL in each locale with them, and `getAlternates()` takes the same map as `params`.
 List every locale, the default included: a locale left out keeps the current page's value, so
-the English link of the German page would carry the German slug:
+the English link of the German page would carry the German slug. The page must be a key of
+`pathnames` (`"/post/[slug]": {}` is enough when its URL is the same in every locale): the
+middleware and the links read URLs as text, so only a listed page has parameters Comvi knows. On a
+page that is not listed `<LocaleParams>` throws `param_unknown` in development:
 
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
 import type { Metadata } from "next";
@@ -544,8 +547,8 @@ export function LocaleSwitcher() {
 
 `switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
 redirects to the public one) and the public URL for the current one; `""` where the page has no
-URL in that locale, which `<Link>` with a `locale` renders as the inert link (without `locale`,
-`href=""` is the current locale's root). `<Link locale>` reads a path written with a locale's prefix in that locale,
+URL in that locale, which `<Link>` renders as the inert link (`href=""` is always "no URL", with
+or without `locale`; `push("")`, `replace("")` and `prefetch("")` do nothing). `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
