@@ -121,3 +121,13 @@ describe("the core's own documentation names the same reserved list (release rev
     for (const doc of docs) expect(names.filter((n) => !doc.includes(`\`${n}`))).toEqual([]);
   });
 });
+
+describe("names Object.prototype has are ordinary names (mutant t09)", () => {
+  it.each(["constructor", "toString", "hasOwnProperty", "valueOf"])(
+    "%s is not reserved",
+    async (name) => {
+      const { reservedReason } = await import("../src/index");
+      expect(reservedReason(name)).toBeUndefined();
+    },
+  );
+});

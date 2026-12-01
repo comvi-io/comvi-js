@@ -328,6 +328,29 @@ describe("plugins are set up before descendants' passive effects (item 5)", () =
   });
 });
 
+describe("plugin teardown order (release review R3, mutant q03)", () => {
+  it("plugins are torn down in the reverse of their setup order", async () => {
+    const log: string[] = [];
+    const plugin = (name: string): Plugin => ({
+      name,
+      setup: () => {
+        log.push(`up ${name}`);
+        return () => void log.push(`down ${name}`);
+      },
+    });
+    const { unmount } = render(
+      <I18nClientOptions plugins={[plugin("a"), plugin("b"), plugin("c")]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" } } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    unmount();
+    expect(log).toEqual(["up a", "up b", "up c", "down c", "down b", "down a"]);
+  });
+});
+
 describe("the built-in detector is recognised by identity, not name (item 6)", () => {
   it("a custom plugin named `detect` is set up", async () => {
     const { on } = counting();

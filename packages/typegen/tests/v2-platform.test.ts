@@ -371,6 +371,18 @@ describe("PlatformSource errors", () => {
     );
   });
 
+  it("a deleted project: the body's code reaches the error (the CLI exits 3 on it, mutant t12)", async () => {
+    const f = (async () =>
+      Response.json({ code: "PROJECT_NOT_FOUND" }, { status: 404 })) as unknown as typeof fetch;
+    const error = await source(f)
+      .schema()
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 404, code: "PROJECT_NOT_FOUND", route: "project" });
+    expect((error as Error).message).toBe(
+      "Cannot read the project of the API key from https://tms.test: HTTP 404 (PROJECT_NOT_FOUND)",
+    );
+  });
+
   it("an unreachable platform, a non-JSON answer and a project without id", async () => {
     const down = (async () => {
       throw new Error("ECONNREFUSED");
