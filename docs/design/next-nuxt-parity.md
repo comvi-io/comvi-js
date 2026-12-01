@@ -37,8 +37,8 @@ integration meets the request (an H3 event against Next's request APIs).
 
 **Shared options share names.** An option present in both has the same name, values and default. A
 capability present in one only is a documented limitation of the other, until the release that
-brings it (`pathnames` in Nuxt: the module validates the map and throws "not available yet" until
-then). A name is not shared when the meaning differs.
+brings it (`pathnames` with `localePrefix: "never"` in Nuxt: the module validates the map and
+throws "not available yet" until lot C1). A name is not shared when the meaning differs.
 
 ### Shared, with one implementation
 
@@ -161,9 +161,23 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
 - **`[...name]` and the empty path.** In Nuxt a `[...slug]` page matches the empty rest (`/docs`
   shows `pages/docs/[...slug].vue`, observed on Nuxt 3.7.0 and 4.6.2); in Next that is
   `[[...slug]]`. The contract keeps each framework's meaning of its own file name.
-- **Encoded route records in Nuxt 4.** Nuxt 4.6.2 gives a non-ASCII page file an encoded route path
-  and does not match a raw non-ASCII path a module adds (404 on the server); Nuxt 3.7.0 matches
-  both. Translated paths in Nuxt (a later 0.8 release) are written into route records encoded.
+- **Encoded route records in Nuxt.** Nuxt 4.6.2 matches a record against the encoded path, Nuxt
+  3.7.0 against the decoded one (lot B-Nuxt probe #4, the same vue-router matcher underneath). A
+  translated path outside ASCII is registered encoded, with its readable form as an alias, so
+  both match; a request with a lower-case escape (`%c3%bc`) is redirected once to the
+  upper-case form the core emits (the map's records are case-sensitive).
+- **Case outside the map (lot B-Nuxt, design note C.6).** The map's records, and every page the
+  Nuxt module lists itself, are registered case-sensitive in both adapters (`/de/artikel/NEU` is
+  a slug, not the literal sibling `/artikel/neu`). A URL that differs only in case from a page
+  that overlaps nothing of the map (`/de/HELP`) is served by vue-router's default in Nuxt and is
+  a 404 from Next's file router.
+- **Unmapped pages.** Next cannot see its files: a file outside the map that overlaps a record or
+  key of the map must be listed with `{}`. The Nuxt module lists such a page itself (and every
+  page that overlaps a listed one, so that vue-router's bonus for a case-sensitive segment ranks
+  them as the map does); an `alias` of an unlisted page that overlaps the map is a build error.
+- **File-tree rules.** `[id]` and `[slug]` at one level, or a page next to its `[[...x]]`, are
+  Next build errors that Comvi does not repeat; Nuxt has no such rule, and two Nuxt pages with
+  one route name (`p/[id].vue` and `p/[[id]].vue`) are a build error of the module.
 - **Pages that are not pages.** Next's middleware skips `/api`; Nuxt's `useTranslation(event)`
   resolves the locale by `order` without the implied default (an API path is not a locale's URL).
 - **Static hosting** (`nuxt generate`, Next `output: "export"`), in two phases:
@@ -230,7 +244,7 @@ localized slug of exactly one locale (not a slug two locales share, not another 
 that locale, ranked just before `accept-language` in `localeDetection.order`. So "resolved from the
 cookie" still holds whenever the cookie is set (default order); a visitor without one gets the slug's locale rather
 than a redirect to the default locale's URL, and with `localeDetection: false` the slug decides.
-Nuxt has no `pathnames`, so its row is unchanged.
+Nuxt's `pathnames` with `never` is lot C1, so its row is unchanged.
 
 Since 0.8 the mechanism is the same: a named switch goes to the locale-prefixed URL in both
 (above). Before, Nuxt's middleware, which runs in the browser on every navigation, recognised a

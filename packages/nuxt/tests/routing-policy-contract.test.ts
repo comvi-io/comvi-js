@@ -34,6 +34,7 @@ import {
 } from "./mocks/nuxt-app";
 import { setNitroRuntimeConfig } from "./mocks/nitro-imports";
 import { setComviOptions } from "./mocks/comvi-options";
+import { setPathnames } from "./mocks/comvi-pathnames";
 import { runtimeLocaleKeys } from "./mocks/locale-options";
 import middleware from "../src/runtime/middleware/i18n.global";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -76,8 +77,20 @@ const runMiddleware = async (
   comvi: NuxtI18nRuntimeConfig["comvi"],
   request: PolicyRequest,
   startLocale = comvi.defaultLocale,
+  pathnames?: ResponseSettings["pathnames"],
 ) => {
   resetMocks();
+  // The row's map as the module writes it into `#build/comvi.pathnames` (a copy, as the
+  // template's JSON is), with the locales sharing the unprefixed table.
+  if (pathnames)
+    setPathnames(structuredClone(pathnames), {
+      unprefixed:
+        comvi.localePrefix === "never"
+          ? comvi.locales
+          : comvi.localePrefix === "as-needed"
+            ? [comvi.defaultLocale]
+            : [],
+    });
   setMockI18n(fakeInstance(startLocale));
   mockRuntimeConfig.public.comvi = comvi;
   const cookies = cookiesOf(request);
@@ -201,7 +214,12 @@ async function respond(
   const comvi = runtimeComvi(settings);
   const start = from ? (from.split("/")[1] ?? "") : "";
   const startLocale = comvi.locales.includes(start) ? start : comvi.defaultLocale;
-  const { locale, written, result } = await runMiddleware(comvi, request, startLocale);
+  const { locale, written, result } = await runMiddleware(
+    comvi,
+    request,
+    startLocale,
+    settings.pathnames,
+  );
   // On the server the middleware asks Nuxt for an HTTP status; in the browser its answer
   // is a navigation target, with no status on the wire: the row's 307 means "redirected".
   const server = !(kind === "client" || kind === "switch");

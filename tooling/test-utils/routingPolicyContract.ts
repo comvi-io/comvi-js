@@ -443,14 +443,12 @@ function underEach(
   ];
 }
 
-const LATER_NUXT_PATHNAMES =
-  "nuxt: `pathnames` arrives with lot B (the module throws `later` today)";
 /** A row the Next adapter lot turns on: the core routes `[param]` segments, the adapter still throws `later`. */
 const PENDING_NEXT_PATTERNS =
   "pending: the Next adapter lot of lot B (`[param]` segments throw `later` in the adapter until it lands)";
-/** A row the Nuxt adapter lot turns on. */
-const PENDING_NUXT =
-  "pending: the Nuxt adapter lot of lot B (`comvi.pathnames` throws `later` in the module until it lands)";
+/** `never` + `pathnames` in Nuxt is lot C1 (design note C.1): the module throws `later` until then. */
+const PENDING_NUXT_NEVER =
+  'pending: lot C1 (`comvi.pathnames` with `localePrefix: "never"` throws `later` in the Nuxt module until it lands)';
 /** Lot B's pathnames rows (routing contract §6): one map, every segment kind. */
 const PATHNAMES = {
   "/about": { de: "/ueber-uns", fr: "/a-propos" },
@@ -718,7 +716,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/about": { uk: "/про-нас", de: "/über-uns" } } },
     request: { path: "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81" },
     expected: page("uk", "uk"),
-    differs: { nuxt: LATER_NUXT_PATHNAMES },
   },
   {
     why: "/de/about with a de cookie and no pathnames: the page",
@@ -733,7 +730,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/about": { uk: "/про-нас", de: "/über-uns" } } },
     request: { path: "/de/about", cookies: { [DEFAULT_COOKIE]: "de" } },
     expected: to("/de/%C3%BCber-uns", "de"),
-    differs: { nuxt: LATER_NUXT_PATHNAMES },
   },
   // Lot B, localized pathnames (routing contract 2.4 and §6), `as-needed`, cookie `de`
   // where the row is about a German URL so that no cookie is written.
@@ -743,7 +739,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: LITERAL,
     request: { path: "/de/ueber-uns", cookies: DE },
     expected: page("de"),
-    differs: { nuxt: PENDING_NUXT },
   },
   {
     why: "pathnames: another locale's literal slug redirects to this locale's",
@@ -751,7 +746,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: LITERAL,
     request: { path: "/de/a-propos", cookies: DE },
     expected: to("/de/ueber-uns", "de"),
-    differs: { nuxt: PENDING_NUXT },
   },
   {
     why: "pathnames: /en/ueber-uns under as-needed is ONE redirect to /about, not two",
@@ -759,7 +753,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: LITERAL,
     request: { path: "/en/ueber-uns" },
     expected: to("/about", "en", "en"),
-    differs: { nuxt: PENDING_NUXT },
   },
   {
     why: "pathnames: a page nested under a mapped one inherits nothing",
@@ -767,7 +760,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: LITERAL,
     request: { path: "/de/about/team", cookies: DE },
     expected: page("de"),
-    differs: { nuxt: PENDING_NUXT },
   },
   {
     why: "pathnames: a correctly prefixed path in no locale: zero redirects",
@@ -775,7 +767,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: LITERAL,
     request: { path: "/de/missing", cookies: DE },
     expected: page("de"),
-    differs: { nuxt: PENDING_NUXT },
   },
   {
     why: "pathnames: a [slug] page shows under its localized template",
@@ -783,7 +774,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/artikel/hello", cookies: DE },
     expected: page("de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: the canonical [slug] path redirects to the localized one",
@@ -791,7 +782,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/blog/hello", cookies: DE },
     expected: to("/de/artikel/hello", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: a [...path] page keeps every segment",
@@ -799,7 +790,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/docs/a/b", cookies: DE },
     expected: to("/de/doku/a/b", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: /de/neu/sale is ONE redirect to the canonical owner's /de/rabatt",
@@ -807,7 +798,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/neu/sale", cookies: DE },
     expected: to("/de/rabatt", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: the dynamic page keeps the ids no other page owns",
@@ -815,7 +806,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/neu/7", cookies: DE },
     expected: page("de"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS },
   },
   // `never` (routing contract 2.4, the amended rule): a recognized prefix selects the
   // locale the rest is read in and is removed; prefixed or not, another locale's record on
@@ -826,7 +817,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/en/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT_NEVER },
   },
   {
     why: "pathnames, never: /artikel/x with an en cookie is ONE redirect to /blog/x",
@@ -834,7 +825,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT_NEVER },
   },
   {
     // NAMED LIMIT (B1r item 10): under `never` a recognized prefix is removed once per
@@ -859,7 +850,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/en/about", headers: { "accept-language": "de" } },
     expected: to("/about", "en"),
-    differs: { nuxt: PENDING_NUXT },
   },
 ];
 
