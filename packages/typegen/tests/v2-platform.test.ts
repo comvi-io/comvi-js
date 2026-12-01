@@ -160,16 +160,13 @@ describe("watch({ from: { platform } })", () => {
     expect(w.stats.writes).toBe(2);
     expect(fs.readFileSync(path.join(dir, "comvi.d.ts"), "utf8")).toContain('"bye": never;');
     expect(p.calls.filter((c) => c.endsWith("/schema/v2"))).toHaveLength(3);
-    // A comment line (the platform's ping) alone is not a change: a ping and then one event
-    // make ONE more run (each event is a run of its own, as the burst above shows).
+    // A comment line (the platform's ping) alone is not a change. The stream hands the chunk
+    // over within a turn of the event loop (no time is measured); a change it scheduled would
+    // keep idle() waiting for its run.
     p.event(": ping\n\n");
-    p.event("data: {}\n\n");
-    await vi.waitFor(() => expect(w.stats.runs).toBeGreaterThanOrEqual(4), {
-      timeout: 5000,
-      interval: 10,
-    });
+    await new Promise((r) => setImmediate(r));
     await w.idle();
-    expect(w.stats.runs).toBe(4);
+    expect(w.stats.runs).toBe(3);
     expect(list.some((m) => m.text.includes(KEY))).toBe(false);
   });
 
