@@ -1,5 +1,4 @@
 import {
-  alternatesOf,
   collectAlternates,
   compilePathnames,
   splitPathAndSuffix,
@@ -8,7 +7,14 @@ import {
 } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import { hrefOf, objectParts, pageAlternates, templateKey } from "./utils";
+import {
+  alternatesWith,
+  hrefOf,
+  objectParts,
+  pageAlternates,
+  templateKey,
+  unusableLocales,
+} from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -59,9 +65,9 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     const key = templateKey(routing, href);
     if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
     const compiled = compilePathnames(routing.pathnames as PathnamesMap, false)!;
-    const found = alternatesOf(
-      compiled,
+    const found = alternatesWith(
       routing,
+      compiled,
       templateRef(compiled, key, href.params || {}),
       locale,
       langs,
@@ -87,8 +93,11 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     // One trailing slash, as written (what `getPathname` keeps).
     return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
   }
-  // A path off the map: each locale's SEO URL once (no query, no hash).
-  return collect(routing, locale, langs, (l) => hrefOf(routing, href, l, 2));
+  // A path off the map: each locale's SEO URL once (no query, no hash). It has no parameters:
+  // a translated value for it is `param_unknown` (thrown in development, the locale left out
+  // in production).
+  const bad = unusableLocales(undefined, undefined, href, params, false);
+  return collect(routing, locale, langs, (l) => (bad.has(l) ? "" : hrefOf(routing, href, l, 2)));
 }
 
 function withSlash({ canonical, languages }: Alternates): Alternates {

@@ -1,14 +1,16 @@
 import type { UrlObject } from "url";
 import {
   canonicalOf,
-  alternatesOf,
+  collectAlternates,
   compilePathnames,
   enabledIn,
   outsideI18n,
   formatUrl,
   extractLocaleFromPath,
+  localizedRef,
   pageUrl,
   resolveHref,
+  routingError,
   suffixFor,
   unprefixedLocales,
   templateRef,
@@ -275,8 +277,8 @@ function appPath(routing: Routing, href: string) {
 }
 
 /**
- * The core's alternates of the page a string href names (a key, or a parameter-less slug of
- * one page), with translated `values`; `undefined` when the map does not have the page.
+ * The alternates of the page a string href names (a key, or a parameter-less slug of one
+ * page), with translated `values`; `undefined` when the map does not have the page.
  */
 export function pageAlternates(
   routing: Routing,
@@ -284,9 +286,82 @@ export function pageAlternates(
   locale: string,
   langs: boolean,
   values?: LocaleParamsValue<string>,
-): { canonical?: string; languages?: Record<string, string> } | undefined {
+): Alternates | undefined {
   const page = pageOf(routing, href);
-  return page && alternatesOf(page.compiled, routing, page.ref, locale, langs, values);
+  return page && alternatesWith(routing, page.compiled, page.ref, locale, langs, values);
+}
+
+type Alternates = { canonical?: string; languages?: Record<string, string> };
+
+/**
+ * The alternates of a page identity (5.3, 5.2): each locale's SEO URL (`pageUrl`, op 2) once,
+ * a locale left out where the page has none or where its translated values are unusable.
+ */
+export function alternatesWith(
+  routing: Routing,
+  compiled: CompiledPathnames,
+  ref: PageRef,
+  locale: string,
+  langs: boolean,
+  values?: LocaleParamsValue<string>,
+): Alternates {
+  const bad = unusableLocales(compiled, ref, ref.key, values, false);
+  return collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
+    bad.has(l) ? undefined : pageUrl(compiled, routing, ref, l, { op: 2, values }) || undefined,
+  );
+}
+
+const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
+
+/**
+ * The locales whose translated values (5.2) are unusable for the page `ref` (`undefined`: a
+ * path the map does not know, which has no parameters): a missing, empty, `.`/`..`, wrongly
+ * shaped value or a name the page's key does not have (`param_missing`, `param_value`,
+ * `param_kind`, `param_unknown`). Unless `quiet`, a development build throws the first one
+ * (the author sees it where the data is given); in production such a locale has no URL.
+ */
+export function unusableLocales(
+  compiled: CompiledPathnames | undefined,
+  ref: PageRef | undefined,
+  path: string,
+  values: LocaleParamsValue<string> | undefined,
+  quiet: boolean,
+): Set<string> {
+  const bad = new Set<string>();
+  for (const l in values || {}) {
+    const given = own(values!, l) && values![l];
+    if (!given) continue;
+    try {
+      if (compiled && ref) localizedRef(compiled, ref, values, l);
+      else {
+        const name = Object.keys(given).find((n) => given[n] !== undefined);
+        if (name !== undefined)
+          throw routingError(
+            "@comvi/next",
+            "param_unknown",
+            '`pathname` "' + path + '"',
+            ' ("' + name + '"; its parameters: none)',
+          );
+      }
+    } catch (error) {
+      if (__DEV__ && !quiet) throw error;
+      bad.add(l);
+    }
+  }
+  return bad;
+}
+
+/**
+ * The page the browser's `pathname` is in `locale`, as `useSwitchLocalePath` and
+ * `<LocaleParams>` read it.
+ */
+export function currentPage(routing: Routing, pathname: string, locale: string) {
+  const rest = stripLocalePrefix(pathname, routing.locales);
+  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
+  const found =
+    compiled &&
+    resolvePath(compiled, rest, locale, unprefixedLocales(routing.localePrefix, routing.locales));
+  return { rest, compiled, ref: found ? { key: found.key, captures: found.captures } : undefined };
 }
 
 /** The page an href names (a key, or a parameter-less slug of one page), if the map has it. */
@@ -407,14 +482,13 @@ export function switchLocalePath(
           : pathname;
     return localizeHref(rest, target);
   }
-  const rest = stripLocalePrefix(pathname, routing.locales);
   const urlRouting = op ? getSwitchRouting(routing) : routing;
-  const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
-  const found =
-    compiled &&
-    resolvePath(compiled, rest, current, unprefixedLocales(routing.localePrefix, routing.locales));
-  return found
-    ? pageUrl(compiled!, urlRouting, found, target, {
+  const { rest, compiled, ref } = currentPage(routing, pathname, current);
+  // Unusable translated values (fix round item 2): no URL in that locale, never a throw here
+  // (`<LocaleParams>` reports them in development where they are given).
+  if (unusableLocales(compiled, ref, rest, values, true).has(target)) return "";
+  return ref
+    ? pageUrl(compiled!, urlRouting, ref, target, {
         op,
         values,
         slash: rest.length > 1 && rest.endsWith("/"),

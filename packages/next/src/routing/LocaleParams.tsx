@@ -2,7 +2,11 @@
 
 import { usePathname } from "next/navigation.js";
 import { useEffect } from "react";
-import { useLocaleParamsStore } from "./context";
+import { useLocale } from "@comvi/react";
+import { useLocaleParamsStore, useRoutingConfig } from "./context";
+import { currentPage, unusableLocales } from "./utils";
+
+declare const __DEV__: boolean;
 import type { LocaleParamsValue } from "./types";
 
 export interface LocaleParamsProps {
@@ -30,6 +34,15 @@ export interface LocaleParamsProps {
 export function LocaleParams({ value }: LocaleParamsProps): null {
   const store = useLocaleParamsStore();
   const pathname = usePathname() ?? "/";
+  const routing = useRoutingConfig();
+  const locale = useLocale();
+  // Development: the values are checked against the page's key where they are given (a
+  // missing, empty, `.`/`..` or wrongly shaped value, a name the key does not have). In
+  // production nothing throws: such a locale has no switch URL.
+  if (__DEV__ && routing) {
+    const page = currentPage(routing, pathname, locale);
+    unusableLocales(page.compiled, page.ref, page.rest, value, false);
+  }
   const json = JSON.stringify(value);
   useEffect(() => {
     if (!store) return;
