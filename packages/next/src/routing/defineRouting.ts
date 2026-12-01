@@ -1,15 +1,12 @@
 import {
   checkRoutingOptions,
-  compilePathnames,
   DEFINE_ROUTING_KEYS,
   DEFAULT_LOCALE_COOKIE,
   DEFAULT_LOCALE_PREFIX,
-  prefixPath,
-  toLocalized,
   validatePathnames,
-  type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { Pathnames, Routing, RoutingConfig } from "./types";
+import { hrefOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -166,7 +163,7 @@ export interface GetPathnameOptions {
 export function createGetPathname<T extends string>(
   config: Routing<T>,
 ): (options: GetPathnameOptions) => string {
-  const { locales, defaultLocale, localePrefix, pathnames } = config;
+  const { locales } = config;
 
   return function getPathname({ locale, href }: GetPathnameOptions): string {
     if (!locales.includes(locale as T)) {
@@ -175,7 +172,6 @@ export function createGetPathname<T extends string>(
       );
     }
 
-    const compiled = compilePathnames(pathnames as PathnamesMap, false);
-    return prefixPath(toLocalized(compiled, href, locale), locale, defaultLocale, localePrefix);
+    return hrefOf(config, href, locale);
   };
 }

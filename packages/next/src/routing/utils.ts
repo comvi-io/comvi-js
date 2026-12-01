@@ -1,16 +1,16 @@
 import type { UrlObject } from "url";
 import {
   compilePathnames,
+  formatUrl,
+  routingError,
   slugLocale,
   splitPathAndSuffix,
   toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
   type PathnamesMap,
+  type UrlOp,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
-import { createGetPathname } from "./defineRouting";
-
-const getPathnameCache = new WeakMap<Routing, ReturnType<typeof createGetPathname>>();
 
 const isExternalHref = (href: string): boolean => {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
@@ -60,20 +60,32 @@ export const getCanonicalPathname = (
   );
 };
 
-export const localizePathname = (pathname: string, locale: string, routing: Routing): string => {
-  const { pathname: path, suffix } = splitPathAndSuffix(pathname);
-  // A leading run of `/` and `\` left after the prefix is stripped (`/en//evil.com`)
-  // becomes one `/` in the core's `finishUrl`, so the result is never another origin.
-  const basePath = stripLocalePrefix(path, routing.locales);
-  const canonicalPath = getCanonicalPathname(basePath, routing, locale);
-  let getPathname = getPathnameCache.get(routing);
-  if (!getPathname) {
-    getPathname = createGetPathname(routing);
-    getPathnameCache.set(routing, getPathname);
+/**
+ * THE navigation helper (design note D.7): an href the app wrote, as the URL of the page in
+ * `locale`. `<Link>`, the router, `getPathname` and `getAlternates` all localize through it.
+ * A path the map knows (a key, or a literal value of one page in any locale) becomes the
+ * page's path in `locale`; any other path goes as written; then the prefix of the mode (of
+ * `routing`, which a switch passes with every locale prefixed), the query and the hash by
+ * the operation (`op` 2, SEO: dropped). An external, `?`- or `#`-only href is returned
+ * unchanged. A bracketed pathname is a template with `params`: lot C1, `later` until then.
+ */
+export function hrefOf(routing: Routing, href: string, locale: string, op?: UrlOp): string {
+  if (/[[\]]/.test(splitPathAndSuffix(href).pathname)) {
+    throw routingError(
+      "@comvi/next",
+      "later",
+      `\`href\` ("${href}")`,
+      ": a `[param]` pathname with `params`",
+    );
   }
-  const localized = getPathname({ locale, href: canonicalPath });
-  return `${localized}${suffix}`;
-};
+  return formatUrl(
+    compilePathnames(routing.pathnames as PathnamesMap, false),
+    routing,
+    href,
+    locale,
+    op ? { op } : undefined,
+  );
+}
 
 export const localizeHref = (href: string, locale: string, routing?: Routing): string => {
   if (isExternalHref(href)) return href;
@@ -82,7 +94,13 @@ export const localizeHref = (href: string, locale: string, routing?: Routing): s
     const normalized = normalizePath(href);
     return `/${locale}${normalized === "/" ? "" : normalized}`;
   }
-  return localizePathname(href, locale, routing);
+  // A locale prefix the href carries is the app's spelling of a locale, not part of the path:
+  // `/en/about` in `de` is `/de/ueber-uns`. A leading run of `/` and `\` left after it is
+  // stripped (`/en//evil.com`) is one `/`: the rest is a path of this app, never a
+  // protocol-relative URL (design note D.5).
+  const { pathname, suffix } = splitPathAndSuffix(href);
+  const path = stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/");
+  return hrefOf(routing, path + suffix, locale);
 };
 
 export const localizeUrlObject = (
@@ -107,8 +125,5 @@ export const localizeUrlObject = (
       pathname: `/${locale}${normalized === "/" ? "" : normalized}`,
     };
   }
-  return {
-    ...href,
-    pathname: localizePathname(pathname, locale, routing),
-  };
+  return { ...href, pathname: localizeHref(pathname, locale, routing) };
 };
