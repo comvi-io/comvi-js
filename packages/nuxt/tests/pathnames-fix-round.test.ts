@@ -674,6 +674,28 @@ describe("fix round 2, B-1: a direct entry is judged on the request as the brows
     expect(await serverVisit(router, "/shop/de/artikel/neu", "/de/artikel/neu")).toBeNull();
   });
 
+  it("review R3 x29: a request line that names ANOTHER page (a record redirect on the server) is no spelling of the route", async () => {
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    // the router redirected /de/artikel/neu to /de/artikel/hello inside the request: the page
+    // renders (no redirect, no 404)
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockI18n(fakeInstance("de"));
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: { node: { req: { url: "/de/artikel/neu" } } },
+    };
+    const r = router.resolve("/de/artikel/hello");
+    expect(
+      await middleware({
+        name: r.name,
+        path: r.path,
+        fullPath: "/de/artikel/hello",
+        params: r.params as Record<string, string>,
+        matched: r.matched,
+        query: {},
+      }),
+    ).toBeUndefined();
+  });
+
   it("the request as written is the page's URL: no redirect", async () => {
     const { router } = app(structuredClone(BLOG), BLOG_MAP);
     expect(await serverVisit(router, "/de/artikel/neu", "/de/artikel/neu")).toBeNull();

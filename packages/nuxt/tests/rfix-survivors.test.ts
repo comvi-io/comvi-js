@@ -210,3 +210,55 @@ describe("detection and the build checks", () => {
     },
   );
 });
+
+describe("r13/r14: aliases beside the map", () => {
+  const opts = (pathnames: PathnamesMap) => ({
+    pathnames,
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    localePrefix: "as-needed" as const,
+  });
+  const code = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as { code?: string }).code;
+    }
+    return undefined;
+  };
+
+  it.each(["https://de.example.com/about", "//de/about", "mailto:de@example.com"])(
+    "r13: an external alias (%s) is no URL of the app: not checked",
+    (alias) => {
+      const pages: NuxtPage[] = [
+        { name: "index", path: "/" },
+        { name: "about", path: "/about" },
+        { name: "x", path: "/x", alias },
+      ];
+      expect(code(() => generateRoutes(pages, opts({ "/about": { de: "/ueber-uns" } }), {}))).toBe(
+        undefined,
+      );
+    },
+  );
+
+  it("r14: a literal alias over a dynamic page that is off in one locale is not owned: alias_overlap", () => {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "blog-slug", path: "/blog/:slug()" },
+      { name: "x", path: "/x", alias: "/blog/x" },
+    ];
+    expect(code(() => generateRoutes(pages, opts({ "/blog/[slug]": { de: false } }), {}))).toBe(
+      "alias_overlap",
+    );
+    // owned where every locale's URL of that page is the alias itself
+    expect(
+      code(() =>
+        generateRoutes(
+          structuredClone(pages),
+          opts({ "/blog/[slug]": { de: "/blog/[slug]" } }),
+          {},
+        ),
+      ),
+    ).toBe(undefined);
+  });
+});
