@@ -76,16 +76,31 @@ test("5.7 + 5.9: a generated URL takes no extra hop; the path-locale redirect is
   expect(at(typed)).toBe(`${BASE}/de/p/ueber-uns/`);
 });
 
-test("5.9: the redirects whose locale is not the path's, or that write a cookie, stay 307", async ({
+test("5.9: a prefix-keeping path-locale redirect writes no cookie and is 308 for every client (S2); the other classes stay 307", async ({
   request,
+  playwright,
 }) => {
-  // the cookie written (cookie en, the path names de)
-  const writes = await request.get(`${BASE}/de/p/about/`, {
+  // S2: another cookie (en) and the path naming de: the redirect keeps the prefix, so it
+  // writes no cookie and is 308; its target, the German page, records de
+  const other = await request.get(`${BASE}/de/p/about/`, {
     maxRedirects: 0,
     headers: { ...doc, cookie: "comvi_locale=en" },
   });
-  expect(writes.status()).toBe(307);
-  expect(cookieOf(writes).join()).toContain("comvi_locale=de");
+  expect([other.status(), cookieOf(other)]).toEqual([308, []]);
+  const target = await request.get(at(other)!, {
+    maxRedirects: 0,
+    headers: { ...doc, cookie: "comvi_locale=en" },
+  });
+  expect(target.status()).toBe(200);
+  expect(cookieOf(target).join()).toContain("comvi_locale=de");
+  // a client with no cookie and no Sec-Fetch-Dest (curl, a crawler): a fresh context, no jar
+  const fresh = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
+  const bare = await fresh.get(`${BASE}/de/p/about/`, {
+    maxRedirects: 0,
+    headers: { "accept-language": "en" },
+  });
+  expect([bare.status(), at(bare), cookieOf(bare)]).toEqual([308, `${BASE}/de/p/ueber-uns/`, []]);
+  await fresh.dispose();
   // the default locale's prefix dropped (the named switch), no cookie written this time
   const drops = await request.get(`${BASE}/en/p/about/`, {
     maxRedirects: 0,

@@ -244,8 +244,22 @@ export function createMiddleware(config: MiddlewareConfig) {
     // A reselected answer (5.3) records nothing either: the cookie's locale was skipped.
     const recordsChoice =
       !reselected && selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
+    // A redirect that drops the request's prefix (`/en/about` to `/about` under `as-needed`,
+    // any prefix under `never`) carries a named switch: it writes the cookie, and counts as
+    // writing it whether or not this request does, so it is always 307 (a cached permanent one
+    // would skip the switch's write on the next click).
+    const dropsPrefix =
+      isRedirect && !!pathLocale && !extractLocaleFromPath(publicPathname, locales);
+    // 5.9 S2: a redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
+    // no cookie itself: its target, a document with the same prefix, writes it. So the
+    // configured status reaches every client, one without the cookie too (a crawler, curl, a
+    // first visit), and a cached permanent redirect skips no write.
+    const keepsPrefix = isRedirect && selected.via === "path" && !reselected && !dropsPrefix;
     const writesCookie =
-      !!cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale;
+      !!cookie &&
+      recordsChoice &&
+      !keepsPrefix &&
+      request.cookies.get(cookie.name)?.value !== locale;
 
     if (isRedirect) {
       // A locale query parameter the request carries names the locale the redirect
@@ -255,12 +269,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (queryParam && request.nextUrl.searchParams.has(queryParam)) {
         search = setQueryParamInSuffix(search, queryParam, locale);
       }
-      // 5.9, after the cookie decision. A reselected locale (5.3) came from the sources, not
-      // the path. A redirect that drops the request's prefix (`/en/about` to `/about` under
-      // `as-needed`, any prefix under `never`) carries a named switch: it counts as writing
-      // the cookie whether or not this request writes it, so it is always 307 (a cached
-      // permanent one would skip the switch's write on the next click).
-      const dropsPrefix = !!pathLocale && !extractLocaleFromPath(publicPathname, locales);
+      // 5.9, after the cookie decision. A reselected locale came from the sources, not the path.
       const status = redirectStatus(
         reselected ? "detected" : selected.via,
         writesCookie || dropsPrefix,

@@ -1200,11 +1200,19 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     differs: PENDING_D2,
   })),
   {
-    why: "5.9 (a pathname redirect, the locale from the prefix, the cookie written): 307",
+    why: "5.9 S2 (a pathname redirect that keeps the prefix, another cookie): 308, the redirect writes no cookie; its target does",
     kind: "document",
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/de/a-propos", cookies: EN },
-    expected: { ...to("/de/ueber-uns", "de", "de"), then: page("de") },
+    expected: { ...to("/de/ueber-uns", "de"), status: 308, then: page("de", "de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 S2 (the same without a cookie: curl, a crawler, a first visit): 308, then the target writes de",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/de/a-propos" },
+    expected: { ...to("/de/ueber-uns", "de"), status: 308, then: page("de", "de") },
     differs: PENDING_D2,
   },
   {

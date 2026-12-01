@@ -645,9 +645,10 @@ export default withComvi()({ trailingSlash: true });
 ## Redirect status
 
 The middleware redirects with 307 by default. `redirectStatusCode` (301, 302, 303, 307 or 308)
-changes it for one kind of redirect only: where the locale comes from the URL path and the response
-writes no locale cookie. Every other redirect stays 307, because a browser caches a permanent
-redirect and would replay it after the visitor picks another language:
+changes it for one kind of redirect only: where the locale comes from the URL path, the locale's
+prefix kept in the target or the default locale an unprefixed path names. Every other redirect
+stays 307, because a browser caches a permanent redirect and would replay it after the visitor
+picks another language:
 
 ```ts title="src/middleware.ts" check=group=next-d2
 import { createMiddleware } from "@comvi/next/middleware";
@@ -661,13 +662,15 @@ export default createMiddleware({ ...routing, redirectStatusCode: 308 });
 | a slug to this locale's slug, the locale from the prefix (`/de/about` → `/de/ueber-uns`)            | `redirectStatusCode` |
 | an unprefixed path to its default-locale URL (`/a-propos` → `/about` under `as-needed`)             | `redirectStatusCode` |
 | a slug to a page outside i18n, the locale from the path (as above)                                  | `redirectStatusCode` |
-| the same, when this response writes the locale cookie                                               | 307                  |
 | the locale from the cookie, `Accept-Language`, the query or `detectLocale` (`/about` → `/de/about`) | 307                  |
 | a prefix the public URL drops (`/en/about` → `/about`, a named switch; any prefix under `never`)    | 307                  |
 | a page switched off in the cookie's locale, to another locale (`false`, a reselection)              | 307                  |
 
-The status is decided after the cookie: a redirect that records the locale is 307, so the named
-switch (`<Link locale>`) keeps working after a permanent redirect was cached. Next.js's own
+A redirect of the first three kinds writes no locale cookie: the page it leads to, which keeps the
+locale's prefix, records the locale. So a client without the cookie (a crawler, `curl`, a first
+visit) gets the configured status too, and a cached permanent redirect skips no write. The named
+switch is 307 and writes the cookie, so `<Link locale>` keeps working after a permanent redirect
+was cached. Next.js's own
 trailing-slash redirect is 308 and is not the middleware's.
 
 ## Redirects on the server: `createRedirect`

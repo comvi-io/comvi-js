@@ -92,13 +92,16 @@ function answer({ settings, request, detectLocale, kind }: ResponseCase) {
   if (same(want, request.path)) return { status: 200, location: null, locale };
   // 5.9 after the cookie decision (the adapters' rule): a document load records a choice
   // that is not implied or reselected; a redirect that drops the prefix counts as writing.
+  // S2: a redirect whose locale is the path's and that keeps the prefix writes no cookie.
+  const drops = !!urlLocale && !splitLocalePrefix(want, POLICY_LOCALES).locale;
+  const keeps = selected.via === "path" && !reselected && !drops;
   const writes =
     kind !== "fetch" &&
     !reselected &&
+    !keeps &&
     selected.via !== "implied" &&
     settings.localeCookie !== false &&
     request.cookies?.[DEFAULT_COOKIE] !== locale;
-  const drops = !!urlLocale && !splitLocalePrefix(want, POLICY_LOCALES).locale;
   const status = redirectStatus(reselected ? "detected" : selected.via, writes || drops, code);
   return { status, location: want + (request.query ? queryOf(request.query) : ""), locale };
 }
