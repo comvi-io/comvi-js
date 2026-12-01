@@ -2387,3 +2387,28 @@ Provisional, owner 30.11.2026 — final ceilings are set by the owner at release
 | fw-next-proxy-node |  6,631 | 7,102 | 6,963 → 7,458 | the core's round-3 validator (indexed pair search and memo; +469 by the core's measure), which Next 16's Node proxy keeps (it never runs there); the inert link and the `""` handling of the adapter add 0 to this row |
 
 The other Next rows did not move: edge 3,904, client 8,025, server 6,063, plugin 12,520.
+
+## 2026-12-01: lot C1-core (`false`, template hrefs, translated params), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. No row fails:
+no budget changed. Measured per commit (`pnpm build && pnpm size`, min+gz bytes):
+
+| Row                     | before (`b65ac531`) | A `false` | B template href | C translated params | D `never` | E gate fixes |  after | budget |
+| ----------------------- | ------------------: | --------: | --------------: | ------------------: | --------: | -----------: | -----: | -----: |
+| fw-next-middleware-edge |               3,904 |       +72 |              +3 |                  +1 |         0 |           +2 |  3,982 |  4,100 |
+| fw-next-proxy-node      |               7,102 |      +112 |              +3 |                   0 |         0 |          +87 |  7,304 |  7,458 |
+| fw-next-client-default  |               8,025 |        +1 |               0 |                   0 |         0 |            0 |  8,026 |  8,339 |
+| fw-nuxt-client          |              10,982 |         0 |               0 |                   0 |         0 |            0 | 10,982 | 11,531 |
+| fw-nuxt-server          |              11,455 |         0 |               0 |                  −2 |         0 |            0 | 11,453 | 11,975 |
+| fw-nuxt-module          |              19,143 |       +37 |               0 |                   0 |         0 |          +94 | 19,274 | 20,067 |
+
+What cost the bytes: A, the disabled-locale record (`null` in a page's values), the
+outside-i18n flag, the `t: 1`/`t: 2` state after the fixed point, `pathIn`'s `t: 2` branch,
+`pageUrl` (a page outside i18n never prefixed) and the two `false` checks of the validator;
+B, the compiled grammar flag (`e`) the edge row keeps; E, the validator's pass of a page
+outside i18n over every locale (`unprefixed_overlap` outside `never`) and `false_param` (the
+proxy row and the Nuxt module keep the validator). The new functions of B and C
+(`templateRef`, `encodeCaptures`, `pageUrl`, `localizedRef`, `alternatesOf`) are imported by
+no adapter yet; measured alone (esbuild, min+gz, production `__DEV__`): +84 for B and +63 for
+C over `resolvePath`/`pathIn`/`formatUrl`/`collectAlternates`. The Nuxt runtime rows do not
+import the changed code yet (the adapter lots wire it).
