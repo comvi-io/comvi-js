@@ -2381,3 +2381,31 @@ Re-measured after merging `routing/integration` @ `4ec3c616` (B1r round 2) into 
 The split per piece is the one above (measured before the merge); the merge adds the round-2
 core (`localeOf`, case-insensitive `localeFreeSegment`, the `finishUrl` prefix rule, the new
 checks) to what the lot's files pull in.
+
+## 2026-12-01: lot B-Nuxt fix round (two reviews), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Every Nuxt row
+rebaselined to its measured value (budget = ceiling = ceil(measured × 1.05)); two rows added: the
+same graphs in an app WITH `comvi.pathnames` (`#build/comvi.pathnames` is `runtime/routing/with-map`).
+The no-map rows measure `runtime/routing/no-map` (the prefix only: no matcher, no name table; the
+vendored core's development test is `import.meta.dev !== false`, so error texts and work counters
+fold away in production).
+
+| Row                | Lot A (integration) | Lot B-Nuxt (`f8bb7c73`) | Fix round |    Budget → new |
+| ------------------ | ------------------: | ----------------------: | --------: | --------------: |
+| fw-nuxt-client     |              10,981 |                  13,079 |    11,678 | 13,733 → 12,262 |
+| fw-nuxt-client-map |                   — |                       — |    13,776 |      new 14,465 |
+| fw-nuxt-server     |              11,455 |                  13,546 |    12,128 | 14,224 → 12,735 |
+| fw-nuxt-server-map |                   — |                       — |    14,189 |      new 14,899 |
+| fw-nuxt-module     |              18,649 |                  23,009 |    26,159 | 24,160 → 27,467 |
+
+What an app without a map still pays over lot A (+697 client), measured one runtime file at a
+time over the integration runtime (before the round-3 inert link and `pathIn`): the no-map
+implementation itself (naming rule read from the end, prefix-only URL helpers) about +225 (it
+replaces inline code), `useLocaleHead` through `collectAlternates` (no hreflang under `never`)
++153, the middleware's verdict call +96, `useLocalePath` (locale check, named target from the
+route) +64, `<NuxtLinkLocale>` locale check +19, `useSwitchLocalePath` +16; round 3 added the
+inert link of `<NuxtLinkLocale>` and `pathIn` (with-map only) — about +120 on the no-map row.
+The module row (+3,150 over the lot's) carries the fix round's build checks (aliases, unsupported
+and root-optional pages, case-insensitive listing, page meta, early404, reruns) and the core's
+round 3 (+462 on the integration branch).

@@ -506,14 +506,14 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 13733,
-      "ceilingBytes": 13733,
+      "gzipBudgetBytes": 12262,
+      "ceilingBytes": 12262,
       "baseline": {
-        "minBytes": 30131,
-        "gzipBytes": 13079,
+        "minBytes": 26867,
+        "gzipBytes": 11678,
         "measuredAt": "2026-12-01"
       },
-      "note": "Gated Nuxt client graph (lot 7): the FULL graph — core + @comvi/vue + the Nuxt runtime (plugin, route middleware), routing composables, useFormat formatters and the SEO helper useLocaleHead, <T>, <NuxtLinkLocale> — with Nuxt's client-build flags; not the minimal weight of an app that calls only t(). Owner ceiling 10,436 (2026-11-11), raised to 10,701 = ceil(10,491 × 1.02) (owner, 2026-11-12: the link-records-no-cookie change and its review fixes); budget = min(ceiling, ceil(10,456 × 1.05)) = 10,701; size-budgets.md 2026-11-12 lot 7. P6 (2026-11-24, owner): measured 10,735; ceiling 10,701 → 10,950 = ceil(10,735 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1r2 (2026-12-01, Node v24.22.1): measured 10,981; budget 10,950 → 11,531 = ceil(10,981 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1r2. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 12,964 B, budget 10,950 → 13,613 = ceil(12,964 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,079 B, budget 13,613 → 13,733 = ceil(13,079 × 1.05)."
+      "note": "Gated Nuxt client graph (lot 7): the FULL graph — core + @comvi/vue + the Nuxt runtime (plugin, route middleware), routing composables, useFormat formatters and the SEO helper useLocaleHead, <T>, <NuxtLinkLocale> — with Nuxt's client-build flags; not the minimal weight of an app that calls only t(). Owner ceiling 10,436 (2026-11-11), raised to 10,701 = ceil(10,491 × 1.02) (owner, 2026-11-12: the link-records-no-cookie change and its review fixes); budget = min(ceiling, ceil(10,456 × 1.05)) = 10,701; size-budgets.md 2026-11-12 lot 7. P6 (2026-11-24, owner): measured 10,735; ceiling 10,701 → 10,950 = ceil(10,735 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1r2 (2026-12-01, Node v24.22.1): measured 10,981; budget 10,950 → 11,531 = ceil(10,981 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1r2. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 12,964 B, budget 10,950 → 13,613 = ceil(12,964 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,079 B, budget 13,613 → 13,733 = ceil(13,079 × 1.05). Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 11,678 B, budget 13,733 → 12,262 = ceil(11,678 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
     },
     {
       "name": "fw-nuxt-client-map",
@@ -545,14 +545,14 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 13733,
-      "ceilingBytes": 13733,
+      "gzipBudgetBytes": 14465,
+      "ceilingBytes": 14465,
       "baseline": {
-        "minBytes": 30131,
-        "gzipBytes": 13079,
+        "minBytes": 32204,
+        "gzipBytes": 13776,
         "measuredAt": "2026-12-01"
       },
-      "note": "The fw-nuxt-client graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-client is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
+      "note": "The fw-nuxt-client graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-client is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 13,776 B, budget 13,733 → 14,465 = ceil(13,776 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
     },
     {
       "name": "fw-nuxt-server",
@@ -589,14 +589,14 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 14224,
-      "ceilingBytes": 14224,
+      "gzipBudgetBytes": 12735,
+      "ceilingBytes": 12735,
       "baseline": {
-        "minBytes": 31070,
-        "gzipBytes": 13546,
+        "minBytes": 27750,
+        "gzipBytes": 12128,
         "measuredAt": "2026-12-01"
       },
-      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 11,404 B, budget 11,400 → 11,975 = ceil(11,404 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 13,430 B, budget 11,975 → 14,102 = ceil(13,430 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,546 B, budget 14,102 → 14,224 = ceil(13,546 × 1.05)."
+      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 11,404 B, budget 11,400 → 11,975 = ceil(11,404 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 13,430 B, budget 11,975 → 14,102 = ceil(13,430 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,546 B, budget 14,102 → 14,224 = ceil(13,546 × 1.05). Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 12,128 B, budget 14,224 → 12,735 = ceil(12,128 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
     },
     {
       "name": "fw-nuxt-server-map",
@@ -633,28 +633,28 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 14224,
-      "ceilingBytes": 14224,
+      "gzipBudgetBytes": 14899,
+      "ceilingBytes": 14899,
       "baseline": {
-        "minBytes": 31070,
-        "gzipBytes": 13546,
+        "minBytes": 33089,
+        "gzipBytes": 14189,
         "measuredAt": "2026-12-01"
       },
-      "note": "The fw-nuxt-server graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-server is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
+      "note": "The fw-nuxt-server graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-server is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 14,189 B, budget 14,224 → 14,899 = ceil(14,189 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
     },
     {
       "name": "fw-nuxt-module",
       "entry": ["@comvi/nuxt"],
       "fixture": "framework/nuxt-module.ts",
       "external": ["@nuxt/kit", "@nuxt/schema", "node:*"],
-      "gzipBudgetBytes": 24160,
-      "ceilingBytes": 24160,
+      "gzipBudgetBytes": 27467,
+      "ceilingBytes": 27467,
       "baseline": {
-        "minBytes": 59762,
-        "gzipBytes": 23009,
+        "minBytes": 67778,
+        "gzipBytes": 26159,
         "measuredAt": "2026-12-01"
       },
-      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot A routing (2026-11-30, Node v24.22.1): measured 15,888 B, budget 15,068 → 16,683 = ceil(15,888 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 16,871 B, budget 16,683 → 17,715 = ceil(16,871 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Routing integration re-measure (2026-12-01, Node v24.22.1): measured 17,898 B, budget 17,715 → 18,793 = ceil(17,898 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 integration re-measure. Lot B1r3 (2026-12-01, Node v24.22.1): measured 19,111 B, budget 18,793 → 20,067 = ceil(19,111 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1r3. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 22,669 B, budget 18,793 → 23,803 = ceil(22,669 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 23,009 B, budget 23,803 → 24,160 = ceil(23,009 × 1.05)."
+      "note": "Node tooling, never shipped to a browser (lot 7): the build-time module @comvi/nuxt (dist/module.mjs) nuxt.config loads, with the typegen generator of comvi.types inlined (as in @comvi/next/plugin, lot 6b; no code splitting). Owner ceiling 3,537 (2026-11-11), raised to 14,682 = ceil(14,394 × 1.02) (owner, 2026-11-18: lot 7 PR 2); budget = min(ceiling, ceil(14,417 × 1.05)) = 14,682; size-budgets.md 2026-11-18 lot 7 PR 2. P6 (2026-11-24, owner): measured 14,772; ceiling 14,682 → 15,068 = ceil(14,772 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot A routing (2026-11-30, Node v24.22.1): measured 15,888 B, budget 15,068 → 16,683 = ceil(15,888 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 16,871 B, budget 16,683 → 17,715 = ceil(16,871 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Routing integration re-measure (2026-12-01, Node v24.22.1): measured 17,898 B, budget 17,715 → 18,793 = ceil(17,898 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 integration re-measure. Lot B1r3 (2026-12-01, Node v24.22.1): measured 19,111 B, budget 18,793 → 20,067 = ceil(19,111 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1r3. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 22,669 B, budget 18,793 → 23,803 = ceil(22,669 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 23,009 B, budget 23,803 → 24,160 = ceil(23,009 × 1.05). Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 26,159 B, budget 24,160 → 27,467 = ceil(26,159 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round."
     },
     {
       "name": "fw-nuxt-i18n",
