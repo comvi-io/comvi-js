@@ -2514,3 +2514,27 @@ commit on `routing/integration` (the core and the adapter checked out at each co
   within budget, not rebaselined.
 - `fw-next-plugin-node` was not walked per commit (the plugin is unchanged): the figure is the
   final run's.
+
+## 2026-12-01: lot D2 fix round (core + Next), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit (core and adapter sources checked out at each commit, built, `size-check`); before =
+`cfba2c1d`. Every row stays within its budget: nothing rebaselined.
+
+| Row                           | before | B1, S1 |  S3 |  S2 |  S5 |  N1 | N2, N3 | gaps (dropsPrefix) |  after | budget |
+| ----------------------------- | -----: | -----: | --: | --: | --: | --: | -----: | -----------------: | -----: | -----: |
+| fw-next-middleware-edge       |  4,637 |      0 |   0 | +22 |   0 | +34 |      0 |                 +2 |  4,695 |  4,869 |
+| fw-next-proxy-node            |  8,207 |      0 |   0 | +24 |   0 |  +9 |    +55 |                 +5 |  8,300 |  8,618 |
+| fw-next-server-default-loader |  6,063 |     −4 |   0 |   0 |   0 |   0 |      0 |                  0 |  6,059 |  6,232 |
+| fw-next-client-default        |  8,111 |      0 |   0 |   0 |   0 |   0 |      0 |                  0 |  8,111 |  8,339 |
+| fw-nuxt-client                | 11,076 |        |     |     |     |     |        |                    | 11,085 | 11,531 |
+| fw-nuxt-server                | 11,537 |        |     |     |     |     |        |                    | 11,546 | 11,975 |
+
+- B1: the bare `next/headers` and `next/navigation` names are shorter (−4).
+- S2: `keepsPrefix` in the cookie decision. N1: `REDIRECT_STATUSES.includes` in
+  `redirectStatus` (Edge) and the boolean test of `trailingSlash` in `finishUrl`. N2, N3: the
+  build-time check's `__NEXT_MANUAL_TRAILING_SLASH` read and the unset branch of
+  `checkFrameworkSlash` (proxy row only: the check stays in that bundle). Gaps: `dropsPrefix`
+  through `prefixUse`.
+- S5 adds 0 to every row (no fixture renders `<Link>` or calls `getPathname`).
+- Nuxt rows: at `cfba2c1d` and the final commit only (+9 each: N1 in the vendored core).
