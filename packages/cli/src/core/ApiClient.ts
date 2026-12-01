@@ -27,6 +27,8 @@ import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
   DEFAULT_WRITE_TIMEOUT_MS,
+  MAX_TIMER_MS,
+  isValidTimeoutMs,
 } from "./timeouts";
 import {
   isMtFillResponse,
@@ -44,7 +46,7 @@ export interface ApiClientOptions {
   timeout?: number;
   /**
    * Milliseconds for each write other than the push commit. Defaults to
-   * `timeout` when that is given, else two minutes.
+   * `timeout` when that is given, else 150 s.
    */
   writeTimeout?: number;
   /**
@@ -374,9 +376,13 @@ export class ApiClient {
       );
     }
 
-    for (const timeout of [options.timeout, options.writeTimeout, options.commitTimeout]) {
-      if (timeout !== undefined && (typeof timeout !== "number" || timeout <= 0)) {
-        throw new TypegenError("Timeout must be a positive number", ErrorCodes.INVALID_INPUT);
+    for (const name of ["timeout", "writeTimeout", "commitTimeout"] as const) {
+      const value: unknown = options[name];
+      if (value !== undefined && !isValidTimeoutMs(value)) {
+        throw new TypegenError(
+          `Timeout must be a positive number of milliseconds up to ${MAX_TIMER_MS}: ${name} is ${String(value)}`,
+          ErrorCodes.INVALID_INPUT,
+        );
       }
     }
 

@@ -12,13 +12,21 @@ export const DEFAULT_COMMIT_TIMEOUT_MS = 300_000;
  * Every other write (the MT fill enqueue). A client timeout does not cancel a
  * write: a proxy that holds the request while the API restarts still delivers
  * it after the client gave up. So a write outlasts the server chain — longer
- * than Cloudflare's ~100 s origin timeout — instead of reporting a failure for
- * a write that then lands.
+ * than Cloudflare's 125 s Proxy Read Timeout (a 524 can arrive about a second
+ * later) — instead of reporting a failure for a write that then lands.
  */
-export const DEFAULT_WRITE_TIMEOUT_MS = 120_000;
+export const DEFAULT_WRITE_TIMEOUT_MS = 150_000;
 
 /** The largest delay `setTimeout` honours; a longer one fires after 1 ms. */
-const MAX_TIMER_MS = 2_147_483_647;
+export const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * A delay `setTimeout` honours as given. NaN, Infinity, zero, negatives and
+ * anything above `MAX_TIMER_MS` all fire after about 1 ms instead.
+ */
+export function isValidTimeoutMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= MAX_TIMER_MS;
+}
 
 export interface Timeouts {
   timeout?: number;

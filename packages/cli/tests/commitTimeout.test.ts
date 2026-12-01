@@ -128,10 +128,10 @@ describe("COMVI_TIMEOUT_MS", () => {
     expect(timeoutsFromEnv({})).toEqual({});
   });
 
-  it("sets the read timeout and never shortens writes below two minutes or the commit below five", () => {
+  it("sets the read timeout and never shortens writes below 150 s or the commit below five minutes", () => {
     expect(timeoutsFromEnv({ COMVI_TIMEOUT_MS: "5000" })).toEqual({
       timeout: 5_000,
-      writeTimeout: 120_000,
+      writeTimeout: 150_000,
       commitTimeout: 300_000,
     });
   });

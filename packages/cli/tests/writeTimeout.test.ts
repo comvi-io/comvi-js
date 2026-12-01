@@ -30,7 +30,8 @@ function track<T>(promise: Promise<T>) {
 // A client timeout does not cancel a write: a proxy that holds the request
 // while the API restarts (Caddy `lb_try_duration 30s`) still delivers it after
 // the client gave up. A write therefore waits longer than the server chain
-// does (Cloudflare drops an origin request at about 100 s).
+// does (Cloudflare's Proxy Read Timeout is 125 s; its 524 can arrive about a
+// second later).
 describe("writes wait longer than reads", () => {
   let fetchMock: MockedFunction<typeof fetch>;
 
@@ -60,22 +61,22 @@ describe("writes wait longer than reads", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a write (POST) pending past 100 s and gives up at 120 s, without a retry", async () => {
+  it("keeps a write (POST) pending past 126 s and gives up at 150 s, without a retry", async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true, json: async () => projectInfo } as Response)
       .mockImplementationOnce(neverAnswers);
 
     const write = track(client().fillMissing({}));
-    await vi.advanceTimersByTimeAsync(100_000);
+    await vi.advanceTimersByTimeAsync(126_000);
     expect(write.settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(19_999);
+    await vi.advanceTimersByTimeAsync(23_999);
     expect(write.settled).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
     expect(write.error).toMatchObject({
       code: ErrorCodes.API_TIMEOUT,
-      message: expect.stringContaining("120000ms"),
+      message: expect.stringContaining("150000ms"),
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "POST" });
@@ -107,5 +108,41 @@ describe("writes wait longer than reads", () => {
       code: ErrorCodes.API_TIMEOUT,
       message: expect.stringContaining("50ms"),
     });
+  });
+});
+
+describe("a programmatic timeout is validated like COMVI_TIMEOUT_MS", () => {
+  // Each of these used to reach setTimeout, which fires it after about 1 ms.
+  it.each([
+    ["writeTimeout", Number.NaN],
+    ["writeTimeout", Number.POSITIVE_INFINITY],
+    ["writeTimeout", 0],
+    ["writeTimeout", -1],
+    ["writeTimeout", 2_147_483_648],
+    ["timeout", Number.NaN],
+    ["timeout", Number.POSITIVE_INFINITY],
+    ["timeout", 2_147_483_648],
+    ["commitTimeout", Number.NaN],
+    ["commitTimeout", 2_147_483_648],
+  ] as const)("refuses %s: %s", (name, value) => {
+    expect(
+      () => new ApiClient({ apiKey: "k", apiBaseUrl: "https://api.test.com", [name]: value }),
+    ).toThrow(
+      expect.objectContaining({
+        code: ErrorCodes.INVALID_INPUT,
+        message: expect.stringContaining(`${name} is ${value}`),
+      }),
+    );
+  });
+
+  it("accepts the largest delay a timer honours", () => {
+    expect(
+      () =>
+        new ApiClient({
+          apiKey: "k",
+          apiBaseUrl: "https://api.test.com",
+          writeTimeout: 2_147_483_647,
+        }),
+    ).not.toThrow();
   });
 });
