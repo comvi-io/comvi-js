@@ -7,8 +7,12 @@ import type { Href, HrefPathname, Routing } from "./types";
 import { getSwitchRouting } from "./localeSwitch";
 import { urlOf } from "./utils";
 
-/** Next's own `redirect` type argument (`"push"` or `"replace"`), as the installed Next names it. */
-export type RedirectType = Parameters<typeof nextRedirect>[1];
+/**
+ * The second argument of Next's `redirect`: `"push"` or `"replace"` as strings on every
+ * supported Next, plus the installed Next's own type (an `enum RedirectType` in Next 15, whose
+ * members a plain string does not satisfy; a string union in Next 16).
+ */
+export type RedirectType = "push" | "replace" | NonNullable<Parameters<typeof nextRedirect>[1]>;
 
 /** What `redirect` of {@link createRedirect} takes. */
 export interface RedirectOptions<T extends string = string, K extends string = string> {
@@ -64,7 +68,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           url,
           "`redirect` href " + JSON.stringify(written) + " in " + JSON.stringify(locale),
         ),
-        type,
+        type as Parameters<typeof nextRedirect>[1],
       );
     },
   };
