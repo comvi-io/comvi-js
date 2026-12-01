@@ -3,7 +3,7 @@
  * Compiled by `pnpm test:types` (tsconfig.test-types.json): every `@ts-expect-error` must
  * fire, and every other line must compile.
  */
-import type { Accessor, JSX } from "solid-js";
+import type { Accessor, JSX, createComponent } from "solid-js";
 import type { BoundTFor, TComponentFor } from "@comvi/core/internal";
 import {
   createI18n,
@@ -14,6 +14,7 @@ import {
   type NsArg,
   type TagComponent,
   type UseI18n,
+  type I18nProviderProps,
 } from "./lib";
 
 declare module "@comvi/core" {
@@ -148,3 +149,13 @@ export const sameBound: Equal<UseI18n<"shop">["T"], BoundTFor<"shop", JSX.Elemen
 /** `true` only when A and B are the same type (not merely assignable either way). */
 type Same<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
+
+/**
+ * Owner decision 02.12 (hedge A): the public types name Solid's element through
+ * `ReturnType<typeof createComponent>`, which on Solid 1 is `JSX.Element` itself — identical,
+ * not merely assignable — wherever an app meets it.
+ */
+export const sameChildren: Same<I18nProviderProps["children"], JSX.Element | undefined> = true;
+export const sameLoading: Same<I18nProviderProps["loading"], JSX.Element | undefined> = true;
+export const sameProvider: Same<ReturnType<typeof I18nProvider>, JSX.Element> = true;
+export const sameAlias: Same<ReturnType<typeof createComponent>, JSX.Element> = true;

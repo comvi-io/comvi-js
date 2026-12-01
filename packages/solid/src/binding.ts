@@ -47,6 +47,13 @@ import {
   reporter,
 } from "@comvi/core/internal";
 
+/**
+ * Solid's element, named through what `createComponent` returns rather than `JSX.Element`
+ * directly: on Solid 1 it IS `JSX.Element` (tests/types pin the identity), and it follows the
+ * element type of whichever Solid the app installs.
+ */
+type SolidElement = ReturnType<typeof createComponent>;
+
 // Every report (the core's too) names the package the app installed.
 reporter("@comvi/solid");
 
@@ -55,7 +62,7 @@ declare const __DEV__: boolean;
 declare module "@comvi/core" {
   /** A tag handler of a generated catalog (`{ link: Tag }`) receives its children as JSX. */
   interface TagChildren {
-    solid: JSX.Element;
+    solid: SolidElement;
   }
 }
 
@@ -69,8 +76,8 @@ export interface I18nProviderProps {
    * keeps the old locale until the new one lands. A lazy namespace that a child's `useI18n(ns)`
    * holds at its mount loads after that paint, so that component shows its own placeholder.
    */
-  loading?: JSX.Element;
-  children?: JSX.Element;
+  loading?: SolidElement;
+  children?: SolidElement;
 }
 
 /** What a provider gives its subtree: the instance, its state, the locale and dir slices. */
@@ -89,7 +96,7 @@ export const useCtx = (): Ctx => {
 const painted = new WeakSet<I18n>();
 
 /** Makes `i18n` the instance of its subtree, re-running what reads it on a published change. */
-export const I18nProvider = (p: I18nProviderProps): JSX.Element => {
+export const I18nProvider = (p: I18nProviderProps): SolidElement => {
   const i = p.i18n;
   const x = core(i);
   let s: Accessor<State> = x.s;
@@ -148,7 +155,7 @@ type Text = string | number | bigint | boolean | Date | null | undefined;
  */
 export type UntypedParams<C = never> = Record<
   string,
-  Text | readonly Text[] | ((chunks: JSX.Element) => unknown) | C
+  Text | readonly Text[] | ((chunks: SolidElement) => unknown) | C
 >;
 
 /**
@@ -174,8 +181,8 @@ export type TComponent = [NsOf] extends [never]
         markers?: boolean;
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
-    ) => JSX.Element
-  : TComponentFor<JSX.Element, 2, Readonly<Record<string, TagComponent>>>;
+    ) => SolidElement
+  : TComponentFor<SolidElement, 2, Readonly<Record<string, TagComponent>>>;
 
 /** `<T>` bound to namespace NS (from `useI18n(ns)`): typed by that namespace's keys. */
 export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
@@ -187,8 +194,8 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         ns?: never;
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
-    ) => JSX.Element
-  : BoundTFor<NS, JSX.Element, 2, Readonly<Record<string, TagComponent>>>;
+    ) => SolidElement
+  : BoundTFor<NS, SolidElement, 2, Readonly<Record<string, TagComponent>>>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -197,7 +204,9 @@ export interface UseI18n<NS extends string = "default"> {
    * A call whose params are all text returns a `string`; a rich message returns its parts (a
    * JSX child), or a string when its handlers returned text or the key is missing.
    */
-  readonly t: [NsOf] extends [never] ? UntypedT<JSX.Element, UntypedParams> : TFor<NS, JSX.Element>;
+  readonly t: [NsOf] extends [never]
+    ? UntypedT<SolidElement, UntypedParams>
+    : TFor<NS, SolidElement>;
   /** `<T>` bound to this namespace; the same component for every caller. */
   readonly T: BoundT<NS>;
   /** The locale on screen. Re-runs its readers on a locale change only. */
@@ -247,7 +256,7 @@ export interface UseI18n<NS extends string = "default"> {
  * owner and go with the next render. `n`: the namespace of a bound `<T>`, which wins over an
  * `ns` prop.
  */
-export const read = (p: Record<string, any>, n?: string): JSX.Element => {
+export const read = (p: Record<string, any>, n?: string): SolidElement => {
   const [i, s] = useCtx();
   const x = core(i);
   let ns: string;
