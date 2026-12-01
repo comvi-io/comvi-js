@@ -56,6 +56,10 @@ export default defineNuxtConfig({
       { code: "ar", name: "Arabic", language: "ar-SA", dir: "rtl" },
     ],
     defaultLocale: "en",
+    // comvi-e2e (fix round S1): the app's own `order`, beside the layer's under the conflict build.
+    ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
+      ? { localeDetection: { order: ["cookie" as const] } }
+      : {}),
     localePrefix: NEVER ? "never" : "as-needed",
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.

@@ -404,7 +404,8 @@ The module checks the map against your pages at build time, and stops the build 
 - a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
   page with child pages is `false` in one locale (`false_nested`): nested pages share their
   parent's route, so a section leaves i18n whole or not at all;
-- `comvi.locales`, or one key of `comvi.pathnames`, is set in two layers (`layer_merge`, below);
+- an array option (`comvi.locales`, `localeDetection.order`, …) or one key of `comvi.pathnames`
+  is set in two layers (`layer_merge`, below);
 - `trailingSlash: true` meets `router.options.strict: true` (`slash_strict`).
 
 A value outside an option's set (`trailingSlash: "yes"`, `redirectStatusCode: 300`) stops the
@@ -606,12 +607,14 @@ export default defineNuxtConfig({
 `comvi.i18n.ts` is looked up in each layer's source directory, then its root, in Nuxt's layer
 order: the app first, then the layers it extends. The first one found is the factory; factories
 are not merged, so a layer's `comvi.i18n.ts` runs only when the app has none. An explicit
-`comvi.i18nModule` names the app's own file. Nuxt merges the layers' `comvi` options: the app's
-value wins for a single value (`defaultLocale`, `trailingSlash`), and the fields of
-`localeCookie` and `localeDetection` merge one by one. A list or a map from two layers would
-merge into a value neither layer wrote, so the module stops the build (`layer_merge`, naming
-the layers): set `comvi.locales` in one layer; `comvi.pathnames` keys merge across layers, each
-key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
+`comvi.i18nModule` names the app's own file, and is resolved against the app's directories: a
+layer cannot set it. Nuxt merges the layers' `comvi` options: the app's value wins for a single
+value (`defaultLocale`, `trailingSlash`, `localeDetection.redirectOn`), and objects merge field
+by field. Nuxt concatenates arrays, so an array from two layers would become a value neither
+layer wrote (`localeDetection.order: ["cookie"]` in the app plus a layer's order would detect by
+`Accept-Language` too): every array option (`locales`, `namespaces`, `fallbackLocale` as a list,
+`localeDetection.order`) set in two layers stops the build (`layer_merge`, naming the layers);
+set it in one layer. `comvi.pathnames` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
 every build check above sees them.
 
 ## Limits

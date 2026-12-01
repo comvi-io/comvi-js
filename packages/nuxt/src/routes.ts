@@ -551,18 +551,31 @@ export interface NuxtLayer {
   config?: { srcDir?: string; rootDir?: string; comvi?: Record<string, unknown> };
 }
 
-/** `comvi` keys whose value is a list: taken from one layer. */
-const LAYER_LISTS = ["locales", "domains"];
 /** `comvi` keys whose value is a map: merged by key, a key from one layer. */
 const LAYER_MAPS = ["pathnames", "localePrefixes"];
+/**
+ * Array options (dotted paths) that may come from two layers, each with the reason Nuxt's
+ * concatenation is what the app means. None: every array option is one layer's.
+ */
+export const LAYER_MERGEABLE_ARRAYS: Readonly<Record<string, string>> = {};
+
+/** The dotted paths of every array in a layer's `comvi` (any depth; the maps by key above). */
+function arrayPaths(value: unknown, prefix: string, out: string[]): string[] {
+  if (Array.isArray(value)) out.push(prefix);
+  else if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype)
+    for (const [k, v] of Object.entries(value)) arrayPaths(v, prefix ? prefix + "." + k : k, out);
+  return out;
+}
 
 /**
  * Routing contract 5.10: Nuxt merges the `comvi` options of the layers with `defu` (the app's
- * value first, arrays concatenated, objects merged key by key), so a list or a map set in two
+ * value first, arrays CONCATENATED, objects merged key by key), so an array or a map set in two
  * layers reaches the module as one value neither layer wrote (a locale list with another
- * layer's codes appended; one page's translations from two layers). A list must come from one
- * layer; a map is merged by its keys, each key from one layer. Scalars and the small option
- * objects (`localeCookie`, `localeDetection`) follow Nuxt's merge.
+ * layer's codes appended; `localeDetection.order` of `["cookie"]` with a layer's sources
+ * appended; one page's translations from two layers). Every array option, at any depth, must
+ * come from one layer (fix round S1: walked, not listed), unless `LAYER_MERGEABLE_ARRAYS`
+ * names it; a map is merged by its keys, each key from one layer. Other values follow Nuxt's
+ * merge: the app's value first, the fields of an object one by one.
  */
 export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
   const name = (l: NuxtLayer) => l.config?.rootDir ?? l.cwd ?? "?";
@@ -573,11 +586,11 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
       ` (${owners.map(name).join(", ")}): set it in one layer${where.includes("[") ? ", or remove the key from all but one" : ""}.`,
     );
   };
-  const set = (l: NuxtLayer, key: string) => l.config?.comvi?.[key] !== undefined;
-  for (const key of LAYER_LISTS) {
-    const owners = layers.filter((l) => set(l, key));
-    if (owners.length > 1) fail("`comvi." + key + "`", owners);
-  }
+  const arrays = new Map<string, NuxtLayer[]>();
+  for (const l of layers)
+    for (const path of arrayPaths(l.config?.comvi, "", []))
+      if (!(path in LAYER_MERGEABLE_ARRAYS)) arrays.set(path, [...(arrays.get(path) ?? []), l]);
+  for (const [path, owners] of arrays) if (owners.length > 1) fail("`comvi." + path + "`", owners);
   for (const key of LAYER_MAPS) {
     const seen = new Map<string, NuxtLayer[]>();
     for (const l of layers) {

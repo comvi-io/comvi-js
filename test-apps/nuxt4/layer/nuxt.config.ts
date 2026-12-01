@@ -8,6 +8,11 @@
 export default {
   srcDir: "app/",
   comvi: {
+    // comvi-e2e (fix round S1, `COMVI_E2E_LAYER_CONFLICT=1`, a build that must fail): an array
+    // option the app sets too, which Nuxt would concatenate.
+    ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
+      ? { localeDetection: { order: ["query", "cookie", "accept-language"] } }
+      : {}),
     trailingSlash: true,
     redirectStatusCode: 308,
     pathnames: { "/layered": { de: "/geschichtet" } },

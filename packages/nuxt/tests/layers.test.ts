@@ -125,7 +125,55 @@ describe("comvi.i18n in layers: the first one found wins", () => {
   });
 });
 
+/**
+ * Every array-valued option (dotted path) and a value for it: Nuxt's merge CONCATENATES arrays
+ * from two layers (fix round S1). `layers-arrays.test-d.ts` checks this list against the type.
+ */
+export const ARRAY_OPTIONS = [
+  "locales",
+  "fallbackLocale",
+  "namespaces",
+  "localeDetection.order",
+] as const;
+const ARRAY_VALUES: Record<(typeof ARRAY_OPTIONS)[number], unknown> = {
+  locales: ["en", "de"],
+  fallbackLocale: ["en"],
+  namespaces: ["default", "admin"],
+  "localeDetection.order": ["cookie"],
+};
+const nested = (path: string, value: unknown): Record<string, unknown> => {
+  const [head, ...rest] = path.split(".");
+  return { [head!]: rest.length ? nested(rest.join("."), value) : value };
+};
+
 describe("comvi options from two layers", () => {
+  it.each(ARRAY_OPTIONS)("%s (an array) set in two layers: layer_merge", async (path) => {
+    const value = ARRAY_VALUES[path];
+    await expect(
+      setup([layer("app", false, nested(path, value)), layer("base", false, nested(path, value))]),
+    ).rejects.toThrow(
+      new RegExp(
+        `^\\[@comvi/nuxt\\] \`comvi\\.${path.replace(".", "\\.")}\` is set in more than one layer`,
+      ),
+    );
+  });
+
+  it("an array an unknown future option would have is caught too (the walk, not a list)", async () => {
+    // `domains` is a later key; its array from two layers is refused before anything reads it.
+    await expect(
+      setup([layer("app", false, { domains: [] }), layer("base", false, { domains: [] })]),
+    ).rejects.toThrow(/`comvi\.domains` is set in more than one layer/);
+  });
+
+  it("one layer's array beside another layer's other options builds", async () => {
+    await expect(
+      setup([
+        layer("app", false, { localeDetection: { order: ["cookie"] } }),
+        layer("base", false, { localeDetection: { redirectOn: "all" } }),
+      ]),
+    ).resolves.toBeDefined();
+  });
+
   it.each(["locales", "domains"])(
     "%s set in two layers: a build error naming both",
     async (key) => {

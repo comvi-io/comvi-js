@@ -285,6 +285,12 @@ const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
     overrides,
     env: { COMVI_E2E_D2: "1" },
     dropFiles: ["app/comvi.i18n.ts"],
+    mustFail: [
+      {
+        env: { COMVI_E2E_LAYER_CONFLICT: "1" },
+        text: "`comvi.localeDetection.order` is set in more than one layer",
+      },
+    ],
   },
   checks: d2Checks(),
 });
@@ -980,6 +986,23 @@ async function buildFloors(names) {
         ["@comvi/nuxt"],
         { installDir: dir, packages: closure },
       );
+      // Builds that must fail with a code (fix round S1: an array option from two layers), before
+      // the good build, which owns `.output`.
+      for (const bad of floor.mustFail ?? []) {
+        const failed = await run("pnpm", ["run", "build"], {
+          cwd: dir,
+          env: { ...env, ...bad.env },
+        });
+        const text = failed.stdout + failed.stderr;
+        if (!text.includes(bad.text))
+          throw new Error(
+            `nuxi build of the ${name} stand with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${text.slice(-2000)}`,
+          );
+        console.log(
+          `test-apps-smoke: nuxi build of ${name} with ${JSON.stringify(bad.env)} fails with ${bad.text}, as it must`,
+        );
+        fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
+      }
       const build = await run("pnpm", ["run", "build"], { cwd: dir, env, stdio: "inherit" });
       if (build.status !== 0) throw new Error(`nuxi build of the ${name} stand failed`);
     }
