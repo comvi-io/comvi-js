@@ -468,14 +468,31 @@
       "fixture": "framework/next-middleware-edge.ts",
       "external": ["next", "next/*", "react", "react/*"],
       "conditions": ["react-server", "production", "import", "module", "browser"],
-      "gzipBudgetBytes": 6964,
-      "ceilingBytes": 6964,
+      "define": { "process.env.NEXT_RUNTIME": "\"edge\"" },
+      "gzipBudgetBytes": 4100,
+      "ceilingBytes": 4100,
       "baseline": {
-        "minBytes": 16287,
-        "gzipBytes": 6632,
+        "minBytes": 9024,
+        "gzipBytes": 3904,
         "measuredAt": "2026-12-01"
       },
-      "note": "Gated Next Edge graph: `createMiddleware` from `@comvi/next/middleware`, what an app's middleware.ts ships to the Edge runtime. Lot A routing (2026-11-30, Node v24.22.1): measured 3,517 B, budget 2,148 → 3,693 = ceil(3,517 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 5,541 B, budget 3,693 → 5,819 = ceil(5,541 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Next fix S2 (2026-12-01, Node v24.22.1): the fixture now models the documented app (routing from `defineRouting` on the root under `react-server`, with a `[param]` map, passed to `createMiddleware`); measured 6,632 B (the old literal fixture measured 3,699 B; the realistic shape at b5a8aee6 with the core round 2 measured 6,595 B), budget 5,819 → 6,964 = ceil(6,632 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Next fix."
+      "note": "Gated Next Edge graph: `createMiddleware` from `@comvi/next/middleware`, what an app's middleware.ts ships to the Edge runtime. Lot A routing (2026-11-30, Node v24.22.1): measured 3,517 B, budget 2,148 → 3,693 = ceil(3,517 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-11-30 lot A. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 5,541 B, budget 3,693 → 5,819 = ceil(5,541 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Next fix S2 (2026-12-01, Node v24.22.1): the fixture now models the documented app (routing from `defineRouting` on the root under `react-server`, with a `[param]` map, passed to `createMiddleware`); measured 6,632 B (the old literal fixture measured 3,699 B; the realistic shape at b5a8aee6 with the core round 2 measured 6,595 B), budget 5,819 → 6,964 = ceil(6,632 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Next fix. Lot B-Next follow-up (2026-12-01, Node v24.22.1): the server `defineRouting` checks the build only where `process.env.NEXT_RUNTIME !== \"edge\"`, which Next inlines as \"edge\" in the Edge middleware build (probed: Next 15 webpack), so the check and the validator fall out of that graph; the row defines it as Next does: measured 3,904 B (6,631 B with \"nodejs\", 6,652 B undefined), budget 6,964 → 4,100 = ceil(3,904 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Next follow-up."
+    },
+    {
+      "name": "fw-next-proxy-node",
+      "entry": ["@comvi/next/middleware", "@comvi/next"],
+      "fixture": "framework/next-middleware-edge.ts",
+      "external": ["next", "next/*", "react", "react/*"],
+      "conditions": ["react-server", "production", "import", "module", "browser"],
+      "define": { "process.env.NEXT_RUNTIME": "\"nodejs\"" },
+      "gzipBudgetBytes": 6963,
+      "ceilingBytes": 6963,
+      "baseline": {
+        "minBytes": 16287,
+        "gzipBytes": 6631,
+        "measuredAt": "2026-12-01"
+      },
+      "note": "Next 16 proxy.ts on the Node runtime (its default): the same documented graph as fw-next-middleware-edge, where Next inlines process.env.NEXT_RUNTIME as \"nodejs\" (probed: Next 16.4.5 Turbopack), so the build-time check of the server `defineRouting` stays in the bundle (it never runs: it is guarded by NEXT_PHASE, which is unset at runtime). Lot B-Next follow-up (2026-12-01, Node v24.22.1): measured 6,631 B, budget = ceil(6,631 × 1.05) = 6,963, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Next follow-up."
     },
     {
       "name": "fw-nuxt-client",

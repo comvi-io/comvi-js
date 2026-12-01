@@ -24,6 +24,13 @@ export function defineRouting<const C extends RoutingConfig>(
   // fails the build. Never at production runtime: a big map costs real time to check
   // (200 pages × 20 locales: about 3 s under `never`), and production runs what the build
   // accepted.
-  if (__DEV__ || process.env.NEXT_PHASE === "phase-production-build") checkRouting(routing);
+  // The middleware/proxy build is never evaluated during `next build` and never checks at
+  // runtime: `NEXT_RUNTIME` is inlined there ("edge"), so the bundler drops the check and the
+  // validator from that graph (lot B-Next follow-up; probe in the report).
+  if (
+    __DEV__ ||
+    (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build")
+  )
+    checkRouting(routing);
   return routing as never;
 }

@@ -479,6 +479,11 @@ export const MIDDLEWARE_FORBIDDEN = [
   // quote. Not the template-literal form: Next's own `"use cache"` messages, which a Next 16
   // proxy runtime carries, have that.
   { what: "next/headers", text: /["']`headers\(\)`["']/ },
+  // The `pathnames` validator (lot B-Next follow-up): the server `defineRouting` checks during
+  // `next build`, which never evaluates the middleware, and only where `NEXT_RUNTIME` is not
+  // "edge", which Next inlines in an Edge middleware build: there the check falls out. Next 16's
+  // Node-runtime `proxy.ts` gets "nodejs" and keeps it (it never runs there): Edge only.
+  { what: "the pathnames validator", text: /unprefixed_shadow|optional_shadow/, edgeOnly: true },
 ];
 
 /**
@@ -542,7 +547,14 @@ export function middlewareChunkProblems(nextDir) {
   const { files, problems } = middlewareFiles(nextDir);
   if (files.length === 0) return [`no middleware chunk under ${nextDir}`];
   const read = (f) => fs.readFileSync(path.join(nextDir, f), "utf8");
-  for (const { what, text } of MIDDLEWARE_FORBIDDEN) {
+  const edge = fs.existsSync(path.join(nextDir, "server/middleware-manifest.json"))
+    ? Object.values(
+        JSON.parse(fs.readFileSync(path.join(nextDir, "server/middleware-manifest.json"), "utf8"))
+          .middleware ?? {},
+      ).length > 0
+    : false;
+  for (const { what, text, edgeOnly } of MIDDLEWARE_FORBIDDEN) {
+    if (edgeOnly && !edge) continue;
     const hits = files.filter((f) => text.test(read(f)));
     if (hits.length) problems.push(`${what} is in the middleware chunk: ${hits.join(", ")}`);
     const server = fs

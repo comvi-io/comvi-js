@@ -276,15 +276,20 @@ function builtNext({ middleware, server, layout = "edge" }) {
   return dir;
 }
 
-const SERVER = 'throw Error(`two copies of @comvi/core: ${v}, 1`);p(r,"`headers()`");';
+const SERVER =
+  'throw Error(`two copies of @comvi/core: ${v}, 1`);p(r,"`headers()`");v(p,"unprefixed_shadow");';
 
 for (const layout of ["edge", "node proxy"]) {
   test(`middleware chunk (${layout}): the server's core and next/headers are problems`, () => {
     const dir = builtNext({ middleware: SERVER, server: SERVER, layout });
     const problems = middlewareChunkProblems(dir);
-    assert.equal(problems.length, 2);
+    // The validator is checked in the Edge layout only: Next 16's Node proxy keeps it
+    // (Next inlines NEXT_RUNTIME "nodejs" there; lot B-Next follow-up).
+    assert.equal(problems.length, layout === "edge" ? 3 : 2);
     assert.match(problems[0], /core's instance code is in the middleware chunk/);
     assert.match(problems[1], /next\/headers is in the middleware chunk/);
+    if (layout === "edge")
+      assert.match(problems[2], /pathnames validator is in the middleware chunk/);
   });
 
   test(`middleware chunk (${layout}): routing alone passes`, () => {
@@ -296,7 +301,7 @@ for (const layout of ["edge", "node proxy"]) {
 test("middleware chunk: a marker the server build does not have fails the control", () => {
   const dir = builtNext({ middleware: "export const r = 1;", server: "export const s = 1;" });
   const problems = middlewareChunkProblems(dir);
-  assert.equal(problems.length, 2);
+  assert.equal(problems.length, 3);
   for (const p of problems) assert.match(p, /^control: .* is nowhere in the server build/);
 });
 

@@ -2348,3 +2348,17 @@ Provisional, owner 30.11.2026 — final ceilings are set by the owner at release
 | fw-next-middleware-edge | 3,699 (old fixture: a literal config, default conditions) | 6,632 (fixture in the documented shape: `defineRouting` from the root under `react-server`, a `[param]` map) |      5,819 → 6,964 | the fixture change itself: the server `defineRouting` and its build-time check (validator, error table) are in the Edge graph of every documented app (6,595 B at `b5a8aee6` with the core's round 2); the fix round's own code +37 (the `NEXT_PHASE` guard, the dotted-slug and displaced-key development warnings' imports) |
 | fw-next-client-default  |                                        7,941 (`a689580e`) |                                                                                                        8,025 |  8,339 (unchanged) | lot B-Next +56 (the same-content map cache in `RoutingProvider` +52, +4 module order), the fix round +28 (one href normalization, the query-only object)                                                                                                                                                                      |
 | fw-next-plugin-node     |                                                    12,403 |                                                                                                       12,520 | 13,024 (unchanged) | `withComvi` throws on Next's own `i18n` (+117)                                                                                                                                                                                                                                                                                |
+
+## 2026-12-01: lot B-Next follow-up (the validator out of the Edge graph), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. The server
+`defineRouting` checks during the build only where `process.env.NEXT_RUNTIME !== "edge"`. Next
+inlines `NEXT_RUNTIME` in its middleware builds (probed): `"edge"` in Next 15's Edge middleware
+(webpack), where the check and the validator fall out; `"nodejs"` in Next 16's Node-runtime
+`proxy.ts` (Turbopack), where the check stays (dead at runtime: `NEXT_PHASE` is unset there).
+Both rows build the documented app and define `NEXT_RUNTIME` as Next does.
+
+| Row                                      | before |                                                        after |        budget |
+| ---------------------------------------- | -----: | -----------------------------------------------------------: | ------------: |
+| fw-next-middleware-edge (`"edge"`)       |  6,632 | 3,904 (−2,728: the check, the validator and its error table) | 6,964 → 4,100 |
+| fw-next-proxy-node (`"nodejs"`, new row) |      — |                                                        6,631 |         6,963 |

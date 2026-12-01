@@ -65,6 +65,16 @@ describe("routing configuration checks in the built files", () => {
     );
   });
 
+  it("defineRouting under NEXT_RUNTIME=edge never checks, even in the build phase (the Edge middleware graph drops the check)", async () => {
+    duringBuild();
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    expect(await call("index.server.js", "defineRouting")).toBe("no error");
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    expect(await call("index.server.js", "defineRouting")).toBe(
+      "[@comvi/next] `pathname` (unknown_key).",
+    );
+  });
+
   it("defineRouting on the server checks nothing at production runtime (next start, any NEXT_PHASE but the build)", async () => {
     expect(await call("index.server.js", "defineRouting")).toBe("no error");
     vi.stubEnv("NEXT_PHASE", "phase-production-server");
