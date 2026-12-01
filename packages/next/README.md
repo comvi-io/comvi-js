@@ -583,6 +583,10 @@ Limits:
   `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
   current URL's query and hash (as `@nuxtjs/i18n` does), read from the browser after
   hydration: the server HTML has neither.
+- The reselection writes no cookie, but where its answer is a redirect to a prefixed URL
+  (`localePrefix: "always"`, or `redirectOn: "all"` to a locale other than the default), that
+  request names its locale by the prefix and records it, as any prefixed URL does: one visit to
+  a page without German moves a `de` cookie to `en`.
 - The 404 of a page outside i18n or of a locale switched off is your root not-found
   (`app/not-found.tsx`), not `app/[locale]/not-found.tsx`, which Next.js renders only for
   `notFound()` inside `[locale]`.
