@@ -56,3 +56,7 @@ const entry: DomainConfig<"en"> = { domain: "example.com", defaultLocale: "en", 
 const plugin: RoutingPlugin = domains;
 const options: AlternateLinksOptions = { origin: "https://example.com" };
 void [mode, entry, plugin, options];
+
+// Review R4 #1: getAlternates takes no `domain` (SEO URLs are always on each locale's home).
+// @ts-expect-error `domain` is not an option of getAlternates
+getAlternates(routing, { locale: "de", href: "/about", domain: "example.com" });

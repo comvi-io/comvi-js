@@ -141,11 +141,14 @@ function collect(
   return collectAlternates(locales, defaultLocale, locale, langs, (l) => url(l) || undefined);
 }
 
-/** The options of {@link getAlternates}: `getPathname`'s, plus translated parameter values. */
+/**
+ * The options of {@link getAlternates}: `getPathname`'s but `domain` (SEO URLs are always on each
+ * locale's home), plus translated parameter values.
+ */
 export interface AlternatesOptions<
   K extends string = string,
   T extends string = string,
-> extends GetPathnameOptions<K> {
+> extends Omit<GetPathnameOptions<K>, "domain"> {
   /**
    * Translated parameter values per locale (routing contract 5.2), the same map
    * `<LocaleParams value>` takes: hreflang and canonical name each locale's own slug.
