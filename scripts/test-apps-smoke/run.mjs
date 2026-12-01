@@ -184,6 +184,22 @@ function commonChecks({ lang }) {
 
 const NEXT_LANG = { en: "en", uk: "uk", ar: "ar" };
 
+/**
+ * An empty segment after many segments (`/a/…/a//`), the request an unprefixed root catch-all
+ * once matched in exponential work (review R2b, B1): answered, in any status, with a normal
+ * request sent alongside answered too, at 20 and at 40 segments (40: 2^20 times the work of 20
+ * under the old pattern). Linearity itself is counted at the regex level (the property gate,
+ * `tests/pathnames-patterns.test.ts`); here, that the built app answers.
+ */
+function hostileChecks(extra = {}) {
+  return [20, 40].map((n) => ({
+    name: `an empty segment after ${n} segments is answered, and so is / alongside it`,
+    path: "/a".repeat(n) + "//",
+    alongside: "/",
+    ...extra,
+  }));
+}
+
 /** The Nuxt apps: the common checks, plus a Nitro route on `useTranslation(event)`. */
 function nuxtChecks() {
   const translate = { locale: "uk", home: UK_HOME, adminTitle: "Панель адміністратора" };
@@ -203,6 +219,7 @@ function nuxtChecks() {
       status: 200,
       json: { locale: "de", home: "Startseite", adminTitle: "Admin-Dashboard" },
     },
+    ...hostileChecks(),
   ];
 }
 const NUXT_LANG = { en: "en-US", uk: "uk-UA", ar: "ar-SA", arDir: true };
@@ -231,6 +248,7 @@ function neverChecks() {
     },
     { name: "a page outside i18n is served", path: "/internal", status: 200 },
     { name: "a page outside i18n with a prefix is a 404", path: "/de/internal", status: 404 },
+    ...hostileChecks(),
   ];
 }
 
@@ -488,6 +506,7 @@ function domainChecks() {
         origins: HOMES,
       })),
     ),
+    ...hostileChecks({ host: DOMAIN("a") }),
   ];
 }
 
@@ -598,6 +617,7 @@ function neverDomainChecks() {
       redirectTo: `${b}/de/ueber-uns`,
       origins: HOMES,
     },
+    ...hostileChecks({ host: DOMAIN("a") }),
   ];
 }
 const STATIC_TEXT = "cannot be used with a static build";
@@ -1798,27 +1818,33 @@ async function smoke(name) {
           // Lot D1: a row naming a `host` sends it as `Host` (fetch cannot; node:http can, and
           // sends any text a client could, a hostile one included).
           const headers = { "accept-language": "en", ...check.headers };
-          if (check.host !== undefined)
-            problems = evaluate(
-              check,
-              await hostGet(server.port, check.path, check.host, headers, !!app.https),
-            );
-          else {
-            const res = await fetch(`${base}${check.path}`, {
+          const send = async (path) => {
+            if (check.host !== undefined)
+              return hostGet(server.port, path, check.host, headers, !!app.https);
+            const res = await fetch(`${base}${path}`, {
               redirect: "manual",
               // An explicit default: undici otherwise sends `accept-language: *`,
               // which the locale detection reads as a preference.
               headers,
               signal: AbortSignal.timeout(15_000),
             });
-            problems = evaluate(check, {
+            return {
               status: res.status,
               location: res.headers.get("location"),
               setCookie: res.headers.getSetCookie(),
               headers: res.headers,
               body: await res.text(),
-            });
-          }
+            };
+          };
+          // `alongside`: a second request sent at the same time, answered 200 (the server is
+          // not held by the first)
+          const [response, other] = await Promise.all([
+            send(check.path),
+            check.alongside === undefined ? undefined : send(check.alongside),
+          ]);
+          problems = evaluate(check, response);
+          if (other && other.status !== 200)
+            problems.push(`${check.alongside} sent alongside is ${other.status}, expected 200`);
         } catch (error) {
           problems = [`request failed: ${error.message}`];
         }
