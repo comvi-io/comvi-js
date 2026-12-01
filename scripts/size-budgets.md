@@ -2354,3 +2354,15 @@ the measured value: budget = ceiling = ceil(measured × 1.05).
 Measured with `scripts/size-check.mjs`'s own `runSizeCheck` on the three rows, the runtime files
 reverted to `a689580e` and put back one at a time (client 10,948 → 12,310 → 12,737 → 12,852 →
 12,964; server 11,421 → 12,772 → 13,205 → 13,330 → 13,430). gzip is not additive across rows.
+
+Re-measured after merging `routing/integration` @ `4ec3c616` (B1r round 2) into the lot, same rule:
+
+| Row            | Integration `4ec3c616` | This lot after the merge |    Budget → new | Lot's cost |
+| -------------- | ---------------------: | -----------------------: | --------------: | ---------: |
+| fw-nuxt-client |                 10,981 |                   13,079 | 13,613 → 13,733 |     +2,098 |
+| fw-nuxt-server |                 11,455 |                   13,546 | 14,102 → 14,224 |     +2,091 |
+| fw-nuxt-module |                 18,649 |                   23,009 | 23,803 → 24,160 |     +4,360 |
+
+The split per piece is the one above (measured before the merge); the merge adds the round-2
+core (`localeOf`, case-insensitive `localeFreeSegment`, the `finishUrl` prefix rule, the new
+checks) to what the lot's files pull in.
