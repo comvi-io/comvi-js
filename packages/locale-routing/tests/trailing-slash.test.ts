@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alternatesOf,
+  checkFrameworkSlash,
   checkRoutingOptions,
   compilePathnames,
   DEFINE_ROUTING_KEYS,
@@ -134,5 +135,28 @@ describe("pages of the map: links, canonical and hreflang agree; the matcher is 
 
   it("the matcher reads a URL with one trailing slash as the same page", () => {
     expect(resolvePath(c, "/ueber-uns/", "de")).toMatchObject({ t: 0, key: "/about" });
+  });
+});
+
+describe("checkFrameworkSlash: the framework's own redirect must agree", () => {
+  it("nothing to check where ours is unset or the framework's is unknown or equal", () => {
+    for (const [ours, framework] of [
+      [undefined, true],
+      [undefined, false],
+      [true, undefined],
+      [true, true],
+      [false, false],
+    ] as const)
+      expect(() => checkFrameworkSlash("@comvi/next", ours, framework, "x")).not.toThrow();
+  });
+
+  it("a difference either way is slash_mismatch", () => {
+    for (const [ours, framework] of [
+      [true, false],
+      [false, true],
+    ] as const)
+      expect(() => checkFrameworkSlash("@comvi/next", ours, framework, "x")).toThrow(
+        expect.objectContaining({ code: "slash_mismatch" }),
+      );
   });
 });

@@ -248,8 +248,10 @@ function respond(
     const map = compilePathnames(settings.pathnames as PathnamesMap | undefined, false);
     const canonical = toCanonical(map, rest, result.locale!);
     const want = `/${result.locale}${canonical === "/" ? "" : canonical}`;
-    expect(rewrite ? new URL(rewrite).pathname : req.path, `${req.path}: the page dispatched`).toBe(
-      want,
+    // `next()` leaves the request's one trailing slash (5.7: `/de/` is the root of `de`).
+    const dispatched = rewrite ? new URL(rewrite).pathname : req.path;
+    expect(dispatched.replace(/(.)\/$/, "$1"), `${req.path}: the page dispatched`).toBe(
+      want.replace(/(.)\/$/, "$1"),
     );
   }
   const answer: PolicyResponse = {

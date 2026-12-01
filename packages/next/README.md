@@ -604,6 +604,38 @@ a page owns it), and a page's own records, a listed catch-all included, answer b
 locale's templates. `@comvi/next` routes the App Router: do not set Next.js's own `i18n` option
 (the Pages Router's locale routing), which takes the prefix first; `withComvi()` throws on it.
 
+## Trailing slash
+
+Unset, a URL keeps the slash its href was written with. `trailingSlash: true` ends every URL Comvi
+generates with one `/`: `<Link>`, the router, `getPathname()`, `getAlternates()` and the `Location`
+of every middleware redirect. Set the same value in next.config: Next.js redirects (308) every URL
+that disagrees with its own `trailingSlash` before the middleware runs, so a difference would cost
+every link one more hop. `defineRouting` throws `slash_mismatch` in development and in `next build`
+when the two differ:
+
+```ts title="src/i18n/routing.ts"
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  trailingSlash: true, // next.config: { trailingSlash: true }
+});
+```
+
+```ts title="next.config.ts"
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi()({ trailingSlash: true });
+```
+
+- The root of a prefixed locale is `/de/`; the unprefixed root stays `/`.
+- No slash follows a last segment with a dot (`/files/report.pdf`), as Next.js does; `%2E` is not a
+  dot, and the locale prefix does not count (`/de/v1.2/guide/`).
+- The middleware never redirects for a slash alone: `/de/about` and `/de/about/` are the same page.
+  Next.js's own redirect makes the URL canonical.
+- `trailingSlash: false` writes none, the prefixed root included (`/de`).
+
 ## Routing configuration errors
 
 `defineRouting` checks the routing in development and during `next build`, on the server,
@@ -657,6 +689,7 @@ to the wrong page. The codes:
 | `param_value`        | gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away                                                                               |
 | `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                                      |
 | `param_unknown`      | translates a parameter its key does not have                                                                                                                      |
+| `slash_mismatch`     | differs from the framework's own trailing-slash setting, which redirects every URL that disagrees                                                                 |
 
 ## Troubleshooting
 

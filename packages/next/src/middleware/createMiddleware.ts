@@ -95,7 +95,25 @@ export function createMiddleware(config: MiddlewareConfig) {
     (detection ? detection.resolveAcceptLanguage : undefined) ?? resolveAcceptLanguage;
   // Compiled once per map object (the core caches it); no map, nothing compiled.
   const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
-  const routing = { defaultLocale, localePrefix, locales };
+  // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
+  const { trailingSlash } = config;
+  const routing = { defaultLocale, localePrefix, locales, trailingSlash };
+
+  /**
+   * A redirect's URL: `pathname` (generated, no base path) and `search` on the request's
+   * origin and base path. Without `trailingSlash` it is Next's own URL object, which keeps the
+   * slash the request carried (lot B, unchanged); with it, a plain URL, so the slash is the
+   * policy's (Next's URL object would put back the request's).
+   */
+  const locationOf = (request: NextRequest, pathname: string, search: string): URL | string => {
+    if (trailingSlash === undefined) {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname;
+      url.search = search;
+      return url;
+    }
+    return new URL(request.nextUrl.basePath + pathname + search, request.url);
+  };
 
   return function middleware(request: NextRequest): NextResponse {
     // Duplicate slashes are not a route: `//de/about` is the same request as
@@ -161,12 +179,14 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (page.t === 2) {
         // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
         // what the request named is that page) one redirect there, unprefixed, no cookie.
-        const own = pathOf(compiled!, page, locale)! + slash;
+        const own = finishUrl(
+          { ...routing, localePrefix: "never" },
+          pathOf(compiled!, page, locale)! + slash,
+          locale,
+        );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
           return NextResponse.next();
-        const url = request.nextUrl.clone();
-        url.pathname = own;
-        return NextResponse.redirect(url);
+        return NextResponse.redirect(locationOf(request, own, request.nextUrl.search));
       }
       // One reselection: the same sources in the same order, a locale kept only where the
       // page has a URL (the core's `hasUrl` with the locales: the URL-level identity rule, no encoder); the page and its captures stay, the path is not read again.
@@ -199,15 +219,14 @@ export function createMiddleware(config: MiddlewareConfig) {
       withoutTrailingSlash(encodePath(pathname)) !==
       withoutTrailingSlash(encodePath(publicPathname));
     if (isRedirect) {
-      const url = request.nextUrl.clone();
-      url.pathname = publicPathname;
       // A locale query parameter the request carries names the locale the redirect
       // goes to, or the next request would select the stale one again. Other
       // parameters stay as they were written.
-      if (queryParam && url.searchParams.has(queryParam)) {
-        url.search = setQueryParamInSuffix(url.search, queryParam, locale);
+      let { search } = request.nextUrl;
+      if (queryParam && request.nextUrl.searchParams.has(queryParam)) {
+        search = setQueryParamInSuffix(search, queryParam, locale);
       }
-      response = NextResponse.redirect(url);
+      response = NextResponse.redirect(locationOf(request, publicPathname, search));
     } else {
       // The internal path is the page's key with its captures (Next's file router dispatches
       // it), or the rest as it is off the map. The segment is the locale code.

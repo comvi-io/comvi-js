@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  checkFrameworkSlash,
   checkRoutingOptions,
   compilePathnames,
   encodeCaptures,
@@ -96,6 +97,11 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     },
   ],
   invalid_value: [
+    {
+      why: "a trailingSlash that is not a boolean (5.7)",
+      run: () => checkRoutingOptions({ trailingSlash: "always" }, MIDDLEWARE_KEYS, PKG),
+      message: /`trailingSlash` must be one of true, false\.$/,
+    },
     {
       why: "a localePrefix outside the three modes",
       run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
@@ -597,6 +603,14 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         ),
       message:
         /\(`pathnames\["\/posts\/\[slug\]"\]`, "\/blog\/\[slug\]"; as the key "\/posts\/new" it would not\): list the outranking page under the other page's key path, translate/,
+    },
+  ],
+  slash_mismatch: [
+    {
+      why: "trailingSlash true where next.config trailingSlash is false (5.7)",
+      run: () => checkFrameworkSlash(PKG, true, false, "next.config `trailingSlash`"),
+      message:
+        /^\[@comvi\/next\] `trailingSlash` \(true\) differs from the framework's own trailing-slash setting, which redirects every URL that disagrees \(next.config `trailingSlash`: false\): set both to the same value\.$/,
     },
   ],
 };

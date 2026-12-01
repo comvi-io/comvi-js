@@ -361,6 +361,8 @@ export interface ResponseSettings extends RoutingPolicySettings {
   localePrefix?: "always" | "as-needed" | "never";
   /** `false` for a page outside i18n, a locale `false` for a page switched off there (5.3) */
   pathnames?: Record<string, Record<string, string | false> | false>;
+  /** 5.7: the slash of every generated URL and `Location`; unset: as written */
+  trailingSlash?: boolean;
 }
 
 /** What the adapter answers. */
@@ -497,6 +499,10 @@ const NEVER_MAP = {
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
 const PENDING_C1 = {
   nuxt: "pending: the Nuxt adapter lot of C1 (5.3, `false` in pathnames)",
+};
+/** The rows of lot D2 (5.7, 5.9): the core and Next have them; the Nuxt adapter lot of D2 turns them on. */
+const PENDING_D2 = {
+  nuxt: "pending: the Nuxt adapter lot of D2 (5.7 `trailingSlash`, 5.9 `redirectStatusCode`: `later` in the module through the core's ADAPTER_LATER_KEYS)",
 };
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
@@ -1116,6 +1122,42 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "", cookies: EN },
     expected: BYPASS,
     differs: PENDING_C1,
+  },
+  // Lot D2, 5.7: `trailingSlash` shapes every Location; a slash alone never redirects.
+  ...([undefined, true, false] as const).map((trailingSlash): ResponseCase => ({
+    why: `5.7: /de/about under trailingSlash ${String(trailingSlash)} redirects to the slug, slash by the policy`,
+    kind: "document",
+    settings: { ...LITERAL, ...(trailingSlash === undefined ? {} : { trailingSlash }) },
+    request: { path: "/de/about", cookies: DE },
+    expected: {
+      ...to(trailingSlash ? "/de/ueber-uns/" : "/de/ueber-uns", "de"),
+      then: page("de"),
+    },
+    differs: PENDING_D2,
+  })),
+  {
+    why: "5.7: under trailingSlash true a URL without the slash is answered where it stands",
+    kind: "document",
+    settings: { ...LITERAL, trailingSlash: true },
+    request: { path: "/de/ueber-uns", cookies: DE },
+    expected: page("de"),
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.7: / with a de cookie under trailingSlash true redirects to /de/",
+    kind: "document",
+    settings: { ...AS_NEEDED, trailingSlash: true },
+    request: { path: "/", cookies: DE },
+    expected: { ...to("/de/", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.7: /en/about under trailingSlash true: one redirect to /about/, the cookie en",
+    kind: "document",
+    settings: { ...LITERAL, trailingSlash: true },
+    request: { path: "/en/about" },
+    expected: { ...to("/about/", "en", "en"), then: page("en") },
+    differs: PENDING_D2,
   },
 ];
 
