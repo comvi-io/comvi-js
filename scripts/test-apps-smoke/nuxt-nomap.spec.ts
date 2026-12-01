@@ -12,10 +12,10 @@ test("M1: the server HTML: the page's switch and hreflang name the translated sl
     /data-testid="page-switch-de"[^>]*href="\/de\/post\/hallo"|href="\/de\/post\/hallo"[^>]*data-testid="page-switch-de"/,
   );
   expect(html).toContain(
-    '<link rel="alternate" hreflang="de-DE" href="https://example.com/de/post/hallo">',
+    '<link rel="alternate" hreflang="de" href="https://example.com/de/post/hallo">',
   );
   expect(html).toContain(
-    '<link rel="alternate" hreflang="uk-UA" href="https://example.com/uk/post/pryvit">',
+    '<link rel="alternate" hreflang="uk" href="https://example.com/uk/post/pryvit">',
   );
 });
 

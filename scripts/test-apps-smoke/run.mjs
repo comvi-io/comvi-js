@@ -328,7 +328,7 @@ function d2Checks() {
       lang: "de-DE",
       has: [
         'rel="canonical" href="https://example.com/de/ueber-uns/"',
-        'hreflang="en-US" href="https://example.com/about/"',
+        'hreflang="en" href="https://example.com/about/"',
       ],
     },
     {
@@ -338,7 +338,7 @@ function d2Checks() {
       status: 200,
       has: [
         'rel="canonical" href="https://example.com/de/artikel/node.js"',
-        'hreflang="en-US" href="https://example.com/blog/node.js"',
+        'hreflang="en" href="https://example.com/blog/node.js"',
       ],
     },
     {
@@ -386,7 +386,7 @@ function noSlashChecks() {
       has: [
         'href="/de"',
         'rel="canonical" href="https://example.com/de/ueber-uns"',
-        'hreflang="en-US" href="https://example.com/about"',
+        'hreflang="en" href="https://example.com/about"',
       ],
       hasNot: ['href="/de/"', 'href="https://example.com/de/ueber-uns/"'],
     },
@@ -466,7 +466,7 @@ function domainChecks() {
       lang: "fr-FR",
       has: [
         `rel="canonical" href="${c}/a-propos"`,
-        `hreflang="de-DE" href="${b}/ueber-uns"`,
+        `hreflang="de" href="${b}/ueber-uns"`,
         `hreflang="x-default" href="${a}/about"`,
       ],
       linkHas: [
@@ -498,10 +498,7 @@ function domainChecks() {
       headers: DOC,
       status: 200,
       lang: "de-DE",
-      has: [
-        `rel="canonical" href="${b}/shop/hammer-de"`,
-        `hreflang="en-US" href="${a}/shop/hammer"`,
-      ],
+      has: [`rel="canonical" href="${b}/shop/hammer-de"`, `hreflang="en" href="${a}/shop/hammer"`],
       origins: HOMES,
     },
     {
@@ -652,8 +649,8 @@ function neverDomainChecks() {
       ],
       // es, uk and ar share a's URL with its default en
       linkHasNot: ['hreflang="es"', 'hreflang="uk"', 'hreflang="ar"'],
-      has: [`hreflang="fr-FR" href="${c}/a-propos"`],
-      hasNot: ['hreflang="es-ES"'],
+      has: [`hreflang="fr" href="${c}/a-propos"`],
+      hasNot: ['hreflang="es"'],
       origins: HOMES,
     },
     {
@@ -782,7 +779,7 @@ function baseChecks() {
         'href="/shop/de"',
         'href="/shop/en/about"',
         'rel="canonical" href="https://example.com/shop/de/ueber-uns"',
-        'hreflang="en-US" href="https://example.com/shop/en/about"',
+        'hreflang="en" href="https://example.com/shop/en/about"',
       ],
     },
   ];
@@ -812,7 +809,7 @@ function prefixesChecks() {
       lang: "de-AT",
       has: [
         'hreflang="de-AT" href="https://example.com/at/about"',
-        'hreflang="uk-UA" href="https://example.com/v1.ua/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81"',
+        'hreflang="uk" href="https://example.com/v1.ua/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81"',
       ],
     },
     {

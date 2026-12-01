@@ -1170,7 +1170,7 @@ test("19b: pathnames, canonical and hreflang name each locale's own path of the 
   const about = await (await get(request, UK_ABOUT)).text();
   expect(about).toContain(`<link rel="canonical" href="https://example.com${UK_ABOUT}">`);
   expect(about).toContain(
-    '<link rel="alternate" hreflang="de-DE" href="https://example.com/de/ueber-uns">',
+    '<link rel="alternate" hreflang="de" href="https://example.com/de/ueber-uns">',
   );
 });
 
@@ -1356,7 +1356,7 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
   expect(testAttr(post, "page-link-uk", "href")).toBe("/uk/post/pryvit");
   expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hello");
   const promo = (await enter(request, "/promo")).html;
-  expect(promo).not.toContain('hreflang="de-DE"');
+  expect(promo).not.toContain('hreflang="de"');
   expect(promo).toContain(link("uk-UA", "/uk/akciya"));
   const inert = /<a\b[^>]*data-testid="promo-de"[^>]*>/.exec(promo)?.[0] ?? "";
   expect(inert).toContain('role="link"');
@@ -1375,7 +1375,7 @@ test("21b2: useLocaleParams is per request: concurrent renders with an await bef
   const urls = Array.from({ length: 20 }, (_, i) => (i % 2 ? "/post/hello" : "/post/world"));
   const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
   pages.forEach((html, i) => {
-    const de = /<link rel="alternate" hreflang="de-DE" href="([^"]*)">/.exec(html)?.[1];
+    const de = /<link rel="alternate" hreflang="de" href="([^"]*)">/.exec(html)?.[1];
     expect([urls[i], de]).toEqual([
       urls[i],
       `https://example.com/de/beitrag/${urls[i] === "/post/hello" ? "hallo" : "welt"}`,

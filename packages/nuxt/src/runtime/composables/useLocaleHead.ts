@@ -226,7 +226,8 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
           if (url)
             link.push({
               rel: "alternate",
-              hreflang: locale === "x-default" ? locale : localeObjects[locale]?.language || locale,
+              // the code, as the `Link` header and `@comvi/next` write it (one vocabulary)
+              hreflang: locale,
               href: url,
             });
         }

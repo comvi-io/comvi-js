@@ -369,7 +369,7 @@ describe("useLocaleHead", () => {
     };
   };
 
-  it("reads `language` everywhere: lang, dir, og:locale and every hreflang come from it", () => {
+  it("reads `language` for lang, dir and og:locale; hreflang keeps the code, as the Link header and Next (review R2d S7)", () => {
     // A locale whose code is not a language tag: each reader that looked at another
     // field would fall back to the code `brand-x`, and the expectations below would fail.
     setMockRoute({ path: "/brand-x/about", fullPath: "/brand-x/about" });
@@ -396,8 +396,8 @@ describe("useLocaleHead", () => {
     const links = head.link as Array<Record<string, string>>;
     expect(links.filter((link) => link.hreflang).map((link) => link.hreflang)).toEqual([
       "en",
-      "ar-SA",
-      "de-DE",
+      "brand-x",
+      "de",
       "x-default",
     ]);
   });
@@ -466,7 +466,7 @@ describe("useLocaleHead", () => {
     expect(head.meta).toContainEqual({ property: "og:locale:alternate", content: "zh_Hant_TW" });
   });
 
-  it("uses each locale's language for the hreflang of its alternate link", () => {
+  it("writes each locale's code as the hreflang of its alternate link, `language` or not", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
@@ -479,7 +479,7 @@ describe("useLocaleHead", () => {
       Record<string, string>
     >;
 
-    expect(links.map((link) => link.hreflang)).toEqual(["en", "de-DE", "uk-UA", "fr", "x-default"]);
+    expect(links.map((link) => link.hreflang)).toEqual(["en", "de", "uk", "fr", "x-default"]);
   });
 
   it("falls back to the locale code for a locale that has no locale object", () => {

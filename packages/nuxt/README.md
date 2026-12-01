@@ -299,7 +299,9 @@ choice and redirects to the public path; the locale on screen gets its public pa
 unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead()` adds canonical, hreflang and `og:locale`
-([Nuxt guide](https://comvi.io/docs/i18n/nuxt)).
+([Nuxt guide](https://comvi.io/docs/i18n/nuxt)). A locale object's `language` (`{ code: "en",
+language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
+header, is the locale's code.
 
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
