@@ -99,6 +99,23 @@ describe("useTranslation(event)", () => {
     );
   });
 
+  it("review R2a: a failed namespace is asked for once per request and locale, not on every call", async () => {
+    let calls = 0;
+    const failing: Loader = async () => {
+      calls++;
+      throw new Error("down");
+    };
+    setComviOptions({}, () => ({ loader: failing }));
+    const e = event();
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    expect(calls).toBe(1);
+    // another request asks again
+    await expect(useTranslation(event())).rejects.toThrow("failed to load: down");
+    expect(calls).toBe(2);
+  });
+
   it("calls the options factory with the request's event", async () => {
     const factory = vi.fn(() => ({ loader }));
     setComviOptions({}, factory);

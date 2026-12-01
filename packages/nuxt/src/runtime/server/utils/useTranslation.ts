@@ -63,6 +63,9 @@ export interface UseTranslationResult<NS extends string = "default"> {
 /** The namespace `t()` reads: `default` for no `ns` or `ns: undefined`, else the name. */
 type RouteNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined | NotDeclared>;
 
+/** The `load(ns)` each server instance made, by namespace. */
+const LOADS = new WeakMap<I18n, Map<string, Promise<Error | undefined>>>();
+
 const KEY = "__comviByLocale";
 
 /**
@@ -154,7 +157,14 @@ export async function useTranslation<NS extends string = "default">(
   // A failure is reported through `onError`, and fails the route too (review R5 F-NUXT-1): a
   // server route's answer is not a page that can show a fallback, so a loader that does not work
   // in Nitro must not answer keys without a word.
-  const failed = await i18n.load(n);
+  // Once per instance (a request and locale): a second call reads the first one's answer, a
+  // failure included, as the core's own rule for a failed pair (asked for again only by an
+  // explicit `i18n.load(ns)`).
+  let loads = LOADS.get(i18n);
+  if (!loads) LOADS.set(i18n, (loads = new Map()));
+  let pending = loads.get(n);
+  if (!pending) loads.set(n, (pending = i18n.load(n)));
+  const failed = await pending;
   if (failed)
     throw Object.assign(
       new Error(
