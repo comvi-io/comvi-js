@@ -185,6 +185,9 @@ describe.each([
     expect(useLocalePath()("", "de")).toBe("");
     expect(useLocaleRoute()("", "de")).toBeUndefined();
     expect(useLocalePath()("/", "en")).toBe("/");
+    // fix N6: useRouteConfig too.
+    expect(useRouteConfig().getPathname({ locale: "de", href: "" })).toBe("");
+    expect(useRouteConfig().getPathname({ locale: "en", href: "/" })).toBe("/");
   });
 
   it.each([

@@ -42,6 +42,8 @@ export function useRouteConfig() {
    * Converts a path to include the correct locale prefix based on configuration
    */
   function getPathname({ locale, href }: GetPathnameOptions): string {
+    // `""` is "no URL" everywhere (lot D2); the root is written "/".
+    if (href === "") return "";
     // The prefix by mode and the slash policy (5.7), the core's URL stages.
     const { pathname, suffix } = splitPathAndSuffix(href);
     return finishUrl(routing, pathname, locale) + suffix;
