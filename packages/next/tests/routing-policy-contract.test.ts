@@ -27,7 +27,8 @@ import {
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
-import { isAppNavigation } from "../src/routing/localeSwitch";
+import { getSwitchRouting, isAppNavigation } from "../src/routing/localeSwitch";
+import { getCanonicalPathname, localizeHref } from "../src/routing/utils";
 import {
   compilePathnames,
   extractLocaleFromPath,
@@ -90,7 +91,8 @@ function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "docum
     response,
     status: response.status,
     location,
-    locale: response.headers.get("x-comvi-locale")!,
+    // `null`: i18n bypassed (5.3), no locale header.
+    locale: response.headers.get("x-comvi-locale"),
     written: (name && response.cookies.get(name)) || undefined,
     config,
   };
@@ -131,7 +133,36 @@ function respond(
   kind: Kind,
   from: string | undefined,
   expected: PolicyResponse,
+  switchTo?: string,
 ): PolicyResponse {
+  if (switchTo !== undefined) {
+    // An inert switch (5.3): the switcher's link to `switchTo` on `from` (`usePathname()` +
+    // `<Link locale>`, both through the adapter's own helpers) has no URL, so nothing is
+    // requested and nothing written; the answer is the page the browser stays on, as a
+    // request that writes nothing (a client-router fetch) sees it.
+    expect(req.path).toBe("");
+    const routing = defineRouting({
+      locales: [...POLICY_LOCALES],
+      defaultLocale: POLICY_DEFAULT_LOCALE,
+      ...settings,
+    } as Parameters<typeof defineRouting>[0]);
+    const fromLocale = run(settings, { ...req, path: from! }, "fetch").locale!;
+    const canonical = getCanonicalPathname(
+      stripLocalePrefix(from!, routing.locales),
+      routing,
+      fromLocale,
+    );
+    expect(localizeHref(canonical, switchTo, getSwitchRouting(routing)), "the switch link").toBe(
+      "",
+    );
+    const stay = run(settings, { ...req, path: from! }, "fetch");
+    return {
+      status: stay.status as 200,
+      location: stay.location,
+      locale: stay.locale,
+      cookie: null,
+    };
+  }
   const result = run(settings, req, kind);
   let cookie = result.written ? result.written.value : null;
   if (kind === "switch" && isAppNavigation(req.path)) {
@@ -143,19 +174,33 @@ function respond(
     const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
     const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
     const previous = from
-      ? run(settings, { ...req, path: from }).locale
+      ? (run(settings, { ...req, path: from }).locale ?? undefined)
       : (expected.locale ?? undefined);
-    cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
+    cookie = cookieAfterNavigation(routing, previous, result.locale!, req.path) ?? null;
   }
-  if (result.status === 200) {
+  const rewrite = result.response.headers.get("x-middleware-rewrite");
+  if (expected.status === 404) {
+    // 5.3: Next's own not-found route (probe 1: the app's root not-found, status 404).
+    expect(rewrite && new URL(rewrite).pathname, `${req.path}: the 404`).toBe("/_not-found");
+    return {
+      status: 404,
+      location: result.location,
+      locale: result.locale,
+      cookie: result.written ? result.written.value : null,
+    };
+  }
+  if (result.status === 200 && result.locale === null) {
+    // 5.3, bypassed: no rewrite, no locale request header; Next serves the path as it is.
+    expect(rewrite, `${req.path}: bypassed`).toBeNull();
+    expect(result.response.headers.get("x-middleware-request-x-comvi-locale")).toBeNull();
+  } else if (result.status === 200) {
     // Fix round C7: the page a 200 dispatches to, not only status and locale. The internal
     // path Next's file router gets is `/<locale>` + the page's canonical path, here from the
     // core's `toCanonical` (not the middleware's own call); `next()` leaves the request path.
     const rest = stripLocalePrefix(req.path, result.config.locales);
     const map = compilePathnames(settings.pathnames as PathnamesMap | undefined, false);
-    const canonical = toCanonical(map, rest, result.locale);
+    const canonical = toCanonical(map, rest, result.locale!);
     const want = `/${result.locale}${canonical === "/" ? "" : canonical}`;
-    const rewrite = result.response.headers.get("x-middleware-rewrite");
     expect(rewrite ? new URL(rewrite).pathname : req.path, `${req.path}: the page dispatched`).toBe(
       want,
     );
@@ -189,8 +234,8 @@ function respond(
 describe("routing-policy contract (next): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
     "$kind: $why",
-    ({ settings, request: req, kind, from, expected }) => {
-      expect(respond(settings, req, kind, from, expected)).toEqual(expected);
+    ({ settings, request: req, kind, from, expected, switchTo }) => {
+      expect(respond(settings, req, kind, from, expected, switchTo)).toEqual(expected);
       ran++;
     },
   );
