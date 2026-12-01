@@ -26,7 +26,7 @@ static site or Web Components; with a framework, install it beside the binding.
 
 ```bash
 npm install @comvi/core
-# Node 20 or newer. ESM only. No dependencies.
+# Node 22 or newer. ESM only. No dependencies.
 ```
 
 `@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`

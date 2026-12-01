@@ -74,8 +74,7 @@ npm install @comvi/core
 The packages are ESM-only and released together, so install the same version of every
 `@comvi/*` package. With two copies of `@comvi/core` in one app nothing fails at import: an error
 that names both versions is thrown when an instance created by one copy reaches code of the other
-(a binding, or `@comvi/core/format`). The runtime packages need Node 20 or newer (`@comvi/nuxt`
-22.20), `@comvi/cli` and `@comvi/vite-plugin` Node 22. An example that does not open in StackBlitz
+(a binding, or `@comvi/core/format`). Every package needs Node 22 or newer. An example that does not open in StackBlitz
 runs locally: [examples](examples/README.md).
 
 ## Quick start

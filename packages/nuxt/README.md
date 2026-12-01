@@ -25,7 +25,7 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 ## Install
 
 ```bash
-npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22.20 or newer
+npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22 or newer
 ```
 
 `@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
