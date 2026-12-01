@@ -2861,3 +2861,13 @@ cap to the measured increment.
 | fw-nuxt-client             |          10,735 |        10,950 |   11,010 | 11010                                        |
 | fw-nuxt-server             |          11,176 |        11,400 |   11,469 | 11469                                        |
 | fw-nuxt-module             |          15,110 |        15,110 |   15,617 | 15617                                        |
+
+## 2026-12-01: merge K2 (release/0.8-base @ 1d298d4e into routing/integration), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. The budgets
+file keeps the routing side's rows and shapes. `pnpm size` on the merge measures every one of the
+38 rows within its budget, and the bytes (min+gz) are identical, row for row, to `pnpm size` on
+`routing/integration` @ 255f0275 alone (fresh install and build in a separate checkout, since
+removed): lot K2 changes types only and adds **0 B**. No row is rebaselined. The K2 entry above
+records the budgets K2 set on its own line; the routing rebaselines of the same rows (budget =
+ceil(measured × 1.05)) are the ones in effect.
