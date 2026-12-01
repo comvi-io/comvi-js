@@ -46,11 +46,32 @@ describe("source gate: a redirect status comes only from redirectStatus", () => 
         /sendRedirect\s*\(/,
         /setResponseStatus\s*\(\s*[^,)]*,\s*30\d/,
         /navigateTo\s*\([^)]*,\s*30\d/,
-        /\b30[1278]\b/,
+        /\b30[12378]\b/,
       ])
         if (pattern.test(text)) found.push(`${relative(RUNTIME, file)}: ${pattern}`);
     }
     expect(found).toEqual([]);
+  });
+
+  it("exactly one navigateTo( in runtime code, and its redirectCode is the one redirectStatus gives (fix N1)", () => {
+    const calls: string[] = [];
+    const codes: string[] = [];
+    for (const file of files(RUNTIME)) {
+      const text = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[^:])\/\/.*$/gm, "$1");
+      for (const m of text.matchAll(/\bnavigateTo\s*\(/g))
+        calls.push(`${relative(RUNTIME, file)}@${m.index}`);
+      // Every `redirectCode` is either the binding of redirectStatus(...) or that binding passed on.
+      for (const m of text.matchAll(/redirectCode\b[^\n]*/g)) codes.push(m[0]);
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^middleware\/i18n\.global\.ts@/);
+    expect(codes.length).toBeGreaterThan(0);
+    for (const line of codes)
+      expect(line, line).toMatch(
+        /^redirectCode = redirectStatus\(|^redirectCode, external: true \} : \{ redirectCode \}\);$/,
+      );
   });
 
   it("the middleware asks redirectStatus", () => {
