@@ -9,7 +9,7 @@ import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig, useRoutingDest } from "./context";
 import { crossDomain, isNoUrl, localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
 
-/** What the inert link drops besides `on*` handlers (design note D.6). */
+/** What the inert link drops besides `on*` handlers. */
 const INERT_DROPPED = new Set([
   "href",
   "target",
@@ -25,7 +25,7 @@ const INERT_DROPPED = new Set([
 ]);
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
-/** What only Next's `<Link>` takes: left off a plain `<a>` to another domain (5.4). */
+/** What only Next's `<Link>` takes: left off a plain `<a>` to another domain. */
 const NEXT_ONLY = new Set([
   "as",
   "replace",
@@ -44,7 +44,7 @@ export interface LocalizedLinkProps<K extends string = string> extends Omit<
 > {
   /**
    * A path (`"/about"`), Next's URL object, or a template (`{ pathname: "/blog/[slug]",
-   * params: { slug } }`, routing contract 5.5). A string is always a concrete path.
+   * params: { slug } }`, the routing rules). A string is always a concrete path.
    */
   href: string | HrefObject<K> | (UrlObject & { pathname?: null });
   /** Target locale (defaults to current locale) */
@@ -95,8 +95,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
       ? localizeHref(href, locale, hrefRouting, op, destOf)
       : localizeUrlObject(href as UrlObject, locale, hrefRouting, op, destOf);
 
-  // No URL in this locale (`""`: its URL there is another page's, core round 3): the inert
-  // link of design note D.6, a plain `<a>` without `href` that does nothing when activated.
+  // No URL in this locale (`""`: its URL there is another page's, the core): the inert
+  // link of the design, a plain `<a>` without `href` that does nothing when activated.
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
   // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with
@@ -150,7 +150,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
 
 LocalizedLink.displayName = "LocalizedLink";
 
-/** The link, generic in its template pathname: a registered key autocompletes (5.5). */
+/** The link, generic in its template pathname: a registered key autocompletes. */
 export const Link = LocalizedLink as (<K extends HrefPathname = string>(
   props: LocalizedLinkProps<K> & RefAttributes<HTMLAnchorElement>,
 ) => ReactElement | null) & { displayName?: string };

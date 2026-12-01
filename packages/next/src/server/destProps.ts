@@ -4,7 +4,7 @@ import type { RoutingConfig } from "../routing/types";
 import type { DestTable } from "../routing/context";
 
 /**
- * What the server `<I18nProvider>` hands the browser's routing provider (routing contract 5.4):
+ * What the server `<I18nProvider>` hands the browser's routing provider:
  * the routing as data (no `use`, whose plugins are functions a Client Component cannot receive,
  * and no `domains`, whose behaviour the browser does not need), and with domains the
  * destination of every locale's URL from the request's domain, plus the shared unprefixed

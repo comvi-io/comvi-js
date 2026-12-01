@@ -44,10 +44,10 @@ export function collectAlternates(
 }
 
 /**
- * The alternates of a page identity (5.3): each locale's {@link pageUrl} for SEO (no query,
+ * The alternates of a page identity: each locale's {@link pageUrl} for SEO (no query,
  * no hash), through {@link collectAlternates}. A locale where the page is `false` (or whose
  * URL there is another page's) is left out; `{}` in such a locale, and for a page outside
- * i18n (its one URL is not localized). `values`: translated parameter values (5.2), so
+ * i18n (its one URL is not localized). `values`: translated parameter values, so
  * hreflang and canonical name each locale's own slug. `destOf` (the domains plugin's): each
  * locale's URL on its home domain, absolute; `x-default` is then the top default's home URL.
  */
@@ -82,9 +82,9 @@ export function alternatesOf(
 }
 
 /**
- * Under `never` with domains, translated parameter VALUES (5.2) give a locale a URL of its own
+ * Under `never` with domains, translated parameter VALUES give a locale a URL of its own
  * that no request reads back in it: the unprefixed URL selects the domain's default, or the
- * locale a translated LITERAL slug names (review R2b S5). So the locales that keep an hreflang
+ * locale a translated LITERAL slug names. So the locales that keep an hreflang
  * are the ones that own their URL WITHOUT values ({@link oneLocalePerUrl}); the rest are left
  * out. Anything else: as given.
  */

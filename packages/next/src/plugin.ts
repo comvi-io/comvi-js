@@ -69,7 +69,7 @@ export function withComvi(
   const { types } = options;
   if (types) validateTypes(types);
   // Next's own `i18n` is the Pages Router's locale routing: it consumes the locale prefix
-  // before the middleware and the App Router see it (fix round C8).
+  // before the middleware and the App Router see it.
   const apply = (nextConfig: NextConfig): NextConfig => {
     if (nextConfig && (nextConfig as { i18n?: unknown }).i18n)
       throw new Error(

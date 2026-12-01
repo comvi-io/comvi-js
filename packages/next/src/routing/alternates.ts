@@ -73,9 +73,9 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   const langs = hasPrefixes(localePrefix) || !!destOf;
   // `""` is "no URL" (S5): a page with no URL has no alternates.
   if (isNoUrl(href)) return {};
-  // A template (5.5): the page by its key, its parameters from `params`.
+  // A template: the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
-    // The one normalization of an object href (fix round item 6); a template only for a
+    // The one normalization of an object href; a template only for a
     // bracketed key of the map.
     const { pathname } = objectParts(href);
     const key = templateKey(routing, href);
@@ -150,7 +150,7 @@ export interface AlternatesOptions<
   T extends string = string,
 > extends Omit<GetPathnameOptions<K>, "domain"> {
   /**
-   * Translated parameter values per locale (routing contract 5.2), the same map
+   * Translated parameter values per locale, the same map
    * `<LocaleParams value>` takes: hreflang and canonical name each locale's own slug.
    */
   params?: LocaleParamsValue<T>;

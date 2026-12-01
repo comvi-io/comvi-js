@@ -19,7 +19,7 @@ import { checkReserved } from "./reserved";
 declare const __DEV__: boolean;
 
 /**
- * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
+ * Check a routing config against the schema of `defineRouting`.
  * A module of its own: the production client build never imports it.
  */
 export function checkRouting(config: Routing, raw: object): void {

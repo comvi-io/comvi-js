@@ -16,7 +16,7 @@ export type RedirectType = "push" | "replace" | NonNullable<Parameters<typeof ne
 
 /** What `redirect` of {@link createRedirect} takes. */
 export interface RedirectOptions<T extends string = string, K extends string = string> {
-  /** A path without a locale prefix, Next's URL object, or a template with `params` (5.5). */
+  /** A path without a locale prefix, Next's URL object, or a template with `params`. */
   href: Href<K>;
   /** Required: on the server there is no current locale to fall back to. */
   locale: T;
@@ -32,7 +32,7 @@ export interface RedirectOptions<T extends string = string, K extends string = s
    */
   forcePrefix?: boolean;
   /**
-   * With `domains` (routing contract 5.4): the request's host
+   * With `domains`: the request's host
    * (`(await headers()).get("host")`). A locale of another domain is an absolute URL on its
    * home; unset (or another host): the locale's home, absolute.
    */
@@ -40,7 +40,7 @@ export interface RedirectOptions<T extends string = string, K extends string = s
 }
 
 /**
- * Server redirects to localized URLs (routing contract 5.1), for Server Components, Server
+ * Server redirects to localized URLs, for Server Components, Server
  * Actions and Route Handlers: `redirect({ href, locale, forcePrefix? }, type?)` is Next's
  * `redirect` (307; 303 in a Server Action) to the URL `<Link>` and `getPathname` give.
  * Next adds the base path. An href with no URL in that locale throws `no_url`.

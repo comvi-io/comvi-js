@@ -17,7 +17,7 @@ import { currentPage } from "./utils";
 
 const RoutingContext = createContext<Routing | null>(null);
 
-/** Where a URL of a locale goes (routing contract 5.4): the locale unprefixed there, the origin. */
+/** Where a URL of a locale goes: the locale unprefixed there, the origin. */
 export interface Dest {
   readonly d: string;
   readonly o?: string;
@@ -26,7 +26,7 @@ export interface Dest {
 export type DestOf = (locale: string, op: 0 | 1 | 2) => Dest;
 
 /**
- * With domains (5.4), what the server provider computed for the request's domain (data, so a
+ * With domains, what the server provider computed for the request's domain (data, so a
  * server render and the hydrating render agree): per locale the destination of its URL (`t`; a
  * navigation and a named switch go to the same place), and the locales that share one
  * unprefixed route table (`u`).
@@ -43,7 +43,7 @@ export interface RoutingDest {
 }
 const DestContext = createContext<RoutingDest | null>(null);
 
-/** The destinations of the routing provider above (5.4), `null` without domains. */
+/** The destinations of the routing provider above, `null` without domains. */
 export function useRoutingDest(): RoutingDest | null {
   return useContext(DestContext);
 }
@@ -85,7 +85,7 @@ const ParamsContext = createContext<LocaleParamsStore | null>(null);
 
 export interface RoutingProviderProps {
   routing: RoutingConfig;
-  /** With domains: the server's table of destinations for the request's domain (5.4). */
+  /** With domains: the server's table of destinations for the request's domain. */
   dest?: DestTable;
   /** The locale the tree renders in: a new one means a navigation landed. */
   locale: string;
@@ -93,7 +93,7 @@ export interface RoutingProviderProps {
 }
 
 /**
- * The locale the browser records after a client navigation landed (routing contract 2.4,
+ * The locale the browser records after a client navigation landed (the routing rules,
  * "the client write in Next"): the page's locale changed and the URL names it by its
  * prefix. Next's middleware records document loads only (a client-router fetch may be a
  * prefetch), so a plain link `/about` → `/de/about`, and back or forward to another
@@ -114,7 +114,7 @@ export function cookieAfterNavigation(
     extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) !== locale
   )
     return undefined;
-  // Owner 02.12.2026, the core's one rule: a page with no URL in the visitor's (cookie's) locale
+  // The core's one rule: a page with no URL in the visitor's (cookie's) locale
   // keeps it, unless the navigation came from another locale of the SAME page (a switch).
   const page = currentPage(routing, pathname, locale);
   const from =
@@ -143,7 +143,7 @@ function cookieValue(routing: Routing): string | undefined {
   return undefined;
 }
 
-/** The routing's custom prefixes (5.6), typed as the core reads them. */
+/** The routing's custom prefixes, typed as the core reads them. */
 const prefixesOf = (routing: Routing) => routing.localePrefixes;
 
 /**
@@ -222,8 +222,8 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     const prefixes = prefixesOf(value);
     const pathLocale = extractLocaleFromPath(pathname, locales, prefixes);
     // Only where the public URL has no prefix (`prefixUse` 0): under `prefix-and-default` the
-    // default's prefixed URL is a 200 URL of its own (5.11) and stays. With domains the locale
-    // without a prefix is this domain's default (5.4).
+    // default's prefixed URL is a 200 URL of its own and stays. With domains the locale
+    // without a prefix is this domain's default.
     const implied =
       pathLocale !== undefined && destination ? destination.destOf(pathLocale, 0).d : defaultLocale;
     if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === implied) === 0) {

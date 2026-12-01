@@ -8,7 +8,7 @@ import { hasPrefixes, plainPageUrl } from "./url";
 import type { RoutingPlugin } from "./plugins";
 
 // ---------------------------------------------------------------------------
-// The `Link` header (routing contract 5.9, design note D.4, E6, E12): the alternates of the
+// The `Link` header: the alternates of the
 // page a continued response renders, as absolute URLs. Its own module: an app that does not
 // use it never imports it (Next: `createMiddleware({ ...routing, use: [...(routing.use ?? []),
 // alternateLinks({ origin })] })`; Nuxt: the module key). Middleware-only.

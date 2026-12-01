@@ -37,7 +37,7 @@ import { getSwitchRouting } from "./localeSwitch";
 declare const __DEV__: boolean;
 
 /**
- * A URL a producer made absolute for another domain (5.4), from an href that was a path: the
+ * A URL a producer made absolute for another domain, from an href that was a path: the
  * navigation is a full one (a plain `<a>`, `location.assign`), never prefetched, and writes no
  * cookie (the destination's middleware does).
  */
@@ -77,7 +77,7 @@ export const getSlugLocale = (pathname: string, routing: Routing): string | unde
  * tests. Written as an ANNOTATED alias rather than `export { stripLocalePrefix }`
  * because a re-exported imported binding makes tsc name its origin in the
  * emitted `utils.d.ts` — and the shared locale-routing package is
- * workspace-private, so a published declaration may not name it. The type is
+ * private to this repository, so a published declaration may not name it. The type is
  * what keeps the declaration self-contained; the alias itself adds no call frame.
  */
 export const stripLocalePrefix: (
@@ -91,7 +91,7 @@ export const stripLocalePrefix: (
  * INTERNAL path of a prerendered page, whose first segment is the locale's CODE (`/[locale]`;
  * with a custom prefix the code is no prefix of the public URL). Every reader of the current
  * page's path (`usePathname`, `useSwitchLocalePath`, `<LocaleParams>`) goes through this, so
- * the server HTML of a static page and the browser agree (review R2c B1).
+ * the server HTML of a static page and the browser agree.
  */
 export function pathWithoutLocale(routing: Routing, pathname: string, locale: string): string {
   const { locale: named, rest } = splitLocalePrefix(
@@ -107,7 +107,7 @@ export const getCanonicalPathname = (
   routing: Routing,
   preferredLocale?: string,
 ): string => {
-  // The table of routing contract 2.4 (the shared core), on one encoded form.
+  // The table of the routing rules (the shared core), on one encoded form.
   const normalizedPath = normalizePath(pathname);
   return toCanonical(
     compilePathnames(routing.pathnames as PathnamesMap, false),
@@ -117,8 +117,8 @@ export const getCanonicalPathname = (
 };
 
 /**
- * The destinations of a server helper (`getPathname`, `redirect`) for the request's host `domain`
- * (5.4): with a CONFIGURED domain, the domain's (relative where it serves the locale); without
+ * The destinations of a server helper (`getPathname`, `redirect`) for the request's host `domain`:
+ * with a CONFIGURED domain, the domain's (relative where it serves the locale); without
  * one, or with another host, each locale's HOME, absolute (always the right language: a
  * relative URL would be read by whatever host the page is on). `undefined` without domains. A
  * development build warns once for a host that is no configured domain.
@@ -143,7 +143,7 @@ export function helperDestOf(routing: Routing, domain: string | undefined): Dest
 const warned = new Set<string>();
 
 /**
- * THE navigation helper (design note D.7): an href the app wrote, as the URL of the page in
+ * THE navigation helper: an href the app wrote, as the URL of the page in
  * `locale`. `<Link>`, the router, `getPathname` and `getAlternates` all localize through it,
  * so they agree on every href:
  *
@@ -199,7 +199,7 @@ export function hrefOf(
 }
 
 /**
- * A template href (routing contract 5.5): `key` names the page, `params` (decoded values)
+ * A template href: `key` names the page, `params` (decoded values)
  * fill it, each encoded once per segment; its URL in `locale`, `""` where the page has none,
  * then `suffix` by the operation (dropped for SEO). A missing or malformed parameter throws.
  */
@@ -252,7 +252,7 @@ export function objectParts(href: {
 }
 
 /**
- * The template key of an object href (routing contract 5.5): its `pathname`, the suffix and
+ * The template key of an object href: its `pathname`, the suffix and
  * one trailing slash off, when that is a KEY of `pathnames` with a bracket. Anything else is
  * a concrete path, brackets included (the switcher's `{ pathname: usePathname() }` on
  * `/files/[x]`), and an app without `pathnames` has no templates; a development build warns
@@ -312,7 +312,7 @@ export function urlOf(
   if (isNoUrl(href)) return "";
   if (typeof href !== "string") {
     const { pathname, suffix } = objectParts(href);
-    // An object with an origin is external, for every producer as for `<Link>` (review R2c S4):
+    // An object with an origin is external, for every producer as for `<Link>`:
     // its URL as written, never localized.
     const { protocol, host, hostname } = href as UrlObject;
     if (protocol || host || hostname) {
@@ -383,7 +383,7 @@ type Identity = {
 };
 
 /**
- * The alternates of a page identity (5.3, 5.2): each locale's SEO URL (`pageUrl`, op 2) once,
+ * The alternates of a page identity: each locale's SEO URL (`pageUrl`, op 2) once,
  * a locale left out where the page has none or where its translated values are unusable.
  */
 export function alternatesWith(
@@ -419,7 +419,7 @@ export function alternatesWith(
 const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
 
 /**
- * The locales whose translated values (5.2) are unusable for the page `ref` (`undefined`: a
+ * The locales whose translated values are unusable for the page `ref` (`undefined`: a
  * path the map does not know, which has no parameters): a missing, empty, `.`/`..`, wrongly
  * shaped value or a name the page's key does not have (`param_missing`, `param_value`,
  * `param_kind`, `param_unknown`). Unless `quiet`, a development build throws the first one
@@ -535,10 +535,10 @@ export const localizeUrlObject = (
     return href;
   }
   // Every other object goes through the one normalization and the one helper, as a string:
-  // `<Link>` gives Next exactly what `getPathname` and the router give (fix round item 6).
+  // `<Link>` gives Next exactly what `getPathname` and the router give.
   // A `//host/path` pathname is a protocol-relative URL, not a path to prefix.
   if (isExternalHref(href.pathname)) return href;
-  // The one normalization and the one helper (fix round item 6), so `<Link>` gives Next the
+  // The one normalization and the one helper, so `<Link>` gives Next the
   // URL `getPathname` and the router give. Next formats the object: the localized pathname,
   // and the query and hash as given, or (a pathname with its own `?`/`#`, or `search`) the
   // normalized suffix as `search` and `hash`.
@@ -560,8 +560,8 @@ export const localizeUrlObject = (
 
 /**
  * Development only: an href that has no URL in a locale (`""` from the helper) because its
- * URL there is another page's (core round 3). Once per (href, locale). A locale where the
- * page is `false`, and a switch to a page outside i18n (5.3), are the app's own
+ * URL there is another page's (the core). Once per (href, locale). A locale where the
+ * page is `false`, and a switch to a page outside i18n, are the app's own
  * configuration: no warning.
  */
 export function warnNoUrl(routing: Routing | null, href: string, locale: string): void {
@@ -580,7 +580,7 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
 
 /**
  * The URL of the page on `pathname` (the browser's, with its prefix) in `target`, for a
- * locale switch (`useSwitchLocalePath`, routing contract 5.2): the page the URL is in the
+ * locale switch (`useSwitchLocalePath`, the routing rules): the page the URL is in the
  * current locale, with the translated `values` merged by name; another locale is a named
  * switch (prefixed, 2.4), the current one its public URL; `""` where the page has none.
  */
@@ -608,7 +608,7 @@ export function switchLocalePath(
   const page = currentPage(routing, pathname, current, unprefixed);
   const { rest, ref } = page;
   const compiled = page.compiled as CompiledPathnames | undefined;
-  // Unusable translated values (fix round item 2): no URL in that locale, never a throw here
+  // Unusable translated values: no URL in that locale, never a throw here
   // (`<LocaleParams>` reports them in development where they are given).
   if (unusableLocales(compiled, ref, rest, values, true).has(target)) return "";
   return ref

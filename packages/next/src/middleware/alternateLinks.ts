@@ -19,7 +19,7 @@ export interface AlternateLinksOptions {
 }
 
 /**
- * The `Link` header of routing contract 5.9 (`<url>; rel="alternate"; hreflang="…"`, absolute,
+ * The `Link` header of the routing rules (`<url>; rel="alternate"; hreflang="…"`, absolute,
  * `x-default` included, no locale where the page is `false`), on every response the middleware
  * continues (`next()` or a rewrite) of a page it serves. Middleware-only: put it in
  * `createMiddleware`'s `use`, not the routing's.

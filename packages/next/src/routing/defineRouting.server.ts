@@ -20,13 +20,13 @@ export function defineRouting<const C extends RoutingConfig>(
 > & { readonly use: readonly RoutingPlugin[] } {
   const routing = makeRouting(config);
   // Development, and `next build` (Next sets `NEXT_PHASE` in the process and in every build
-  // worker that evaluates the app's modules: probe in the lot B-Next report), so a bad map
+  // worker that evaluates the app's modules), so a bad map
   // fails the build. Never at production runtime: a big map costs real time to check
   // (200 pages × 20 locales: about 3 s under `never`), and production runs what the build
   // accepted.
   // The middleware/proxy build is never evaluated during `next build` and never checks at
   // runtime: `NEXT_RUNTIME` is inlined there ("edge"), so the bundler drops the check and the
-  // validator from that graph (lot B-Next follow-up; probe in the report).
+  // validator from that graph.
   if (
     __DEV__ ||
     (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build")

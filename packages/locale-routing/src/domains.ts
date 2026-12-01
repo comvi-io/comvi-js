@@ -4,13 +4,13 @@ import { requestHost } from "./host";
 import { builtin } from "./brand";
 
 // ---------------------------------------------------------------------------
-// Domains (routing contract 5.4, design note A.2 `Dest`, B.7): data in `routing.domains`,
+// Domains: data in `routing.domains`,
 // behaviour in this module, which an app without domains never imports (zero bytes for the
 // unused: Next attaches it through `use: [domains]`, Nuxt's build template by the module key).
 // Pure functions: the host is passed in, the adapters read the request.
 // ---------------------------------------------------------------------------
 
-/** One entry of `routing.domains` (routing contract 2.1, 5.4). */
+/** One entry of `routing.domains`. */
 export interface DomainConfig {
   /**
    * The host this domain answers on, with a port where it is not the protocol's own:
@@ -67,7 +67,7 @@ export function domainDestOf(
   return (locale, op): Dest => {
     if (op !== 2 && !here) return { d: defaultLocale };
     const home = homeOf(domains, locale);
-    // this host serves it, or is its home (review N3: an unvalidated config never loops here)
+    // this host serves it, or is its home
     if (op !== 2 && (here!.locales.includes(locale) || home === here))
       return { d: here!.defaultLocale };
     // (a locale in no domain is a configuration error; unvalidated, it stays here)
@@ -91,7 +91,7 @@ export function domainScope(
 }
 
 /**
- * `U` of design note B.1 with domains: the locales that share the one unprefixed route table.
+ * `U` of the design with domains: the locales that share the one unprefixed route table.
  * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
  * `defaultLocale` and each domain's default (each once, the top first), when that is more than
  * one locale; else `undefined`. The SAME list goes to `validatePathnames` (`opts.unprefixed`,

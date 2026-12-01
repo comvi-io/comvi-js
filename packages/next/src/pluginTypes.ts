@@ -2,8 +2,8 @@
  * `withComvi({ types })`: the typed-translations declaration from local JSON catalogs,
  * written while next.config loads. Node only, like the rest of `@comvi/next/plugin`.
  *
- * A thin wrapper over the typegen Node API (the workspace-private typegen package,
- * inlined at build time), so the bytes are the ones `comvi typegen --from` and
+ * A thin wrapper over the typegen Node API (the typegen package, private to this repository and inlined at
+ * build time), so the bytes are the ones `comvi typegen --from` and
  * `@comvi/vite-plugin` write for the same catalogs. It runs in config loading, not in a
  * bundler, so webpack and Turbopack get the same file:
  *

@@ -5,7 +5,7 @@
 // `createGetI18n` is not used and keeps this import, external, where it is.
 import "server-only";
 import { cache, createElement, Fragment } from "react";
-// Bare, as Next documents them (lot D2 fix round B1): Next resolves the bare names to its
+// Bare, as Next documents them: Next resolves the bare names to its
 // server-layer modules in Route Handlers and metadata routes (`sitemap.ts`, `robots.ts`,
 // `opengraph-image`); `next/navigation.js` bypasses that alias and fails `next build` there under
 // Turbopack. The `react-server` build only: plain Node never loads this module.

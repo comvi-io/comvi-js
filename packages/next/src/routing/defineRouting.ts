@@ -104,11 +104,11 @@ export interface GetPathnameOptions<K extends string = string> {
   locale: string;
   /**
    * The page: a concrete path without a locale prefix (`/blog/hello`), or a template
-   * (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`, routing contract 5.5).
+   * (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`, the routing rules).
    */
   href: Href<K>;
   /**
-   * With `domains` (routing contract 5.4): the host the URL is for (the request's,
+   * With `domains`: the host the URL is for (the request's,
    * `(await headers()).get("host")`). A locale this domain serves gets a relative URL, prefixed
    * by this domain's default; another locale an absolute URL on its home. Unset (or another
    * host): the locale's home, absolute.

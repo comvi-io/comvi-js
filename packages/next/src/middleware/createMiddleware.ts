@@ -116,7 +116,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   // `alternateLinks`), set up once; an app without them imports none of their code.
   const use = config.use as readonly RoutingPlugin[] | undefined;
   if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
-  // In every build (fix round 2): `domains` data without its plugin in the middleware's `use`
+  // In every build: `domains` data without its plugin in the middleware's `use`
   // (a forgotten `...routing.use`) would serve production without the domains.
   else if (
     config.domains &&
@@ -203,7 +203,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         ? slugLocale(compiled, pathname)
         : undefined;
 
-    // D.1 step 1 (5.4): the host's scope (its locales and default) and the destination of
+    // D.1 step 1: the host's scope (its locales and default) and the destination of
     // every URL of this request, from the plugins; without `domains`, nothing.
     const info = {
       header: (name: string) => request.headers.get(name),
@@ -212,7 +212,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       basePath: request.nextUrl.basePath,
     };
     const scope = plugins.scope(info);
-    // Routing contract 2.4: the app's own detector first (an answer the host does not serve
+    // The routing rules: the app's own detector first (an answer the host does not serve
     // is the host's default, never another domain), then the shared steps (the prefix, the
     // sources in order with the slug in its place, the default locale an unprefixed non-root
     // path names under `as-needed` + `redirectOn: "root"`), among the host's locales.
@@ -244,7 +244,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       ) || selectLocale(config, pathname, read, pathSlugLocale, { scope: scope.scope });
     const custom = selected.via === "custom";
     let { locale } = selected;
-    // Design note D.1 steps 4 and 6: the rest of the path is READ in the prefix's locale
+    // The design steps 4 and 6: the rest of the path is READ in the prefix's locale
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
     // `never` it also reads the other locales' records of the one unprefixed table.
@@ -253,7 +253,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       compiled && resolvePath(compiled, rest, pathLocale ?? locale, unprefixed, locale);
     // The core ignores one trailing slash; it is put back as written.
     const slash = rest.length > 1 && rest.endsWith("/") ? "/" : "";
-    // Routing contract 5.3, decided before the locale header, the cookie and the rewrite: a
+    // The routing rules, decided before the locale header, the cookie and the rewrite: a
     // page `false` in the locale (`t: 1`) or outside i18n (`t: 2`).
     let reselected = false;
     if (resolved && resolved.t) {
@@ -325,7 +325,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // made `/de/` redirect to ITSELF forever: the public path is `/de`, but
     // `nextUrl.clone()` re-serializes it with the slash the request carried,
     // so the two strings never converged.
-    // Both sides in the one encoded form of routing contract 2.3: `%c3%bc` and
+    // Both sides in the one encoded form of the routing rules: `%c3%bc` and
     // `%C3%BC` are the same path, and so are `a&b` and `a%26b`.
     const isRedirect =
       withoutTrailingSlash(encodePath(pathname)) !==
@@ -342,10 +342,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // routing provider (`context.tsx`).
     //
     // The default locale an unprefixed path names (`via: "implied"`) records
-    // nothing: an opened link is not a choice of language (routing contract 2.4).
-    // Decided before the response, which the status (5.9) depends on.
+    // nothing: an opened link is not a choice of language.
+    // Decided before the response, which the status depends on.
     const fetchDest = request.headers.get("sec-fetch-dest");
-    // A reselected answer (5.3) records nothing either: the cookie's locale was skipped.
+    // A reselected answer records nothing either: the cookie's locale was skipped.
     const recordsChoice =
       !reselected && selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
     // A redirect that drops the request's prefix (`/en/about` to `/about` under `as-needed`,
@@ -364,7 +364,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
     // first visit), and a cached permanent redirect skips no write.
     const keepsPrefix = isRedirect && selected.via === "path" && !reselected && !dropsPrefix;
-    // Owner 02.12.2026: a page that has no URL in the cookie's locale does not change the
+    // a page that has no URL in the cookie's locale does not change the
     // visitor's language (the core's ONE rule; a named switch writes in the browser).
     const had = cookie ? request.cookies.get(cookie.name)?.value : undefined;
     const writesCookie =
@@ -484,7 +484,7 @@ function shouldSkipPath(pathname: string): boolean {
 }
 
 /**
- * The 404 of routing contract 5.3: a rewrite to Next's own `/_not-found` route, the app's
+ * The 404 of the routing rules: a rewrite to Next's own `/_not-found` route, the app's
  * root not-found with status 404 for a document, an RSC and a prefetch request (probed on
  * Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
  * the locale header names the locale the request selected. `visitor`: the 404 was not decided
@@ -516,7 +516,7 @@ function notFound(
  * the configured origin of the request's domain, else ""): the request's domain for the links a
  * Server Component renders, sent as a TOKEN, the configured host only (the server maps it back
  * to `routing.domains`, never parses a URL out of a header); on every response the routing
- * decided, its 404 and a page outside i18n included (review R2c S5).
+ * decided, its 404 and a page outside i18n included.
  */
 function forward(request: NextRequest, origin?: string): { request: { headers: Headers } } {
   const headers = new Headers(request.headers);

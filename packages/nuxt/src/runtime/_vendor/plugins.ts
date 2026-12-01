@@ -8,10 +8,10 @@ import type { CompiledPathnames, PageRef } from "./pathnames";
 import type { DomainConfig } from "./domains";
 
 // ---------------------------------------------------------------------------
-// The two plugin points of the middleware (design note B.7, D.1 steps 1 and 9; routing
-// contract 5.12 "zero bytes for the unused"): behaviour an app may not use lives in its own
+// The two plugin points of the middleware (steps 1 and 9 of the middleware;
+// zero bytes for the unused): behaviour an app may not use lives in its own
 // module (`domains.ts`, `alternate-links.ts`) and reaches the middleware only as a value the
-// app imports (review S3): `use` is a key of the ROUTING object, so every URL producer and the
+// app imports: `use` is a key of the ROUTING object, so every URL producer and the
 // middleware read the same plugins. Next: `defineRouting({ …, domains, use: [domains] })` and
 // `createMiddleware({ ...routing, use: [...(routing.use ?? []), alternateLinks({ origin })] })`
 // (`alternateLinks` is middleware-only); Nuxt's build template selects them by the module keys.
@@ -21,9 +21,9 @@ import type { DomainConfig } from "./domains";
 /** The routing a plugin is set up with: the generator's shape plus the data plugins read. */
 export interface PluginRouting extends RoutingShape {
   readonly locales: readonly string[];
-  /** `routing.domains` (5.4); the data stays in `defineRouting`, the behaviour is a plugin */
+  /** `routing.domains`; the data stays in `defineRouting`, the behaviour is a plugin */
   readonly domains?: readonly DomainConfig[];
-  /** an adapter option (5.4): read `X-Forwarded-Host` */
+  /** an adapter option: read `X-Forwarded-Host` */
   readonly trustForwardedHost?: boolean;
   /** the plugins (a key of the routing object; the middleware adds its own) */
   readonly use?: readonly RoutingPlugin[];
@@ -65,7 +65,7 @@ export interface ContinuedInfo {
 
 /** What one plugin adds. */
 export interface RoutingHooks {
-  /** `U` of design note B.1 (validation and `resolvePath`), when the plugin widens it */
+  /** `U` of the design (validation and `resolvePath`), when the plugin widens it */
   readonly unprefixed?: readonly string[];
   /** point 1 */
   readonly scope?: (request: RequestInfo) => RequestScope;
@@ -147,7 +147,7 @@ export function checkUse(
     throw routingError(pkg, "invalid_type", "`use`", " " + USE_LIST);
   const list = (use as RoutingPlugin[] | undefined) || [];
   list.forEach((p, i) => {
-    // the uncalled function (`use: [domains]`): show the call (zero aliases, owner 02.12.2026)
+    // the uncalled function (`use: [domains]`): show the call (no alias)
     if (typeof p === "function")
       throw routingError(
         pkg,

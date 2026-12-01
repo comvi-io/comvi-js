@@ -22,7 +22,7 @@ export type PathnamesMap = Record<string, Record<string, string | false> | false
 /**
  * One segment in the comparison form. In a malformed `%` sequence every `%` stays as written
  * and the rest is encoded; a string no URL can carry (a lone surrogate) throws a `URIError`
- * rather than passing through unencoded (B1r2 item 2).
+ * rather than passing through unencoded.
  */
 export const encodeSegment = (segment: string): string => {
   let decoded: string;
@@ -39,8 +39,7 @@ export const encodePath = (path: string): string => path.split("/").map(encodeSe
 
 /**
  * A template's tail: 0 none, 1 `[[name]]` (zero or one segment), 2 `[...name]` (one or
- * more), 3 zero or more: `[[...name]]`, or `[...name]` under `emptyRest` (the two were never
- * told apart, B1r item 17).
+ * more), 3 zero or more: `[[...name]]`, or `[...name]` under `emptyRest`.
  */
 export type Tail = 0 | 1 | 2 | 3;
 
@@ -86,7 +85,7 @@ export function parseTemplate(
     ) {
       return ["segment", ` ("${segment}")`];
     }
-    // Next and vue-router keep params in ordinary objects, which drop `__proto__` (B1r2 item 4).
+    // Next and vue-router keep params in ordinary objects, which drop `__proto__`.
     if (m[3] === "__proto__")
       return [
         "segment",
@@ -103,7 +102,7 @@ export function parseTemplate(
 }
 
 // ---------------------------------------------------------------------------
-// The two rules of Nuxt's route generation that the property gate proves (B1r item 12).
+// The two rules of Nuxt's route generation that the property gate proves.
 // Build time only: nothing at runtime imports them.
 // ---------------------------------------------------------------------------
 
@@ -116,7 +115,7 @@ export function parseTemplate(
 export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(template);
 
 /**
- * The vue-router pattern of a catch-all (`:x` + this), B1r3. At the root: one or more
+ * The vue-router pattern of a catch-all (`:x` + this). At the root: one or more
  * NON-EMPTY segments, `([^/]+)+`, so `/de/` (and `/de`) stay the index page's and a trailing
  * slash adds no empty segment. Elsewhere Nuxt's own `(.*)*`: its wildcard scores below the
  * exact parent (`/p` beats `/p/[...xs]` at `/p`); a non-empty pattern there would outrank
@@ -151,8 +150,8 @@ export const catchAllPattern = (template: string, heads?: readonly string[]): st
  */
 export const localeFreeSegment = (locales: readonly string[]): string =>
   "(?!(?:" +
-  // in any case (B1r2 item 5): `de` → `[dD][eE]`; a code is letters and digits joined by
-  // `-` or `_` (`locale_chars`), a custom prefix may also have an inner `.` (5.6), escaped
+  // in any case: `de` → `[dD][eE]`; a code is letters and digits joined by
+  // `-` or `_` (`locale_chars`), a custom prefix may also have an inner `.`, escaped
   locales
     .map((l) =>
       l
@@ -163,7 +162,7 @@ export const localeFreeSegment = (locales: readonly string[]): string =>
   "\\)(?:/|$\\)\\)[^/]+";
 
 /**
- * The sort key of design note B.1: per fixed segment literal 4, `[name]` 3; then the tail,
+ * The sort key of the design: per fixed segment literal 4, `[name]` 3; then the tail,
  * `[[name]]` 2, a catch-all 0; then the end marker 1. Compared left to right, the larger
  * number at the first difference ranks higher.
  */
@@ -196,7 +195,7 @@ export interface CompiledPathnames {
 /**
  * An incoming URL read in a locale. `t: 0` enabled there, with `via` 1 (the
  * locale's own record), 2 (a displaced key, or the page moved to its fixed point) or 3
- * (another locale's record); `undefined` not in the map. Routing contract 5.3 (B.4):
+ * (another locale's record); `undefined` not in the map. The routing rules (B.4):
  * - `t: 1` the page is `false` in the render locale. With the locale from the URL's prefix or
  *   the app's own detector: 404. Otherwise ONE reselection: the same sources in the same
  *   order, a candidate kept only where the page has a URL (`ok = l => pathIn(c, ref, l) !==
@@ -251,15 +250,15 @@ interface Compiled {
 }
 
 /**
- * Work counters for the counting tests (routing contract §6: work, never time): maps
- * compiled, pattern tests run, fixed points that hit their bound (never, by design note B.3),
- * template pairs the validator examined (`pairs`, B1r3).
+ * Work counters for the counting tests (work, never time): maps
+ * compiled, pattern tests run, fixed points that hit their bound (never, by the design),
+ * template pairs the validator examined (`pairs`).
  */
 export const routingWork = { compile: 0, tests: 0, capped: 0, pairs: 0 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
 declare const __DEV__: boolean | undefined;
-/** Counting is development work: Next's production build folds the test to `false` and drops it (B1r item 17). */
+/** Counting is development work: Next's production build folds the test to `false` and drops it. */
 
 const cache = new WeakMap<object, [Compiled?, Compiled?]>();
 const isLiteral = (t: Template) => !t.t && t.f.every((s) => typeof s === "string");
@@ -274,9 +273,9 @@ export function compilePathnames(
   emptyRest: boolean,
 ): CompiledPathnames | undefined {
   // A hand-built `Routing` reaches here unvalidated: a template outside the grammar is the
-  // validator's configuration error, named by the grammar's adapter (B1r item 7). In the
-  // development build, like every configuration check that reaches the Edge (lot A's
-  // placement: production runs what development accepted).
+  // validator's configuration error, named by the grammar's adapter. In the
+  // development build, like every configuration check that reaches the Edge (production
+  // runs what development accepted).
   const parse = (path: string, key: string, locale?: string): Template => {
     const t = parseTemplate(path, emptyRest);
     if ((typeof __DEV__ === "undefined" || __DEV__) && Array.isArray(t)) {
@@ -378,7 +377,7 @@ function match(t: Template, s: Split): Record<string, string | string[]> | undef
   const k = t.f.length;
   const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
-  // Null prototype: a parameter may be named `constructor` or `__proto__` (B1r item 1).
+  // Null prototype: a parameter may be named `constructor` or `__proto__`.
   const captures: Record<string, string | string[]> = Object.create(null);
   for (let i = 0; i < k; i++) {
     const seg = t.f[i]!;
@@ -448,14 +447,14 @@ function fill(t: Template, captures: Captures): string {
   return "/" + out.join("/");
 }
 
-/** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (5.3). */
+/** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there. */
 export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
   const record = recordOf((c as never as Compiled).p.get(ref.key)!, locale);
   return record && fill(record, ref.captures);
 }
 
 /**
- * Is the page enabled in `locale`: not `false` there (5.3)? A page outside i18n is (its key is
+ * Is the page enabled in `locale`: not `false` there? A page outside i18n is (its key is
  * its record everywhere); an unknown key is not. Reselection asks {@link pathIn} instead,
  * which also leaves out a locale where the page's URL is another page's.
  */
@@ -464,18 +463,18 @@ export function enabledIn(c: CompiledPathnames, key: string, locale: string): bo
   return !!page && page.v.get(locale) !== null;
 }
 
-/** Is the page `false`, outside i18n (5.3)? Its one URL is its key, never prefixed. */
+/** Is the page `false`, outside i18n? Its one URL is its key, never prefixed. */
 export function outsideI18n(c: CompiledPathnames, key: string): boolean {
   return !!(c as never as Compiled).p.get(key)?.x;
 }
 
 /**
  * THE page's URL in `locale` (prefix-less), or `undefined` when it has none there: only when
- * reading that URL in `locale` gives the SAME page and parameters (B1r3). A page whose URL
+ * reading that URL in `locale` gives the SAME page and parameters. A page whose URL
  * in a locale belongs to another page (e.g. `/blog/[slug]` with slug `neu` → de
  * `/artikel/neu`, which is the `/news` page) has no URL in that locale: alternates omit it
  * and a switch to it is inert, as for a disabled page. Hreflang, canonical, switch links
- * and `formatUrl` all go through this. `undefined` where the page is `false` (5.3); a page
+ * and `formatUrl` all go through this. `undefined` where the page is `false`; a page
  * outside i18n has its key path in every locale ({@link outsideI18n}: never prefixed).
  */
 export function pathIn(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
@@ -494,8 +493,7 @@ export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
 }
 
 /**
- * An incoming URL: DECODED in locale `locale` (the table of design note A.1, routing
- * contract 2.4), then moved to the fixed point of B.3 in the RENDER locale `render`, the
+ * An incoming URL: DECODED in locale `locale` (the table of the design), then moved to the fixed point of B.3 in the RENDER locale `render`, the
  * locale the response is for (default: `locale`). The two differ when the app's own
  * detector overrides the prefix: `/de/…` read in German, answered in French. The result
  * is the identity whose `render` URL needs no further redirect, so an adapter redirects
@@ -527,7 +525,7 @@ export function resolvePath(
   // 4: another locale's record on the shared unprefixed table. The first locale's winner is
   // the page: no rank comparison across locales is needed, because `unprefixed_overlap`
   // lets two pages of two locales of `U` meet only where the higher-ranked one has the
-  // same record in both, so that locale's own winner there is the same page (B1r item 17).
+  // same record in both, so that locale's own winner there is the same page.
   if (!hit && unprefixed && unprefixed.includes(locale)) {
     via = 3;
     for (const other of unprefixed) if (other !== locale && (hit = winner(c, other, s))) break;
@@ -598,7 +596,7 @@ export function slugLocale(cp: CompiledPathnames, path: string): string | undefi
   const s = split(path);
   if (!s || winner(c, "", s)) return;
   const found = new Set(c.s.get(s.k));
-  // Each locale's list once (B1r item 8): at most (locales + 1) × patterns tests.
+  // Each locale's list once: at most (locales + 1) × patterns tests.
   if (c.x) for (const l of c.v) if (!found.has(l) && winner(c, l, s)) found.add(l);
   return found.size === 1 ? [...found][0] : undefined;
 }
@@ -635,13 +633,13 @@ export function toLocalized(
 }
 
 // ---------------------------------------------------------------------------
-// Values the app supplies (5.5, 5.2; design note A.3 stages 1 and 3): DECODED parameter
+// Values the app supplies (5.5, 5.2; the design stages 1 and 3): DECODED parameter
 // values, encoded once per segment into wire captures. Not in the middleware.
 // ---------------------------------------------------------------------------
 
 /** Parameter values as the app writes them: decoded; a list for a catch-all. */
 export type ParamValues = Readonly<Record<string, string | readonly string[] | undefined>>;
-/** Translated parameter values per locale (5.2): `{ de: { slug: "hallo" } }`. */
+/** Translated parameter values per locale: `{ de: { slug: "hallo" } }`. */
 export type LocaleParams<L extends string = string> = Readonly<Partial<Record<L, ParamValues>>>;
 
 /** Own properties only: params may come from JSON (`__proto__`) or name `constructor`. */
@@ -732,7 +730,7 @@ export function encodeCaptures(c: CompiledPathnames, key: string, params: ParamV
 }
 
 /**
- * A template href (5.5): `pathname` with brackets names the page by its KEY, `params` fill
+ * A template href: `pathname` with brackets names the page by its KEY, `params` fill
  * it ({@link encodeCaptures}). A bracketed pathname that is not a key throws
  * `href_template` (an app without `pathnames` has no keys: the adapter throws the same
  * code). Its URL is {@link pageUrl}, which may be `""`.
@@ -749,7 +747,7 @@ export function templateRef(c: CompiledPathnames, pathname: string, params: Para
 }
 
 /**
- * The identity whose URL in `locale` uses the translated values (5.2): `ref`'s captures,
+ * The identity whose URL in `locale` uses the translated values: `ref`'s captures,
  * overridden by name with `values[locale]` (decoded, encoded once; the errors of
  * {@link encodeCaptures}); a parameter the locale does not give, or gives as `undefined`,
  * keeps its value; a name the page's key does not have throws `param_unknown`. The

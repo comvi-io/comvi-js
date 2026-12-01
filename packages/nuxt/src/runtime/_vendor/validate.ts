@@ -124,7 +124,7 @@ export function routingError(
   detail = "",
 ): Error {
   // The full sentence where `__DEV__` is unset (Nuxt's module, tests) or true (Next's
-  // development build); the code alone in Next's production build (routing contract 5.12),
+  // development build); the code alone in Next's production build,
   // where this table would otherwise ship to the Edge.
   const dev = import.meta.dev !== false;
   const text = dev ? ROUTING_ERRORS[code] : "(" + code + ")";
@@ -143,7 +143,7 @@ export interface ValidateOptions {
   /** The locales that share one unprefixed route table (B.1 `U`): all under `never`. */
   unprefixed?: readonly string[];
   /**
-   * 5.6: the custom prefixes; a key or value may not start with one either (2.2). The codes
+   * 5.6: the custom prefixes; a key or value may not start with one either. The codes
    * stay forbidden too: `/en-GB/…` with `{ "en-GB": "/uk" }` is no page path.
    */
   prefixes?: Readonly<Record<string, string>>;
@@ -197,12 +197,12 @@ export function intersects(a: Template, b: Template): boolean {
 }
 
 /**
- * Check a `pathnames` map against the grammar of routing contract 2.2 and the rules of
- * design note B.2, and throw the first violation, naming the key, the locale and, for a
+ * Check a `pathnames` map against the grammar of the routing rules and the rules of
+ * the design, and throw the first violation, naming the key, the locale and, for a
  * pair, the other entry. Without `opts` (an adapter that does not route `[param]`
  * segments yet) a bracket throws `later`, never read as literal text.
  *
- * `false` (5.3): a page `false` is outside i18n and its record is its key in every locale; a
+ * `false`: a page `false` is outside i18n and its record is its key in every locale; a
  * locale `false` has no record of the page (the key is displaced there). A locale on the shared
  * unprefixed table (`opts.unprefixed`) cannot be `false` (`unprefixed_false`), and a page
  * cannot be `false` in every locale (`all_false`).
@@ -220,9 +220,8 @@ export function validatePathnames(
   const map = pathnames as Record<string, unknown>;
   const parse = (path: string, where: string, key?: boolean): Template => {
     if (!path.startsWith("/")) throw routingError(pkg, "not_absolute", where);
-    // A literal must survive URL serialization unchanged except percent-encoding (B1r2
-    // item 2): a lone surrogate becomes U+FFFD, controls and outer spaces are dropped. U+FFFD,
-    // every whitespace and C0/C1 control are rejected too.
+    // A literal must survive URL serialization unchanged except percent-encoding: a lone surrogate becomes U+FFFD, controls and outer spaces are dropped. U+FFFD,
+    // every whitespace and control character are rejected too.
     if (
       // eslint-disable-next-line no-control-regex -- the control characters are the rule
       /[\s\u0000-\u001F\u007F-\u009F\uFEFF\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
@@ -241,17 +240,17 @@ export function validatePathnames(
     if (/[():*\\]/.test(path)) throw routingError(pkg, "reserved_char", where);
     const segments = path.split("/");
     // A key is a folder name and the path Next's file router dispatches: its literal
-    // segments stay in the characters our encoded rewrite and Next's route regex read alike
-    // (B1r item 5). Values stay free (`/über-uns`).
+    // segments stay in the characters our encoded rewrite and Next's route regex read alike.
+    // Values stay free (`/über-uns`).
     const odd = key && segments.find((s) => !/[[\]]/.test(s) && /[^\w.~-]/.test(s));
     if (odd) throw routingError(pkg, "key_chars", where, ` ("${odd}")`);
     if (segments.some((s) => s === "." || s === ".."))
       throw routingError(pkg, "dot_segment", where);
     const first = segments[1]!;
-    // The prefix is read in any case (B1r2 item 5), in every mode (under `never` too, where a
-    // leading locale code is read as a prefix and removed): so is this rule (B1r3).
+    // The prefix is read in any case, in every mode (under `never` too, where a
+    // leading locale code is read as a prefix and removed): so is this rule.
     const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
-    // 5.6: a custom prefix is named as one (review N10)
+    // 5.6: a custom prefix is named as one
     const prefixOwner = locales.find(
       (l) =>
         typeof opts?.prefixes?.[l] === "string" &&
@@ -270,7 +269,7 @@ export function validatePathnames(
       );
     const t = parseTemplate(path, !!opts && opts.emptyRest);
     if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
-    // Nuxt's `/[[x]]` alone matches "/" (B1r item 12: no route can keep it off the index page
+    // Nuxt's `/[[x]]` alone matches "/" (no route can keep it off the index page
     // without tying with `/[x]`); `/[x]` is the same page minus the root.
     if (!t.f.length && t.t === 1)
       throw routingError(
@@ -372,7 +371,7 @@ export function validatePathnames(
   const rec = (key: string, ns: string) => (ns ? recordOf(key, ns) : key);
   // A locale `false` has no record of the page: it is in no index and meets no record (and
   // never in the shared table: `unprefixed_false` above).
-  // B1r3: pairs are examined only where two records CAN meet. A literal record meets a
+  // pairs are examined only where two records CAN meet. A literal record meets a
   // literal of the same encoded text or a pattern; two templates whose first segments are
   // different literals never meet. So each namespace's records are bucketed by their first
   // literal segment (a pattern with a leading parameter or catch-all goes to `*`, which meets
@@ -444,15 +443,15 @@ export function validatePathnames(
   // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`). The keys
   // (`""`) are a member of that table too: a key every locale displaces is still read
   // there (A.1 step 3), so it must not overlap another page's record in another locale
-  // (B1r item 4: else one unprefixed URL is two pages, by the cookie). A page outside i18n
-  // (5.3) has ONE unprefixed URL in every mode, read in whichever locale the request selects:
+  // (else one unprefixed URL is two pages, by the cookie). A page outside i18n
+  // has ONE unprefixed URL in every mode, read in whichever locale the request selects:
   // in the other modes its pairs are checked over every locale (`only`).
   const never = !!(opts && opts.unprefixed && opts.unprefixed.length);
   const outside = new Set(keys.filter((k) => map[k] === false));
   const only = !never && outside.size > 0;
   const shared = never ? ["", ...opts!.unprefixed!] : only ? ["", ...locales] : [];
   const inNs = (ns: string) => (ns ? `in "${ns}"` : "as a key");
-  // One index over the union of the shared namespaces (B1r3): per record of `l1`, its
+  // One index over the union of the shared namespaces: per record of `l1`, its
   // compatible records in every other namespace at once. The violation reported is the one
   // the loops `l1, l2, k1, k2` (in that order) meet first, as before.
   const union = index(shared);
@@ -519,7 +518,7 @@ export function validatePathnames(
   // Under `never` the public-winner hop of the fixed point (B.3) runs in the cookie's
   // locale: where a page outranks another in a locale's records, it must outrank it among
   // the keys for the SAME parameter values, or one unprefixed URL is two pages by cookie
-  // (B1r: `/blog/[slug]` → de `/artikel/[slug]` with `/blog/new` → de `/artikel/neu`:
+  // (`/blog/[slug]` → de `/artikel/[slug]` with `/blog/new` → de `/artikel/neu`:
   // `/blog/neu` is the blog page in English and the "new" page in German). Checked on the
   // most general URL of the two records' intersection, one per length.
   for (const l of (opts && opts.unprefixed) || []) {
@@ -585,7 +584,7 @@ export function validatePathnames(
 }
 
 /**
- * Routing contract 5.7: a framework that redirects by its own trailing-slash setting
+ * The routing rules: a framework that redirects by its own trailing-slash setting
  * (next.config `trailingSlash`) runs that redirect before the routing sees the request, so
  * it must agree with `trailingSlash`, or every generated URL takes one more hop.
  * `framework` undefined: not known here (or it redirects nothing), nothing to check. `ours`
@@ -614,7 +613,7 @@ export function checkFrameworkSlash(
 }
 
 /**
- * Routing contract 5.1: the URL a server redirect goes to. `""` (the href has no URL in that
+ * The routing rules: the URL a server redirect goes to. `""` (the href has no URL in that
  * locale, or is the `""` a path function returns for "no URL") is a bug, not a redirect to
  * nowhere: `no_url`, `where` naming the href and the locale.
  */
@@ -630,7 +629,7 @@ export function requireUrl(pkg: string, url: string, where: string): string {
 const SEGMENT = /^[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*$/;
 
 /**
- * Routing contract 5.6: `localePrefixes` maps a configured locale to ONE segment after `/`,
+ * The routing rules: `localePrefixes` maps a configured locale to ONE segment after `/`,
  * URL-safe by the character rule of a locale code, never empty; unique without case, and not
  * the code of another locale in any case (its own code is allowed). `prefix`: how the app wrote
  * the options' place (`"comvi."` in Nuxt). Undefined: nothing to check.
@@ -668,7 +667,7 @@ export function checkLocalePrefixes(
 }
 
 /**
- * Routing contract 5.4: `domains` in a static build (Next's `output: "export"`, `nuxt generate`)
+ * The routing rules: `domains` in a static build (Next's `output: "export"`, `nuxt generate`)
  * is a build error, `domain_static`: static files answer without a request, so no host chooses
  * a domain. The adapter calls it when its build is static; `command` names the framework's
  * setting or command. Undefined or `[]`: no domains, nothing to say.

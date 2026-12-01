@@ -69,7 +69,7 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
   }
   const base = { payload: handover(i18n), settings: settings(i18n) };
   if (routing === undefined) return createElement(Boundary, base, children);
-  // The routing as data (its `use` holds functions); with domains (5.4) the links depend on
+  // The routing as data (its `use` holds functions); with domains the links depend on
   // the request's domain, which the middleware hands over in a request header: read it (a
   // dynamic read, so such a page renders per request) and give the browser the table.
   const data = destProps(routing, undefined);

@@ -2,7 +2,7 @@ import type { UrlObject } from "url";
 import type { LocaleCookieConfig } from "../middleware/types";
 
 /**
- * Where a URL carries the locale's prefix. `prefix-and-default` (0.8) is the fourth value: an
+ * Where a URL carries the locale's prefix. `prefix-and-default` is the fourth value: an
  * exhaustive `switch` over this union needs its case.
  */
 export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix-and-default";
@@ -22,7 +22,7 @@ export type Pathnames<T extends string = string> = Record<
 >;
 
 /**
- * One entry of `domains` (routing contract 5.4): a host and the locales it serves.
+ * One entry of `domains`: a host and the locales it serves.
  */
 export interface DomainConfig<T extends string = string> {
   /**
@@ -86,7 +86,7 @@ export interface RoutingConfig<T extends string = string> {
    */
   localePrefixes?: Partial<Record<T, string>>;
   /**
-   * One host per group of locales (routing contract 5.4): `[{ domain: "example.de",
+   * One host per group of locales: `[{ domain: "example.de",
    * defaultLocale: "de", locales: ["de"] }, …]`. Every locale is served by a domain; a locale's
    * home is the domain where it is the default, else the first that lists it. Needs the
    * `domains` plugin in `use`. An unknown host is served as without domains.
@@ -138,7 +138,7 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
 }
 
 /**
- * Typed hrefs, opt-in (routing contract 5.5): augment this interface with your routing and
+ * Typed hrefs, opt-in: augment this interface with your routing and
  * a template href's `pathname` autocompletes the keys of `pathnames`, its `params` follow
  * the key. Any other string is still accepted (non-strict).
  *
@@ -190,7 +190,7 @@ export type ParamsOf<K extends string> = {
 };
 
 /**
- * An object href (routing contract 5.5): a `pathname` with brackets names a page by its
+ * An object href: a `pathname` with brackets names a page by its
  * key and `params` fill it (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`);
  * a concrete `pathname` is a path, as in a string href. `query` and `hash` are kept.
  */
@@ -214,7 +214,7 @@ type ParamsField<K extends string> = K extends RegisteredKey
 export type Href<K extends string = string> = string | HrefObject<K>;
 
 /**
- * Translated parameter values per locale (routing contract 5.2): `{ de: { slug: "hallo" } }`.
+ * Translated parameter values per locale: `{ de: { slug: "hallo" } }`.
  * A parameter a locale does not name keeps the current value.
  */
 export type LocaleParamsValue<L extends string = RegisteredLocale> = Readonly<

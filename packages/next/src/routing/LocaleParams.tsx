@@ -19,8 +19,8 @@ export interface LocaleParamsProps {
 }
 
 /**
- * Tells the locale switcher (`useSwitchLocalePath`) this page's translated parameter values
- * (routing contract 5.2): render it in the page, anywhere. Renders nothing. The values are
+ * Tells the locale switcher (`useSwitchLocalePath`) this page's translated parameter values:
+ * render it in the page, anywhere. Renders nothing. The values are
  * bound to the page they are given on: dropped when it goes, and when the URL changes while
  * this stays mounted with the same `value` (in a layout); a switcher on another URL ignores
  * them. Render one per page: of two, the last mounted wins whole.

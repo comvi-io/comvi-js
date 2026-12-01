@@ -142,8 +142,8 @@ export function useLocalizedRouter(): LocalizedRouter {
   // The href to navigate to. Naming a locale records it in the locale cookie,
   // and naming ANOTHER locale is a switch, which goes to the locale-prefixed
   // URL: see `localeSwitch.ts`.
-  // `""` (no URL in the locale: its URL there is another page's, core round 3) → `null`:
-  // no router call and no cookie write (design note D.6), a development warning.
+  // `""` (no URL in the locale: its URL there is another page's, the core) → `null`:
+  // no router call and no cookie write, a development warning.
   const localizeNavigation = useCallback(
     (href: Href, targetLocale?: string): string | null => {
       const target = targetLocale ?? locale;
@@ -234,7 +234,7 @@ function subscribeLocation(listener: () => void): () => void {
 }
 
 /**
- * The current page's URL in another locale, for a locale switcher (routing contract 5.2,
+ * The current page's URL in another locale, for a locale switcher (the routing rules,
  * the signature of `@nuxtjs/i18n`'s): `switchLocalePath("de")`. Another locale gets its
  * prefixed URL (a named switch, which the middleware records and redirects to the public
  * one); the current locale its public URL. The page's translated parameter values come from

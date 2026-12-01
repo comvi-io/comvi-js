@@ -3,7 +3,7 @@
 /**
  * locale-routing — framework-neutral locale routing primitives.
  *
- * Workspace-private: this source is inlined into @comvi/next at build time and
+ * Private to this repository: this source is inlined into @comvi/next at build time and
  * vendored into @comvi/nuxt's runtime. Nothing published names it, which is why
  * the doc comments below do not spell the workspace package name either.
  *
@@ -12,8 +12,9 @@
  *
  * Semantics:
  * - Locale matching is SEGMENT-based: `/ensemble` never matches `en`.
- * - Trailing slashes are PRESERVED: `/de/` → `/`, `/de/about/` → `/about/`.
- * - Inputs are normalized to a leading slash; interior bytes are never rewritten.
+ * - The prefix parse keeps a trailing slash (`/de/` → `/`, `/de/about/` → `/about/`) and
+ *   normalizes to a leading slash; `finishUrl` then applies `trailingSlash` and the one path
+ *   normalization (`cleanPath`).
  * - `Accept-Language` has ONE matcher, {@link resolveAcceptLanguage}, shared by
  *   every integration; its rules are written out at the function.
  */
@@ -49,7 +50,7 @@ export * from "./plugin-checks";
  *    parameter at all) means q = 1, the most preferred. The parameter's NAME is
  *    not checked, so `;level=1` is read as the q value and `;Q=0.5` works.
  * 2. **Refusals are dropped, not ranked last.** `q=0` means "not acceptable"
- *    (RFC 9110 §12.4.2), so a refused entry is removed before matching; sorting
+ *    (RFC 9110, section 12.4.2), so a refused entry is removed before matching; sorting
  *    alone still let `fr;q=0` win when it was the only entry matching a
  *    configured locale. Negative q is refused the same way. An entry with an
  *    empty tag (a stray comma) can match nothing and goes too.
@@ -176,7 +177,7 @@ export function splitLocalePrefix(
 }
 
 /**
- * `defineRouting` (seen by the client too): the keys of routing contract 2.1, `use` included
+ * `defineRouting` (seen by the client too): the keys of the routing rules, `use` included
  * (the plugins are a key of the ROUTING object, so every URL producer reads
  * them).
  */
@@ -210,7 +211,7 @@ export const MIDDLEWARE_KEYS = [
 /**
  * The routing keys of the Nuxt module: the same names but the functions (`use`,
  * `detectLocale`: a function does not serialize in `nuxt.config`), plus the
- * module key `alternateLinks` (owner, 30.11.2026: the one named difference).
+ * module key `alternateLinks`.
  */
 export const NUXT_ROUTING_KEYS = [
   "locales",
@@ -274,7 +275,7 @@ export function checkRequiredRouting(input: object, pkg: string): void {
 }
 
 /**
- * THE option schema (review R2b S3): each key's type and value domain, and the text of what
+ * THE option schema: each key's type and value domain, and the text of what
  * it takes. A nested key is `group.key`; a key absent from the input is not checked (a
  * required one is, in {@link checkRoutingOptions}). The `invalid_value` check walks this table.
  */
@@ -351,7 +352,7 @@ export function checkRoutingOptions(
       throw routingError(pkg, "later", where);
     }
   }
-  // Every key's type and value domain, from the one schema (review R2b S3).
+  // Every key's type and value domain, from the one schema.
   const locales0 = record.locales;
   if (
     locales0 !== undefined &&
@@ -396,7 +397,7 @@ export function checkRoutingOptions(
   const codes = Array.isArray(locales)
     ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
     : [];
-  // A locale code is one URL segment as written (B1r2 item 3: `fr+CA` arrives as
+  // A locale code is one URL segment as written (`fr+CA` arrives as
   // `fr%2BCA` and never matches its prefix again), and no two differ only in case (the
   // prefix is read case-insensitively, item 5).
   const seen = new Map<string, string>();
@@ -421,7 +422,7 @@ export function checkRoutingOptions(
     // the modes this adapter takes today (a later one is `later` below, not listed here)
     const later = (ADAPTER_LATER_VALUES[pkg] || {}).localePrefix || [];
     const modes = PREFIX_MODES.filter((m) => !later.includes(m));
-    // the snake_case spelling of the fourth mode (owner 02.12.2026: kebab-case, zero aliases)
+    // the snake_case spelling of the fourth mode
     const kebab = String(mode).replace(/_/g, "-");
     const near = PREFIX_MODES.includes(kebab) ? ' (did you mean "' + kebab + '"?)' : "";
     throw routingError(
@@ -488,7 +489,7 @@ export interface LocaleCookieOptions {
  */
 export type LocaleCookieConfig = false | string | LocaleCookieOptions;
 
-/** Where detection acts under `as-needed` (routing contract 2.1). */
+/** Where detection acts under `as-needed`. */
 export type RedirectOn = "root" | "all";
 
 export interface LocaleDetectionConfig {
@@ -517,10 +518,10 @@ export interface RoutingOptions {
   localePrefix?: LocalePrefixMode;
   localeCookie?: LocaleCookieConfig;
   localeDetection?: false | LocaleDetectionConfig;
-  /** A different URL path per locale, written in readable text (routing contract 2.2). */
+  /** A different URL path per locale, written in readable text. */
   pathnames?: PathnamesMap;
   /**
-   * A custom URL prefix per locale (routing contract 5.6): `{ "en-GB": "/uk" }`. One segment;
+   * A custom URL prefix per locale: `{ "en-GB": "/uk" }`. One segment;
    * only the URL changes, the cookie, the `[locale]` segment, hreflang and route names keep the
    * code. Accepted and without effect under `localePrefix: "never"`.
    */
@@ -712,7 +713,7 @@ export type ReadSource = (
 /**
  * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
  * (Next's `detectLocale`). `detected`: a source of `localeDetection.order`, or under
- * `never` the slug of one locale. `implied`: step 4 of routing contract 2.4, an
+ * `never` the slug of one locale. `implied`: step 4 of the routing rules, an
  * unprefixed non-root path under `as-needed` with `redirectOn: "root"` IS the default
  * locale's URL (such a response writes no cookie). `default`: nothing answered.
  */
@@ -734,7 +735,7 @@ export interface SelectOptions {
 }
 
 /**
- * Routing contract 2.4, steps 2–5, the same in both adapters (step 1, Next's own
+ * The routing rules, steps 2–5, the same in both adapters (step 1, Next's own
  * `detectLocale`, is the caller's):
  *
  * 2. a locale prefix in `pathname`;
@@ -776,22 +777,22 @@ export function selectLocale(
     pathname !== "" &&
     (!localeDetection || localeDetection.redirectOn !== "all");
   let found: string | undefined;
-  // D1: with a host's scope, an answer the host does not serve is no answer (the next source
+  // With a host's scope (domains), an answer the host does not serve is no answer (the next source
   // is read), as a reader matched against the candidates would say
   const scoped = !!(options && options.scope);
   const accept = (candidate: string | undefined) =>
     candidate && (!ok || ok(candidate)) && (!scoped || locales.includes(candidate))
       ? candidate
       : undefined;
-  // X1: with `ok`, a source is read against the locales that pass it (an `Accept-Language` of
+  // With `ok`, a source is read against the locales that pass it (an `Accept-Language` of
   // `en,de;q=0.5` with `en` switched off answers `de`, not nothing).
-  // D1: a host's scope is the candidates too (`Accept-Language: fr,de` on a domain serving
+  // A host's scope is the candidates too (`Accept-Language: fr,de` on a domain serving
   // `de` only answers `de`, not the default)
   const candidates = ok ? locales.filter(ok) : options && options.scope ? locales : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
     if (implied && source !== "query") continue;
     // The slug is its own candidate just before `accept-language`: when it fails `ok`,
-    // the header is still read (B1r item 8).
+    // the header is still read.
     found =
       (source === "accept-language" && accept(slug)) ||
       accept(candidates ? read(source, candidates) : read(source));
@@ -803,8 +804,8 @@ export function selectLocale(
 }
 
 /**
- * Step 1 of routing contract 2.4, the app's own detector (Next's `detectLocale`), the same rule
- * with and without domains (review S4b): `undefined` when it answered nothing (the shared steps
+ * Step 1 of the routing rules, the app's own detector (Next's `detectLocale`), the same rule
+ * with and without domains: `undefined` when it answered nothing (the shared steps
  * follow); an answer the host serves (`scope`'s locales, else every configured one) is the
  * locale; any other answer, an invalid one or a valid one the host does not serve, is the HOST's
  * default (`scope`'s, else `defaultLocale`): never a redirect to another domain.
@@ -823,13 +824,13 @@ export function customLocale(
   };
 }
 
-/** A redirect status `redirectStatusCode` accepts (routing contract 5.9). */
+/** A redirect status `redirectStatusCode` accepts. */
 export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
 /** The statuses `redirectStatusCode` accepts; anything else is `invalid_value`. */
 export const REDIRECT_STATUSES: readonly RedirectStatus[] = [301, 302, 303, 307, 308];
 
 /**
- * THE status rule of routing contract 5.9, the same in both adapters, decided AFTER the cookie
+ * THE status rule of the routing rules, the same in both adapters, decided AFTER the cookie
  * decision: the configured status applies only when the locale came from the path (`path`:
  * its prefix; `implied`: the default an unprefixed path names) and the response writes no
  * cookie; every other redirect is 307. A locale chosen by a cookie, a header, the query, the
