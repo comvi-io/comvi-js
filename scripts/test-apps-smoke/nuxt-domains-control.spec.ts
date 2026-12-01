@@ -6,6 +6,6 @@ import { D1_TEXT, builtText, expect, test } from "./nuxt-variant.helpers";
  */
 test("D1 (5.12): the domains code is in the client and server build", () => {
   const dir = process.env.E2E_APP_DIR!;
-  expect(builtText(dir, "client")).toContain(D1_TEXT.hosts);
-  expect(builtText(dir, "server")).toContain(D1_TEXT.links);
+  expect(builtText(dir, "client")).toMatch(D1_TEXT.hosts);
+  expect(builtText(dir, "server")).toMatch(D1_TEXT.links);
 });

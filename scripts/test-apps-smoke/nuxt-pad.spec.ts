@@ -26,7 +26,7 @@ test("P1: links are unprefixed for the default; the switch to it names its prefi
 test("P2 (5.12): alternateLinks without domains: the Link writer on the server only, no hosts code in the browser", () => {
   const dir = process.env.E2E_APP_DIR!;
   const client = builtText(dir, "client");
-  expect(client).not.toContain(D1_TEXT.links);
-  expect(client).not.toContain(D1_TEXT.hosts);
-  expect(builtText(dir, "server")).toContain(D1_TEXT.links);
+  expect(client).not.toMatch(D1_TEXT.links);
+  expect(client).not.toMatch(D1_TEXT.hosts);
+  expect(builtText(dir, "server")).toMatch(D1_TEXT.links);
 });

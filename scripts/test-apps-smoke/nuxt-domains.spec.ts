@@ -117,8 +117,8 @@ test("D6 (5.12): the control - the domains code is in this build's client and se
   const dir = process.env.E2E_APP_DIR!;
   const client = builtText(dir, "client");
   const server = builtText(dir, "server");
-  expect(client).toContain(D1_TEXT.hosts);
-  expect(client).not.toContain(D1_TEXT.links);
-  expect(server).toContain(D1_TEXT.hosts);
-  expect(server).toContain(D1_TEXT.links);
+  expect(client).toMatch(D1_TEXT.hosts);
+  expect(client).not.toMatch(D1_TEXT.links);
+  expect(server).toMatch(D1_TEXT.hosts);
+  expect(server).toMatch(D1_TEXT.links);
 });

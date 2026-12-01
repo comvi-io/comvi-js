@@ -83,7 +83,11 @@ export const push = (page: Page, url: string) =>
  * hosts state of `comvi.domains` (and, on the server, of `comvi.alternateLinks`); `links`: the
  * `Link` header writer of `comvi.alternateLinks`.
  */
-export const D1_TEXT = { hosts: "comvi:host", links: '>; rel="alternate"; hreflang="' } as const;
+export const D1_TEXT = {
+  hosts: /comvi:host/,
+  // as a bundler prints the literal: `'>; rel="alternate"…` or `">; rel=\"alternate\"…`
+  links: />; rel=\\?"alternate\\?"; hreflang=/,
+} as const;
 
 /** Every `.js`/`.mjs` file of a production build, one side (`.output/public` or `.output/server`). */
 export function builtText(appDir: string, side: "client" | "server"): string {
@@ -104,6 +108,6 @@ export function expectNoD1Code(appDir: string) {
   for (const side of ["client", "server"] as const) {
     const text = builtText(appDir, side);
     for (const [what, marker] of Object.entries(D1_TEXT))
-      expect(text, `${side}: ${what} (${marker})`).not.toContain(marker);
+      expect(text, `${side}: ${what} (${marker})`).not.toMatch(marker);
   }
 }
