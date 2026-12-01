@@ -2,29 +2,44 @@
  * THE PROPERTY GATE of localized pathnames (design note F.2 #1; routing contract §6). It
  * replaces further design review: the running gate is the arbiter of the design.
  *
- * A seeded generator writes small configurations (2–5 pages over a tiny alphabet, every
- * segment kind of the adapter's grammar, 2–3 locales, `always` / `as-needed` / `never`),
- * most under the shape rule R1 and some not. The validator decides which are accepted.
- * For every accepted configuration, every locale and every request path of up to four
- * segments over the configuration's own alphabet (plus a free value and a locale code):
+ * Corpus (seeded, fixed size): random configurations (2–5 pages over a tiny alphabet, every
+ * segment kind of the adapter's grammar, 2–3 locales, `always` / `as-needed` / `never`,
+ * readable `ü` and upper-case values, a prototype-like parameter name), most under the
+ * shape rule R1 and some not; a directed generator (page 2 = page 1 with one parameter
+ * replaced by a literal); fixed configurations (Codex's loop, the owner chain, the
+ * five-page chain, every counterexample this gate found); a must-be-accepted list. The
+ * validator decides which are accepted; every rejection is checked for a true reason in
+ * the entries the error names, by a brute-force witness written here.
  *
- * a. no loop, one redirect: the middleware modelled on design note D.1 redirects at most
- *    once; the request for the redirect target answers 200;
+ * Requests, for every accepted configuration: every URL of up to three segments over the
+ * configuration's literals (encoded; the lower-case hex too), a free value and a locale
+ * code, four segments over a narrower alphabet, one or two segments with every locale code
+ * and `a%2Fb`, a trailing slash on the short ones, the ordinary pages; each unprefixed,
+ * prefixed with the cookie's locale, with a detector that disagrees with the prefix, and
+ * under `never` with no cookie (the slug's locale). Assertions:
+ *
+ * a. no loop, one redirect (the middleware of design note D.1); under `never` the named
+ *    limit: k leading locale codes take at most k redirects;
  * b. the fixed point never reaches its hop bound (`routingWork.capped`);
- * c. the promise is kept: the target renders the identity the first request resolved,
- *    with `via: 1`;
- * d. vue-router agrees (Nuxt's grammar): the real `createRouterMatcher` of vue-router 5 and
- *    4, given the locale's records the way Nuxt writes them and `sensitive: true`, picks
- *    the same page and parameters at the public path (the union over the locales under
- *    `never`, the one shared table);
- * e. Next agrees (Next's grammar): the real `getSortedRoutes` and route matcher of Next 16,
- *    on the keys (configurations it rejects as file trees are counted and skipped), pick
- *    the same page at the canonical path, static routes first;
- * f. round trip (B.5): every identity read back in every locale is itself with `via: 1`,
- *    or exception E1 holds by its own definition;
- * g. validation is not vacuous: every code of B.2 is thrown by the corpus, and every
- *    rejection is checked for a true reason by a brute-force witness written here,
- *    independently of the core.
+ * c. the promise is kept: the redirect target renders the identity, `via: 1`;
+ * d. vue-router 5 and 4 agree, on Nuxt's ONE route table (prefixes, the index page,
+ *    ordinary pages, a nested child, map records `sensitive: true`, the two generation
+ *    rules `rootTail` and `localeFreeSegment`), at every TERMINAL response, a 200 and an
+ *    unmapped one included: the same page and parameters, or no record of the map;
+ * e. Next agrees: `getSortedRoutes` over the keys under `/[locale]`, the index and the
+ *    ordinary pages, dispatched at `/${locale}${canonical}`, decoded parameters; only a
+ *    recognized invalid file tree is skipped;
+ * f. round trip (B.5), with the canonical owner and the localized text from the reference:
+ *    `via: 1`, or E1 by its own definition AND the reference's winning fixed point;
+ * g. validation is not vacuous: every code of B.2 is thrown by the corpus;
+ * h. under `never` one unprefixed URL is one page, whatever the cookie;
+ * i. the reference resolver (the 2.4 table and the B.3 fixed point, brute force from the
+ *    text) gives the same key, parameters and `via` for every first response.
+ *
+ * NOT covered here (each has its own tests): `formatUrl` and stage 0 of the generator,
+ * `suffixFor` and `setQueryParamInSuffix`, `finishUrl` with `op` 1/2 or a `dest`,
+ * `collectAlternates`, the adapters' cookies, headers and status codes, the trailing-slash
+ * policy (D2), domains (D1), disabled pages (C1), Accept-Language.
  *
  * Deterministic: a fixed seed, a fixed number of configurations; the seed and the
  * configuration are printed with every failure. No timing anywhere.
@@ -49,6 +64,7 @@ import {
   resolvePath,
   rootTail,
   routingWork,
+  slugLocale,
   splitLocalePrefix,
   validatePathnames,
   type Captures,
@@ -59,6 +75,10 @@ import {
 
 export const SEED = 0x0c0ffee;
 const CONFIGS_PER_GRAMMAR = 260;
+/** Configurations of the directed generator (page 2 = page 1 with a literal), per grammar. */
+const DIRECTED_PER_GRAMMAR = 60;
+/** Floors of item 15's counters (accepted configurations), set below the measured values. */
+const FLOORS = { ranked: 100, owner: 70, public: 70 };
 /** The gate fails if the validator accepts fewer configurations than this share. */
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
@@ -69,6 +89,7 @@ const B2_CODES = [
   "overlap",
   "optional_shadow",
   "unprefixed_overlap",
+  "unprefixed_shadow",
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -95,8 +116,10 @@ function mulberry32(seed: number) {
 }
 
 const KEY_LITERALS = ["a", "b", "c"];
-const VALUE_LITERALS = ["a", "b", "c", "d", "e"];
-const PARAMS = ["x", "y"];
+/** Values may be readable text (`ü`, requested in both hex cases) and upper case. */
+const VALUE_LITERALS = ["a", "b", "c", "d", "e", "ü", "E"];
+/** A prototype-like parameter name (B1r items 1, 15). */
+const PARAMS = ["x", "constructor"];
 
 function generate(rng: () => number, grammar: Grammar): Config {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)]!;
@@ -159,6 +182,34 @@ function generate(rng: () => number, grammar: Grammar): Config {
 }
 
 /**
+ * The directed generator (B1r item 15): page 2 is page 1 with one parameter replaced by a
+ * literal, in the key and in every value, so the two meet at different rank, the shape
+ * random corpora rarely build and every owner and public hop needs.
+ */
+function directed(rng: () => number, grammar: Grammar): Config {
+  for (;;) {
+    const config = generate(rng, grammar);
+    const keys = Object.keys(config.map).filter((k) => /\/\[\w+\]/.test(k));
+    if (!keys.length) continue;
+    const key = keys[Math.floor(rng() * keys.length)]!;
+    const segments = key.split("/");
+    const at = segments.findIndex((x) => /^\[\w+\]$/.test(x));
+    const literal = (list: readonly string[]) => list[Math.floor(rng() * list.length)]!;
+    segments[at] = literal(KEY_LITERALS);
+    const twin = segments.join("/");
+    if (twin in config.map) continue;
+    const values: Record<string, string> = {};
+    for (const [locale, value] of Object.entries(config.map[key]!)) {
+      const v = value.split("/");
+      if (v[at] === key.split("/")[at]) v[at] = literal(VALUE_LITERALS);
+      values[locale] = v.join("/");
+    }
+    config.map[twin] = values;
+    return config;
+  }
+}
+
+/**
  * Codex's four-page loop (routing contract §6): with free-form values the canonical
  * owners hop `/de/r/v/f` -> `/de/s/u/g` -> `/de/r/v/f`. The shape rule rejects it.
  */
@@ -192,6 +243,25 @@ export const OWNER_CHAIN: Config = {
 };
 
 /**
+ * B1r item 15: a hand-written chain over five pages, owner → public → owner → public.
+ * `/de/d/m/n/o/p` is page 1 (`/k/[a]/…`, de `/d/…`); its canonical path is owned by page 2,
+ * whose German path page 3 wins, whose canonical path page 4 owns, whose German path is
+ * page 5's literal. Five segments: past the random URLs' depth.
+ */
+export const FIVE_PAGE_CHAIN: Config = {
+  grammar: "next",
+  locales: ["en", "de"],
+  mode: "as-needed",
+  map: {
+    "/k/[a]/[b]/[c]/[d]": { de: "/d/[a]/[b]/[c]/[d]" },
+    "/k/m/[b]/[c]/[d]": { de: "/e/m/[b]/[c]/[d]" },
+    "/q/m/n/[c]/[d]": { de: "/e/m/n/[c]/[d]" },
+    "/q/m/n/o/[d]": { de: "/f/m/n/o/[d]" },
+    "/z/z": { de: "/f/m/n/o/p" },
+  },
+};
+
+/**
  * The counterexample this gate found in design note D.1 as written (step 4 passes
  * `shared` only without a prefix): under `never`, `/en/a/a/d` was read without the
  * German template, passed through to `/a/a/d`, and that request was redirected again.
@@ -217,6 +287,19 @@ export const NEVER_DISPLACED_KEY: Config = {
   locales: ["en", "de"],
   mode: "never",
   map: { "/a/[s]": { en: "/x/[s]", de: "/y/[s]" }, "/b/[s]": { de: "/a/[s]" } },
+};
+
+/**
+ * A counterexample the strengthened gate found (B1r item 15, NEW): under `never` B1
+ * accepted a literal page that outranks a translated template in German only. `/blog/neu`
+ * was the blog page with an English cookie and `/artikel/neu` with a German one (the
+ * public-winner hop runs in the cookie's locale). Now `unprefixed_shadow`.
+ */
+export const NEVER_SHADOW: Config = {
+  grammar: "next",
+  locales: ["en", "de"],
+  mode: "never",
+  map: { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
 };
 
 /**
@@ -267,7 +350,16 @@ interface Ref {
   n: string;
 }
 
+const refParsed = new Map<string, Ref>();
+/** A template's text, parsed (memoized: the reference runs per request). */
 function refParse(path: string, grammar: Grammar): Ref {
+  const id = grammar + path;
+  let ref = refParsed.get(id);
+  if (!ref) refParsed.set(id, (ref = refParseOnce(path, grammar)));
+  return ref;
+}
+
+function refParseOnce(path: string, grammar: Grammar): Ref {
   const ref: Ref = { f: [], tail: 0, n: "" };
   for (const s of path.split("/").slice(1)) {
     const name = s.replace(/[[\].]/g, "");
@@ -380,12 +472,18 @@ function refFill(text: string, captures: Record<string, string | string[]>): str
   return "/" + out.join("/");
 }
 
+type Trace = Array<{ hop: "start" | "owner" | "public"; key: string; captures: object }>;
+/** Hops the reference took (item 15's counters); `trace` records each one. */
+const refHops = { owner: 0, public: 0 };
+
 function refResolve(
   config: Config,
   path: string,
   locale: string,
   unprefixed: readonly string[] | undefined,
   render: string,
+  trace?: Trace,
+  bound = Object.keys(config.map).length,
 ): (RefHit & { via: 1 | 2 | 3 }) | undefined {
   const url = refSplit(path);
   if (!url) return undefined;
@@ -414,12 +512,15 @@ function refResolve(
         Object.values(config.map[k]!).some((v) => !v.includes("[") && refFill(v, {}) === text),
     );
     if (owners.length !== 1)
-      return render !== locale ? refResolve(config, path, render, unprefixed, render) : undefined;
+      return render !== locale
+        ? refResolve(config, path, render, unprefixed, render, trace, bound)
+        : undefined;
     hit = { key: owners[0]!, captures: {} };
     via = 3;
   }
+  trace?.push({ hop: "start", ...hit });
   let known = via === 1 && render === locale;
-  for (let n = 0; n <= Object.keys(config.map).length; n++) {
+  for (let n = 0; n <= bound; n++) {
     if (!hit.key.includes("[")) break;
     const canonical = refSplit(refFill(hit.key, hit.captures));
     const owner = canonical && refWinner(config, "", canonical);
@@ -427,6 +528,8 @@ function refResolve(
       hit = owner;
       via = 2;
       known = false;
+      refHops.owner++;
+      trace?.push({ hop: "owner", ...hit });
     }
     if (known) break;
     const localized = refSplit(refFill(recordText(config, hit.key, render), hit.captures));
@@ -435,6 +538,8 @@ function refResolve(
     hit = pub;
     via = 2;
     known = true;
+    refHops.public++;
+    trace?.push({ hop: "public", ...hit });
   }
   return { ...hit, via };
 }
@@ -456,7 +561,7 @@ function middleware(
   config: Config,
   c: CompiledPathnames,
   path: string,
-  cookie: string,
+  cookie: string | undefined,
   asWritten = false,
   detector?: string,
 ): Answer {
@@ -465,7 +570,14 @@ function middleware(
   const { locale: urlLocale, rest } = splitLocalePrefix(path, locales);
   // `detector`: the app's own `detectLocale` (Next), which may disagree with the prefix:
   // the path is decoded in the prefix's locale and answered in the detector's.
-  const locale = detector ?? urlLocale ?? (mode === "as-needed" ? routing.defaultLocale : cookie);
+  // No cookie under `never`: the one locale whose record the path is (`slugLocale`), else
+  // the default (the model has no Accept-Language).
+  const locale =
+    detector ??
+    urlLocale ??
+    (mode === "as-needed"
+      ? routing.defaultLocale
+      : (cookie ?? slugLocale(c, rest) ?? routing.defaultLocale));
   // The adapter passes `U` (all locales under `never`) and the core decides (B1r item 3:
   // the amended step 4 applies with a prefix too). `asWritten` models design note D.1 as
   // first written, which withheld `U` from a prefixed request: `/en/a/a/d` then passed
@@ -484,15 +596,37 @@ function middleware(
 // ---------------------------------------------------------------------------
 
 /** Every URL of 1–4 segments over an alphabet, as segment arrays, plus the root. */
-function urls(alphabet: readonly string[]): string[][] {
+function urls(alphabet: readonly string[], extra: readonly string[] = []): string[][] {
   const out: string[][] = [[]];
   let layer: string[][] = [[]];
-  for (let depth = 0; depth < 4; depth++) {
+  for (let depth = 0; depth < 3; depth++) {
     layer = layer.flatMap((u) => alphabet.map((s) => [...u, s]));
     out.push(...layer);
   }
+  // Four segments over a narrower alphabet (three literals, the free value, a locale code):
+  // what a tail after three fixed segments needs, at a fifth of the cost.
+  const deep = [...alphabet.slice(0, 3), "z", "de"].filter((s, i, a) => a.indexOf(s) === i);
+  out.push(
+    ...layer
+      .filter((u) => u.every((s) => deep.includes(s)))
+      .flatMap((u) => deep.map((s) => [...u, s])),
+  );
+  // Rarer tokens (the other locale codes, the lower-case hex of a readable literal, an
+  // encoded slash) in URLs of one and two segments only: the cost stays linear.
+  const all = [...alphabet, ...extra];
+  for (const s of extra) {
+    out.push([s]);
+    for (const t of all) out.push([s, t], ...(extra.includes(t) ? [] : [[t, s]]));
+  }
   return out;
 }
+
+/** A configuration's literals as a browser requests them: encoded, upper-case hex. */
+const requestTokens = (config: Config) => {
+  const base = literalsOf(config).map((l) => encodeURIComponent(l));
+  const lower = base.filter((t) => t.includes("%")).map((t) => t.toLowerCase());
+  return { base, lower };
+};
 
 const literalsOf = (config: Config) => {
   const set = new Set<string>();
@@ -651,6 +785,12 @@ export interface GateResult {
   rootCatchAll: number;
   /** first responses compared with the reference resolver (i) */
   oracleChecked: number;
+  /** accepted configurations with two pages meeting at different rank in a namespace */
+  withRankedIntersection: number;
+  /** accepted configurations where some request's fixed point took an owner hop */
+  withOwnerHop: number;
+  /** ... a public-winner hop */
+  withPublicHop: number;
   failures: string[];
 }
 
@@ -671,6 +811,9 @@ export function runGate(corpus: readonly Config[]): GateResult {
     neverLimit: 0,
     rootCatchAll: 0,
     oracleChecked: 0,
+    withRankedIntersection: 0,
+    withOwnerHop: 0,
+    withPublicHop: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -710,7 +853,11 @@ export function runGate(corpus: readonly Config[]): GateResult {
       return;
     }
     result.accepted++;
+    const hops = { ...refHops };
     const found = defects(config, result);
+    if (refHops.owner > hops.owner) result.withOwnerHop++;
+    if (refHops.public > hops.public) result.withPublicHop++;
+    if (rankedIntersection(config)) result.withRankedIntersection++;
     for (const d of found) fail(d);
   });
   return result;
@@ -723,10 +870,16 @@ function defects(config: Config, result?: GateResult): string[] {
   const emptyRest = grammar === "nuxt";
   const c = compilePathnames(config.map as PathnamesMap, emptyRest)!;
   const capped = routingWork.capped;
-  const alphabet = [...literalsOf(config), "z", "de"];
-  const all = urls(alphabet);
+  const tokens = requestTokens(config);
+  const alphabet = [...tokens.base, "z", "de"];
+  const all = urls(alphabet, [...locales.filter((l) => l !== "de"), ...tokens.lower, "a%2Fb"]);
   const keys = Object.keys(config.map);
-  const requestPaths = [...all.map((u) => "/" + u.join("/")), ...ORDINARY_REQUESTS];
+  const requestPaths = [
+    ...all.map((u) => "/" + u.join("/")),
+    // a trailing slash on the short URLs
+    ...all.filter((u) => u.length && u.length <= 2).map((u) => "/" + u.join("/") + "/"),
+    ...ORDINARY_REQUESTS,
+  ];
   const refs = new Map<string, Ref>();
   const refOf = (t: string) => {
     let r = refs.get(t);
@@ -762,15 +915,19 @@ function defects(config: Config, result?: GateResult): string[] {
     }
   }
 
-  for (const cookie of locales) {
+  // Under `never` also a first visit without a cookie: the slug's locale (`slugLocale`).
+  for (const cookie of mode === "never" ? [...locales, undefined] : locales) {
     // A detector that disagrees with the prefix `/${cookie}` of the second request.
-    const other = locales[(locales.indexOf(cookie) + 1) % locales.length]!;
+    const other = cookie && locales[(locales.indexOf(cookie) + 1) % locales.length]!;
     for (const rest of requestPaths) {
-      const requests = [rest, `/${cookie}${rest === "/" ? "" : rest}`];
-      for (const [path, detector] of [
-        ...requests.map((p) => [p, undefined] as const),
-        [requests[1]!, other] as const,
-      ]) {
+      const prefixedPath = `/${cookie}${rest === "/" ? "" : rest}`;
+      for (const [path, detector] of cookie
+        ? ([
+            [rest, undefined],
+            [prefixedPath, undefined],
+            [prefixedPath, other],
+          ] as const)
+        : ([[rest, undefined]] as const)) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
         // The lookup-step oracle: key, params and `via` of the first response.
@@ -864,7 +1021,8 @@ function defects(config: Config, result?: GateResult): string[] {
     checked.add(dedup);
     const rest = splitLocalePrefix(url, locales).rest;
     const decoded = page && decodeCaptures(page.captures);
-    // (d) vue-router: Nuxt's one table at the URL itself
+    // (d) vue-router: Nuxt's one table at the URL itself (its matcher hands back the
+    // segments as written; the router decodes them later)
     if (vueMatchers) {
       for (const [version, matcher, start] of vueMatchers) {
         const hit = matcher.resolve({ path: url }, start as never);
@@ -876,7 +1034,7 @@ function defects(config: Config, result?: GateResult): string[] {
         );
         if (result) result.vueChecked++;
         const ok = page
-          ? name?.split("@")[0] === page.key && same(decoded!, params as never)
+          ? name?.split("@")[0] === page.key && same(page.captures, params as never)
           : name === undefined || !name.includes("@");
         if (!ok)
           out.push(
@@ -981,6 +1139,23 @@ function defects(config: Config, result?: GateResult): string[] {
   if (routingWork.capped !== capped)
     out.push(`(b) the fixed point reached its hop bound ${routingWork.capped - capped} time(s)`);
   return out;
+}
+
+/** Do two pages' templates meet at a URL at different rank, in the keys or a locale? */
+function rankedIntersection(config: Config): boolean {
+  const keys = Object.keys(config.map);
+  const all = urls([...literalsOf(config), "z"]).filter((u) => u.length);
+  for (const ns of ["", ...config.locales]) {
+    const ts = keys.map((k) => refParse(ns ? recordText(config, k, ns) : k, config.grammar));
+    for (let i = 0; i < ts.length; i++)
+      for (let j = 0; j < i; j++)
+        if (
+          refCompare(refRank(ts[i]!), refRank(ts[j]!)) !== 0 &&
+          all.some((u) => refMatch(ts[i]!, u) && refMatch(ts[j]!, u))
+        )
+          return true;
+  }
+  return false;
 }
 
 /** The entries an error message names: key, the value's locale, and the namespace (`in "L"` / `as a key`). */
@@ -1101,6 +1276,25 @@ function witness(config: Config, code: string, message: string): string | undefi
         ? `${a} (${first.ns || "key"}) and ${b} (${second.ns || "key"}) at /${w}`
         : undefined;
     }
+    case "unprefixed_shadow": {
+      // The named high page outranks the named low page at a URL of the locale's records,
+      // and among the keys the low page's canonical path is not the high page's with the
+      // same parameters (so the cookie decides the page).
+      if (mode !== "never" || !second || first.ns === undefined || !first.ns) return undefined;
+      const l = first.ns;
+      const high = refParse(recordText(config, first.key, l), grammar);
+      const low = refParse(recordText(config, second.key, l), grammar);
+      if (refCompare(refRank(high), refRank(low)) <= 0) return undefined;
+      for (const u of all) {
+        const c = refMatch(low, u);
+        const inLocale = refMatch(high, u);
+        if (!c || !inLocale) continue;
+        const canonical = refSplit(refFill(second.key, c));
+        const inKeys = canonical && refMatch(refParse(first.key, grammar), canonical);
+        if (!inKeys || !same(inKeys, inLocale)) return `${second.key} ${JSON.stringify(c)} in ${l}`;
+      }
+      return undefined;
+    }
     default:
       return undefined;
   }
@@ -1186,9 +1380,12 @@ export function corpus(): Config[] {
     NEVER_DISPLACED_KEY,
     NUXT_ROOT_TAIL,
     NUXT_FIRST_PARAM,
+    NEVER_SHADOW,
+    FIVE_PAGE_CHAIN,
   ];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
+    for (let i = 0; i < DIRECTED_PER_GRAMMAR; i++) out.push(directed(rng, grammar));
   }
   return out;
 }
@@ -1200,7 +1397,7 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.failures, result.failures.join("\n")).toEqual([]);
   });
 
-  it("the corpus is not vacuous: enough accepted, every B.2 code thrown, both routers consulted", () => {
+  it("the corpus is not vacuous: enough accepted, every B.2 code thrown, both routers consulted", async () => {
     const summary = JSON.stringify({ ...result, failures: result.failures.length }, null, 1);
     expect(result.accepted / result.configs, summary).toBeGreaterThanOrEqual(MIN_ACCEPTED_SHARE);
     for (const code of B2_CODES)
@@ -1210,6 +1407,57 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.e1, summary).toBeGreaterThan(0);
     expect(result.e2, summary).toBeGreaterThan(0);
     expect(result.neverLimit, summary).toBeGreaterThan(0);
+    // Item 15: what random generation rarely builds, with floors.
+    expect(result.withRankedIntersection, summary).toBeGreaterThanOrEqual(FLOORS.ranked);
+    expect(result.withOwnerHop, summary).toBeGreaterThanOrEqual(FLOORS.owner);
+    expect(result.withPublicHop, summary).toBeGreaterThanOrEqual(FLOORS.public);
+    if (process.env.GATE_SUMMARY)
+      (await import("node:fs")).writeFileSync(process.env.GATE_SUMMARY, summary);
+  });
+
+  it("Codex's original four-page loop, shape rule off: the exact cycle, and the core stops at its bound", () => {
+    // Not validated (the shape rule rejects it): the cycle the rule exists for.
+    const trace: Trace = [];
+    refResolve(CODEX_LOOP, "/r/v/f", "de", undefined, "de", trace, 3);
+    expect(trace.map((t) => `${t.hop} ${t.key} ${JSON.stringify({ ...t.captures })}`)).toEqual([
+      'start /a/[x]/u {"x":"f"}',
+      'owner /a/f/[y] {"y":"u"}',
+      'public /a/[z]/v {"z":"g"}',
+      'owner /a/g/[w] {"w":"v"}',
+      'public /a/[x]/u {"x":"f"}',
+      'owner /a/f/[y] {"y":"u"}',
+      'public /a/[z]/v {"z":"g"}',
+      'owner /a/g/[w] {"w":"v"}',
+      'public /a/[x]/u {"x":"f"}',
+    ]);
+    const c = compilePathnames(CODEX_LOOP.map, false)!;
+    const capped = routingWork.capped;
+    resolvePath(c, "/r/v/f", "de");
+    expect(routingWork.capped - capped).toBe(1);
+  });
+
+  it("the five-page chain: owner, public, owner, public, in one request and one redirect", () => {
+    expect(() =>
+      validatePathnames(FIVE_PAGE_CHAIN.map, FIVE_PAGE_CHAIN.locales, "@comvi/gate", {
+        emptyRest: false,
+      }),
+    ).not.toThrow();
+    const trace: Trace = [];
+    refResolve(FIVE_PAGE_CHAIN, "/d/m/n/o/p", "de", undefined, "de", trace);
+    expect(trace.map((t) => `${t.hop} ${t.key}`)).toEqual([
+      "start /k/[a]/[b]/[c]/[d]",
+      "owner /k/m/[b]/[c]/[d]",
+      "public /q/m/n/[c]/[d]",
+      "owner /q/m/n/o/[d]",
+      "public /z/z",
+    ]);
+    const c = compilePathnames(FIVE_PAGE_CHAIN.map, false)!;
+    const first = middleware(FIVE_PAGE_CHAIN, c, "/de/d/m/n/o/p", "de");
+    expect(first).toMatchObject({ status: 307, location: "/de/f/m/n/o/p", page: { key: "/z/z" } });
+    expect(middleware(FIVE_PAGE_CHAIN, c, "/de/f/m/n/o/p", "de")).toMatchObject({
+      status: 200,
+      page: { key: "/z/z", via: 1 },
+    });
   });
 
   it("the owner chain ends at its third page in one request", () => {
@@ -1263,6 +1511,18 @@ describe("the property gate (design note F.2 #1)", () => {
       }),
     ).not.toThrow();
     expect(defects(config)).toEqual([]);
+  });
+
+  it("B1's accepted never example is one URL, two pages (h); now unprefixed_shadow", () => {
+    expect(defects(NEVER_SHADOW).join("\n")).toMatch(
+      /\(h\) \/blog\/neu under never is \["\/blog\/\[s\]",\[\["s","neu"\]\]\] \[cookie en\], \["\/artikel\/neu",\[\]\] \[cookie de\]/,
+    );
+    expect(() =>
+      validatePathnames(NEVER_SHADOW.map, NEVER_SHADOW.locales, "@comvi/gate", {
+        emptyRest: false,
+        unprefixed: NEVER_SHADOW.locales,
+      }),
+    ).toThrow(expect.objectContaining({ code: "unprefixed_shadow" }));
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {

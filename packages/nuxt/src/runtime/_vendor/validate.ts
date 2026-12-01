@@ -35,6 +35,8 @@ export const ROUTING_ERRORS = {
   optional_shadow: "is always outranked by another page that adds an optional last segment",
   unprefixed_overlap:
     "matches the same unprefixed URLs as another page in another locale that shares the route table",
+  unprefixed_shadow:
+    "outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages",
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
@@ -52,6 +54,8 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   optional_shadow: ": drop the optional segment or give the two pages different literal segments",
   unprefixed_overlap:
     ": give the two pages paths that do not overlap, or the same path in both locales for the page that wins",
+  unprefixed_shadow:
+    ": translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -93,6 +97,27 @@ const lengths = (t: Template): [number, number] => {
   const k = t.f.length;
   return [Math.max(t.t === 2 ? k + 1 : k, 1), t.t === 0 ? k : t.t === 1 ? k + 1 : Infinity];
 };
+
+/** The captures of a template at a URL of encoded segments (a tail joined by "/"), or undefined. */
+function capture(t: Template, url: string[]): Record<string, string> | undefined {
+  const k = t.f.length;
+  const n = url.length;
+  if (n < (t.t === 2 ? k + 1 : k) || (n > k && !t.t) || (n > k + 1 && t.t === 1)) return;
+  const c: Record<string, string> = Object.create(null);
+  for (let i = 0; i < k; i++) {
+    const s = t.f[i]!;
+    if (typeof s !== "string") c[s.n] = url[i]!;
+    else if (s !== url[i]) return;
+  }
+  if (n > k) c[t.n] = url.slice(k).join("/");
+  return c;
+}
+
+/** A template filled with captures, as segments. */
+const fillT = (t: Template, c: Record<string, string>): string[] => [
+  ...t.f.map((s) => (typeof s === "string" ? s : c[s.n]!)),
+  ...(c[t.n] !== undefined && t.t ? c[t.n]!.split("/") : []),
+];
 
 /** Do two templates match at least one common URL (design note B.1)? */
 export function intersects(a: Template, b: Template): boolean {
@@ -261,6 +286,46 @@ export function validatePathnames(
               "unprefixed_overlap",
               `${keyAt(k1)} ${inNs(l1)} ("${rec(k1, l1)}")`,
               ` (${keyAt(k2)} ${inNs(l2)}, "${rec(k2, l2)}")`,
+            );
+          }
+        }
+      }
+    }
+  }
+  // Under `never` the public-winner hop of the fixed point (B.3) runs in the cookie's
+  // locale: where a page outranks another in a locale's records, it must outrank it among
+  // the keys for the SAME parameter values, or one unprefixed URL is two pages by cookie
+  // (B1r: `/blog/[slug]` → de `/artikel/[slug]` with `/blog/new` → de `/artikel/neu`:
+  // `/blog/neu` is the blog page in English and the "new" page in German). Checked on the
+  // most general URL of the two records' intersection, one per length.
+  for (const l of (opts && opts.unprefixed) || []) {
+    for (const lowKey of keys) {
+      for (const highKey of keys) {
+        const low = tpl.get(recordOf(lowKey, l))!;
+        const high = tpl.get(recordOf(highKey, l))!;
+        if (
+          lowKey === highKey ||
+          !intersects(low, high) ||
+          compareRank(rankOf(high), rankOf(low)) >= 0
+        )
+          continue;
+        for (let n = 1; n <= Math.max(low.f.length, high.f.length) + 1; n++) {
+          const url: string[] = [];
+          for (let i = 0; i < n; i++) {
+            const a = high.f[i];
+            const b = low.f[i];
+            url.push(typeof a === "string" ? a : typeof b === "string" ? b : "\0" + i);
+          }
+          const c = capture(low, url);
+          const inLocale = capture(high, url);
+          if (!c || !inLocale) continue;
+          const inKeys = capture(tpl.get(highKey)!, fillT(tpl.get(lowKey)!, c));
+          if (!inKeys || JSON.stringify(inKeys) !== JSON.stringify(inLocale)) {
+            throw routingError(
+              pkg,
+              "unprefixed_shadow",
+              `${keyAt(highKey)} in "${l}" ("${recordOf(highKey, l)}")`,
+              ` (${keyAt(lowKey)}, "${recordOf(lowKey, l)}")`,
             );
           }
         }

@@ -413,6 +413,25 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         /pathnames\["\/a\/\[s\]"\]` as a key \("\/a\/\[s\]"\) matches the same unprefixed URLs .* \(`pathnames\["\/b\/\[s\]"\]` in "de", "\/a\/\[s\]"\)/,
     },
   ],
+  unprefixed_shadow: [
+    {
+      // B1's accepted example, which the strengthened gate showed ambiguous: `/blog/neu` is
+      // the blog page with an English cookie and `/artikel/neu` with a German one.
+      why: "never: a literal page outranks a template in German only",
+      run: () => check({ "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} }, NEVER),
+      message:
+        /pathnames\["\/artikel\/neu"\]` in "de" \("\/artikel\/neu"\) outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages \(`pathnames\["\/blog\/\[s\]"\]`, "\/artikel\/\[s\]"\): translate/,
+    },
+    {
+      why: "never: a translated literal sibling translated differently from its key",
+      run: () =>
+        check(
+          { "/blog/[slug]": { de: "/artikel/[slug]" }, "/blog/new": { de: "/artikel/neu" } },
+          NEVER,
+        ),
+      message: /pathnames\["\/blog\/new"\]` in "de" \("\/artikel\/neu"\) outranks/,
+    },
+  ],
 };
 
 describe("validatePathnames: every error of the grammar (2.2)", () => {
@@ -475,8 +494,8 @@ describe("validatePathnames: what design note B.2 accepts, and the winner it lea
       NEXT,
     ],
     [
-      "never: the higher-ranked record is its page's in both locales",
-      { "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} },
+      "never: the higher-ranked record is its page's in every locale and among the keys",
+      { "/blog/[s]": { de: "/blog/[s]" }, "/blog/neu": {} },
       NEVER,
     ],
   ] as const)("%s", (_why, map, opts) => {

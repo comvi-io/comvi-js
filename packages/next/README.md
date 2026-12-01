@@ -354,33 +354,34 @@ build names the option and says what is wrong
 `defineRouting` are checked in development only, as is every option of an app built with
 `output: "export"`, which has no middleware. The codes:
 
-| Code                 | The option or `pathnames` entry …                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `unknown_key`        | is not an option                                                                               |
-| `invalid_value`      | must be one of                                                                                 |
-| `default_locale`     | must be one of `locales`                                                                       |
-| `later`              | is not available yet: it arrives in a later 0.8 release                                        |
-| `not_absolute`       | must start with "/"                                                                            |
-| `trailing_slash`     | must not end with "/"                                                                          |
-| `root`               | cannot be "/": the root path is not translated                                                 |
-| `query_or_hash`      | must not contain "?" or "#"                                                                    |
-| `encoded`            | must be readable text, not percent-encoded: it contains "%"                                    |
-| `empty_segment`      | must not contain "//"                                                                          |
-| `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                             |
-| `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                         |
-| `page_not_object`    | must be an object of locales                                                                   |
-| `locale_value`       | must be a non-empty string                                                                     |
-| `unknown_locale`     | names a locale that is not in `locales`                                                        |
-| `locale_segment`     | must not start with a locale code                                                              |
-| `duplicate`          | is the same path as another page in this locale                                                |
-| `value_is_key`       | is the key of another page                                                                     |
-| `segment`            | has a segment outside the grammar                                                              |
-| `optional_not_last`  | may have one variable-length segment, and only as the last one                                 |
-| `dot_segment`        | must not have a "." or ".." segment                                                            |
-| `shape`              | must keep the shape of its key                                                                 |
-| `overlap`            | matches the same URLs as another page with the same rank                                       |
-| `optional_shadow`    | is always outranked by another page that adds an optional last segment                         |
-| `unprefixed_overlap` | matches the same unprefixed URLs as another page in another locale that shares the route table |
+| Code                 | The option or `pathnames` entry …                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `unknown_key`        | is not an option                                                                                                            |
+| `invalid_value`      | must be one of                                                                                                              |
+| `default_locale`     | must be one of `locales`                                                                                                    |
+| `later`              | is not available yet: it arrives in a later 0.8 release                                                                     |
+| `not_absolute`       | must start with "/"                                                                                                         |
+| `trailing_slash`     | must not end with "/"                                                                                                       |
+| `root`               | cannot be "/": the root path is not translated                                                                              |
+| `query_or_hash`      | must not contain "?" or "#"                                                                                                 |
+| `encoded`            | must be readable text, not percent-encoded: it contains "%"                                                                 |
+| `empty_segment`      | must not contain "//"                                                                                                       |
+| `reserved_char`      | must not contain "(", ")", ":", "*" or a backslash                                                                          |
+| `key_chars`          | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                                                      |
+| `page_not_object`    | must be an object of locales                                                                                                |
+| `locale_value`       | must be a non-empty string                                                                                                  |
+| `unknown_locale`     | names a locale that is not in `locales`                                                                                     |
+| `locale_segment`     | must not start with a locale code                                                                                           |
+| `duplicate`          | is the same path as another page in this locale                                                                             |
+| `value_is_key`       | is the key of another page                                                                                                  |
+| `segment`            | has a segment outside the grammar                                                                                           |
+| `optional_not_last`  | may have one variable-length segment, and only as the last one                                                              |
+| `dot_segment`        | must not have a "." or ".." segment                                                                                         |
+| `shape`              | must keep the shape of its key                                                                                              |
+| `overlap`            | matches the same URLs as another page with the same rank                                                                    |
+| `optional_shadow`    | is always outranked by another page that adds an optional last segment                                                      |
+| `unprefixed_overlap` | matches the same unprefixed URLs as another page in another locale that shares the route table                              |
+| `unprefixed_shadow`  | outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages |
 
 ## Troubleshooting
 
