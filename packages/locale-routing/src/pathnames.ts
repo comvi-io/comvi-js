@@ -232,14 +232,23 @@ interface Split {
   k: string;
 }
 
-/** Leading slash required; duplicate slashes collapsed; one trailing slash ignored; root → undefined. */
+/**
+ * Leading slash required; duplicate slashes collapsed; one trailing slash ignored; root →
+ * undefined; a malformed percent-escape (`%ZZ`, a lone `%`) → undefined: such a path is not
+ * in the map (it passes through unmapped), in both grammars.
+ */
 function split(path: string): Split | undefined {
   if (path[0] !== "/") return undefined;
   const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
   const body = collapsed.slice(1, collapsed.length > 1 && collapsed.endsWith("/") ? -1 : undefined);
   if (!body) return undefined;
   const r = body.split("/");
-  const e = r.map(encodeSegment);
+  let e: string[];
+  try {
+    e = r.map((x) => encodeURIComponent(decodeURIComponent(x)));
+  } catch {
+    return undefined;
+  }
   return { r, e, k: "/" + e.join("/") };
 }
 

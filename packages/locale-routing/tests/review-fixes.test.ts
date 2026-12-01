@@ -123,3 +123,31 @@ describe("2. decode locale and render locale: one call", () => {
     });
   });
 });
+
+describe("6. a malformed percent-escape is not matched by the table", () => {
+  for (const emptyRest of [false, true]) {
+    const grammar = emptyRest ? "Nuxt" : "Next";
+    const c = () =>
+      compiled(
+        {
+          "/blog/[slug]": { de: "/artikel/[slug]" },
+          "/docs/[...path]": {},
+          "/about": { de: "/ueber-uns" },
+        },
+        emptyRest,
+      );
+
+    it(`${grammar}: %ZZ and a lone % resolve as unmapped (row 4: no redirect)`, () => {
+      for (const path of ["/artikel/%ZZ", "/artikel/50%", "/docs/a/%E0%A4%A", "/ueber-uns/%"])
+        expect(resolvePath(c(), path, "de"), path).toBeUndefined();
+      expect(resolveHref(c(), "/blog/%")).toBeUndefined();
+    });
+
+    it(`${grammar}: a valid escape keeps the raw bytes, a%2Fb one segment`, () => {
+      expect(read(c(), "/artikel/a%2Fb", "de")).toEqual({
+        key: "/blog/[slug]",
+        captures: { slug: "a%2Fb" },
+      });
+    });
+  }
+});
