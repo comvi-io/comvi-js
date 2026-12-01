@@ -174,6 +174,33 @@ describe("comvi.trailingSlash (5.7, lot D2)", () => {
   });
 });
 
+describe("nuxt generate without trailingSlash: true (fix N8)", () => {
+  const run = async (generate: Record<string, unknown>, trailingSlash?: boolean) => {
+    const nuxt = nuxtStub() as unknown as { options: Record<string, unknown> };
+    Object.assign(nuxt.options, generate);
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await definition.setup(
+      { locales: ["en"], defaultLocale: "en", timeZone: "UTC", trailingSlash },
+      nuxt,
+    );
+    const said = warn.mock.calls.filter(([m]) => String(m).includes("plain static host"));
+    warn.mockRestore();
+    return said.length;
+  };
+  it.each([
+    ["nuxi generate (_generate)", { _generate: true }, undefined, 1],
+    ["nuxi generate, false", { _generate: true }, false, 1],
+    ["nitro.static", { nitro: { static: true } }, undefined, 1],
+    ["generate with true", { _generate: true }, true, 0],
+    ["a server build", {}, undefined, 0],
+  ] as const)("%s: %s warnings", async (_, generate, slash, count) => {
+    expect(await run(generate, slash)).toBe(count);
+  });
+});
+
 describe("comvi.redirectStatusCode (5.9, lot D2)", () => {
   it.each([301, 302, 303, 307, 308])("%s builds and reaches the runtime config", async (code) => {
     const nuxt = nuxtStub() as unknown as {

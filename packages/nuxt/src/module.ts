@@ -213,6 +213,17 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         "`comvi.redirectStatusCode`",
         " " + REDIRECT_STATUSES.join(", "),
       );
+    // Fix N8: `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
+    // the CLIs of Nuxt 3.7–4.6). Generated pages are `route/index.html`; a link without the slash
+    // takes one redirect on a plain static host (probed with Python's http.server).
+    const generating = nuxt.options as unknown as {
+      _generate?: boolean;
+      nitro?: { static?: boolean };
+    };
+    if ((generating._generate || generating.nitro?.static) && options.trailingSlash !== true)
+      console.warn(
+        "[@comvi/nuxt] `nuxt generate` writes every page as `route/index.html`: with `comvi.trailingSlash` false or unset, each generated link takes one redirect on a plain static host. Set `comvi.trailingSlash: true` to link to `route/` directly.",
+      );
     checkRouterSlash(
       options.trailingSlash,
       (nuxt.options as unknown as { router?: { options?: { strict?: boolean } } }).router,
