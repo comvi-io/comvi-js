@@ -72,7 +72,8 @@ export function parseInterfaceMembers(body) {
     .map((text) => text.trim())
     .filter(Boolean)
     .map((text) => {
-      const name = /^(\w+)\s*(\??)\s*[:(<]/.exec(text);
+      // A `readonly` modifier (Svelte's getters, S1) is no part of the name.
+      const name = /^(?:readonly\s+)?(\w+)\s*(\??)\s*[:(<]/.exec(text);
       assert.ok(name, `unparseable interface member: ${JSON.stringify(text)}`);
       const colon = text.indexOf(":", name[1].length);
       const type = colon === -1 ? "" : text.slice(colon + 1).trim();
@@ -147,6 +148,7 @@ test("extractInterfaceBody + parseInterfaceMembers read names and multi-line sig
     "  ) => string;",
     "  on: <E extends I18nEvent>(event: E, cb: (p: I18nEventData[E]) => void) => () => void;",
     "  isLoading?: boolean;",
+    "  readonly dir: string;",
     "}",
     "export interface Other { x: number; }",
   ].join("\n");
@@ -154,7 +156,7 @@ test("extractInterfaceBody + parseInterfaceMembers read names and multi-line sig
   const members = parseInterfaceMembers(extractInterfaceBody(source, "UseI18nReturn", "f.ts"));
   assert.deepEqual(
     members.map((m) => m.name),
-    ["t", "hasTranslation", "formatNumber", "on", "isLoading"],
+    ["t", "hasTranslation", "formatNumber", "on", "isLoading", "dir"],
   );
   assert.equal(members[2].type.includes("locale?: string"), true);
   assert.throws(

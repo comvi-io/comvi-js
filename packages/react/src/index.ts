@@ -56,5 +56,7 @@ export type {
   Plugin,
   // A generated comvi.d.ts that augments @comvi/react imports Tag from it (typegen v2).
   Catalogs,
+  // A wrapper hook's namespace parameter: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
+  NsArg,
   Tag,
 } from "@comvi/core";

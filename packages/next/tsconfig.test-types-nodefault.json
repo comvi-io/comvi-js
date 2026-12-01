@@ -1,0 +1,9 @@
+{
+  // A third program: generated catalogs with NO `default` namespace (tests/types-nodefault).
+  "extends": "./tsconfig.test-types.json",
+  "include": [
+    "src/**/*",
+    "tests/types-nodefault/**/*.test-d.ts",
+    "tests/types-nodefault/**/*.test-d.tsx"
+  ]
+}

@@ -134,15 +134,19 @@ const { t } = useI18n();
 </template>
 ```
 
-A param the message uses is required too. A misspelt namespace is an error in `useI18n(ns)` and
-`t(key, { ns })`, and in `comvi.namespaces` it stops the module: with `types`, every name there must
-exist in the `types.from` source (inline `comvi.messages` count as `default`), the same thing the
-type checker says for `useI18n("name")`. The error lists every unknown name, the source it read
-and what that source has; fix the name, or add the catalogs (update a schema with `comvi pull`).
-The check runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`,
-`nuxt typecheck`); the dev watcher does not repeat it after a catalog edit. Without `types` there
-is no check. A misspelt namespace still compiles in `load()`, `add()` and `has()`
-([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)).
+A param the message uses is required too. A misspelt namespace literal is an error in
+`useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and `useTranslation(event, { ns })`,
+and the error lists the declared namespaces; a name held in a `string` passes `load()`, `add()` and
+`has()` unchecked ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). In
+`comvi.namespaces` a misspelt name stops the module: with `types`, every name there must exist in
+the `types.from` source (inline `comvi.messages` count as `default`), the same thing the type
+checker says for `useI18n("name")`. The error lists every unknown name, the source it read and what
+that source has; fix the name, or add the catalogs (update a schema with `comvi pull`). The check
+runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt typecheck`); the dev
+watcher does not repeat it after a catalog edit. Without `types` there is no check. Catalogs with no
+`default` namespace take `useI18n("<namespace>")` and `useTranslation(event, { ns })`: the bare
+calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `useTranslation<"shop">(event, options)`. A wrapper hook types its namespace with `NsArg`:
+`<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 

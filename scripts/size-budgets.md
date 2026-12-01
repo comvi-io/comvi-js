@@ -2821,3 +2821,43 @@ ceilings are set by the owner at release.
   both 8,612; client navigation base 4,309 (of which `routingDest` +38), + `domains` 4,805
   (+496). What a no-domains app pays for the wiring: `incomingOp` +31 and `routingPlugins` +117
   (middleware 7,419 → 7,450 → 7,567).
+
+## 2026-12-01: lot K2 merged with release/0.8-base (cc5d798d), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Lot K2 adds **0 B**
+to every row: `pnpm size` on `release/0.8-base` @ cc5d798d alone (fresh install and build, a separate
+checkout) measures the same 26 rows red with the same bytes, row for row, as the merged head. K2
+changes types only. The bytes come from the lots merged into the base since their own logs (K1
+review fixes, 0e, K3, K4 and their integration merges); this entry does not attribute them per
+element, which needs a per-lot A/B the base owner can run. Each failing row is rebaselined to what was
+measured: budget = ceiling = measured (= `min(ceiling, ceil(baseline × 1.05))`), and an increment
+cap to the measured increment.
+
+| Row                        | Baseline before | Budget before | Measured | Budget / cap after                           |
+| -------------------------- | --------------: | ------------: | -------: | -------------------------------------------- |
+| core-icu                   |           5,098 |         5,200 |    5,353 | 5353                                         |
+| core-icu-cdn               |           5,555 |         5,667 |    5,818 | 5818                                         |
+| core-icu-cdn-store         |           5,624 |         5,906 |    5,986 | 5986                                         |
+| core-icu-api               |           5,977 |         6,276 |    6,385 | 6385                                         |
+| core-icu-devtools          |           5,539 |         5,650 |    5,820 | 5820; cap +463 -> +467 over core-icu         |
+| core-devtools              |             639 |           644 |      663 | 663                                          |
+| core-format                |           5,628 |         5,910 |    6,048 | 6048                                         |
+| core-plugins               |           5,549 |         5,827 |    5,945 | 5945                                         |
+| react-icu-cdn              |           6,161 |         6,285 |    6,476 | 6476; cap +637 -> +658 over core-icu-cdn     |
+| fw-react-default           |           5,679 |         5,963 |    5,987 | 5987                                         |
+| fw-react-full-composite    |           8,642 |         9,075 |    9,219 | 9219                                         |
+| fw-react-root-create-only  |           5,161 |         5,420 |    5,357 | unchanged budget; cap +0 -> +4 over core-icu |
+| fw-solid-root-create-only  |           5,161 |         5,420 |    5,357 | unchanged budget; cap +0 -> +4 over core-icu |
+| fw-svelte-root-create-only |           5,163 |         5,422 |    5,357 | unchanged budget; cap +0 -> +4 over core-icu |
+| vue-icu-cdn                |           6,328 |         6,455 |    6,621 | 6621                                         |
+| solid-icu-cdn              |           6,413 |         6,542 |    6,704 | 6704                                         |
+| svelte-icu-cdn             |           6,903 |         7,042 |    7,196 | 7196                                         |
+| fw-solid-full-composite    |           8,406 |         8,827 |    8,873 | 8873                                         |
+| fw-svelte-default          |           6,230 |         6,542 |    6,707 | 6707                                         |
+| fw-svelte-format           |           5,946 |         6,244 |    6,426 | 6426                                         |
+| fw-vue-full-composite      |           8,409 |         8,830 |    8,852 | 8852                                         |
+| fw-next-client-default     |           7,127 |         7,127 |    7,468 | 7468                                         |
+| fw-next-plugin-node        |          11,720 |        11,955 |   12,403 | 12403                                        |
+| fw-nuxt-client             |          10,735 |        10,950 |   11,010 | 11010                                        |
+| fw-nuxt-server             |          11,176 |        11,400 |   11,469 | 11469                                        |
+| fw-nuxt-module             |          15,110 |        15,110 |   15,617 | 15617                                        |

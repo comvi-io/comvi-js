@@ -596,6 +596,13 @@ for (const version of VERSIONS) {
         [],
         table,
       );
+      // A rejected call reads as what is wrong in it, never "No overload matches this call"
+      // (TS2769), which dumps every signature (K2: getI18n is one signature).
+      assert.deepEqual(
+        diagnostics.filter((d) => /error TS2769:/.test(d.text)).map((d) => d.text),
+        [],
+        table,
+      );
     });
   });
 }

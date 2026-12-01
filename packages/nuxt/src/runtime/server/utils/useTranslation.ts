@@ -1,6 +1,14 @@
 import type { H3Event } from "h3";
 import { getCookie, getHeader, getQuery } from "h3";
-import { createI18n, type I18n, type NsArg, type RichParts, type TFor } from "@comvi/core";
+import {
+  createI18n,
+  type I18n,
+  type NsArg,
+  type NsOf,
+  type RichParts,
+  type TFor,
+} from "@comvi/core";
+import type { BareCall, NotDeclared, U2I } from "@comvi/core/internal";
 import { useRuntimeConfig } from "#imports";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
@@ -9,12 +17,39 @@ import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
 
-export interface UseTranslationOptions<NS extends string = "default"> {
-  /** The namespace of `t()`; default `default`. With generated catalogs, a declared one. */
-  ns?: NsArg<NS>;
+/**
+ * The options of `useTranslation(event, options)`. `NS` is the namespace of `t()`: with
+ * generated catalogs, a declared one, and `ns` is required unless it is `default` — so
+ * `UseTranslationOptions<"shop">` names `shop` in every value of it. Where the catalogs declare no
+ * `default`, `ns` is required in `UseTranslationOptions` too.
+ */
+export type UseTranslationOptions<NS extends string = "default"> = {
   /** Overrides detection; must be one of `comvi.locales`. */
   locale?: string;
-}
+} & ([NsOf] extends [never]
+  ? {
+      /** The namespace of `t()`; default `default`. */
+      ns?: NS;
+    }
+  : [NS] extends ["default"]
+    ? "default" extends NsOf
+      ? {
+          /** The namespace of `t()`; default `default`. A declared one. */
+          ns?: NsArg<NS>;
+        }
+      : {
+          /** The namespace of `t()`. Required: the generated catalogs declare no `default`. */
+          ns: NsArg<string>;
+        }
+    : [U2I<NS>] extends [never]
+      ? {
+          /** A union `NS` (`useTranslation<"shop" | "admin">`): `t()` has one namespace. */
+          ns: { "a namespace type argument names one namespace: the one passed": never };
+        }
+      : {
+          /** The namespace of `t()`, `NS`. A declared one. */
+          ns: NsArg<NS>;
+        });
 
 export interface UseTranslationResult<NS extends string = "default"> {
   /** `t()` of the namespace, in the request's locale. */
@@ -24,6 +59,9 @@ export interface UseTranslationResult<NS extends string = "default"> {
   /** The request's instance of that locale; ended with the request. */
   i18n: I18n;
 }
+
+/** The namespace `t()` reads: `default` for no `ns` or `ns: undefined`, else the name. */
+type RouteNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined | NotDeclared>;
 
 const KEY = "__comviByLocale";
 
@@ -50,9 +88,33 @@ const KEY = "__comviByLocale";
  * });
  * ```
  */
+// With no `ns`, `t` reads `default`: a type error where the generated catalogs declare no
+// `default` (`this`, TS2684, names what to pass). With `ns`, the type argument is the value's own
+// (a declared namespace), so it cannot promise another namespace than the one `t` reads. One
+// signature, not overloads: a misspelt `ns` reports one diagnostic naming the declared
+// namespaces, not "No overload matches this call". `options` is required while `NS` is a named
+// namespace: inferred from the optional form alone, the required one behind a deferred index.
+export async function useTranslation<
+  NS extends NsArg<string> | "default" | undefined | NotDeclared = "default",
+>(
+  this: 0 extends 1 & NS
+    ? unknown // `ns` of type `any`: a namespace was passed
+    : [NS] extends ["default"] | [undefined]
+      ? BareCall<'no default namespace: call useTranslation(event, { ns: "<namespace>" })'>
+      : unknown,
+  event: H3Event,
+  ...options: [NsOf] extends [never]
+    ? [options?: UseTranslationOptions<RouteNs<NS>>]
+    : [NS] extends ["default"] | [undefined]
+      ? [options?: UseTranslationOptions<RouteNs<NS>>]
+      : [NotDeclared] extends [NS]
+        ? // `ns` is no declared name: the message lists the declared ones.
+          [options: { locale?: string; ns: NsArg<string> }]
+        : [options: [UseTranslationOptions<RouteNs<NS>>][NS extends unknown ? 0 : never]]
+): Promise<UseTranslationResult<RouteNs<NS>>>;
 export async function useTranslation<NS extends string = "default">(
   event: H3Event,
-  { ns, locale }: UseTranslationOptions<NS> = {},
+  { ns, locale }: { ns?: string; locale?: string } = {},
 ): Promise<UseTranslationResult<NS>> {
   const routing = (useRuntimeConfig(event) as { public: NuxtI18nRuntimeConfig }).public.comvi;
   const { locales, localeCookie } = routing;
@@ -85,5 +147,10 @@ export async function useTranslation<NS extends string = "default">(
   const n = (ns || "default") as NS;
   // A failure is reported through `onError`; `t()` renders the fallback chain's text or the key.
   await i18n.load(n);
-  return { t: i18n.ns(n), locale: i18n.locale, dir: i18n.dir, i18n };
+  return {
+    t: i18n.ns(n as never) as UseTranslationResult<NS>["t"],
+    locale: i18n.locale,
+    dir: i18n.dir,
+    i18n,
+  };
 }

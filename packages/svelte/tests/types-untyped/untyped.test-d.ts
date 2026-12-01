@@ -32,5 +32,7 @@ export const inMarkup: TComponent extends Component<any> ? true : false = true;
 export function useAnyNamespace(name: string) {
   const fromVariable: string = useI18n(name).t("k");
   const fromLiteral: string = useI18n("not-declared-anywhere").t("k");
-  return fromVariable + fromLiteral;
+  // No namespace, or `undefined`, reads `default`: no restriction without catalogs (K2 item 4).
+  const bare: string = useI18n().t("k") + useI18n(undefined).t("k", { ns: name });
+  return fromVariable + fromLiteral + bare;
 }

@@ -32,7 +32,14 @@ import type {
   TComponentFor,
   UntypedT,
 } from "@comvi/core";
-import { core, N } from "@comvi/core/internal";
+import {
+  core,
+  N,
+  type BareCall,
+  type HookUndefined,
+  type HookNs,
+  type NotAKey,
+} from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";
 
@@ -93,8 +100,7 @@ type TParams = Record<string, Text | readonly Text[] | TagSnippet | TagMap>;
 
 /** The core's typed `<T>` signature: only its props are taken from it, never its call. */
 declare const _typed: TComponentFor<void, 1, TagMap>;
-/** The key guard of the core's signatures: what a key that is not one infers. */
-type NotAKey = Exclude<Parameters<typeof _typed>[0]["i18nKey"], PropertyKey>;
+
 type Key<N extends NsOf> = KeysOf[N] | NotAKey;
 /**
  * The props of key K of namespace N, as the core types them for `<T>` (`i18nKey` and `ns` outside
@@ -103,6 +109,40 @@ type Key<N extends NsOf> = KeysOf[N] | NotAKey;
 type PropsOf<K extends Key<N>, N extends NsOf> = { i18nKey: K; ns?: N } & {
   [P in keyof Parameters<typeof _typed<K, N>>[0]]: OrSnippet<Parameters<typeof _typed<K, N>>[0][P]>;
 };
+/**
+ * The props of a bound `<T>` (`useI18n(ns).T`): the core's for key K of N without its `ns` (which
+ * a project with no `default` requires of the exported `<T>`), and `ns` refused.
+ */
+type BoundPropsOf<K extends Key<N>, N extends NsOf> = { i18nKey: K; ns?: never } & {
+  [P in keyof Parameters<typeof _typed<K, N>>[0] as P extends "ns" ? never : P]: OrSnippet<
+    Parameters<typeof _typed<K, N>>[0][P]
+  >;
+};
+/** K as the core types it for N: a key of N, else the typo marker (one key: one member). */
+type KeyIn<K, N extends NsOf> = K extends Key<N> ? K : NotAKey;
+/**
+ * The props of `<T>` in a project whose catalogs declare no `default`: `ns` required, a key with
+ * no `ns` (`N` is `never`) errs naming what to do.
+ */
+type NsPropsOf<K, N extends NsOf> = { i18nKey: K; ns: N } & {
+  [P in keyof Parameters<typeof _typed<KeyIn<K, N>, N>>[0]]: OrSnippet<
+    Parameters<typeof _typed<KeyIn<K, N>, N>>[0][P]
+  >;
+};
+/** One namespace, not a union of them. */
+type One<NS> = (NS extends unknown ? (x: NS) => void : never) extends (x: infer I) => void
+  ? [NS] extends [I]
+    ? true
+    : false
+  : false;
+/** The keys of `M` (per namespace) that every namespace of union NS has. */
+type KeysIn<NS, M extends Record<NsOf, unknown>> = (
+  NS extends NsOf ? (x: { k: M[NS] }) => void : never
+) extends (x: infer I) => void
+  ? I extends { k: unknown }
+    ? I["k"]
+    : never
+  : never;
 /** A tag param of a generated key in `<T>`: a snippet of the tag's name, never a handler. */
 type OrSnippet<V> = Tag extends V ? Exclude<V, Tag> | TagSnippet : V;
 
@@ -128,6 +168,38 @@ type TextT<NS extends NsOf> = <K extends TextKeysOf[N] | NotAKey, N extends NsOf
 ) => string;
 
 /**
+ * {@link TextT} for a union of namespaces (`useI18n(props.ns)` with `ns?: "shop"`, which reads
+ * `default` or `shop`): a text key every one of them has, its params the intersection over them.
+ */
+type CommonTextT<NS extends NsOf> = <
+  K extends KeysIn<N, TextKeysOf> | NotAKey,
+  N extends NsOf = NS,
+>(
+  key: K,
+  ...args: Args<N, ParamsFor<N, KeyIn<K, N>>>
+) => string;
+
+/**
+ * `t()` of a project whose catalogs declare no `default` namespace, as the core's own without
+ * rich keys: a call names its namespace, `t("title", { ns: "shop" })`, `ns` required; with no
+ * `ns` the key errs, its parameter type saying what to do.
+ */
+type NsTextT = <
+  K extends
+    | TextKeysOf[N]
+    | NotAKey
+    | ([N] extends [never]
+        ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+        : never),
+  N extends NsOf = never,
+>(
+  key: K,
+  ...args: [N] extends [never]
+    ? [params?: Record<string, unknown>]
+    : [params: ParamsFor<N, KeyIn<K, N>> & { ns: N; locale?: string; markers?: boolean }]
+) => string;
+
+/**
  * `<T i18nKey ns? locale? markers? components? {...params}>`: typed by the generated catalogs
  * when declared, in a template by svelte-check: the key, the namespace and the key's params. Typed
  * as svelte-package types a generic `.svelte` component: svelte-check reads the construct
@@ -145,15 +217,40 @@ export type TComponent = [NsOf] extends [never]
         components?: TagMap;
       } & TParams
     >
-  : {
-      new <K extends Key<N>, N extends NsOf = "default" & NsOf>(
-        options: ComponentConstructorOptions<PropsOf<K, N>>,
-      ): SvelteComponent<PropsOf<K, N>>;
-      <K extends Key<N>, N extends NsOf = "default" & NsOf>(
-        internals: ComponentInternals,
-        props: PropsOf<K, N>,
-      ): {};
-    };
+  : "default" extends NsOf
+    ? {
+        new <K extends Key<N>, N extends NsOf = "default" & NsOf>(
+          options: ComponentConstructorOptions<PropsOf<K, N>>,
+        ): SvelteComponent<PropsOf<K, N>>;
+        <K extends Key<N>, N extends NsOf = "default" & NsOf>(
+          internals: ComponentInternals,
+          props: PropsOf<K, N>,
+        ): {};
+      }
+    : // No `default` declared: `ns` required, in the call and the construct signature alike.
+      {
+        new <
+          K extends
+            | Key<N>
+            | ([N] extends [never]
+                ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+                : never),
+          N extends NsOf = never,
+        >(
+          options: ComponentConstructorOptions<NsPropsOf<K, N>>,
+        ): SvelteComponent<NsPropsOf<K, N>>;
+        <
+          K extends
+            | Key<N>
+            | ([N] extends [never]
+                ? { "no default namespace: pass { ns } to t(), or ns to <T>": never }
+                : never),
+          N extends NsOf = never,
+        >(
+          internals: ComponentInternals,
+          props: NsPropsOf<K, N>,
+        ): {};
+      };
 
 /** `<T>` bound to namespace NS (from `useI18n(ns)`): typed by that namespace's keys. */
 export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
@@ -166,16 +263,27 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         components?: TagMap;
       } & TParams
     >
-  : NS extends NsOf
-    ? {
-        new <K extends Key<NS>>(
-          options: ComponentConstructorOptions<PropsOf<K, NS> & { ns?: never }>,
-        ): SvelteComponent<PropsOf<K, NS> & { ns?: never }>;
-        <K extends Key<NS>>(
-          internals: ComponentInternals,
-          props: PropsOf<K, NS> & { ns?: never },
-        ): {};
-      }
+  : [NS] extends [NsOf]
+    ? One<NS> extends true
+      ? {
+          new <K extends Key<NS & NsOf>>(
+            options: ComponentConstructorOptions<BoundPropsOf<K, NS & NsOf>>,
+          ): SvelteComponent<BoundPropsOf<K, NS & NsOf>>;
+          <K extends Key<NS & NsOf>>(
+            internals: ComponentInternals,
+            props: BoundPropsOf<K, NS & NsOf>,
+          ): {};
+        }
+      : // A union NS (an argument that may be `undefined`): a key every member has.
+        {
+          new <K extends KeysIn<NS, KeysOf> | NotAKey>(
+            options: ComponentConstructorOptions<BoundPropsOf<KeyIn<K, NS & NsOf>, NS & NsOf>>,
+          ): SvelteComponent<BoundPropsOf<KeyIn<K, NS & NsOf>, NS & NsOf>>;
+          <K extends KeysIn<NS, KeysOf> | NotAKey>(
+            internals: ComponentInternals,
+            props: BoundPropsOf<KeyIn<K, NS & NsOf>, NS & NsOf>,
+          ): {};
+        }
     : never;
 
 /** What `useI18n(ns)` returns. Read the state members through the object: they are getters. */
@@ -185,12 +293,20 @@ export interface UseI18n<NS extends string = "default"> {
    * new state. Always a string. Rich text is `<T>`'s: with generated catalogs a key whose
    * message has tags is a type error here; without them a tag handler's output joins into it.
    */
-  t: [NsOf] extends [never] ? UntypedT<never, UntypedParams> : NS extends NsOf ? TextT<NS> : never;
+  readonly t: [NsOf] extends [never]
+    ? UntypedT<never, UntypedParams>
+    : [NS] extends [NsOf]
+      ? One<NS> extends true
+        ? TextT<NS & NsOf>
+        : CommonTextT<NS & NsOf>
+      : [NS] extends ["default"]
+        ? NsTextT
+        : never;
   /** `<T>` bound to this namespace; the same component for every caller. */
-  T: BoundT<NS>;
+  readonly T: BoundT<NS>;
   /** The locale on screen. */
-  locale: string;
-  dir: "ltr" | "rtl";
+  readonly locale: string;
+  readonly dir: "ltr" | "rtl";
   /**
    * `useI18n(ns)`: a catalog of `ns` is usable for the locale on screen: its own, a parent's or an
    * allowed fallback locale's. Keys are not promised: a key a catalog lacks is a plain missing
@@ -203,14 +319,14 @@ export interface UseI18n<NS extends string = "default"> {
    * `false` means the text is unavailable and nothing is loading (a failed load, or no loader),
    * not necessarily an error: render the component's fallback content.
    */
-  isReady: boolean;
+  readonly isReady: boolean;
   /**
    * `!isReady && isFetching`: no usable catalog yet and one is loading, so render a placeholder
    * (`{#if r.isLoading}<Skeleton />{:else}…`). True at a first load, again at a retry through
    * `i18n.load(ns)`, and during a switch when no usable catalog is on screen; `false` during a
    * switch beside usable text, which stays on screen.
    */
-  isLoading: boolean;
+  readonly isLoading: boolean;
   /**
    * `useI18n(ns)`: a catalog of `ns` is loading, for any locale, or will load when the component
    * holds the namespace at mount. `false` once a load failed with nothing in flight: with no
@@ -220,13 +336,13 @@ export interface UseI18n<NS extends string = "default"> {
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option; a namespace outside them changes nothing.
    */
-  isFetching: boolean;
+  readonly isFetching: boolean;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
    */
-  setLocale: (locale: string) => Promise<Error | undefined>;
-  i18n: I18n;
+  readonly setLocale: (locale: string) => Promise<Error | undefined>;
+  readonly i18n: I18n;
 }
 
 /** `<T>` bound per namespace, prototype-free: a namespace called `constructor` gets its own. */
@@ -241,7 +357,16 @@ const Ts = N<Component<any>>();
  * switch does not load it. A failed load of it is not asked again by a remount: `i18n.load(ns)`
  * retries.
  */
-export const useI18n = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
+export const useI18n: {
+  // No namespace: `default`. A bare call errs where the generated catalogs declare no `default`.
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): UseI18n;
+  // A declared namespace (`undefined` reads `default`): the type argument is the value's own, so
+  // it cannot promise another namespace than the one read. A wrapper forwards a namespace typed
+  // `N extends NsArg<string>`.
+  <A extends NsArg<string> | HookUndefined>(
+    ...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]
+  ): UseI18n<HookNs<A>>;
+} = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const c = use();
   const i = c.i;
   const x = core(i);

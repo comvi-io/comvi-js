@@ -93,9 +93,13 @@ if (
 
 const GATES = { scaling: 1.5, rssGrowthMB: 400, committedMB: 400 };
 
+// The bindings' hook signature (packages/react/src/binding.ts), as gen.mjs's LIB_TAIL.
 const LIB_TAIL = `
 export declare function createI18n(o: { locale: string }): { t: TFor };
-export declare function useI18n<NS extends string = "default">(ns?: NS): { t: TFor<NS> };
+export declare const useI18n: {
+  (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): { t: TFor };
+  <A extends NsArg<string> | HookUndefined>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): { t: TFor<HookNs<A>> };
+};
 `;
 
 // Red variants: each plants one known regression — into types.ts (`types`), the factories
@@ -135,12 +139,12 @@ const REDS = {
     gates: ["complete:a3", "complete:a4"],
     types: [
       [
-        "? [params?: P & { ns?: N; locale?: string; markers?: boolean }]",
-        "? [params?: P & { ns?: N; locale?: string; markers?: boolean; debug?: boolean }]",
+        "? [params?: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }]",
+        "? [params?: P & { ns?: OneNs<N>; locale?: string; markers?: boolean; debug?: boolean }]",
       ],
       [
-        ": [params: P & { ns?: N; locale?: string; markers?: boolean }];",
-        ": [params: P & { ns?: N; locale?: string; markers?: boolean; debug?: boolean }];",
+        ": [params: P & { ns?: OneNs<N>; locale?: string; markers?: boolean }];",
+        ": [params: P & { ns?: OneNs<N>; locale?: string; markers?: boolean; debug?: boolean }];",
       ],
     ],
   },
@@ -166,7 +170,7 @@ const REDS = {
   // useI18n("shop").t typed by the default namespace: as many keys, another namespace's.
   "wrong-namespace": {
     gates: ["complete:a2"],
-    lib: [["): { t: TFor<NS> };", "): { t: TFor };"]],
+    lib: [["{ t: TFor<HookNs<A>> };", "{ t: TFor };"]],
   },
   // The regenerated comvi.d.ts never reaches tsserver (the file is sent unchanged).
   "stale-regen": { gates: ["diag:d"], staleRegen: true },
@@ -176,13 +180,10 @@ const REDS = {
     gates: ["workcap"],
     types: [
       [
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N] | NotAKey,\n  N extends NsOf",
-        "export type TComponentFor<Out, S = 0, C = never> = <\n  K extends KeysOf[N],\n  N extends NsOf",
+        '  ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(',
+        '  ? <K extends KeysOf[N], N extends NsOf = "default" & NsOf>(',
       ],
-      [
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS] | NotAKey>(",
-        "export type BoundTFor<NS extends NsOf, Out, S = 0, C = never> = <K extends KeysOf[NS]>(",
-      ],
+      ["    ? <K extends KeysOf[NS & NsOf] | NotAKey>(", "    ? <K extends KeysOf[NS & NsOf]>("],
     ],
   },
   // Types created per new program that grow with the catalog beyond the key literals
