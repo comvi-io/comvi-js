@@ -31,7 +31,7 @@ describe("extractLocaleFromPath (identical in both stacks — nuxt locale-path.t
     ["/ensemble", undefined],
     ["/", undefined],
     ["", undefined],
-    ["/DE/about", undefined], // case-sensitive, as in both stacks
+    ["/DE/about", "de"], // any case, the configured spelling back (B1r2 item 5)
     ["/uk/de/about", "uk"], // only the FIRST segment is consulted
   ];
 
@@ -62,7 +62,7 @@ describe("stripLocalePrefix (reconciled: segment matching [next] + trailing-slas
     ["/de//about", "//about", "/about", "//about"],
     // no-first-segment-match oddities stay untouched
     ["//de/about", "//de/about", "/de/about", "//de/about"],
-    ["/DE/about", "/DE/about", "/DE/about", "/DE/about"],
+    ["/DE/about", "/about", "/DE/about", "/DE/about"], // B1r2 item 5: any case
   ];
 
   it.each(table)("stripLocalePrefix(%j) -> %j", (input, shared) => {

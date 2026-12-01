@@ -51,6 +51,41 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /`defaultLocale` \("en"\) must be one of `locales`\.$/,
     },
   ],
+  locale_chars: [
+    {
+      why: "a locale code that is not one URL segment as written (fr+CA)",
+      run: () =>
+        checkRoutingOptions(
+          { locales: ["en", "fr+CA"], defaultLocale: "en" },
+          MIDDLEWARE_KEYS,
+          PKG,
+        ),
+      message: /`locales` \("fr\+CA"\) must be letters and digits, joined by single "-" or "_"\.$/,
+    },
+    {
+      why: "a Nuxt locale object with a space in its code",
+      run: () =>
+        checkRoutingOptions(
+          { locales: [{ code: "en" }, { code: "pt BR" }], defaultLocale: "en" },
+          NUXT_ROUTING_KEYS,
+          PKG,
+          "comvi.",
+        ),
+      message: /`comvi\.locales` \("pt BR"\) must be letters/,
+    },
+  ],
+  locale_case: [
+    {
+      why: "two locales that differ only in case",
+      run: () =>
+        checkRoutingOptions(
+          { locales: ["en", "pt-BR", "pt-br"], defaultLocale: "en" },
+          MIDDLEWARE_KEYS,
+          PKG,
+        ),
+      message: /`locales` \("pt-br"\) differs from another locale only in case \("pt-BR"\)\.$/,
+    },
+  ],
   invalid_value: [
     {
       why: "a localePrefix outside the three modes",
@@ -177,6 +212,19 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       message: /\["de"\]` must not contain/,
     },
   ],
+  unsafe_char: [
+    {
+      why: "a lone surrogate in a value (a browser sends U+FFFD)",
+      run: () => validatePathnames({ "/a": { de: "/x\uD800" } }, LOCALES, PKG),
+      message:
+        /\["de"\]` must not contain whitespace, a control character, U\+FFFD or a lone surrogate: a URL does not carry it unchanged\.$/,
+    },
+    {
+      why: "a space in a value",
+      run: () => validatePathnames({ "/a": { de: "/über uns" } }, LOCALES, PKG),
+      message: /must not contain whitespace/,
+    },
+  ],
   key_chars: [
     {
       why: "a non-ASCII letter in a key (a folder name of the app)",
@@ -269,6 +317,17 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     },
   ],
   segment: [
+    {
+      why: "a parameter named __proto__ (Next and vue-router drop it from their params)",
+      run: () => check({ "/a/[__proto__]": { de: "/b/[__proto__]" } }),
+      message:
+        /pathnames\["\/a\/\[__proto__\]"\]` has a segment outside the grammar \("\[__proto__\]": a parameter cannot be named __proto__, the routers drop it from the params\)/,
+    },
+    {
+      why: "__proto__ as a catch-all (Nuxt)",
+      run: () => check({ "/a/[...__proto__]": {} }, NUXT),
+      message: /cannot be named __proto__/,
+    },
     {
       why: "a parameter that is not a whole segment",
       run: () => check({ "/users-[group]": {} }),
@@ -420,7 +479,7 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "never: a literal page outranks a template in German only",
       run: () => check({ "/blog/[s]": { de: "/artikel/[s]" }, "/artikel/neu": {} }, NEVER),
       message:
-        /pathnames\["\/artikel\/neu"\]` in "de" \("\/artikel\/neu"\) outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages \(`pathnames\["\/blog\/\[s\]"\]`, "\/artikel\/\[s\]"\): translate/,
+        /pathnames\["\/artikel\/neu"\]` in "de" \("\/artikel\/neu"\) outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages \(`pathnames\["\/blog\/\[s\]"\]`, "\/artikel\/\[s\]"; as the key "\/blog\/neu" it would not\): list the outranking page/,
     },
     {
       why: "never: a translated literal sibling translated differently from its key",
@@ -430,6 +489,18 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
           NEVER,
         ),
       message: /pathnames\["\/blog\/new"\]` in "de" \("\/artikel\/neu"\) outranks/,
+    },
+    {
+      // Rejected though safe (both locales have the same public records): conservative,
+      // may be relaxed; the message names the fix.
+      why: "never: Codex's safe map, a literal page under a translated key's public path",
+      run: () =>
+        check(
+          { "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]" }, "/blog/new": {} },
+          NEVER,
+        ),
+      message:
+        /\(`pathnames\["\/posts\/\[slug\]"\]`, "\/blog\/\[slug\]"; as the key "\/posts\/new" it would not\): list the outranking page under the other page's key path, translate/,
     },
   ],
 };
@@ -492,6 +563,14 @@ describe("validatePathnames: what design note B.2 accepts, and the winner it lea
       "the plan's /info fixture (always, as-needed)",
       { "/about": { de: "/info" }, "/info-page": { uk: "/info" } },
       NEXT,
+    ],
+    [
+      "never: the fix the unprefixed_shadow message names (the literal under the key's path)",
+      {
+        "/posts/[slug]": { en: "/blog/[slug]", de: "/blog/[slug]", uk: "/blog/[slug]" },
+        "/posts/new": { en: "/blog/new", de: "/blog/new", uk: "/blog/new" },
+      },
+      NEVER,
     ],
     [
       "never: the higher-ranked record is its page's in every locale and among the keys",
