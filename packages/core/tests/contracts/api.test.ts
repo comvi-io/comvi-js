@@ -152,6 +152,8 @@ describe("error messages (0.7 error-stems)", () => {
   it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(5));
 
   it("open every thrown message with the package (or subpath) name in brackets", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[@comvi\/core(\/\w+)?\] /);
+    // `[${reporter()}]`: the package the app installed (a binding names itself), `@comvi/core`
+    // when none did.
+    for (const m of thrown) expect(m).toMatch(/^\[(?:@comvi\/core(\/\w+)?|\$\{reporter\(\)\})\] /);
   });
 });

@@ -231,7 +231,13 @@ describe("error messages (0.7 error-stems)", () => {
           ? leaves(e.whenTrue)
           : [...leaves(e.whenTrue), ...leaves(e.whenFalse)];
       if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
-      if (ts.isTemplateExpression(e)) return [e.head.text];
+      // `[${reporter()}] …`: the package the app installed (@comvi/react, or @comvi/next).
+      if (ts.isTemplateExpression(e))
+        return [
+          e.head.text === "[" && e.templateSpans[0]?.expression.getText(sf) === "reporter()"
+            ? `[\${reporter()}${e.templateSpans[0].literal.text}`
+            : e.head.text,
+        ];
       return [null];
     };
     const visit = (n: import("typescript").Node) => {
@@ -251,8 +257,10 @@ describe("error messages (0.7 error-stems)", () => {
 
   it("finds the messages it checks", () => expect(messages.length).toBeGreaterThanOrEqual(3));
 
-  it("opens every thrown message with [@comvi/react], never the anonymous [i18n]", () => {
-    const bad = messages.filter((m) => !m.text?.startsWith("[@comvi/react] "));
+  it("opens every thrown message with [@comvi/react] (or the reporter's name), never the anonymous [i18n]", () => {
+    const bad = messages.filter(
+      (m) => !m.text?.startsWith("[@comvi/react] ") && !m.text?.startsWith("[${reporter()}] "),
+    );
     expect(bad).toEqual([]);
   });
 });

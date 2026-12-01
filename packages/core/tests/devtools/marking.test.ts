@@ -208,6 +208,8 @@ describe("no session, no devtools", () => {
         "formatNumber",
         // Reads the published state (a server render's payload); sets nothing.
         "handover",
+        // The package name reports carry (a binding names itself); sets no hook.
+        "reporter",
         "inherit",
         "intl",
         "loading",

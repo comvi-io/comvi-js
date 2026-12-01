@@ -359,7 +359,9 @@ describe("what a server render writes", () => {
 
   it("handover() throws without a timeZone (development)", () => {
     const i18n = createI18n({ locale: "en", messages: { en: {} } });
-    expect(() => handover(i18n)).toThrow("[@comvi/core] a server render needs the timeZone option");
+    expect(() => handover(i18n)).toThrow(
+      "[@comvi/solid] a server render needs the timeZone option",
+    );
   });
 
   it("a locale from a route is matched first: createI18n throws a RangeError for a non-tag", () => {

@@ -147,3 +147,13 @@ describe("two copies of the binding", () => {
     ).toBe("<p>Hi</p>");
   });
 });
+
+describe("the package an app installed names every report (release review R, B8)", () => {
+  it("a core report in a React app says [@comvi/react]", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const i18n = createI18n({ locale: "en", messages: { en: {} } });
+    i18n.t("nope");
+    expect(String(err.mock.calls[0]?.[0])).toMatch(/^\[@comvi\/react\] missing_key "nope"/);
+    err.mockRestore();
+  });
+});

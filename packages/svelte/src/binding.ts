@@ -32,9 +32,13 @@ import {
   type NsOf,
   type TComponentFor,
   type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/svelte");
 
 declare module "@comvi/core" {
   /**

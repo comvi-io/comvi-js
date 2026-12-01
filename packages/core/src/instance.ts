@@ -31,7 +31,7 @@
  */
 import { render, type Catalog, type Compiled, type Rendered } from "./compile/cache";
 import { arg, type Env, type Params } from "./compile/scanner";
-import { defaultOnError, noop, type I18nError, type OnError } from "./errors";
+import { defaultOnError, noop, reporter, type I18nError, type OnError } from "./errors";
 import { flat, type CatalogInput } from "./flat";
 import { canonicalize, dir as dirOf, parents } from "./locale";
 import { find, mk, N, put, whole, type Mark, type State, type Store } from "./state";
@@ -333,13 +333,13 @@ export const core = (i18n: I18n): Core => {
     const v = (i18n as unknown as Record<symbol, string> | undefined)?.[VER];
     if (__DEV__ && !v)
       throw new TypeError(
-        "[@comvi/core] not an instance of createI18n(), or it was created by a copy of @comvi/core older than 0.8",
+        `[${reporter()}] not an instance of createI18n(), or it was created by a copy of @comvi/core older than 0.8`,
       );
     throw Error(
       __DEV__
         ? v == __VERSION__
-          ? `[@comvi/core] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${v}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet.`
-          : `[@comvi/core] two copies of @comvi/core are loaded: the instance was created by @comvi/core@${v}, and a second copy, @comvi/core@${__VERSION__}, reads it. Put @comvi/core and every binding on one version and install it once.`
+          ? `[${reporter()}] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${v}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet.`
+          : `[${reporter()}] two copies of @comvi/core are loaded: the instance was created by @comvi/core@${v}, and a second copy, @comvi/core@${__VERSION__}, reads it. Put @comvi/core and every binding on one version and install it once.`
         : `two copies of @comvi/core: ${v}, ${__VERSION__}`,
     );
   }
@@ -385,7 +385,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   // Read once: an option getter cannot hand the state a second answer.
   const start = o.locale;
   if (!canonicalize(start))
-    throw RangeError(__DEV__ ? `[@comvi/core] invalid locale "${start}"` : start);
+    throw RangeError(__DEV__ ? `[${reporter()}] invalid locale "${start}"` : start);
   // Configuration is immutable after creation: updating it by mutating what was passed is not
   // supported. Read as given, never written.
   const fb = o.fallbackLocale || 0;
@@ -451,7 +451,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     l: string,
     n: string,
     e = bad.get(l + K + n),
-    w = Error(__DEV__ ? `[@comvi/core] could not load "${n}" in "${l}"` : l + ":" + n, {
+    w = Error(__DEV__ ? `[${reporter()}] could not load "${n}" in "${l}"` : l + ":" + n, {
       cause: e,
     }),
   ): Error => {
@@ -586,7 +586,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * `load(ns)` waiting on the pair resolves with (a payload's `null` aborted its flight).
    */
   const sf = (l: string, n: string) =>
-    Error(__DEV__ ? `[@comvi/core] the server could not load "${n}" in "${l}"` : l + K + n);
+    Error(__DEV__ ? `[${reporter()}] the server could not load "${n}" in "${l}"` : l + K + n);
   /** Re-arms what depends on (l, n) when the slot changes (lot K1 D2). */
   const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown, r?: Store): Store =>
     valid(l) && (r = put(c, n, l, fm(l, m, n), u)) != c ? (arm(l, n), r!) : c;
@@ -685,7 +685,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       const m = hit;
       if (__DEV__ && i >= ch.o && known(s, n, ch.slice(0, ch.o)) && once(n, [l, key], [1, l]))
         console.warn(
-          `[@comvi/core] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
+          `[${reporter()}] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
         );
       // The env names the namespace (lot K1 D5): a nested t() of another namespace renders
       // with its own, so the outer message's reports keep theirs. One per namespace, kept
@@ -709,7 +709,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             dead || !q(S)
               ? idle.delete(n)
               : console.warn(
-                  `[@comvi/core] "${key}" reads namespace "${n}", which has no catalog for "${l}" and which nothing loads: ` +
+                  `[${reporter()}] "${key}" reads namespace "${n}", which has no catalog for "${l}" and which nothing loads: ` +
                     (load
                       ? `hold it with useI18n(${JSON.stringify(n)}) in a component, call i18n.load(${JSON.stringify(n)}), or add it to the \`namespaces\` option`
                       : `no loader is configured — add its catalog to the \`messages\` or \`catalogs\` option`),
@@ -860,7 +860,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     if (dead) return R;
     // Production names the tag only (the report says `invalid_locale`).
     if (!valid(l))
-      return Promise.resolve(RangeError(__DEV__ ? `[@comvi/core] invalid locale "${l}"` : l));
+      return Promise.resolve(RangeError(__DEV__ ? `[${reporter()}] invalid locale "${l}"` : l));
     // The last call is decided here, whenever its body runs.
     const my = ++seq;
     const ch = chain(l);
@@ -960,7 +960,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     on(f) {
       // Development only: the 0.7 `on(event, fn)` passes a name where 0.8 takes the listener.
       if (__DEV__ && typeof f != "function")
-        throw TypeError(`[@comvi/core] on() takes a listener function, got ${typeof f}`);
+        throw TypeError(`[${reporter()}] on() takes a listener function, got ${typeof f}`);
       subs.add(f);
       return () => void subs.delete(f);
     },

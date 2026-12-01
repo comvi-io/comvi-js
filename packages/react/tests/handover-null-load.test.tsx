@@ -72,7 +72,7 @@ describe("BUG COM-216 B, pinned: load(ns) a handover's null slot ends, onError s
     });
     expect(seen).toEqual([]);
     expect(got).toBeInstanceOf(Error);
-    expect((got as Error).message).toBe('[@comvi/core] the server could not load "extra" in "en"');
+    expect((got as Error).message).toBe('[@comvi/react] the server could not load "extra" in "en"');
     expect(errors).toEqual([]);
   });
 });

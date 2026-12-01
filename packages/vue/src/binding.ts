@@ -55,7 +55,11 @@ import {
   type TComponentFor,
   type TFor,
   type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/vue");
 
 declare const __DEV__: boolean;
 

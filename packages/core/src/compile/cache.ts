@@ -17,7 +17,7 @@
  * Callers resolve the record ONCE when they attach a catalog (`recordFor`) and then
  * read `lookup(record, catalog, key)`; the hot path never touches the WeakMap.
  */
-import { devWarn } from "../errors";
+import { devWarn, reporter } from "../errors";
 import { arg, message, report, run, SYNTAX, type Env, type Params, type Scan } from "./scanner";
 
 declare const __DEV__: boolean;
@@ -71,7 +71,7 @@ export const compile = (template: string, key?: string): Compiled => {
     if (label.length > 60) label = label.slice(0, 60) + "…";
     for (const [name] of P.u.sort((a, b) => a[3]! - b[3]!)) {
       console.warn(
-        `[@comvi/core] \`<${name}>\` in "${label}" is never closed and renders as text` +
+        `[${reporter()}] \`<${name}>\` in "${label}" is never closed and renders as text` +
           (name == "br" ? BR_HINT : ""),
       );
     }
