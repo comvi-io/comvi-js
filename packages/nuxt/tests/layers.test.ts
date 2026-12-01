@@ -78,6 +78,12 @@ async function setup(layers: ReturnType<typeof layer>[], options: Record<string,
   return String(await templates.get("comvi.options.mjs")!());
 }
 
+/** The routing options the module baked from the merged options (`#build/comvi.routing`). */
+async function baked(): Promise<Record<string, any>> {
+  const text = String(await templates.get("comvi.routing.mjs")!());
+  return JSON.parse(text.slice(text.indexOf("=") + 1).replace(/;\s*$/, ""));
+}
+
 describe("comvi.i18n in layers: the first one found wins", () => {
   it("the app's own file wins over a layer's", async () => {
     const out = await setup([layer("app", true), layer("base", true)]);
@@ -168,13 +174,18 @@ describe("comvi options from two layers", () => {
     ).rejects.toThrow(/`comvi\.domains` is set in more than one layer/);
   });
 
-  it("one layer's array beside another layer's other options builds", async () => {
+  it("one layer's array beside another layer's other options builds, with both", async () => {
     await expect(
-      setup([
-        layer("app", false, { localeDetection: { order: ["cookie"] } }),
-        layer("base", false, { localeDetection: { redirectOn: "all" } }),
-      ]),
+      setup(
+        [
+          layer("app", false, { localeDetection: { order: ["cookie"] } }),
+          layer("base", false, { localeDetection: { redirectOn: "all" } }),
+        ],
+        // as Nuxt merges them
+        { localeDetection: { order: ["cookie"], redirectOn: "all" } },
+      ),
     ).resolves.toBeDefined();
+    expect((await baked()).localeDetection).toMatchObject({ order: ["cookie"], redirectOn: "all" });
   });
 
   it.each(["locales", "domains"])(
@@ -193,11 +204,16 @@ describe("comvi options from two layers", () => {
 
   it("pathnames: keys merge across layers; one key in two layers is a build error", async () => {
     await expect(
-      setup([
-        layer("app", false, { pathnames: { "/about": { de: "/ueber-uns" } } }),
-        layer("base", false, { pathnames: { "/layered": { de: "/geschichtet" } } }),
-      ]),
+      setup(
+        [
+          layer("app", false, { pathnames: { "/about": { de: "/ueber-uns" } } }),
+          layer("base", false, { pathnames: { "/layered": { de: "/geschichtet" } } }),
+        ],
+        { pathnames: { "/about": { de: "/ueber-uns" }, "/layered": { de: "/geschichtet" } } },
+      ),
     ).resolves.toBeDefined();
+    // the merged map selects the map's runtime
+    expect(String(await templates.get("comvi.pathnames.mjs")!())).toContain("with-map");
     await expect(
       setup([
         layer("app", false, { pathnames: { "/about": { de: "/ueber-uns" } } }),
@@ -219,6 +235,7 @@ describe("comvi options from two layers", () => {
         { localePrefixes: { de: "/deutsch", en: "/english" } },
       ),
     ).resolves.toBeDefined();
+    expect((await baked()).localePrefixes).toEqual({ de: "/deutsch", en: "/english" });
     await expect(
       setup(
         [
@@ -234,10 +251,14 @@ describe("comvi options from two layers", () => {
 
   it("a scalar set in a layer only builds (Nuxt's merge: the app's value first)", async () => {
     await expect(
-      setup([
-        layer("app", false),
-        layer("base", false, { trailingSlash: true, redirectStatusCode: 308 }),
-      ]),
+      setup(
+        [
+          layer("app", false),
+          layer("base", false, { trailingSlash: true, redirectStatusCode: 308 }),
+        ],
+        { trailingSlash: true, redirectStatusCode: 308 },
+      ),
     ).resolves.toBeDefined();
+    expect(await baked()).toMatchObject({ trailingSlash: true, redirectStatusCode: 308 });
   });
 });
