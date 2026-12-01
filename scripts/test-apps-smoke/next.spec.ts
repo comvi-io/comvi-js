@@ -1283,3 +1283,35 @@ test("13d: 5.2 translated slugs: <LocaleParams> + useSwitchLocalePath, hreflang 
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/p\/post\/hello$/);
   await expect(text(page, "nav-locale")).toHaveText("en");
 });
+
+test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a de cookie is skipped, the next source or the default answers, no cookie; the named limit of the redirect's follow-up", async ({
+  baseURL,
+}) => {
+  // Cookie de (switched off), Accept-Language fr: one redirect to the French page, no cookie.
+  const fr = await rawGet(baseURL!, "/p/only", {
+    ...KINDS.document,
+    cookie: "comvi_locale=de",
+    "accept-language": "fr",
+  });
+  expect({ status: fr.status, location: fr.location, cookies: fr.cookies }).toEqual({
+    status: 307,
+    location: "/fr/p/seulement",
+    cookies: [],
+  });
+  // Its follow-up names fr by the prefix and records it (named limit, README).
+  const after = await rawGet(baseURL!, fr.location!, {
+    ...KINDS.document,
+    cookie: "comvi_locale=de",
+  });
+  expect(after.status).toBe(200);
+  expect(markerIn(after.text)).toEqual({ page: "/p/only", params: {} });
+  expect(after.cookies.join(";")).toMatch(/comvi_locale=fr/);
+  // Cookie de and no other source: the default locale's page, rendered in place, no cookie.
+  const en = await rawGet(baseURL!, "/p/only", { ...KINDS.document, cookie: "comvi_locale=de" });
+  expect({
+    status: en.status,
+    cookies: en.cookies,
+    lang: /<html lang="(\w+)"/.exec(en.text)?.[1],
+  }).toEqual({ status: 200, cookies: [], lang: "en" });
+  expect(markerIn(en.text)).toEqual({ page: "/p/only", params: {} });
+});

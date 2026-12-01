@@ -27,8 +27,28 @@ import {
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
-import { getSwitchRouting, isAppNavigation } from "../src/routing/localeSwitch";
-import { getCanonicalPathname, localizeHref, urlOf } from "../src/routing/utils";
+import { isAppNavigation } from "../src/routing/localeSwitch";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { I18nProvider } from "../src/client/I18nProvider";
+import { Link, useLocalizedRouter, usePathname } from "../src/index";
+import { payloadFor } from "./helpers/payload";
+
+const nav = vi.hoisted(() => ({
+  pathname: "/",
+  router: {
+    push: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+  },
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => nav.router,
+}));
 import {
   compilePathnames,
   extractLocaleFromPath,
@@ -155,20 +175,33 @@ function respond(
       ...settings,
     } as Parameters<typeof defineRouting>[0]);
     const fromLocale = run(settings, { ...req, path: from! }, "fetch").locale ?? "";
-    const canonical = getCanonicalPathname(
-      stripLocalePrefix(from!, routing.locales),
-      routing,
-      fromLocale,
+    // The REAL switcher on `from` (fix round item 13): our `usePathname()` and `<Link locale>`,
+    // rendered by React on the server; the router wrapper with Next's router mocked.
+    nav.pathname = from!;
+    for (const f of Object.values(nav.router)) f.mockClear();
+    function Switcher() {
+      const pathname = usePathname();
+      const router = useLocalizedRouter();
+      if (switchBy === "push") router.push(pathname, { locale: switchTo });
+      if (switchBy === "prefetch") router.prefetch(pathname, { locale: switchTo });
+      return React.createElement(Link, {
+        href: pathname,
+        locale: switchTo,
+        "data-testid": "switch",
+      } as never);
+    }
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { payload: payloadFor(fromLocale || POLICY_DEFAULT_LOCALE), routing } as never,
+        React.createElement(Switcher),
+      ),
     );
-    const url =
-      switchBy === "prefetch"
-        ? urlOf(routing, canonical, switchTo)
-        : switchBy === "push"
-          ? urlOf(getSwitchRouting(routing), canonical, switchTo, 1)
-          : localizeHref(canonical, switchTo, getSwitchRouting(routing), 1);
-    expect(url, `the switch (${switchBy})`).toBe("");
-    if (switchBy === "prefetch")
-      expect(localizeHref(canonical, switchTo, getSwitchRouting(routing), 1)).toBe("");
+    const tag = /<a [^>]*data-testid="switch"[^>]*>/.exec(html)![0];
+    expect(tag, `the switch link (${switchBy})`).not.toMatch(/\shref=/);
+    expect(tag).toMatch(/aria-disabled="true"/);
+    expect(nav.router.push, "no router call").not.toHaveBeenCalled();
+    expect(nav.router.prefetch, "no prefetch").not.toHaveBeenCalled();
     const stay = run(settings, { ...req, path: from! }, "fetch");
     return {
       status: stay.status as 200,
