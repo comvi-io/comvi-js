@@ -82,7 +82,7 @@
  * Deterministic: a fixed seed, a fixed number of configurations; the seed and the
  * configuration are printed with every failure. No timing anywhere.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { getSortedRoutes } from "next/dist/shared/lib/router/utils/sorted-routes";
 import { getRouteRegex } from "next/dist/shared/lib/router/utils/route-regex";
 import { getRouteMatcher } from "next/dist/shared/lib/router/utils/route-matcher";
@@ -163,17 +163,28 @@ const FLOORS = {
  * corpus, and the numbers here are updated with it.
  */
 const MEASURED = {
+  accepted: 366,
+  requests: 4_036_497,
   vueChecked: 1_311_496,
   nextChecked: 479_317,
+  roundTrips: 192_172,
   e1: 1_847,
   e2: 144_600,
   neverLimit: 119_660,
+  rootCatchAll: 38,
+  oracleChecked: 4_036_497,
   nextSep: 4_330,
   limitIdentity: 41_205,
+  emitted: 172_334,
   vueTrailingEmpty: 21_974,
   malformedVueParam: 23_968,
   malformedNextThrows: 28_068,
+  withRankedIntersection: 239,
+  withOwnerHop: 165,
+  withPublicHop: 133,
+  withFalse: 245,
   bypassed: 4_555,
+  bypassRedirects: 139,
   notFound: 74_472,
   reselected: 6_699,
   reselectedHeader: 4_128,
@@ -198,6 +209,7 @@ const MEASURED = {
   // follow-up always keeps the cookie (cookieRecorded is 0 by construction; the recording side
   // is the matrix's row "reselection cookie (6)")
   cookieKept: 6_699,
+  emptySegments: 418_970,
 } as const;
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
@@ -2702,7 +2714,12 @@ export function corpus(): Config[] {
 const LINEAR_SIZES = [16, 128, 256];
 
 describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
-  const result = runGate(corpus());
+  // The work runs in a hook, not while the file is collected (review R3): its timeout bounds it
+  // and a throw fails the run as a test failure.
+  let result: GateResult;
+  beforeAll(() => {
+    result = runGate(corpus());
+  }, 900_000);
 
   it("a-f hold on every accepted configuration", () => {
     expect(result.failures, result.failures.join("\n")).toEqual([]);
@@ -3219,6 +3236,31 @@ function domainMiddleware(
   return `307 ${want} ${locale} ${writes ? "cookie" : "-"} ${id} ${code}`;
 }
 
+/** What the domains stream counted on 02.12.2026 (the fixed seed); floors at 80 %. */
+const DOMAIN_MEASURED = {
+  accepted: 36,
+  requests: 144_675,
+  crossDomain: 11_561,
+  crossAndPath: 11_561,
+  crossThenDrop: 4_347,
+  hasUrlDest: 6_108,
+  notFound: 3_318,
+  detectorFallback: 21_063,
+  headerScoped: 9_747,
+  withFalse: 17,
+  unknownHost: 28_935,
+  absolute: 16_021,
+  alternates: 864,
+  withSlash: 27,
+  withCustomPrefixes: 8,
+  with308: 9,
+  withOutside: 8,
+  bypassed: 450,
+  permanent: 751,
+} as const;
+/** Rejected configurations of the domains stream on the fixed seed (every one with a code). */
+const DOMAIN_REJECTED = 84;
+
 export function runDomainGate(cases: readonly DomainCase[]) {
   const result = {
     cases: cases.length,
@@ -3243,6 +3285,8 @@ export function runDomainGate(cases: readonly DomainCase[]) {
     /** answers: a page outside i18n bypassed or redirected to; a redirect with the configured 308 */
     bypassed: 0,
     permanent: 0,
+    /** rejected cases by code (review R3: none discarded silently; a throw without a code fails) */
+    rejected: {} as Record<string, number>,
     failures: [] as string[],
   };
   cases.forEach((dc, index) => {
@@ -3259,7 +3303,10 @@ export function runDomainGate(cases: readonly DomainCase[]) {
         domains: dc.domains,
         defaultLocale: dc.locales[0],
       });
-    } catch {
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (!code) fail(`rejected without a code: ${String(error)}`);
+      else result.rejected[code] = (result.rejected[code] ?? 0) + 1;
       return;
     }
     result.accepted++;
@@ -3421,34 +3468,24 @@ const stripLocalePrefixText = (dc: DomainCase, path: string) =>
   urlLocaleOf(dc, path) ? "/" + path.split("/").slice(2).join("/") : path;
 
 describe("the property gate with domains (D1, its own stream)", () => {
-  const result = runDomainGate(domainCorpus());
+  let result: ReturnType<typeof runDomainGate>;
+  beforeAll(() => {
+    result = runDomainGate(domainCorpus());
+  }, 900_000);
   it("every request: the reference's answer; the bound across domains (two responses at most: the domain change with the path, then the destination's prefix drop); absolute URLs on configured domains; alternates on the homes", () => {
     expect(result.failures, result.failures.join("\n")).toEqual([]);
   });
-  it("is not vacuous", () => {
+  it("is not vacuous", async () => {
     const summary = JSON.stringify({ ...result, failures: result.failures.length });
-    expect(result.accepted, summary).toBeGreaterThan(30);
-    for (const n of [
-      "crossDomain",
-      "crossThenDrop",
-      "hasUrlDest",
-      "notFound",
-      "detectorFallback",
-      "headerScoped",
-      "withFalse",
-      "crossAndPath",
-      "unknownHost",
-      "absolute",
-      "alternates",
-      // review R2b S4: the reference's trailing slash, custom prefixes, status and pages
-      // outside i18n run in this stream too
-      "withSlash",
-      "withCustomPrefixes",
-      "with308",
-      "withOutside",
-      "bypassed",
-      "permanent",
-    ] as const)
-      expect(result[n], `${n} ${summary}`).toBeGreaterThan(0);
+    if (process.env.DOMAIN_GATE_SUMMARY)
+      (await import("node:fs")).writeFileSync(process.env.DOMAIN_GATE_SUMMARY, summary);
+    // Every count at 80 % of what the fixed seed measured (review R3: no `> 0` floor), the
+    // rejected configurations counted too.
+    for (const [n, measured] of Object.entries(DOMAIN_MEASURED))
+      expect(result[n as keyof typeof DOMAIN_MEASURED], `${n} ${summary}`).toBeGreaterThanOrEqual(
+        Math.floor(measured * 0.8),
+      );
+    const rejected = Object.values(result.rejected).reduce((a, b) => a + b, 0);
+    expect(rejected, summary).toBeGreaterThanOrEqual(Math.floor(DOMAIN_REJECTED * 0.8));
   });
 });
