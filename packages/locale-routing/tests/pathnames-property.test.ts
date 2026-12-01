@@ -84,6 +84,7 @@ import {
   type LocalePrefixMode,
   type PathnamesMap,
 } from "../src/index";
+import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
 
 export const SEED = 0x0c0ffee;
 const CONFIGS_PER_GRAMMAR = 260;
@@ -1711,6 +1712,24 @@ describe("the property gate (design note F.2 #1)", () => {
         unprefixed: NEVER_SHADOW.locales,
       }),
     ).toThrow(expect.objectContaining({ code: "unprefixed_shadow" }));
+  });
+
+  it("B1r3: the bucketed validator gives every corpus configuration the verdict of the one it replaced", () => {
+    for (const config of [...corpus(), ...MUST_ACCEPT.map(([, c]) => c)]) {
+      const opts = {
+        emptyRest: config.grammar === "nuxt",
+        unprefixed: config.mode === "never" ? config.locales : undefined,
+      };
+      const verdict = (run: typeof validatePathnames) => {
+        try {
+          run(config.map, config.locales, "@comvi/gate", opts);
+          return "accepted";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      };
+      expect(verdict(validatePathnames), JSON.stringify(config)).toBe(verdict(validateBefore));
+    }
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {
