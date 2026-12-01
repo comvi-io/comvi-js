@@ -146,6 +146,15 @@ export function validatePathnames(
     if (locales.includes(first)) throw routingError(pkg, "locale_segment", where, ` ("${first}")`);
     const t = parseTemplate(path, !!opts && opts.emptyRest);
     if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
+    // Nuxt's `/[[x]]` alone matches "/" (B1r item 12: no route can keep it off the index page
+    // without tying with `/[x]`); `/[x]` is the same page minus the root.
+    if (!t.f.length && t.t === 1)
+      throw routingError(
+        pkg,
+        "root",
+        where,
+        ": an optional segment alone matches it; write `[" + t.n + "]`",
+      );
     return t;
   };
   const keyAt = (key: string) => `\`pathnames["${key}"]\``;

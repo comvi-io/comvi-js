@@ -100,6 +100,12 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
   ],
   root: [
     {
+      why: "Nuxt: an optional [[name]] alone, which would match the root",
+      run: () => check({ "/[[x]]": {} }, NUXT),
+      message:
+        /pathnames\["\/\[\[x\]\]"\]` cannot be "\/": the root path is not translated: an optional segment alone matches it; write `\[x\]`\.$/,
+    },
+    {
       why: 'the key "/"',
       run: () => validatePathnames({ "/": { de: "/start" } }, LOCALES, PKG),
       message: /pathnames\["\/"\]` cannot be "\/"/,

@@ -89,6 +89,30 @@ export function parseTemplate(
   return { f, t, n };
 }
 
+// ---------------------------------------------------------------------------
+// The two rules of Nuxt's route generation that the property gate proves (B1r item 12).
+// Build time only: nothing at runtime imports them.
+// ---------------------------------------------------------------------------
+
+/**
+ * Nuxt rule 1: is this `pathnames` template a catch-all at the root (`/[...x]`)? Its route
+ * must then match at least one segment (`:x(.*)+`, not `*`): the logical pathname of a map
+ * page is never empty (the root is not in the map), and `/de/:x(.*)*` would take `/de` from
+ * the index page. (A root `[[x]]` is rejected by `validatePathnames`.)
+ */
+export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(template);
+
+/**
+ * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
+ * wants) for a parameter that is the FIRST segment of an UNPREFIXED record: one segment
+ * that is not a locale prefix. Else `/[section]/help` of the default locale answers
+ * `/de/help` with `section = de`, where the matcher reads the prefix `de`.
+ */
+export const localeFreeSegment = (locales: readonly string[]): string =>
+  "(?!(?:" +
+  locales.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") +
+  "\\)(?:/|$\\)\\)[^/]+";
+
 /**
  * The sort key of design note B.1: per fixed segment literal 4, `[name]` 3; then the tail,
  * `[[name]]` 2, a catch-all 0; then the end marker 1. Compared left to right, the larger

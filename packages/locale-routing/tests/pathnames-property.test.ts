@@ -41,11 +41,14 @@ import {
 import {
   canonicalOf,
   compilePathnames,
+  encodeSegment,
   finishUrl,
+  localeFreeSegment,
   parseTemplate,
   pathOf,
   resolveHref,
   resolvePath,
+  rootTail,
   routingWork,
   splitLocalePrefix,
   validatePathnames,
@@ -218,6 +221,25 @@ export const NEVER_DISPLACED_KEY: Config = {
 };
 
 /**
+ * B1r item 12, Codex's two Nuxt cases, which the framework tables must show: a mapped root
+ * catch-all `/[...rest]` takes `/de` from the index page (vue-router ranks
+ * `/de/:rest(.*)*` above `/de`), and `/[section]/help`, unprefixed for the default locale,
+ * answers `/de/help` with `section = de`.
+ */
+export const NUXT_ROOT_TAIL: Config = {
+  grammar: "nuxt",
+  locales: ["en", "de"],
+  mode: "as-needed",
+  map: { "/[...rest]": {}, "/a": { de: "/b" } },
+};
+export const NUXT_FIRST_PARAM: Config = {
+  grammar: "nuxt",
+  locales: ["en", "de"],
+  mode: "as-needed",
+  map: { "/[section]/help": {} },
+};
+
+/**
  * B1r item 2: a detector answers `fr` for `/de/d/k/z`. Decoded in German, the page is
  * `/a/[p]/[q]`; stabilized in German it rendered `/fr/f/k/z`, which redirected again to
  * `/fr/sale`. Stabilized in the render locale, one redirect.
@@ -365,23 +387,133 @@ const literalsOf = (config: Config) => {
   return [...set];
 };
 
+/** Captures as the routers hand them to a page: each segment percent-decoded. */
+const decodeCaptures = (c: Captures): Captures =>
+  Object.fromEntries(
+    Object.entries(c).map(([k, v]) => [
+      k,
+      typeof v === "string" ? decodeURIComponent(v) : v.map((x) => decodeURIComponent(x)),
+    ]),
+  );
+
 const same = (a: Captures, b: Record<string, string | readonly string[]>) =>
   JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
-/** Nuxt's vue-router path for a template (`pages/utils.ts` `getRoutePath`, design note B.6). */
-const vuePath = (template: string) =>
-  template
+/**
+ * Nuxt's vue-router path for a template (`pages/utils.ts` `getRoutePath`, design note B.6):
+ * `[name]` → `:name()`, `[[name]]` → `:name?`, `[...name]` → `:name(.*)*`; literals in the
+ * one encoded form the core emits. `NUXT_RULES` are the two generation rules of the Nuxt
+ * adapter lot (B1r item 12).
+ */
+function nuxtPath(template: string, unprefixed: boolean, locales: readonly string[]) {
+  // Rule 1: a tail at the root matches at least one segment.
+  const root = NUXT_RULES && rootTail(template);
+  return template
     .split("/")
-    .map((s) =>
-      s.startsWith("[[")
-        ? `:${s.slice(2, -2)}?`
-        : s.startsWith("[...")
-          ? `:${s.slice(4, -1)}(.*)*`
-          : s.startsWith("[")
-            ? `:${s.slice(1, -1)}()`
-            : s,
-    )
+    .map((s, i) => {
+      if (!s.startsWith("[")) return encodeSegment(s);
+      const name = s.replace(/[[\].]/g, "");
+      if (s.startsWith("[[")) return root ? `:${name}()` : `:${name}?`;
+      if (s.startsWith("[...")) return `:${name}(.*)${root ? "+" : "*"}`;
+      // Rule 2: the first segment of an unprefixed record is never a locale prefix.
+      return NUXT_RULES && unprefixed && i === 1
+        ? `:${name}(${localeFreeSegment(locales)})`
+        : `:${name}()`;
+    })
     .join("/");
+}
+
+/** The two Nuxt generation rules in the model; `false` shows Codex's two cases (item 12). */
+let NUXT_RULES = true;
+
+/** The ordinary pages of every app in the gate: outside the map, one with a nested child. */
+const ORDINARY = ["/_o", "/_p", "/_p/_c"];
+const ORDINARY_REQUESTS = ["/_o", "/_p", "/_p/_c", "/_p/_c/x"];
+
+/** A record of the Nuxt table: `name` is `key@locale` for the map, else the page's own. */
+interface VueRoute {
+  path: string;
+  name: string;
+  component: object;
+  sensitive?: boolean;
+  children?: VueRoute[];
+}
+
+/**
+ * Nuxt's ONE route table for a configuration (design note C.1–C.3): the index page and the
+ * ordinary pages under every prefix the mode has, the map's records cloned per locale with
+ * `sensitive: true`. `always`: every locale prefixed; `as-needed`: the default unprefixed,
+ * the others prefixed; `never`: unprefixed only, the default's records then every locale
+ * whose record differs.
+ */
+function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
+  const { locales, mode, map } = config;
+  const routes: VueRoute[] = [{ path: "/", name: "index", component: {} }];
+  const prefixes = mode === "never" ? [] : mode === "always" ? locales : locales.slice(1);
+  const unprefixed = mode === "never" ? locales : mode === "as-needed" ? [locales[0]!] : [];
+  for (const l of prefixes) routes.push({ path: `/${l}`, name: `index|${l}`, component: {} });
+  const pages = (prefix: string) =>
+    ordinary
+      ? [
+          { path: `${prefix}/_o`, name: `_o${prefix}`, component: {} },
+          {
+            path: `${prefix}/_p`,
+            name: `_p${prefix}`,
+            component: {},
+            children: [{ path: "_c", name: `_p_c${prefix}`, component: {} }],
+          },
+        ]
+      : [];
+  routes.push(...pages(""));
+  for (const l of prefixes) routes.push(...pages(`/${l}`));
+  for (const key of Object.keys(map)) {
+    const seen = new Set<string>();
+    for (const l of unprefixed) {
+      const text = recordText(config, key, l);
+      if (seen.has(text)) continue;
+      seen.add(text);
+      routes.push({
+        path: nuxtPath(text, true, locales),
+        name: `${key}@${l}@u`,
+        component: {},
+        sensitive: true,
+      });
+    }
+    for (const l of prefixes) {
+      const text = recordText(config, key, l);
+      routes.push({
+        path: `/${l}${nuxtPath(text, false, locales)}`,
+        name: `${key}@${l}`,
+        component: {},
+        sensitive: true,
+      });
+    }
+  }
+  return routes;
+}
+
+/** A recognized invalid-file-tree error of Next's `getSortedRoutes` (the only skip). */
+const NEXT_TREE_ERROR =
+  /^(You cannot|Catch-all must be|Optional route parameters|Segment names may not)/;
+
+/**
+ * Next's file router for a configuration: every key under `app/[locale]`, the index page
+ * (unless a root optional catch-all is the index) and the ordinary pages, in
+ * `getSortedRoutes` order; the matcher decodes parameters as Next does.
+ */
+function nextTable(config: Config, ordinary: boolean) {
+  const keys = Object.keys(config.map);
+  const rootIndex = keys.some((k) => /^\/\[\[\.{3}\w+\]\]$/.test(k));
+  const files = [
+    ...(rootIndex ? [] : ["/[locale]"]),
+    ...keys.map((k) => `/[locale]${k}`),
+    ...(ordinary ? ORDINARY.map((o) => `/[locale]${o}`) : []),
+  ];
+  return getSortedRoutes(files).map((file) => ({
+    key: file === "/[locale]" ? "index" : file.slice("/[locale]".length),
+    match: getRouteMatcher(getRouteRegex(file)) as (p: string) => false | Record<string, unknown>,
+  }));
+}
 
 export interface GateResult {
   configs: number;
@@ -397,6 +529,8 @@ export interface GateResult {
   e2: number;
   /** under `never`: a target whose first segment is a locale code (the named limit) */
   neverLimit: number;
+  /** Next: the root answered by a root optional catch-all, the app's index page */
+  rootCatchAll: number;
   failures: string[];
 }
 
@@ -415,6 +549,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     e1: 0,
     e2: 0,
     neverLimit: 0,
+    rootCatchAll: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -466,53 +601,38 @@ function defects(config: Config, result?: GateResult): string[] {
   const alphabet = [...literalsOf(config), "z", "de"];
   const all = urls(alphabet);
   const keys = Object.keys(config.map);
+  const requestPaths = [...all.map((u) => "/" + u.join("/")), ...ORDINARY_REQUESTS];
   const refs = new Map<string, Ref>();
   const refOf = (t: string) => {
     let r = refs.get(t);
     if (!r) refs.set(t, (r = refParse(t, grammar)));
     return r;
   };
-  const checkedWants = new Set<string>();
+  const checked = new Set<string>();
 
-  // vue-router tables: per locale N_L, or the union over the locales under `never`.
-  const vueTables = emptyRest
-    ? new Map(
-        (mode === "never" ? ["*"] : locales).map((table) => {
-          const records = new Map<string, { path: string; name: string; key: string }>();
-          for (const key of keys) {
-            for (const locale of table === "*" ? locales : [table]) {
-              const text = recordText(config, key, locale);
-              if (!records.has(text))
-                records.set(text, { path: vuePath(text), name: `${key}@${locale}`, key });
-            }
-          }
-          const routes = [...records.values()].map(({ path, name }) => ({
-            path,
-            name,
-            component: {},
-            sensitive: true,
-          }));
-          return [
-            table,
-            [createRouterMatcher5(routes, {}), createRouterMatcher4(routes, {})] as const,
-          ] as const;
-        }),
-      )
-    : undefined;
+  // The ordinary pages join the tables only where they meet no record of the map (one
+  // that does would be listed by the Nuxt module, and must be listed in Next).
+  const ordinary = ORDINARY.every((o) => {
+    const u = o.split("/").slice(1);
+    return keys.every((k) =>
+      [k, ...Object.values(config.map[k]!)].every((t) => !refMatch(refOf(t), u)),
+    );
+  });
+  const vueRoutes = emptyRest ? nuxtTable(config, ordinary) : undefined;
+  const vueMatchers =
+    vueRoutes &&
+    ([
+      ["5", createRouterMatcher5(vueRoutes as never, {}), START5],
+      ["4", createRouterMatcher4(vueRoutes as never, {}), START4],
+    ] as const);
 
-  // Next: the file router on the keys; a tree it rejects is skipped.
-  let nextOrder:
-    Array<{ key: string; match: (p: string) => false | Record<string, unknown> }> | undefined;
+  // Next: the file router; only a recognized invalid file tree is skipped.
+  let nextOrder: ReturnType<typeof nextTable> | undefined;
   if (!emptyRest) {
     try {
-      const sorted = getSortedRoutes(keys);
-      const statics = sorted.filter((k) => !k.includes("["));
-      const dynamics = sorted.filter((k) => k.includes("["));
-      nextOrder = [
-        ...statics.map((key) => ({ key, match: (p: string) => (p === key ? {} : false) })),
-        ...dynamics.map((key) => ({ key, match: getRouteMatcher(getRouteRegex(key)) as never })),
-      ];
-    } catch {
+      nextOrder = nextTable(config, ordinary);
+    } catch (error) {
+      if (!NEXT_TREE_ERROR.test((error as Error).message)) throw error;
       if (result) result.nextSkipped++;
     }
   }
@@ -520,16 +640,18 @@ function defects(config: Config, result?: GateResult): string[] {
   for (const cookie of locales) {
     // A detector that disagrees with the prefix `/${cookie}` of the second request.
     const other = locales[(locales.indexOf(cookie) + 1) % locales.length]!;
-    for (const u of all) {
-      const rest = "/" + u.join("/");
-      const requests = [rest, `/${cookie}${u.length ? rest : ""}`];
+    for (const rest of requestPaths) {
+      const requests = [rest, `/${cookie}${rest === "/" ? "" : rest}`];
       for (const [path, detector] of [
         ...requests.map((p) => [p, undefined] as const),
         [requests[1]!, other] as const,
       ]) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
-        if (first.status === 200) continue;
+        if (first.status === 200) {
+          routers(path, first);
+          continue;
+        }
         const want = first.location!;
         // The target carries no prefix and its first segment is a locale code.
         const prefixed = mode === "always" || (mode === "as-needed" && first.locale !== locales[0]);
@@ -566,58 +688,81 @@ function defects(config: Config, result?: GateResult): string[] {
           continue;
         }
         const promised = first.page;
-        if (!promised) continue;
         if (
-          !second.page ||
-          second.page.key !== promised.key ||
-          !same(second.page.captures, promised.captures) ||
-          second.page.via !== 1
+          promised &&
+          (!second.page ||
+            second.page.key !== promised.key ||
+            !same(second.page.captures, promised.captures) ||
+            second.page.via !== 1)
         ) {
           out.push(
             `(c) ${path} [cookie ${cookie}] resolved ${JSON.stringify(promised)}, but ${want} renders ${JSON.stringify(second.page)}`,
           );
           continue;
         }
-        if (checkedWants.has(want)) continue;
-        checkedWants.add(want);
-        const publicPath = pathOf(c, promised, first.locale)!;
-        // (d) vue-router at the public path
-        if (vueTables) {
-          const tables = vueTables.get(mode === "never" ? "*" : first.locale)!;
-          for (const [version, matcher] of [
-            ["5", tables[0]],
-            ["4", tables[1]],
-          ] as const) {
-            const hit = matcher.resolve(
-              { path: publicPath },
-              (version === "5" ? START5 : START4) as never,
-            );
-            const key = hit.name === undefined ? undefined : String(hit.name).split("@")[0];
-            const params = Object.fromEntries(
-              Object.entries(hit.params).filter(
-                ([, v]) => v !== "" && !(Array.isArray(v) && !v.length),
-              ),
-            );
-            if (result) result.vueChecked++;
-            if (key !== promised.key || !same(promised.captures, params as never)) {
-              out.push(
-                `(d) vue-router ${version} at ${publicPath} (${first.locale}) picks ${String(hit.name)} ${JSON.stringify(hit.params)}; the matcher promised ${JSON.stringify(promised)}`,
-              );
-            }
-          }
-        }
-        // (e) Next at the canonical path
-        if (nextOrder) {
-          const canonical = canonicalOf(c, promised);
-          const hit = nextOrder.find((route) => route.match(canonical));
-          if (result) result.nextChecked++;
-          if (!hit || hit.key !== promised.key) {
-            out.push(
-              `(e) Next at ${canonical} picks ${hit?.key}; the matcher promised ${promised.key}`,
-            );
-          }
-        }
+        routers(want, second);
       }
+    }
+  }
+
+  /**
+   * (d), (e) on a TERMINAL response (a 200, first or after the redirect): the real routers
+   * at that URL give the page the matcher answered, with the same parameters; for an
+   * unmapped answer, no record of the map.
+   */
+  function routers(url: string, answer: Answer) {
+    const page = answer.page;
+    const identity = page ? JSON.stringify([page.key, Object.entries(page.captures).sort()]) : "-";
+    const dedup = `${answer.locale}|${url}|${identity}`;
+    if (checked.has(dedup)) return;
+    checked.add(dedup);
+    const rest = splitLocalePrefix(url, locales).rest;
+    const decoded = page && decodeCaptures(page.captures);
+    // (d) vue-router: Nuxt's one table at the URL itself
+    if (vueMatchers) {
+      for (const [version, matcher, start] of vueMatchers) {
+        const hit = matcher.resolve({ path: url }, start as never);
+        const name = hit.name === undefined ? undefined : String(hit.name);
+        const params = Object.fromEntries(
+          Object.entries(hit.params).filter(
+            ([, v]) => v !== "" && !(Array.isArray(v) && !v.length),
+          ),
+        );
+        if (result) result.vueChecked++;
+        const ok = page
+          ? name?.split("@")[0] === page.key && same(decoded!, params as never)
+          : name === undefined || !name.includes("@");
+        if (!ok)
+          out.push(
+            `(d) vue-router ${version} at ${url} (${answer.locale}) picks ${name} ${JSON.stringify(hit.params)}; the matcher answered ${page ? JSON.stringify(page) : "unmapped"}`,
+          );
+      }
+    }
+    // (e) Next: the internal path `/${locale}${canonical}` (unmapped: the request's rest)
+    if (nextOrder) {
+      const canonical = page ? canonicalOf(c, page) : rest;
+      const internal = `/${answer.locale}${canonical === "/" ? "" : canonical}`;
+      let params: Record<string, unknown> = {};
+      const hit = nextOrder.find((route) => {
+        const m = route.match(internal);
+        if (m) params = m;
+        return m;
+      });
+      const { locale: dispatched, ...captures } = params;
+      for (const k of Object.keys(captures)) if (captures[k] === undefined) delete captures[k];
+      if (result) result.nextChecked++;
+      // The root is never in the map (design note A.1 step 0); a Next app whose root
+      // optional catch-all `/[[...x]]` is its index page renders it there, params absent.
+      const rootIndex =
+        !page && canonical === "/" && hit !== undefined && /^\/\[\[\.{3}\w+\]\]$/.test(hit.key);
+      if (rootIndex && result) result.rootCatchAll++;
+      const ok = page
+        ? hit?.key === page.key && dispatched === answer.locale && same(decoded!, captures as never)
+        : !hit || !keys.includes(hit.key) || rootIndex;
+      if (!ok)
+        out.push(
+          `(e) Next at ${internal} picks ${hit?.key} ${JSON.stringify(params)}; the matcher answered ${page ? JSON.stringify(page) : "unmapped"}`,
+        );
     }
   }
 
@@ -792,6 +937,9 @@ function witness(config: Config, code: string): string | undefined {
       return keys.find((k) =>
         Object.values(config.map[k]!).some((v) => v !== k && !v.includes("[") && keys.includes(v)),
       );
+    case "root":
+      // "/" itself, or (Nuxt) an optional segment alone, which matches "/".
+      return texts.find((t) => t === "/" || (grammar === "nuxt" && /^\/\[\[\w+\]\]$/.test(t)));
     case "locale_segment":
       return texts.find((t) => locales.includes(t.split("/")[1]!));
     default:
@@ -807,6 +955,8 @@ export function corpus(): Config[] {
     NEVER_PREFIXED,
     DETECTOR_SPLIT,
     NEVER_DISPLACED_KEY,
+    NUXT_ROOT_TAIL,
+    NUXT_FIRST_PARAM,
   ];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
@@ -858,6 +1008,22 @@ describe("the property gate (design note F.2 #1)", () => {
       location: "/a/c/d",
     });
     expect(middleware(NEVER_PREFIXED, c, "/a/c/d", "en")).toMatchObject({ status: 200 });
+  });
+
+  it("without the two Nuxt generation rules the real vue-router shows Codex's two cases", () => {
+    NUXT_RULES = false;
+    try {
+      expect(defects(NUXT_ROOT_TAIL).join("\n")).toMatch(
+        /\(d\) vue-router 5 at \/de \(de\) picks \/\[\.\.\.rest\]@de .*the matcher answered unmapped/,
+      );
+      expect(defects(NUXT_FIRST_PARAM).join("\n")).toMatch(
+        /\(d\) vue-router 5 at \/de\/help \(de\) picks \/\[section\]\/help@en@u \{"section":"de"\}/,
+      );
+    } finally {
+      NUXT_RULES = true;
+    }
+    expect(defects(NUXT_ROOT_TAIL)).toEqual([]);
+    expect(defects(NUXT_FIRST_PARAM)).toEqual([]);
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {

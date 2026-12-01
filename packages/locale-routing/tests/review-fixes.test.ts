@@ -8,10 +8,12 @@ import {
   compilePathnames,
   finishUrl,
   formatUrl,
+  localeFreeSegment,
   normalizeRoutingOptions,
   pathOf,
   resolveHref,
   resolvePath,
+  rootTail,
   routingWork,
   selectLocale,
   slugLocale,
@@ -265,5 +267,23 @@ describe("9. generated relative URLs stay on the origin (parsed, not compared as
   it("an ordinary locale and path are unchanged", () => {
     expect(finishUrl(ALWAYS, "/x/y", "pt-BR")).toBe("/pt-BR/x/y");
     expect(finishUrl(AS_NEEDED, "/über", "en")).toBe("/über");
+  });
+});
+
+describe("12. the two Nuxt generation helpers the gate proves", () => {
+  it("rootTail: a catch-all at the root only", () => {
+    expect(["/[...x]", "/[...slug]"].map(rootTail)).toEqual([true, true]);
+    expect(["/a/[...x]", "/[x]", "/[[...x]]", "/[x]/[...y]", "/about"].map(rootTail)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("localeFreeSegment: one segment, not a locale code, `)` escaped for vue-router", () => {
+    expect(localeFreeSegment(["en", "pt-BR"])).toBe("(?!(?:en|pt-BR\\)(?:/|$\\)\\)[^/]+");
+    expect(localeFreeSegment(["a.b"])).toBe("(?!(?:a\\.b\\)(?:/|$\\)\\)[^/]+");
   });
 });
