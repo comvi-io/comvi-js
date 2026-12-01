@@ -9,6 +9,7 @@ import {
   checkRoutingOptions,
   compilePathnames,
   encodeCaptures,
+  localizedRef,
   templateRef,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
@@ -549,6 +550,20 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       run: () => encodeCaptures(HREF_MAP, "/docs/[...path]", { path: "a/b" }),
       message:
         /gives a list to a single parameter, a string to a catch-all, or a value that is not a string \("path"\)\.$/,
+    },
+  ],
+  param_unknown: [
+    {
+      why: "a translated value under a name the page's key does not have",
+      run: () =>
+        localizedRef(
+          HREF_MAP,
+          { key: "/blog/[slug]", captures: { slug: "x" } },
+          { de: { slag: "y" } },
+          "de",
+        ),
+      message:
+        /^\[@comvi\/next\] `pathname` "\/blog\/\[slug\]" translates a parameter its key does not have \("slag"; its parameters: "slug"\)\.$/,
     },
   ],
   unprefixed_shadow: [

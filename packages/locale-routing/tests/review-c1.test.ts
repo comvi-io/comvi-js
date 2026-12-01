@@ -9,6 +9,7 @@ import {
   compilePathnames,
   encodeCaptures,
   formatUrl,
+  localizedRef,
   templateRef,
   pageUrl,
   validatePathnames,
@@ -149,5 +150,34 @@ describe("S4, N5: what encodeCaptures cannot encode is a param error, never a Ty
       "param_missing",
     );
     expect(thrown(() => templateRef(c, "/blog/[slug]", null as never))?.code).toBe("param_missing");
+  });
+});
+
+describe("N3, N4: translated values name only the page's parameters; undefined keeps the value", () => {
+  const c = compiled({ "/blog/[slug]": { de: "/artikel/[slug]" }, "/about": {} });
+  const post = templateRef(c, "/blog/[slug]", { slug: "hello" });
+
+  it("a name the key does not have is param_unknown, naming the key and its parameters", () => {
+    const error = thrown(() => localizedRef(c, post, { de: { slag: "hallo" } }, "de"));
+    expect(error?.code).toBe("param_unknown");
+    expect(error?.message).toBe(
+      '[@comvi/next] `pathname` "/blog/[slug]" translates a parameter its key does not have ("slag"; its parameters: "slug").',
+    );
+    expect(
+      thrown(() => localizedRef(c, { key: "/about", captures: {} }, { de: { x: "y" } }, "de"))
+        ?.message,
+    ).toMatch(/\("x"; its parameters: none\)\.$/);
+    // only the locale asked for is read
+    expect(localizedRef(c, post, { de: { slag: "hallo" } }, "en")).toEqual(post);
+  });
+
+  it("template params keep ignoring names the key does not have (useParams() carries locale)", () => {
+    expect(templateRef(c, "/blog/[slug]", { slug: "x", locale: "de" }).captures).toEqual({
+      slug: "x",
+    });
+  });
+
+  it("undefined in a locale's record keeps the current value", () => {
+    expect(localizedRef(c, post, { de: { slug: undefined } }, "de")).toEqual(post);
   });
 });

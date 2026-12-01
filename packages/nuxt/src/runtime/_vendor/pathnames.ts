@@ -638,13 +638,31 @@ function encodeInto(
   const t = c.p.get(key)!.k;
   // no params at all (an href without them): every required parameter is missing (N5)
   if (params == null) params = {};
-  const fail = (code: "param_missing" | "param_value" | "param_kind", detail: string) =>
-    routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
+  const fail = (
+    code: "param_missing" | "param_value" | "param_kind" | "param_unknown",
+    detail: string,
+  ) => routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
   // [name, kind]: 0 `[name]`, then the tail's: 1 `[[name]]`, 2 one or more, 3 zero or more
   const names: [string, Tail][] = t.f.flatMap((s) => (typeof s === "string" ? [] : [[s.n, 0]]));
   if (t.t) names.push([t.n, t.t]);
+  // An override (translated values, N3) names only the key's parameters: a misspelt name
+  // would leave the untranslated value in hreflang without a word. A template's `params`
+  // may carry more (`useParams()` has `locale`): ignored.
+  if (!all)
+    for (const n in params)
+      if (has(params, n) && !names.some(([m]) => m === n))
+        throw fail(
+          "param_unknown",
+          ' ("' +
+            n +
+            '"; its parameters: ' +
+            (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
+            ")",
+        );
   for (const [n, kind] of names) {
-    if (!all && !has(params, n)) continue;
+    // in an override, `undefined` keeps the current value (N4)
+    const given = has(params, n) && (params as Record<string, unknown>)[n] !== undefined;
+    if (!all && !given) continue;
     const v = has(params, n) ? (params as Record<string, unknown>)[n] : undefined;
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
       if (!(kind & 1)) throw fail("param_missing", ' "' + n + '"');
@@ -675,7 +693,8 @@ function encodeInto(
 /**
  * The wire captures of page `key` from decoded `params` (an object href's `params`, Nuxt's
  * `route.params`): every parameter of the key, encoded once per segment (rules at
- * `encodeInto`). Names the key does not have are ignored. A null-prototype object.
+ * `encodeInto`). Names the key does not have are ignored (a template href's `params` may be
+ * `useParams()`, which carries `locale`). A null-prototype object.
  */
 export function encodeCaptures(c: CompiledPathnames, key: string, params: ParamValues): Captures {
   const out: Record<string, string | readonly string[]> = Object.create(null);
@@ -703,7 +722,8 @@ export function templateRef(c: CompiledPathnames, pathname: string, params: Para
 /**
  * The identity whose URL in `locale` uses the translated values (5.2): `ref`'s captures,
  * overridden by name with `values[locale]` (decoded, encoded once; the errors of
- * {@link encodeCaptures}); a parameter the locale does not give keeps its value. The
+ * {@link encodeCaptures}); a parameter the locale does not give, or gives as `undefined`,
+ * keeps its value; a name the page's key does not have throws `param_unknown`. The
  * middleware never reads values: it neither knows nor redirects to a translated slug.
  */
 export function localizedRef(

@@ -512,6 +512,7 @@ to the wrong page. The codes:
 | `param_missing`      | has no value for the required parameter                                                                                                        |
 | `param_value`        | gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away                                                            |
 | `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                   |
+| `param_unknown`      | translates a parameter its key does not have                                                                                                   |
 
 ## Troubleshooting
 
