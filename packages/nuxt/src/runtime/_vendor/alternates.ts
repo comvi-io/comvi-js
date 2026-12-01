@@ -1,7 +1,7 @@
 // GENERATED from packages/locale-routing/src/alternates.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
 import { outsideI18n, type CompiledPathnames, type LocaleParams, type PageRef } from "./pathnames";
-import { pageUrl, type RoutingShape } from "./url";
+import { finishUrl, pageUrl, type DestOf, type RoutingShape } from "./url";
 
 /** A page's SEO URLs (design note A.4). `canonical` is optional: a page disabled in the locale has none. */
 export interface Alternates {
@@ -50,7 +50,8 @@ export function collectAlternates(
  * no hash), through {@link collectAlternates}. A locale where the page is `false` (or whose
  * URL there is another page's) is left out; `{}` in such a locale, and for a page outside
  * i18n (its one URL is not localized). `values`: translated parameter values (5.2), so
- * hreflang and canonical name each locale's own slug.
+ * hreflang and canonical name each locale's own slug. `destOf` (D1, the domains plugin's): each
+ * locale's URL on its home domain, absolute; `x-default` is then the top default's home URL.
  */
 export function alternatesOf(
   c: CompiledPathnames,
@@ -59,6 +60,7 @@ export function alternatesOf(
   locale: string,
   langs: boolean,
   values?: LocaleParams,
+  destOf?: DestOf,
 ): Alternates {
   return outsideI18n(c, ref.key)
     ? {}
@@ -67,6 +69,23 @@ export function alternatesOf(
         routing.defaultLocale,
         locale,
         langs,
-        (l) => pageUrl(c, routing, ref, l, { op: 2, values }) || undefined,
+        (l) =>
+          pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) || undefined,
       );
+}
+
+/**
+ * The alternates of a path off the map (or of an app without `pathnames`): the same path in
+ * every locale, each finished for SEO ({@link finishUrl} `op` 2, on its home with `destOf`).
+ */
+export function pathAlternates(
+  routing: RoutingShape & { readonly locales: readonly string[] },
+  path: string,
+  locale: string,
+  langs: boolean,
+  destOf?: DestOf,
+): Alternates {
+  return collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
+    finishUrl(routing, path, l, { op: 2, dest: destOf && destOf(l, 2) }),
+  );
 }

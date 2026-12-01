@@ -27,6 +27,7 @@ export * from "./alternates";
 export * from "./host";
 export * from "./plugins";
 export * from "./domains";
+export * from "./alternate-links";
 
 /**
  * Match an `Accept-Language` header against the configured locales.

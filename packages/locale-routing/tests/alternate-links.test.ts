@@ -1,0 +1,165 @@
+/**
+ * Alternates with domains and the `Link` header value (routing contract 5.9 `alternateLinks`,
+ * 5.4; design note A.4, D.4, E6, E12): absolute URLs on each locale's home, `x-default` the top
+ * default's home URL, a locale `false` or without a URL left out, translated values supported;
+ * the header value from `Alternates` with the request origin for an app without domains, and
+ * the plugin's rule on continued responses.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  alternateLinks,
+  alternatesOf,
+  compilePathnames,
+  domainDestOf,
+  domains,
+  linkHeaderValue,
+  pathAlternates,
+  routingPlugins,
+  templateRef,
+  type DomainConfig,
+} from "../src/index";
+
+const LOCALES = ["en", "de", "fr"];
+const DOMAINS: DomainConfig[] = [
+  { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
+  { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  { domain: "c.test", defaultLocale: "fr", locales: ["fr"] },
+];
+const R = { defaultLocale: "en", localePrefix: "as-needed", locales: LOCALES } as const;
+const c = compilePathnames(
+  {
+    "/about": { de: "/ueber-uns", fr: false },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/admin": false,
+  },
+  false,
+)!;
+const seo = domainDestOf(DOMAINS, "en", "a.test", "https:");
+
+describe("alternatesOf with domains: every URL on its locale's home", () => {
+  it("absolute, prefix by the home's default, x-default the top default's home URL, false left out", () => {
+    expect(alternatesOf(c, R, { key: "/about", captures: {} }, "de", true, undefined, seo)).toEqual(
+      {
+        canonical: "https://b.test/ueber-uns",
+        languages: {
+          en: "https://a.test/about",
+          de: "https://b.test/ueber-uns",
+          "x-default": "https://a.test/about",
+        },
+      },
+    );
+  });
+  it("the same from every host (no `domain` input changes SEO)", () => {
+    const fromC = domainDestOf(DOMAINS, "en", "c.test", "https:");
+    const ref = templateRef(c, "/blog/[slug]", { slug: "x" });
+    expect(alternatesOf(c, R, ref, "fr", true, undefined, fromC)).toEqual(
+      alternatesOf(c, R, ref, "fr", true, undefined, seo),
+    );
+  });
+  it("translated values", () => {
+    const ref = templateRef(c, "/blog/[slug]", { slug: "hello" });
+    expect(
+      alternatesOf(c, R, ref, "en", true, { de: { slug: "hallo" } }, seo).languages,
+    ).toMatchObject({ de: "https://b.test/artikel/hallo", en: "https://a.test/blog/hello" });
+  });
+  it("never with domains still lists every locale (langs true)", () => {
+    const never = { ...R, localePrefix: "never" } as const;
+    expect(
+      Object.keys(
+        alternatesOf(c, never, { key: "/about", captures: {} }, "en", true, undefined, seo)
+          .languages!,
+      ),
+    ).toEqual(["en", "de", "x-default"]);
+  });
+  it("a page outside i18n has none", () => {
+    expect(alternatesOf(c, R, { key: "/admin", captures: {} }, "en", true, undefined, seo)).toEqual(
+      {},
+    );
+  });
+  it("a path off the map: pathAlternates, the same rules", () => {
+    expect(pathAlternates(R, "/shop/x", "en", true, seo)).toEqual({
+      canonical: "https://a.test/shop/x",
+      languages: {
+        en: "https://a.test/shop/x",
+        de: "https://b.test/shop/x",
+        fr: "https://c.test/shop/x",
+        "x-default": "https://a.test/shop/x",
+      },
+    });
+    expect(pathAlternates(R, "/", "de", true).languages).toEqual({
+      en: "/",
+      de: "/de",
+      fr: "/fr",
+      "x-default": "/",
+    });
+  });
+});
+
+describe("linkHeaderValue", () => {
+  it("absolute URLs, rel alternate, hreflang quoted, x-default included, in order", () => {
+    expect(
+      linkHeaderValue(
+        { canonical: "/de/x", languages: { en: "/x", de: "/de/x", "x-default": "/x" } },
+        "https://a.test/base",
+      ),
+    ).toBe(
+      '<https://a.test/base/x>; rel="alternate"; hreflang="en", <https://a.test/base/de/x>; rel="alternate"; hreflang="de", <https://a.test/base/x>; rel="alternate"; hreflang="x-default"',
+    );
+  });
+  it("an absolute URL stays; no character closes the entry early", () => {
+    expect(
+      linkHeaderValue({ languages: { de: 'https://b.test/a>b"c dü', en: "/<x>" } }, "http://h"),
+    ).toBe(
+      '<https://b.test/a%3Eb%22c%20d%C3%BC>; rel="alternate"; hreflang="de", <http://h/%3Cx%3E>; rel="alternate"; hreflang="en"',
+    );
+  });
+  it("no languages, no header", () => {
+    expect(linkHeaderValue({ canonical: "/x" }, "https://a.test")).toBeUndefined();
+    expect(linkHeaderValue({}, "https://a.test")).toBeUndefined();
+  });
+});
+
+describe("the alternateLinks plugin on a continued response", () => {
+  const request = (headers: Record<string, string>) => ({
+    header: (n: string) => headers[n],
+    protocol: "https:",
+  });
+  it("without domains: the request's origin (Host; forwarded only with trustForwardedHost)", () => {
+    const p = routingPlugins([alternateLinks], R, c);
+    const req = request({ host: "Shop.test", "x-forwarded-host": "evil.test" });
+    expect(
+      p.continued(req, p.scope(req), {
+        locale: "en",
+        ref: { key: "/about", captures: {} },
+        path: "/about",
+      }),
+    ).toEqual({
+      Link: '<https://shop.test/about>; rel="alternate"; hreflang="en", <https://shop.test/de/ueber-uns>; rel="alternate"; hreflang="de", <https://shop.test/about>; rel="alternate"; hreflang="x-default"',
+    });
+  });
+  it("with the domains plugin: each locale's home, whatever the host", () => {
+    const p = routingPlugins([domains, alternateLinks], { ...R, domains: DOMAINS }, c);
+    const req = request({ host: "b.test" });
+    const link = p.continued(req, p.scope(req), { locale: "de", path: "/shop" }).Link!;
+    expect(link).toContain('<https://c.test/shop>; rel="alternate"; hreflang="fr"');
+    expect(link).toContain('<https://a.test/shop>; rel="alternate"; hreflang="x-default"');
+  });
+  it("never without domains, or no Host: no header", () => {
+    const never = routingPlugins([alternateLinks], { ...R, localePrefix: "never" }, c);
+    expect(never.continued(request({ host: "a.test" }), {}, { locale: "en", path: "/x" })).toEqual(
+      {},
+    );
+    const p = routingPlugins([alternateLinks], R, c);
+    expect(p.continued(request({}), {}, { locale: "en", path: "/x" })).toEqual({});
+  });
+  it("a page disabled in the locale or outside i18n: no header", () => {
+    const p = routingPlugins([alternateLinks], R, c);
+    const req = request({ host: "a.test" });
+    expect(
+      p.continued(req, {}, { locale: "fr", ref: { key: "/about", captures: {} }, path: "/about" }),
+    ).toEqual({});
+    expect(
+      p.continued(req, {}, { locale: "en", ref: { key: "/admin", captures: {} }, path: "/admin" }),
+    ).toEqual({});
+  });
+});
