@@ -8,6 +8,7 @@ import {
   MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
+  pathIn,
   pathOf,
   resolveAcceptLanguage,
   resolvePath,
@@ -125,38 +126,61 @@ export function createMiddleware(config: MiddlewareConfig) {
     // prefix, the sources in order with the slug in its place, the default locale an
     // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
     const custom = customDetector ? customDetector(request) : undefined;
+    const config = { locales, defaultLocale, localePrefix, localeDetection: detection };
+    const read = (source: LocaleDetectionSource) =>
+      detectFromSource(
+        request,
+        source,
+        locales,
+        defaultLocale,
+        cookie ? cookie.name : undefined,
+        headerName,
+        queryParam,
+        resolveHeader,
+      );
     const selected = custom
       ? { locale: locales.includes(custom) ? custom : defaultLocale, via: "custom" }
-      : selectLocale(
-          { locales, defaultLocale, localePrefix, localeDetection: detection },
-          pathname,
-          (source) =>
-            detectFromSource(
-              request,
-              source,
-              locales,
-              defaultLocale,
-              cookie ? cookie.name : undefined,
-              headerName,
-              queryParam,
-              resolveHeader,
-            ),
-          pathSlugLocale,
-        );
-    const { locale } = selected;
-
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set(LOCALE_HEADER, locale);
+      : selectLocale(config, pathname, read, pathSlugLocale);
+    let { locale } = selected;
     // Design note D.1 steps 4 and 6: the rest of the path is READ in the prefix's locale
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
     // `never` it also reads the other locales' records of the one unprefixed table.
     const rest = stripLocalePrefix(pathname, locales);
-    const resolved =
+    let resolved =
       compiled && resolvePath(compiled, rest, pathLocale ?? locale, unprefixed, locale);
-    const found = resolved && resolved.t === 0 ? resolved : undefined;
     // The core ignores one trailing slash; it is put back as written.
     const slash = rest.length > 1 && rest.endsWith("/") ? "/" : "";
+    // Routing contract 5.3, decided before the locale header, the cookie and the rewrite: a
+    // page `false` in the locale (`t: 1`) or outside i18n (`t: 2`).
+    let reselected = false;
+    if (resolved && resolved.t) {
+      // A locale the URL's prefix or the app's own detector named is not chosen again.
+      if (pathLocale || (resolved.t === 1 && custom)) return notFound(request, locale);
+      const page = resolved;
+      if (page.t === 2) {
+        // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
+        // what the request named is that page) one redirect there, unprefixed, no cookie.
+        const own = pathOf(compiled!, page, locale)! + slash;
+        if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
+          return NextResponse.next();
+        const url = request.nextUrl.clone();
+        url.pathname = own;
+        return NextResponse.redirect(url);
+      }
+      // One reselection: the same sources in the same order, a locale kept only where the
+      // page has a URL; the page and its captures stay, the path is not read again.
+      const ok = (l: string) => pathIn(compiled!, page, l) !== undefined;
+      const again = selectLocale(config, pathname, read, pathSlugLocale, { ok });
+      if (!ok(again.locale)) return notFound(request, locale);
+      locale = again.locale;
+      resolved = { t: 0, key: page.key, captures: page.captures, via: 2 };
+      reselected = true;
+    }
+
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(LOCALE_HEADER, locale);
+    const found = resolved && resolved.t === 0 ? resolved : undefined;
     const publicPathname = finishUrl(
       routing,
       found ? pathOf(compiled!, found, locale) + slash : rest,
@@ -214,8 +238,9 @@ export function createMiddleware(config: MiddlewareConfig) {
     // The default locale an unprefixed path names (`via: "implied"`) records
     // nothing: an opened link is not a choice of language (routing contract 2.4).
     const fetchDest = request.headers.get("sec-fetch-dest");
+    // A reselected answer (5.3) records nothing either: the cookie's locale was skipped.
     const recordsChoice =
-      selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
+      !reselected && selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
 
     if (cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale) {
       response.cookies.set(cookie.name, locale, {
@@ -287,6 +312,22 @@ function detectFromSource(
 function shouldSkipPath(pathname: string): boolean {
   const isApiPath = pathname === "/api" || pathname.startsWith("/api/");
   return pathname.startsWith("/_next") || isApiPath;
+}
+
+/**
+ * The 404 of routing contract 5.3: a rewrite to Next's own `/_not-found` route, the app's
+ * root not-found with status 404 for a document, an RSC and a prefetch request (probe 1 of
+ * lot C1-Next, Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
+ * the locale header names the locale the request selected.
+ */
+function notFound(request: NextRequest, locale: string): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = "/_not-found";
+  const headers = new Headers(request.headers);
+  headers.set(LOCALE_HEADER, locale);
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  response.headers.set(LOCALE_HEADER, locale);
+  return response;
 }
 
 /** Drop a single trailing slash; the root path keeps its only slash. */
