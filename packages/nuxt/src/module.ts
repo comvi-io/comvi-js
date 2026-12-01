@@ -166,8 +166,7 @@ const MODULE_KEYS: readonly string[] = [
 
 /**
  * `comvi.alternateLinks` (5.9): `false` or unset (off), `{ origin }` without `comvi.domains`,
- * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it
- * (core request R2: the check names Next's `alternateLinks({ origin })`).
+ * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it.
  */
 function checkLinks(value: unknown, routing: PluginRouting): void {
   if (value === undefined) return;
@@ -182,15 +181,12 @@ function checkLinks(value: unknown, routing: PluginRouting): void {
   for (const key of Object.keys(options))
     if (key !== "origin")
       throw routingError("@comvi/nuxt", "unknown_key", "`comvi.alternateLinks." + key + "`");
-  try {
-    checkLinkOrigin(options.origin, routing, "@comvi/nuxt");
-  } catch (error) {
-    (error as Error).message = (error as Error).message.replace(
-      "`alternateLinks({ origin })`",
-      value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
-    );
-    throw error;
-  }
+  checkLinkOrigin(
+    options.origin,
+    routing,
+    "@comvi/nuxt",
+    value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
+  );
 }
 
 /** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */

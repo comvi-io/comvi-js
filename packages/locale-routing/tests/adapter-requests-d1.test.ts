@@ -179,3 +179,22 @@ describe("(d) Next 4: checkUse checks the plugins' configuration in a production
     );
   });
 });
+
+describe("(h) Nuxt R2: the Link origin check names the adapter's place", () => {
+  it("Next's by default, the adapter's when passed", async () => {
+    const { checkLinkOrigin } = await import("../src/index");
+    expect(() => checkLinkOrigin(undefined, {}, "@comvi/next")).toThrow(
+      "[@comvi/next] `alternateLinks({ origin })` must be the app's origin",
+    );
+    expect(() =>
+      checkLinkOrigin("ftp://a.test", {}, "@comvi/nuxt", "`comvi.alternateLinks.origin`"),
+    ).toThrow(
+      expect.objectContaining({
+        code: "link_origin",
+        message: expect.stringContaining(
+          '[@comvi/nuxt] `comvi.alternateLinks.origin` ("ftp://a.test") must be the app\'s origin',
+        ),
+      }),
+    );
+  });
+});

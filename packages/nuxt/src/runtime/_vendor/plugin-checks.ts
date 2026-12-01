@@ -126,12 +126,14 @@ const ORIGIN =
  * The configuration check of `alternateLinks` (5.9, review S5; development and build, called by
  * {@link checkUse} and Nuxt's module, never shipped by the plugin value): without `domains`,
  * `origin` an `http(s)` origin with no path and no scheme's own port; with them, no `origin`.
- * Else `link_origin`.
+ * Else `link_origin`, at `place`: how the adapter's app writes the option (Next's
+ * `alternateLinks({ origin })`, Nuxt's `comvi.alternateLinks.origin`).
  */
 export function checkLinkOrigin(
   origin: string | undefined,
   routing: { readonly domains?: readonly unknown[] },
   pkg: string,
+  place = "`alternateLinks({ origin })`",
 ): void {
   const withDomains = !!(routing.domains && routing.domains.length);
   const m = origin === undefined ? undefined : ORIGIN.exec(origin);
@@ -143,7 +145,6 @@ export function checkLinkOrigin(
     throw routingError(
       pkg,
       "link_origin",
-      "`alternateLinks({ origin })`" +
-        (origin === undefined ? "" : " (" + JSON.stringify(origin) + ")"),
+      place + (origin === undefined ? "" : " (" + JSON.stringify(origin) + ")"),
     );
 }
