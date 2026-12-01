@@ -44,7 +44,7 @@ export const DTS_PROCESS_LABEL =
  */
 export const LABELS_PENDING = {
   "@comvi/nuxt":
-    "its vendored routing core (`runtime/_vendor`, from packages/locale-routing/src) and module comments: cleaned with the core (request to the integration of lot D1)",
+    "its own module and routing comments (runtime/routing/*.d.ts), which the Nuxt lot of D1 cleans; its vendored routing core is clean",
 };
 
 export function isDeclarationFile(file) {
