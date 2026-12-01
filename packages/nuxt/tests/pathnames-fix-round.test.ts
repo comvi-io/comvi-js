@@ -479,9 +479,15 @@ describe("B3: a locale outside `locales` is never a raw prefix", () => {
     for (const href of [useLocalePath()("/about", locale)]) {
       expect(new URL(href, "https://app.test").origin).toBe("https://app.test");
     }
+    // An unknown locale is no URL (review R3 k05): the link is inert, else same-origin.
     const wrapper = mount(NuxtLinkLocale, { props: { to: "/about", locale } });
-    const to = wrapper.findComponent({ name: "NuxtLink" }).props("to") as string;
-    expect(new URL(to, "https://app.test").origin).toBe("https://app.test");
+    if (locale) {
+      expect(wrapper.find("a").attributes("href")).toBeUndefined();
+      expect(wrapper.find("a").attributes("aria-disabled")).toBe("true");
+    } else {
+      const to = wrapper.findComponent({ name: "NuxtLink" }).props("to") as string;
+      expect(new URL(to, "https://app.test").origin).toBe("https://app.test");
+    }
   });
 });
 

@@ -586,7 +586,7 @@ export function checkGenerate(
  */
 export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly string[]): void {
   for (const h of heads)
-    if (/^(api$|_nuxt)/i.test(h))
+    if (/^(api|_nuxt)$|^__nuxt/i.test(h))
       throw routeError(
         "prefix_reserved",
         `The locale prefix "/${h}"`,

@@ -144,13 +144,14 @@ export function useLocaleUrl() {
       (typeof path === "object" && path !== null && "path" in path && path.path === "")
     )
       return "";
-    let targetLocale = locale || current.value || defaultLocale;
+    const targetLocale = locale || current.value || defaultLocale;
+    // A locale outside `comvi.locales` has no URL (a link built from it is inert).
     if (!locales.includes(targetLocale)) {
       if (import.meta.dev)
         console.warn(
           `[@comvi/nuxt] localePath called with invalid locale "${targetLocale}". Available locales: ${locales.join(", ")}`,
         );
-      targetLocale = defaultLocale;
+      return "";
     }
 
     // Only an app-internal path is localized, and the check runs BEFORE the
