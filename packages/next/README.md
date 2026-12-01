@@ -613,7 +613,11 @@ URL in that locale, which `<Link>` renders as the inert link. `""` means "no URL
 `replace` and `prefetch` do nothing, `getPathname({ href: "" })` is `""` and `createRedirect`'s
 `redirect` throws `no_url`, so a switch path passed on never becomes the home page. Write the root
 as `"/"`. `<Link locale>` reads a path written with a locale's prefix in that locale,
-so the switch URL goes as it is and the click records the locale. The values belong to the page
+so the switch URL goes as it is and the click records the locale. For the same reason a
+switcher built as `<Link href={usePathname()} locale>` reads a page whose path starts with a
+locale code (`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) as that
+locale's page `/help`; `useSwitchLocalePath()` reads the page itself (and gives `""` where the
+middleware would read its first segment as a prefix). The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
 the last mounted wins whole. Values that cannot

@@ -1435,6 +1435,21 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "", cookies: EN },
     expected: page("en"),
   },
+  // Review R2b S1: a named switch keeps the locale-code rule where the public URL drops the
+  // prefix (`/en/de/help` would be redirected to `/de/help`, the German `/help`).
+  {
+    why: "R2b S1: a switch to the default locale of /[section]/help with section de has no URL (inert)",
+    kind: "switch",
+    from: "/de/de/help",
+    switchTo: "en",
+    settings: { ...AS_NEEDED, pathnames: { "/[section]/help": {} } },
+    request: { path: "", cookies: DE },
+    expected: page("de"),
+    differs: {
+      next: 'the runner\'s switcher is `<Link href={usePathname()} locale>`, and an href is read with its written prefix: "/de/help" names the page "/help" (README, Limits); `useSwitchLocalePath()` gives "" here (tests/review-r-fix.test.tsx)',
+      nuxt: "pending (review R, 02.12.2026): the Nuxt executor wires the core's op-1 rule into the module's switch path (today /en/de/help)",
+    },
+  },
   // C1 review N10: the rows the first round left out.
   {
     why: "5.3: the app's own detectLocale names a locale the page is switched off in: 404, no reselection",

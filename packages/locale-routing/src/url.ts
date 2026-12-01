@@ -326,7 +326,10 @@ function urlPath(
   // S2: an unprefixed URL whose first segment is a locale code (any case) is read back by the
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
-  if (rule && routing.locales && !prefixed(r, locale, o))
+  // A named switch (`op` 1) too, where the locale's PUBLIC URL has no prefix: the middleware
+  // drops the prefix and reads the next segment (review R2b S1: `/en/de/help` → `/de/help`).
+  const publicPrefix = o.op === 1 ? { ...o, op: 0 as const } : o;
+  if (rule && routing.locales && !prefixed(r, locale, publicPrefix))
     if (localeOf(path.split("/")[1]!, routing.locales, routing.localePrefixes)) return;
   return [path, r];
 }

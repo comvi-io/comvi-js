@@ -81,8 +81,9 @@ describe("S2: a URL read back as a locale prefix does not exist", () => {
     expect(pageUrl(c, R, ref("news"), "en")).toBe("/news/x");
     // prefixed: the prefix is read first, the code is the page's parameter
     expect(pageUrl(c, R, ref("de"), "de")).toBe("/de/de/x");
-    // a named switch forces the prefix under as-needed
-    expect(pageUrl(c, R, ref("de"), "en", { op: 1 })).toBe("/en/de/x");
+    // a named switch too: its prefix is dropped by the middleware, which then reads `de`
+    // (review R2b S1)
+    expect(pageUrl(c, R, ref("de"), "en", { op: 1 })).toBe("");
     // left out of alternates
     expect(alternatesOf(c, R, ref("de"), "de", true).languages).toEqual({
       de: "/de/de/x",
