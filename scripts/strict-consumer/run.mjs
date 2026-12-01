@@ -41,6 +41,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { cleanTarballs, tarballFor, workspacePackages } from "../docs-snippets/link-sdk.mjs";
 import { fetchRegistryTarballs } from "../docs-quickstart/registry.mjs";
 import { buildStore, importTarget, parseArgs, workspaceResolver } from "./tarballs.mjs";
+import { gatingDiagnostics } from "./diagnostics.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 // `STRICT_CONSUMER_TSC`: another compiler (the TypeScript floor) for the same fixtures.
@@ -157,6 +158,14 @@ function makeApp({ declares, node10 = false, locales = { "en.json": CATALOG } })
   for (const specifier of declares) {
     link(packageDir(specifier), path.join(app, "node_modules", ...specifier.split("/")));
   }
+  // A Next app as create-next-app writes it: `@types/node` installed, bundler resolution (Next's
+  // own declarations import `next/server` without an extension, which NodeNext refuses).
+  const next = declares.includes("@comvi/next");
+  if (next)
+    link(
+      path.join(REPO_ROOT, "node_modules", "@types", "node"),
+      path.join(app, "node_modules", "@types", "node"),
+    );
 
   fs.writeFileSync(
     path.join(app, "package.json"),
@@ -182,12 +191,14 @@ function makeApp({ declares, node10 = false, locales = { "en.json": CATALOG } })
             ? // What Nuxt 3.7–3.9 write into `.nuxt/tsconfig.json` by default; TypeScript 6
               // reports node10 as deprecated (TS5107) unless told to ignore it.
               { module: "ESNext", moduleResolution: "node", ignoreDeprecations: "6.0" }
-            : { module: "NodeNext", moduleResolution: "nodenext" }),
+            : next
+              ? { module: "ESNext", moduleResolution: "bundler" }
+              : { module: "NodeNext", moduleResolution: "nodenext" }),
           strict: true,
           noEmit: true,
           skipLibCheck: false,
           jsx: "react-jsx",
-          types: [],
+          types: next ? ["node"] : [],
         },
         include: ["index.ts", "comvi.d.ts"],
       },
@@ -230,30 +241,19 @@ async function generate(app) {
 }
 
 /**
- * Type-checks the app with `skipLibCheck: false` and returns the diagnostics
- * reported in the APP'S OWN files.
- *
- * `skipLibCheck` stays off because that is the setting under which a generated
- * file's own problems surface — an unresolvable augmentation target is TS2882
- * in `comvi.d.ts`, an app file, and would be reported here. What is filtered
- * out is third-party noise: `@comvi/nuxt`'s types pull in the Nuxt and Vue
- * ecosystem, whose `.d.ts` files do not check cleanly outside a real Nuxt
- * project (a missing `webpack` type, a duplicated `defineProps`), and none of
- * that says anything about whether the generated keys reach `t()`.
+ * Type-checks the app with `skipLibCheck: false` and returns the diagnostics that gate
+ * (`diagnostics.mjs`): the app's own files, every `@comvi/*` declaration, a location-less error
+ * and a tsc that fails silently. Other packages' declarations (the Nuxt and Vue ecosystem pulled
+ * in by `@comvi/nuxt`) are not Comvi's and do not gate.
  */
 function typecheck(app) {
   const result = spawnSync(process.execPath, [TSC, "-p", "tsconfig.json", "--pretty", "false"], {
     cwd: app,
     encoding: "utf8",
   });
-
-  const all = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
-  const own = all
-    .split("\n")
-    .filter((line) => /^(index\.ts|comvi\.d\.ts)\(/.test(line))
-    .join("\n");
-
-  return { output: own, thirdParty: all.split("\n").length - own.split("\n").length };
+  return {
+    output: gatingDiagnostics(`${result.stdout ?? ""}${result.stderr ?? ""}`, result.status),
+  };
 }
 
 function report(text) {
@@ -713,6 +713,10 @@ const cases = [
   {
     name: "N3. control: without the Register augmentation a key's params are optional",
     run: () => registerCase({ conditions: ["react-server"], augment: false }),
+  },
+  {
+    name: "N4. control of N: without the augmentation, under the default condition, params are optional",
+    run: () => registerCase({ conditions: [], augment: false }),
   },
 ];
 
