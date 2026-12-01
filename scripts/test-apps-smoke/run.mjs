@@ -1208,7 +1208,11 @@ export function evaluate(check, response) {
     // header, and every absolute or scheme-relative URL of the body (canonical, hreflang, each
     // href, the payload).
     const SELF = "https://request.invalid";
-    const body_ = typeof body === "string" ? body : "";
+    // inline stylesheets aside: a CSS framework's license banner names its site
+    const body_ = (typeof body === "string" ? body : "").replace(
+      /<style\b[^>]*>[\s\S]*?<\/style>/gi,
+      "",
+    );
     const urls = [
       ...(location ? [location] : []),
       ...[...(link ?? "").matchAll(/<([^>]*)>/g)].map((m) => m[1]),

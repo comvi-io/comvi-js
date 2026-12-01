@@ -500,3 +500,17 @@ test("evaluate: linkHasNot fails on a text the Link header has", () => {
   assert.equal(evaluate({ linkHasNot: ['hreflang="es"'] }, response).length, 1);
   assert.deepEqual(evaluate({ linkHasNot: ['hreflang="uk"'] }, response), []);
 });
+
+test("evaluate: origins reads no inline stylesheet (a license banner is no URL of the app)", () => {
+  const ok = ["https://a.localhost:1"];
+  const page = (body) => ({ status: 200, location: null, body, headers: headersOf(null) });
+  assert.deepEqual(
+    evaluate(
+      { origins: ok },
+      page(
+        '<style>/*! x | https://tailwindcss.com */</style><link rel="canonical" href="https://a.localhost:1/">',
+      ),
+    ),
+    [],
+  );
+});
