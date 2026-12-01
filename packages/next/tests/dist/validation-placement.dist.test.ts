@@ -110,6 +110,10 @@ describe("routing configuration checks in the built files", () => {
     // The core's round 2.
     ["unsafe_char", "as-needed", { "/blog/[s]": { de: "/art ikel/[s]" } }],
     ["segment", "as-needed", { "/p/[__proto__]": {} }],
+    // Lot C1 (5.3, `false`).
+    ["unprefixed_false", "never", { "/about": { de: false } }],
+    ["all_false", "as-needed", { "/about": { en: false, de: false } }],
+    ["false_param", "as-needed", { "/[x]/admin": false }],
   ])(
     "defineRouting on the server throws %s in production for a bracketed map",
     async (code, localePrefix, pathnames) => {
