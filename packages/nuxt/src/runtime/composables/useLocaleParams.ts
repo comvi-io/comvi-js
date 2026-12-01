@@ -80,9 +80,10 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
  * a page of `comvi.pathnames` through the map, any other through the router.
  *
  * The values belong to the component that calls it, while it is active: set in its setup and
- * again when a `<KeepAlive>` brings it back, gone when it is unmounted or deactivated. A plain
- * value applies to the URL on screen when it was set; a ref or a getter is read when a link is
- * made, for the route on screen then. From a parent page or a layout, a name the page on screen
+ * again when a `<KeepAlive>` brings it back, gone when it is unmounted or deactivated. A ref or
+ * a getter is read when a link is made, for the route on screen then. A plain value from the
+ * page applies to the URL it was set on; from a parent page or a layout, to whatever page is on
+ * screen while that component is active (give a layout a getter). From a parent page or a layout, a name the page on screen
  * does not have is ignored; from the page itself it is an error (development: thrown here; a
  * production build gives that locale no URL, as for any value the page cannot use). A switch
  * rendered before the page's setup (in `app.vue` or a layout) has the slug on screen in the
@@ -141,7 +142,10 @@ export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefin
   const slot = state();
   return (route) => {
     const own = slot.value;
-    if (!own || (!own.live && own.path !== route.path)) return;
+    // A plain value from the page applies to the URL it was set on; from a parent or a layout
+    // it applies while that component is active, whatever page is on screen (one answer per
+    // URL, whatever the way there: fix S1).
+    if (!own || (!own.live && own.page && own.path !== route.path)) return;
     const values = toValue(own.value);
     return values && pick(values, route, own.page);
   };

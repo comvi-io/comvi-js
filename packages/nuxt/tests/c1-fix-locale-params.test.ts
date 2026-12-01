@@ -181,3 +181,25 @@ describe("N4: development re-checks a ref or a getter whenever it gives new valu
     expect(errors).toEqual([expect.objectContaining({ code: "param_unknown" })]);
   });
 });
+
+describe("S1 (c): a persistent parent gives one answer per URL, whatever the way there", () => {
+  it("set at /post/b, then on /post/a: the same values as set at /post/a", async () => {
+    const Parent = defineComponent({
+      setup() {
+        useLocaleParams({ de: { slug: "teil" } });
+        return () => h("div");
+      },
+    });
+    for (const start of ["/post/a", "/post/b"]) {
+      resetMocks();
+      setPathnames(undefined);
+      mockRuntimeConfig.public.comvi.locales = LOCALES;
+      useState("i18n-locale", () => "en").value = "en";
+      at(start);
+      const wrapper = mount(Parent);
+      at("/post/a");
+      expect([start, useSwitchLocalePath()("de")]).toEqual([start, "/de/post/teil"]);
+      wrapper.unmount();
+    }
+  });
+});
