@@ -1,4 +1,4 @@
-import { collectAlternates, pathAlternates, type Alternates } from "./alternates";
+import { collectAlternates, oneLocalePerUrl, pathAlternates, type Alternates } from "./alternates";
 import { outsideI18n } from "./pathnames";
 import { BUILTIN } from "./brand";
 import { routingError } from "./validate";
@@ -112,16 +112,19 @@ export function alternateLinks(options: AlternateLinksOptions = {}): RoutingPlug
               ? outsideI18n(compiled, info.ref.key)
                 ? {}
                 : // `alternatesOf` without values (no encoder on the Edge): the same URLs
-                  collectAlternates(
-                    routing.locales,
-                    routing.defaultLocale,
-                    info.locale,
-                    true,
-                    (l) =>
-                      plainPageUrl(compiled, routing, info.ref!, l, {
-                        op: 2,
-                        dest: destOf && destOf(l, 2),
-                      }) || undefined,
+                  oneLocalePerUrl(
+                    collectAlternates(
+                      routing.locales,
+                      routing.defaultLocale,
+                      info.locale,
+                      true,
+                      (l) =>
+                        plainPageUrl(compiled, routing, info.ref!, l, {
+                          op: 2,
+                          dest: destOf && destOf(l, 2),
+                        }) || undefined,
+                    ),
+                    destOf,
                   )
               : pathAlternates(routing, info.path, info.locale, true, destOf);
           const value = linkHeaderValue(alternates, (origin || "") + (request.basePath || ""));

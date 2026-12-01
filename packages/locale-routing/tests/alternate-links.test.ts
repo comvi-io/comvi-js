@@ -187,3 +187,39 @@ describe("plainPageUrl is pageUrl without values (the header's Edge path brings 
             );
   });
 });
+
+describe("review N7: never + domains, two locales of one domain share one URL", () => {
+  const D2: DomainConfig[] = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
+    { domain: "c.test", defaultLocale: "fr", locales: ["fr"] },
+  ];
+  const never = { ...R, localePrefix: "never" } as const;
+  const seo2 = domainDestOf(D2, "en", "a.test", "https:");
+  it("only the domain default's hreflang names that URL (two hreflang values for one URL is invalid)", () => {
+    const want = {
+      en: "https://a.test/about",
+      fr: "https://c.test/about",
+      "x-default": "https://a.test/about",
+    };
+    const shop = compilePathnames({ "/about": {} }, false)!;
+    expect(
+      alternatesOf(shop, never, { key: "/about", captures: {} }, "en", true, undefined, seo2)
+        .languages,
+    ).toEqual(want);
+    // a translated path is another URL: both stay
+    expect(
+      alternatesOf(c, never, { key: "/about", captures: {} }, "en", true, undefined, seo2)
+        .languages,
+    ).toEqual({
+      en: "https://a.test/about",
+      de: "https://a.test/ueber-uns",
+      "x-default": "https://a.test/about",
+    });
+    expect(pathAlternates(never, "/about", "de", true, seo2).languages).toEqual(want);
+    const p = routingPlugins([domains, alternateLinks()], { ...never, domains: D2 }, c);
+    const req = { header: (n: string) => ({ host: "a.test" })[n as "host"], protocol: "https:" };
+    expect(p.continued(req, p.scope(req), { locale: "de", path: "/x" }).Link).toBe(
+      '<https://a.test/x>; rel="alternate"; hreflang="en", <https://c.test/x>; rel="alternate"; hreflang="fr", <https://a.test/x>; rel="alternate"; hreflang="x-default"',
+    );
+  });
+});

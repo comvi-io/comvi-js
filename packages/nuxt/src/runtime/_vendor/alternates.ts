@@ -64,14 +64,36 @@ export function alternatesOf(
 ): Alternates {
   return outsideI18n(c, ref.key)
     ? {}
-    : collectAlternates(
-        routing.locales,
-        routing.defaultLocale,
-        locale,
-        langs,
-        (l) =>
-          pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) || undefined,
+    : oneLocalePerUrl(
+        collectAlternates(
+          routing.locales,
+          routing.defaultLocale,
+          locale,
+          langs,
+          (l) =>
+            pageUrl(c, routing, ref, l, { op: 2, values, dest: destOf && destOf(l, 2) }) ||
+            undefined,
+        ),
+        destOf,
       );
+}
+
+/**
+ * One hreflang per URL (review N7): with domains (`destOf`) under `never`, two locales whose home
+ * is one domain share its unprefixed URL; two hreflang values for one URL is invalid markup, so
+ * that URL keeps only the locale that is the domain's default (else the first listed). Canonical
+ * and `x-default` are unchanged. Without `destOf`: as given.
+ */
+export function oneLocalePerUrl(alternates: Alternates, destOf?: DestOf): Alternates {
+  const languages = alternates.languages;
+  if (!destOf || !languages) return alternates;
+  const owner = new Map<string, string>();
+  for (const [l, url] of Object.entries(languages))
+    if (l !== "x-default" && (!owner.has(url) || destOf(l, 2).d === l)) owner.set(url, l);
+  const kept: Record<string, string> = {};
+  for (const [l, url] of Object.entries(languages))
+    if (l === "x-default" || owner.get(url) === l) kept[l] = url;
+  return { ...alternates, languages: kept };
 }
 
 /**
@@ -85,7 +107,10 @@ export function pathAlternates(
   langs: boolean,
   destOf?: DestOf,
 ): Alternates {
-  return collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
-    finishUrl(routing, path, l, { op: 2, dest: destOf && destOf(l, 2) }),
+  return oneLocalePerUrl(
+    collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
+      finishUrl(routing, path, l, { op: 2, dest: destOf && destOf(l, 2) }),
+    ),
+    destOf,
   );
 }
