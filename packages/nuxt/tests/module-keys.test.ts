@@ -113,7 +113,7 @@ describe("comvi keys (2.1)", () => {
 
   it("pathnames is checked by the shared grammar first", async () => {
     await expect(setup({ pathnames: { "/about/": { de: "/ueber-uns" } } })).rejects.toThrow(
-      '[@comvi/nuxt] `pathnames["/about/"]` must not end with "/".',
+      '[@comvi/nuxt] `comvi.pathnames["/about/"]` must not end with "/".',
     );
   });
 

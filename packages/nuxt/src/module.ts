@@ -39,7 +39,6 @@ import {
   prefixUse,
   routingError,
   unprefixedLocales,
-  validatePathnames,
   type PathnamesMap,
   type PluginRouting,
 } from "./runtime/_vendor/locale-routing";
@@ -55,6 +54,7 @@ import {
   checkTrust,
   checkStatic,
   checkLocalePages,
+  checkPathnames,
   prefixHeads,
   generateRoutes,
   type GenerateState,
@@ -398,7 +398,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         domainsUnprefixed(routing.localePrefix, localeCodes, options.defaultLocale, domains)) ??
       unprefixedLocales(routing.localePrefix, localeCodes) ??
       [];
-    validatePathnames(pathnames, localeCodes, "@comvi/nuxt", {
+    checkPathnames(pathnames, localeCodes, "@comvi/nuxt", {
       emptyRest: true,
       unprefixed,
       prefixes: localePrefixes,

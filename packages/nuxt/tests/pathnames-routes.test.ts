@@ -515,7 +515,7 @@ describe("the module's build errors: every code has a fixture", () => {
     );
     expect(fixtures.page_meta).toThrow("(`redirect`) sets a route field in `definePageMeta`");
     expect(fixtures.listed_page).toThrow(
-      /^\[@comvi\/nuxt\] `pages\/blog\/\[other\]\.vue` \("\/blog\/\[other\]"\) is outside `comvi\.pathnames` and overlaps the map, so the module lists it, and the map then fails: `pathnames\["\/blog\/\[other\]"\]` matches the same URLs as another page with the same rank/,
+      /^\[@comvi\/nuxt\] `pages\/blog\/\[other\]\.vue` \("\/blog\/\[other\]"\) is outside `comvi\.pathnames` and overlaps the map, so the module lists it, and the map then fails: `comvi\.pathnames\["\/blog\/\[other\]"\]` matches the same URLs as another page with the same rank/,
     );
   });
 

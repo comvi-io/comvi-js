@@ -106,15 +106,12 @@ decisions as implemented:
 
 - **One option schema** (`RoutingOptions` of the shared source) with `pathnames` in it, and one
   validation: `validatePathnames` throws, naming the key and the locale, for every rule of the
-  grammar; `[param]` segments and `false` are accepted by the contract and throw "not available
-  yet" until their release. Codes and texts are one table (`ROUTING_ERRORS`); each adapter's
+  grammar; `[param]` segments and `false` are accepted in both. Codes and texts are one table (`ROUTING_ERRORS`); each adapter's
   message opens with its own package name. Next checks in `createMiddleware` always and in
   `defineRouting` in its development build only; Nuxt at module build.
 - **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
-  both adapters. An allowed key whose release has not come (`domains`, `localePrefixes`,
-  `trustForwardedHost`, `use`, Nuxt's `alternateLinks`) throws "not available yet" rather than
-  being accepted and doing nothing. `trailingSlash`, `redirectStatusCode` and a `comvi.i18n` file
-  in a Nuxt layer landed in lot D2.
+  both adapters. Every allowed key is implemented in 0.8; the one value that is not,
+  `domains[].localePrefix`, throws `later` ("is not supported").
 - **Encoding.** The map is readable text; requests and the map are compared in one encoded form
   (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
   encoded.
@@ -138,7 +135,8 @@ decisions as implemented:
   locale's under `as-needed` included; that request writes the cookie and redirects to the public
   path. Next also writes in the browser when a navigation lands on a prefixed URL of another locale
   (the routing provider), because its middleware cannot tell a client navigation from a prefetch;
-  Nuxt's route middleware writes it for every navigation to a prefixed URL. Nuxt lost the "from
+  Nuxt's route middleware writes it when a navigation lands on another locale's prefixed URL (the
+  locale on screen changes), once the navigation commits. Nuxt lost the "from
   `/de/X` to `/X` is a switch" heuristic.
 - **Redirects are 307 in both** (Nuxt gave 302), except where `redirectStatusCode` applies.
 - **`trailingSlash` (5.7, lot D2) in both:** every URL either adapter makes (links, the switch,
@@ -200,7 +198,9 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - Next has no build-time view of the request's host in the browser: the server
     `<I18nProvider>` reads the domain the middleware hands over (`x-comvi-domain`: a token, the configured host of the request's domain or `""`, mapped back to `routing.domains` on the server, never parsed for a scheme or an authority) and gives the browser a table of destinations, data only, so the
     server HTML and the hydrated page agree and the browser ships no domains code. A page under it
-    renders per request with domains (named limit); Nuxt reads `useRequestURL()`.
+    renders per request with domains (named limit). Nuxt reads `Host` (`X-Forwarded-Host` with
+    `trustForwardedHost`) on the server, keeps the matched configured domain (or `""`) and hands it
+    to the browser in the payload; `useRequestURL()` gives development's protocol only.
   - The routing object carries `use` (functions): `<I18nProvider routing>` hands the browser the
     routing without `use` and `domains`; an app cannot pass that routing to a Client Component as
     a prop (named limit, Next only).
@@ -286,9 +286,9 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
   listed in the README), never at production runtime; `createMiddleware` and the browser in
   development only. Options only the middleware sees
   (`localeDetection.*`, `detectLocale`, `use`) and a raw config passed straight to
-  `createMiddleware` are therefore checked in development only. Nuxt: at module build, the
-  `runtimeConfig.public.comvi` overrides included; a value set at runtime through the environment
-  is not seen there.
+  `createMiddleware` are therefore checked in development only. Nuxt: at module build; every
+  option is baked into the build (the module writes no runtime config, and setting
+  `runtimeConfig.public.comvi` is a build error), so the environment cannot change one.
 - **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in both (a
   vue-router location is relative to the current route; Next resolves a `UrlObject` without
   `pathname` against it, which `<Link>` now hands over unchanged: lot B-Next fix N5).
@@ -415,3 +415,21 @@ by naming its old cookie: `localeCookie: { name: "NEXT_LOCALE" }` from next-intl
 
 [SSR across frameworks](ssr.md) · [`@comvi/next` README](../../packages/next/README.md) ·
 [`@comvi/nuxt` README](../../packages/nuxt/README.md)
+
+## Nuxt-only (rfix-nuxt, 2026-12-02)
+
+- **Build codes only Nuxt has** (its page tree is known at build; Next has no route table):
+  `missing_page`, `name_suffix`, `duplicate_name`, `alias_overlap`, `alias_locale`,
+  `listed_page`, `unsupported_page`, `root_optional`, `page_meta`, `early404`,
+  `trust_without_domains`, `prefix_page`, `prefix_reserved`, `false_nested`, `layer_merge`,
+  `no_locales`, `no_default_locale`, `slash_strict`, `locale_page` (a page with a `locale`
+  parameter: Next's `[locale]` segment is the app's own) and `domain_shared_render` (a prerendered
+  or cached page under domains; `domain_static` is the shared code for a static build).
+- **hreflang is the locale's code in both**, in the head and in the `Link` header; Nuxt's locale
+  object `language` sets `<html lang>` and `og:locale` only.
+- **`useLocaleHead({ origin })`** is Nuxt's name for the origin `alternateLinks({ origin })` takes;
+  unset, it is `comvi.alternateLinks.origin`; never the request's host.
+- **The route middleware leaves `/api`, `/api/…`, `/_nuxt…` and `/__nuxt…` alone** (Next's matcher
+  is the app's).
+- **A name the router cannot resolve** (`localePath({ name: "x" })`, a missing required param) is
+  `""` in Nuxt, as a page of the map; Next has no named routes.

@@ -83,6 +83,20 @@ export function routeError(code: NuxtRouteErrorCode, where: string, fix: string)
   return error;
 }
 
+/**
+ * The core's grammar check of the map, its errors in the module's one form (`comvi.pathnames[…]`,
+ * as every other option of the module is named).
+ */
+export function checkPathnames(...args: Parameters<typeof validatePathnames>): void {
+  try {
+    validatePathnames(...args);
+  } catch (error) {
+    if (error instanceof Error)
+      error.message = error.message.replace(/`pathnames(?=[`[])/g, "`comvi.pathnames");
+    throw error;
+  }
+}
+
 /** The route name table: `[route name, [source name, key ("" off the map), locale]]`. */
 export interface RouteTables {
   names: [string, [string, string, string]][];
@@ -396,7 +410,7 @@ export function checkPages(
   }
   if (Object.keys(listed).length) {
     try {
-      validatePathnames(effective, locales, "@comvi/nuxt", {
+      checkPathnames(effective, locales, "@comvi/nuxt", {
         emptyRest: true,
         unprefixed,
         prefixes: o.localePrefixes,
