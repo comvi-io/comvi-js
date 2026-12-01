@@ -205,7 +205,14 @@ export function namedUrl(
 ): string | undefined {
   const key = keyOfName(name);
   if (!key) return;
-  const ref = { key, captures: encodeCaptures(compiled(), key, params) };
+  // Numbers, as vue-router and Nuxt's typed pages accept them, are written as strings (fix S8).
+  const text = (v: unknown) => (typeof v === "number" ? String(v) : v);
+  const given: Record<string, unknown> = {};
+  for (const n of Object.keys(params)) {
+    const v = params[n];
+    given[n] = Array.isArray(v) ? v.map(text) : text(v);
+  }
+  const ref = { key, captures: encodeCaptures(compiled(), key, given as ParamValues) };
   if (sw && outsideI18n(compiled(), key)) return "";
   const own = usable(ref, valuesFor(ref, current), config);
   if (own.bad.has(locale)) return "";

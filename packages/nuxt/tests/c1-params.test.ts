@@ -95,6 +95,16 @@ describe("localePath({ name, params }): the template form, the core's errors", (
     expect(useLocalePath()({ name: "admin" }, "de")).toBe("/admin");
   });
 
+  it("fix S8: numbers (as vue-router and Nuxt's typed pages accept) are written as strings", () => {
+    app();
+    expect(useLocalePath()({ name: "blog-slug", params: { slug: 7 } } as never, "de")).toBe(
+      "/de/artikel/7",
+    );
+    expect(useLocalePath()({ name: "docs-path", params: { path: [1, 2] } } as never, "de")).toBe(
+      "/de/doku/1/2",
+    );
+  });
+
   it.each([
     [
       {},
