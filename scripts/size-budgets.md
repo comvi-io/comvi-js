@@ -2789,3 +2789,35 @@ changed. Provisional, owner 30.11.2026 — final ceilings are set by the owner a
 - Item E's four bundles (core only, the Next middleware's core import + `routingPlugins`,
   `incomingOp`; esbuild min+gz, production): base 7,409; + `domains` 7,772 (+363);
   - `alternateLinks` 7,943 (+534); both 8,244 (+835).
+
+## 2026-12-01 — lot D1-core review round, merged with integration `6f97eed9`, Node v24.22.1
+
+Measured at the head of `routing/d1-core` after merging integration `6f97eed9` (before = the
+integration glue entry above; the Next client row from the D2 fix round). The review round was
+not measured per commit. Two Next rows rebaselined; provisional, owner 30.11.2026 — final
+ceilings are set by the owner at release.
+
+| Row                     | integration |     D1 | delta | budget        |
+| ----------------------- | ----------: | -----: | ----: | ------------- |
+| fw-next-middleware-edge |       4,695 |  4,876 |  +181 | 4,869 → 5,120 |
+| fw-next-proxy-node      |       8,284 |  8,704 |  +420 | 8,618 → 9,140 |
+| fw-nuxt-client          |      13,552 | 13,657 |  +105 | 13,877        |
+| fw-nuxt-client-map      |      17,037 | 17,257 |  +220 | 17,577        |
+| fw-nuxt-server          |      14,140 | 14,267 |  +127 | 14,510        |
+| fw-nuxt-server-map      |      17,644 | 17,850 |  +206 | 18,185        |
+| fw-nuxt-module          |      29,634 | 30,356 |  +722 | 30,390        |
+
+- Edge (+181): the D1 core the base middleware reaches — `prefixUse`'s fourth row with
+  `hasPrefixes`/`impliesDefault`, the prefix seam in the parse and `finishUrl`, `selectLocale`'s
+  scope candidates and skip, `hasUrl`'s `dest`. No domains or header code (`zero-bytes.test.ts`).
+- Proxy (+420): the same plus the build-time check of the server `defineRouting`
+  (`ADAPTER_LATER_VALUES`, the per-adapter mode list, `validatePathnames`' prefix and domain
+  detail texts).
+- Nuxt runtime rows: the vendored core's same base code; the map rows also the prefix seam in
+  the matcher's callers. Module (+722): the vendored core's build-time checks the module reaches
+  (`checkRoutingOptions` with the value list, `validatePathnames`' new options).
+- Item E's core-only bundles (esbuild min+gz, production): middleware base 7,567, + `domains`
+  8,053 (+486, its runtime: scope, destOf, host), + `alternateLinks({ origin })` 8,169 (+602),
+  both 8,612; client navigation base 4,309 (of which `routingDest` +38), + `domains` 4,805
+  (+496). What a no-domains app pays for the wiring: `incomingOp` +31 and `routingPlugins` +117
+  (middleware 7,419 → 7,450 → 7,567).
