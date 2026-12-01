@@ -79,13 +79,15 @@ const CORE_SUBPATHS_08 = ["cdn", "plugins", "devtools", "format"].map(coreEntry0
 const CORE_INSTANCE_CHUNK_08 = `@comvi${path.sep}core${path.sep}dist${path.sep}chunks${path.sep}comvi-core-instance`;
 const REACT_FORMAT_08 = `@comvi${path.sep}react${path.sep}dist${path.sep}comvi-react-format`;
 /** The binding's one dev-only diagnostic (`useI18n()` outside a provider), development artifact only. */
-const REACT_DEV_TEXT = "[@comvi/react] no <I18nProvider>";
+const REACT_DEV_TEXT = "] no <I18nProvider> above this component";
 /** `@comvi/vue`'s `/format` entry, and its dev-only diagnostic (no `app.use(i18n)` above). */
 const VUE_FORMAT_08 = `@comvi${path.sep}vue${path.sep}dist${path.sep}comvi-vue-format`;
 const VUE_DEV_TEXT = "[@comvi/vue] no app.use(i18n)";
 /** `@comvi/solid`'s `/format` entry, and its dev-only diagnostic (no provider above). */
 const SOLID_FORMAT_08 = `@comvi${path.sep}solid${path.sep}dist${path.sep}comvi-solid-format`;
 const SOLID_DEV_TEXT = "[@comvi/solid] no <I18nProvider>";
+/** Every binding's development warning for an `ns` prop on a bound `<T>`: zero production bytes. */
+const BOUND_T_DEV_TEXT = "on the bound <T> of useI18n";
 /** `@comvi/svelte`'s `/format` entry and its `<T>`, published as sources. */
 const SVELTE_FORMAT_08 = `@comvi${path.sep}svelte${path.sep}dist${path.sep}format.svelte`;
 const SVELTE_T_08 = `@comvi${path.sep}svelte${path.sep}dist${path.sep}T.svelte`;
@@ -153,6 +155,7 @@ const CASES = [
   },
   {
     name: "react-default",
+    devOnlyText: [BOUND_T_DEV_TEXT],
     absentModules: [...CORE_SUBPATHS_08, REACT_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/react"],
@@ -168,6 +171,7 @@ const CASES = [
   },
   {
     name: "vue-default",
+    devOnlyText: [BOUND_T_DEV_TEXT],
     absentModules: [...CORE_SUBPATHS_08, VUE_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/vue"],
@@ -183,6 +187,7 @@ const CASES = [
   },
   {
     name: "solid-default",
+    devOnlyText: [BOUND_T_DEV_TEXT],
     absentModules: [...CORE_SUBPATHS_08, SOLID_FORMAT_08],
     presentModules: [coreEntry08("internal")],
     packages: ["@comvi/core", "@comvi/solid"],
@@ -198,6 +203,7 @@ const CASES = [
   },
   {
     name: "svelte-default",
+    devOnlyText: [BOUND_T_DEV_TEXT],
     bundlers: ["vite"],
     absentModules: [...CORE_SUBPATHS_08, SVELTE_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
