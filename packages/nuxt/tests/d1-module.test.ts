@@ -3,6 +3,7 @@
  * `extendPages`), the module keys of 5.4, 5.6 and 5.9 and their build errors, the runtime
  * templates the keys select.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -95,7 +96,7 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
     [
       "invalid_value",
       { localePrefix: "x" },
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     ],
     [
       "invalid_value",
@@ -111,10 +112,10 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
     expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
   });
 
-  it("each valid value builds, prefix_and_default included", async () => {
+  it("each valid value builds, prefix-and-default included", async () => {
     await expect(
       setup({
-        localePrefix: "prefix_and_default",
+        localePrefix: PREFIX_AND_DEFAULT,
         localePrefixes: { de: "/germany" },
         trustForwardedHost: true,
         domains: [
@@ -126,7 +127,7 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
     ).resolves.toBeDefined();
     // what the build baked and generated for them
     expect((await template("comvi.routing.mjs")).routing).toMatchObject({
-      localePrefix: "prefix_and_default",
+      localePrefix: PREFIX_AND_DEFAULT,
       localePrefixes: { de: "/germany" },
     });
     expect(String(await templates.get("comvi.hosts.mjs")!())).toContain("domains");
@@ -134,8 +135,8 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
 });
 
 describe("5.11 without a map: every locale cloned, the default's records kept (C.1)", () => {
-  it("prefix_and_default", async () => {
-    await setup({ localePrefix: "prefix_and_default" });
+  it("prefix-and-default", async () => {
+    await setup({ localePrefix: PREFIX_AND_DEFAULT });
     const pages = PAGES();
     extendPagesHandler!(pages);
     expect(table(pages)).toEqual([

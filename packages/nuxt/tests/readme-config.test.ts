@@ -4,6 +4,7 @@
  * by the shared grammar). A layer's snippet sets part of the options: the app's required ones
  * (`locales`, `defaultLocale`, `timeZone`) are filled in under it.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -46,7 +47,7 @@ describe("README comvi snippets build", () => {
     expect(keys).toContain("redirectStatusCode");
     // lot D1
     for (const key of ["domains", "localePrefixes", "alternateLinks"]) expect(keys).toContain(key);
-    expect(blocks.map((b) => b.comvi.localePrefix)).toContain("prefix_and_default");
+    expect(blocks.map((b) => b.comvi.localePrefix)).toContain(PREFIX_AND_DEFAULT);
   });
 
   it.each(blocks)("$title", async ({ comvi }) => {

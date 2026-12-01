@@ -670,7 +670,7 @@ const STATIC_TEXT = "cannot be used with a static build";
 /** Every other form (review R2d S1/S2): the rule named, the reason given. */
 const SHARED_TEXT = "renders a page once for every host";
 
-/** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
+/** `prefix-and-default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {
   const DOC = { "sec-fetch-dest": "document" };
   const LINK = '<https://example.com/about>; rel="alternate"; hreflang="en"';
@@ -703,7 +703,7 @@ function padChecks() {
       origins: ["https://example.com"],
     },
     {
-      name: "R2d B1 a nested layout's index page (a section outside i18n) under prefix_and_default",
+      name: "R2d B1 a nested layout's index page (a section outside i18n) under prefix-and-default",
       path: "/ops",
       headers: DOC,
       status: 200,
@@ -1113,7 +1113,7 @@ const APPS = {
     };
   })(),
   // Lot D1: domains on `*.localhost` (5.4, 5.9), on both majors and both floors, and the trust
-  // variant; prefix_and_default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
+  // variant; prefix-and-default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
   "nuxt4-domains": domainStand(
     "nuxt4",
     4,

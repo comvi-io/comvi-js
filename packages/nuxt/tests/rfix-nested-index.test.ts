@@ -1,9 +1,10 @@
 /**
  * A nested layout keeps its index page in every mode that shares one unprefixed table between
- * several locales (`never`, domains) and under `prefix_and_default`: `pages/account.vue` +
+ * several locales (`never`, domains) and under `prefix-and-default`: `pages/account.vue` +
  * `account/index.vue` + `account/settings.vue`. The table goes into a real vue-router; the
  * deepest matched record of `/account` must be the index page.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { describe, expect, it } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
@@ -62,13 +63,13 @@ const MODES: [string, Partial<RouteOptions>, string[]][] = [
     ["/account", "/konto", "/ops"],
   ],
   [
-    "domains (prefix_and_default)",
-    { localePrefix: "prefix_and_default", domains: DOMAINS },
+    "domains (prefix-and-default)",
+    { localePrefix: PREFIX_AND_DEFAULT, domains: DOMAINS },
     ["/account", "/konto", "/ops", "/de/konto", "/en/account", "/de/ops"],
   ],
   [
-    "prefix_and_default",
-    { localePrefix: "prefix_and_default" },
+    "prefix-and-default",
+    { localePrefix: PREFIX_AND_DEFAULT },
     ["/account", "/ops", "/de/konto", "/en/account", "/de/ops"],
   ],
   ["as-needed", { localePrefix: "as-needed" }, ["/account", "/ops", "/de/konto", "/de/ops"]],

@@ -297,7 +297,7 @@ async function toggle() {
 ## Routing
 
 `localePrefix` decides the URLs: `as-needed` (the default) gives `/about` and `/de/about`, `always`
-`/en/about` and `/de/about`, `never` `/about` for every locale, `prefix_and_default` (below) as
+`/en/about` and `/de/about`, `never` `/about` for every locale, `prefix-and-default` (below) as
 `as-needed` with `/en/about` answered too. Under `as-needed` `/about` is the
 default locale's URL, cookie or not, and records nothing; `/`, and any unprefixed URL under `never`
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
@@ -638,12 +638,15 @@ Limits:
 - Under `nuxt generate` a redirect is a meta refresh, so `redirectStatusCode` applies to a
   server only.
 
-## Domains, custom prefixes, `prefix_and_default` and the `Link` header
+## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 
 Each of these is a `comvi` key. The module adds the code of `domains` and `alternateLinks` to the
 build only when the key is set; an app without them ships none of it.
 
-### `prefix_and_default`
+### `prefix-and-default`
+
+Moving from @nuxtjs/i18n: it spells this mode with underscores (`prefix_and_default`); here it is
+kebab-case like `as-needed`, and the old spelling stops the build with a message naming this one.
 
 ```ts title="nuxt.config.ts"
 export default defineNuxtConfig({
@@ -652,7 +655,7 @@ export default defineNuxtConfig({
     locales: ["en", "de"],
     defaultLocale: "en",
     timeZone: "UTC",
-    localePrefix: "prefix_and_default",
+    localePrefix: "prefix-and-default",
   },
 });
 ```
@@ -716,7 +719,7 @@ French (`switchLocalePath("fr")`, `<NuxtLinkLocale locale="fr">`) names its pref
 and hreflang always name each locale's home, absolutely. `/fr/about` on `example.com` is one 307
 to `https://example.fr/fr/a-propos`, with no cookie: the destination drops its default's prefix
 and writes the cookie, so the page takes at most two redirects (one under `always` and
-`prefix_and_default`). The host the server read is the one the browser uses after hydration, so
+`prefix-and-default`). The host the server read is the one the browser uses after hydration, so
 the links do not change.
 
 Named limits:
@@ -772,7 +775,7 @@ final status: a page that throws its own error (`createError`, a path no page ma
 header on that response, as in next-intl. For alternates on a 200 only, or with translated
 parameter values, use `useLocaleHead()`. Under `never` without domains one URL serves every locale,
 so there is no header. A header for many locales is long (60 locales, about 6 KB): a proxy's
-header buffer may need raising. Under `prefix_and_default` the header carries no canonical:
+header buffer may need raising. Under `prefix-and-default` the header carries no canonical:
 `/en/about` and `/about` both answer 200, so set the canonical with `useLocaleHead()`.
 
 ### Build errors of these keys

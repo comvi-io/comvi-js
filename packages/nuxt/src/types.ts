@@ -2,10 +2,11 @@ import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
 
 /**
- * The shared schema's modes. `prefix_and_default`: the default locale
+ * The shared schema's modes (the core's one list). `prefix-and-default`: the default locale
  * answers with and without its prefix; its unprefixed URL is the public one.
  */
-export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
+export type { LocalePrefixMode } from "./runtime/_vendor/locale-routing";
+import type { LocalePrefixMode } from "./runtime/_vendor/locale-routing";
 
 export interface LocaleObject {
   /** Locale code (e.g., "en", "de") */
@@ -61,7 +62,7 @@ export interface NuxtI18nOptions {
    * - 'always': every URL carries the locale (`/en/about`, `/de/about`)
    * - 'as-needed': all but the default locale's (`/about`, `/de/about`)
    * - 'never': no URL does; the cookie, then `localeDetection`, decides
-   * - 'prefix_and_default': as 'as-needed', and the default locale also answers with its prefix
+   * - 'prefix-and-default': as 'as-needed', and the default locale also answers with its prefix
    *   (`/en/about`, 200); links, canonical and hreflang stay unprefixed
    * @default 'as-needed'
    */

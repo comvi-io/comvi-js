@@ -2,7 +2,7 @@ import { D1_TEXT, builtText, cookieOf, expect, hydrated, test } from "./nuxt-var
 
 /**
  * Lot D1 (5.11, 5.9) on a production build of `test-apps/nuxt4` with `COMVI_E2E_PAD=1`:
- * `localePrefix: "prefix_and_default"` and `alternateLinks: { origin: "https://example.com" }`.
+ * `localePrefix: "prefix-and-default"` and `alternateLinks: { origin: "https://example.com" }`.
  */
 test("P1: links are unprefixed for the default; the switch to it names its prefix and lands without a redirect", async ({
   page,

@@ -3,7 +3,7 @@
  * routing contract 5.12 "one policy function") extended to this adapter (lot D1-Nuxt, item A):
  * "which locale has no prefix" is decided by the core's `prefixUse`, `hasPrefixes` and
  * `impliesDefault`, never by a comparison (`===`, `!==`, `case`) with `"always"`, `"as-needed"` or
- * `"prefix_and_default"` in `src/` (the vendored core excepted: its own gate covers it). The
+ * `"prefix-and-default"` in `src/` (the vendored core excepted: its own gate covers it). The
  * gate walks every source file, so a new file is covered without a line here.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "../src");
 
 /** The core gate's pattern, as written there. */
-const MODE = /"(always|as-needed|prefix_and_default)"/;
+const MODE = /"(always|as-needed|prefix-and-default|prefix-and-default)"/;
 const COMPARISON = new RegExp(
   `(?:[!=]==\\s*${MODE.source})|(?:${MODE.source}\\s*[!=]==)|(?:case\\s+${MODE.source})`,
 );

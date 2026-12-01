@@ -829,7 +829,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 
         // The table of design note C.1 by the core's policy (`prefixUse`): a prefixed clone for
         // every locale whose URL may carry its prefix (1 or 2: the default under
-        // `prefix_and_default` has both), the source records kept unless the default's URL
+        // `prefix-and-default` has both), the source records kept unless the default's URL
         // must carry it (`always`).
         for (const locale of localeCodes) {
           // 5.4: the table does not depend on the host, so with domains every locale has its

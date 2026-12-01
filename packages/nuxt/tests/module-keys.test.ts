@@ -4,6 +4,7 @@
  * checked by the shared grammar (and throws `later` with `localePrefix: "never"` until
  * lot C1). Layers (5.10): `layers.test.ts`.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,16 +85,22 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
-  it("a localePrefix outside the four modes (lot D1: prefix_and_default is one)", async () => {
+  it("a localePrefix outside the four modes (lot D1: prefix-and-default is one)", async () => {
     await expect(setup({ localePrefix: "sometimes" })).rejects.toThrow(
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     );
   });
 
-  it("prefix_and_default builds (lot D1, 5.11)", async () => {
-    await expect(setup({ localePrefix: "prefix_and_default" })).resolves.toBeUndefined();
+  it("owner 02.12: the old spelling prefix_and_default is rejected, naming the new one", async () => {
+    await expect(setup({ localePrefix: "prefix_and_default" })).rejects.toThrow(
+      '"prefix-and-default"',
+    );
+  });
+
+  it("prefix-and-default builds (lot D1, 5.11)", async () => {
+    await expect(setup({ localePrefix: PREFIX_AND_DEFAULT })).resolves.toBeUndefined();
     await expect(
-      setup({ localePrefix: "prefix_and_default", pathnames: { "/about": { de: "/ueber-uns" } } }),
+      setup({ localePrefix: PREFIX_AND_DEFAULT, pathnames: { "/about": { de: "/ueber-uns" } } }),
     ).resolves.toBeUndefined();
   });
 
