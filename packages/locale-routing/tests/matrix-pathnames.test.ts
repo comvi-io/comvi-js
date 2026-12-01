@@ -20,6 +20,7 @@ import {
   normalizeLocaleDetection,
   pageUrl,
   pathOf,
+  prefixUse,
   redirectStatus,
   resolveAcceptLanguage,
   resolveHref,
@@ -88,12 +89,14 @@ function answer({ settings, request, detectLocale, kind }: ResponseCase) {
     page = { t: 0, key: r.key, captures: r.captures, via: 2 };
     reselected = true;
   }
-  const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
+  // one trailing slash as written (the adapters put it back; the policy then decides)
+  const slash = rest.length > 1 && rest.endsWith("/") ? "/" : "";
+  const want = finishUrl(routing, page ? pathOf(c, page, locale)! + slash : rest, locale);
   if (same(want, request.path)) return { status: 200, location: null, locale };
   // 5.9 after the cookie decision (the adapters' rule): a document load records a choice
   // that is not implied or reselected; a redirect that drops the prefix counts as writing.
   // S2: a redirect whose locale is the path's and that keeps the prefix writes no cookie.
-  const drops = !!urlLocale && !splitLocalePrefix(want, POLICY_LOCALES).locale;
+  const drops = !!urlLocale && prefixUse(mode, locale === "en") !== 1;
   const keeps = selected.via === "path" && !reselected && !drops;
   const writes =
     kind !== "fetch" &&

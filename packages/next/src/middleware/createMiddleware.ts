@@ -10,6 +10,7 @@ import {
   normalizeRoutingOptions,
   hasUrl,
   pathOf,
+  prefixUse,
   redirectStatus,
   resolveAcceptLanguage,
   resolvePath,
@@ -248,8 +249,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // any prefix under `never`) carries a named switch: it writes the cookie, and counts as
     // writing it whether or not this request does, so it is always 307 (a cached permanent one
     // would skip the switch's write on the next click).
+    // Decided by the mode, not by reading the target: an unprefixed target may start with a
+    // segment that is a locale code (`/en/de/x` to `/de/x`, the named leading-locale limit).
     const dropsPrefix =
-      isRedirect && !!pathLocale && !extractLocaleFromPath(publicPathname, locales);
+      isRedirect && !!pathLocale && prefixUse(localePrefix, locale === defaultLocale) !== 1;
     // 5.9 S2: a redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
     // no cookie itself: its target, a document with the same prefix, writes it. So the
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
