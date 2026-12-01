@@ -26,5 +26,5 @@ export const missingOrigin = alternateLinks({}); // error: TS2345 Property 'orig
 export const notAPlugin = defineRouting({
   locales: ["en"],
   defaultLocale: "en",
-  use: [() => {}], // error: TS2741 Property 'name' is missing in type '() => void' but required in type 'RoutingPlugin'
+  use: [() => {}], // error: TS2322 Type '() => void' is not assignable to type 'RoutingPlugin'.
 });
