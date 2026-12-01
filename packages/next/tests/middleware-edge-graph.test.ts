@@ -229,9 +229,9 @@ const shippedText = async (entry: Entry, conditions: string[]): Promise<string> 
 
 /** A client app that uses every routing function with a pathnames map. */
 const CLIENT = app(
-  'import { defineRouting, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates } from "@comvi/next";',
-  'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });',
-  "export { routing, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates };",
+  'import { defineRouting, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates } from "@comvi/next";',
+  'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" }, "/admin": false } });',
+  "export { routing, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates };",
 );
 const SERVER = app(
   'import { defineRouting } from "@comvi/next";',
