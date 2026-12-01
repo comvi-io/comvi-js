@@ -78,6 +78,7 @@ export const ROUTING_ERRORS = {
     "is middleware-only: put it in `createMiddleware`'s `use`, not the routing's (the client would ship its code)",
   link_origin:
     "must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers",
+  trust_without_domains: "has no effect without `domains`",
   use_missing:
     "is set, but `use` does not have the function that implements it: import it from the same entry and add it",
   no_url:

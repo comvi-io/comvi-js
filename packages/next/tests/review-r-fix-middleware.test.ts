@@ -61,3 +61,15 @@ describe("owner 02.12: a hard document load of a switch URL keeps the cookie (th
     expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 });
+
+describe("C5 (R1 D1-37): trustForwardedHost without domains is an error in Next too (the core's check)", () => {
+  it("trust_without_domains", () => {
+    let code: string | undefined;
+    try {
+      createMiddleware({ locales: ["en"], defaultLocale: "en", trustForwardedHost: true } as never);
+    } catch (error) {
+      code = (error as { code?: string }).code;
+    }
+    expect(code).toBe("trust_without_domains");
+  });
+});

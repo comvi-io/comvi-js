@@ -106,15 +106,13 @@ decisions as implemented:
 
 - **One option schema** (`RoutingOptions` of the shared source) with `pathnames` in it, and one
   validation: `validatePathnames` throws, naming the key and the locale, for every rule of the
-  grammar; `[param]` segments and `false` are accepted by the contract and throw "not available
-  yet" until their release. Codes and texts are one table (`ROUTING_ERRORS`); each adapter's
-  message opens with its own package name. Next checks in `createMiddleware` always and in
-  `defineRouting` in its development build only; Nuxt at module build.
+  grammar. Codes and texts are one table (`ROUTING_ERRORS`); each adapter's
+  message opens with its own package name. Next checks in `createMiddleware` in development, and
+  in the server `defineRouting` in development and during `next build`; Nuxt at module build.
 - **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
-  both adapters. An allowed key whose release has not come (`domains`, `localePrefixes`,
-  `trustForwardedHost`, `use`, Nuxt's `alternateLinks`) throws "not available yet" rather than
-  being accepted and doing nothing. `trailingSlash`, `redirectStatusCode` and a `comvi.i18n` file
-  in a Nuxt layer landed in lot D2.
+  both adapters, and every option's type and value domain is checked by one schema (the core's
+  `checkRoutingOptions`). Every key and mode is implemented in both; a domain's own
+  `localePrefix` is `later` ("is not supported").
 - **Encoding.** The map is readable text; requests and the map are compared in one encoded form
   (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
   encoded.
@@ -212,8 +210,9 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
     a prop (named limit, Next only).
   - A link to another domain is a plain `<a>` (no prefetch, a full navigation) and `push` is
     `location.assign`; neither writes the cookie, the destination's middleware does.
-  - `getPathname`, `createRedirect` take `domain` (the request's host) on the server; without it,
-    as without domains.
+  - `getPathname`, `createRedirect` take `domain` (the request's host) on the server; a locale that
+    domain serves gets a relative URL; without `domain`, or with a host that is no configured
+    domain, each locale's home, absolute.
   - `alternateLinks`' `origin` (middleware-only) is checked in development only: `next build`
     never evaluates the middleware. `output: "export"` with domains is `domain_static`, the
     shared code Nuxt's `nuxt generate` with domains throws too (the command named in the message).
@@ -265,8 +264,8 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
     3.7.0 and 4.6.2): a switch link opened in a new tab lands on `/about` without recording.
   - _later navigations_ in the same tab run in the browser: Nuxt's route middleware (cookie and
     query only, see the next item) and Next's routing provider record a landed navigation to
-    another locale's prefixed URL as on a server. Without a server, a Next app checks its routing
-    configuration in development only (no `next build` check without a middleware).
+    another locale's prefixed URL as on a server. A Next app with `output: "export"` still checks
+    its routing during `next build` (the server `defineRouting`).
 - **`redirectOn: "all"` on a client navigation in Nuxt** reads the cookie and the query only: the
   route middleware runs in the browser, which cannot read request headers (`Accept-Language`, a
   custom header). Next's client navigation reaches its middleware, which reads them. The
@@ -283,6 +282,14 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   `as-needed` (`/en/about`) lands on `/about`, unprefixed, and records nothing either: only the
   named switch (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`,
   `<NuxtLinkLocale locale>`) records the default locale.
+- **`withComvi()` refuses next.config `i18n`** (the Pages Router option): Next only; Nuxt has
+  no such second configuration place.
+- **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and the link helpers
+  build the URL of an unknown locale as given, with a warning in production too. Nuxt: the
+  composables throw a `RangeError` for an unknown locale, or fall back to the current one where
+  the API says so.
+- **`trustForwardedHost: true` without `domains`** is a configuration error in both
+  (`trust_without_domains`, the core's check): it has no effect there.
 - **`setLocale()` in Nuxt outside a navigation writes the cookie.** An explicit API call is a
   named switch; Next has no such call (the URL is the locale there).
 - **`never` with `localeCookie: false`.** A switch goes through the prefixed transit URL in both,

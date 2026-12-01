@@ -348,6 +348,12 @@ export function checkRoutingOptions(
         OPTION_SCHEMA[key]![1],
       );
   }
+  // `X-Forwarded-Host` picks a configured domain: without domains it would do nothing.
+  if (
+    record.trustForwardedHost === true &&
+    !(Array.isArray(record.domains) && record.domains.length)
+  )
+    throw routingError(pkg, "trust_without_domains", "`" + prefix + "trustForwardedHost`");
   // 5.9: one of the five redirect statuses.
   const status = record.redirectStatusCode;
   if (status !== undefined && !REDIRECT_STATUSES.includes(status as RedirectStatus))

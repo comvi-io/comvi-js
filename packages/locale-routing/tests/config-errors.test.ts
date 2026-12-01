@@ -68,6 +68,18 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         /`domains\[0\]` must be an object with `domain`, `defaultLocale` and a non-empty `locales`\.$/,
     },
   ],
+  trust_without_domains: [
+    {
+      why: "trustForwardedHost without domains (both adapters)",
+      run: () =>
+        checkRoutingOptions(
+          { locales: ["en"], defaultLocale: "en", trustForwardedHost: true },
+          MIDDLEWARE_KEYS,
+          PKG,
+        ),
+      message: /`trustForwardedHost` has no effect without `domains`\.$/,
+    },
+  ],
   invalid_type: [
     {
       why: "a domain without locales (5.4; review R2b S6: the sentence names the list)",

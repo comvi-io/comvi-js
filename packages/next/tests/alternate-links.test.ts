@@ -90,7 +90,8 @@ describe("5.9: the Link header without domains", () => {
   });
 
   it("never built from Host or X-Forwarded-Host", () => {
-    const r = hit(withLinks({ trustForwardedHost: true }), "/about", {
+    // (trustForwardedHost needs domains: without them it is trust_without_domains)
+    const r = hit(withLinks({}), "/about", {
       host: "evil.test",
       "x-forwarded-host": "evil.test",
     });

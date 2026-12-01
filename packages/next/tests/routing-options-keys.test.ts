@@ -44,7 +44,9 @@ describe("createMiddleware rejects what the contract does not have", () => {
   });
 
   it("trustForwardedHost is a boolean; use an array of the built-in plugins (lot D1)", () => {
-    expect(middleware({ trustForwardedHost: true })).not.toThrow();
+    expect(middleware({ trustForwardedHost: true })).toThrow(
+      expect.objectContaining({ code: "trust_without_domains" }),
+    );
     expect(middleware({ trustForwardedHost: 1 })).toThrow(
       "[@comvi/next] `trustForwardedHost` must be one of true, false.",
     );
