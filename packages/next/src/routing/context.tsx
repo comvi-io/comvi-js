@@ -66,10 +66,13 @@ export function cookieAfterNavigation(
 ): string | undefined {
   return previous !== undefined &&
     previous !== locale &&
-    extractLocaleFromPath(pathname, routing.locales) === locale
+    extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) === locale
     ? locale
     : undefined;
 }
+
+/** The routing's custom prefixes (5.6), typed as the core reads them. */
+const prefixesOf = (routing: Routing) => routing.localePrefixes;
 
 /**
  * The last locale this document showed. Module state, not component state: Next remounts
@@ -130,11 +133,12 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
     committed = locale;
     if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
-    const pathLocale = extractLocaleFromPath(pathname, locales);
+    const prefixes = prefixesOf(value);
+    const pathLocale = extractLocaleFromPath(pathname, locales, prefixes);
     // Only where the public URL has no prefix (`prefixUse` 0): under `prefix_and_default` the
     // default's prefixed URL is a 200 URL of its own (5.11) and stays.
     if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === defaultLocale) === 0) {
-      const stripped = stripLocalePrefix(pathname, locales);
+      const stripped = stripLocalePrefix(pathname, locales, prefixes);
       window.history.replaceState(
         null,
         "",

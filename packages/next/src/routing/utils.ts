@@ -59,8 +59,11 @@ export const getSlugLocale = (pathname: string, routing: Routing): string | unde
  * workspace-private, so a published declaration may not name it. The type is
  * what keeps the declaration self-contained; the alias itself adds no call frame.
  */
-export const stripLocalePrefix: (pathname: string, locales: readonly string[]) => string =
-  stripLocalePrefixShared;
+export const stripLocalePrefix: (
+  pathname: string,
+  locales: readonly string[],
+  prefixes?: Readonly<Record<string, string>>,
+) => string = stripLocalePrefixShared;
 
 export const getCanonicalPathname = (
   pathname: string,
@@ -277,13 +280,16 @@ function appPath(routing: Routing, href: string) {
   if (href !== "" && href[0] !== "/" && href[0] !== "\\") return;
   const { pathname, suffix } = splitPathAndSuffix(href);
   const path = withoutDots(
-    stripLocalePrefix(normalizePath(pathname), routing.locales).replace(/^[/\\]+/, "/"),
+    stripLocalePrefix(normalizePath(pathname), routing.locales, routing.localePrefixes).replace(
+      /^[/\\]+/,
+      "/",
+    ),
   );
   return {
     path,
     suffix,
     compiled: compilePathnames(routing.pathnames as PathnamesMap, false),
-    prefix: extractLocaleFromPath(normalizePath(pathname), routing.locales),
+    prefix: extractLocaleFromPath(normalizePath(pathname), routing.locales, routing.localePrefixes),
   };
 }
 
@@ -377,7 +383,7 @@ export function currentPage(
   pathname: string,
   locale: string,
 ): { rest: string; compiled: object | undefined; ref: Identity | undefined } {
-  const rest = stripLocalePrefix(pathname, routing.locales);
+  const rest = stripLocalePrefix(pathname, routing.locales, routing.localePrefixes);
   const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
   const found =
     compiled &&

@@ -1,5 +1,6 @@
 import {
   checkFrameworkSlash,
+  checkLocalePrefixes,
   compilePathnames,
   DEFINE_ROUTING_KEYS,
   resolvePath,
@@ -16,8 +17,10 @@ declare const __DEV__: boolean;
  * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
  * A module of its own: the production client build never imports it (lot B-Next fix S3).
  */
-export function checkRouting(config: Routing): void {
+export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   checkOptions(config, DEFINE_ROUTING_KEYS);
+  // 5.6: the map as written (the routing drops it under `never`, where it is inert)
+  checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined
@@ -34,6 +37,7 @@ export function checkRouting(config: Routing): void {
   validatePathnames(config.pathnames, config.locales, "@comvi/next", {
     emptyRest: false,
     unprefixed: unprefixedLocales(config.localePrefix, config.locales),
+    prefixes: config.localePrefixes,
   });
   warnDisplacedKeys(config);
 }

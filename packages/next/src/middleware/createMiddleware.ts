@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   canonicalOf,
+  checkLocalePrefixes,
   compilePathnames,
   encodePath,
   finishUrl,
@@ -83,11 +84,18 @@ export function createMiddleware(config: MiddlewareConfig) {
     localePrefix,
     localeCookie: cookie,
     localeDetection: detection,
-  } = normalizeRoutingOptions(config);
+    localePrefixes,
+  } = normalizeRoutingOptions(config as Parameters<typeof normalizeRoutingOptions>[0]);
   const { detectLocale: customDetector } = config;
   const unprefixed = unprefixedLocales(localePrefix, locales);
-  if (__DEV__)
-    validatePathnames(config.pathnames, locales, "@comvi/next", { emptyRest: false, unprefixed });
+  if (__DEV__) {
+    checkLocalePrefixes(config.localePrefixes, locales, "@comvi/next");
+    validatePathnames(config.pathnames, locales, "@comvi/next", {
+      emptyRest: false,
+      unprefixed,
+      prefixes: localePrefixes,
+    });
+  }
 
   const isDev = process.env.NODE_ENV === "development";
   const headerName = detection ? detection.headerName : undefined;
@@ -101,7 +109,9 @@ export function createMiddleware(config: MiddlewareConfig) {
   const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
   // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
   const { trailingSlash, redirectStatusCode } = config;
-  const routing = { defaultLocale, localePrefix, locales, trailingSlash };
+  // 5.6: every public URL writes the locale's PREFIX (`finishUrl` reads `localePrefixes`); the
+  // internal rewrite segment, the cookie and the locale header keep the CODE.
+  const routing = { defaultLocale, localePrefix, locales, trailingSlash, localePrefixes };
 
   /**
    * A redirect's URL: `pathname` (generated, no base path) and `search` on the request's
@@ -135,7 +145,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       return NextResponse.next();
     }
 
-    const pathLocale = extractLocaleFromPath(pathname, locales);
+    const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
     // Under `never`, a localized slug that belongs to one locale names it. It
     // ranks just before `accept-language` (last when that is not in `order`),
     // so a saved choice in the cookie still wins over it.
@@ -148,7 +158,13 @@ export function createMiddleware(config: MiddlewareConfig) {
     // prefix, the sources in order with the slug in its place, the default locale an
     // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
     const custom = customDetector ? customDetector(request) : undefined;
-    const config = { locales, defaultLocale, localePrefix, localeDetection: detection };
+    const config = {
+      locales,
+      defaultLocale,
+      localePrefix,
+      localePrefixes,
+      localeDetection: detection,
+    };
     // `candidates`: the locales a reselection may still choose (X1), else every locale.
     const read = (source: LocaleDetectionSource, candidates: readonly string[] = locales) =>
       detectFromSource(
@@ -169,7 +185,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
     // `never` it also reads the other locales' records of the one unprefixed table.
-    const rest = stripLocalePrefix(pathname, locales);
+    const rest = stripLocalePrefix(pathname, locales, localePrefixes);
     let resolved =
       compiled && resolvePath(compiled, rest, pathLocale ?? locale, unprefixed, locale);
     // The core ignores one trailing slash; it is put back as written.

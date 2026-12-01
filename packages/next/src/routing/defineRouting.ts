@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX, hasPrefixes } from "@comvi/locale-routing";
 import { checkRouting } from "./checkRouting";
 import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig } from "./types";
 import { urlOf } from "./utils";
@@ -33,7 +33,7 @@ export function defineRouting<const C extends RoutingConfig>(
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
   const routing = makeRouting(config);
-  if (__DEV__) checkRouting(routing);
+  if (__DEV__) checkRouting(routing, config.localePrefixes);
   return routing as never;
 }
 
@@ -46,12 +46,18 @@ export function defineRouting<const C extends RoutingConfig>(
 export function makeRouting(config: RoutingConfig): Routing {
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
+  const localePrefix = config.localePrefix ?? DEFAULT_LOCALE_PREFIX;
+  const { localePrefixes, ...rest } = config;
   const routing: Routing = {
-    ...config,
+    ...rest,
     locales: [...new Set(config.locales)],
-    localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
+    localePrefix,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
+    // 5.6: inert under `never` (no URL has a prefix), as the shared normalization drops it
+    ...(localePrefixes &&
+      Object.keys(localePrefixes).length > 0 &&
+      hasPrefixes(localePrefix) && { localePrefixes: localePrefixes as Record<string, string> }),
   };
   if (__DEV__) {
     for (const page of Object.values(routing.pathnames)) if (page) Object.freeze(page);

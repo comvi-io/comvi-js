@@ -48,7 +48,9 @@ export function LocaleParams({ value }: LocaleParamsProps): null {
   // The page the values belong to, without the locale prefix (the `as-needed` strip of
   // `/en/…` is the same page). Bound when the values are given; a new pathname with the same
   // values (a layout or template kept mounted) drops them: they never reach another URL.
-  const path = routing ? stripLocalePrefix(pathname, routing.locales) : pathname;
+  const path = routing
+    ? stripLocalePrefix(pathname, routing.locales, routing.localePrefixes)
+    : pathname;
   const bound = useRef<{ json: string; path: string; entry?: object }>(undefined);
   useEffect(() => {
     if (!store) return;

@@ -35,7 +35,7 @@ export function usePathname(): string {
   const locale = useLocale();
 
   if (routing) {
-    const publicPathname = stripLocalePrefix(pathname, routing.locales);
+    const publicPathname = stripLocalePrefix(pathname, routing.locales, routing.localePrefixes);
     return getCanonicalPathname(publicPathname, routing, locale);
   }
 
@@ -247,7 +247,9 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const entry = useSyncExternalStore(store.subscribe, store.get, none);
   // Values are for the page they were given on only.
   const values =
-    entry && routing && entry.pathname === stripLocalePrefix(pathname, routing.locales)
+    entry &&
+    routing &&
+    entry.pathname === stripLocalePrefix(pathname, routing.locales, routing.localePrefixes)
       ? entry.value
       : undefined;
   // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after

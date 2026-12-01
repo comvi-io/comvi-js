@@ -50,6 +50,13 @@ export interface RoutingConfig<T extends string = string> {
    */
   pathnames?: Pathnames<T>;
   /**
+   * A custom URL prefix per locale, one segment after `/` (`{ "en-GB": "/uk" }`): every URL of
+   * the locale carries it in place of the code (`/uk/about`). The cookie, the `[locale]` folder,
+   * hreflang and `useLocale()` keep the CODE. A code that has a custom prefix is no prefix
+   * (`/en-GB/about` goes as written). Ignored under `localePrefix: "never"`.
+   */
+  localePrefixes?: Partial<Record<T, string>>;
+  /**
    * The trailing slash of every URL Comvi generates (links, `getPathname`, alternates, the
    * middleware's `Location`): `true` ends it with `/` (`/de/about/`, the root `/de/`; never
    * after a last segment with a dot, `/files/a.pdf`), `false` with none. Unset: as written.
@@ -80,6 +87,8 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
   pathnames: P;
   /** As written in `defineRouting`; unset: the slash as written. */
   trailingSlash?: boolean;
+  /** As written in `defineRouting`; absent under `localePrefix: "never"` (inert there) or when empty. */
+  localePrefixes?: Readonly<Record<string, string>>;
 }
 
 /**
