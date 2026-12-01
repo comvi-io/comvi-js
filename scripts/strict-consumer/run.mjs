@@ -586,6 +586,40 @@ const cases = [
         ],
       }),
   },
+  {
+    // K2 review item 5: a one-package Next app types its wrapper hook from `@comvi/next` alone.
+    name: "K. a Next app: a generic wrapper hook typed by NsArg from @comvi/next",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/next"],
+        locales: { "en.json": CATALOG, "shop/en.json": SHOP },
+        lines: [
+          'import { useI18n, type NsArg } from "@comvi/next";',
+          "const useFeature = <N extends NsArg<string>>(ns: N) => useI18n(ns);",
+          "export function C() {",
+          '  useFeature("shop").t("cart.title", { count: 1 });',
+          '  useFeature("shop").t("hello"); // error',
+          '  useFeature("shpo"); // error',
+          "}",
+          "",
+        ],
+      }),
+  },
+  {
+    // The same for a Nuxt app, whose composables are auto-imported: the type is `@comvi/nuxt`'s.
+    name: "L. a Nuxt app: NsArg from @comvi/nuxt names the declared namespaces",
+    run: () =>
+      linesCase({
+        declares: ["@comvi/nuxt"],
+        locales: { "en.json": CATALOG, "shop/en.json": SHOP },
+        lines: [
+          'import type { NsArg } from "@comvi/nuxt";',
+          'export const shop: NsArg<string> = "shop";',
+          'export const typo: NsArg<string> = "shpo"; // error',
+          "",
+        ],
+      }),
+  },
 ];
 
 const failures = [];

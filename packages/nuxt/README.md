@@ -126,6 +126,7 @@ a name held in a `string` passes `load()`, `add()` and `has()` unchecked
 of `nuxt.config` is not checked by the types: the module reports a misspelt one when it builds.
 Catalogs with no `default` namespace take `useI18n("<namespace>")` and `useTranslation(event,
 { ns })`: the bare calls are type errors there.
+A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 

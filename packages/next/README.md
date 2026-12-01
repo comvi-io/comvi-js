@@ -255,6 +255,7 @@ of the `namespaces` array. A name held in a `string` passes `load()`, `add()`, `
 ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). Catalogs with no
 `default` namespace take `getI18n({ ns: "<namespace>" })` and `useI18n("<namespace>")`: the bare
 calls are type errors there.
+A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 
 ## Load from Comvi
 
