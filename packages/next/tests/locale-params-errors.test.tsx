@@ -62,6 +62,33 @@ describe("development: the error where the values are given", () => {
     ).toBe(want);
   });
 
+  it("X3: a page must be listed; `{}` is enough (same URL in every locale, parameters known)", () => {
+    const listed = { ...MAP, pathnames: { ...MAP.pathnames, "/post/[slug]": {} } };
+    nav.pathname = "/post/hello";
+    expect(
+      code(() =>
+        renderToString(
+          <I18nProvider payload={payloadFor("en")} routing={listed}>
+            <LocaleParams value={{ de: { slug: "hallo" } }} />
+          </I18nProvider>,
+        ),
+      ),
+    ).toBe("no error");
+    expect(
+      switchLocalePath(defineRouting(listed), "/post/hello", "en", "de", { de: { slug: "hallo" } }),
+    ).toBe("/de/post/hallo");
+    // the same page not listed: an error in development, not a silent no-op
+    expect(
+      code(() =>
+        renderToString(
+          <I18nProvider payload={payloadFor("en")} routing={MAP}>
+            <LocaleParams value={{ de: { slug: "hallo" } }} />
+          </I18nProvider>,
+        ),
+      ),
+    ).toBe("param_unknown");
+  });
+
   it("undefined keeps the current value; no error", () => {
     expect(
       getAlternates(routing, {

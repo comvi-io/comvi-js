@@ -429,6 +429,9 @@ export const config = {
 };
 ```
 
+With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware did not run
+on the base path's root (`/base/`; observed on Next.js 15.5 with `trailingSlash: true`).
+
 ### Pages outside i18n and locales switched off: `false`
 
 ```ts title="src/i18n/routing.ts" check=group=next-c1
@@ -507,7 +510,10 @@ A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`)
 `<LocaleParams value>` with its values; `useSwitchLocalePath()` gives a locale switcher the
 current page's URL in each locale with them, and `getAlternates()` takes the same map as `params`.
 List every locale, the default included: a locale left out keeps the current page's value, so
-the English link of the German page would carry the German slug:
+the English link of the German page would carry the German slug. The page must be a key of
+`pathnames` (`"/post/[slug]": {}` is enough when its URL is the same in every locale): the
+middleware and the links read URLs as text, so only a listed page has parameters Comvi knows. On a
+page that is not listed `<LocaleParams>` throws `param_unknown` in development:
 
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
 import type { Metadata } from "next";
@@ -544,8 +550,8 @@ export function LocaleSwitcher() {
 
 `switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
 redirects to the public one) and the public URL for the current one; `""` where the page has no
-URL in that locale, which `<Link>` with a `locale` renders as the inert link (without `locale`,
-`href=""` is the current locale's root). `<Link locale>` reads a path written with a locale's prefix in that locale,
+URL in that locale, which `<Link>` renders as the inert link (`href=""` is always "no URL", with
+or without `locale`; `push("")`, `replace("")` and `prefetch("")` do nothing). `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
@@ -690,12 +696,17 @@ export default async function Page({ params }: Props) {
 
 - `locale` is required: a Server Component has no current locale to fall back to.
 - `href` is what `<Link>` takes: a path, Next.js's URL object, or a template with `params`.
-- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): the
-  middleware records the locale in the cookie and redirects to the public URL. Use it to change the
-  visitor's language from a Server Action.
+- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): when
+  the browser loads it as a page, the middleware records the locale in the cookie and redirects to
+  the public URL.
 - The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
   in a Server Action. The redirect writes no cookie itself.
-- Next.js adds `basePath`; Comvi does not.
+- Next.js adds `basePath` in a Server Component and a Server Action; Comvi does not. In a Route
+  Handler Next.js adds none, to its own `redirect()` either: return
+  `NextResponse.redirect(new URL(basePath + getPathname({ href, locale }), request.url))` there.
+- TypeScript ends the code path at a call of a function declared `never` only when its type is
+  written out; `redirect` comes from a destructuring, so write `return redirect(...)` where the
+  code after it must be unreachable.
 - An href with no URL in that locale (a page `false` there, or `""`, a path function's "no URL")
   throws `no_url` naming the href and the locale, and an unknown locale throws `unknown_locale`:
   a redirect to nowhere is a bug.

@@ -20,6 +20,7 @@ import {
   normalizeLocaleDetection,
   pageUrl,
   pathOf,
+  redirectStatus,
   resolveAcceptLanguage,
   resolveHref,
   resolvePath,
@@ -33,14 +34,20 @@ import {
 
 const rows = RESPONSE_CASES.filter((row) => row.settings.pathnames && row.request.path !== "/");
 
-function answer({ settings, request, detectLocale }: ResponseCase) {
+function answer({ settings, request, detectLocale, kind }: ResponseCase) {
   const map = settings.pathnames as PathnamesMap;
   const mode = settings.localePrefix ?? "as-needed";
   // `U` of design note B.1: every locale under `never`, the one unprefixed route table.
   const unprefixed = unprefixedLocales(mode, POLICY_LOCALES);
   validatePathnames(map, POLICY_LOCALES, "@comvi/test", { emptyRest: false, unprefixed });
   const c = compilePathnames(map, false)!;
-  const routing = { defaultLocale: "en", localePrefix: mode };
+  // 5.7: the slash policy; 5.9: the configured status
+  const routing = {
+    defaultLocale: "en",
+    localePrefix: mode,
+    trailingSlash: settings.trailingSlash,
+  };
+  const code = settings.redirectStatusCode;
   const { locale: urlLocale, rest } = splitLocalePrefix(request.path, POLICY_LOCALES);
   const config = {
     locales: [...POLICY_LOCALES],
@@ -48,24 +55,27 @@ function answer({ settings, request, detectLocale }: ResponseCase) {
     localePrefix: mode,
     localeDetection: normalizeLocaleDetection(settings.localeDetection),
   };
-  const read = (source: string) =>
+  // the adapters' reader: Accept-Language matched against the candidates given (X1)
+  const read = (source: string, candidates: readonly string[] = POLICY_LOCALES) =>
     source === "cookie"
       ? request.cookies?.[DEFAULT_COOKIE]
       : source === "accept-language" && request.headers?.["accept-language"]
-        ? resolveAcceptLanguage(request.headers["accept-language"], POLICY_LOCALES)
+        ? resolveAcceptLanguage(request.headers["accept-language"], candidates)
         : undefined;
   const slug = mode === "never" && !urlLocale ? slugLocale(c, rest) : undefined;
   // step 1 of 2.4: the app's own detector (Next), else the shared steps
-  let { locale } = detectLocale
-    ? { locale: detectLocale }
+  const selected = detectLocale
+    ? { locale: detectLocale, via: "custom" as const }
     : selectLocale(config, request.path, read, slug);
+  let { locale } = selected;
+  let reselected = false;
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   if (r && r.t === 2) {
     if (urlLocale) return { status: 404, location: null, locale };
-    const own = pathOf(c, r, locale)!;
-    return own === rest
+    const own = finishUrl({ ...routing, localePrefix: "never" }, pathOf(c, r, locale)!, locale);
+    return same(own, rest)
       ? { status: 200, location: null, locale: null }
-      : { status: 307, location: own, locale: null };
+      : { status: redirectStatus(selected.via, false, code), location: own, locale: null };
   }
   let page = r && r.t === 0 ? r : undefined;
   if (r && r.t === 1) {
@@ -76,14 +86,26 @@ function answer({ settings, request, detectLocale }: ResponseCase) {
     if (!ok(again.locale)) return { status: 404, location: null, locale };
     locale = again.locale;
     page = { t: 0, key: r.key, captures: r.captures, via: 2 };
+    reselected = true;
   }
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
-  return {
-    status: want === request.path ? 200 : 307,
-    location: want === request.path ? null : want,
-    locale,
-  };
+  if (same(want, request.path)) return { status: 200, location: null, locale };
+  // 5.9 after the cookie decision (the adapters' rule): a document load records a choice
+  // that is not implied or reselected; a redirect that drops the prefix counts as writing.
+  const writes =
+    kind !== "fetch" &&
+    !reselected &&
+    selected.via !== "implied" &&
+    settings.localeCookie !== false &&
+    request.cookies?.[DEFAULT_COOKIE] !== locale;
+  const drops = !!urlLocale && !splitLocalePrefix(want, POLICY_LOCALES).locale;
+  const status = redirectStatus(reselected ? "detected" : selected.via, writes || drops, code);
+  return { status, location: want + (request.query ? queryOf(request.query) : ""), locale };
 }
+
+/** Two paths a request answers alike: one trailing slash apart at most. */
+const same = (a: string, b: string) => a === b || a + "/" === b || a === b + "/";
+const queryOf = (q: Record<string, string>) => "?" + new URLSearchParams(q).toString();
 
 describe("matrix rows with pathnames, through the core", () => {
   it("there are such rows: prefixed ones, unprefixed ones under never, and the rows of 5.3", () => {
@@ -91,7 +113,7 @@ describe("matrix rows with pathnames, through the core", () => {
     expect(rows.some((row) => row.settings.localePrefix === "never")).toBe(true);
     expect(
       rows.filter((row) => JSON.stringify(row.settings.pathnames).includes("false")).length,
-    ).toBe(21);
+    ).toBe(26);
   });
 
   it.each(rows.filter((row) => row.switchTo === undefined))("$why", (row) => {

@@ -1,4 +1,7 @@
-import { redirect as nextRedirect } from "next/navigation.js";
+// What Next itself aliases `next/navigation` to in its server layers (`create-compiler-aliases`,
+// Next 15 and 16): the full `next/navigation.js` brings the client router's contexts, which a
+// Route Handler of Next 16 cannot load (lot D2 probe: `next build` fails on such a route).
+import { redirect as nextRedirect } from "next/dist/api/navigation.react-server.js";
 import { requireUrl, routingError } from "@comvi/locale-routing";
 import type { Href, HrefPathname, Routing } from "./types";
 import { getSwitchRouting } from "./localeSwitch";

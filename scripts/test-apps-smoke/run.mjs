@@ -62,6 +62,32 @@ const NEXT_ENV = {
   NEXT_PUBLIC_COMVI_E2E_CATALOGS: MOCK_URL,
   NEXT_TELEMETRY_DISABLED: "1",
 };
+/**
+ * Lot D2: the variant build of each Next app (`.next-d2`): next.config `trailingSlash: true` and
+ * `basePath: "/base"`, the routing's `trailingSlash: true`, `redirectStatusCode: 308`. Served
+ * after the main scenarios and driven by `next-d2.spec.ts`.
+ */
+const D2_ENV = { COMVI_E2E_D2: "1", NEXT_PUBLIC_COMVI_E2E_D2: "1" };
+/** `createRedirect` (5.1) in the main build: a Server Component and a Route Handler. */
+function nextChecks() {
+  return [
+    {
+      name: "createRedirect in a Server Component: 307 to the localized URL, no cookie of its own",
+      path: "/de/r",
+      headers: { cookie: "comvi_locale=de" },
+      status: 307,
+      redirect: "/de/p/ueber-uns",
+      noSetCookie: true,
+    },
+    {
+      name: "createRedirect in a Route Handler: 307 to the localized URL",
+      path: "/api/r",
+      status: 307,
+      redirect: "/de/p/ueber-uns",
+      noSetCookie: true,
+    },
+  ];
+}
 const NUXT_ENV = { NUXT_COMVI_SOURCE: MOCK_URL, NUXT_TELEMETRY_DISABLED: "1" };
 
 const EN_TITLE = "Comvi i18n Example";
@@ -161,7 +187,12 @@ function neverChecks() {
 }
 
 const APPS = {
-  next: { kind: "next", framework: "next", major: 15, checks: commonChecks({ lang: NEXT_LANG }) },
+  next: {
+    kind: "next",
+    framework: "next",
+    major: 15,
+    checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
+  },
   next16: {
     kind: "next",
     framework: "next",
@@ -170,7 +201,7 @@ const APPS = {
     requireFiles: ["src/proxy.ts"],
     forbidFiles: ["src/middleware.ts"],
     sameSrcAs: "next",
-    checks: commonChecks({ lang: NEXT_LANG }),
+    checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
   },
   nuxt: {
     kind: "nuxt",
@@ -319,7 +350,7 @@ function freePort() {
   });
 }
 
-function startServer(app, dir, port) {
+function startServer(app, dir, port, extraEnv = {}) {
   const [command, args] =
     app.kind === "next"
       ? [
@@ -338,6 +369,7 @@ function startServer(app, dir, port) {
     env: {
       ...process.env,
       ...(app.kind === "next" ? NEXT_ENV : NUXT_ENV),
+      ...extraEnv,
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "production",
@@ -469,7 +501,9 @@ function htmlAttr(body, attr) {
 /** Every way `response` differs from `check`; empty means it passed. */
 export function evaluate(check, response) {
   const problems = [];
-  const { status, location, body } = response;
+  const { status, location, body, setCookie = [] } = response;
+  if (check.noSetCookie && setCookie.length > 0)
+    problems.push(`writes a cookie: ${setCookie.join("; ")}`);
   if (check.redirect !== undefined) {
     if (![301, 302, 303, 307, 308].includes(status))
       problems.push(`status ${status}, expected a redirect`);
@@ -858,7 +892,7 @@ function run(command, args, options) {
 }
 
 /** Runs `next.spec.ts` / `nuxt.spec.ts` against the served app; its output on failure. */
-async function browserScenarios(name, app, dir, base) {
+async function browserScenarios(name, app, dir, base, spec = app.spec ?? `${app.kind}.spec.ts`) {
   const run_ = await run(
     path.join(ROOT, "node_modules/.bin/playwright"),
     ["test", "-c", path.join(HERE, "playwright.config.ts")],
@@ -871,7 +905,7 @@ async function browserScenarios(name, app, dir, base) {
         E2E_APP_DIR: dir,
         E2E_LOCALES_DIR: LOCALES,
         E2E_OUTPUT_DIR: path.join(ROOT, "test-results/test-apps-smoke", name),
-        E2E_SPEC: app.spec ?? `${app.kind}.spec.ts`,
+        E2E_SPEC: spec,
       },
     },
   );
@@ -882,10 +916,10 @@ async function browserScenarios(name, app, dir, base) {
 }
 
 /** Starts the app's server on a free port; one retry if the port was taken in between. */
-async function startReady(app, dir) {
+async function startReady(app, dir, extraEnv = {}) {
   for (let attempt = 1; ; attempt += 1) {
     const port = await freePort();
-    const server = startServer(app, dir, port);
+    const server = startServer(app, dir, port, extraEnv);
     try {
       await waitUntilUp(server, `http://127.0.0.1:${port}`);
       return server;
@@ -940,6 +974,7 @@ async function smoke(name) {
           problems = evaluate(check, {
             status: res.status,
             location: res.headers.get("location"),
+            setCookie: res.headers.getSetCookie(),
             body: await res.text(),
           });
         } catch (error) {
@@ -963,6 +998,33 @@ async function smoke(name) {
     });
   } finally {
     await server.stop();
+  }
+  if (app.kind === "next") {
+    // Lot D2: the variant build, its own server and spec.
+    let variant;
+    try {
+      variant = await startReady(app, dir, D2_ENV);
+    } catch (error) {
+      results.push({
+        name: "server start (D2 variant)",
+        problems: [error.message, ...(error.log ?? []).slice(-20)],
+      });
+      return results;
+    }
+    try {
+      results.push({
+        name: "next-d2.spec.ts (lot D2: trailingSlash, redirectStatusCode, createRedirect; basePath)",
+        problems: await browserScenarios(
+          `${name}-d2`,
+          app,
+          dir,
+          `http://localhost:${variant.port}`,
+          "next-d2.spec.ts",
+        ),
+      });
+    } finally {
+      await variant.stop();
+    }
   }
   return results;
 }
@@ -1025,6 +1087,21 @@ async function main() {
       console.log(
         `test-apps-smoke: next build of ${name} with a bad pathnames map fails with (shape), as it must`,
       );
+      // Lot D2 (5.7): routing `trailingSlash: true` beside next.config's default fails the build.
+      fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+      const mismatch = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        env: { ...process.env, ...NEXT_ENV, COMVI_E2E_SLASH_MISMATCH: "1" },
+      });
+      if (mismatch.status === 0 || !/\(slash_mismatch\)/.test(mismatch.stdout + mismatch.stderr)) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with a trailing-slash mismatch did not fail with (slash_mismatch) (exit ${mismatch.status})\n${(mismatch.stdout + mismatch.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      console.log(
+        `test-apps-smoke: next build of ${name} with a trailing-slash mismatch fails with (slash_mismatch), as it must`,
+      );
       fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
       const next = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
         cwd: dir,
@@ -1033,6 +1110,18 @@ async function main() {
       });
       if (next.status !== 0) {
         console.error(`test-apps-smoke: next build of ${name} failed (exit ${next.status})`);
+        process.exit(1);
+      }
+      fs.rmSync(path.join(dir, ".next-d2"), { recursive: true, force: true });
+      const variant = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        stdio: "inherit",
+        env: { ...process.env, ...NEXT_ENV, ...D2_ENV },
+      });
+      if (variant.status !== 0) {
+        console.error(
+          `test-apps-smoke: next build of ${name} (D2 variant) failed (exit ${variant.status})`,
+        );
         process.exit(1);
       }
     }

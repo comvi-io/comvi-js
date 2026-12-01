@@ -84,18 +84,13 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // link of design note D.6, a plain `<a>` without `href` that does nothing when activated.
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
-  // `href=""` WITH a `locale` is a path function's "no URL" (`useSwitchLocalePath`): inert.
-  // Without `locale` it keeps its meaning (the current locale's root).
+  // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with
+  // or without a `locale` (X2: as NuxtLink renders `to=""`, so both adapters agree).
   const pathname =
-    href === "" && targetLocale !== undefined
-      ? ""
-      : typeof localizedHref === "string"
-        ? localizedHref
-        : localizedHref.pathname;
+    href === "" ? "" : typeof localizedHref === "string" ? localizedHref : localizedHref.pathname;
   if (pathname === "") {
     if (href !== "")
-      if (href !== "")
-        warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
+      warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))
       if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;

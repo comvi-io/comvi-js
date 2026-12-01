@@ -177,10 +177,22 @@ describe("N4: <Link> and getPathname agree on every href", () => {
     ["about", "about"],
     ["./x", "./x"],
     ["../x", "../x"],
-    ["", "/de"],
   ])("%j -> %j", (href, expected) => {
     expect(getPathname({ locale: "de", href })).toBe(expected);
     expect(linkHref(href, MAP)).toBe(expected);
+  });
+
+  it('"": getPathname gives the root; <Link href=""> is the inert link (X2), never rendered by Next', () => {
+    expect(getPathname({ locale: "de", href: "" })).toBe("/de");
+    render(
+      <I18nProvider payload={payloadFor("de")} routing={MAP}>
+        <Link href="" data-testid="empty">
+          x
+        </Link>
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId("empty").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByTestId("a")).toBeNull();
   });
 });
 

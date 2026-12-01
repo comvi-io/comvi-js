@@ -147,11 +147,12 @@ export function createMiddleware(config: MiddlewareConfig) {
     // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
     const custom = customDetector ? customDetector(request) : undefined;
     const config = { locales, defaultLocale, localePrefix, localeDetection: detection };
-    const read = (source: LocaleDetectionSource) =>
+    // `candidates`: the locales a reselection may still choose (X1), else every locale.
+    const read = (source: LocaleDetectionSource, candidates: readonly string[] = locales) =>
       detectFromSource(
         request,
         source,
-        locales,
+        candidates,
         defaultLocale,
         cookie ? cookie.name : undefined,
         headerName,
