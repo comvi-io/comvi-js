@@ -3059,3 +3059,33 @@ rebaseline: `fw-next-middleware-edge-plugins`, budget 6,799 → 7,158 = ceil(6,8
 - React (+27 to +31): the production `no_provider` error in place of `c is not iterable`.
 - Nuxt server rows with domains (+174/+181): plus the matched configured domain in the payload
   and the Link header's matched-route rule.
+
+## 2026-12-02 library fix round of the release review (`release/0.8-rfix-lib`, Node v24.22.1)
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured against
+a build of the round's base `34fc72b5` (same Node, same harness). Five rows were over and are
+re-baselined (budget = ceiling = ceil(measured × 1.05); the over-core caps = ceil(increment × 1.05)):
+
+| Row                      | before | after | delta | over core-icu-cdn: cap before → after |
+| ------------------------ | -----: | ----: | ----: | ------------------------------------- |
+| react-icu-cdn            |  6,503 | 6,549 |   +46 | +691 → +753 (measured +717)           |
+| vue-icu-cdn              |  6,621 | 6,668 |   +47 | +806 → +878 (measured +836)           |
+| solid-icu-cdn            |  6,704 | 6,750 |   +46 | +899 → +964 (measured +918)           |
+| svelte-icu-cdn           |  7,196 | 7,368 |  +172 | +1,387 → +1,613 (measured +1,536)     |
+| fw-svelte-full-composite |  9,323 | 9,487 |  +164 | (no cap)                              |
+
+What costs the bytes, measured by taking each piece out again:
+
+- Reports name the package the app installed (`reporter()` in the core, a name set by each
+  binding): core rows +2 to +4; React's own messages and its call +27 (react-icu-cdn 6,522
+  without them); the other bindings about the same.
+- `cdn()` removes its abort listener when a load settles: the rest of core-icu-cdn's +14 (and the
+  `+14` of every row with `cdn()`).
+- Svelte only, +126 (svelte-icu-cdn 7,242 without it): the development warning for an `ns` prop on
+  a bound `<T>`. The harness bundles with esbuild, which does not fold `esm-env`'s `DEV` across
+  modules; webpack and Vite production bundles carry none of it (bundler-matrix asserts the
+  warning's text absent from every binding's production bundle). React, Vue and Solid build it
+  out with `__DEV__`: 0 B there.
+- `@comvi/next` rows (+28 to +164, under their budgets): the reporter name, the server stubs
+  that throw for a hook or `<T>` in a Server Component (server rows), the first-child `Setup` of
+  the client provider, and a signal per load in `createGetI18n`.
