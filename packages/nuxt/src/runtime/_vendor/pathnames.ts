@@ -199,8 +199,7 @@ export const routingWork = { compile: 0, tests: 0, capped: 0 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
 declare const __DEV__: boolean | undefined;
-/** Counting is development work: Next's production build drops it (B1r item 17). */
-const counting = typeof __DEV__ === "undefined" || __DEV__;
+/** Counting is development work: Next's production build folds the test to `false` and drops it (B1r item 17). */
 
 const cache = new WeakMap<object, [Compiled?, Compiled?]>();
 const isLiteral = (t: Template) => !t.t && t.f.every((s) => typeof s === "string");
@@ -215,12 +214,16 @@ export function compilePathnames(
   emptyRest: boolean,
 ): CompiledPathnames | undefined {
   // A hand-built `Routing` reaches here unvalidated: a template outside the grammar is the
-  // validator's configuration error, named by the grammar's adapter (B1r item 7).
-  const parse = (path: string, where: string): Template => {
+  // validator's configuration error, named by the grammar's adapter (B1r item 7). In the
+  // development build, like every configuration check that reaches the Edge (lot A's
+  // placement: production runs what development accepted).
+  const parse = (path: string, key: string, locale?: string): Template => {
     const t = parseTemplate(path, emptyRest);
-    if (Array.isArray(t))
+    if ((typeof __DEV__ === "undefined" || __DEV__) && Array.isArray(t)) {
+      const where = '`pathnames["' + key + '"]' + (locale ? '["' + locale + '"]' : "") + "`";
       throw routingError(emptyRest ? "@comvi/nuxt" : "@comvi/next", t[0], where, t[1]);
-    return t;
+    }
+    return t as Template;
   };
   if (!p) return undefined;
   let entry = cache.get(p);
@@ -228,7 +231,7 @@ export function compilePathnames(
   if (c) return c as never;
   const keys = Object.keys(p);
   if (!keys.length) return undefined;
-  if (counting) routingWork.compile++;
+  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.compile++;
   c = {
     p: new Map(),
     k: new Map(),
@@ -241,8 +244,7 @@ export function compilePathnames(
   };
   let patterns = false;
   for (const key of keys) {
-    const at = '`pathnames["' + key + '"]';
-    const page: Page = { k: parse(key, at + "`"), v: new Map() };
+    const page: Page = { k: parse(key, key), v: new Map() };
     c.p.set(key, page);
     const literal = isLiteral(page.k);
     if (literal) c.k.set(encodePath(key), key);
@@ -254,7 +256,7 @@ export function compilePathnames(
     for (const locale in byLocale) {
       const value = byLocale[locale];
       if (typeof value !== "string") continue;
-      page.v.set(locale, parse(value, at + '["' + locale + '"]`'));
+      page.v.set(locale, parse(value, key, locale));
       c.v.add(locale);
       if (!literal) continue;
       const encoded = encodePath(value);
@@ -309,7 +311,7 @@ function split(path: string): Split | undefined {
 
 /** The captures of a URL against a template, or `undefined`. */
 function match(t: Template, s: Split): Record<string, string | string[]> | undefined {
-  if (counting) routingWork.tests++;
+  if (typeof __DEV__ === "undefined" || __DEV__) routingWork.tests++;
   const k = t.f.length;
   const len = s.r.length;
   if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t) || (len > k + 1 && t.t === 1)) return;
@@ -445,7 +447,7 @@ export function resolvePath(
   for (let n = c.b; ;) {
     if (isLiteral(c.p.get(hit.key)!.k)) break;
     if (n-- === 0) {
-      if (counting) routingWork.capped++;
+      if (typeof __DEV__ === "undefined" || __DEV__) routingWork.capped++;
       break;
     }
     // (A root canonical or public path cannot come from a validated map; it ends the walk.)
