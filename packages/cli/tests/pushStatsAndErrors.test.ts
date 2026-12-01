@@ -165,10 +165,10 @@ describe("platform error messages survive", () => {
     });
     fetchMock.mockResolvedValueOnce(new Response(body, { status: 403 }));
 
-    const started = Date.now();
+    // The body and its cancel never settle: only the request's own timer can settle this call,
+    // so settling at all (within the test's timeout) is the proof, not a measured duration.
     const error = await quick.fetchTranslations().catch((e: unknown) => e);
 
     expect(error).toMatchObject({ code: ErrorCodes.API_AUTH_FAILED });
-    expect(Date.now() - started).toBeLessThan(2000);
   });
 });

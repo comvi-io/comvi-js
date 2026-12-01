@@ -586,7 +586,8 @@ const cases = [
       }),
   },
   {
-    // N1: no `default` namespace — `t` and the `<T>` of `useI18n()` take a key with its `ns`.
+    // N1: no `default` namespace — `t` and the exported `<T>` take a key with its `ns`; the `T`
+    // of `useI18n("shop")` always reads `shop`: only the exported `<T>` takes `ns`.
     name: "I. a React app whose catalogs declare no default namespace: named hooks, ns required",
     run: () =>
       linesCase({

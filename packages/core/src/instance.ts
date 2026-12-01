@@ -150,8 +150,11 @@ export interface I18n {
   readonly ready: Promise<void>;
   /**
    * Translates in the `default` namespace; `{ ns, locale }` in the params switch them per
-   * call and `{ markers: false }` keeps an editor session from marking the output. `ns`,
-   * `locale` and `markers` are reserved names: a message cannot have params called so.
+   * call and `{ markers: false }` keeps an editor session from marking the output.
+   * `ns`, `locale` and `markers` are options of the call, never params of the message; `default` is kept for a future option. A message param or tag may not
+   * have one of those names, nor one `<T>` keeps for itself: `i18nKey` (`i18n-key`), `components`,
+   * `key`, `ref` and Vue's `ref_for`, `ref_key` and `onVnode…` hooks. The type generator and
+   * `comvi check` refuse them.
    *
    * With no message for the key in the locale's chain it returns what `missing(key, locale,
    * ns)` returns (default: the key) — also while the key's namespace is still loading or has
