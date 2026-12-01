@@ -443,6 +443,7 @@ export function prefixPath(
   locale: string,
   defaultLocale: string,
   localePrefix: LocalePrefixMode,
+  localePrefixes?: LocalePrefixes,
 ): string {
-  return finishUrl({ defaultLocale, localePrefix }, path, locale);
+  return finishUrl({ defaultLocale, localePrefix, localePrefixes }, path, locale);
 }

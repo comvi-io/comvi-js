@@ -3046,7 +3046,7 @@ const stripLocalePrefixText = (dc: DomainCase, path: string) =>
 
 describe("the property gate with domains (D1, its own stream)", () => {
   const result = runDomainGate(domainCorpus());
-  it("every request: the reference's answer, at most ONE response to the page, absolute URLs on configured domains, alternates on the homes", () => {
+  it("every request: the reference's answer; the bound across domains (two responses at most: the domain change with the path, then the destination's prefix drop); absolute URLs on configured domains; alternates on the homes", () => {
     expect(result.failures, result.failures.join("\n")).toEqual([]);
   });
   it("is not vacuous", () => {

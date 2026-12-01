@@ -129,7 +129,7 @@ describe("checkLocalePrefixes", () => {
     [{ "en-GB": "/DE" }, "prefix_taken"],
     [{ "en-GB": "/uk", de: "/UK" }, "prefix_taken"],
     [{ fr: "/fr" }, "unknown_locale"],
-    [["/uk"], "invalid_value"],
+    [["/uk"], "page_not_object"],
   ])("%j -> %s", (p, code) => {
     expect(check(p)).toThrow(expect.objectContaining({ code }));
   });
@@ -143,5 +143,26 @@ describe("2.2: a key or value may not start with a prefix either", () => {
         prefixes: PREFIXES,
       }),
     ).toThrow(expect.objectContaining({ code: "locale_segment" }));
+  });
+});
+
+describe("review N10, S4c: messages name a prefix as a prefix; prefixPath writes the prefix", () => {
+  it("a path starting with a custom prefix names it as the prefix of its locale", () => {
+    expect(() =>
+      validatePathnames({ "/uk/about": {} }, LOCALES, "@comvi/next", {
+        emptyRest: false,
+        prefixes: PREFIXES,
+      }),
+    ).toThrow(/must not start with a locale code \("uk", the custom prefix of "en-GB"\)/);
+  });
+  it("localePrefixes of the wrong shape: an object of locales", () => {
+    expect(() => checkLocalePrefixes(["/uk"], LOCALES, "@comvi/next")).toThrow(
+      /`localePrefixes` must be an object of locales\.$/,
+    );
+  });
+  it("prefixPath takes the prefixes (Nuxt's lot A callers write the prefix, never the code)", async () => {
+    const { prefixPath } = await import("../src/index");
+    expect(prefixPath("/about", "en-GB", "en", "as-needed", PREFIXES)).toBe("/uk/about");
+    expect(prefixPath("/about", "en-GB", "en", "as-needed")).toBe("/en-GB/about");
   });
 });

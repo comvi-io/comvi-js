@@ -249,7 +249,8 @@ const TOP_REPLACED: Record<string, string> = { alternateLinks: "`use: [alternate
 /**
  * Reject what the contract does not have: a top-level key outside `allowed`, an
  * allowed key whose release has not come yet (`later`), a `localePrefix` outside
- * the three modes, and an unknown key inside `localeCookie` / `localeDetection`.
+ * the four modes (`prefix_and_default` `later` where `ADAPTER_LATER_VALUES` says), and an unknown
+ * key inside `localeCookie` / `localeDetection`.
  * `prefix` is how the app wrote the options' place (`"comvi."` in Nuxt).
  */
 export function checkRoutingOptions(

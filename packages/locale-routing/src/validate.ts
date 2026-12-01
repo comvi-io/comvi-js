@@ -244,19 +244,23 @@ export function validatePathnames(
     const first = segments[1]!;
     // The prefix is read in any case (B1r2 item 5), in every mode (under `never` too, where a
     // leading locale code is read as a prefix and removed): so is this rule (B1r3).
-    const code =
-      locales.find((l) => l.toLowerCase() === first.toLowerCase()) ||
-      locales.find(
-        (l) =>
-          typeof opts?.prefixes?.[l] === "string" &&
-          opts.prefixes[l]!.slice(1).toLowerCase() === first.toLowerCase(),
-      );
-    if (code !== undefined)
+    const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
+    // 5.6: a custom prefix is named as one (review N10)
+    const prefixOwner = locales.find(
+      (l) =>
+        typeof opts?.prefixes?.[l] === "string" &&
+        opts.prefixes[l]!.slice(1).toLowerCase() === first.toLowerCase(),
+    );
+    if (code !== undefined || prefixOwner !== undefined)
       throw routingError(
         pkg,
         "locale_segment",
         where,
-        code === first ? ` ("${first}")` : ` ("${first}", the locale "${code}")`,
+        code === undefined
+          ? ` ("${first}", the custom prefix of "${prefixOwner}")`
+          : code === first
+            ? ` ("${first}")`
+            : ` ("${first}", the locale "${code}")`,
       );
     const t = parseTemplate(path, !!opts && opts.emptyRest);
     if (Array.isArray(t)) throw routingError(pkg, t[0], where, t[1]);
@@ -633,7 +637,7 @@ export function checkLocalePrefixes(
   const at = (key?: string) =>
     "`" + prefix + "localePrefixes" + (key === undefined ? "" : '["' + key + '"]') + "`";
   if (typeof prefixes !== "object" || prefixes === null || Array.isArray(prefixes))
-    throw routingError(pkg, "invalid_value", at(), " an object of locales");
+    throw routingError(pkg, "page_not_object", at());
   const taken = new Map<string, string>();
   for (const l of locales) taken.set(l.toLowerCase(), l);
   const seen = new Map<string, string>();
