@@ -785,6 +785,42 @@ function baseChecks() {
   ];
 }
 
+/**
+ * Review R5 F-NUXT-1 (the `*-readme` stands): the README's Setup loader (a static import per
+ * catalog, `readme-layer`) in a Nitro route through `useTranslation(event)`, and on a page.
+ */
+const readmeStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-readme.spec.ts",
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_README: "1" },
+    dropFiles: ["app/comvi.i18n.ts"],
+  },
+  checks: [
+    {
+      name: "R5 F-NUXT-1 useTranslation in a Nitro route with the README's loader: translated",
+      path: "/api/translate",
+      headers: { cookie: "comvi_locale=de" },
+      status: 200,
+      json: { locale: "de", home: "Startseite", adminTitle: "Admin-Dashboard", hasHome: true },
+    },
+    {
+      name: "R5 F-NUXT-1 a page with the README's loader",
+      path: "/uk",
+      status: 200,
+      lang: "uk-UA",
+      has: [UK_HOME],
+    },
+  ],
+});
+
 /** A base-path stand: the `COMVI_E2E_BASE` variant of `from`, installed like a floor. */
 const baseStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   kind: "nuxt",
@@ -1032,6 +1068,13 @@ const APPS = {
     4,
     { nuxt: "4.0.0" },
     { node: 22, overrides: { nitropack: "2.12.9" } },
+  ),
+  "nuxt4-readme": readmeStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-readme": readmeStand(
+    "nuxt",
+    3,
+    { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
+    { node: 22 },
   ),
   "nuxt4-base": baseStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
   "nuxt3-base": baseStand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),

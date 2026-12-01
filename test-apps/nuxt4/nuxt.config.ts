@@ -42,6 +42,8 @@ const DOMAINS = process.env.COMVI_E2E_DOMAINS;
  * and the head under a base path.
  */
 const BASE = process.env.COMVI_E2E_BASE === "1";
+/** comvi-e2e (review R5 F-NUXT-1, the `*-readme` stands): the README's loader, from `./readme-layer`. */
+const README = process.env.COMVI_E2E_README === "1";
 const D1 = DOMAINS
   ? {
       domains: [
@@ -83,7 +85,11 @@ const initRule = (_options: unknown, nuxt: Hooks) =>
   });
 
 export default defineNuxtConfig({
-  extends: [...(D2 ? ["./layer"] : []), ...(STATIC === "inline" ? ["./static-layer"] : [])],
+  extends: [
+    ...(D2 ? ["./layer"] : []),
+    ...(STATIC === "inline" ? ["./static-layer"] : []),
+    ...(README ? ["./readme-layer"] : []),
+  ],
   modules: [
     "@comvi/nuxt",
     // comvi-e2e (review R2d S1): a later module that adds a cache rule in its own `nitro:config`,

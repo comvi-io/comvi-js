@@ -151,8 +151,17 @@ export async function useTranslation<NS extends string = "default">(
     byLocale.set(target, i18n);
   }
   const n = (ns || "default") as NS;
-  // A failure is reported through `onError`; `t()` renders the fallback chain's text or the key.
-  await i18n.load(n);
+  // A failure is reported through `onError`, and fails the route too (review R5 F-NUXT-1): a
+  // server route's answer is not a page that can show a fallback, so a loader that does not work
+  // in Nitro must not answer keys without a word.
+  const failed = await i18n.load(n);
+  if (failed)
+    throw Object.assign(
+      new Error(
+        `[@comvi/nuxt] useTranslation: the namespace "${n}" of "${i18n.locale}" failed to load: ${failed.message}`,
+      ),
+      { cause: failed },
+    );
   return {
     t: i18n.ns(n as never) as UseTranslationResult<NS>["t"],
     locale: i18n.locale,

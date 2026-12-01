@@ -64,14 +64,24 @@ export default defineNuxtConfig({
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
 fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
 
-The functions go to `comvi.i18n.ts` next to it. A dynamic import returns a module, so the loader
-returns its `default`, the catalog. Catalogs are nested or flat JSON, `locales/<ns>/<locale>.json`:
+The functions go to `comvi.i18n.ts` next to it. Catalogs are nested or flat JSON,
+`locales/<ns>/<locale>.json`. Name each one in a static import: the same file is bundled for the
+browser, the server render and Nitro routes, and Nitro does not bundle an import whose path is
+built at runtime (``import(`./locales/${ns}/${locale}.json`)`` works in pages only). A dynamic
+import returns a module, so the loader returns its `default`, the catalog; a pair with no entry
+rejects:
 
 ```ts title="comvi.i18n.ts" check=group=nuxt-app
 import { defineI18nOptions } from "@comvi/nuxt/i18n";
 
+const catalogs = {
+  "default/en": () => import("./locales/default/en.json"),
+  "default/uk": () => import("./locales/default/uk.json"),
+};
+
 export default defineI18nOptions(() => ({
-  loader: async (locale, ns) => (await import(`./locales/${ns}/${locale}.json`)).default,
+  loader: async (locale, ns) =>
+    (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
 }));
 ```
 
@@ -93,7 +103,8 @@ else as its inner text, and a param is always text
 ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). Switching the language is a
 navigation: the URL, the text, the cookie and `<html lang dir>` move together, and the old text
 stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
-translates with the same options.
+translates with the same options; a namespace that fails to load there throws (the route answers
+500 with the loader's error), in production too.
 
 ## Typed keys
 
