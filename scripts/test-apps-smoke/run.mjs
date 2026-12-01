@@ -11,6 +11,8 @@
  *
  *   test-apps/next     Next 15, middleware.ts
  *   test-apps/next16   Next 16, proxy.ts
+ *   test-apps/next16-cc  Next 16 shaped as create-next-app@16 writes it (`cacheComponents: true`),
+ *                      set up as the @comvi/next README says: it must build and serve
  *   test-apps/nuxt     Nuxt 3
  *   test-apps/nuxt4    Nuxt 4 (test-apps/nuxt is the same app on Nuxt 3)
  *   nuxt-floor         test-apps/nuxt on exactly Nuxt 3.7.0, Node 22, outside the workspace
@@ -753,6 +755,30 @@ const APPS = {
     forbidFiles: ["src/middleware.ts"],
     sameSrcAs: "next",
     checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
+  },
+  // Release review R: a fresh create-next-app@16 enables Cache Components, under which a
+  // prerender that reads `Date.now()` (or request data outside `<Suspense>`) fails `next build`.
+  // Built once, served, read over HTTP; no browser spec and no variants.
+  "next16-cc": {
+    kind: "next",
+    framework: "next",
+    major: 16,
+    scaffold: true,
+    requireFiles: ["src/proxy.ts", "next.config.ts"],
+    checks: [
+      {
+        name: "Cache Components: the prerendered page, server and client text",
+        path: "/uk",
+        status: 200,
+        has: ['lang="uk"', "Привіт, Server!", "Привіт, Client!"],
+      },
+      {
+        name: "Cache Components: a dynamic segment streamed inside <Suspense>",
+        path: "/en/blog/hello",
+        status: 200,
+        has: ["Post hello"],
+      },
+    ],
   },
   nuxt: {
     kind: "nuxt",
@@ -1850,6 +1876,7 @@ async function smoke(name) {
       }
       results.push({ name: `${check.name} (${check.path})`, problems });
     }
+    if (app.scaffold) return results;
     results.push({
       name:
         app.kind === "next"
@@ -1865,7 +1892,7 @@ async function smoke(name) {
   } finally {
     await server.stop();
   }
-  if (app.kind === "next") {
+  if (app.kind === "next" && !app.scaffold) {
     // Lot D2: the variant build, its own server and spec.
     let variant;
     try {
@@ -1991,6 +2018,20 @@ async function main() {
     }
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
       const dir = path.join(ROOT, "test-apps", name);
+      if (APPS[name].scaffold) {
+        // The scaffold-shaped app: one build, as its user runs it.
+        fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+        const built = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+          cwd: dir,
+          stdio: "inherit",
+          env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+        });
+        if (built.status !== 0) {
+          console.error(`test-apps-smoke: next build of ${name} failed (exit ${built.status})`);
+          process.exit(1);
+        }
+        continue;
+      }
       // `next build` fails on a bad `pathnames` map (the server `defineRouting` checks during
       // the build only, lot B-Next fix S2): the app's routing adds a `shape` error when
       // `COMVI_E2E_BAD_MAP` is set. Built first, so the good build below owns `.next`.

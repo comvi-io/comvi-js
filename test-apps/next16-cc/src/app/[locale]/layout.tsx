@@ -1,0 +1,34 @@
+import { Suspense } from "react";
+import { I18nProvider, Link } from "@comvi/next";
+import { getI18n } from "@/i18n/server";
+import { ClientOptions } from "@/i18n/client";
+import { Switcher } from "./Switcher";
+import { routing } from "@/i18n/routing";
+
+// Cache Components prerenders every `[locale]` it is told about.
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export default async function Layout(props: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await props.params;
+  const { i18n, dir } = await getI18n({ locale });
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <ClientOptions>
+          <I18nProvider i18n={i18n} routing={routing}>
+            <Link href="/">Home</Link>
+            <Suspense>
+              <Switcher />
+            </Suspense>
+            {props.children}
+          </I18nProvider>
+        </ClientOptions>
+      </body>
+    </html>
+  );
+}

@@ -120,6 +120,24 @@ browser instance, not the request's; `loading`, `suspense`, no `routing`). The s
 renders at once, and a namespace still loading shows its own placeholder through
 `useI18n(ns).isLoading`.
 
+### Cache Components (`cacheComponents: true`)
+
+`create-next-app@16` turns on Cache Components. The setup above builds under it with one addition:
+the `[locale]` layout lists its locales, as Next requires of a root parameter:
+
+```ts check=group=next-1
+// src/app/[locale]/layout.tsx, beside its default export
+import { routing } from "@/i18n/routing";
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+```
+
+The request's instance takes its clock without `Date.now()`, which a prerender may not read, so a
+relative time rendered on the server is the prerender's time until the page hydrates; pass `now`
+to `createGetI18n` to choose it yourself.
+
 ## Use in components
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces

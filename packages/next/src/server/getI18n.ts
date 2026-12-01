@@ -196,6 +196,10 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
   /** One instance per (request, locale, namespace set), its namespaces loaded. */
   const instance = cache((locale: string, nss: string): Promise<I18n> => {
     const i18n = createI18n({
+      // The request's clock, taken without `Date.now()`: Next 16 `cacheComponents` stops a
+      // prerender that reads it. Under it, a relative time rendered on the server is the
+      // prerender's time until the browser hydrates. The app's own `now` wins.
+      now: Math.round(performance.timeOrigin + performance.now()),
       ...rest,
       locale,
       namespaces: [...new Set([...(rest.namespaces || ["default"]), ...nss.split("\0")])].filter(
