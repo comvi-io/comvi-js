@@ -11,7 +11,7 @@ import {
   addRouteMiddleware,
   extendPages,
 } from "@nuxt/kit";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import { LocalSource, parseWireSchema } from "@comvi/typegen";
@@ -32,7 +32,9 @@ import {
   NUXT_ROUTING_KEYS,
   routingError,
   validatePathnames,
+  type PathnamesMap,
 } from "./runtime/_vendor/locale-routing";
+import { generateRoutes, namesOf, type GenerateState, type RouteTables } from "./routes";
 
 /** The part of a Nuxt layer the module reads. */
 interface NuxtLayer {
@@ -85,6 +87,24 @@ function normalizeLocales(locales: (string | LocaleObject)[]): {
     objects[object.code] = object;
   }
   return { codes, objects };
+}
+
+interface RouterOptionsContext {
+  files: { path: string; optional?: boolean }[];
+}
+
+/**
+ * The router options file that marks the map's records `sensitive` (their `meta.comvi.key`).
+ * Spread last by Nuxt, so its `routes` wins: it runs the `routes` of the last earlier file
+ * that has one first, as Nuxt would have (`await routes(r) ?? r`).
+ */
+function routerOptionsSource(files: readonly string[]): string {
+  return (
+    files.map((f, i) => `import o${i} from ${JSON.stringify(f)};\n`).join("") +
+    `const prev = [${files.map((_, i) => `o${i}`).join(", ")}].reverse().find((o) => o && o.routes);\n` +
+    `const mark = (rs) => { for (const r of rs) { if (r.meta && r.meta.comvi && r.meta.comvi.key) r.sensitive = true; if (r.children) mark(r.children); } return rs; };\n` +
+    `export default { routes: (routes) => { const out = prev ? prev.routes(routes) : routes; return out && typeof out.then === "function" ? out.then((x) => mark(x || routes)) : mark(out || routes); } };\n`
+  );
 }
 
 /** Must not match params like `:localeId`. */
@@ -188,11 +208,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         throw new Error(`[@comvi/nuxt] locale "${code}" is not a BCP 47 language tag.`);
       }
     }
-    // `pathnames` is checked now and implemented by the next 0.8 release: until then it
-    // throws rather than being accepted and doing nothing.
-    validatePathnames(input.pathnames, localeCodes, "@comvi/nuxt");
-    if (input.pathnames !== undefined)
-      throw routingError("@comvi/nuxt", "later", "`comvi.pathnames`");
     // An options file in a layer is read by a later 0.8 release; until then it is an error,
     // not a file the app silently runs without.
     for (const layer of (
@@ -329,6 +344,31 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeCookie: localeCookieInput,
       localeDetection: localeDetectionInput,
     });
+    // `pathnames` (routing contract 2.2, design note B.2): the EFFECTIVE options, the same list
+    // of locales sharing the unprefixed route table the runtime passes to `resolvePath`.
+    const pathnames = input.pathnames as PathnamesMap | undefined;
+    const unprefixed =
+      routing.localePrefix === "never"
+        ? localeCodes
+        : routing.localePrefix === "as-needed"
+          ? [options.defaultLocale]
+          : [];
+    validatePathnames(pathnames, localeCodes, "@comvi/nuxt", { emptyRest: true, unprefixed });
+    if (pathnames !== undefined && routing.localePrefix === "never")
+      throw routingError("@comvi/nuxt", "later", '`comvi.pathnames` with `localePrefix: "never"`');
+    // What the runtime reads: the effective map (the app's, plus the pages the module lists)
+    // and the route name tables, written once the pages are known.
+    let runtimeMap: PathnamesMap | undefined;
+    let tables: RouteTables = { names: {}, routes: {} };
+    addTemplate({
+      filename: "comvi.pathnames.mjs",
+      getContents: () =>
+        `export const pathnames = ${runtimeMap ? JSON.stringify(runtimeMap) : "undefined"};\n` +
+        `export const unprefixed = ${JSON.stringify(unprefixed)};\n` +
+        `export const names = ${JSON.stringify(tables.names)};\n` +
+        `export const routes = ${JSON.stringify(tables.routes)};\n`,
+    });
+
     // A function cannot travel through runtime config: it goes into
     // `#build/comvi.detection` as source, and the rest into runtime config.
     let localeDetection: ResolvedLocaleDetection | false = false;
@@ -435,8 +475,34 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const localePrefix = routing.localePrefix;
     const defaultLocale = options.defaultLocale;
 
+    // Map records case-sensitive (design note C.3; probes of lot B-Nuxt #3): the page key
+    // `sensitive` reaches vue-router on Nuxt 3.7–3.9, which serialize every key of a page;
+    // from 3.10 the key is dropped and the router option `routes` (through
+    // `pages:routerOptions`) sets it, chaining a `routes` an earlier options file defines.
+    if (pathnames) {
+      (
+        nuxt as unknown as { hook(name: string, fn: (ctx: RouterOptionsContext) => void): void }
+      ).hook("pages:routerOptions", (ctx) => {
+        const files = ctx.files.map((f) => f.path);
+        const dir = join(nuxt.options.buildDir, "comvi");
+        const file = join(dir, "router.options.mjs");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(file, routerOptionsSource(files));
+        ctx.files.push({ path: file, optional: true });
+      });
+    }
+
     if (localePrefix !== "never") {
+      const state: GenerateState = {};
       extendPages((pages) => {
+        if (pathnames) {
+          ({ map: runtimeMap, tables } = generateRoutes(
+            pages,
+            { pathnames, locales: localeCodes, defaultLocale, localePrefix },
+            state,
+          ));
+          return;
+        }
         const localizedPages: NuxtPage[] = [];
 
         const withLocalePrefix = (path: string, locale: string): string => {
@@ -573,6 +639,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             pages.splice(i, 1);
           }
         }
+        tables = namesOf(pages, localeCodes);
       });
     }
   },

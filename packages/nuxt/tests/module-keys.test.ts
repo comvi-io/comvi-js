@@ -1,8 +1,8 @@
 /**
  * Routing contract 2.1 in `@comvi/nuxt`: an unknown `comvi` key is a build error,
  * an allowed key whose release has not come yet throws `later`, `pathnames` is
- * checked (and throws `later` until the next 0.8 release), and so does an options
- * file in a layer.
+ * checked by the shared grammar (and throws `later` with `localePrefix: "never"` until
+ * lot C1), and an options file in a layer throws `later`.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,9 +91,15 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
-  it("a valid pathnames arrives later and throws until then", async () => {
-    await expect(setup({ pathnames: { "/about": { de: "/ueber-uns" } } })).rejects.toThrow(
-      "[@comvi/nuxt] `comvi.pathnames` is not available yet",
+  it("a valid pathnames builds (lot B)", async () => {
+    await expect(setup({ pathnames: { "/about": { de: "/ueber-uns" } } })).resolves.toBeUndefined();
+  });
+
+  it('pathnames with localePrefix: "never" arrives later (lot C1) and throws until then', async () => {
+    await expect(
+      setup({ localePrefix: "never", pathnames: { "/about": { de: "/ueber-uns" } } }),
+    ).rejects.toThrow(
+      '[@comvi/nuxt] `comvi.pathnames` with `localePrefix: "never"` is not available yet: it arrives in a later 0.8 release.',
     );
   });
 
