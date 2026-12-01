@@ -544,12 +544,19 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       nuxt.hook(
         scan === "after-resolve" ? "pages:resolved" : "pages:extend",
         (pages: NuxtPage[]) => {
-          if (!scan) checkPageMeta(pages);
-          ({ map: runtimeMap, tables } = generateRoutes(
-            pages,
-            { pathnames, locales: localeCodes, defaultLocale, localePrefix },
-            state,
-          ));
+          try {
+            if (!scan) checkPageMeta(pages);
+            ({ map: runtimeMap, tables } = generateRoutes(
+              pages,
+              { pathnames, locales: localeCodes, defaultLocale, localePrefix },
+              state,
+            ));
+          } catch (error) {
+            // Nuxt 3.7 runs this inside its own `routes.mjs` template and reports only "Could
+            // not compile template" (exit 0, no output): the message is printed here first.
+            console.error((error as Error).message);
+            throw error;
+          }
           pagesDone();
         },
       );
