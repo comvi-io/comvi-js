@@ -358,6 +358,14 @@ that differs only in case from a page that overlaps nothing of the map still rea
 `pathnames` with `localePrefix: "never"` arrives in a later 0.8 release and stops the build until
 then.
 
+Limits:
+
+- A route another module adds in a later `pages:extend`, or a `routes` function in
+  `router.options`, is unknown to the map: on a URL of the map it answers 404.
+- On Nuxt 3.7 a build error of the module exits 0 without `.output` (Nuxt's own handling of a
+  failing routes template): a CI should check that `.output` exists.
+- A `definePageMeta` route field whose value is computed (not a literal) is not detected.
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its

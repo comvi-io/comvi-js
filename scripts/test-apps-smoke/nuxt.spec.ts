@@ -1254,8 +1254,8 @@ test("20: the production client build carries nothing of development or validati
   walk(path.join(APP_DIR, ".output/public"));
   const client = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
   expect(client.length).toBeGreaterThan(1000);
+  // Sentences only: identifiers are renamed by the minifier, so a name would pass vacuously.
   for (const text of [
-    "validatePathnames",
     "matches the same URLs",
     "must keep the shape of its key",
     "is not available yet",
