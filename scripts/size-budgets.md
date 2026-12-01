@@ -2722,3 +2722,22 @@ commit (core and adapter sources checked out at each commit, built, `size-check`
   through `prefixUse`.
 - S5 adds 0 to every row (no fixture renders `<Link>` or calls `getPathname`).
 - Nuxt rows: at `cfba2c1d` and the final commit only (+9 each: N1 in the vendored core).
+
+## 2026-12-01: lot D2-Nuxt fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026. Same method (per commit, `packages/nuxt/src` at each commit).
+Start = `d82402a9` (13,489 / 16,984 / 14,076 / 17,583 / 29,449). All within budget; nothing
+rebaselined.
+
+| Step (commit)                                                 |     client | client-map |     server | server-map |     module |
+| ------------------------------------------------------------- | ---------: | ---------: | ---------: | ---------: | ---------: |
+| S2 `SET_ASIDE` off the entry (`967c43d9`)                     |          0 |          0 |          0 |          0 |         +2 |
+| S1 every array option from two layers (`60e2b78d`)            |          0 |          0 |          0 |          0 |        +75 |
+| N6 `getPathname("")` (`f2be258e`; no fixture imports it)      |          0 |          0 |          0 |          0 |          0 |
+| N2 required `locales`/`defaultLocale` (`aec2950c`)            |          0 |          0 |          0 |          0 |        +80 |
+| N7 dev-only strict warning (`f99dfccb`; folded in production) |         −1 |          0 |          0 |          0 |          0 |
+| N8 the generate warning (`7049b306`)                          |          0 |          0 |          0 |          0 |       +132 |
+| merge `08166c60` (vendored core: fail-safe status and slash)  |        +39 |        +39 |        +34 |        +37 |         +8 |
+| mirror S2 `dropsPrefix` by the mode (`53bdb462`)              |         +3 |         −5 |        +11 |         +5 |          0 |
+| mirror S5 `{ path: "" }` is no URL (`1b2b8e14`)               |        +21 |        +19 |        +19 |        +20 |          0 |
+| **end**                                                       | **13,551** | **17,037** | **14,140** | **17,645** | **29,746** |
