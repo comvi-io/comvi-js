@@ -2413,6 +2413,25 @@ no adapter yet; measured alone (esbuild, min+gz, production `__DEV__`): +84 for 
 C over `resolvePath`/`pathIn`/`formatUrl`/`collectAlternates`. The Nuxt runtime rows do not
 import the changed code yet (the adapter lots wire it).
 
+## 2026-12-01: lot C1-core review round, Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. No row fails:
+no budget changed. Measured per commit (`pnpm build && pnpm size`, min+gz bytes):
+
+| Row                     | before (`266ae143`) | S2 (`0c1c2c85`) |  S4 | N1/N2 (`491dc948`) | after (`6cc18e4c`) | budget |
+| ----------------------- | ------------------: | --------------: | --: | -----------------: | -----------------: | -----: |
+| fw-next-middleware-edge |               3,982 |             +13 |  −1 |                  0 |              3,994 |  4,100 |
+| fw-next-proxy-node      |               7,304 |             +11 |   0 |                +42 |              7,357 |  7,458 |
+| fw-next-client-default  |               8,026 |               0 |  −1 |                  0 |              8,025 |  8,339 |
+| fw-nuxt-client          |              10,982 |              +9 |   0 |                  0 |             10,991 | 11,531 |
+| fw-nuxt-server          |              11,453 |              +8 |   0 |                  0 |             11,461 | 11,975 |
+| fw-nuxt-module          |              19,274 |               0 |   0 |                +54 |             19,328 | 20,067 |
+
+What cost the bytes: S2, the stage-4 prefix decision factored out of `finishUrl` into one
+helper that `pageUrl` shares (every row that bundles `finishUrl`); N1/N2, the `false_overlap`
+sentence and fix and the longer `false_param` sentence (the rows that keep the validator's
+text: the Next proxy and the Nuxt module). S1, S3, N3/N4, N9 and the tests moved no row.
+
 ## 2026-12-01: lot C1-Next (`false`, template hrefs, translated params in `@comvi/next`), Node v24.22.1
 
 Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
