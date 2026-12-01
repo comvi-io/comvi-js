@@ -1,19 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  canonicalOf,
   checkRoutingOptions,
+  compilePathnames,
   encodePath,
+  finishUrl,
   MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
+  pathOf,
   resolveAcceptLanguage,
+  resolvePath,
   selectLocale,
   setQueryParamInSuffix,
+  slugLocale,
+  stripLocalePrefix,
   validatePathnames,
+  type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { createGetPathname, unprefixedLocales } from "../routing/defineRouting";
-import type { Routing } from "../routing/types";
-import { getCanonicalPathname, getSlugLocale, stripLocalePrefix } from "../routing/utils";
+import { unprefixedLocales } from "../routing/defineRouting";
 
 declare const __DEV__: boolean;
 
@@ -84,14 +90,9 @@ export function createMiddleware(config: MiddlewareConfig) {
   // once, for both frameworks — see `docs/design/next-nuxt-parity.md`.
   const resolveHeader =
     (detection ? detection.resolveAcceptLanguage : undefined) ?? resolveAcceptLanguage;
-  const routing = {
-    locales,
-    defaultLocale,
-    localePrefix,
-    localeCookie: cookie,
-    pathnames: config.pathnames ?? {},
-  } satisfies Routing;
-  const getPathname = createGetPathname(routing);
+  // Compiled once per map object (the core caches it); no map, nothing compiled.
+  const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
+  const routing = { defaultLocale, localePrefix };
 
   return function middleware(request: NextRequest): NextResponse {
     // Duplicate slashes are not a route: `//de/about` is the same request as
@@ -113,8 +114,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // Under `never`, a localized slug that belongs to one locale names it. It
     // ranks just before `accept-language` (last when that is not in `order`),
     // so a saved choice in the cookie still wins over it.
-    const slugLocale =
-      localePrefix === "never" && !pathLocale ? getSlugLocale(pathname, routing) : undefined;
+    const pathSlugLocale =
+      compiled && localePrefix === "never" && !pathLocale
+        ? slugLocale(compiled, pathname)
+        : undefined;
 
     // Routing contract 2.4: the app's own detector first, then the shared steps (the
     // prefix, the sources in order with the slug in its place, the default locale an
@@ -136,19 +139,27 @@ export function createMiddleware(config: MiddlewareConfig) {
               queryParam,
               resolveHeader,
             ),
-          slugLocale,
+          pathSlugLocale,
         );
     const { locale } = selected;
 
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(LOCALE_HEADER, locale);
-    const canonicalPathname = getCanonicalPathname(
-      stripLocalePrefix(pathname, locales),
+    // Design note D.1 steps 4 and 6: the rest of the path is READ in the prefix's locale
+    // (else the selected one) and ANSWERED in the selected one. The core returns the page's
+    // fixed point, whose public URL needs no further redirect, so there is one at most. Under
+    // `never` it also reads the other locales' records of the one unprefixed table.
+    const rest = stripLocalePrefix(pathname, locales);
+    const resolved =
+      compiled && resolvePath(compiled, rest, pathLocale ?? locale, unprefixed, locale);
+    const found = resolved && resolved.t === 0 ? resolved : undefined;
+    // The core ignores one trailing slash; it is put back as written.
+    const slash = rest.length > 1 && rest.endsWith("/") ? "/" : "";
+    const publicPathname = finishUrl(
       routing,
+      found ? pathOf(compiled!, found, locale) + slash : rest,
       locale,
     );
-
-    const publicPathname = getPathname({ locale, href: canonicalPathname });
     let response: NextResponse;
 
     // Both comparisons ignore a single trailing slash. Whether a URL keeps one
@@ -172,7 +183,10 @@ export function createMiddleware(config: MiddlewareConfig) {
       }
       response = NextResponse.redirect(url);
     } else {
-      const internalPathname = getInternalPathname(locale, canonicalPathname);
+      // The internal path is the page's key with its captures (Next's file router dispatches
+      // it), or the rest as it is off the map. The segment is the locale code.
+      const internal = found ? canonicalOf(compiled!, found) + slash : rest;
+      const internalPathname = internal === "/" ? `/${locale}` : `/${locale}${internal}`;
       const middlewareInit = { request: { headers: requestHeaders } };
       if (withoutTrailingSlash(pathname) === withoutTrailingSlash(internalPathname)) {
         response = NextResponse.next(middlewareInit);
@@ -276,8 +290,4 @@ function shouldSkipPath(pathname: string): boolean {
 /** Drop a single trailing slash; the root path keeps its only slash. */
 function withoutTrailingSlash(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-}
-
-function getInternalPathname(locale: string, canonicalPathname: string): string {
-  return canonicalPathname === "/" ? `/${locale}` : `/${locale}${canonicalPathname}`;
 }

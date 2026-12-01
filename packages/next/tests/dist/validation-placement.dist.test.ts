@@ -89,9 +89,11 @@ describe("routing configuration checks in the built files", () => {
     async (code, localePrefix, pathnames) => {
       const config = { locales: ["en", "de"], defaultLocale: "en", localePrefix, pathnames };
       expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
-      // The production client and Edge builds check nothing (no validator in their bundles).
+      // The production client checks nothing. The production Edge middleware compiles the
+      // map when it is created and carries no validator, so it never names a code (a map
+      // outside the grammar is undefined there: production runs what development accepted).
       expect(await call("index.js", "defineRouting", config)).toBe("no error");
-      expect(await call("middleware.js", "createMiddleware", config)).toBe("no error");
+      expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
     },
   );
 

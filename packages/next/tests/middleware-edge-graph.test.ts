@@ -107,7 +107,6 @@ const MIDDLEWARE_MODULES = [
   "dist/middleware.js",
   "dist/middleware/createMiddleware.js",
   "dist/routing/defineRouting.js",
-  "dist/routing/utils.js",
 ];
 
 const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');
