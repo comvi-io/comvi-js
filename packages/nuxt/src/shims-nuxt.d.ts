@@ -7,6 +7,7 @@ type ComviRuntimeConfig = {
 };
 
 type NuxtRouteLike = {
+  name?: unknown;
   path: string;
   fullPath: string;
   params: Record<string, string | string[] | undefined>;

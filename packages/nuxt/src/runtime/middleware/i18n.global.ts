@@ -14,6 +14,14 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
+import { compiled, keyOf, unprefixed } from "../utils/pathnames";
+import {
+  encodeSegment,
+  finishUrl,
+  pathOf,
+  resolvePath,
+  splitLocalePrefix,
+} from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
@@ -60,6 +68,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
     },
     resolveAcceptLanguage,
   );
+
+  // `comvi.pathnames` (design note C.4): the page is resolved BEFORE any effect, the path read
+  // in the locale its prefix names (else the selected one) and answered in the selected one.
+  const c = compiled();
+  const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
+  const resolve = (render: string) =>
+    c && resolvePath(c, rest, urlLocale ?? detected.locale, unprefixed, render);
+  let page = resolve(detected.locale);
 
   const state = nuxtApp as unknown as Navigating;
   // The locale of the page on screen when this navigation started (kept across its own
@@ -115,13 +131,26 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // A leading run of `/` and `\` left by the prefix (`/en//evil.com`) would be another
   // origin to the browser and an external URL `navigateTo` refuses: the core's
   // `finishUrl` (through `buildLocalizedPath`) makes it one `/`.
-  const localized = buildLocalizedPath(
-    stripLocalePrefix(pathname, locales),
-    rendered,
-    defaultLocale,
-    localePrefix,
-  );
-  if (localized !== pathname) {
+  let localized: string;
+  if (c) {
+    // A switch that failed keeps the locale on screen: the page's URL is that locale's.
+    if (rendered !== detected.locale) page = resolve(rendered);
+    localized = finishUrl(
+      { defaultLocale, localePrefix },
+      page && page.t === 0
+        ? pathOf(c, page, rendered)! + (rest.length > 1 && rest.endsWith("/") ? "/" : "")
+        : rest,
+      rendered,
+    );
+  } else {
+    localized = buildLocalizedPath(
+      stripLocalePrefix(pathname, locales),
+      rendered,
+      defaultLocale,
+      localePrefix,
+    );
+  }
+  if (c ? !samePath(localized, pathname) : localized !== pathname) {
     const queryParam = localeDetection ? localeDetection.queryParam : undefined;
     // A locale query parameter the request carries names the locale the redirect goes
     // to, or the next request would select the stale one again (as in `@comvi/next`).
@@ -132,4 +161,28 @@ export default defineNuxtRouteMiddleware(async (to) => {
       { redirectCode: 307 },
     );
   }
+  // Development: the route vue-router matched is the page the map resolved (C.4).
+  if (import.meta.dev && c && to.name !== undefined && to.name !== null) {
+    const key = keyOf(to.name);
+    if (key !== undefined && key !== (page ? page.key : "")) {
+      throw new Error(
+        `[@comvi/nuxt] ${pathname} matched the route "${String(to.name)}" (${key || "outside comvi.pathnames"}), but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
+      );
+    }
+  }
 });
+
+/**
+ * Two paths name one URL: equal ignoring one trailing slash, a DECODED segment (Nuxt 3.7
+ * hands the router and this middleware a decoded path: probe #4) compared in the one encoded
+ * form. A segment with a lower-case escape is compared as written: the map's records are
+ * registered in the encoded form, case-sensitive, so such a URL is redirected to it.
+ */
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) =>
+    (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p)
+      .split("/")
+      .map((s) => (/%[\da-f]?[a-f]/.test(s) ? s : encodeSegment(s)))
+      .join("/");
+  return norm(a) === norm(b);
+}

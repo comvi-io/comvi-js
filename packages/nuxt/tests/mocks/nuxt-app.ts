@@ -5,6 +5,7 @@ import type {
   NuxtI18nRuntimeConfig,
 } from "../../src/types";
 import { runtimeLocaleKeys } from "./locale-options";
+import { setPathnames } from "./comvi-pathnames";
 
 const stateStore = new Map<string, any>();
 
@@ -344,6 +345,8 @@ function resetRuntimeConfig() {
 
 export function resetMocks() {
   stateStore.clear();
+  // An app without `comvi.pathnames` and with no cloned route names, unless a test sets them.
+  setPathnames(undefined);
   mockNuxtApp.$i18n = null;
   // What the module's runtime keeps on the app: its one cookie ref, the navigation count.
   afterEachHooks.length = 0;

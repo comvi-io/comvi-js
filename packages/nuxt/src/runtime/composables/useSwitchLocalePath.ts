@@ -1,11 +1,11 @@
 import { useRuntimeConfig, useRoute } from "#app";
 import {
-  stripLocalePrefix,
   buildLocalizedPath,
   splitPathAndSuffix,
   setQueryParamInSuffix,
   switchPath,
 } from "../utils/locale-path";
+import { currentPath } from "../utils/pathnames";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -58,9 +58,11 @@ export function useSwitchLocalePath() {
 
     const { pathname, suffix } = splitPathAndSuffix(route.fullPath || route.path);
 
-    // A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
-    // one `/` in the core's `finishUrl` (through `buildLocalizedPath`).
-    const cleanPath = stripLocalePrefix(pathname, locales);
+    // The page on screen in the target locale (a page of `comvi.pathnames` by its route name
+    // and params), else the path without its prefix. A leading run of `/` and `\` left by
+    // prefix stripping (`/en//evil.com`) becomes one `/` in the core's `finishUrl` (through
+    // `buildLocalizedPath`).
+    const cleanPath = currentPath(route, pathname, locale, locales);
 
     // Apply prefix based on mode and keep the configured locale query in sync.
     const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
