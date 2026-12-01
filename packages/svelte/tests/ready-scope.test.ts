@@ -6,7 +6,7 @@
  * Contract: `docs/design/namespaces.md`, "Scope of a binding's `useI18n()`".
  */
 import { flushSync } from "svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type I18n } from "../src";
 import { core, state } from "../../core/src/internal";
 import Bound from "./fixtures/Bound.svelte";
@@ -218,6 +218,22 @@ describe("10: reading the flags requests, holds and publishes nothing", () => {
 });
 
 describe("a bound <T> never re-targets (lot K2 review)", () => {
+  // First in the file: the warning is once per (key, ns) for the module.
+  it("development: each `ns` prop on a bound <T> warns once per (key, ns), naming the fix", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { i18n } = make({
+      locale: "en",
+      catalogs: { shop: { en: { title: "Shop" } }, default: { en: { title: "Default" } } },
+    });
+    mountWith(i18n, BoundNs);
+    mountWith(i18n, BoundNs);
+    const ours = warn.mock.calls.map((a) => String(a[0])).filter((m) => m.includes("bound <T>"));
+    // `useI18n().T` and `useI18n("default").T` with ns="shop" are one (key, ns, namespace).
+    expect(ours).toHaveLength(2);
+    expect(ours[1]).toContain('use the exported <T> or useI18n("default")');
+    warn.mockRestore();
+  });
+
   it('useI18n().T, useI18n("default").T and useI18n("shop").T read their own namespace whatever `ns` says', () => {
     const { i18n } = make({
       locale: "en",

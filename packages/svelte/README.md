@@ -111,7 +111,9 @@ wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N)
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 
-`useI18n("account")` binds `t` to the `account` namespace and holds the namespace while the
+`useI18n("account")` binds `t` and its `T` to the `account` namespace (only the exported `<T>` takes
+an `ns` prop: the bound one always reads `account`, and a development build warns when it is
+given one) and holds the namespace while the
 component is mounted: it loads for the locale on screen and for every locale a switch goes to.
 `isReady` is `true` when a catalog of the namespace is usable for the locale on screen. `isLoading`
 is `true` when none is usable yet and one is loading: render the placeholder. It is `false` during a

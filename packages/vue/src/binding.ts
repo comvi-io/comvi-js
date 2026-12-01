@@ -370,6 +370,18 @@ export const render = (
   return tr(i, ns as string)(q.i18nKey, q);
 };
 
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, key: unknown, ns: unknown) => {
+  const k = `${key}\0${ns}\0${n}`;
+  if (ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/vue] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+  );
+};
+
 /**
  * The i18n of the app (`app.use(i18n)`). `ns` (default `default`) is the namespace of `t`
  * and `T`, and of the three flags when given: with no `ns` they read `default` and every
@@ -445,7 +457,13 @@ export const useI18n: {
     // attribute is a prop of it, so every one reaches the params and none falls through —
     // the exported `<T>`'s policy (`inheritAttrs: false`). It reads the namespace this
     // `useI18n(ns)` holds.
-    T: (Ts[n] ||= (p, { slots }) => render(i, n, p, slots)) as unknown as BoundT<NS>,
+    T: (Ts[n] ||= (p, { slots }) => {
+      if (__DEV__) {
+        const a = p as Record<string, unknown>;
+        boundNs(n, a.i18nKey ?? a["i18n-key"], a.ns);
+      }
+      return render(i, n, p, slots);
+    }) as unknown as BoundT<NS>,
     locale,
     dir,
     isReady,

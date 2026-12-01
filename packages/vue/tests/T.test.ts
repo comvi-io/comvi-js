@@ -336,6 +336,18 @@ describe("useI18n(ns).T, the bound <T>", () => {
     expect(bound(shop(), "shop", { i18nKey: "k", ns: "legal" })).toBe("Shop");
   });
 
+  it("development: an `ns` attribute warns once per (key, ns), naming the fix", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const i18n = shop();
+    // A key no other test passes `ns` with: the warning is once per (key, ns) for the module.
+    bound(i18n, "shop", { i18nKey: "hi", ns: "legal" });
+    bound(i18n, "shop", { i18nKey: "hi", ns: "legal" });
+    const ours = warn.mock.calls.filter((a) => String(a[0]).includes("bound <T>"));
+    expect(ours).toHaveLength(1);
+    expect(String(ours[0][0])).toContain('use the exported <T> or useI18n("legal")');
+    warn.mockRestore();
+  });
+
   it("is one component per instance and namespace: the same for every caller, another for another instance", () => {
     const got: unknown[] = [];
     const C = defineComponent({

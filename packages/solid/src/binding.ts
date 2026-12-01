@@ -286,6 +286,18 @@ export const read = (p: Record<string, any>, n?: string): JSX.Element => {
 /** Bound `<T>` per namespace; prototype-free, so a namespace called `constructor` gets its own. */
 const Ts = N<(p: object) => JSX.Element>();
 
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, key: unknown, ns: unknown) => {
+  const k = `${key}\0${ns}\0${n}`;
+  if (ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/solid] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+  );
+};
+
 /**
  * The i18n of the nearest `<I18nProvider>`. `ns` (default `default`) is the namespace of `t` and
  * `T`, and of the three flags when given: with no `ns` they read `default` and every
@@ -343,7 +355,10 @@ export const useI18n: {
     });
   return {
     t: ((k: string, p?: Record<string, unknown>) => x.tr(s(), k, p, n)) as UseI18n<NS>["t"],
-    T: (Ts[n] ||= (q) => read(q, n)) as BoundT<NS>,
+    T: (Ts[n] ||= (q) => {
+      if (__DEV__) boundNs(n, (q as { i18nKey?: unknown }).i18nKey, (q as { ns?: unknown }).ns);
+      return read(q, n);
+    }) as BoundT<NS>,
     locale,
     dir,
     isReady,

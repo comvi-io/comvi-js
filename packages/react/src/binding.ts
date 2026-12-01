@@ -352,9 +352,24 @@ export const useI18n: {
       // renders nested tags without React's missing-key warning.
       t: ((k: string, p?: Record<string, unknown>) =>
         node(x.tr(s, k, p, n, node))) as UseI18n<NS>["t"],
-      T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)) as BoundT<NS>,
+      T: (Ts[n] ||= (q) => {
+        if (__DEV__) boundNs(n, q as never);
+        return read({ ...q, ns: n } as never);
+      }) as BoundT<NS>,
     };
   }, [c, ns]);
+};
+
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, q: { i18nKey?: string; ns?: unknown }) => {
+  const k = `${q.i18nKey}\0${q.ns}\0${n}`;
+  if (q.ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/react] ns="${q.ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${q.ns}", use the exported <T> or useI18n("${q.ns}")`,
+  );
 };
 
 /**
