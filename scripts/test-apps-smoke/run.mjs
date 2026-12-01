@@ -414,6 +414,21 @@ function domainChecks() {
       origins: HOMES,
     },
     {
+      // fix round S1: a page off the map with useLocaleParams (`/shop/[item]`): its canonical and
+      // hreflang through the core, on each locale's home
+      name: "5.4 + 5.2 a page off the map with translated values: head URLs on each home",
+      host: DOMAIN("b"),
+      path: "/shop/hammer",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        `rel="canonical" href="${b}/shop/hammer-de"`,
+        `hreflang="en-US" href="${a}/shop/hammer"`,
+      ],
+      origins: HOMES,
+    },
+    {
       name: "5.4 an unknown host is as without domains (no external redirect)",
       host: "x.localhost:1",
       path: "/fr/about",
@@ -436,7 +451,7 @@ function domainChecks() {
       [`${DOMAIN("a")}@evil.test`, {}],
       [`${DOMAIN("a")}/evil.test`, {}],
     ].flatMap(([host, headers]) =>
-      ["/fr/about", "/de/ueber-uns", "/about"].map((path) => ({
+      ["/fr/about", "/de/ueber-uns", "/about", "/shop/hammer"].map((path) => ({
         name: `5.4 a hostile Host (${host} ${JSON.stringify(headers)}) yields no URL outside the list`,
         host,
         path,

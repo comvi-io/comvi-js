@@ -21,6 +21,7 @@ import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocaleP
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
+import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import {
@@ -421,4 +422,57 @@ describe("fix round B1/S6: the host on a render no domain asked for", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).toContain('"evil.test", which is no domain');
   });
+});
+
+describe("fix round S1: useLocaleHead with domains, a page off the map with useLocaleParams", () => {
+  /** b.test's German `/shop/[item]` (no map entry): its router routes, real. */
+  const shop = (host: string) => {
+    const pages: NuxtPage[] = [...PAGES(), { name: "shop-item", path: "/shop/:item()" }];
+    const { map, tables } = generateRoutes(pages, OPTIONS, {});
+    resetMocks();
+    Object.assign(mockRuntimeConfig.public.comvi, { locales: LOCALES, localeObjects: {} });
+    setPathnames(structuredClone(map), { unprefixed: U, names: tables.names });
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    setRouterOverride(router);
+    setHosts({ domains: DOMAINS }, true);
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockRequestHeaders({ host });
+    useState("i18n-locale", () => "de").value = "de";
+    const r = router.resolve("/shop/x-de");
+    setMockRoute({
+      name: r.name as string,
+      path: r.path,
+      fullPath: r.path,
+      params: r.params as never,
+      matched: r.matched as never,
+    });
+    useLocaleParams({ de: { item: "x-de" }, en: { item: "x-en" }, fr: { item: "x-fr" } });
+  };
+  const links = (baseUrl?: string) =>
+    (useLocaleHead(baseUrl ? { baseUrl } : {}).value as { link: Array<Record<string, string>> })
+      .link;
+
+  it("canonical and every hreflang on each locale's home, prefixed by that home's default", () => {
+    shop("b.test");
+    expect(links("https://example.com")).toEqual([
+      { rel: "canonical", href: "https://b.test/shop/x-de" },
+      { rel: "alternate", hreflang: "en", href: "https://a.test/shop/x-en" },
+      { rel: "alternate", hreflang: "de", href: "https://b.test/shop/x-de" },
+      { rel: "alternate", hreflang: "fr", href: "https://c.test:8080/shop/x-fr" },
+      { rel: "alternate", hreflang: "x-default", href: "https://a.test/shop/x-en" },
+    ]);
+  });
+
+  it.each(["evil.test", "b.test@evil.test", "", "a.test"])(
+    "no head URL takes its origin from the request (Host %j), with or without baseUrl",
+    (host) => {
+      for (const baseUrl of [undefined, "https://example.com"]) {
+        shop(host);
+        const configured = new Set(DOMAINS.map((d) => "https://" + d.domain));
+        const all = links(baseUrl).map((l) => new URL(l.href).origin);
+        expect(all.length).toBeGreaterThan(0);
+        for (const origin of all) expect(configured).toContain(origin);
+      }
+    },
+  );
 });
