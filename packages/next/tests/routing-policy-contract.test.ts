@@ -278,6 +278,38 @@ function respond(
   return answer;
 }
 
+/**
+ * Next-only rows of the 2.4 table (named limits of this adapter), run by the same runner.
+ * Lot C1-Next fix round item 4: the reselection keeps lot A's cookie rule; under `always` its
+ * answer is a redirect to a prefixed URL, whose request names its locale by the prefix and
+ * records it: one visit to a page without German moves a `de` cookie to `en`.
+ */
+const NEXT_ONLY: {
+  why: string;
+  settings: ResponseSettings;
+  request: PolicyRequest;
+  expected: PolicyResponse;
+}[] = [
+  {
+    why: "named limit, 5.3 reselection under always: /about with a de cookie (de switched off) is one redirect to /en/about, whose request records en in the cookie",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false, fr: "/a-propos" } } },
+    request: { path: "/about", cookies: { [DEFAULT_COOKIE]: "de" } },
+    expected: {
+      status: 307,
+      location: "/en/about",
+      locale: "en",
+      cookie: null,
+      then: { status: 200, location: null, locale: "en", cookie: "en" },
+    },
+  },
+];
+
+describe("routing-policy contract (next): Next-only rows", () => {
+  it.each(NEXT_ONLY)("$why", ({ settings, request: req, expected }) => {
+    expect(respond(settings, req, "document", undefined, expected)).toEqual(expected);
+  });
+});
+
 describe("routing-policy contract (next): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
     "$kind: $why",

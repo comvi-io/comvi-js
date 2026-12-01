@@ -1041,20 +1041,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: page("en"),
     differs: PENDING_C1,
   },
-  {
-    // NAMED LIMIT (lot C1-Next fix round item 4): the reselection keeps lot A's cookie rule. Under
-    // `always` its answer is a redirect to a prefixed URL, and that request names its locale by
-    // the prefix, so the follow-up records it: one visit to a page without German moves a `de`
-    // cookie to `en`.
-    why: "named limit, 5.3 reselection under always: /about with a de cookie (de switched off) is one redirect to /en/about, whose request records en in the cookie",
-    kind: "document",
-    settings: { localePrefix: "always", pathnames: ABOUT_OFF_DE },
-    request: { path: "/about", cookies: DE },
-    expected: { ...to("/en/about", "en"), then: page("en", "en") },
-    differs: {
-      nuxt: "pending: a named limit of the Next adapter (C1 fix round); the Nuxt lot decides its own answer",
-    },
-  },
   // C1 review N10: the rows the first round left out.
   {
     why: "5.3: the app's own detectLocale names a locale the page is switched off in: 404, no reselection",
