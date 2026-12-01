@@ -314,7 +314,9 @@ export default createMiddleware(routing); // getI18n() without `locale` reads th
 
 First, the site address, once: `metadataBase` in `src/app/[locale]/layout.tsx`. It is required:
 `getAlternates()` returns paths, and without `metadataBase` Next.js leaves them relative, with no
-error or warning ([limit](https://comvi.io/docs/i18n/limitations#next-metadatabase)).
+error or warning ([limit](https://comvi.io/docs/i18n/limitations#next-metadatabase)). With a
+`basePath` in next.config, put it in `metadataBase` (`new URL("https://example.com/base")`):
+Next.js joins its path to the alternates, and Comvi adds no base path to a path.
 
 ```tsx check=group=next-1
 import type { Metadata } from "next";
@@ -429,8 +431,8 @@ export const config = {
 };
 ```
 
-With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware did not run
-on the base path's root (`/base/`; observed on Next.js 15.5 with `trailingSlash: true`).
+With a `basePath` in next.config, add `"/"` to the matcher: without it the middleware may not run on
+the base path's root (`/base/`).
 
 ### Pages outside i18n and locales switched off: `false`
 
@@ -550,8 +552,11 @@ export function LocaleSwitcher() {
 
 `switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
 redirects to the public one) and the public URL for the current one; `""` where the page has no
-URL in that locale, which `<Link>` renders as the inert link (`href=""` is always "no URL", with
-or without `locale`; `push("")`, `replace("")` and `prefetch("")` do nothing). `<Link locale>` reads a path written with a locale's prefix in that locale,
+URL in that locale, which `<Link>` renders as the inert link. `""` means "no URL" everywhere:
+`<Link href="">` and `{ pathname: "" }` are the inert link with or without `locale`, `push`,
+`replace` and `prefetch` do nothing, `getPathname({ href: "" })` is `""` and `createRedirect`'s
+`redirect` throws `no_url`, so a switch path passed on never becomes the home page. Write the root
+as `"/"`. `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
@@ -635,19 +640,30 @@ import { withComvi } from "@comvi/next/plugin";
 export default withComvi()({ trailingSlash: true });
 ```
 
+- One slash at most: `true` adds one, `false` removes one; a path written with two keeps the other.
 - The root of a prefixed locale is `/de/`; the unprefixed root stays `/`.
 - No slash follows a last segment with a dot (`/files/report.pdf`), as Next.js does; `%2E` is not a
-  dot, and the locale prefix does not count (`/de/v1.2/guide/`).
+  dot. The rule reads the page's own last segment, never the locale prefix: a locale's root is
+  `/de/`.
+- Unlike Next.js, `/.well-known/…` paths get the slash too: keep them out of the middleware matcher
+  and write their links without Comvi.
 - The middleware never redirects for a slash alone: `/de/about` and `/de/about/` are the same page.
   Next.js's own redirect makes the URL canonical.
+- `usePathname()` keeps the slash the browser's URL has: compare paths with one trailing slash
+  removed.
 - `trailingSlash: false` writes none, the prefixed root included (`/de`).
+- Leaving it unset with next.config's `trailingSlash: true` is `slash_mismatch` too: Next.js would
+  add the slash to `<Link>` but redirect every `Location`, canonical and `getPathname()` URL once.
+  Set `trailingSlash: true` in `defineRouting`. With `skipTrailingSlashRedirect` in next.config,
+  Next.js redirects nothing and the two are not compared.
 
 ## Redirect status
 
 The middleware redirects with 307 by default. `redirectStatusCode` (301, 302, 303, 307 or 308)
-changes it for one kind of redirect only: where the locale comes from the URL path and the response
-writes no locale cookie. Every other redirect stays 307, because a browser caches a permanent
-redirect and would replay it after the visitor picks another language:
+changes it for one kind of redirect only: where the locale comes from the URL path, the locale's
+prefix kept in the target or the default locale an unprefixed path names. Every other redirect
+stays 307, because a browser caches a permanent redirect and would replay it after the visitor
+picks another language:
 
 ```ts title="src/middleware.ts" check=group=next-d2
 import { createMiddleware } from "@comvi/next/middleware";
@@ -661,13 +677,15 @@ export default createMiddleware({ ...routing, redirectStatusCode: 308 });
 | a slug to this locale's slug, the locale from the prefix (`/de/about` → `/de/ueber-uns`)            | `redirectStatusCode` |
 | an unprefixed path to its default-locale URL (`/a-propos` → `/about` under `as-needed`)             | `redirectStatusCode` |
 | a slug to a page outside i18n, the locale from the path (as above)                                  | `redirectStatusCode` |
-| the same, when this response writes the locale cookie                                               | 307                  |
 | the locale from the cookie, `Accept-Language`, the query or `detectLocale` (`/about` → `/de/about`) | 307                  |
 | a prefix the public URL drops (`/en/about` → `/about`, a named switch; any prefix under `never`)    | 307                  |
-| a page switched off in the cookie's locale, to another locale (`false`, a reselection)              | 307                  |
+| a page switched off in the cookie's locale, to another locale that has it (`false`)                 | 307                  |
 
-The status is decided after the cookie: a redirect that records the locale is 307, so the named
-switch (`<Link locale>`) keeps working after a permanent redirect was cached. Next.js's own
+A redirect of the first three kinds writes no locale cookie: the page it leads to, which keeps the
+locale's prefix, records the locale. So a client without the cookie (a crawler, `curl`, a first
+visit) gets the configured status too, and a cached permanent redirect skips no write. The named
+switch is 307 and writes the cookie, so `<Link locale>` keeps working after a permanent redirect
+was cached. Next.js's own
 trailing-slash redirect is 308 and is not the middleware's.
 
 ## Redirects on the server: `createRedirect`

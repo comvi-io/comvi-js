@@ -1,14 +1,18 @@
-// What Next itself aliases `next/navigation` to in its server layers (`create-compiler-aliases`,
-// Next 15 and 16): the full `next/navigation.js` brings the client router's contexts, which a
-// Route Handler of Next 16 cannot load (lot D2 probe: `next build` fails on such a route).
-import { redirect as nextRedirect } from "next/dist/api/navigation.react-server.js";
+// Bare, as Next documents it: in a Route Handler and a metadata route Next resolves it to its
+// server-layer module; `next/navigation.js` would bypass that and fail `next build` there
+// (Turbopack). This module is in the `react-server` build only, which plain Node never loads.
+import { redirect as nextRedirect } from "next/navigation";
 import { requireUrl, routingError } from "@comvi/locale-routing";
 import type { Href, HrefPathname, Routing } from "./types";
 import { getSwitchRouting } from "./localeSwitch";
 import { urlOf } from "./utils";
 
-/** Next's own `redirect` type argument (`"push"` or `"replace"`), as the installed Next names it. */
-export type RedirectType = Parameters<typeof nextRedirect>[1];
+/**
+ * The second argument of Next's `redirect`: `"push"` or `"replace"` as strings on every
+ * supported Next, plus the installed Next's own type (an `enum RedirectType` in Next 15, whose
+ * members a plain string does not satisfy; a string union in Next 16).
+ */
+export type RedirectType = "push" | "replace" | NonNullable<Parameters<typeof nextRedirect>[1]>;
 
 /** What `redirect` of {@link createRedirect} takes. */
 export interface RedirectOptions<T extends string = string, K extends string = string> {
@@ -51,12 +55,10 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           "unknown_locale",
           "`redirect` locale (" + JSON.stringify(locale) + ")",
         );
-      const url =
-        href === ""
-          ? ""
-          : forcePrefix
-            ? urlOf(getSwitchRouting(routing), href, locale, 1)
-            : urlOf(routing, href, locale);
+      // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
+      const url = forcePrefix
+        ? urlOf(getSwitchRouting(routing), href, locale, 1)
+        : urlOf(routing, href, locale);
       const written = typeof href === "string" ? href : String(href.pathname);
       return nextRedirect(
         requireUrl(
@@ -64,7 +66,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           url,
           "`redirect` href " + JSON.stringify(written) + " in " + JSON.stringify(locale),
         ),
-        type,
+        type as Parameters<typeof nextRedirect>[1],
       );
     },
   };

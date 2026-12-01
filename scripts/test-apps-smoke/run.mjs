@@ -80,6 +80,30 @@ function nextChecks() {
       noSetCookie: true,
     },
     {
+      name: "createGetI18n in a Route Handler (built under Turbopack on Next 16)",
+      path: "/api/t",
+      status: 200,
+      json: { home: "Startseite" },
+    },
+    {
+      name: "createRedirect in a Route Handler that also calls createGetI18n",
+      path: "/api/t?go",
+      status: 307,
+      redirect: "/de/p/ueber-uns",
+    },
+    {
+      name: "createGetI18n in robots.ts (a metadata route)",
+      path: "/robots.txt",
+      status: 200,
+      has: ["home=Startseite"],
+    },
+    {
+      name: "the root's server build with createRedirect in sitemap.ts",
+      path: "/sitemap.xml",
+      status: 200,
+      has: ["https://example.com/de/p/ueber-uns", "https://example.com/p/about"],
+    },
+    {
       name: "createRedirect in a Route Handler: 307 to the localized URL",
       path: "/api/r",
       status: 307,
@@ -1309,6 +1333,39 @@ async function main() {
       }
       console.log(
         `test-apps-smoke: next build of ${name} with a trailing-slash mismatch fails with (slash_mismatch), as it must`,
+      );
+      // N3: next.config `trailingSlash: true` with the routing's unset fails too.
+      fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+      const nextOnly = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        env: { ...process.env, ...NEXT_ENV, COMVI_E2E_SLASH_NEXT_ONLY: "1" },
+      });
+      if (nextOnly.status === 0 || !/\(slash_mismatch\)/.test(nextOnly.stdout + nextOnly.stderr)) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with Next's trailing slash and the routing's unset did not fail with (slash_mismatch) (exit ${nextOnly.status})\n${(nextOnly.stdout + nextOnly.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      // N2: with `skipTrailingSlashRedirect` Next redirects nothing, so the routing's `true`
+      // beside Next's default builds.
+      fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+      const manual = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          ...NEXT_ENV,
+          COMVI_E2E_SLASH_MISMATCH: "1",
+          COMVI_E2E_SLASH_MANUAL: "1",
+        },
+      });
+      if (manual.status !== 0) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with skipTrailingSlashRedirect and the routing's trailingSlash failed (exit ${manual.status})\n${(manual.stdout + manual.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      console.log(
+        `test-apps-smoke: next build of ${name}: Next's slash with the routing's unset fails with (slash_mismatch), skipTrailingSlashRedirect builds, as they must`,
       );
       fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
       const next = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {

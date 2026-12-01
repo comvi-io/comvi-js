@@ -182,8 +182,8 @@ describe("N4: <Link> and getPathname agree on every href", () => {
     expect(linkHref(href, MAP)).toBe(expected);
   });
 
-  it('"": getPathname gives the root; <Link href=""> is the inert link (X2), never rendered by Next', () => {
-    expect(getPathname({ locale: "de", href: "" })).toBe("/de");
+  it('"": getPathname gives "" (S5); <Link href=""> is the inert link (X2), never rendered by Next', () => {
+    expect(getPathname({ locale: "de", href: "" })).toBe("");
     render(
       <I18nProvider payload={payloadFor("de")} routing={MAP}>
         <Link href="" data-testid="empty">

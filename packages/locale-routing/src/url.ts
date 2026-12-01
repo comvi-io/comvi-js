@@ -103,9 +103,10 @@ export function finishUrl(
   // Stage 5 (5.7) on the page's path, before the prefix (which never counts for the dot
   // rule): the root first (`/`, then `/de/` below), then no slash after a last segment with
   // a literal dot (`%2E` is not one). Unset: as written.
+  // Anything but a boolean is unset (N1): production runs no configuration check.
   const slash = routing.trailingSlash;
   let end = "";
-  if (slash !== undefined) {
+  if (slash === true || slash === false) {
     if (url.length > 1 && url.endsWith("/")) url = url.slice(0, -1);
     if (url === "/") end = slash ? "/" : "";
     else if (slash && !url.slice(url.lastIndexOf("/")).includes(".")) url += "/";

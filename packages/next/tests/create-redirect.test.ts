@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => [] as unknown[][]);
-vi.mock("next/dist/api/navigation.react-server.js", () => ({
+vi.mock("next/navigation", () => ({
   redirect: (...args: unknown[]) => {
     calls.push(args);
     throw new Error("NEXT_REDIRECT");

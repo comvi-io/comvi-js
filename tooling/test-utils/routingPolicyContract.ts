@@ -494,6 +494,8 @@ const NEVER_MAP = {
 } as const;
 
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
+/** 5.7's dot rule: a page whose last segment has a dot. */
+const DOTTED = { "/files/report.pdf": { de: "/dateien/bericht.pdf" } } as const;
 /** 5.9: a page whose canonical owner is outside i18n, reached by its en and de spellings. */
 const OUTSIDE_OWNER = {
   ...AS_NEEDED,
@@ -1097,23 +1099,49 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/only", headers: { "accept-language": "de,uk;q=0.5" } },
     expected: { ...to("/uk/only", "uk"), then: page("uk", "uk") },
   },
-  // Lot D2, 5.7: `trailingSlash` shapes every Location; a slash alone never redirects.
-  ...([undefined, true, false] as const).map((trailingSlash): ResponseCase => ({
-    why: `5.7: /de/about under trailingSlash ${String(trailingSlash)} redirects to the slug, slash by the policy`,
-    kind: "document",
-    settings: { ...LITERAL, ...(trailingSlash === undefined ? {} : { trailingSlash }) },
-    request: { path: "/de/about", cookies: DE },
-    expected: {
-      ...to(trailingSlash ? "/de/ueber-uns/" : "/de/ueber-uns", "de"),
-      then: page("de"),
-    },
-  })),
+  // Lot D2, 5.7: `trailingSlash` shapes every Location; a slash alone never redirects. Each
+  // row answers differently once the policy (or its root or dot rule) is taken out.
   {
-    why: "5.7: under trailingSlash true a URL without the slash is answered where it stands",
+    why: "5.7: /de/about under trailingSlash true redirects to the slug with the slash",
     kind: "document",
     settings: { ...LITERAL, trailingSlash: true },
-    request: { path: "/de/ueber-uns", cookies: DE },
-    expected: page("de"),
+    request: { path: "/de/about", cookies: DE },
+    expected: { ...to("/de/ueber-uns/", "de"), then: page("de") },
+  },
+  {
+    why: "5.7: /de/about/ under trailingSlash false redirects to the slug without it",
+    kind: "document",
+    settings: { ...LITERAL, trailingSlash: false },
+    request: { path: "/de/about/", cookies: DE },
+    expected: { ...to("/de/ueber-uns", "de"), then: page("de") },
+  },
+  {
+    why: "5.7: /de/about/ with trailingSlash unset keeps the slash as written",
+    kind: "document",
+    settings: LITERAL,
+    request: { path: "/de/about/", cookies: DE },
+    expected: { ...to("/de/ueber-uns/", "de"), then: page("de") },
+  },
+  {
+    why: "5.7: /DE/ueber-uns under trailingSlash true: one redirect for the case, the slash added",
+    kind: "document",
+    settings: { ...LITERAL, trailingSlash: true },
+    request: { path: "/DE/ueber-uns", cookies: DE },
+    expected: { ...to("/de/ueber-uns/", "de"), then: page("de") },
+  },
+  {
+    why: "5.7: the dot rule under trailingSlash true: a slug with a dot gets no slash, and is answered with no hop",
+    kind: "document",
+    settings: { ...AS_NEEDED, trailingSlash: true, pathnames: DOTTED },
+    request: { path: "/de/files/report.pdf", cookies: DE },
+    expected: { ...to("/de/dateien/bericht.pdf", "de"), then: page("de") },
+  },
+  {
+    why: "5.7: / with a de cookie under trailingSlash false: the prefixed root without a slash",
+    kind: "document",
+    settings: { ...AS_NEEDED, trailingSlash: false },
+    request: { path: "/", cookies: DE },
+    expected: { ...to("/de", "de"), then: page("de") },
   },
   {
     why: "5.7: / with a de cookie under trailingSlash true redirects to /de/",
@@ -1132,7 +1160,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
   // Lot D2, 5.9: `redirectStatusCode` only where the locale is the path's and no cookie is
   // written; every other class 307. The 301 and the 308 row of one request answer
   // differently, so the key changes an answer of the matrix.
-  ...([301, 308] as const).map((code): ResponseCase => ({
+  ...([301, 302, 303, 308] as const).map((code): ResponseCase => ({
     why: `5.9 (a pathname redirect, the locale from the prefix, no cookie written): ${code}`,
     kind: "document",
     settings: { ...LITERAL, redirectStatusCode: code },
@@ -1140,14 +1168,18 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: { ...to("/de/ueber-uns", "de"), status: code, then: page("de") },
   })),
   {
-    why: "5.9 (a pathname redirect, the locale from the prefix, the cookie written): 307",
+    why: "5.9 S2 (a pathname redirect that keeps the prefix, another cookie): 308, the redirect writes no cookie; its target does",
     kind: "document",
     settings: { ...LITERAL, redirectStatusCode: 308 },
     request: { path: "/de/a-propos", cookies: EN },
-    expected: { ...to("/de/ueber-uns", "de", "de"), then: page("de") },
-    differs: {
-      nuxt: "pending: the D2 review's decision (a path-locale redirect that keeps the prefix writes no cookie and takes the configured status) is in the Nuxt adapter; the row changes in the core's D2 fix round",
-    },
+    expected: { ...to("/de/ueber-uns", "de"), status: 308, then: page("de", "de") },
+  },
+  {
+    why: "5.9 S2 (the same without a cookie: curl, a crawler, a first visit): 308, then the target writes de",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/de/a-propos" },
+    expected: { ...to("/de/ueber-uns", "de"), status: 308, then: page("de", "de") },
   },
   {
     why: "5.9 (a pathname redirect a client-router fetch makes: no cookie written): 308",
@@ -1213,6 +1245,20 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     differs: {
       nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
     },
+  },
+  {
+    why: "5.9 (the default's prefix dropped on a client-router fetch, no cookie written): 307",
+    kind: "fetch",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/en/about", cookies: DE },
+    expected: to("/about", "en"),
+  },
+  {
+    why: "5.9 (the default's prefix dropped onto a path that starts with a locale code, /en/de/about): 307, decided by the mode, not by reading the target",
+    kind: "document",
+    settings: { ...AS_NEEDED, redirectStatusCode: 308 },
+    request: { path: "/en/de/about", cookies: EN },
+    expected: to("/de/about", "en"),
   },
   {
     why: "5.9 (a prefix dropped under never): 307",

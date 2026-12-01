@@ -7,7 +7,7 @@ import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "rea
 import type { UrlObject } from "url";
 import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig } from "./context";
-import { localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
+import { isNoUrl, localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
 
 /** What the inert link drops besides `on*` handlers (design note D.6). */
 const INERT_DROPPED = new Set([
@@ -86,10 +86,13 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // every `on*` handler and the navigation props.
   // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with
   // or without a `locale` (X2: as NuxtLink renders `to=""`, so both adapters agree).
-  const pathname =
-    href === "" ? "" : typeof localizedHref === "string" ? localizedHref : localizedHref.pathname;
+  const pathname = isNoUrl(href)
+    ? ""
+    : typeof localizedHref === "string"
+      ? localizedHref
+      : localizedHref.pathname;
   if (pathname === "") {
-    if (href !== "")
+    if (!isNoUrl(href))
       warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))

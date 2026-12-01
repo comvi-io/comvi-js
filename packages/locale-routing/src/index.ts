@@ -673,15 +673,21 @@ export const REDIRECT_STATUSES: readonly RedirectStatus[] = [301, 302, 303, 307,
  * cookie; every other redirect is 307. A locale chosen by a cookie, a header, the query, the
  * app's detector or nothing may change on the next visit, and a cached permanent redirect would
  * keep the old answer; a redirect that writes the cookie (a named switch) would lose the write
- * once cached. The adapter says what `writesCookie` covers (a redirect that drops the
- * request's prefix carries a named switch: counted as writing).
+ * once cached. The adapter says what `writesCookie` covers, by two rules both adapters keep:
+ * a redirect that DROPS the request's prefix carries a named switch and counts as writing
+ * (307); a redirect whose locale is the path's and that KEEPS the prefix writes no cookie
+ * itself (its target, a document with that prefix, writes it), so the configured status
+ * reaches every client, one without the cookie too (lot D2 fix round S2).
  */
 export function redirectStatus(
   via: LocaleVia,
   writesCookie: boolean,
   configured: RedirectStatus | undefined,
 ): RedirectStatus {
-  return configured !== undefined && (via === "path" || via === "implied") && !writesCookie
-    ? configured
+  // A value outside the five is 307 (N1): production runs no configuration check.
+  return REDIRECT_STATUSES.includes(configured!) &&
+    (via === "path" || via === "implied") &&
+    !writesCookie
+    ? configured!
     : 307;
 }

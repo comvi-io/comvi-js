@@ -530,8 +530,10 @@ export function validatePathnames(
  * Routing contract 5.7: a framework that redirects by its own trailing-slash setting
  * (next.config `trailingSlash`) runs that redirect before the routing sees the request, so
  * it must agree with `trailingSlash`, or every generated URL takes one more hop.
- * `framework` undefined: not known here, nothing to check; `ours` undefined: as written.
- * `setting` names the framework's option in the message.
+ * `framework` undefined: not known here (or it redirects nothing), nothing to check. `ours`
+ * undefined is "as written", which agrees only with a framework that adds no slash: the
+ * framework's `true` with ours unset is a mismatch too (lot D2 fix round N3). `setting` names
+ * the framework's option in the message.
  */
 export function checkFrameworkSlash(
   pkg: string,
@@ -539,12 +541,17 @@ export function checkFrameworkSlash(
   framework: boolean | undefined,
   setting: string,
 ): void {
-  if (ours === undefined || framework === undefined || ours === framework) return;
+  if (framework === undefined || ours === framework || (ours === undefined && !framework)) return;
   throw routingError(
     pkg,
     "slash_mismatch",
-    "`trailingSlash` (" + ours + ")",
-    " (" + setting + ": " + framework + ")",
+    "`trailingSlash` (" + (ours === undefined ? "unset" : ours) + ")",
+    " (" +
+      setting +
+      ": " +
+      framework +
+      (ours === undefined ? "; set `trailingSlash: true` in the routing" : "") +
+      ")",
   );
 }
 
