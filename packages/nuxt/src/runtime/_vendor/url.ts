@@ -21,6 +21,16 @@ export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse
   return mode === "always" || (mode === "as-needed" && !isDefault) ? 1 : 0;
 }
 
+/**
+ * `U` of design note B.1: the locales that share the one unprefixed route table, every locale
+ * under `never` (domains add their defaults in D1); `undefined` otherwise. The SAME list goes
+ * to `validatePathnames` (`opts.unprefixed`) and `resolvePath` (`unprefixed`).
+ */
+export const unprefixedLocales = (
+  mode: LocalePrefixMode,
+  locales: readonly string[],
+): readonly string[] | undefined => (mode === "never" ? locales : undefined);
+
 /** Where a URL is going, chosen before the prefix decision (D1). Absent: this host, no domains. */
 export interface Dest {
   /** the locale that is unprefixed at the destination */
