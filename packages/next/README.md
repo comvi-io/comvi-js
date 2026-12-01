@@ -604,6 +604,104 @@ a page owns it), and a page's own records, a listed catch-all included, answer b
 locale's templates. `@comvi/next` routes the App Router: do not set Next.js's own `i18n` option
 (the Pages Router's locale routing), which takes the prefix first; `withComvi()` throws on it.
 
+## Trailing slash
+
+Unset, a URL keeps the slash its href was written with. `trailingSlash: true` ends every URL Comvi
+generates with one `/`: `<Link>`, the router, `getPathname()`, `getAlternates()` and the `Location`
+of every middleware redirect. Set the same value in next.config: Next.js redirects (308) every URL
+that disagrees with its own `trailingSlash` before the middleware runs, so a difference would cost
+every link one more hop. `defineRouting` throws `slash_mismatch` in development and in `next build`
+when the two differ:
+
+```ts title="src/i18n/routing.ts" check=group=next-d2
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  trailingSlash: true, // next.config: { trailingSlash: true }
+});
+```
+
+```ts title="next.config.ts" check=group=next-d2
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi()({ trailingSlash: true });
+```
+
+- The root of a prefixed locale is `/de/`; the unprefixed root stays `/`.
+- No slash follows a last segment with a dot (`/files/report.pdf`), as Next.js does; `%2E` is not a
+  dot, and the locale prefix does not count (`/de/v1.2/guide/`).
+- The middleware never redirects for a slash alone: `/de/about` and `/de/about/` are the same page.
+  Next.js's own redirect makes the URL canonical.
+- `trailingSlash: false` writes none, the prefixed root included (`/de`).
+
+## Redirect status
+
+The middleware redirects with 307 by default. `redirectStatusCode` (301, 302, 303, 307 or 308)
+changes it for one kind of redirect only: where the locale comes from the URL path and the response
+writes no locale cookie. Every other redirect stays 307, because a browser caches a permanent
+redirect and would replay it after the visitor picks another language:
+
+```ts title="src/middleware.ts" check=group=next-d2
+import { createMiddleware } from "@comvi/next/middleware";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware({ ...routing, redirectStatusCode: 308 });
+```
+
+| Redirect                                                                                            | Status               |
+| --------------------------------------------------------------------------------------------------- | -------------------- |
+| a slug to this locale's slug, the locale from the prefix (`/de/about` → `/de/ueber-uns`)            | `redirectStatusCode` |
+| an unprefixed path to its default-locale URL (`/a-propos` → `/about` under `as-needed`)             | `redirectStatusCode` |
+| a slug to a page outside i18n, the locale from the path (as above)                                  | `redirectStatusCode` |
+| the same, when this response writes the locale cookie                                               | 307                  |
+| the locale from the cookie, `Accept-Language`, the query or `detectLocale` (`/about` → `/de/about`) | 307                  |
+| a prefix the public URL drops (`/en/about` → `/about`, a named switch; any prefix under `never`)    | 307                  |
+| a page switched off in the cookie's locale, to another locale (`false`, a reselection)              | 307                  |
+
+The status is decided after the cookie: a redirect that records the locale is 307, so the named
+switch (`<Link locale>`) keeps working after a permanent redirect was cached. Next.js's own
+trailing-slash redirect is 308 and is not the middleware's.
+
+## Redirects on the server: `createRedirect`
+
+`createRedirect(routing)` gives `redirect`, Next.js's `redirect` to a localized URL: the URL
+`<Link>` and `getPathname()` give for the same href. It works in Server Components, Server Actions
+and Route Handlers, and it is exported by the server build only (a Client Component navigates with
+`useLocalizedRouter()`):
+
+```ts title="src/i18n/navigation.ts" check=group=next-d2
+import { createRedirect } from "@comvi/next";
+import { routing } from "./routing";
+
+export const { redirect } = createRedirect(routing);
+```
+
+```tsx title="src/app/[locale]/old/page.tsx" check=group=next-d2
+import { redirect } from "@/i18n/navigation";
+
+type Props = { params: Promise<{ locale: "en" | "de" }> };
+export default async function Page({ params }: Props) {
+  const { locale } = await params;
+  redirect({ href: "/about", locale }); // "/de/about" for de, "/about" for en
+}
+```
+
+- `locale` is required: a Server Component has no current locale to fall back to.
+- `href` is what `<Link>` takes: a path, Next.js's URL object, or a template with `params`.
+- `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): the
+  middleware records the locale in the cookie and redirects to the public URL. Use it to change the
+  visitor's language from a Server Action.
+- The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
+  in a Server Action. The redirect writes no cookie itself.
+- Next.js adds `basePath`; Comvi does not.
+- An href with no URL in that locale (a page `false` there, or `""`, a path function's "no URL")
+  throws `no_url` naming the href and the locale, and an unknown locale throws `unknown_locale`:
+  a redirect to nowhere is a bug.
+- There is no `permanentRedirect` twin: for a permanent one, call Next.js's `permanentRedirect`
+  with `getPathname()`.
+
 ## Routing configuration errors
 
 `defineRouting` checks the routing in development and during `next build`, on the server,
@@ -657,6 +755,8 @@ to the wrong page. The codes:
 | `param_value`        | gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away                                                                               |
 | `param_kind`         | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                                      |
 | `param_unknown`      | translates a parameter its key does not have                                                                                                                      |
+| `slash_mismatch`     | differs from the framework's own trailing-slash setting, which redirects every URL that disagrees                                                                 |
+| `no_url`             | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
 
 ## Troubleshooting
 

@@ -156,6 +156,31 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
     expect(shipped.filter((m) => /^dist\/(server|client)\//.test(m))).toEqual([]);
   });
 
+  it("ships no createRedirect (5.1, server build only) through that wiring; control: using it ships it", async () => {
+    const wiring = [
+      'import { createMiddleware } from "@comvi/next/middleware";',
+      'import { defineRouting } from "@comvi/next";',
+      'export const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });',
+      "export default createMiddleware(routing);",
+    ];
+    const { shipped } = await graphOf(app(...wiring));
+    expect(shipped.filter((m) => m.startsWith("dist/routing/redirect"))).toEqual([]);
+    const used = await graphOf(
+      app(
+        ...wiring,
+        'import { createRedirect } from "@comvi/next";',
+        "export const { redirect } = createRedirect(routing);",
+      ),
+    );
+    expect(used.shipped).toContain("dist/routing/redirect.js");
+  });
+
+  it("the middleware and proxy entries export no createRedirect", async () => {
+    const mod = (await import("@comvi/next/middleware")) as Record<string, unknown>;
+    const proxy = (await import("@comvi/next/proxy")) as Record<string, unknown>;
+    expect("createRedirect" in mod || "createRedirect" in proxy).toBe(false);
+  });
+
   it("control: the same probe ships core when the middleware uses the server helper", async () => {
     const { shipped } = await graphOf(
       app(

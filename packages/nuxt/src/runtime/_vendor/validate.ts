@@ -62,6 +62,10 @@ export const ROUTING_ERRORS = {
   param_kind:
     "gives a list to a single parameter, a string to a catch-all, or a value that is not a string",
   param_unknown: "translates a parameter its key does not have",
+  slash_mismatch:
+    "differs from the framework's own trailing-slash setting, which redirects every URL that disagrees",
+  no_url:
+    'has no URL in that locale: the page is `false` there, or its URL there is another page\'s, or the href is ""',
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
@@ -84,6 +88,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   all_false: ": write `false` for the page to take it out of i18n, or remove the page",
   false_overlap:
     ": give that page the same path in every locale and as its key, or paths that do not meet",
+  slash_mismatch: ": set both to the same value",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -519,4 +524,36 @@ export function validatePathnames(
       throw routingError(pkg, "optional_shadow", loser, ` (${winner})`);
     }
   }
+}
+
+/**
+ * Routing contract 5.7: a framework that redirects by its own trailing-slash setting
+ * (next.config `trailingSlash`) runs that redirect before the routing sees the request, so
+ * it must agree with `trailingSlash`, or every generated URL takes one more hop.
+ * `framework` undefined: not known here, nothing to check; `ours` undefined: as written.
+ * `setting` names the framework's option in the message.
+ */
+export function checkFrameworkSlash(
+  pkg: string,
+  ours: boolean | undefined,
+  framework: boolean | undefined,
+  setting: string,
+): void {
+  if (ours === undefined || framework === undefined || ours === framework) return;
+  throw routingError(
+    pkg,
+    "slash_mismatch",
+    "`trailingSlash` (" + ours + ")",
+    " (" + setting + ": " + framework + ")",
+  );
+}
+
+/**
+ * Routing contract 5.1: the URL a server redirect goes to. `""` (the href has no URL in that
+ * locale, or is the `""` a path function returns for "no URL") is a bug, not a redirect to
+ * nowhere: `no_url`, `where` naming the href and the locale.
+ */
+export function requireUrl(pkg: string, url: string, where: string): string {
+  if (url === "") throw routingError(pkg, "no_url", where);
+  return url;
 }

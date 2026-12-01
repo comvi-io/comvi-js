@@ -70,7 +70,7 @@ export {
   formatList,
   displayName,
 } from "./index";
-export { createGetI18n } from "./index.server";
+export { createGetI18n, createRedirect } from "./index.server";
 
 export type { ServerI18nProviderProps } from "./server/I18nProvider";
 export type { I18nClientOptionsProps } from "./client/I18nClientOptions";
@@ -83,6 +83,7 @@ export type {
   ServerInstance,
 } from "./server/getI18n";
 export type { GetPathnameOptions } from "./routing/defineRouting";
+export type { RedirectOptions } from "./routing/redirect";
 export type { Alternates, AlternatesOptions } from "./routing/alternates";
 export type {
   RoutingConfig,

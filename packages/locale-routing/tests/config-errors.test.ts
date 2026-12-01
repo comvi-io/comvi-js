@@ -6,8 +6,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  checkFrameworkSlash,
   checkRoutingOptions,
   compilePathnames,
+  requireUrl,
   encodeCaptures,
   localizedRef,
   templateRef,
@@ -96,6 +98,16 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
     },
   ],
   invalid_value: [
+    {
+      why: "a redirectStatusCode outside the five redirect statuses (5.9)",
+      run: () => checkRoutingOptions({ redirectStatusCode: 200 }, MIDDLEWARE_KEYS, PKG),
+      message: /`redirectStatusCode` must be one of 301, 302, 303, 307, 308\.$/,
+    },
+    {
+      why: "a trailingSlash that is not a boolean (5.7)",
+      run: () => checkRoutingOptions({ trailingSlash: "always" }, MIDDLEWARE_KEYS, PKG),
+      message: /`trailingSlash` must be one of true, false\.$/,
+    },
     {
       why: "a localePrefix outside the three modes",
       run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
@@ -597,6 +609,22 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         ),
       message:
         /\(`pathnames\["\/posts\/\[slug\]"\]`, "\/blog\/\[slug\]"; as the key "\/posts\/new" it would not\): list the outranking page under the other page's key path, translate/,
+    },
+  ],
+  no_url: [
+    {
+      why: "a server redirect to an href with no URL in the locale (5.1)",
+      run: () => requireUrl(PKG, "", '`redirect` href "/only-en" in "de"'),
+      message:
+        /^\[@comvi\/next\] `redirect` href "\/only-en" in "de" has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""\.$/,
+    },
+  ],
+  slash_mismatch: [
+    {
+      why: "trailingSlash true where next.config trailingSlash is false (5.7)",
+      run: () => checkFrameworkSlash(PKG, true, false, "next.config `trailingSlash`"),
+      message:
+        /^\[@comvi\/next\] `trailingSlash` \(true\) differs from the framework's own trailing-slash setting, which redirects every URL that disagrees \(next.config `trailingSlash`: false\): set both to the same value\.$/,
     },
   ],
 };

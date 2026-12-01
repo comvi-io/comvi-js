@@ -125,4 +125,16 @@ export interface MiddlewareConfig extends RoutingConfig {
    * locale), otherwise `defaultLocale`.
    */
   localeDetection?: false | LocaleDetectionConfig;
+
+  /**
+   * The status of the middleware's redirects where the locale comes from the URL path (its
+   * prefix, or the default an unprefixed path names) and the response writes no cookie: a
+   * misspelt or canonical slug to the localized one (`/de/about` to `/de/ueber-uns`). Every
+   * other redirect is 307: a locale chosen by the cookie, a header, the query or
+   * `detectLocale` (`/about` to `/de/about`), and the redirect from a prefix the public URL
+   * drops (`/en/about` to `/about`, a named switch). A cached permanent redirect there would
+   * stick to one language.
+   * @default 307
+   */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
 }

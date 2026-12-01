@@ -43,18 +43,14 @@ describe("createMiddleware rejects what the contract does not have", () => {
     );
   });
 
-  it.each([
-    "domains",
-    "localePrefixes",
-    "trailingSlash",
-    "redirectStatusCode",
-    "trustForwardedHost",
-    "use",
-  ])("%s arrives later and throws until then", (key) => {
-    expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
-      `[@comvi/next] \`${key}\` is not available yet: it arrives in a later 0.8 release.`,
-    );
-  });
+  it.each(["domains", "localePrefixes", "trustForwardedHost", "use"])(
+    "%s arrives later and throws until then",
+    (key) => {
+      expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
+        `[@comvi/next] \`${key}\` is not available yet: it arrives in a later 0.8 release.`,
+      );
+    },
+  );
 });
 
 describe("defineRouting (dev build) rejects keys of the server and unknown keys", () => {
@@ -64,7 +60,7 @@ describe("defineRouting (dev build) rejects keys of the server and unknown keys"
     );
   });
 
-  it.each(["domains", "localePrefixes", "trailingSlash"])("%s arrives later", (key) => {
+  it.each(["domains", "localePrefixes"])("%s arrives later", (key) => {
     expect(routing({ [key]: true })).toThrow(`\`${key}\` is not available yet`);
   });
 

@@ -43,6 +43,16 @@ export interface RoutingConfig<T extends string = string> {
    * production a map passed to `createMiddleware` without `defineRouting` is not checked.
    */
   pathnames?: Pathnames<T>;
+  /**
+   * The trailing slash of every URL Comvi generates (links, `getPathname`, alternates, the
+   * middleware's `Location`): `true` ends it with `/` (`/de/about/`, the root `/de/`; never
+   * after a last segment with a dot, `/files/a.pdf`), `false` with none. Unset: as written.
+   * It never redirects a request for its slash alone. It must equal `trailingSlash` in
+   * next.config, which redirects first; a difference throws in development and in
+   * `next build` (`slash_mismatch`).
+   * @default undefined
+   */
+  trailingSlash?: boolean;
 }
 
 /**
@@ -62,6 +72,8 @@ export interface Routing<T extends string = string, P extends Pathnames<T> = Pat
   localePrefix: LocalePrefixMode;
   localeCookie: LocaleCookieConfig;
   pathnames: P;
+  /** As written in `defineRouting`; unset: the slash as written. */
+  trailingSlash?: boolean;
 }
 
 /**

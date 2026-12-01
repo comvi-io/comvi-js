@@ -1,0 +1,128 @@
+// @vitest-environment node
+/**
+ * Routing contract 5.1 (lot D2 C): `createRedirect(routing)` from the `@comvi/next` root's
+ * server build gives `redirect({ href, locale, forcePrefix? }, type?)`, Next's `redirect`
+ * after the ONE URL helper (`urlOf`, what `<Link>` and `getPathname` use). `locale` is
+ * required (no implicit locale on the Next server); `forcePrefix` is the named-switch rule;
+ * the base path is Next's to add. An href with no URL in the locale is a bug, not a redirect
+ * to nowhere: `no_url`, naming the href and the locale.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const calls = vi.hoisted(() => [] as unknown[][]);
+vi.mock("next/navigation.js", () => ({
+  redirect: (...args: unknown[]) => {
+    calls.push(args);
+    throw new Error("NEXT_REDIRECT");
+  },
+}));
+
+const { createRedirect } = await import("../src/routing/redirect");
+const { defineRouting } = await import("../src/routing/defineRouting");
+
+const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  pathnames: {
+    "/about": { de: "/ueber-uns" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/only-en": { de: false },
+    "/admin": false,
+  },
+});
+
+const target = (run: () => unknown) => {
+  expect(run).toThrow("NEXT_REDIRECT");
+  return calls.at(-1);
+};
+
+beforeEach(() => {
+  calls.length = 0;
+});
+
+describe("createRedirect", () => {
+  const { redirect } = createRedirect(routing);
+
+  it("returns redirect only (permanentRedirect: Next's own with getPathname)", () => {
+    expect(Object.keys(createRedirect(routing))).toEqual(["redirect"]);
+  });
+
+  it("a string href, localized; Next's type passes through", () => {
+    expect(target(() => redirect({ href: "/about", locale: "de" }))).toEqual([
+      "/de/ueber-uns",
+      undefined,
+    ]);
+    expect(
+      target(() => redirect({ href: "/about?x=1#h", locale: "en" }, "replace" as never)),
+    ).toEqual(["/about?x=1#h", "replace"]);
+  });
+
+  it("a template href with params", () => {
+    expect(
+      target(() =>
+        redirect({ href: { pathname: "/blog/[slug]", params: { slug: "a b" } }, locale: "de" }),
+      ),
+    ).toEqual(["/de/artikel/a%20b", undefined]);
+  });
+
+  it("forcePrefix is the named switch: the prefix for the default locale too", () => {
+    expect(target(() => redirect({ href: "/about", locale: "en", forcePrefix: true }))).toEqual([
+      "/en/about",
+      undefined,
+    ]);
+    const never = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      localePrefix: "never",
+    });
+    expect(
+      target(() => createRedirect(never).redirect({ href: "/x", locale: "de", forcePrefix: true })),
+    ).toEqual(["/de/x", undefined]);
+    expect(target(() => createRedirect(never).redirect({ href: "/x", locale: "de" }))).toEqual([
+      "/x",
+      undefined,
+    ]);
+  });
+
+  it("trailingSlash applies; the base path is never added (Next adds it)", () => {
+    const slash = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      trailingSlash: true,
+    });
+    expect(target(() => createRedirect(slash).redirect({ href: "/", locale: "de" }))).toEqual([
+      "/de/",
+      undefined,
+    ]);
+  });
+
+  it("no URL in the locale throws no_url, naming the href and the locale", () => {
+    for (const [href, locale] of [
+      ["", "de"],
+      ["/only-en", "de"],
+    ] as const)
+      expect(() => redirect({ href, locale })).toThrow(
+        expect.objectContaining({
+          code: "no_url",
+          message: `[@comvi/next] \`redirect\` href ${JSON.stringify(href)} in "${locale}" has no URL in that locale: the page is \`false\` there, or its URL there is another page's, or the href is "".`,
+        }),
+      );
+    expect(() => redirect({ href: "/admin", locale: "de", forcePrefix: true })).toThrow(
+      expect.objectContaining({ code: "no_url" }),
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("a page outside i18n is its one URL", () => {
+    expect(target(() => redirect({ href: "/admin", locale: "de" }))).toEqual(["/admin", undefined]);
+  });
+
+  it("a locale outside the routing throws unknown_locale", () => {
+    expect(() => redirect({ href: "/about", locale: "fr" as "de" })).toThrow(
+      expect.objectContaining({
+        code: "unknown_locale",
+        message: '[@comvi/next] `redirect` locale ("fr") names a locale that is not in `locales`.',
+      }),
+    );
+  });
+});

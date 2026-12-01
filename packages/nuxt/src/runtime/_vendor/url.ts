@@ -52,6 +52,12 @@ export interface RoutingShape {
    * middleware would read as a locale prefix (C1 review S2); absent, it cannot.
    */
   readonly locales?: readonly string[];
+  /**
+   * Routing contract 5.7, stage 5: `true` ends every generated URL with one `/` (a prefixed
+   * root is `/de/`; no slash after a last segment with a literal dot), `false` with none;
+   * unset keeps the slash as written.
+   */
+  readonly trailingSlash?: boolean;
 }
 
 /**
@@ -66,7 +72,7 @@ export interface FinishOptions {
   op?: UrlOp;
   /** D1 */
   dest?: Dest;
-  /** the logical path is "/" (remembered before prefixing; D2's slash rule reads it) */
+  /** the logical path is "/" (remembered before prefixing; stage 5 reads the path itself) */
   root?: boolean;
 }
 
@@ -79,11 +85,12 @@ const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): bool
  * Stages 4–6 of design note A.3 on a prefix-less wire pathname (from `pathOf`, an unmapped
  * href, or the Nuxt router): 4 the prefix, by the operation and {@link prefixUse} (a named
  * switch forces it where the mode has prefixes; a prefixed root is the bare prefix); 5 the
- * trailing slash, as written; 6 the destination's origin. TAB, CR and LF are percent-encoded
+ * trailing slash; 6 the destination's origin. TAB, CR and LF are percent-encoded
  * first (a browser drops them from a URL, so `/\t/evil.com` would read as `//evil.com`); then a
  * leading run of `/` and `\` becomes one `/` and a later backslash is emitted as `%5C`; the
  * locale prefix is one encoded segment or none (empty, whitespace, `.`, `..`); the collapse
- * runs again last. So no relative result leaves the origin or loses a segment.
+ * runs again last. So no relative result leaves the origin or loses a segment. Stage 5 is
+ * `routing.trailingSlash` (5.7): unset, the slash as written.
  */
 export function finishUrl(
   routing: RoutingShape,
@@ -95,12 +102,22 @@ export function finishUrl(
     .replace(/[\t\n\r]/g, encodeURIComponent)
     .replace(/^[/\\]+/, "/")
     .replace(/\\/g, "%5C");
+  // Stage 5 (5.7) on the page's path, before the prefix (which never counts for the dot
+  // rule): the root first (`/`, then `/de/` below), then no slash after a last segment with
+  // a literal dot (`%2E` is not one). Unset: as written.
+  const slash = routing.trailingSlash;
+  let end = "";
+  if (slash !== undefined) {
+    if (url.length > 1 && url.endsWith("/")) url = url.slice(0, -1);
+    if (url === "/") end = slash ? "/" : "";
+    else if (slash && !url.slice(url.lastIndexOf("/")).includes(".")) url += "/";
+  }
   if (prefixed(routing, locale, o)) {
     // A runtime locale is one encoded segment, or none: empty, whitespace or a dot segment
     // (`.`, `..`, which a URL resolves away) adds no prefix (B1r2 item 1).
     const segment = encodeURIComponent(locale.trim());
     if (segment && segment !== "." && segment !== "..")
-      url = url === "/" ? "/" + segment : "/" + segment + url;
+      url = url === "/" ? "/" + segment + end : "/" + segment + url;
   }
   // The leading-slash collapse is the last step, after the prefix is joined.
   return ((o.dest && o.dest.o) || "") + url.replace(/^\/+/, "/");
