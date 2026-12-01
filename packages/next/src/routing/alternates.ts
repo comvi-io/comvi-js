@@ -57,7 +57,13 @@ export function getAlternates<T extends string>(
   // URL belongs to one locale for every visitor (without `pathnames` one URL serves each
   // visitor's locale; with them, the middleware redirects a visitor whose cookie selects
   // another locale to that locale's URL).
-  return collectAlternates(locales, defaultLocale, locale, localePrefix !== "never", (l) =>
-    hrefOf(routing, href, l, 2),
+  return collectAlternates(
+    locales,
+    defaultLocale,
+    locale,
+    localePrefix !== "never",
+    (l) =>
+      // `""`: the page has no URL in `l` (its URL there is another page's): left out.
+      hrefOf(routing, href, l, 2) || undefined,
   );
 }

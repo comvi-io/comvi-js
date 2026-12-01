@@ -169,3 +169,15 @@ export const localizeUrlObject = (
   }
   return { ...href, pathname: localizeHref(pathname, locale, routing) };
 };
+
+/**
+ * Development only: an href that has no URL in a locale (`""` from the helper: its URL there
+ * is another page's, core round 3). Once per (href, locale).
+ */
+export function warnNoUrl(href: string, locale: string): void {
+  if (!__DEV__ || warned.has(`${locale}\n${href}`)) return;
+  warned.add(`${locale}\n${href}`);
+  console.warn(
+    `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
+  );
+}

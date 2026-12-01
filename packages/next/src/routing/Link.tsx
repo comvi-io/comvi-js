@@ -5,7 +5,22 @@ import { useLocale } from "@comvi/react";
 import React, { forwardRef } from "react";
 import type { ComponentProps } from "react";
 import { useRoutingConfig } from "./context";
-import { localizeHref, localizeUrlObject } from "./utils";
+import { localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
+
+/** What the inert link drops besides `on*` handlers (design note D.6). */
+const INERT_DROPPED = new Set([
+  "href",
+  "target",
+  "rel",
+  "download",
+  "prefetch",
+  "replace",
+  "scroll",
+  "shallow",
+  "passHref",
+  "legacyBehavior",
+  "locale",
+]);
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 export interface LocalizedLinkProps extends Omit<ComponentProps<typeof NextLink>, "locale"> {
@@ -52,6 +67,19 @@ export const Link = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function L
     typeof href === "string"
       ? localizeHref(href, locale, hrefRouting)
       : localizeUrlObject(href, locale, hrefRouting);
+
+  // No URL in this locale (`""`: its URL there is another page's, core round 3): the inert
+  // link of design note D.6, a plain `<a>` without `href` that does nothing when activated.
+  // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
+  // every `on*` handler and the navigation props.
+  const pathname = typeof localizedHref === "string" ? localizedHref : localizedHref.pathname;
+  if (pathname === "") {
+    warnNoUrl(typeof href === "string" ? href : String(href.pathname), locale);
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(props))
+      if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;
+    return <a ref={ref} role="link" aria-disabled="true" data-comvi-disabled="" {...kept} />;
+  }
 
   // A link that names a locale records it in the locale cookie when clicked.
   const handleClick: LocalizedLinkProps["onClick"] = (event) => {
