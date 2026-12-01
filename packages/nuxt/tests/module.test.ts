@@ -146,23 +146,6 @@ describe("nuxt module setup", () => {
     );
   });
 
-  it("warns when required locale options are missing", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    await moduleDefinition.setup(
-      {
-        locales: [],
-        defaultLocale: "en",
-      },
-      nuxt,
-    );
-
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("No locales configured"));
-  });
-
   it("stays quiet when locales are configured", async () => {
     const moduleDefinition = await importModule();
     const nuxt = createNuxtStub();
@@ -913,12 +896,8 @@ describe("nuxt module setup", () => {
 
       expect(meta.name).toBe("@comvi/nuxt");
       expect(meta.configKey).toBe("comvi");
-      expect(defaults).toEqual({
-        locales: [],
-        defaultLocale: "en",
-        localePrefix: "as-needed",
-        head: true,
-      });
+      // No `locales` or `defaultLocale` default: both are required (fix N2).
+      expect(defaults).toEqual({ localePrefix: "as-needed", head: true });
     });
 
     it("registers the plugin, @comvi/vue's composables, the routing composables, <T>, the Nitro utility and its request-end plugin", async () => {

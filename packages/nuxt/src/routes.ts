@@ -55,6 +55,8 @@ export const NUXT_ROUTE_ERRORS = {
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
   layer_merge:
     "is set in more than one layer, and Nuxt would merge the values into one neither layer wrote",
+  no_locales: "is missing or empty",
+  no_default_locale: "is missing",
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
 } as const;
@@ -544,6 +546,26 @@ export function checkRouterSlash(
  * set-aside goes with it. Here, not in `module.ts`: the module entry exports the module only.
  */
 export const SET_ASIDE: readonly string[] = ["trailingSlash", "redirectStatusCode"];
+
+/**
+ * Fix round N2: `locales` (non-empty) and `defaultLocale` are required in the options Nuxt has
+ * merged from the app and its layers (`nuxt.config`'s `comvi` is `Partial`, so the type cannot
+ * say so); a missing one is a build error, never a warning or a silent `"en"`.
+ */
+export function checkRequired(options: { locales?: unknown; defaultLocale?: unknown }): void {
+  if (!Array.isArray(options.locales) || options.locales.length === 0)
+    throw routeError(
+      "no_locales",
+      "`comvi.locales`",
+      ': list the app\'s locales in nuxt.config (or one layer), e.g. `locales: ["en", "de"]`.',
+    );
+  if (options.defaultLocale === undefined || options.defaultLocale === "")
+    throw routeError(
+      "no_default_locale",
+      "`comvi.defaultLocale`",
+      ": name the locale of a URL that names none, one of `comvi.locales`.",
+    );
+}
 
 /** The part of a Nuxt layer the module reads (`nuxt.options._layers`, the app first). */
 export interface NuxtLayer {

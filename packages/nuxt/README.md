@@ -406,7 +406,9 @@ The module checks the map against your pages at build time, and stops the build 
   parent's route, so a section leaves i18n whole or not at all;
 - an array option (`comvi.locales`, `localeDetection.order`, …) or one key of `comvi.pathnames`
   is set in two layers (`layer_merge`, below);
-- `trailingSlash: true` meets `router.options.strict: true` (`slash_strict`).
+- `trailingSlash: true` meets `router.options.strict: true` (`slash_strict`);
+- `comvi.locales` is missing or empty (`no_locales`), or `comvi.defaultLocale` is missing
+  (`no_default_locale`), after Nuxt has merged the layers.
 
 A value outside an option's set (`trailingSlash: "yes"`, `redirectStatusCode: 300`) stops the
 build with `invalid_value` and the allowed values.

@@ -41,6 +41,7 @@ import {
   checkExperimental,
   checkLayerOptions,
   checkPageMeta,
+  checkRequired,
   checkRouterSlash,
   SET_ASIDE,
   generateRoutes,
@@ -175,9 +176,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     },
   },
 
+  // No `locales` and no `defaultLocale` here: both are required (fix N2), checked after Nuxt has
+  // merged the layers.
   defaults: {
-    locales: [],
-    defaultLocale: "en",
     localePrefix: "as-needed",
     head: true,
   },
@@ -193,6 +194,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // two layers is refused by the layers' names before anything reads it.
     const layers = (nuxt.options as unknown as { _layers?: readonly NuxtLayer[] })._layers ?? [];
     checkLayerOptions(layers);
+    checkRequired(options);
     checkRoutingOptions(
       Object.fromEntries(Object.entries(input).filter(([k]) => !SET_ASIDE.includes(k))),
       MODULE_KEYS,
@@ -224,11 +226,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       new Intl.DateTimeFormat("en", { timeZone: options.timeZone });
     } catch {
       throw new Error(`[@comvi/nuxt] \`comvi.timeZone\` "${options.timeZone}" is not a time zone.`);
-    }
-    if (!options.locales || options.locales.length === 0) {
-      console.warn(
-        "[@comvi/nuxt] No locales configured. Add locales to your nuxt.config.ts comvi options.",
-      );
     }
 
     const { resolve } = createResolver(import.meta.url);

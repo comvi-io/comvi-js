@@ -48,8 +48,7 @@ export interface NuxtI18nOptions {
   locales: (string | LocaleObject)[];
 
   /**
-   * The locale of a URL or request that names no supported one.
-   * @default 'en'
+   * The locale of a URL or request that names no supported one. Required.
    */
   defaultLocale: string;
 

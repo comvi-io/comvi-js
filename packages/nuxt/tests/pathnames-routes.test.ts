@@ -19,6 +19,7 @@ import {
   checkExperimental,
   checkLayerOptions,
   checkPageMeta,
+  checkRequired,
   checkRouterSlash,
   generateRoutes,
   keyToRoutePath,
@@ -453,6 +454,8 @@ describe("the module's build errors: every code has a fixture", () => {
     // 5.7 (lot D2): a strict router matches no URL with a slash to a record without one.
     slash_strict: () => checkRouterSlash(true, { options: { strict: true } }),
     // 5.10 (lot D2): a list from two layers would be one neither layer wrote.
+    no_locales: () => checkRequired({ locales: [], defaultLocale: "en" }),
+    no_default_locale: () => checkRequired({ locales: ["en"] }),
     layer_merge: () =>
       checkLayerOptions([
         { cwd: "/app", config: { comvi: { locales: ["en"] } } },

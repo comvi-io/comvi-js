@@ -106,6 +106,27 @@ describe("comvi keys (2.1)", () => {
   });
 });
 
+describe("required options after the layers merge (fix N2)", () => {
+  const run = async (options: Record<string, unknown>) => {
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    return definition.setup({ timeZone: "UTC", ...options }, nuxtStub());
+  };
+  it.each([[undefined], [[]]])("locales %j: a build error (no_locales)", async (locales) => {
+    await expect(run({ locales, defaultLocale: "en" })).rejects.toMatchObject({
+      code: "no_locales",
+      message: expect.stringMatching(/^\[@comvi\/nuxt\] `comvi\.locales` /),
+    });
+  });
+  it('no defaultLocale: a build error (no_default_locale), never a silent "en"', async () => {
+    await expect(run({ locales: ["en", "de"] })).rejects.toMatchObject({
+      code: "no_default_locale",
+      message: expect.stringMatching(/^\[@comvi\/nuxt\] `comvi\.defaultLocale` /),
+    });
+  });
+});
+
 describe("comvi.trailingSlash (5.7, lot D2)", () => {
   it.each([true, false])("%s builds and reaches the runtime config", async (value) => {
     const nuxt = nuxtStub() as unknown as {
