@@ -41,8 +41,10 @@ export interface DomainConfig<T extends string = string> {
  * `alternateLinks(...)` from `@comvi/next/middleware` and `/proxy`). No other value is accepted.
  */
 export interface RoutingPlugin {
-  readonly name: "domains" | "alternateLinks";
+  /** Opaque: only the package's own values have it. */
+  readonly [routingPlugin]: true;
 }
+declare const routingPlugin: unique symbol;
 
 /**
  * @typeParam T - Union type of supported locale strings (e.g., 'en' | 'uk' | 'de')

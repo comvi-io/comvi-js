@@ -40,4 +40,4 @@ function withOrigin(plugin: Plugin): Plugin {
  * `domains` data, `defineRouting({ …, domains: [...], use: [domains] })`. An app without it
  * ships none of its code.
  */
-export const domains: RoutingPlugin = /* @__PURE__ */ withOrigin(plugin);
+export const domains = /* @__PURE__ */ withOrigin(plugin) as unknown as RoutingPlugin;

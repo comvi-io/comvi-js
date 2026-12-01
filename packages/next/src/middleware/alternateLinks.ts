@@ -42,5 +42,5 @@ export function alternateLinks(options?: AlternateLinksOptions): RoutingPlugin {
     (ORIGIN.test(origin) &&
       !/:(80|443)$/.test(origin) &&
       Number(ORIGIN.exec(origin)![1] || 1) <= 65535);
-  return plugin(ok ? options : {}) as RoutingPlugin;
+  return plugin(ok ? options : {}) as unknown as RoutingPlugin;
 }
