@@ -45,7 +45,8 @@ The commands that talk to the platform (`init`, `typegen`, `pull`, `push`, `tran
 of them the CLI loads the nearest `.env` file, walking up from the working directory and stopping
 at the first `package.json`, so `COMVI_API_KEY=...` in `.env` works with no wrapper; a variable
 already in the environment wins over the file. `comvi check` and `comvi typegen --from` work
-offline and read no key.
+offline and read no key. The key is never written to `.comvirc.json`, which you commit:
+`comvi init --api-key` checks the key and prints how to set `COMVI_API_KEY`; keep `.env` out of git.
 
 ## Config file
 

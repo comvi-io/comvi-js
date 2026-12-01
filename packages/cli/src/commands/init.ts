@@ -87,9 +87,7 @@ export function createInitCommand(): Command {
           const apiKey = options.apiKey || process.env.COMVI_API_KEY;
 
           const config: Partial<ComviConfig> = {
-            // Only include apiKey if explicitly provided via --api-key flag
-            // Environment variable is preferred and will be read at runtime
-            ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+            // Never the API key: .comvirc.json is committed. The commands read COMVI_API_KEY.
             apiBaseUrl: apiUrl,
             outputPath: options.out,
             translationsPath: options.translationsPath,
@@ -118,23 +116,24 @@ export function createInitCommand(): Command {
 
           console.log(`✓ Created configuration file: ${filePath}`);
 
-          if (!apiKey) {
-            console.log("\n⚠  API key not found. Set COMVI_API_KEY environment variable:");
-            console.log("   export COMVI_API_KEY=your_api_key_here");
-            console.log("\n   Or add to .env file:");
-            console.log("   COMVI_API_KEY=your_api_key_here");
-          } else if (!options.apiKey) {
+          const fromEnv = !!process.env.COMVI_API_KEY;
+          if (fromEnv && !options.apiKey) {
             console.log("\n✓ Using API key from COMVI_API_KEY environment variable");
           } else {
             console.log(
-              "\n⚠  API key stored in config file. Consider using COMVI_API_KEY env var instead.",
+              options.apiKey
+                ? "\n⚠  The API key is not written to .comvirc.json (it is committed). Set COMVI_API_KEY:"
+                : "\n⚠  API key not found. Set COMVI_API_KEY environment variable:",
             );
+            console.log("   export COMVI_API_KEY=your_api_key_here");
+            console.log("\n   Or add to .env file (keep it out of git):");
+            console.log("   COMVI_API_KEY=your_api_key_here");
           }
 
           console.log("\nNext steps:");
 
           const steps: Array<{ text: string; hint?: string }> = [
-            ...(apiKey ? [] : [{ text: "Set COMVI_API_KEY environment variable" }]),
+            ...(fromEnv ? [] : [{ text: "Set COMVI_API_KEY environment variable" }]),
             {
               text: "Run 'comvi typegen' to generate types",
               hint: "or 'comvi typegen --watch' for real-time updates",

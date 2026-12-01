@@ -580,13 +580,14 @@ describe("ConfigLoader", () => {
   });
 
   describe("create", () => {
-    it("should create config file with apiKey when explicitly provided", async () => {
+    // Release security review M2: the file is committed, the key never goes into it.
+    it("never writes the apiKey, even when one is given", async () => {
       mockWriteFile.mockResolvedValueOnce(undefined);
 
       const result = await ConfigLoader.create({ apiKey: "explicit-key" });
 
       expect(result).toBe(resolve(process.cwd(), ".comvirc.json"));
-      expect(writtenConfig().apiKey).toBe("explicit-key");
+      expect(writtenConfig().apiKey).toBeUndefined();
     });
 
     it("should create config WITHOUT apiKey when not provided", async () => {
@@ -632,7 +633,6 @@ describe("ConfigLoader", () => {
       await ConfigLoader.create({ apiKey: "test-key" });
 
       expect(writtenConfig()).toEqual({
-        apiKey: "test-key",
         apiBaseUrl: "https://api.comvi.io",
         outputPath: "src/types/i18n.d.ts",
         translationsPath: "./src/locales",

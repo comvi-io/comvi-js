@@ -58,10 +58,14 @@ describe("comvi init", () => {
     assertNoUnexpectedRequests();
   });
 
-  it("stores the key in .comvirc.json when it is passed with --api-key", async () => {
+  // Release security review M2: .comvirc.json is committed; the key never goes into it.
+  it("keeps a --api-key out of .comvirc.json and says how to set COMVI_API_KEY", async () => {
     await createInitCommand().parseAsync(["--api-key", "flag-key"], { from: "user" });
 
-    expect(await readConfig()).toMatchObject({ apiKey: "flag-key" });
+    expect(await readConfig()).not.toHaveProperty("apiKey");
+    expect(JSON.stringify(await readConfig())).not.toContain("flag-key");
+    expect(output.log).toContain("   COMVI_API_KEY=your_api_key_here");
+    expect(output.stdout).not.toContain("flag-key");
   });
 
   it("warns that --api-key is exposed to other local users", async () => {
@@ -69,7 +73,7 @@ describe("comvi init", () => {
 
     expect(output.stderr).toContain("--api-key is visible to other local users");
     expect(output.stderr).toContain("Prefer the COMVI_API_KEY environment variable");
-    expect(output.stdout).toContain("API key stored in config file");
+    expect(output.stdout).toContain("The API key is not written to .comvirc.json");
     expect(output.stdout).not.toContain("Using API key from COMVI_API_KEY");
   });
 
@@ -96,7 +100,7 @@ describe("comvi init", () => {
     expect(output.stdout).toContain("⚠  API key not found. Set COMVI_API_KEY environment variable");
     expect(output.stdout).toContain("✓ Created configuration file:");
     expect(output.log).toContain("   export COMVI_API_KEY=your_api_key_here");
-    expect(output.log).toContain("\n   Or add to .env file:");
+    expect(output.log).toContain("\n   Or add to .env file (keep it out of git):");
     expect(output.log).toContain("   COMVI_API_KEY=your_api_key_here");
   });
 
@@ -146,7 +150,7 @@ describe("comvi init", () => {
 
     await createInitCommand().parseAsync(["--api-key", "wrong-key"], { from: "user" });
 
-    expect(await readConfig()).toMatchObject({ apiKey: "wrong-key" });
+    expect(await readConfig()).not.toHaveProperty("apiKey");
     expect(output.stderr).toContain("⚠  API key validation failed: Invalid API key");
     expect(output.stdout).toContain("You can still create the config and fix the API key later.");
   });

@@ -524,12 +524,10 @@ export class ConfigLoader {
   static async create(config: Partial<ComviConfig>, outputPath?: string): Promise<string> {
     const filePath = outputPath || this.defaultConfigPath();
 
-    // Build config object - apiKey is NOT included by default (use env var instead).
+    // Never the API key (the file is committed; COMVI_API_KEY is read at runtime).
     // namespaces/locales are persisted only when set so init doesn't bake an
     // empty filter into a fresh config (treat undefined as "all").
     const configToWrite: Record<string, unknown> = {
-      // Only include apiKey if explicitly provided (not recommended for security)
-      ...(config.apiKey ? { apiKey: config.apiKey } : {}),
       apiBaseUrl: config.apiBaseUrl || "https://api.comvi.io",
       outputPath: config.outputPath || DEFAULT_OUTPUT_PATH,
       translationsPath: config.translationsPath || DEFAULT_TRANSLATIONS_PATH,

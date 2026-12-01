@@ -20,8 +20,9 @@ describe("ConfigLoader.create() on the real filesystem", () => {
     );
 
     expect(filePath).toBe(outputPath);
-    expect(JSON.parse(await nodeFs.readFile(outputPath, "utf-8"))).toMatchObject({
-      apiKey: "test-key",
+    const written = JSON.parse(await nodeFs.readFile(outputPath, "utf-8"));
+    expect(written).not.toHaveProperty("apiKey");
+    expect(written).toMatchObject({
       apiBaseUrl: "https://api.custom.com",
       outputPath: "custom/types/i18n.d.ts",
     });
