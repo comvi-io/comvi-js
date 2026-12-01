@@ -8,6 +8,7 @@
  *   pnpm test:release --node22 <dir with node 22's bin> --www <the www app's directory>
  *     (or COMVI_NODE22=<dir>, COMVI_WWW=<dir>; the www app's `dist` must be built)
  *   pnpm test:release --list                              (print the plan, run nothing)
+ *   pnpm test:release --keep-going …                      (run every step, list the failures)
  *
  * Every root `check:*`, `test:*` and `audit:*` script is either a gate here or in
  * NOT_RELEASE_GATES with the reason (scripts/release-gates.test.mjs).
@@ -117,6 +118,9 @@ function main(argv) {
       console.log(`${s.script} ${s.args.join(" ")}${s.node === "22" ? "  (Node 22)" : ""}`);
     return;
   }
+  // `--keep-going`: run every step and list the failed ones at the end (exit 1 if any).
+  const keepGoing = argv.includes("--keep-going");
+  const failed = [];
   for (const [i, s] of steps.entries()) {
     const label =
       `[${i + 1}/${steps.length}] pnpm ${s.filter ? `--filter ${s.filter} ` : ""}${s.script} ${s.args.join(" ")}`.trim();
@@ -133,8 +137,13 @@ function main(argv) {
     );
     if (r.status !== 0) {
       console.error(`\ntest:release: FAILED at ${label} (exit ${r.status})`);
-      process.exit(1);
+      if (!keepGoing) process.exit(1);
+      failed.push(label);
     }
+  }
+  if (failed.length) {
+    console.error(`\ntest:release: ${failed.length} step(s) failed:\n${failed.join("\n")}`);
+    process.exit(1);
   }
   console.log(`\ntest:release: all ${steps.length} steps passed`);
 }
