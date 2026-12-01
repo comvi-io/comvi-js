@@ -44,3 +44,20 @@ describe("B8 (R2c S5): the routing's 404 and a page outside i18n get the request
     expect(token("https://other.test/admin")[1]).toBe("");
   });
 });
+
+describe("owner 02.12: a hard document load of a switch URL keeps the cookie (the named limit for no-JS links)", () => {
+  it("/uk/pro-nas with a de cookie: 200 in uk, no Set-Cookie", () => {
+    const config = {
+      locales: ["en", "de", "uk"],
+      defaultLocale: "en",
+      localePrefix: "always",
+      pathnames: { "/about": { de: false, uk: "/pro-nas" } },
+    };
+    const request = new NextRequest("https://example.com/uk/pro-nas", {
+      headers: { "sec-fetch-dest": "document", cookie: "comvi_locale=de" },
+    });
+    const response = createMiddleware(config as never)(request);
+    expect(response.headers.get("x-comvi-locale")).toBe("uk");
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
+  });
+});

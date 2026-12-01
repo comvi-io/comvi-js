@@ -17,6 +17,7 @@ import {
   incomingOp,
   pathOf,
   prefixUse,
+  recordsLocale,
   redirectStatus,
   resolveAcceptLanguage,
   resolvePath,
@@ -363,11 +364,15 @@ export function createMiddleware(config: MiddlewareConfig) {
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
     // first visit), and a cached permanent redirect skips no write.
     const keepsPrefix = isRedirect && selected.via === "path" && !reselected && !dropsPrefix;
+    // Owner 02.12.2026: a page that has no URL in the cookie's locale does not change the
+    // visitor's language (the core's ONE rule; a named switch writes in the browser).
+    const had = cookie ? request.cookies.get(cookie.name)?.value : undefined;
     const writesCookie =
       !!cookie &&
       recordsChoice &&
       !keepsPrefix &&
-      request.cookies.get(cookie.name)?.value !== locale;
+      had !== locale &&
+      recordsLocale(compiled, routing, found, locale, had, undefined, scope.destOf);
 
     if (isRedirect) {
       // A locale query parameter the request carries names the locale the redirect

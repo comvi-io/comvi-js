@@ -1,11 +1,19 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { extractLocaleFromPath, prefixUse, stripLocalePrefix } from "@comvi/locale-routing";
+import {
+  extractLocaleFromPath,
+  normalizeLocaleCookie,
+  prefixUse,
+  recordsLocale,
+  stripLocalePrefix,
+  type CompiledPathnames,
+} from "@comvi/locale-routing";
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
 import { basePath } from "./headers";
+import { currentPage } from "./utils";
 
 const RoutingContext = createContext<Routing | null>(null);
 
@@ -97,12 +105,42 @@ export function cookieAfterNavigation(
   previous: string | undefined,
   locale: string,
   pathname: string,
+  previousPath?: string,
+  cookie?: string,
 ): string | undefined {
-  return previous !== undefined &&
-    previous !== locale &&
-    extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) === locale
+  if (
+    previous === undefined ||
+    previous === locale ||
+    extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) !== locale
+  )
+    return undefined;
+  // Owner 02.12.2026, the core's one rule: a page with no URL in the visitor's (cookie's) locale
+  // keeps it, unless the navigation came from another locale of the SAME page (a switch).
+  const page = currentPage(routing, pathname, locale);
+  const from =
+    previousPath === undefined ? undefined : currentPage(routing, previousPath, previous);
+  return recordsLocale(
+    page.compiled as CompiledPathnames | undefined,
+    routing,
+    page.ref,
+    locale,
+    cookie,
+    from && from.ref && { ref: from.ref, locale: previous },
+  )
     ? locale
     : undefined;
+}
+
+/** The locale cookie's value in the browser (`undefined` without one or without a cookie). */
+function cookieValue(routing: Routing): string | undefined {
+  const options = normalizeLocaleCookie(routing.localeCookie);
+  if (!options || typeof document === "undefined") return undefined;
+  for (const part of document.cookie.split(";")) {
+    const at = part.indexOf("=");
+    if (part.slice(0, at).trim() === options.name)
+      return decodeURIComponent(part.slice(at + 1).trim());
+  }
+  return undefined;
 }
 
 /** The routing's custom prefixes (5.6), typed as the core reads them. */
@@ -113,10 +151,13 @@ const prefixesOf = (routing: Routing) => routing.localePrefixes;
  * the `[locale]` segment, and this provider with it, when the locale changes.
  */
 let committed: string | undefined;
+/** The path (base path off) of the page this document showed last: the previous page of a navigation. */
+let committedPath: string | undefined;
 
 /** Tests only: a new document. */
 export function resetCommittedLocale(): void {
   committed = undefined;
+  committedPath = undefined;
 }
 
 /**
@@ -166,8 +207,16 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     const inBase = base === "" || full === base || full.startsWith(`${base}/`);
     if (!inBase) return;
     const pathname = full.slice(base.length) || "/";
-    const record = cookieAfterNavigation(value, committed, locale, pathname);
+    const record = cookieAfterNavigation(
+      value,
+      committed,
+      locale,
+      pathname,
+      committedPath,
+      cookieValue(value),
+    );
     committed = locale;
+    committedPath = pathname;
     if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
     const prefixes = prefixesOf(value);

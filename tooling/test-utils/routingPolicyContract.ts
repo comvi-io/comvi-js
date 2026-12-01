@@ -1450,6 +1450,55 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
       nuxt: "pending (review R, 02.12.2026): the Nuxt executor wires the core's op-1 rule into the module's switch path (today /en/de/help)",
     },
   },
+  // Owner 02.12.2026: a page missing in the visitor's language does not change their language
+  // (the core's recordsLocale). Cases of FIX-reselection-cookie.md.
+  {
+    why: "reselection cookie (1): always, /about with a de cookie (de switched off): 307 /en/about, and its request keeps de",
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false } } },
+    request: { path: "/about", cookies: DE },
+    expected: { ...to("/en/about", "en"), then: page("en") },
+    differs: {
+      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
+    },
+  },
+  {
+    why: "reselection cookie (3): redirectOn all, /only with an en cookie (en switched off), Accept-Language uk: 307 /uk/only, nothing written",
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: { "/only": { en: false } } },
+    request: { path: "/only", cookies: EN, headers: { "accept-language": "uk" } },
+    expected: { ...to("/uk/only", "uk"), then: page("uk") },
+    differs: {
+      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
+    },
+  },
+  {
+    why: "reselection cookie (4): a direct visit to /en/about with a de cookie keeps de (the page has no German URL)",
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false } } },
+    request: { path: "/en/about", cookies: DE },
+    expected: page("en"),
+    differs: {
+      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
+    },
+  },
+  {
+    why: "reselection cookie (6): /en/contact with a de cookie, the page has a German URL: records en as before",
+    kind: "document",
+    settings: {
+      localePrefix: "always",
+      pathnames: { "/about": { de: false }, "/contact": { de: "/kontakt" } },
+    },
+    request: { path: "/en/contact", cookies: DE },
+    expected: page("en", "en"),
+  },
+  {
+    why: "reselection cookie (7): /en/about without a cookie records en",
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false } } },
+    request: { path: "/en/about" },
+    expected: page("en", "en"),
+  },
   // C1 review N10: the rows the first round left out.
   {
     why: "5.3: the app's own detectLocale names a locale the page is switched off in: 404, no reselection",

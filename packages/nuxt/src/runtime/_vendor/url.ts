@@ -381,6 +381,43 @@ export function hasUrl(
 }
 
 /**
+ * THE cookie rule of a page that does not exist in the visitor's language (owner 02.12.2026):
+ * may a response that shows the page `ref` in `shown` record `shown` over the visitor's
+ * `cookie` locale? No when the page has NO URL in the cookie's locale ({@link hasUrl}: it is
+ * `false` there, or its URL there is another page's): the visitor cannot have chosen this
+ * language from their own version of the page, there is none, so one untranslated page does
+ * not turn the whole site. A navigation from ANOTHER locale of the SAME page (`previous`: same
+ * key and parameters, another locale) is a language switch whoever made the link, and records.
+ * Everything else records as before: no cookie, the cookie's own or an unknown locale, a page
+ * off the map. `destOf` (the domains plugin's) decides the cookie locale's destination. A named
+ * switch's own client write (`<Link locale>`, the router, Nuxt's `setLocale`) is not asked.
+ */
+export function recordsLocale(
+  c: CompiledPathnames | undefined,
+  routing: RoutingShape,
+  ref: PageRef | undefined,
+  shown: string,
+  cookie: string | undefined,
+  previous?: { readonly ref: PageRef; readonly locale: string },
+  destOf?: DestOf,
+): boolean {
+  if (!c || !ref || cookie === undefined || cookie === shown) return true;
+  if (routing.locales && !routing.locales.includes(cookie)) return true;
+  if (previous && previous.locale !== shown && samePage(previous.ref, ref)) return true;
+  return hasUrl(c, routing, ref, cookie, 0, destOf && destOf(cookie, 0));
+}
+
+/** One page identity: the same key and the same parameters. */
+function samePage(a: PageRef, b: PageRef): boolean {
+  if (a.key !== b.key) return false;
+  const ka = Object.keys(a.captures);
+  return (
+    ka.length === Object.keys(b.captures).length &&
+    ka.every((k) => String(a.captures[k]) === String(b.captures[k]))
+  );
+}
+
+/**
  * Stages 0–7 of design note A.3 for an href the app wrote: an external, `?`- or `#`-only
  * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
  * page has no URL in `locale`; `values`: translated parameter values, 5.2); any other path

@@ -127,7 +127,7 @@ describe("matrix rows with pathnames, through the core", () => {
     expect(rows.some((row) => row.settings.localePrefix === "never")).toBe(true);
     expect(
       rows.filter((row) => JSON.stringify(row.settings.pathnames).includes("false")).length,
-    ).toBe(26);
+    ).toBe(31);
   });
 
   it.each(rows.filter((row) => row.switchTo === undefined))("$why", (row) => {

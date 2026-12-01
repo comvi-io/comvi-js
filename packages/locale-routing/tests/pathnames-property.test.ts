@@ -51,6 +51,9 @@
  *    hostile paths of its own record (empty segments, `%2F` runs, long segments and long
  *    paths) within a counted bound that grows linearly (`@comvi/test-utils/regexSteps`); and
  *    paths with an empty segment, short and long, give the same answer on both routers.
+ * t. a page missing in the visitor's language keeps their language (owner 02.12.2026): the
+ *    document request that follows a reselection records its locale only where the page has a
+ *    URL in the cookie's locale (the core's `recordsLocale` against the text's `refHasUrl`).
  * s. URL safety (D.5) with dot segments: every href built from `.`, `..` and their
  *    percent-encoded spellings around the configuration's literals and prefixes, through
  *    `formatUrl` in every locale and operation, and every such request path through the
@@ -106,6 +109,7 @@ import {
   redirectStatus,
   resolveAcceptLanguage,
   hasUrl,
+  recordsLocale,
   impliesDefault,
   incomingOp,
   pageUrl,
@@ -190,6 +194,10 @@ const MEASURED = {
   permanentChecked: 25_677,
   dotHrefs: 299_356,
   dotRequests: 41_316,
+  // (t): a reselection happens only where the page has no URL in the cookie's locale, so its
+  // follow-up always keeps the cookie (cookieRecorded is 0 by construction; the recording side
+  // is the matrix's row "reselection cookie (6)")
+  cookieKept: 6_699,
 } as const;
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
@@ -1385,6 +1393,9 @@ export interface GateResult {
   slashDot: number;
   /** 5.9 (n): configured statuses checked against every other cookie */
   permanentChecked: number;
+  /** (t) follow-ups of a reselection: the cookie kept (no URL in its locale) or recorded */
+  cookieKept: number;
+  cookieRecorded: number;
   /** (s) hrefs with dot segments formatted and parsed; request paths with them answered */
   dotHrefs: number;
   dotRequests: number;
@@ -1444,6 +1455,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     permanentChecked: 0,
     dotHrefs: 0,
     dotRequests: 0,
+    cookieKept: 0,
+    cookieRecorded: 0,
     emptySegments: 0,
     routePatterns: new Map(),
     failures: [],
@@ -1652,6 +1665,32 @@ function defects(config: Config, result?: GateResult): string[] {
             // reselected to the Accept-Language source, past the cookie's switched-off locale
             if (first.locale !== cookie && first.locale !== locales[0]) result.reselectedHeader++;
           }
+        }
+        // (t) owner 02.12.2026: the document request that FOLLOWS a reselection (its URL names
+        // the reselected locale; the visitor still holds `cookie`) records that locale only
+        // where the page has a URL in the cookie's locale. The model's decision (the core's
+        // recordsLocale, what both adapters call) against the reference's, from the text.
+        if (first.page && first.page.via === 0 && first.locale !== cookie) {
+          const model = recordsLocale(
+            c,
+            {
+              locales,
+              defaultLocale: locales[0]!,
+              localePrefix: mode,
+              localePrefixes: config.prefixes,
+              trailingSlash: config.trailingSlash,
+            },
+            first.page,
+            first.locale,
+            cookie,
+          );
+          // the reference: no cookie records; else the page has a URL in the cookie's locale
+          const reference = cookie === undefined || refHasUrl(config, first.page as RefHit, cookie);
+          if (model !== reference)
+            out.push(
+              `(t) after ${path} [cookie ${cookie}] reselected ${first.locale}: the follow-up ${model ? "records" : "keeps"}; the reference ${reference ? "records" : "keeps"}`,
+            );
+          if (result) result[model ? "cookieRecorded" : "cookieKept"]++;
         }
         // (n) 5.9: a configured (permanent) status only for a target that is a function of the
         // URL alone: every other cookie gets the same redirect with the same status.

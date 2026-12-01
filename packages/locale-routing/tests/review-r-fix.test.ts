@@ -15,6 +15,7 @@ import {
   domainDestOf,
   finishUrl,
   hasUrl,
+  recordsLocale,
   pageUrl,
   validatePathnames,
   type PathnamesMap,
@@ -341,5 +342,43 @@ describe('owner 02.12: the fourth mode is "prefix-and-default"; the snake_case s
         "@comvi/next",
       ),
     ).not.toThrow();
+  });
+});
+
+describe("owner 02.12: a page missing in the visitor's language does not change their language (recordsLocale)", () => {
+  const locales = ["en", "de", "uk"];
+  const c = compiled(
+    { "/about": { de: false, uk: "/pro-nas" }, "/contact": { de: "/kontakt" }, "/blog/[slug]": {} },
+    locales,
+  );
+  const routing = { locales, defaultLocale: "en", localePrefix: "always" as const };
+  const about = { key: "/about", captures: {} };
+  const contact = { key: "/contact", captures: {} };
+  it("cases 1, 4: shown en on /about, cookie de, the page has no German URL: kept", () => {
+    expect(recordsLocale(c, routing, about, "en", "de")).toBe(false);
+  });
+  it("case 6: a page with a German URL: recorded as today", () => {
+    expect(recordsLocale(c, routing, contact, "en", "de")).toBe(true);
+  });
+  it("case 7, and the cookie's own locale or an unknown one: recorded", () => {
+    expect(recordsLocale(c, routing, about, "en", undefined)).toBe(true);
+    expect(recordsLocale(c, routing, about, "en", "en")).toBe(true);
+    expect(recordsLocale(c, routing, about, "en", "xx")).toBe(true);
+  });
+  it("off the map (no page identity): recorded", () => {
+    expect(recordsLocale(c, routing, undefined, "en", "de")).toBe(true);
+    expect(recordsLocale(undefined, routing, undefined, "en", "de")).toBe(true);
+  });
+  it("the orchestrator's precedence: a navigation from ANOTHER locale of the SAME page is a switch", () => {
+    expect(recordsLocale(c, routing, about, "uk", "de", { ref: about, locale: "en" })).toBe(true);
+    // the same locale, or another page: the keep rule
+    expect(recordsLocale(c, routing, about, "uk", "de", { ref: about, locale: "uk" })).toBe(false);
+    expect(recordsLocale(c, routing, about, "uk", "de", { ref: contact, locale: "en" })).toBe(
+      false,
+    );
+    // other parameters are another page
+    const a = { key: "/blog/[slug]", captures: { slug: "a" } };
+    const b = { key: "/blog/[slug]", captures: { slug: "b" } };
+    expect(recordsLocale(c, routing, a, "uk", "de", { ref: b, locale: "en" })).toBe(true); // has a de URL
   });
 });

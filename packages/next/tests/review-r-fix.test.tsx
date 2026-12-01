@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
+import { cookieAfterNavigation } from "../src/routing/context";
 import { domains } from "../src/routing/domains";
 import { switchLocalePath, urlOf } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
@@ -171,6 +172,31 @@ describe("owner 02.12: the plugins are calls, domains() like alternateLinks(); r
   it("defineRouting returns use as a list, empty without plugins, so ...routing.use needs no ?? []", () => {
     expect(defineRouting({ locales: ["en"], defaultLocale: "en" } as RoutingConfig).use).toEqual(
       [],
+    );
+  });
+});
+
+describe("owner 02.12 + orchestrator: the client's record of a landed navigation follows the core's cookie rule", () => {
+  const routing = defineRouting({
+    locales: ["en", "de", "uk"],
+    defaultLocale: "en",
+    localePrefix: "always",
+    pathnames: { "/about": { de: false, uk: "/pro-nas" }, "/contact": { de: "/kontakt" } },
+  } as RoutingConfig);
+  it("cookie de, on /en/about, a switch to uk (the same page, another locale): uk is recorded", () => {
+    expect(cookieAfterNavigation(routing, "en", "uk", "/uk/pro-nas", "/en/about", "de")).toBe("uk");
+  });
+  it("a plain link from another page to /en/about with a de cookie: de is kept", () => {
+    expect(
+      cookieAfterNavigation(routing, "de", "en", "/en/about", "/de/kontakt", "de"),
+    ).toBeUndefined();
+  });
+  it("a plain link to the same page in another locale is a switch, whoever wrote it", () => {
+    expect(cookieAfterNavigation(routing, "en", "uk", "/uk/pro-nas", "/en/about", "de")).toBe("uk");
+  });
+  it("a page with a German URL records as before", () => {
+    expect(cookieAfterNavigation(routing, "de", "en", "/en/contact", "/de/kontakt", "de")).toBe(
+      "en",
     );
   });
 });
