@@ -343,6 +343,60 @@ client that sends no locale cookie and no `Accept-Language`
 ([limit](https://comvi.io/docs/i18n/limitations#next-as-needed-default);
 [Locale routing](https://comvi.io/docs/i18n/guides/next-routing)).
 
+## Localized pathnames
+
+`pathnames` gives a page another path in a locale. The key is the page's folder under
+`src/app/[locale]`, as Next.js routes it (`[slug]`, `[...path]` and `[[...path]]` included, no
+route groups); each value is the path in that locale, in readable text:
+
+```ts title="src/i18n/routing.ts" check=group=next-pathnames
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  pathnames: {
+    "/about": { de: "/über-uns" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/docs/[...path]": { de: "/doku/[...path]" },
+  },
+});
+```
+
+A value of a page with parameters keeps the key's shape and renames its literal segments only:
+`/blog/[slug]` → `/artikel/[slug]`, not `/[slug]` or `/artikel/[slug]/x`. A page without
+parameters may have any path (`/legal/privacy` → `/datenschutz`). The literal segments of a key
+are folder names, so they use only `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` (`key_chars`); the
+readable text (`/über-uns`, `/про-нас`) goes into the values.
+
+`<Link href="/blog/hello">`, `useLocalizedRouter()`, `getPathname()` and `getAlternates()` take the
+page's canonical path, or a slug of exactly one page in any locale, and return the locale's path:
+`/de/artikel/hello`. `usePathname()` returns the canonical path with the values in it:
+`/blog/hello` on `/de/artikel/hello`. The middleware rewrites `/de/artikel/hello` to the page's
+folder and redirects `/de/blog/hello` there, once: when a static page owns the canonical path
+(`/news/sale` beside `/news/[id]` → de `/neu/[id]`), `/de/neu/sale` goes straight to the static
+page's German path. A path the map does not know is left as it is.
+
+A map that would give one URL two pages is an error, so every URL has one answer in the browser,
+in the middleware and in Next.js's own router: two pages of the same rank that match the same URLs
+(`overlap`), a page that a longer one always outranks (`optional_shadow`), a translation that moves
+or renames a parameter (`shape`), and, with `localePrefix: "never"`, where every locale shares one
+set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unprefixed_shadow`). Each
+can be allowed later without breaking an app. Limits:
+
+- Next.js routes files it is given and Comvi does not see them: a page outside the map that matches
+  another locale's path under `"never"` (`/artikel/help` beside `/blog/[slug]` → de
+  `/artikel/[slug]`) is listed with `{}` (`"/artikel/help": {}`), and so is a root catch-all page
+  (`"/[...slug]": {}`). A listed catch-all answers the paths it matches in its own locale, before
+  another locale's slug.
+- Under `"never"` a response removes one leading locale code: `/en/en/q` is two redirects,
+  `/en/q` and then `/q`.
+- With `localeCookie: false` an unprefixed URL cannot carry a choice of language:
+  `/en/about` redirects to `/about`, where detection runs again.
+- Next.js's own `trailingSlash` redirect is a separate hop before the middleware's.
+- A `[param]` href with `params` (`href={{ pathname: "/blog/[slug]", params }}`) arrives in a later
+  0.8 release and throws until then; write the concrete path.
+
 ## Routing configuration errors
 
 `defineRouting` checks the routing on the server in every build, so a bad option fails
