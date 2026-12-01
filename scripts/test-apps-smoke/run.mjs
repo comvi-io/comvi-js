@@ -168,6 +168,23 @@ const APPS = {
     floor: { from: "nuxt", pins: { nuxt: "3.7.0", "@nuxt/schema": "3.7.0" }, overrides: {} },
     checks: nuxtChecks(),
   },
+  // Fix round 2, S-4: the Nuxt 3 app WITH the pathnames fixture's root catch-all (test-apps/nuxt
+  // drops it so scenario 18 keeps an app where no route matches), so the root-tail pattern, the
+  // listing and the `/DE/…` rows run on Nuxt 3 and vue-router 4 too. Installed like a floor.
+  "nuxt3-catchall": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 3,
+    node: 22,
+    sameSrcAs: "nuxt",
+    floor: {
+      from: "nuxt",
+      pins: { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
+      overrides: {},
+      keepCatchAll: true,
+    },
+    checks: nuxtChecks(),
+  },
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
@@ -625,6 +642,15 @@ async function buildFloors(names) {
       const dir = appDir(name);
       fs.rmSync(dir, { recursive: true, force: true });
       copyTree(path.join(ROOT, "test-apps", floor.from), dir);
+      if (floor.keepCatchAll) {
+        // The nuxt.config hook that drops the root catch-all (and its marker comment) goes.
+        const config = path.join(dir, "nuxt.config.ts");
+        const text = fs.readFileSync(config, "utf8");
+        const kept = text.replace(/\n {2}\/\/ comvi-e2e: no root catch-all[\s\S]*?\n {2}},\n/, "\n");
+        if (kept === text)
+          throw new Error(`${name}: the catch-all hook of test-apps/nuxt was not found`);
+        fs.writeFileSync(config, kept);
+      }
       const source = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
       const pin = (deps) =>
         Object.fromEntries(Object.entries(deps ?? {}).map(([d, v]) => [d, floor.pins[d] ?? v]));
