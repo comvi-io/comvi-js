@@ -30,6 +30,12 @@ export const routing = defineRouting({
     "/p/x/old": { de: "/p/alt" },
     "/p/x/dyn": { de: "/p/alt-dyn" },
     "/p/arch/[id]": { de: "/p/x/[id]" },
+    // Lot C1 (5.3, 5.2): a page outside i18n (`app/outside`, its own root layout outside
+    // `[locale]`), a page switched off in German, and a page whose slug is translated by the
+    // page itself (`<LocaleParams>`).
+    "/outside": false,
+    "/p/only": { de: false, fr: "/p/seulement" },
+    "/p/post/[slug]": { de: "/p/beitrag/[slug]" },
     // `app/[locale]/[...slug]` (a root catch-all) is deliberately NOT listed: unlisted it serves
     // the paths nothing else answers, and another locale's slug still redirects. And
     // `app/[locale]/p/blog/unlisted` is a page file the map does not know (pinned in 12).
