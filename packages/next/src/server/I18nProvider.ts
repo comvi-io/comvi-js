@@ -6,7 +6,7 @@ import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nProvider";
 import type { RoutingConfig } from "../routing/types";
 import type { ServerInstance } from "./getI18n";
-import { destProps } from "./destProps";
+import { destProps, soleDomain } from "./destProps";
 import { basePath, DOMAIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
@@ -73,9 +73,12 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
   // the request's domain, which the middleware hands over in a request header: read it (a
   // dynamic read, so such a page renders per request) and give the browser the table.
   const data = destProps(routing, undefined);
-  return data.dest
-    ? createElement(WithDomain, { base, routing, children })
-    : createElement(Boundary, { ...base, ...data }, children);
+  if (!data.dest) return createElement(Boundary, { ...base, ...data }, children);
+  // every locale on one domain: the page's locale names it, no request read (static-friendly)
+  const sole = soleDomain(routing, base.payload.locale);
+  return sole
+    ? createElement(Boundary, { ...base, ...destProps(routing, sole, basePath()) }, children)
+    : createElement(WithDomain, { base, routing, children });
 }
 
 /** 5.4: the boundary with the destinations of the request's domain. */

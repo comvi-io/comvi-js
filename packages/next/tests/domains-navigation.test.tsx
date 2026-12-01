@@ -104,13 +104,13 @@ describe("5.4: the server provider hands the browser data only", () => {
     expect(JSON.parse(JSON.stringify(props))).toEqual(props);
     expect(props.routing).not.toHaveProperty("use");
     expect(props.routing).not.toHaveProperty("domains");
-    expect(props.dest!.t.de![0]).toEqual({ d: "de" });
-    expect(props.dest!.t.en![0]).toEqual({ d: "en", o: "https://a.test" });
-    expect(props.dest!.t.en![2]).toEqual({ d: "en", o: "https://a.test" });
+    expect(props.dest!.t.de).toEqual({ d: "de" });
+    expect(props.dest!.t.en).toEqual({ d: "en", o: "https://a.test" });
+    expect(props.dest!.t.en).toEqual({ d: "en", o: "https://a.test" });
   });
 
   it("an unknown or missing origin is as without domains; no domains, no table", () => {
-    expect(destProps(routing, "").dest!.t.fr![0]).toEqual({ d: "en" });
+    expect(destProps(routing, "").dest!.t.fr).toEqual({ d: "en" });
     const plain = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });
     expect(destProps(plain, "a.test").dest).toBeUndefined();
   });

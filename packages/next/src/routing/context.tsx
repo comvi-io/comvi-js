@@ -19,11 +19,12 @@ export type DestOf = (locale: string, op: 0 | 1 | 2) => Dest;
 
 /**
  * With domains (5.4), what the server provider computed for the request's domain (data, so a
- * server render and the hydrating render agree): per locale the destinations of operations 0, 1
- * and 2 (`t`), and the locales that share one unprefixed route table (`u`).
+ * server render and the hydrating render agree): per locale the destination of its URL (`t`; a
+ * navigation and a named switch go to the same place), and the locales that share one
+ * unprefixed route table (`u`).
  */
 export interface DestTable {
-  t: Record<string, readonly Dest[]>;
+  t: Record<string, Dest>;
   u?: readonly string[];
 }
 
@@ -142,7 +143,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     if (!json) return null;
     const table = JSON.parse(json) as DestTable;
     return {
-      destOf: (l, op) => (table.t[l] && table.t[l]![op]) || { d: routing.defaultLocale },
+      destOf: (l) => table.t[l] || { d: routing.defaultLocale },
       unprefixed: table.u,
     };
   }, [json, routing.defaultLocale]);

@@ -27,7 +27,24 @@ export function destProps(
   const destOf = routingDest(shape, known && known.domain, helperProtocol(), basePath);
   if (!destOf) return { routing: plain };
   const t: DestTable["t"] = {};
-  for (const l of routing.locales) t[l] = [destOf(l, 0), destOf(l, 1), destOf(l, 2)];
+  // one entry per locale: a navigation and a named switch go to the same place (the browser
+  // computes no SEO URL)
+  for (const l of routing.locales) t[l] = destOf(l, 0);
   const u = routingPlugins(use as PluginRouting["use"], shape, undefined).unprefixed;
   return { routing: plain, dest: u ? { t, u } : { t } };
+}
+
+/**
+ * The request's domain when it follows from the page's locale (fix round 5): every locale is
+ * listed by exactly one domain, so a page in `locale` is served on that domain (the middleware
+ * sends it there). Then the provider needs no request header and the page can stay static.
+ * `undefined` when some locale is listed by several domains (or there are none).
+ */
+export function soleDomain(routing: RoutingConfig, locale: string): string | undefined {
+  const list = routing.domains || [];
+  if (!list.length) return undefined;
+  for (const l of routing.locales)
+    if (list.filter((d) => d.locales.includes(l)).length !== 1) return undefined;
+  const own = list.find((d) => d.locales.includes(locale));
+  return own && own.domain;
 }
