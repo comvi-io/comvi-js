@@ -470,7 +470,7 @@ export const routing = defineRouting({
 
 ### Template hrefs and typed hrefs
 
-A `pathname` with brackets in an object href names the page by its key; `params` fill it, with
+An object href whose `pathname` is a key with brackets names that page; `params` fill it, with
 decoded values (a list for a catch-all), each encoded once per segment. `<Link>`,
 `useLocalizedRouter()`, `getPathname()` and `getAlternates()` take it; `query` and `hash` stay:
 
@@ -482,9 +482,12 @@ export function PostLink({ slug }: { slug: string }) {
 }
 ```
 
-A string href stays a concrete path: brackets in it are characters. A `pathname` that is not a key
-throws `href_template` (also without `pathnames`), and a missing, empty, `.`/`..` or wrongly shaped
-value throws `param_missing`, `param_value` or `param_kind`. To type hrefs by your routing,
+Only a `pathname` that is a key of `pathnames` with brackets is a template. Any other pathname,
+brackets included (`{ pathname: usePathname() }` on `/files/[x]`), and every string href stay a
+concrete path: brackets in them are characters, and a development build warns once for a
+bracketed pathname that is not a key. A `pathname` with its own `?`/`#` part, `query` or `search`,
+and `hash` combine the same way in all four APIs, and one trailing slash is kept. A missing,
+empty, `.`/`..` or wrongly shaped value throws `param_missing`, `param_value` or `param_kind`. To type hrefs by your routing,
 register it once; `pathname` then offers the keys and `params` follows the key (any other string
 is still accepted):
 
