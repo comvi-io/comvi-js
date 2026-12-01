@@ -114,6 +114,7 @@ describe("routing configuration checks in the built files", () => {
     ["unprefixed_false", "never", { "/about": { de: false } }],
     ["all_false", "as-needed", { "/about": { en: false, de: false } }],
     ["false_param", "as-needed", { "/[x]/admin": false }],
+    ["false_overlap", "as-needed", { "/b/[...x]": false, "/b/b/b": { en: "/b/a" } }],
   ])(
     "defineRouting on the server throws %s in production for a bracketed map",
     async (code, localePrefix, pathnames) => {
