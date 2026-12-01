@@ -216,8 +216,14 @@ export function useLocaleUrl() {
         const url = routeUrl(route as unknown as RouteLike, route.path, targetLocale, settings, sw);
         // No URL in that locale (5.3): "" as `formatUrl` answers.
         return url && url + (q < 0 ? "" : route.fullPath.slice(q));
-      } catch {
-        // A partially mocked router in tests: below.
+      } catch (error) {
+        // No route of that name, or a required parameter missing: no URL, as for a page of
+        // the map (a link built from it is inert, not a working-looking 404).
+        if (import.meta.dev)
+          console.error(
+            `[@comvi/nuxt] localePath: the route ${JSON.stringify(String(path.name))} has no URL in "${targetLocale}" (${(error as Error).message}).`,
+          );
+        return "";
       }
     }
 
@@ -228,18 +234,7 @@ export function useLocaleUrl() {
           ? resolvedPath
           : router.resolve(resolvedPath).fullPath || "/";
     } catch {
-      if (typeof path === "object" && "path" in path && path.path) {
-        fullPath = path.path;
-      } else if (typeof resolvedPath === "object" && "name" in resolvedPath) {
-        // Unresolvable named route (a partially mocked router in tests):
-        // synthesize a path from the name of the page.
-        const nameParams = resolvedPath.name
-          ? `/${String(path && typeof path === "object" && "name" in path ? path.name : "")}`
-          : "";
-        const queryStr = toQueryString(resolvedPath.query as QueryRecord | undefined);
-        const hashStr = resolvedPath.hash ? String(resolvedPath.hash) : "";
-        fullPath = `${nameParams}${queryStr}${hashStr}`;
-      }
+      if (typeof path === "object" && "path" in path && path.path) fullPath = path.path;
     }
 
     // The path without a locale prefix, then the core's URL stages (design note A.3): a page

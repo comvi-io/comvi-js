@@ -105,78 +105,13 @@ describe("useLocalePath", () => {
     expect(result).toBe("/de/settings");
   });
 
-  it("falls back to named route with query/hash when router.resolve throws", () => {
+  it("a name the router cannot resolve is no URL (review R2d S5), whatever its query", () => {
     setRouterResolveOverride(() => {
       throw new Error("No route found");
     });
     const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "dashboard", query: { tab: "stats", ids: [1, 2] }, hash: "#section" },
-      "de",
-    );
-    expect(result).toBe("/de/dashboard?tab=stats&ids=1&ids=2#section");
-  });
-
-  it("handles empty query in named route fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: "home" }, "de");
-    expect(result).toBe("/de/home");
-  });
-
-  it("falls back to the route name when the route object carries no usable path", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: "dashboard", path: undefined }, "de");
-
-    expect(result).toBe("/de/dashboard");
-  });
-
-  it("adds no query suffix for a named route whose query object is empty", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    expect(localePath({ name: "home", query: {} }, "de")).toBe("/de/home");
-  });
-
-  it("falls back to the locale root when the router resolves to an empty path", () => {
-    setRouterResolveOverride(() => ({ fullPath: "" }));
-    const localePath = useLocalePath();
-
-    expect(localePath({ name: "about" }, "de")).toBe("/de");
-  });
-
-  it("synthesizes a path from query and hash when the route name is empty", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: undefined, query: { a: "b" }, hash: "#top" }, "de");
-
-    expect(result).toBe("/de?a=b#top");
-  });
-
-  it("filters null/undefined from array query values in fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "search", query: { tag: ["a", null, undefined, "b"] } },
-      "de",
-    );
-    expect(result).toBe("/de/search?tag=a&tag=b");
+    expect(localePath({ name: "dashboard", query: { tab: "x" }, hash: "#s" }, "de")).toBe("");
+    expect(localePath({ name: "dashboard", path: undefined }, "de")).toBe("");
   });
 });
 
@@ -240,20 +175,6 @@ describe("useLocalePath - named routes", () => {
 
     expect(localePath("/about", "de")).toBe("/de/about");
     expect(seen).toEqual([]);
-  });
-
-  it("drops null and undefined scalar query values in the named-route fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "search", query: { keep: "yes", drop: undefined, gone: null } },
-      "de",
-    );
-
-    expect(result).toBe("/de/search?keep=yes");
   });
 });
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import { resetMocks, setMockRoute, setRouterResolveOverride, useState } from "./mocks/nuxt-app";
@@ -212,5 +212,44 @@ describe("useSwitchLocalePath leading double slash (M12)", () => {
     const switchLocalePath = useSwitchLocalePath();
 
     expect(switchLocalePath("de")).toBe("/de/a//b?x=1");
+  });
+});
+
+describe("review R2d S5: a name the router cannot resolve is no URL", () => {
+  beforeEach(() => {
+    resetMocks();
+  });
+
+  const ROUTES_WITH_PARAM: RouteRecordRaw[] = [
+    { path: "/", name: "index", component: Stub },
+    { path: "/user/:id", name: "user-id", component: Stub },
+    { path: "/de/user/:id", name: "user-id___de", component: Stub },
+  ];
+
+  async function at(path: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes: ROUTES_WITH_PARAM });
+    await router.push(path);
+    setRouterResolveOverride((to) => router.resolve(to));
+    setMockRoute({ path, fullPath: path });
+  }
+
+  it.each([
+    [{ name: "does-not-exist" }, '"does-not-exist"'],
+    [{ name: "user-id" }, '"user-id"'],
+  ])('%j → "", a development error naming the route', async (target, named) => {
+    await at("/");
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(useLocalePath()(target, "de")).toBe("");
+    expect(useLocaleRoute()(target, "de")).toBeUndefined();
+    expect(error).toHaveBeenCalled();
+    expect(String(error.mock.calls[0]![0])).toContain(named);
+    vi.unstubAllGlobals();
+    error.mockRestore();
+  });
+
+  it("a name the router resolves is the URL", async () => {
+    await at("/");
+    expect(useLocalePath()({ name: "user-id", params: { id: "7" } }, "de")).toBe("/de/user/7");
   });
 });
