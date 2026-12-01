@@ -73,7 +73,7 @@ export function createTypegenCommand(): Command {
         else await runOnce(options, Boolean(flags.check));
       } catch (error) {
         const cliError = toCliError(error);
-        if (cliError instanceof Error) console.error(`✗ Error: ${cliError.message}`);
+        if (cliError instanceof Error) console.error(`✗ Error: ${forCli(cliError.message)}`);
         process.exit(exitCodeFor(cliError));
       }
     });
@@ -110,8 +110,15 @@ function appRoot(): string {
 
 function print({ level, text }: GenerateMessage): void {
   if (level === "info") console.log(`  ${text}`);
-  else console.error(`${level === "warn" ? "⚠ " : "✗"} ${text}`);
+  else console.error(`${level === "warn" ? "⚠ " : "✗"} ${forCli(text)}`);
 }
+
+/** The generator names the option; on the command line the fix is the flag. */
+const forCli = (text: string) =>
+  text.replace(
+    /^Set sourceLocale:/,
+    "Several locales: pass --source-locale <locale> (or set sourceLocale in .comvirc.json):",
+  );
 
 const shown = (file: string) => path.relative(process.cwd(), path.resolve(file)) || file;
 

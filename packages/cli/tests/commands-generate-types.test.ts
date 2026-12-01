@@ -252,7 +252,10 @@ describe("comvi typegen", () => {
 
       expect(await run(["--from", "locales"])).toBe(4);
 
-      expect(output.stderr).toContain("Set sourceLocale");
+      // On the command line the fix is the flag (release review R, B8).
+      expect(output.stderr).toContain(
+        "pass --source-locale <locale> (or set sourceLocale in .comvirc.json)",
+      );
       expect(output.stderr).toContain("de, en");
     });
   });
