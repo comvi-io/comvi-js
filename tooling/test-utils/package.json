@@ -11,6 +11,7 @@
     "./fakeVueI18n": "./fakeVueI18n.ts",
     "./hostileHrefs": "./hostileHrefs.ts",
     "./messageFuzz": "./messageFuzz.ts",
+    "./regexSteps": "./regexSteps.ts",
     "./routingPolicyContract": "./routingPolicyContract.ts",
     "./ssrFallbackContract": "./ssrFallbackContract.ts"
   },

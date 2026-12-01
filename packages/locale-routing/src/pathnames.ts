@@ -120,10 +120,28 @@ export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(t
  * NON-EMPTY segments, `([^/]+)+`, so `/de/` (and `/de`) stay the index page's and a trailing
  * slash adds no empty segment. Elsewhere Nuxt's own `(.*)*`: its wildcard scores below the
  * exact parent (`/p` beats `/p/[...xs]` at `/p`); a non-empty pattern there would outrank
- * the parent. Checked in vue-router 4 and 5 by the property gate.
+ * the parent.
+ *
+ * With `heads` (the record is UNPREFIXED; `heads` as for {@link localeFreeSegment}) the root
+ * catch-all's FIRST segment is also no locale prefix, in any case: `(LF(?:/[^/]+)*(?=/?$))+`
+ * with LF {@link localeFreeSegment}. vue-router splits a repeated value on `/`, and the first
+ * application of the repeated pattern is anchored after the leading `/`, so no lookbehind is
+ * needed (Safari before 16.4 has none). The first application takes EVERY segment to the end
+ * (`(?=/?$)`): vue-router repeats a custom pattern as `RE(?:/RE)*`, and without the anchor
+ * the inner `(?:/[^/]+)*` and the repetition could split n segments 2^(n-1) ways, all tried
+ * before a failing path (`/a/a/…//`) is rejected. With it there is one split, and matching
+ * is linear in the path. The record is never a parent with relative children: the Nuxt
+ * module gives every child an absolute path of its own.
+ *
+ * The Nuxt module and the property gate both call this function; the gate checks every
+ * pattern in vue-router 4 and 5, its matches and its counted work.
  */
-export const catchAllPattern = (template: string): string =>
-  rootTail(template) ? "([^/]+)+" : "(.*)*";
+export const catchAllPattern = (template: string, heads?: readonly string[]): string =>
+  !rootTail(template)
+    ? "(.*)*"
+    : heads
+      ? `(${localeFreeSegment(heads)}(?:/[^/]+\\)*(?=/?$\\))+`
+      : "([^/]+)+";
 
 /**
  * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
