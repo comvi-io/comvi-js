@@ -257,7 +257,8 @@ export function createMiddleware(config: MiddlewareConfig) {
     let reselected = false;
     if (resolved && resolved.t) {
       // A locale the URL's prefix or the app's own detector named is not chosen again.
-      if (pathLocale || (resolved.t === 1 && custom)) return notFound(request, locale, !pathLocale);
+      if (pathLocale || (resolved.t === 1 && custom))
+        return notFound(request, locale, !pathLocale, scope.origin);
       const page = resolved;
       if (page.t === 2) {
         // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
@@ -268,7 +269,7 @@ export function createMiddleware(config: MiddlewareConfig) {
           locale,
         );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
-          return NextResponse.next(forward(request));
+          return NextResponse.next(forward(request, scope.origin));
         // 5.9, the redirect to a page outside i18n: it writes no cookie, so the status follows
         // how the locale the path was read in was chosen.
         return NextResponse.redirect(
@@ -286,7 +287,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         ok,
         scope: scope.scope,
       });
-      if (!ok(again.locale)) return notFound(request, locale, true);
+      if (!ok(again.locale)) return notFound(request, locale, true, scope.origin);
       locale = again.locale;
       resolved = { t: 0, key: page.key, captures: page.captures, via: 2 };
       reselected = true;
@@ -310,15 +311,8 @@ export function createMiddleware(config: MiddlewareConfig) {
       away.headers.set(LOCALE_HEADER, locale);
       return away;
     }
-    const requestHeaders = forward(request).request.headers;
+    const requestHeaders = forward(request, scope.origin).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
-    // 5.4: the request's domain for the links a Server Component renders (the `domains`
-    // plugin's scope: the configured origin of the request's domain, else ""), sent as a TOKEN,
-    // the configured host only (the server maps it back to `routing.domains`, never parses a
-    // URL out of a header); a client's own value is removed above.
-    const origin = scope.origin;
-    if (origin !== undefined)
-      requestHeaders.set(DOMAIN_HEADER, origin && origin.slice(origin.indexOf("//") + 2));
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix_and_default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);
@@ -493,11 +487,16 @@ function shouldSkipPath(pathname: string): boolean {
  * URL is a redirect for another visitor: `Cache-Control: private, no-store`, where Next would
  * serve its static not-found page as cacheable for a year.
  */
-function notFound(request: NextRequest, locale: string, visitor: boolean): NextResponse {
+function notFound(
+  request: NextRequest,
+  locale: string,
+  visitor: boolean,
+  origin: string | undefined,
+): NextResponse {
   // A plain URL: Next's URL object would put back the request's trailing slash.
   const { basePath, search } = request.nextUrl;
   const url = new URL(basePath + "/_not-found" + search, request.url);
-  const init = forward(request);
+  const init = forward(request, origin);
   init.request.headers.set(LOCALE_HEADER, locale);
   const response = NextResponse.rewrite(url, init);
   response.headers.set(LOCALE_HEADER, locale);
@@ -508,12 +507,18 @@ function notFound(request: NextRequest, locale: string, visitor: boolean): NextR
 /**
  * The request headers a continued response forwards: the request's, without a client's own
  * domain and locale headers (5.4: only this middleware names the request's domain and locale
- * to Server Components; a skipped path or a page outside i18n gets neither).
+ * to Server Components; a skipped path gets neither). `origin` (the `domains` plugin's scope:
+ * the configured origin of the request's domain, else ""): the request's domain for the links a
+ * Server Component renders, sent as a TOKEN, the configured host only (the server maps it back
+ * to `routing.domains`, never parses a URL out of a header); on every response the routing
+ * decided, its 404 and a page outside i18n included (review R2c S5).
  */
-function forward(request: NextRequest): { request: { headers: Headers } } {
+function forward(request: NextRequest, origin?: string): { request: { headers: Headers } } {
   const headers = new Headers(request.headers);
   headers.delete(DOMAIN_HEADER);
   headers.delete(LOCALE_HEADER);
+  if (origin !== undefined)
+    headers.set(DOMAIN_HEADER, origin && origin.slice(origin.indexOf("//") + 2));
   return { request: { headers } };
 }
 

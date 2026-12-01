@@ -1,0 +1,46 @@
+// @vitest-environment node
+/**
+ * The final review's fix round on `@comvi/next`'s middleware (review R, 02.12.2026), in the
+ * Node environment (happy-dom's Headers drop `host`): one block per item, each seen red first.
+ */
+import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { createMiddleware } from "../src/middleware/createMiddleware";
+import { domains } from "../src/routing/domains";
+
+describe("B8 (R2c S5): the routing's 404 and a page outside i18n get the request's domain token", () => {
+  const config = {
+    locales: ["en", "de", "fr"],
+    defaultLocale: "en",
+    domains: [
+      { domain: "example.com", defaultLocale: "en", locales: ["en", "fr", "de"] },
+      { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+    ],
+    use: [domains],
+    pathnames: { "/about": { fr: false }, "/admin": false },
+  };
+  const token = (url: string) => {
+    const request = new NextRequest(url, {
+      headers: {
+        host: new URL(url).host,
+        "sec-fetch-dest": "document",
+        "x-comvi-domain": "evil.com",
+      },
+    });
+    const response = createMiddleware(config as never)(request);
+    return [
+      response.headers.get("x-middleware-rewrite") &&
+        new URL(response.headers.get("x-middleware-rewrite")!).pathname,
+      response.headers.get("x-middleware-request-x-comvi-domain"),
+    ];
+  };
+  it("a 404 (a page false in the locale)", () => {
+    expect(token("https://example.com/fr/about")).toEqual(["/_not-found", "example.com"]);
+  });
+  it("a page outside i18n", () => {
+    expect(token("https://example.de/admin")[1]).toBe("example.de");
+  });
+  it("an unknown host: the empty token", () => {
+    expect(token("https://other.test/admin")[1]).toBe("");
+  });
+});
