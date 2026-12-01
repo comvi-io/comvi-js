@@ -856,7 +856,8 @@ Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while th
   getPathname({ locale: "de", href: "/about", domain });
   ```
 
-  Absolute URLs are `https:` (`http:` from a development server).
+  Absolute URLs are `https:`, and `http:` from a development server, the middleware's and the
+  links' too (a development server with `--experimental-https` gets `http:` URLs to another domain).
 
 - `false` is `domain_default_false` for a locale that is the top `defaultLocale` or a domain's
   default when those defaults are two or more different locales (they then share the unprefixed
@@ -870,6 +871,10 @@ Limits:
   pages under it render per request. A page Next.js renders without the middleware (a static
   export, `force-static`) has the links of an unknown host. `output: "export"` with domains is a
   build error (`domain_export`): static files have no middleware to read the host.
+- With `cacheComponents` (Next.js 16), a locale listed by two domains makes the provider read the
+  request outside a `<Suspense>`: the build reports a blocking route. Wrap `<I18nProvider>` in
+  `<Suspense>` there, or list each locale on one domain (then nothing is read and the pages
+  prerender).
 - The routing object holds `use`, a list of functions: a Client Component cannot receive it as a
   prop. `<I18nProvider routing>` hands the browser the routing without it; pass a Client
   Component only the fields it reads.

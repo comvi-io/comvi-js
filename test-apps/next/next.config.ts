@@ -27,4 +27,5 @@ export default withComvi()({
   // the `prefix_and_default` variant (`.next-d1p`).
   ...(process.env.NEXT_PUBLIC_COMVI_E2E_D1 === "1" && { distDir: ".next-d1", ...VARIANT }),
   ...(process.env.NEXT_PUBLIC_COMVI_E2E_D1P === "1" && { distDir: ".next-d1p", ...VARIANT }),
+  ...(process.env.NEXT_PUBLIC_COMVI_E2E_D1M === "1" && { distDir: ".next-d1m", ...VARIANT }),
 });
