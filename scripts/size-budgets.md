@@ -2514,3 +2514,35 @@ commit on `routing/integration` (the core and the adapter checked out at each co
   within budget, not rebaselined.
 - `fw-next-plugin-node` was not walked per commit (the plugin is unchanged): the figure is the
   final run's.
+
+## 2026-12-01 — lot D1-core (`routing/d1-core`), Node v24.22.1
+
+Measured per commit with `node scripts/size-check.mjs` after building `@comvi/next` and
+`@comvi/nuxt` at each commit; before = `cfba2c1d`. Every row stays within its budget: no budget
+changed. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row                           | before |    A |   B |   C |   D | E + A fix |   F |  after | budget |
+| ----------------------------- | -----: | ---: | --: | --: | --: | --------: | --: | -----: | -----: |
+| fw-next-middleware-edge       |  4,637 |  +33 | +68 |  +5 |   0 |        +3 | +15 |  4,761 |  4,869 |
+| fw-next-proxy-node            |  8,207 | +119 | +94 |  +4 |   0 |        +3 |  +9 |  8,436 |  8,618 |
+| fw-next-client-default        |  8,111 |   +4 | +33 |   0 |   0 |         0 |   0 |  8,148 |  8,339 |
+| fw-next-server-default-loader |  6,063 |    0 |   0 |   0 |   0 |         0 |   0 |  6,063 |  6,232 |
+| fw-nuxt-client                | 11,076 |  +38 | +51 |  +7 |   0 |        +3 | +16 | 11,191 | 11,531 |
+| fw-nuxt-server                | 11,537 |  +42 | +53 |  +6 |   0 |        +2 | +20 | 11,660 | 11,975 |
+| fw-nuxt-module                | 19,430 |  +92 | +61 |   0 |   0 |         0 |   0 | 19,583 | 20,067 |
+| fw-nuxt-i18n                  |    713 |    0 |   0 |   0 |   0 |         0 |   0 |    713 |    731 |
+
+- A (5.11): the fourth row of `prefixUse`, `hasPrefixes`/`impliesDefault` in `selectLocale` and
+  `finishUrl`; proxy and module rows also `ADAPTER_LATER_VALUES` and the per-adapter mode list
+  of `checkRoutingOptions` (the build-time check).
+- B (5.6): the prefix seam (`localeOf`/`prefixOf` with a map) in the parse, `finishUrl` and S2;
+  proxy and module rows also `checkLocalePrefixes`' code path through `validatePathnames`'
+  `prefixes` and the two error texts.
+- C (5.4): only `selectLocale`'s scope as candidates; no domains code in any row (the adapters do
+  not import it yet; `zero-bytes.test.ts` gates that the base Edge set carries none).
+- D: 0 — alternates with domains and the `Link` header are their own module.
+- E + A fix: `prefixUse` as an explicit table again (an unknown mode has no prefix).
+- F: `selectLocale` skips an answer outside the host's scope.
+- Item E's four bundles (core only, the Next middleware's core import + `routingPlugins`,
+  `incomingOp`; esbuild min+gz, production): base 7,409; + `domains` 7,772 (+363);
+  - `alternateLinks` 7,943 (+534); both 8,244 (+835).
