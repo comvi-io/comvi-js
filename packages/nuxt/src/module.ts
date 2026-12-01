@@ -54,6 +54,7 @@ import {
   checkPrerendered,
   checkTrust,
   checkStatic,
+  checkLocalePages,
   prefixHeads,
   generateRoutes,
   type GenerateState,
@@ -126,11 +127,6 @@ function routerOptionsSource(files: readonly string[]): string {
     `const mark = (rs) => { for (const r of rs) { if (r.meta && r.meta.comvi && r.meta.comvi.key) r.sensitive = true; if (r.children) mark(r.children); } return rs; };\n` +
     `export default { routes: (routes) => { const out = prev ? prev.routes(routes) : routes; return out && typeof out.then === "function" ? out.then((x) => mark(x || routes)) : mark(out || routes); } };\n`
   );
-}
-
-/** Must not match params like `:localeId`. */
-function isLocaleParamRoute(path: string): boolean {
-  return /(?:^|\/):locale(?:$|[/?+*()])/u.test(path);
 }
 
 /**
@@ -709,7 +705,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         }
         pagesDone();
       });
-    } else if (localePrefix !== "never") {
+    } else {
       extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];
 
@@ -819,9 +815,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           };
         };
 
-        const rootPages = pages.filter(
-          (page) => !isLocaleParamRoute(page.path) && !page.file?.includes("[locale]"),
-        );
+        checkLocalePages(pages);
+        if (localePrefix === "never") return;
+        const rootPages = pages.slice();
         // S2: no page begins with a locale's prefix (the map's branch checks in generateRoutes)
         checkPrefixHeads(rootPages, heads);
         const clonedNames = collectNames(rootPages, new Set<string>());
@@ -852,12 +848,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             if (rootPages.includes(pages[i]!)) {
               pages.splice(i, 1);
             }
-          }
-        }
-
-        for (let i = pages.length - 1; i >= 0; i--) {
-          if (isLocaleParamRoute(pages[i]!.path) || pages[i]!.file?.includes("[locale]")) {
-            pages.splice(i, 1);
           }
         }
       });

@@ -66,6 +66,7 @@ export const NUXT_ROUTE_ERRORS = {
     "is set in more than one layer, and Nuxt would merge the values into one neither layer wrote",
   no_locales: "is missing or empty",
   no_default_locale: "is missing",
+  locale_page: "has a parameter named `locale`, which the module reserves",
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
   domain_shared_render:
@@ -221,8 +222,23 @@ interface Source {
   children: Source[];
 }
 
-const isLocaleRoute = (page: NuxtPage) =>
-  /(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || !!page.file?.includes("[locale]");
+/**
+ * Review R2d S6: the module adds each locale's prefix itself, so a page with a parameter named
+ * `locale` (`[locale]` in its file path, or `:locale` in its route path) is a build error naming
+ * it, in every mode (it was removed without a word). `:localeId` is another name.
+ */
+export function checkLocalePages(pages: readonly NuxtPage[], parent = "/"): void {
+  for (const page of pages) {
+    const path = join(parent, page.path);
+    if (/(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || page.file?.includes("[locale]"))
+      throw routeError(
+        "locale_page",
+        page.file ? `The page ${relPath(page.file)}` : `The page ${JSON.stringify(path)}`,
+        ": rename the parameter, or move the page out of the `[locale]` directory; the module adds each locale's prefix itself.",
+      );
+    checkLocalePages(page.children ?? [], path);
+  }
+}
 
 /** A template the core reads (a non-final variable segment is not one: B-2). */
 const readable = (t: string | undefined): t is string =>
@@ -565,7 +581,6 @@ export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly str
   const byHead = new Map(heads.map((h) => [h.toLowerCase(), h]));
   const visit = (list: readonly NuxtPage[], parent: string) => {
     for (const page of list) {
-      if (isLocaleRoute(page)) continue;
       const path = join(parent, page.path);
       // (an alias that begins with a locale's prefix has its own rules: `alias_locale` with a
       // map, re-prefixed for each locale without one)
@@ -833,7 +848,8 @@ export function generateRoutes(
   state: GenerateState,
 ): { map: PathnamesMap; tables: RouteTables } {
   const { locales, defaultLocale, localePrefix } = o;
-  const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
+  const input = sourceSet(pages, state);
+  checkLocalePages(input);
   state.sources = input;
   checkPrefixHeads(input, prefixHeads(o));
   const unprefixed =

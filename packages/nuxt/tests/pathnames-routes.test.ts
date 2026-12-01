@@ -465,6 +465,11 @@ describe("the module's build errors: every code has a fixture", () => {
       ]),
     prefix_reserved: () => checkPrefixHeads([], ["en", "api"]),
     trust_without_domains: () => checkTrust(true, undefined),
+    locale_page: () =>
+      generate(undefined, [
+        ...scan(),
+        { name: "x", path: "/x/:locale()", file: "/app/pages/x/[locale].vue" },
+      ]),
     domain_shared_render: () =>
       checkStatic({ routeRules: { "/about": { swr: 60 } } }, [
         { domain: "a.test", defaultLocale: "en", locales: ["en"] },

@@ -227,74 +227,44 @@ describe("nuxt module setup", () => {
     expect(pages.map((page) => page.path)).toEqual(["/", "/de"]);
   });
 
-  it.each(["/:locale/blog", "/:locale"])(
-    "strips the %s param route that no [locale] file backs",
-    async (path) => {
+  describe("review R2d S6: a page with a `locale` parameter is a build error naming it", () => {
+    const run = async (options: Record<string, unknown>, pages: NuxtPage[]) => {
       const moduleDefinition = await importModule();
       const nuxt = createNuxtStub();
-
-      await moduleDefinition.setup({ locales: ["en", "de"], defaultLocale: "en" }, nuxt);
-
-      const pages: NuxtPage[] = [{ name: "blog", path }];
-      extendPagesHandler!(pages);
-
-      expect(pages).toEqual([]);
-    },
-  );
-
-  it("keeps an ordinary page that has a file but carries no locale marker", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-
-    await moduleDefinition.setup({ locales: ["en", "de"], defaultLocale: "en" }, nuxt);
-
-    const pages: NuxtPage[] = [
-      { name: "about", path: "/about", file: "/app/pages/about.vue" },
-      { name: "blog", path: "/blog", file: "/app/pages/[locale]/blog.vue" },
-    ];
-    extendPagesHandler!(pages);
-
-    expect(pages.map((page) => page.path)).toEqual(["/about", "/de/about"]);
-  });
-
-  it("strips a [locale] file route whose path carries no :locale param", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-
-    await moduleDefinition.setup({ locales: ["en", "de"], defaultLocale: "en" }, nuxt);
-
-    const pages: NuxtPage[] = [
-      { name: "index", path: "/" },
-      { name: "blog", path: "/blog", file: "/app/pages/[locale]/blog.vue" },
-    ];
-    extendPagesHandler!(pages);
-
-    expect(pages.map((page) => page.path)).toEqual(["/", "/de"]);
-  });
-
-  it("adds prefixed routes in as-needed mode and removes locale param routes", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-
-    await moduleDefinition.setup(
-      {
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localePrefix: "as-needed",
-      },
-      nuxt,
-    );
-
-    const pages: NuxtPage[] = [
-      { name: "index", path: "/" },
-      { name: "about", path: "/about" },
-      { name: "locale-blog", path: "/:locale/blog", file: "/app/pages/[locale]/blog.vue" },
-    ];
-
-    extendPagesHandler!(pages);
-    const paths = pages.map((page) => page.path);
-
-    expect(paths).toEqual(["/", "/about", "/de", "/de/about"]);
+      await moduleDefinition.setup(
+        { locales: ["en", "de"], defaultLocale: "en", ...options },
+        nuxt,
+      );
+      try {
+        extendPagesHandler!(pages);
+      } catch (error) {
+        return error as Error & { code?: string };
+      }
+      return undefined;
+    };
+    it.each([
+      [{}, { name: "blog", path: "/:locale/blog" }, '"/:locale/blog"'],
+      [{ localePrefix: "always" }, { name: "x", path: "/:locale" }, '"/:locale"'],
+      [{ localePrefix: "never" }, { name: "x", path: "/x/:locale()" }, '"/x/:locale()"'],
+      [
+        {},
+        { name: "blog", path: "/blog", file: "/app/pages/[locale]/blog.vue" },
+        "pages/[locale]/blog.vue",
+      ],
+      [
+        {},
+        {
+          name: "s",
+          path: "/settings",
+          children: [{ name: "s-l", path: ":locale()", file: "/app/pages/settings/[locale].vue" }],
+        },
+        "pages/settings/[locale].vue",
+      ],
+    ])("%j %j", async (options, page, named) => {
+      const error = await run(options, [{ name: "index", path: "/" }, page as NuxtPage]);
+      expect(error?.code).toBe("locale_page");
+      expect(error?.message).toContain(named);
+    });
   });
 
   it("does not remove routes that only start with ':locale' (e.g. :localeId)", async () => {
@@ -717,24 +687,6 @@ describe("nuxt module setup", () => {
       expect(byName(pages, "legacy___de")?.redirect).toEqual({ name: "somewhere-else" });
     });
 
-    it("leaves a name-based redirect at a [locale] page untouched, though that page is deleted", async () => {
-      // Documented, not fixed: `[locale]`-param pages are excluded from
-      // localization and then removed from the route table entirely, so a
-      // redirect naming one cannot resolve — under `always` there is no
-      // unprefixed record left to fall back to either. The deletion predates
-      // this lot and the name is deliberately left as the author wrote it.
-      const pages = await localizedPages(
-        [
-          { name: "legacy", path: "/legacy", redirect: { name: "locale-blog" } },
-          { name: "locale-blog", path: "/:locale/blog", file: "/app/pages/[locale]/blog.vue" },
-        ],
-        "always",
-      );
-
-      expect(byName(pages, "legacy___en")?.redirect).toEqual({ name: "locale-blog" });
-      expect(pages.some((page) => page.name === "locale-blog")).toBe(false);
-    });
-
     it("leaves a function redirect alone", async () => {
       // Nuxt types `redirect` as a route location, but vue-router accepts a
       // function at runtime and a user config can carry one; it decides the
@@ -823,7 +775,7 @@ describe("nuxt module setup", () => {
     expect(paths).toEqual(["/en", "/en/about", "/de", "/de/about"]);
   });
 
-  it("skips route extension in never mode", async () => {
+  it("never without a map: the pages stay as they are (only the build checks run)", async () => {
     const moduleDefinition = await importModule();
     const nuxt = createNuxtStub();
 
@@ -836,8 +788,13 @@ describe("nuxt module setup", () => {
       nuxt,
     );
 
-    expect(nuxtKitMocks.extendPages).not.toHaveBeenCalled();
-    expect(extendPagesHandler).toBeUndefined();
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "about", path: "/about", children: [{ name: "about-x", path: "x" }] },
+    ];
+    const before = structuredClone(pages);
+    extendPagesHandler!(pages);
+    expect(pages).toEqual(before);
   });
 
   describe("0.8: one settings set, the instance is the module's", () => {
