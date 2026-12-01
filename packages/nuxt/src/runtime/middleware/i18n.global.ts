@@ -14,8 +14,8 @@ import {
   setQueryParamInSuffix,
 } from "../utils/locale-path";
 import { detectLocale } from "../utils/detect";
-import { hasUrl, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
-import { finishUrl, splitLocalePrefix } from "../_vendor/locale-routing";
+import { offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
+import { finishUrl, splitLocalePrefix, type PageRef } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
@@ -92,7 +92,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
     header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
     // Under `never` the one locale whose record the path is, on a path without a prefix.
-    slug: localePrefix === "never" && !urlLocale ? slugOf(rest) : undefined,
+    slug: slugOf(pathname, routing),
   };
   let detected = detectLocale(routing, input, resolveAcceptLanguage);
 
@@ -101,7 +101,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Without a map `#build/comvi.pathnames` is the prefix-only implementation.
   const decode = urlLocale ?? detected.locale;
   const r = pageOf(rest, decode, detected.locale);
-  let page = r && r.t === 0 ? r : undefined;
+  let page: PageRef | undefined = r && r.t === 0 ? r : undefined;
   /** `pathname` is the spelling the browser sent (a client navigation, or the request line). */
   const exact = !import.meta.server || spelled || exactRaw;
   // To the same route in the router's (decoded) eyes: a router redirect would land on this
@@ -125,29 +125,26 @@ export default defineNuxtRouteMiddleware(async (to) => {
       createError({ statusCode: 404, statusMessage: "Page not found", fatal: true }),
     );
   };
-  if (r && r.t === 2) {
-    // A page outside i18n: with a locale prefix 404; at its own URL i18n is bypassed (no
-    // locale, no cookie); at another URL (its canonical owner) ONE redirect to its URL,
-    // unprefixed, writing nothing.
-    if (urlLocale) return notFound();
-    const own = publicPath(r, rest, detected.locale);
-    if (own === undefined) return notFound();
-    const verdict = settle(to, r, pathname, own, exact);
-    if (verdict === undefined) return;
-    return verdict === true ? redirect(own + suffix) : verdict;
-  }
   /** 5.3: a locale reselected for a page switched off records no choice. */
   let reselected = false;
-  if (r && r.t === 1) {
-    // Switched off in the selected locale: from the prefix 404; else ONE reselection, the same
-    // sources in the same order, a locale kept only where the page has a URL.
-    if (urlLocale) return notFound();
-    const config = { locales, defaultLocale, localePrefix };
-    const ok = (l: string) => hasUrl(r, l, config);
-    const again = detectLocale(routing, { ...input, ok }, resolveAcceptLanguage);
-    if (!ok(again.locale)) return notFound();
-    detected = again;
-    page = { t: 0, key: r.key, captures: r.captures, via: 2 };
+  // A page switched off or outside i18n: only an app with a map has one (`offPage` is
+  // `#build/comvi.pathnames`'s, so an app without a map ships none of it: fix S9).
+  if (r && r.t) {
+    const out = await offPage(r, {
+      urlLocale,
+      rest,
+      pathname,
+      suffix,
+      exact,
+      to,
+      detected,
+      config: { locales, defaultLocale, localePrefix },
+      notFound,
+      redirect,
+      reselect: (ok) => detectLocale(routing, { ...input, ok }, resolveAcceptLanguage),
+    });
+    if (!("page" in out)) return out.answer;
+    ({ detected, page } = out);
     reselected = true;
   }
 

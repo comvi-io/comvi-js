@@ -33,6 +33,7 @@ import {
 } from "../_vendor/locale-routing";
 import { switchPath } from "../utils/locale-path";
 import type { Current, RouteLike, RoutingConfig } from "./names";
+import type { Detected } from "../utils/detect";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
 
@@ -65,7 +66,55 @@ export const pageOf = (rest: string, decode: string, render: string): Resolved =
  * Under `never`: the one locale whose record a locale-free path is (the core's `slugLocale`), a
  * detection candidate just before Accept-Language (routing contract 2.4, 5.10).
  */
-export const slugOf = (rest: string): string | undefined => slugLocale(compiled(), rest);
+export function slugOf(
+  path: string,
+  config: Pick<RoutingConfig, "locales" | "localePrefix">,
+): string | undefined {
+  const { locale, rest } = splitLocalePrefix(path, config.locales);
+  return config.localePrefix === "never" && !locale ? slugLocale(compiled(), rest) : undefined;
+}
+
+/** What the middleware hands `offPage`: the request and its answers. */
+export interface OffPageInput {
+  urlLocale: string | undefined;
+  rest: string;
+  pathname: string;
+  suffix: string;
+  exact: boolean;
+  to: RouteLike;
+  detected: Detected;
+  config: RoutingConfig;
+  notFound: () => unknown;
+  redirect: (url: string) => unknown;
+  reselect: (ok: (locale: string) => boolean) => Detected;
+}
+
+/**
+ * Routing contract 5.3, before any effect: a page outside i18n (`t: 2`) is bypassed at its own
+ * URL, 404 under a prefix, one unprefixed redirect elsewhere; a page switched off in the
+ * selected locale (`t: 1`) is 404 from the prefix, else ONE reselection among the locales where
+ * it has a URL. `{ answer }` ends the middleware with it; `{ detected, page }` goes on with the
+ * reselected locale.
+ */
+export function offPage(
+  r: Exclude<Resolved, undefined>,
+  o: OffPageInput,
+): { answer: unknown } | { detected: Detected; page: PageRef } {
+  if (o.urlLocale) return { answer: o.notFound() };
+  if (r.t === 2) {
+    const own = publicPath(r, o.rest, o.detected.locale);
+    if (own === undefined) return { answer: o.notFound() };
+    const verdict = settle(o.to, r, o.pathname, own, o.exact);
+    return {
+      answer:
+        verdict === undefined ? undefined : verdict === true ? o.redirect(own + o.suffix) : verdict,
+    };
+  }
+  const ok = (l: string) => hasUrl(r, l, o.config);
+  const again = o.reselect(ok);
+  if (!ok(again.locale)) return { answer: o.notFound() };
+  return { detected: again, page: { key: r.key, captures: r.captures } };
+}
 
 /**
  * The page has a URL in `locale` (the ONE reselection's test, 5.3; the core's recipe: its

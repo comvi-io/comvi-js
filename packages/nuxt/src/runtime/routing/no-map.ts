@@ -19,6 +19,10 @@ const rest = (pathname: string, config: RoutingConfig) =>
 export const pageOf = (): undefined => undefined;
 export const hasUrl = (): boolean => true;
 export const slugOf = (): undefined => undefined;
+/** Never called without a map (`pageOf` answers nothing). */
+export const offPage = (): never => {
+  throw new Error("[@comvi/nuxt] offPage without comvi.pathnames");
+};
 export const namedUrl = (): undefined => undefined;
 export const checkParams = (): void => {};
 export const isMapped = (): boolean => false;

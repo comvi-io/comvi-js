@@ -75,8 +75,10 @@ export interface RoutingApi {
   isMapped(route: RouteLike): boolean;
   /** Development: throws the core's error for values the page on screen cannot use (5.2). */
   checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void;
-  /** Under `never`: the one locale whose record a locale-free path is (5.10). */
-  slugOf(rest: string): string | undefined;
+  /** Under `never`: the one locale whose record a path without a prefix is (5.10). */
+  slugOf(path: string, config: Pick<RoutingConfig, "locales" | "localePrefix">): string | undefined;
+  /** 5.3 for a page switched off or outside i18n (with a map only). */
+  offPage: typeof import("./with-map").offPage;
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */

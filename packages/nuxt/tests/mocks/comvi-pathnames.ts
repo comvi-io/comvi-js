@@ -13,6 +13,7 @@ export const isMapped = (...a: Parameters<typeof withMap.isMapped>) => impl().is
 export const checkParams = (...a: Parameters<typeof withMap.checkParams>) =>
   impl().checkParams(...a);
 export const namedUrl = (...a: Parameters<typeof withMap.namedUrl>) => impl().namedUrl(...a);
+export const offPage = (...a: Parameters<typeof withMap.offPage>) => impl().offPage(...a);
 export const slugOf = (...a: Parameters<typeof withMap.slugOf>) => impl().slugOf(...a);
 export const hasUrl = (...a: Parameters<typeof withMap.hasUrl>) => impl().hasUrl(...a);
 export const publicPath = (...a: Parameters<typeof withMap.publicPath>) => impl().publicPath(...a);

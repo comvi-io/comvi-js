@@ -33,6 +33,7 @@ declare module "#build/comvi.pathnames" {
   export const pageOf: Api["pageOf"];
   export const hasUrl: Api["hasUrl"];
   export const slugOf: Api["slugOf"];
+  export const offPage: Api["offPage"];
   export const namedUrl: Api["namedUrl"];
   export const checkParams: Api["checkParams"];
   export const isMapped: Api["isMapped"];
