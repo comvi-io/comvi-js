@@ -2975,6 +2975,8 @@ set by the owner at release.
   which now also has `checkLinkOrigin` through `checkUse` (+110).
 - a–c: Next's option mask and its own `trustForwardedHost`/`domains` shape checks gone, the
   core's check has them (proxy −139); Nuxt's module drops its stand-in (−129).
-- final: Next's `withOrigin` wrapper gone, the origin from the plugin's scope (Edge plugins −57);
-  Nuxt's module drops its message rewrite and checks through the core (−988 over d's column,
-  measured over e's: the module was not measured at d).
+- final: Next's `withOrigin` wrapper gone, the origin from the plugin's scope (Edge plugins −57).
+  Nuxt's module −988 over e's column (not measured at d): from item d, the module imports
+  `checkLinkOrigin` instead of calling `alternateLinks(...)`'s check, so the `Link` header code
+  (`linkHeaderValue`, the alternates collection) left the module bundle (no `linkHeaderValue` in
+  `dist/module.mjs` now).
