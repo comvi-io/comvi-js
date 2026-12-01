@@ -353,3 +353,20 @@ describe("missing_key waits for every load of the namespace", () => {
     expect(String(warn.mock.calls[0][0])).toContain('"shop"');
   });
 });
+
+describe("user-keyed option objects are read through their own properties only", () => {
+  it.each(["valueOf", "toString", "constructor"])(
+    "fallbackLocale map: a per-call locale %s takes the default list, as any locale with no entry",
+    (locale) => {
+      const errors: I18nError[] = [];
+      const i18n = createI18n({
+        locale: "en",
+        fallbackLocale: { default: ["en"] },
+        messages: { en: { a: "A" } },
+        onError: (e) => void errors.push(e),
+      });
+      expect(i18n.t("a", { locale })).toBe("A");
+      expect(errors.every((e) => typeof e.locale !== "function")).toBe(true);
+    },
+  );
+});

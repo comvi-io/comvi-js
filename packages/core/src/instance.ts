@@ -517,8 +517,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
           // `fb` is never null: the option, `0` for none.
           (typeof fb != "object" || Array.isArray(fb)
             ? fb
-            : (fb as Record<string, readonly string[]>)[l] ||
-              (fb as Record<string, readonly string[]>)[D]) || [],
+            : // Own entries only: `valueOf` is no locale's list.
+              ((arg(fb as Params, l) || arg(fb as Params, D)) as readonly string[])) || [],
         )
         .forEach((k) => walk(k));
     }
