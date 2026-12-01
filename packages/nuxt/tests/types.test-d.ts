@@ -82,3 +82,15 @@ describe("useTranslation(event)", () => {
     expectTypeOf(calls).toBeFunction();
   });
 });
+
+describe("useLocaleParams (5.2): decoded values per locale, a value, a ref or a getter", () => {
+  it("has the plan's shape", () => {
+    type Fn = typeof import("../src/runtime/composables/useLocaleParams").useLocaleParams;
+    type Params = import("../src/module").LocaleParams;
+    expectTypeOf<Fn>().toEqualTypeOf<(value: import("vue").MaybeRefOrGetter<Params>) => void>();
+    expectTypeOf<{ de: { slug: string; path: string[] } }>().toMatchTypeOf<Params>();
+    // @ts-expect-error -- a number is no parameter value.
+    const bad: Params = { de: { id: 7 } };
+    void bad;
+  });
+});

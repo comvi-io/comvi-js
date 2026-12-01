@@ -933,6 +933,7 @@ describe("nuxt module setup", () => {
         { name: "useI18n", from: "/resolved/./runtime/composables/useI18n" },
         { name: "useFormat", from: "/resolved/./runtime/composables/useI18n" },
         { name: "useLocaleHead", from: "/resolved/./runtime/composables/useLocaleHead" },
+        { name: "useLocaleParams", from: "/resolved/./runtime/composables/useLocaleParams" },
         { name: "useLocalePath", from: "/resolved/./runtime/composables/useLocalePath" },
         { name: "useLocaleRoute", from: "/resolved/./runtime/composables/useLocaleRoute" },
         { name: "useRouteConfig", from: "/resolved/./runtime/composables/useRouteConfig" },

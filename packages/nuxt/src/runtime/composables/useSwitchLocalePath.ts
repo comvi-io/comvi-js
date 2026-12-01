@@ -2,6 +2,7 @@ import { useRuntimeConfig, useRoute } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix } from "../utils/locale-path";
 import { routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
+import { currentParams } from "./useLocaleParams";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -64,6 +65,7 @@ export function useSwitchLocalePath() {
       locale,
       { locales, defaultLocale, localePrefix },
       locale !== current.value,
+      currentParams(route),
     );
     if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it

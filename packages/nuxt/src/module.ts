@@ -72,6 +72,8 @@ export type {
   ResolvedLocaleDetection,
   NuxtI18nRuntimeConfig,
 } from "./types";
+// Translated parameter values per locale, the argument of `useLocaleParams` (5.2).
+export type { LocaleParams } from "./runtime/_vendor/locale-routing";
 // A generated comvi.d.ts that augments `@comvi/nuxt` (the package the app declared) reaches
 // the core's `Catalogs` through this named re-export, and imports `Tag` from it (typegen v2).
 export type { I18n, Catalogs, Tag } from "@comvi/core";
@@ -479,6 +481,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       { name: "useI18n", from: resolve("./runtime/composables/useI18n") },
       { name: "useFormat", from: resolve("./runtime/composables/useI18n") },
       { name: "useLocaleHead", from: resolve("./runtime/composables/useLocaleHead") },
+      { name: "useLocaleParams", from: resolve("./runtime/composables/useLocaleParams") },
       { name: "useLocalePath", from: resolve("./runtime/composables/useLocalePath") },
       { name: "useLocaleRoute", from: resolve("./runtime/composables/useLocaleRoute") },
       { name: "useRouteConfig", from: resolve("./runtime/composables/useRouteConfig") },

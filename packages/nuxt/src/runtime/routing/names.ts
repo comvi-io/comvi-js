@@ -48,6 +48,12 @@ export interface RouteLike {
   matched?: readonly { aliasOf?: unknown }[];
 }
 
+/** The page on screen and the values it set (`useLocaleParams`, 5.2). */
+export interface Current {
+  route: RouteLike;
+  values?: LocaleParams;
+}
+
 export interface RoutingConfig {
   locales: readonly string[];
   defaultLocale: string;
@@ -117,7 +123,14 @@ export interface RoutingApi {
     locale: string,
     config: RoutingConfig,
     sw?: boolean,
+    current?: Current,
   ): string | undefined;
   /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
-  localizeHref(href: string, locale: string, config: RoutingConfig, sw?: boolean): string;
+  localizeHref(
+    href: string,
+    locale: string,
+    config: RoutingConfig,
+    sw?: boolean,
+    current?: Current,
+  ): string;
 }

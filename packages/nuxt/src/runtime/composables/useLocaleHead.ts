@@ -6,6 +6,7 @@ import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { alternates as alternatesOf } from "#build/comvi.pathnames";
+import { currentParams } from "./useLocaleParams";
 
 export interface LocaleHeadOptions {
   /**
@@ -164,6 +165,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         currentLocale,
         settings,
         localePrefix !== "never",
+        currentParams(route),
       );
       if (addCanonical && alternates.canonical) {
         link.push({ rel: "canonical", href: baseUrl + alternates.canonical });

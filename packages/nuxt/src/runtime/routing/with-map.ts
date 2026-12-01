@@ -32,7 +32,7 @@ import {
   type Resolved,
 } from "../_vendor/locale-routing";
 import { switchPath } from "../utils/locale-path";
-import type { RouteLike, RoutingConfig } from "./names";
+import type { Current, RouteLike, RoutingConfig } from "./names";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
 
@@ -140,6 +140,15 @@ function identityOf(route: RouteLike): PageRef | undefined {
   }
 }
 
+/** `current.values` when `ref` is the page on screen (the values belong to it alone, 5.2). */
+const valuesFor = (ref: PageRef, current?: Current): LocaleParams | undefined => {
+  if (!current || !current.values) return;
+  const own = identityOf(current.route);
+  return own && own.key === ref.key && normalized(own.captures) === normalized(ref.captures)
+    ? current.values
+    : undefined;
+};
+
 /**
  * A named target `{ name, params }` of a page of the map, in a locale (routing contract 5.5,
  * Nuxt's template form): its params through the core's `encodeCaptures`, so a missing or bad
@@ -151,12 +160,14 @@ export function namedUrl(
   locale: string,
   config: RoutingConfig,
   sw = false,
+  current?: Current,
 ): string | undefined {
   const key = keyOfName(name);
   if (!key) return;
   const ref = { key, captures: encodeCaptures(compiled(), key, params) };
   if (sw && outsideI18n(compiled(), key)) return "";
-  return switched(pageUrl(compiled(), config, ref, locale), locale, config, sw);
+  const values = valuesFor(ref, current);
+  return switched(pageUrl(compiled(), config, ref, locale, { values }), locale, config, sw);
 }
 
 /**
@@ -262,10 +273,10 @@ export function localizeHref(
   locale: string,
   config: RoutingConfig,
   sw = false,
+  current?: Current,
 ): string {
-  if (sw) {
-    const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
-    if (ref && outsideI18n(compiled(), ref.key)) return "";
-  }
-  return switched(formatUrl(compiled(), config, href, locale), locale, config, sw);
+  const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
+  if (sw && ref && outsideI18n(compiled(), ref.key)) return "";
+  const values = ref && valuesFor(ref, current);
+  return switched(formatUrl(compiled(), config, href, locale, { values }), locale, config, sw);
 }

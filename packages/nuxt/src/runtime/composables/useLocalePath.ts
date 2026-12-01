@@ -1,4 +1,5 @@
-import { useRuntimeConfig, useRouter } from "#app";
+import { useRoute, useRuntimeConfig, useRouter } from "#app";
+import { currentParams } from "./useLocaleParams";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
@@ -127,6 +128,7 @@ export function useLocaleUrl() {
   const { locales, defaultLocale, localePrefix } = config.public.comvi;
   const current = useLocale();
   const router = useRouter();
+  const route = useRoute();
 
   const settings = { locales, defaultLocale, localePrefix };
 
@@ -149,6 +151,8 @@ export function useLocaleUrl() {
     // `?query` / `#fragment` are returned as the caller wrote them; a route
     // object's `query`/`hash` are written onto the target here, since the
     // router never gets to append them.
+    // A switch link to the page on screen names each locale's own slug (`useLocaleParams`).
+    const now = sw ? { route, values: currentParams(route) } : undefined;
     const written = rawTargetPath(path);
     if (written !== undefined && (isExternalTarget(written) || isQueryOrFragmentOnly(written))) {
       return typeof path === "string" ? written : appendQueryAndHash(written, path);
@@ -168,6 +172,7 @@ export function useLocaleUrl() {
         targetLocale,
         settings,
         sw,
+        now,
       );
       if (named !== undefined) return named && appendQueryAndHash(named, path);
       resolvedPath = {
@@ -217,7 +222,13 @@ export function useLocaleUrl() {
       pathname.startsWith("/") ? pathname : `/${pathname}`,
       locales,
     ).replace(/^[/\\]+/, "/");
-    return localizeHref(cleanPath + (q < 0 ? "" : fullPath.slice(q)), targetLocale, settings, sw);
+    return localizeHref(
+      cleanPath + (q < 0 ? "" : fullPath.slice(q)),
+      targetLocale,
+      settings,
+      sw,
+      now,
+    );
   }
 
   return localePath;

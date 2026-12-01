@@ -1,0 +1,54 @@
+import { useNuxtApp, useRoute, useRouter } from "#app";
+import { shallowRef, toValue, type MaybeRefOrGetter, type ShallowRef } from "vue";
+import type { LocaleParams } from "../_vendor/locale-routing";
+import type { RouteLike } from "../routing/names";
+
+interface Bound {
+  /** The path of the page that set them: never applied to another URL. */
+  path: string;
+  value: MaybeRefOrGetter<LocaleParams>;
+}
+type State = { _comviLocaleParams?: ShallowRef<Bound | undefined> };
+
+/** The values of the page on screen, kept on the Nuxt app (one per request on the server). */
+function state(): ShallowRef<Bound | undefined> {
+  const nuxtApp = useNuxtApp() as unknown as State;
+  if (!nuxtApp._comviLocaleParams) {
+    const bound = (nuxtApp._comviLocaleParams = shallowRef<Bound | undefined>());
+    // Gone once the app navigates away: a stale map never comes back with the URL.
+    if (!import.meta.server)
+      useRouter().afterEach((to) => {
+        if (bound.value && bound.value.path !== (to as { path: string }).path)
+          bound.value = undefined;
+      });
+  }
+  return nuxtApp._comviLocaleParams;
+}
+
+/**
+ * Translated parameter values of the page on screen, per locale (routing contract 5.2): the
+ * language switch (`useSwitchLocalePath()`, a `<NuxtLinkLocale locale>` link to this page) and
+ * `useLocaleHead()`'s hreflang and canonical name each locale's own slug. Values are DECODED; a
+ * parameter a locale does not give keeps its current value.
+ *
+ * Call it in the page (its values belong to it: another page never gets them, and they are
+ * cleared when the app navigates away). A switcher in a layout renders before the page's
+ * setup on the server: its server HTML has the untranslated slug until hydration.
+ *
+ * @example
+ * ```vue
+ * <script setup>
+ * const { data } = await useFetch(`/api/posts/${useRoute().params.slug}`)
+ * useLocaleParams(() => ({ de: { slug: data.value.slugs.de } }))
+ * </script>
+ * ```
+ */
+export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
+  state().value = { path: useRoute().path, value };
+}
+
+/** The values the page on screen set, if it is `route`'s. */
+export function currentParams(route: RouteLike): LocaleParams | undefined {
+  const bound = state().value;
+  return bound && bound.path === route.path ? toValue(bound.value) : undefined;
+}
