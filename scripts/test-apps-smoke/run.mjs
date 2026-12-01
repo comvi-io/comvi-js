@@ -992,6 +992,19 @@ const APPS = {
   },
 };
 
+/**
+ * The stands a default run leaves out (`floor`: installed outside the workspace from packed
+ * tarballs), split by the Node major each proves: `node22` must run on Node 22, `current` on
+ * the Node of the run. The release gates run both groups (`scripts/release-gates.mjs`).
+ */
+export function floorStands() {
+  const floors = Object.keys(APPS).filter((name) => APPS[name].floor);
+  return {
+    node22: floors.filter((name) => APPS[name].node === 22),
+    current: floors.filter((name) => APPS[name].node !== 22),
+  };
+}
+
 /** Where the floor stands are installed: outside the repo, so nothing resolves from its node_modules. */
 const FLOORS_ROOT = SLOT.floors;
 

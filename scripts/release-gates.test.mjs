@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { GATES, NOT_RELEASE_GATES, plan } from "./release-gates.mjs";
+
+const scripts = JSON.parse(
+  fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).scripts;
+
+test("every check:*, test:* and audit:* script is a release gate or says why it is not", () => {
+  const named = new Set([...GATES.map((g) => g.script), ...Object.keys(NOT_RELEASE_GATES)]);
+  const missing = Object.keys(scripts).filter(
+    (name) => /^(check|test|audit):/.test(name) && !named.has(name),
+  );
+  assert.deepEqual(missing, []);
+});
+
+test("every gate and every exemption names a script that exists; an exemption has a reason", () => {
+  for (const g of GATES) assert.ok(scripts[g.script], `no root script ${g.script}`);
+  for (const [name, why] of Object.entries(NOT_RELEASE_GATES)) {
+    assert.ok(scripts[name], `no root script ${name}`);
+    assert.ok(why.length > 20, `${name}: say why`);
+  }
+});
+
+test("the build runs first: every later gate reads the dist it made", () => {
+  assert.equal(GATES[0].script, "build");
+});
+
+test("the gates the lots ran by hand are all in it, export names on the fresh dist", () => {
+  for (const name of [
+    "lint",
+    "typecheck",
+    "format:check",
+    "test:commit",
+    "test:release-tools",
+    "size",
+    "bundler-matrix",
+    "check:export-names",
+    "check:dts-internal-refs",
+    "check:types-bench",
+    "check:types-ide",
+    "check:snippets",
+    "check:snippets:types",
+    "check:readme-links",
+    "check:strict-consumer",
+    "typegen:e2e",
+    "audit:package-contracts",
+    "check:publint",
+    "check:types-exports",
+    "test-apps:smoke",
+  ])
+    assert.ok(
+      GATES.some((g) => g.script === name),
+      name,
+    );
+  assert.match(scripts["check:export-names"], /--require-dist/);
+});
+
+test("the stands run on both Node majors: the default set and every floor stand", () => {
+  const steps = plan({ node22: "/opt/node22/bin" });
+  const smoke = steps.filter((s) => s.script === "test-apps:smoke");
+  assert.ok(
+    smoke.some((s) => s.node === "current" && s.args.length === 0),
+    "default set on 24",
+  );
+  const n22 = smoke.find((s) => s.node === "22");
+  assert.ok(n22 && n22.args[0] === "--only" && n22.args[1].includes("nuxt-floor"));
+  assert.ok(n22.env.PATH.startsWith("/opt/node22/bin"));
+});
+
+test("without a Node 22 the plan refuses instead of skipping the floor stands", () => {
+  assert.throws(() => plan({}), /Node 22/);
+});
