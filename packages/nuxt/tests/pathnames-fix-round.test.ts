@@ -659,6 +659,15 @@ describe("fix round 2, B-1: a direct entry is judged on the request as the brows
     expect(await serverVisit(router, raw, decoded)).toBe(location);
   });
 
+  it("review R2d S3: under app.baseURL the redirect keeps the base path", async () => {
+    mockRuntimeConfig.app.baseURL = "/shop/";
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    expect(await serverVisit(router, "/shop/de/artikel/%6Eeu?x=1", "/de/artikel/neu?x=1")).toBe(
+      "/shop/de/artikel/neu?x=1",
+    );
+    expect(await serverVisit(router, "/shop/de/artikel/neu", "/de/artikel/neu")).toBeNull();
+  });
+
   it("the request as written is the page's URL: no redirect", async () => {
     const { router } = app(structuredClone(BLOG), BLOG_MAP);
     expect(await serverVisit(router, "/de/artikel/neu", "/de/artikel/neu")).toBeNull();

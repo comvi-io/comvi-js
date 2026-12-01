@@ -28,6 +28,12 @@ const D2 = process.env.COMVI_E2E_D2 === "1";
  * - `COMVI_E2E_PREFIXES=1`: `localePrefixes` (a dotted one included).
  */
 const DOMAINS = process.env.COMVI_E2E_DOMAINS;
+/**
+ * comvi-e2e (review R2d S3, the `*-base` stands, `COMVI_E2E_BASE=1`): `app.baseURL: "/shop/"`
+ * with `localePrefix: "always"` and `redirectStatusCode: 301`: every redirect class, the links
+ * and the head under a base path.
+ */
+const BASE = process.env.COMVI_E2E_BASE === "1";
 const D1 = DOMAINS
   ? {
       domains: [
@@ -120,7 +126,8 @@ export default defineNuxtConfig({
     ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
       ? { localeDetection: { order: ["cookie" as const] } }
       : {}),
-    localePrefix: NEVER ? "never" : "as-needed",
+    localePrefix: NEVER ? "never" : BASE ? "always" : "as-needed",
+    ...(BASE ? { redirectStatusCode: 301 as const } : {}),
     // comvi-e2e: lot D1 (above)
     ...D1,
     fallbackLocale: "en",
@@ -214,6 +221,8 @@ export default defineNuxtConfig({
       },
     },
   },
+
+  ...(BASE ? { app: { baseURL: "/shop/" } } : {}),
 
   compatibilityDate: "2024-11-01",
 });

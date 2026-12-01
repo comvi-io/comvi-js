@@ -71,10 +71,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // `/de/artikel/neu` and the browser, which routes the address bar as written, would hydrate
   // another page. When the request line is this route's URL in another spelling, its spelling
   // is read, and the middleware redirects it as it does a client navigation.
+  /** `app.baseURL` without its trailing slash (`""` at the root). */
+  let base = "";
   if (import.meta.server) {
     const raw = nuxtApp.ssrContext?.event?.node?.req?.url;
     if (raw) {
-      const base = (useRuntimeConfig().app?.baseURL ?? "/").replace(/\/+$/, "");
+      base = (useRuntimeConfig().app?.baseURL ?? "/").replace(/\/+$/, "");
       const request = splitPathAndSuffix(raw);
       const path =
         base && (request.pathname === base || request.pathname.startsWith(base + "/"))
@@ -141,7 +143,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // The response is this redirect: the run Nuxt's server makes for its target in the same
     // request sets no `Link` header on it (5.9).
     if (import.meta.server && context) context._comviRedirected = true;
-    return navigateTo(url, spelled || away ? { redirectCode, external: true } : { redirectCode });
+    // Nuxt gives an external redirect no `app.baseURL`: a re-spelled request's gets its base
+    // (read above); another domain's URL is absolute.
+    const href = spelled && !away ? base + url : url;
+    return navigateTo(href, spelled || away ? { redirectCode, external: true } : { redirectCode });
   };
   // decided before `setLocale`, the cookie and the prefix. The 404 is
   // rendered in the locale first selected; nothing is written.

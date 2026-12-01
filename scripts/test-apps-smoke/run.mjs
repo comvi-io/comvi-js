@@ -730,6 +730,76 @@ function padChecks() {
   ];
 }
 
+/**
+ * Review R2d S3 (the `*-base` stands): `app.baseURL: "/shop/"`, `localePrefix: "always"`,
+ * `redirectStatusCode: 301`. Every redirect class keeps the base; links and the head carry it.
+ */
+function baseChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d S3 a re-spelled request: one redirect under the base (the configured 301)",
+      path: "/shop/de/%75eber-uns",
+      headers: DOC,
+      status: 301,
+      redirect: "/shop/de/ueber-uns",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d S3 a path-locale redirect: under the base",
+      path: "/shop/de/about",
+      headers: DOC,
+      status: 301,
+      redirect: "/shop/de/ueber-uns",
+    },
+    {
+      name: "R2d S3 always: a path without a prefix gets the detected one, under the base",
+      path: "/shop/about",
+      headers: DOC,
+      status: 307,
+      redirect: "/shop/en/about",
+    },
+    {
+      name: "R2d S3 the locale from the cookie at the root, under the base",
+      path: "/shop/",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      status: 307,
+      redirect: "/shop/de",
+    },
+    {
+      name: "R2d S3 a client-style case redirect: under the base",
+      path: "/shop/DE/ueber-uns",
+      headers: DOC,
+      redirectTo: "/shop/de/ueber-uns",
+    },
+    {
+      name: "R2d S3 the page: links, canonical and hreflang carry the base",
+      path: "/shop/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'href="/shop/de"',
+        'href="/shop/en/about"',
+        'rel="canonical" href="https://example.com/shop/de/ueber-uns"',
+        'hreflang="en-US" href="https://example.com/shop/en/about"',
+      ],
+    },
+  ];
+}
+
+/** A base-path stand: the `COMVI_E2E_BASE` variant of `from`, installed like a floor. */
+const baseStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-base.spec.ts",
+  ...extra,
+  floor: { from, pins, overrides, env: { COMVI_E2E_BASE: "1" } },
+  checks: baseChecks(),
+});
+
 /** `localePrefixes` (the `nuxt4-prefixes` stand): de-AT → /at, uk → /v1.ua. */
 function prefixesChecks() {
   const DOC = { "sec-fetch-dest": "document" };
@@ -966,6 +1036,8 @@ const APPS = {
     { nuxt: "4.0.0" },
     { node: 22, overrides: { nitropack: "2.12.9" } },
   ),
+  "nuxt4-base": baseStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-base": baseStand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
   "nuxt4-pad": {
     kind: "nuxt",
     framework: "nuxt",
