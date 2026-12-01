@@ -241,8 +241,8 @@ loads when a component holds it with `useI18n(ns)`, and only with a `loader`. A 
 the provider unmounts may finish; nothing reads it.
 
 In Next.js the locale is the URL: switch it by navigating. `detect()` in `<I18nClientOptions
-plugins>` is not set up (a development build warns once): detect in middleware, `localeDetection`
-in `defineRouting()`. The built-in detector is told by its identity, not its name: renamed it is
+plugins>` is not set up (a development build warns once): detect in middleware,
+`createMiddleware({ ...routing, localeDetection })`. The built-in detector is told by its identity, not its name: renamed it is
 still left out, and a plugin of your own named `detect` is set up. `persist()` and `devtools()`
 work as usual. `setLocale()` on the instance a
 Next provider owns switches that instance only, and a development build warns once.
@@ -361,8 +361,10 @@ failed load on the server. The middleware redirects (307) to the locale prefix a
 locale in a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`).
 Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
 `localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
-next-intl does. An unknown option is an error (where it is checked: "Routing configuration
-errors" below). The proxy (or middleware) file is the one from Setup.
+next-intl does. `localeDetection` is the middleware's option, not the routing's:
+`createMiddleware({ ...routing, localeDetection: { redirectOn: "all" } })` in the proxy (or
+middleware) file from Setup. An unknown option is an error (where it is checked: "Routing
+configuration errors" below).
 
 ## SEO: canonical and hreflang
 

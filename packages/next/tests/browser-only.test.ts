@@ -23,7 +23,7 @@ describe.each([
 
 it("detect() in the server build says Next.js detects the locale in middleware (lot 0d)", () => {
   expect(() => (server.detect as () => unknown)()).toThrow(
-    '[@comvi/next] detect() is not supported in Next.js: the locale is the URL\'s, detected in middleware (`localeDetection` in defineRouting). persist() and devtools() go in <I18nClientOptions plugins> from a "use client" module',
+    '[@comvi/next] detect() is not supported in Next.js: the locale is the URL\'s, detected in middleware (`createMiddleware({ ...routing, localeDetection })`). persist() and devtools() go in <I18nClientOptions plugins> from a "use client" module',
   );
 });
 
