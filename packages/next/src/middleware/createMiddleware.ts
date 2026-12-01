@@ -1,29 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   canonicalOf,
+  checkLocalePrefixes,
   checkRoutingOptions,
+  checkUse,
   compilePathnames,
+  customLocale,
+  domainRedirectUrl,
   encodePath,
   finishUrl,
   MIDDLEWARE_KEYS,
   extractLocaleFromPath,
   normalizeRoutingOptions,
   hasUrl,
+  incomingOp,
   pathOf,
   prefixUse,
   redirectStatus,
   resolveAcceptLanguage,
   resolvePath,
+  routingPlugins,
   selectLocale,
   setQueryParamInSuffix,
   slugLocale,
   stripLocalePrefix,
-  unprefixedLocales,
   validatePathnames,
   type LocaleVia,
   type PathnamesMap,
+  type PluginRouting,
+  type RoutingPlugin,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
+import { ORIGIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -82,11 +90,41 @@ export function createMiddleware(config: MiddlewareConfig) {
     localePrefix,
     localeCookie: cookie,
     localeDetection: detection,
-  } = normalizeRoutingOptions(config);
+    localePrefixes,
+  } = normalizeRoutingOptions(config as Parameters<typeof normalizeRoutingOptions>[0]);
   const { detectLocale: customDetector } = config;
-  const unprefixed = unprefixedLocales(localePrefix, locales);
-  if (__DEV__)
-    validatePathnames(config.pathnames, locales, "@comvi/next", { emptyRest: false, unprefixed });
+  // Compiled once per map object (the core caches it); no map, nothing compiled.
+  const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
+  // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
+  const { trailingSlash, redirectStatusCode } = config;
+  // 5.6: every public URL writes the locale's PREFIX (`finishUrl` reads `localePrefixes`); the
+  // internal rewrite segment, the cookie and the locale header keep the CODE.
+  const routing = { defaultLocale, localePrefix, locales, trailingSlash, localePrefixes };
+  // 5.4, 5.9, 5.12: the plugins of `use` (the routing's `domains`, this function's own
+  // `alternateLinks`), set up once; an app without them imports none of their code.
+  const use = config.use as readonly RoutingPlugin[] | undefined;
+  if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
+  const plugins = routingPlugins(
+    use,
+    {
+      ...routing,
+      domains: config.domains,
+      trustForwardedHost: config.trustForwardedHost,
+      use,
+    } as PluginRouting,
+    compiled,
+  );
+  const unprefixed = plugins.unprefixed;
+  if (__DEV__) {
+    checkLocalePrefixes(config.localePrefixes, locales, "@comvi/next");
+    validatePathnames(config.pathnames, locales, "@comvi/next", {
+      emptyRest: false,
+      unprefixed,
+      prefixes: localePrefixes,
+      domains: config.domains,
+      defaultLocale,
+    });
+  }
 
   const isDev = process.env.NODE_ENV === "development";
   const headerName = detection ? detection.headerName : undefined;
@@ -96,12 +134,6 @@ export function createMiddleware(config: MiddlewareConfig) {
   // once, for both frameworks — see `docs/design/next-nuxt-parity.md`.
   const resolveHeader =
     (detection ? detection.resolveAcceptLanguage : undefined) ?? resolveAcceptLanguage;
-  // Compiled once per map object (the core caches it); no map, nothing compiled.
-  const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
-  // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
-  const { trailingSlash, redirectStatusCode } = config;
-  const routing = { defaultLocale, localePrefix, locales, trailingSlash };
-
   /**
    * A redirect's URL: `pathname` (generated, no base path) and `search` on the request's
    * origin and base path. Without `trailingSlash` it is Next's own URL object, which keeps the
@@ -134,7 +166,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       return NextResponse.next();
     }
 
-    const pathLocale = extractLocaleFromPath(pathname, locales);
+    const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
     // Under `never`, a localized slug that belongs to one locale names it. It
     // ranks just before `accept-language` (last when that is not in `order`),
     // so a saved choice in the cookie still wins over it.
@@ -143,11 +175,26 @@ export function createMiddleware(config: MiddlewareConfig) {
         ? slugLocale(compiled, pathname)
         : undefined;
 
-    // Routing contract 2.4: the app's own detector first, then the shared steps (the
-    // prefix, the sources in order with the slug in its place, the default locale an
-    // unprefixed non-root path names under `as-needed` + `redirectOn: "root"`).
-    const custom = customDetector ? customDetector(request) : undefined;
-    const config = { locales, defaultLocale, localePrefix, localeDetection: detection };
+    // D.1 step 1 (5.4): the host's scope (its locales and default) and the destination of
+    // every URL of this request, from the plugins; without `domains`, nothing.
+    const info = {
+      header: (name: string) => request.headers.get(name),
+      // https; in development the request's own (5.4)
+      protocol: isDev ? request.nextUrl.protocol : "https:",
+      basePath: request.nextUrl.basePath,
+    };
+    const scope = plugins.scope(info);
+    // Routing contract 2.4: the app's own detector first (an answer the host does not serve
+    // is the host's default, never another domain), then the shared steps (the prefix, the
+    // sources in order with the slug in its place, the default locale an unprefixed non-root
+    // path names under `as-needed` + `redirectOn: "root"`), among the host's locales.
+    const config = {
+      locales,
+      defaultLocale,
+      localePrefix,
+      localePrefixes,
+      localeDetection: detection,
+    };
     // `candidates`: the locales a reselection may still choose (X1), else every locale.
     const read = (source: LocaleDetectionSource, candidates: readonly string[] = locales) =>
       detectFromSource(
@@ -160,15 +207,20 @@ export function createMiddleware(config: MiddlewareConfig) {
         queryParam,
         resolveHeader,
       );
-    const selected: { locale: string; via: LocaleVia } = custom
-      ? { locale: locales.includes(custom) ? custom : defaultLocale, via: "custom" }
-      : selectLocale(config, pathname, read, pathSlugLocale);
+    const selected: { locale: string; via: LocaleVia } =
+      customLocale(
+        customDetector ? customDetector(request) : undefined,
+        locales,
+        defaultLocale,
+        scope.scope,
+      ) || selectLocale(config, pathname, read, pathSlugLocale, { scope: scope.scope });
+    const custom = selected.via === "custom";
     let { locale } = selected;
     // Design note D.1 steps 4 and 6: the rest of the path is READ in the prefix's locale
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
     // `never` it also reads the other locales' records of the one unprefixed table.
-    const rest = stripLocalePrefix(pathname, locales);
+    const rest = stripLocalePrefix(pathname, locales, localePrefixes);
     let resolved =
       compiled && resolvePath(compiled, rest, pathLocale ?? locale, unprefixed, locale);
     // The core ignores one trailing slash; it is put back as written.
@@ -197,24 +249,50 @@ export function createMiddleware(config: MiddlewareConfig) {
           redirectStatus(selected.via, false, redirectStatusCode),
         );
       }
-      // One reselection: the same sources in the same order, a locale kept only where the
-      // page has a URL (the core's `hasUrl` with the locales: the URL-level identity rule, no encoder); the page and its captures stay, the path is not read again.
-      const ok = (l: string) => hasUrl(compiled!, routing, page, l);
-      const again = selectLocale(config, pathname, read, pathSlugLocale, { ok });
+      // One reselection: the same sources in the same order, among the host's locales, a
+      // locale kept only where the page has a URL at its destination (the core's `hasUrl`: the
+      // URL-level identity rule, no encoder); the page and its captures stay, the path is not
+      // read again.
+      const ok = (l: string) =>
+        hasUrl(compiled!, routing, page, l, 0, scope.destOf && scope.destOf(l, 0));
+      const again = selectLocale(config, pathname, read, pathSlugLocale, {
+        ok,
+        scope: scope.scope,
+      });
       if (!ok(again.locale)) return notFound(request, locale);
       locale = again.locale;
       resolved = { t: 0, key: page.key, captures: page.captures, via: 2 };
       reselected = true;
     }
 
+    const found = resolved && resolved.t === 0 ? resolved : undefined;
+    const path = found ? pathOf(compiled!, found, locale) + slash : rest;
+    // 5.4: the domain the locale's URL goes to, chosen before the prefix (by THAT domain's
+    // default). Another domain: ONE 307 there, ALWAYS prefixed (the destination has no cookie
+    // for the locale: it reads it from the path, writes it and drops its default's prefix), with
+    // the page's public path in the same response; no cookie here, before any other redirect.
+    const dest = scope.destOf && scope.destOf(locale, 0);
+    if (dest && dest.o) {
+      let { search } = request.nextUrl;
+      if (queryParam && request.nextUrl.searchParams.has(queryParam))
+        search = setQueryParamInSuffix(search, queryParam, locale);
+      const away = NextResponse.redirect(
+        domainRedirectUrl(routing, path, locale, dest) + search,
+        307,
+      );
+      away.headers.set(LOCALE_HEADER, locale);
+      return away;
+    }
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(LOCALE_HEADER, locale);
-    const found = resolved && resolved.t === 0 ? resolved : undefined;
-    const publicPathname = finishUrl(
-      routing,
-      found ? pathOf(compiled!, found, locale) + slash : rest,
-      locale,
-    );
+    // 5.4: the request's domain for the links a Server Component renders (the `domains`
+    // plugin's: a configured domain's origin, else ""), replacing a client's own value.
+    const origin = scope.origin;
+    if (origin !== undefined) requestHeaders.set(ORIGIN_HEADER, origin);
+    // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
+    // default under `prefix_and_default`), so `/en/about` is answered where it stands.
+    const op = incomingOp(routing, pathLocale, locale, dest);
+    const publicPathname = finishUrl(routing, path, locale, { op, dest });
     let response: NextResponse;
 
     // Both comparisons ignore a single trailing slash. Whether a URL keeps one
@@ -252,7 +330,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     // Decided by the mode, not by reading the target: an unprefixed target may start with a
     // segment that is a locale code (`/en/de/x` to `/de/x`, the named leading-locale limit).
     const dropsPrefix =
-      isRedirect && !!pathLocale && prefixUse(localePrefix, locale === defaultLocale) !== 1;
+      isRedirect &&
+      !!pathLocale &&
+      op === 0 &&
+      prefixUse(localePrefix, locale === (dest ? dest.d : defaultLocale)) !== 1;
     // 5.9 S2: a redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
     // no cookie itself: its target, a document with the same prefix, writes it. So the
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
@@ -292,6 +373,11 @@ export function createMiddleware(config: MiddlewareConfig) {
         url.pathname = internalPathname;
         response = NextResponse.rewrite(url, middlewareInit);
       }
+      // 5.9, D.1 step 9: the headers of a CONTINUED response of a page the routing serves (a
+      // reselected one included, or a path off the map): the `Link` header of `alternateLinks`.
+      // Never on a redirect, the routing's own 404 or a page outside i18n (returned above).
+      const add = plugins.continued(info, scope, { locale, ref: found, path: rest });
+      for (const name in add) response.headers.set(name, add[name]!);
     }
 
     response.headers.set(LOCALE_HEADER, locale);

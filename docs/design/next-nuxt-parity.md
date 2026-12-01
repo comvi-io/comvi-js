@@ -195,6 +195,24 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
     belong to the calling component while it is active. A switch rendered before the page sets
     them (in `app.vue` or a layout) has the slug on screen in the server HTML until hydration.
 
+- **5.4, 5.6, 5.9 `Link`, 5.11 in Next (2026-12-01).** The answers are the core's, the same as
+  Nuxt's (the shared matrix's D1 rows run in Next). Next-specific, recorded:
+  - Next has no build-time view of the request's host in the browser: the server
+    `<I18nProvider>` reads the domain the middleware hands over (`x-comvi-origin`, a configured
+    domain's origin or `""`) and gives the browser a table of destinations, data only, so the
+    server HTML and the hydrated page agree and the browser ships no domains code. A page under it
+    renders per request with domains (named limit); Nuxt reads `useRequestURL()`.
+  - The routing object carries `use` (functions): `<I18nProvider routing>` hands the browser the
+    routing without `use` and `domains`; an app cannot pass that routing to a Client Component as
+    a prop (named limit, Next only).
+  - A link to another domain is a plain `<a>` (no prefetch, a full navigation) and `push` is
+    `location.assign`; neither writes the cookie, the destination's middleware does.
+  - `getPathname`, `createRedirect` take `domain` (the request's host) on the server; without it,
+    as without domains.
+  - `alternateLinks`' `origin` (middleware-only) is checked in development only: `next build`
+    never evaluates the middleware. `output: "export"` with domains is `domain_static`, the
+    shared code Nuxt's `nuxt generate` with domains throws too (the command named in the message).
+
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,
   `alternateLinks: true`), since the module knows the configuration at build time and leaves out

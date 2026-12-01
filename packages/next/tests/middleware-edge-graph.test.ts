@@ -108,7 +108,12 @@ const app = (...lines: string[]): Entry => ({
 const MIDDLEWARE_MODULES = [
   "dist/locale-routing/dist/index.js",
   "dist/middleware.js",
+  // lot D1 D: the entry's `alternateLinks` (the core's plugin under this package's type); an
+  // app that does not import it ships none of its code (`zero bytes`, smoke and size rows)
+  "dist/middleware/alternateLinks.js",
   "dist/middleware/createMiddleware.js",
+  // lot D1 C: the name of the request header that hands Server Components the domain
+  "dist/routing/headers.js",
 ];
 
 const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');
@@ -232,7 +237,15 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
  * the built package inlines into one module, so this reads the shipped TEXT of a minified
  * production bundle for what only the validator has: its rule codes as arguments.
  */
-const VALIDATOR_ONLY = ["unprefixed_shadow", "optional_shadow", "unprefixed_overlap"];
+const VALIDATOR_ONLY = [
+  "unprefixed_shadow",
+  "optional_shadow",
+  "unprefixed_overlap",
+  // the plugins' configuration checks (lot D1 integration, Next request 4): `checkUse` runs them
+  // in the build phase too, still in neither production Edge nor production client bundle
+  "domain_duplicate",
+  "link_origin",
+];
 
 const shippedText = async (entry: Entry, conditions: string[]): Promise<string> => {
   const { outputFiles } = await esbuild.build({

@@ -31,6 +31,6 @@ export function defineRouting<const C extends RoutingConfig>(
     __DEV__ ||
     (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build")
   )
-    checkRouting(routing);
+    checkRouting(routing, config.localePrefixes);
   return routing as never;
 }

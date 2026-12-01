@@ -14,6 +14,7 @@ export { getAlternates } from "./routing/alternates";
 export { Link } from "./routing/Link";
 export { usePathname, useLocalizedRouter, useSwitchLocalePath } from "./routing/hooks";
 export { LocaleParams } from "./routing/LocaleParams";
+export { domains } from "./routing/domains";
 export { negotiate } from "@comvi/core";
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
 export { detect, persist } from "@comvi/core/plugins";

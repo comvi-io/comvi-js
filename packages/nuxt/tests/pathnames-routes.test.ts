@@ -17,7 +17,6 @@ import { join } from "node:path";
 import {
   NUXT_ROUTE_ERRORS,
   checkExperimental,
-  checkGenerate,
   checkLayerOptions,
   checkPrefixHeads,
   checkTrust,
@@ -465,11 +464,6 @@ describe("the module's build errors: every code has a fixture", () => {
       ]),
     prefix_reserved: () => checkPrefixHeads([], ["en", "api"]),
     trust_without_domains: () => checkTrust(true, undefined),
-    // 5.4 (lot D1): a static site has no host to choose a domain by.
-    domains_generate: () =>
-      checkGenerate({ _generate: true }, [
-        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
-      ]),
     no_locales: () => checkRequired({ locales: [], defaultLocale: "en" }),
     no_default_locale: () => checkRequired({ locales: ["en"] }),
     layer_merge: () =>

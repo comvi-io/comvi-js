@@ -1,4 +1,11 @@
-import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import {
+  DEFAULT_LOCALE_COOKIE,
+  DEFAULT_LOCALE_PREFIX,
+  hasPrefixes,
+  routingDest,
+  type PluginRouting,
+} from "@comvi/locale-routing";
+import { basePath, helperProtocol } from "./headers";
 import { checkRouting } from "./checkRouting";
 import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig } from "./types";
 import { urlOf } from "./utils";
@@ -33,7 +40,7 @@ export function defineRouting<const C extends RoutingConfig>(
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
   const routing = makeRouting(config);
-  if (__DEV__) checkRouting(routing);
+  if (__DEV__) checkRouting(routing, config.localePrefixes);
   return routing as never;
 }
 
@@ -46,12 +53,18 @@ export function defineRouting<const C extends RoutingConfig>(
 export function makeRouting(config: RoutingConfig): Routing {
   // Declarative on purpose: only `createMiddleware` reads `localeCookie`, and
   // it normalizes it through the shared schema there.
+  const localePrefix = config.localePrefix ?? DEFAULT_LOCALE_PREFIX;
+  const { localePrefixes, ...rest } = config;
   const routing: Routing = {
-    ...config,
+    ...rest,
     locales: [...new Set(config.locales)],
-    localePrefix: config.localePrefix ?? DEFAULT_LOCALE_PREFIX,
+    localePrefix,
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
+    // 5.6: inert under `never` (no URL has a prefix), as the shared normalization drops it
+    ...(localePrefixes &&
+      Object.keys(localePrefixes).length > 0 &&
+      hasPrefixes(localePrefix) && { localePrefixes: localePrefixes as Record<string, string> }),
   };
   if (__DEV__) {
     for (const page of Object.values(routing.pathnames)) if (page) Object.freeze(page);
@@ -97,6 +110,13 @@ export interface GetPathnameOptions<K extends string = string> {
    * (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`, routing contract 5.5).
    */
   href: Href<K>;
+  /**
+   * With `domains` (routing contract 5.4): the host the URL is for (the request's,
+   * `(await headers()).get("host")`). A locale this domain serves gets a relative URL, prefixed
+   * by this domain's default; another locale an absolute URL on its home. Unset (or another
+   * host): as without domains.
+   */
+  domain?: string;
 }
 
 /**
@@ -147,13 +167,19 @@ export function createGetPathname<T extends string>(
 ): <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string {
   const { locales } = config;
 
-  return function getPathname({ locale, href }: GetPathnameOptions<string>): string {
+  return function getPathname({ locale, href, domain }: GetPathnameOptions<string>): string {
     if (!locales.includes(locale as T)) {
       console.warn(
         `[@comvi/next] getPathname: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
       );
     }
 
-    return urlOf(config, href, locale);
+    const destOf = routingDest(
+      config as unknown as PluginRouting,
+      domain,
+      helperProtocol(),
+      basePath(),
+    );
+    return urlOf(config, href, locale, 0, undefined, destOf);
   } as <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string;
 }

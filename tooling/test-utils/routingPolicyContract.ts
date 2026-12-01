@@ -527,12 +527,9 @@ const ALL = { redirectOn: "all" } as const;
 
 /**
  * The rows of lot D1 (5.4 domains, 5.6 custom prefixes, 5.11 `prefix_and_default`, 5.9 the
- * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); each
- * adapter lot of D1 turns them on.
+ * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); both adapter
+ * lots of D1 turned them on (lots D1-Next and D1-Nuxt).
  */
-const PENDING_D1 = {
-  next: "pending: the Next adapter lot of D1 (`use: [domains, alternateLinks]`, localePrefixes, prefix_and_default: `later` in the adapter until it lands)",
-};
 /** 5.4: a.test (en, also de), b.test (home of de), c.test:8080 (fr, uk). */
 const DOMAINS = [
   { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
@@ -917,12 +914,11 @@ function D1_ROWS(): ResponseCase[] {
     },
   ];
   return [
-    // lot D1-Nuxt turned every row on for Nuxt (both runner modes)
-    ...rows.map((row) => ({ ...row, differs: { next: PENDING_D1.next } })),
+    // lots D1-Next and D1-Nuxt turned every row on (Nuxt: both runner modes)
+    ...rows,
     ...detector.map((row) => ({
       ...row,
       differs: {
-        next: PENDING_D1.next,
         nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
       },
     })),

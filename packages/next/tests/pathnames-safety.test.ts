@@ -12,6 +12,7 @@
  * 5. A captured `%2F` stays `%2F`.
  * 6. An external href the app wrote is returned unchanged and never localized.
  */
+import type { UrlObject } from "url";
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
@@ -77,7 +78,8 @@ describe.each(["as-needed", "always", "never"] as const)("D.5 in %s", (localePre
   it.each(hrefs)("navigation helpers on %j: one leading slash, no backslash", (href) => {
     for (const locale of ["en", "de"]) {
       checkEmitted(localizeHref(href, locale, routing));
-      checkEmitted(localizeUrlObject({ pathname: href }, locale, routing).pathname!);
+      // (a string only for another domain's absolute URL: this routing has no domains)
+      checkEmitted((localizeUrlObject({ pathname: href }, locale, routing) as UrlObject).pathname!);
       checkEmitted(getPathname({ locale, href }));
       const { canonical, languages } = getAlternates(routing, { locale, href });
       for (const url of [canonical!, ...Object.values(languages ?? {})]) checkEmitted(url);

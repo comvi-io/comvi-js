@@ -137,4 +137,12 @@ export interface MiddlewareConfig extends RoutingConfig {
    * @default 307
    */
   redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+
+  /**
+   * With `domains`, read the host from the first value of `X-Forwarded-Host` instead of `Host`.
+   * Only behind a proxy that sets it (and drops a client's own): otherwise a client chooses
+   * which domain's locales and redirects it gets. An empty first value is `Host`.
+   * @default false
+   */
+  trustForwardedHost?: boolean;
 }

@@ -40,6 +40,35 @@ beforeEach(() => {
   calls.length = 0;
 });
 
+describe("createRedirect with domains (5.4)", () => {
+  it("domain: a locale of another domain is an absolute URL on its home; unset: as without", async () => {
+    const { domains } = await import("../src/routing/domains");
+    const { redirect } = createRedirect(
+      defineRouting({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        domains: [
+          { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+          { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+        ],
+        use: [domains],
+      }),
+    );
+    expect(target(() => redirect({ href: "/about", locale: "de", domain: "a.test" }))![0]).toBe(
+      "https://b.test/about",
+    );
+    expect(
+      target(() =>
+        redirect({ href: "/about", locale: "de", domain: "a.test", forcePrefix: true }),
+      )![0],
+    ).toBe("https://b.test/de/about");
+    expect(target(() => redirect({ href: "/about", locale: "de", domain: "b.test" }))![0]).toBe(
+      "/about",
+    );
+    expect(target(() => redirect({ href: "/about", locale: "de" }))![0]).toBe("/de/about");
+  });
+});
+
 describe("createRedirect", () => {
   const { redirect } = createRedirect(routing);
 

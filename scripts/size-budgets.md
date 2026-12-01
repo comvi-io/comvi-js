@@ -2872,6 +2872,34 @@ removed): lot K2 changes types only and adds **0 B**. No row is rebaselined. The
 records the budgets K2 set on its own line; the routing rebaselines of the same rows (budget =
 ceil(measured × 1.05)) are the ones in effect.
 
+## 2026-12-01 — lot D1-Next (prefix_and_default, localePrefixes, domains, alternateLinks in @comvi/next)
+
+Node v24.22.1, min+gz, each commit's `packages/next/src` built over the same core. Three rows
+rebaselined, two new; provisional, owner 30.11.2026 — final ceilings are set by the owner at
+release.
+
+| Row                             | 255f0275 |   A |    B |   C mw |   D | C nav |   F | E,G |    H |  final | budget         |
+| ------------------------------- | -------: | --: | ---: | -----: | --: | ----: | --: | --: | ---: | -----: | -------------- |
+| fw-next-client-default          |    8,202 | +35 |  +72 |   +449 |   0 |  +107 |   0 |  +6 |    0 |  8,871 | 8,339 → 9,315  |
+| fw-next-middleware-edge         |    4,876 | +39 |  +45 |   +760 | +43 |    +1 |  +8 |  −1 |    0 |  5,771 | 5,120 → 6,060  |
+| fw-next-proxy-node              |    8,704 | +83 | +263 | +1,108 | +44 |    +4 |  +2 |   0 | +673 | 10,881 | 9,140 → 11,426 |
+| fw-next-middleware-edge-plugins |        — |     |      |        |     |       |     |     |      |  6,475 | 6,799 (new)    |
+| fw-next-client-domains          |        — |     |      |        |     |       |     |     |      | 13,481 | 14,156 (new)   |
+
+- Of C mw's growth, the core's `domains` object (computed `[BUILTIN]` key) accounts for
+  client +445, Edge +418, proxy +386: once `@comvi/next` imports it (its root exports
+  `domains`), the vendored core keeps it and esbuild cannot drop an object literal with a
+  computed key. Measured by stubbing Next's `domains` out: client 8,420, Edge 5,354, proxy 9,822.
+  The real Next 15 (webpack) and Next 16 (Turbopack) builds drop it (the smoke's zero-bytes
+  check on the main apps' middleware and browser chunks); core request 5 makes esbuild drop it too.
+- What a no-domains app pays for this lot without that object: client +218 (A +35, B +72, the
+  destination context +111), Edge +478 (the plugin wiring: `routingPlugins`, the request info
+  and scope, `customLocale`, `incomingOp`, the cross-domain branch, the origin header, the
+  continued headers; A +39, B +45), proxy +1,118 + H's +673 (the build-time check the Node proxy
+  keeps: `checkUse`, `routingPlugins` for `U`, `checkLocalePrefixes`, `validateDomains`, the
+  options view).
+- With the plugins: Edge 6,475 (+704 over the no-plugin row).
+
 ## 2026-12-01 lot D1-Nuxt (`routing/d1-nuxt`, Node v24.22.1)
 
 Before = `255f0275` (the D1 core review round). Measured per item commit with the same fixtures
@@ -2912,6 +2940,46 @@ What an app WITHOUT these features pays (client row, +432 B over before; server 
 
 With the keys on (the domains rows over the map rows): client +841 (the domains plugin's
 destinations and scope, the hosts state, `routingPlugins`), server +1,202 (plus the `Link` writer).
+
+## 2026-12-01 — D1 integration (`routing/integration`: D1-Next and D1-Nuxt merged, the core requests)
+
+Node v24.22.1, min+gz. No row failed and no budget changed: every routing row is within its
+budget, most dropped. Columns: the merge of both adapter lots (`948f81b7`), after items a–c
+(`2eaccddc`: options unlocked, `use` in the routing keys, `domain_static`), after item e
+(`2b050723`: the built-in plugins tree-shakeable), after item d (`c5979e2c`: the plugins' checks
+in `checkUse`), final (`d63f416b`: f, g, h). Provisional, owner 30.11.2026 — final ceilings are
+set by the owner at release.
+
+| Row                             |  merge |    a–c |      e |      d |  final | budget |
+| ------------------------------- | -----: | -----: | -----: | -----: | -----: | -----: |
+| fw-next-client-default          |  8,871 |  8,872 |  8,426 |  8,369 |  8,369 |  9,315 |
+| fw-next-middleware-edge         |  5,771 |  5,771 |  5,356 |  5,301 |  5,313 |  6,060 |
+| fw-next-proxy-node              | 10,881 | 10,742 | 10,355 | 10,465 | 10,479 | 11,426 |
+| fw-next-middleware-edge-plugins |  6,475 |  6,475 |  6,487 |  6,433 |  6,376 |  6,799 |
+| fw-next-client-domains          | 13,481 | 13,482 | 13,042 | 12,994 | 12,994 | 14,156 |
+| fw-nuxt-client                  | 14,089 | 14,089 | 14,089 |        | 14,089 | 14,794 |
+| fw-nuxt-client-map              | 17,715 | 17,714 | 17,714 |        | 17,712 | 18,601 |
+| fw-nuxt-client-domains          | 18,556 | 18,559 | 18,567 |        | 18,514 | 19,484 |
+| fw-nuxt-server                  | 14,765 | 14,763 | 14,763 |        | 14,763 | 15,504 |
+| fw-nuxt-server-map              | 18,372 | 18,372 | 18,372 |        | 18,371 | 19,291 |
+| fw-nuxt-server-domains          | 19,574 | 19,574 | 19,585 |        | 19,541 | 20,553 |
+| fw-nuxt-module                  | 33,379 | 33,250 | 33,262 |        | 32,274 | 35,048 |
+
+- e: the core's `domains` value was an object literal with a computed `[BUILTIN]` key, which
+  esbuild keeps (and every function it references) in each bundle of the vendored core; as a
+  `/* @__PURE__ */ builtin({...})` call it is dropped where unused: client −446, Edge −415, Node
+  proxy −387, client domains −440 (the browser gets the destinations as data). The rows now carry
+  `absentText` (`name:"domains"`, `name:"alternateLinks"`; red on the three default Next rows
+  before the change) and the Edge plugins row `presentText`.
+- d: the plugins carry no `check` (client −57, Edge −55); the Node proxy keeps the build-time check,
+  which now also has `checkLinkOrigin` through `checkUse` (+110).
+- a–c: Next's option mask and its own `trustForwardedHost`/`domains` shape checks gone, the
+  core's check has them (proxy −139); Nuxt's module drops its stand-in (−129).
+- final: Next's `withOrigin` wrapper gone, the origin from the plugin's scope (Edge plugins −57).
+  Nuxt's module −988 over e's column (not measured at d): from item d, the module imports
+  `checkLinkOrigin` instead of calling `alternateLinks(...)`'s check, so the `Link` header code
+  (`linkHeaderValue`, the alternates collection) left the module bundle (no `linkHeaderValue` in
+  `dist/module.mjs` now).
 
 ## 2026-12-01 lot D1-Nuxt fix round (Node v24.22.1)
 

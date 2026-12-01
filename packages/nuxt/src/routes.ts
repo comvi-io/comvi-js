@@ -25,6 +25,7 @@ import {
   intersects,
   localeFreeSegment,
   catchAllPattern,
+  checkStaticBuild,
   parseTemplate,
   hasPrefixes,
   domainsUnprefixed,
@@ -60,8 +61,6 @@ export const NUXT_ROUTE_ERRORS = {
   prefix_page:
     "is the first segment of a page's path, so the page's URLs would be read as that locale's prefix",
   prefix_reserved: "is a path the route middleware leaves alone (`/api`, `/_nuxt`)",
-  domains_generate:
-    "cannot be used with a page rendered once for every host (`nuxt generate`, a prerendered or cached page)",
   false_nested:
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
   layer_merge:
@@ -556,12 +555,8 @@ export function checkGenerate(
   options: { _generate?: boolean; nitro?: { static?: boolean } },
   domains: readonly unknown[] | undefined,
 ): void {
-  if ((options._generate || options.nitro?.static) && domains?.length)
-    throw routeError(
-      "domains_generate",
-      "`comvi.domains`",
-      ": each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
-    );
+  if (options._generate || options.nitro?.static)
+    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", "`nuxt generate`");
 }
 
 /**
@@ -620,7 +615,7 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
 const notPage = (path: string) => /^\/(api(\/|$)|_|__)/.test(path);
 
 /**
- * Routing contract 5.4 beside Nitro (fix round B1, S6): a page is rendered for the host that asked,
+ * Routing contract 5.4 beside Nitro : a page is rendered for the host that asked,
  * so with domains no page may be rendered once for every host. Knowable at build: a prerendered
  * page (`nitro.prerender.routes` with a page path, the crawler, a `routeRules` entry with
  * `prerender`), and a cached one (`swr`, `isr`, `cache`): Nitro's cache keys a page by its path,
@@ -636,13 +631,9 @@ export function checkStatic(
   domains: readonly unknown[] | undefined,
 ): void {
   if (!domains?.length) return;
-  const fail = (where: string, why: string) => {
-    throw routeError(
-      "domains_generate",
-      "`comvi.domains`",
-      ` (${where}): ${why} Render the app's pages on request, or remove \`comvi.domains\`.`,
-    );
-  };
+  // the core's one static-build code, the setting named (`why` documents each case here)
+  const fail = (where: string, _why: string) =>
+    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", where);
   const page = (nitro.prerender?.routes ?? []).find((r) => !notPage(r));
   if (page)
     fail(
@@ -674,10 +665,11 @@ export function checkPrerendered(
 ): void {
   const bad = failed.filter((r) => r.error?.statusMessage?.includes(refused)).map((r) => r.route);
   if (bad.length)
-    throw routeError(
-      "domains_generate",
-      "`comvi.domains`",
-      ` (prerendered: ${bad.join(", ")}): a prerendered page would serve one host's answer to every domain. Render the app's pages on request, or remove \`comvi.domains\`.`,
+    checkStaticBuild(
+      ["prerender"],
+      "@comvi/nuxt",
+      "comvi.",
+      `\`nitro.prerender\` of ${bad.join(", ")}`,
     );
 }
 

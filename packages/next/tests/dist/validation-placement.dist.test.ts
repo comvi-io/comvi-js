@@ -43,6 +43,15 @@ async function call(file: string, fn: string, config: unknown = BAD): Promise<st
   }
 }
 
+type Plugins = { domains: unknown; alternateLinks: (o?: { origin?: string }) => unknown };
+/** The built plugin values an app imports: `domains` from the root, `alternateLinks` from /middleware. */
+async function builtPlugins(dev = ""): Promise<Plugins> {
+  // (one build family: each carries its own copy of the plugins' brand)
+  const root = await import(path.join(packageRoot, `dist/index.server${dev}.js`));
+  const mw = await import(path.join(packageRoot, `dist/middleware${dev}.js`));
+  return { domains: root.domains, alternateLinks: mw.alternateLinks };
+}
+
 /** `next build`: Next sets this in the build process and in every worker (probe, report). */
 const duringBuild = () => vi.stubEnv("NEXT_PHASE", "phase-production-build");
 afterEach(() => vi.unstubAllEnvs());
@@ -128,6 +137,79 @@ describe("routing configuration checks in the built files", () => {
       expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
     },
   );
+
+  // Lot D1: the codes of 5.4, 5.6 and 5.12 fail `next build` too (the server `defineRouting`),
+  // with their code; the production client and Edge middleware never name one.
+  const DOMAINS = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+    { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  ];
+  it.each([
+    ["prefix_value", (_: Plugins) => ({ localePrefixes: { de: "d" } })],
+    ["prefix_taken", (_: Plugins) => ({ localePrefixes: { de: "/EN" } })],
+    ["domain_entry", (p: Plugins) => ({ domains: [{ domain: "a.test" }], use: [p.domains] })],
+    [
+      "domain_host",
+      (p: Plugins) => ({
+        domains: [{ domain: "https://a.test", defaultLocale: "en", locales: ["en", "de"] }],
+        use: [p.domains],
+      }),
+    ],
+    [
+      "domain_duplicate",
+      (p: Plugins) => ({
+        domains: [DOMAINS[0], { ...DOMAINS[1], domain: "A.test" }],
+        use: [p.domains],
+      }),
+    ],
+    ["domain_missing", (p: Plugins) => ({ domains: [DOMAINS[0]], use: [p.domains] })],
+    [
+      "domain_default_false",
+      (p: Plugins) => ({ domains: DOMAINS, use: [p.domains], pathnames: { "/x": { de: false } } }),
+    ],
+    ["use_missing", (_: Plugins) => ({ domains: DOMAINS })],
+    ["use_place", (p: Plugins) => ({ use: [p.alternateLinks({ origin: "https://a.test" })] })],
+    ["invalid_value", (_: Plugins) => ({ use: [{ name: "domains", setup: () => ({}) }] })],
+  ])(
+    "defineRouting on the server throws %s in production; the client and the Edge never",
+    async (code, extra) => {
+      const plugins = await builtPlugins();
+      const config = { locales: ["en", "de"], defaultLocale: "en", ...extra(plugins) };
+      duringBuild();
+      expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
+      expect(await call("index.js", "defineRouting", config)).toBe("no error");
+      expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
+    },
+  );
+
+  it('domain_static: domains with next.config output: "export" fails the build', async () => {
+    const plugins = await builtPlugins();
+    duringBuild();
+    vi.stubEnv("__NEXT_CONFIG_OUTPUT", "export");
+    const config = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      domains: DOMAINS,
+      use: [plugins.domains],
+    };
+    expect(await call("index.server.js", "defineRouting", config)).toBe(
+      '[@comvi/next] `domains` (domain_static) (next.config `output: "export"`).',
+    );
+  });
+
+  // A middleware-only option: `next build` never evaluates the middleware, so like
+  // `localeDetection` and `detectLocale` it is checked in development only (README).
+  it("link_origin: the development middleware checks alternateLinks' origin; production never", async () => {
+    const dev = await builtPlugins(".dev");
+    const config = { locales: ["en", "de"], defaultLocale: "en", use: [dev.alternateLinks()] };
+    expect(await call("middleware.dev.js", "createMiddleware", config)).toContain(
+      "`alternateLinks({ origin })` must be the app's origin",
+    );
+    const prod = await builtPlugins();
+    expect(
+      await call("middleware.js", "createMiddleware", { ...config, use: [prod.alternateLinks()] }),
+    ).toBe("no error");
+  });
 
   it("a valid bracketed map passes the build check", async () => {
     duringBuild();

@@ -1,10 +1,7 @@
 import { collectAlternates, oneLocalePerUrl, pathAlternates, type Alternates } from "./alternates";
 import { outsideI18n } from "./pathnames";
 import { BUILTIN } from "./brand";
-import { routingError } from "./validate";
 
-/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
-declare const __DEV__: boolean | undefined;
 import { hasPrefixes, plainPageUrl } from "./url";
 import type { RoutingPlugin } from "./plugins";
 
@@ -63,9 +60,6 @@ export interface AlternateLinksOptions {
   readonly origin?: string;
 }
 
-const ORIGIN =
-  /^https?:\/\/[a-z0-9.-]+(?::(\d{1,5}))?$|^https?:\/\/\[[0-9a-f:]+\](?::(\d{1,5}))?$/i;
-
 /**
  * The `alternateLinks` behaviour: on every CONTINUED response (the adapter's one rule,
  * `RoutingPlugins.continued`) the `Link` header of the page in its locale, or of the path off
@@ -80,25 +74,8 @@ export function alternateLinks(options: AlternateLinksOptions = {}): RoutingPlug
   return {
     name: "alternateLinks",
     [BUILTIN]: true,
-    // development and build only (Next's production build drops it with `__DEV__`)
-    check:
-      typeof __DEV__ === "undefined" || __DEV__
-        ? (routing, pkg) => {
-            const withDomains = !!(routing.domains && routing.domains.length);
-            const m = origin === undefined ? undefined : ORIGIN.exec(origin);
-            const port = m && Number(m[1] || m[2] || 1);
-            const ok = withDomains
-              ? origin === undefined
-              : !!m && port! >= 1 && port! <= 65535 && !/:(80|443)$/.test(origin!);
-            if (!ok)
-              throw routingError(
-                pkg,
-                "link_origin",
-                "`alternateLinks({ origin })`" +
-                  (origin === undefined ? "" : " (" + JSON.stringify(origin) + ")"),
-              );
-          }
-        : undefined,
+    // the option as data: {@link checkLinkOrigin} reads it (configuration time only)
+    origin,
     setup(routing, compiled) {
       return {
         continued(request, scope, info) {

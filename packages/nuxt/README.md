@@ -696,7 +696,7 @@ Named limits:
 - The domain defaults share one table of URLs without a prefix, so a root `[slug].vue` or
   `[...slug].vue` beside a translated page is a build error, as under `never`.
 - A page is rendered for the host that asked. A page rendered once for every host stops the
-  build (`domains_generate`): `nuxt generate`, a prerendered page (`nitro.prerender.routes`, the
+  build (`domain_static`): `nuxt generate`, a prerendered page (`nitro.prerender.routes`, the
   crawler, `routeRules` `prerender`) and a cached one (`routeRules` `swr`, `isr`, `cache`). Server
   routes may be prerendered and cached.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
@@ -743,7 +743,7 @@ header buffer may need raising. Under `prefix_and_default` the header carries no
 | `domain_duplicate`      | two entries have one host (without case)                                                                                                   |
 | `domain_missing`        | a locale is in no domain                                                                                                                   |
 | `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                |
-| `domains_generate`      | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                          |
+| `domain_static`         | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                          |
 | `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                        |
 | `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                     |
 | `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                           |

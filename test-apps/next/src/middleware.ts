@@ -1,20 +1,28 @@
 import { createMiddleware } from "@comvi/next/middleware";
-import { routing } from "./i18n/routing";
+// Through the alias, so the lot D1 variant builds swap them (next.config).
+import { routing } from "@/i18n/routing";
+import { extra, trust } from "@/i18n/middleware-variant";
 
 // Lot D2 (5.9): the variant build redirects with 308 where the locale is the path's.
 const status =
   process.env.NEXT_PUBLIC_COMVI_E2E_D2 === "1" ? { redirectStatusCode: 308 as const } : {};
-const main = createMiddleware({ ...routing, ...status });
+const main = createMiddleware({ ...routing, ...status, ...extra });
+// Lot D1: `X-Forwarded-Host` ignored without `trustForwardedHost` and honoured with it.
+const trusting = trust
+  ? createMiddleware({ ...routing, ...extra, trustForwardedHost: true })
+  : main;
 // Lot C1 fix round item 13: the one reselection of 5.3 runs only where detection reads the
 // sources on an unprefixed path, so the page switched off in German (`/p/only`) is served with
 // `redirectOn: "all"` (the rest of the app keeps the documented default).
 const detecting = createMiddleware({
   ...routing,
   ...status,
+  ...extra,
   localeDetection: { redirectOn: "all" },
 });
 
 export default function middleware(request: Parameters<typeof main>[0]) {
+  if (trust && request.headers.get("x-e2e-trust") === "1") return trusting(request);
   return /^\/(?:[a-z]{2}\/)?p\/(?:only|seulement)\/?$/.test(request.nextUrl.pathname)
     ? detecting(request)
     : main(request);

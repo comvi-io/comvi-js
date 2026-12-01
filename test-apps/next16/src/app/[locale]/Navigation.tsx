@@ -25,9 +25,13 @@ export function Navigation() {
       </Link>
       {/* A plain next/link, bypassing Comvi's API: the routing contract still records the
           locale it lands on (2.4, the client write in Next). */}
-      <NextLink href="/de/admin" data-testid="raw-de-admin">
-        de (next/link)
-      </NextLink>
+      {/* Not in the lot D1 domains variant: there `/de/…` is another domain's, which a plain
+          next/link prefetches across origins (README, Domains: use Comvi's <Link>). */}
+      {process.env.NEXT_PUBLIC_COMVI_E2E_D1 !== "1" && (
+        <NextLink href="/de/admin" data-testid="raw-de-admin">
+          de (next/link)
+        </NextLink>
+      )}
       {["en", "uk", "de", "ar"].map((l) => (
         <Link key={l} href={path} locale={l} data-testid={`switch-${l}`}>
           {l}

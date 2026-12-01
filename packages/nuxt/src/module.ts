@@ -27,12 +27,11 @@ import type {
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
 import {
-  ADAPTER_LATER_VALUES,
   checkRoutingOptions,
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
-  alternateLinks,
+  checkLinkOrigin,
   checkLocalePrefixes,
   domainsUnprefixed,
   hasPrefixes,
@@ -171,39 +170,8 @@ const MODULE_KEYS: readonly string[] = [
 ];
 
 /**
- * Core request R1 (lot D1-Nuxt, 01.12.2026). The core still marks what this lot implements as
- * `later` for `@comvi/nuxt`: the keys below (`LATER_KEYS`) and `localePrefix:
- * "prefix_and_default"` (`ADAPTER_LATER_VALUES`). The core's check runs on the options without
- * them; each is checked here by the core's own checker. Remove this once the core's lists drop
- * the Nuxt entries: `tests/core-requests.test.ts` goes red then.
- */
-const IMPLEMENTED_LATER_KEYS: readonly string[] = [
-  "localePrefixes",
-  "domains",
-  "trustForwardedHost",
-  "alternateLinks",
-];
-const PREFIX_MODES = ["always", "as-needed", "never", "prefix_and_default"];
-
-function checkModuleOptions(input: Record<string, unknown>): void {
-  const rest: Record<string, unknown> = { ...input };
-  for (const key of IMPLEMENTED_LATER_KEYS) delete rest[key];
-  if (input.localePrefix !== undefined && !PREFIX_MODES.includes(input.localePrefix as string))
-    throw routingError(
-      "@comvi/nuxt",
-      "invalid_value",
-      "`comvi.localePrefix`",
-      " " + PREFIX_MODES.map((m) => '"' + m + '"').join(", "),
-    );
-  for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES["@comvi/nuxt"] ?? {}))
-    if (values.includes(input[key])) delete rest[key];
-  checkRoutingOptions(rest, MODULE_KEYS, "@comvi/nuxt", "comvi.");
-}
-
-/**
  * `comvi.alternateLinks` (5.9): `false` or unset (off), `{ origin }` without `comvi.domains`,
- * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it
- * (core request R2: the check names Next's `alternateLinks({ origin })`).
+ * `true` with them; the core's own check (`link_origin`), its place named as the app wrote it.
  */
 function checkLinks(value: unknown, routing: PluginRouting): void {
   if (value === undefined) return;
@@ -218,15 +186,12 @@ function checkLinks(value: unknown, routing: PluginRouting): void {
   for (const key of Object.keys(options))
     if (key !== "origin")
       throw routingError("@comvi/nuxt", "unknown_key", "`comvi.alternateLinks." + key + "`");
-  try {
-    alternateLinks(options).check?.(routing, "@comvi/nuxt");
-  } catch (error) {
-    (error as Error).message = (error as Error).message.replace(
-      "`alternateLinks({ origin })`",
-      value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
-    );
-    throw error;
-  }
+  checkLinkOrigin(
+    options.origin,
+    routing,
+    "@comvi/nuxt",
+    value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
+  );
 }
 
 /** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */
@@ -268,7 +233,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const layers = (nuxt.options as unknown as { _layers?: readonly NuxtLayer[] })._layers ?? [];
     checkLayerOptions(layers);
     checkRequired(options);
-    checkModuleOptions(input);
+    checkRoutingOptions(input, MODULE_KEYS, "@comvi/nuxt", "comvi.");
     // Fix N8: `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
     // the CLIs of Nuxt 3.7–4.6). Generated pages are `route/index.html`; a link without the slash
     // takes one redirect on a plain static host (probed with Python's http.server).
@@ -462,14 +427,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // 5.4: the domains (the module key selects their code into the build, below).
     validateDomains(options.domains, localeCodes, "@comvi/nuxt", "comvi.");
     const domains = options.domains?.length ? options.domains : undefined;
-    if (options.trustForwardedHost !== undefined && typeof options.trustForwardedHost !== "boolean")
-      throw routingError(
-        "@comvi/nuxt",
-        "invalid_value",
-        "`comvi.trustForwardedHost`",
-        " true, false",
-      );
-    // N4: an option that does nothing is an error, not a silent no-op
+    // an option that does nothing is an error, not a silent no-op
     checkTrust(options.trustForwardedHost, domains);
     // `U` of the routing contract, the core's own list: every locale under `never` (lot C1); with
     // domains, the top default and each domain's default where they have an unprefixed URL
@@ -675,7 +633,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         }
       ).hook("nitro:init", (nitro) => {
         nitro.hooks.hook("prerender:done", ({ failedRoutes }) =>
-          checkPrerendered(failedRoutes, "comvi domains_generate"),
+          checkPrerendered(failedRoutes, "comvi domain_static"),
         );
       });
 

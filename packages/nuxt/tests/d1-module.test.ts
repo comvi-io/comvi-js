@@ -90,6 +90,43 @@ beforeEach(() => {
   extendPagesHandler = undefined;
 });
 
+describe("the D1 options go straight to the core's check (core request R1)", () => {
+  it.each([
+    [
+      "invalid_value",
+      { localePrefix: "x" },
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+    ],
+    [
+      "invalid_value",
+      { trustForwardedHost: "yes" },
+      "`comvi.trustForwardedHost` must be one of true, false.",
+    ],
+    ["domain_entry", { domains: { domain: "a.test" } }, "`comvi.domains` must be an object"],
+    ["page_not_object", { localePrefixes: ["/x"] }, "`comvi.localePrefixes` "],
+    ["link_origin", { alternateLinks: { origin: "x" } }, "`comvi.alternateLinks"],
+  ])("%s: %j", async (code, options, text) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
+  });
+
+  it("each valid value builds, prefix_and_default included", async () => {
+    await expect(
+      setup({
+        localePrefix: "prefix_and_default",
+        localePrefixes: { de: "/germany" },
+        trustForwardedHost: true,
+        domains: [
+          { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+          { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+        ],
+        alternateLinks: true,
+      }),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe("5.11 without a map: every locale cloned, the default's records kept (C.1)", () => {
   it("prefix_and_default", async () => {
     await setup({ localePrefix: "prefix_and_default" });
@@ -253,14 +290,14 @@ describe("5.4 the module key domains", () => {
     expect(data.unprefixed).toEqual(["en", "de"]);
   });
 
-  it("`nuxt generate` with domains is a build error (domains_generate)", async () => {
+  it("`nuxt generate` with domains is a build error (the shared domain_static)", async () => {
     const error = await setup(
       { domains: DOMAINS },
       nuxtStub({ _generate: true, nitro: { static: true } }),
     ).catch((e: Error & { code?: string }) => e);
-    expect((error as { code?: string }).code).toBe("domains_generate");
+    expect((error as { code?: string }).code).toBe("domain_static");
     expect((error as Error).message).toBe(
-      "[@comvi/nuxt] `comvi.domains` cannot be used with a page rendered once for every host (`nuxt generate`, a prerendered or cached page): each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
+      "[@comvi/nuxt] `comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`): build for a server, or remove the domains.",
     );
     await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
   });
@@ -407,7 +444,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       { routeRules: { "/x": { cache: { maxAge: 60 } } } },
       '`routeRules["/x"].cache`',
     ],
-  ])("%s is domains_generate", async (_n, nitro, text) => {
+  ])("%s is domain_static", async (_n, nitro, text) => {
     const { checkStatic } = await import("../src/routes");
     let error: (Error & { code?: string }) | undefined;
     try {
@@ -415,7 +452,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     } catch (e) {
       error = e as Error & { code?: string };
     }
-    expect(error?.code).toBe("domains_generate");
+    expect(error?.code).toBe("domain_static");
     expect(error?.message).toContain(text);
   });
 
@@ -438,7 +475,9 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       { route: "/about", error: { statusMessage: PRERENDER_REFUSED } },
       { route: "/x", error: { statusMessage: "Not Found" } },
     ];
-    expect(() => checkPrerendered(failed, PRERENDER_REFUSED)).toThrow("(prerendered: /about)");
+    expect(() => checkPrerendered(failed, PRERENDER_REFUSED)).toThrow(
+      "(`nitro.prerender` of /about)",
+    );
     expect(() => checkPrerendered(failed.slice(1), PRERENDER_REFUSED)).not.toThrow();
   });
 

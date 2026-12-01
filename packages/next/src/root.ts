@@ -55,6 +55,7 @@ export {
   useLocalizedRouter,
   useSwitchLocalePath,
   LocaleParams,
+  domains,
   negotiate,
   cdn,
   api,
@@ -93,6 +94,8 @@ export type {
   Register,
   Href,
   LocaleParamsValue,
+  DomainConfig,
+  RoutingPlugin,
 } from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";
 export type { LocalizedLinkProps } from "./routing/Link";

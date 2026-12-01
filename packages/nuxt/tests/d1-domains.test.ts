@@ -398,7 +398,7 @@ describe("fix round B1/S6: the host on a render no domain asked for", () => {
     onPage("a.test", "en", "about", "/about");
     vi.stubGlobal("__COMVI_TEST_PRERENDER__", true);
     expect(() => useLocalePath()("/about", "fr")).toThrow(
-      expect.objectContaining({ statusCode: 500, statusMessage: "comvi domains_generate" }),
+      expect.objectContaining({ statusCode: 500, statusMessage: "comvi domain_static" }),
     );
   });
 

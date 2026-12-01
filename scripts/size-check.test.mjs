@@ -296,3 +296,48 @@ test("a `files` entry may be a runtime file its package's module registers by a 
   await assert.rejects(results, /registered by no module/);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("zero bytes (routing 5.12): `absentText` fails a row whose bundle has the text, `presentText` one that lacks it", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  const pkg = path.join(dir, "node_modules/@comvi/x");
+  fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
+  fs.writeFileSync(
+    path.join(pkg, "package.json"),
+    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/index.js" } }),
+  );
+  fs.writeFileSync(
+    path.join(pkg, "dist/index.js"),
+    'export const plugin = { name: "domains" };\nexport const other = 1;\n',
+  );
+  fs.writeFileSync(path.join(dir, "uses.js"), 'export { plugin } from "@comvi/x";\n');
+  fs.writeFileSync(path.join(dir, "without.js"), 'export { other } from "@comvi/x";\n');
+  const fixture = (name, file, over) => ({
+    name,
+    entry: ["@comvi/x"],
+    fixture: file,
+    gzipBudgetBytes: 1000,
+    ...over,
+  });
+  const results = await runSizeCheck({
+    budgets: {
+      fixtures: [
+        fixture("leaks", "uses.js", { absentText: ['name:"domains"'] }),
+        fixture("clean", "without.js", { absentText: ['name:"domains"'] }),
+        fixture("control", "uses.js", { presentText: ['name:"domains"'] }),
+        fixture("blind", "without.js", { presentText: ['name:"domains"'] }),
+      ],
+    },
+    fixturesDir: dir,
+    packageRoots: { "@comvi/x": pkg },
+  });
+  const by = Object.fromEntries(results.map((r) => [r.name, r]));
+  assert.equal(by.leaks.status, "fail");
+  assert.match(by.leaks.reason, /the bundle has `name:"domains"`, which this row must not ship/);
+  assert.equal(by.clean.status, "pass", JSON.stringify(by.clean));
+  assert.equal(by.control.status, "pass", JSON.stringify(by.control));
+  assert.equal(by.blind.status, "fail");
+  assert.match(by.blind.reason, /the bundle lacks `name:"domains"`/);
+  fs.rmSync(dir, { recursive: true });
+});

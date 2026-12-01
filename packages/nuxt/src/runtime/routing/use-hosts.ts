@@ -29,7 +29,7 @@ export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
     if (known) return known;
     // With domains a page is rendered for the host that asked: a prerendered page would serve
     // the prerenderer's host to every domain. The module turns this answer into a build error
-    // (`domains_generate`); a server route that renders no page is not concerned.
+    // (`domain_static`); a server route that renders no page is not concerned.
     if (import.meta.server && import.meta.prerender && data.domains?.length)
       throw createError({ statusCode: 500, statusMessage: PRERENDER_REFUSED, fatal: true });
     const state = useState<string | undefined>("comvi:host");
@@ -54,4 +54,4 @@ export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
 }
 
 /** The status text of a page a prerender asked for under `comvi.domains` (the module reads it). */
-export const PRERENDER_REFUSED = "comvi domains_generate";
+export const PRERENDER_REFUSED = "comvi domain_static";

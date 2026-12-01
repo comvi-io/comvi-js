@@ -1,3 +1,5 @@
+// @vitest-environment node
+// (node: `Host` is a forbidden header in a browser-like environment)
 /**
  * Routing contract 2.1, the allowed keys (§6 gate, review item 19). The expected schema is
  * written HERE, independently of the exported lists, so a key dropped from a list fails.
@@ -12,8 +14,10 @@ import {
   ALLOWED_KEY_EXCEPTIONS,
   keysThatChangeARow,
 } from "@comvi/test-utils/routingPolicyContract";
+import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
+import { domains } from "../src/routing/domains";
 
 const EXPECTED = {
   defineRouting: [
@@ -25,6 +29,7 @@ const EXPECTED = {
     "domains",
     "localePrefixes",
     "trailingSlash",
+    "use",
   ],
   createMiddleware: [
     "locales",
@@ -48,6 +53,33 @@ const EXPECTED = {
 const BASE = { locales: ["en", "de"], defaultLocale: "en" };
 const changing = keysThatChangeARow();
 
+/**
+ * Lot D1: a key this adapter implements while the shared matrix's rows that differ in it are
+ * still pending here, shown to change an answer of THIS middleware: one request, two settings.
+ */
+const ADAPTER_PAIRS: Record<string, { a: object; b: object; path: string }> = {
+  localePrefixes: { a: {}, b: { localePrefixes: { de: "/d" } }, path: "/d/x" },
+  // (the plugin with its data: `domains` without it is `use_missing`)
+  use: {
+    a: {},
+    b: {
+      domains: [{ domain: "example.com", defaultLocale: "de", locales: ["de", "en"] }],
+      use: [domains],
+    },
+    path: "/x",
+  },
+};
+function answer(settings: object, path: string) {
+  const response = createMiddleware({ ...BASE, ...settings } as never)(
+    new NextRequest(`https://example.com${path}`, { headers: { host: "example.com" } }),
+  );
+  return [
+    response.status,
+    response.headers.get("location"),
+    response.headers.get("x-comvi-locale"),
+  ];
+}
+
 it("the exported lists are the expected schema", () => {
   expect([...DEFINE_ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
   expect([...MIDDLEWARE_KEYS].sort()).toEqual([...EXPECTED.createMiddleware].sort());
@@ -70,6 +102,11 @@ describe.each([
     (key) => {
       if (LATER_KEYS.includes(key)) {
         expect(() => create({ [key]: key === "use" ? [] : true })).toThrow("is not available yet");
+        return;
+      }
+      const pair = ADAPTER_PAIRS[key];
+      if (pair) {
+        expect(answer(pair.a, pair.path)).not.toEqual(answer(pair.b, pair.path));
         return;
       }
       expect(
@@ -110,6 +147,41 @@ describe.each(["localeCookie", "localeDetection"] as const)("%s, nested", (group
   it("an unknown nested key throws", () => {
     expect(() => createMiddleware({ ...BASE, [group]: { nope: 1 } } as never)).toThrow(
       `\`${group}.nope\` is not an option`,
+    );
+  });
+});
+
+describe("the D1 options go straight to the core's check (core request 1 of lot D1-Next)", () => {
+  it.each([
+    [
+      "invalid_value",
+      { localePrefix: "x" },
+      '`localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+    ],
+    [
+      "invalid_value",
+      { trustForwardedHost: "yes" },
+      "`trustForwardedHost` must be one of true, false.",
+    ],
+    ["domain_entry", { domains: { domain: "a.test" } }, "`domains` must be an object"],
+    ["page_not_object", { localePrefixes: ["/x"] }, "`localePrefixes` "],
+    ["invalid_value", { use: {} }, "`use` must be one of"],
+  ])("createMiddleware: %s %j", (code, options, text) => {
+    expect(() => createMiddleware({ ...BASE, ...options } as never)).toThrow(
+      expect.objectContaining({ code, message: expect.stringContaining("[@comvi/next] " + text) }),
+    );
+  });
+
+  it("defineRouting takes prefix_and_default and localePrefixes, and rejects a mode outside the four", () => {
+    expect(() =>
+      defineRouting({
+        ...BASE,
+        localePrefix: "prefix_and_default",
+        localePrefixes: { de: "/d" },
+      } as never),
+    ).not.toThrow();
+    expect(() => defineRouting({ ...BASE, localePrefix: "x" } as never)).toThrow(
+      expect.objectContaining({ code: "invalid_value" }),
     );
   });
 });
