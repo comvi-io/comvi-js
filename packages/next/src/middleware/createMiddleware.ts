@@ -16,11 +16,11 @@ import {
   setQueryParamInSuffix,
   slugLocale,
   stripLocalePrefix,
+  unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { unprefixedLocales } from "../routing/defineRouting";
 
 declare const __DEV__: boolean;
 

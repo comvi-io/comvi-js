@@ -38,15 +38,6 @@ export function defineRouting<const C extends RoutingConfig>(
 }
 
 /**
- * `U` of the routing contract: the locales that share one unprefixed route table, every
- * locale under `never`. The validator and the middleware's `resolvePath` get the same list.
- */
-export const unprefixedLocales = (
-  localePrefix: string,
-  locales: readonly string[],
-): readonly string[] | undefined => (localePrefix === "never" ? locales : undefined);
-
-/**
  * The routing object with its defaults applied and its locales deduplicated (a repeated
  * locale is one; the first wins). It is immutable: the `pathnames` lookups are compiled
  * once per map object, so a map changed afterwards would leave links on the old slugs.
