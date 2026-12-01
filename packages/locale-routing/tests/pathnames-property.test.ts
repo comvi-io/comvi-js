@@ -3,13 +3,16 @@
  * replaces further design review: the running gate is the arbiter of the design.
  *
  * Corpus (seeded, fixed size): random configurations (2–5 pages over a tiny alphabet, every
- * segment kind of the adapter's grammar, 2–3 locales, `always` / `as-needed` / `never`,
- * readable `ü` and upper-case values, a prototype-like parameter name), most under the
- * shape rule R1 and some not; a directed generator (page 2 = page 1 with one parameter
- * replaced by a literal); fixed configurations (Codex's loop, the owner chain, the
- * five-page chain, every counterexample this gate found); a must-be-accepted list. The
- * validator decides which are accepted; every rejection is checked for a true reason in
- * the entries the error names, by a brute-force witness written here.
+ * segment kind of the adapter's grammar, 2–3 locales, `always` / `as-needed` / `never`, and
+ * `prefix_and_default` copies (5.11), readable `ü` and upper-case values, a prototype-like
+ * parameter name, pages and locales `false` (5.3), `redirectOn: "all"`, `trailingSlash`
+ * true / false / unset (5.7), status 308 (5.9), custom prefixes (5.6), translated parameter
+ * values in (l) (5.2)), most under the shape rule R1 and some not; a directed generator
+ * (page 2 = page 1 with one parameter replaced by a literal); fixed configurations (Codex's
+ * loop, the owner chain, the five-page chain, every counterexample this gate found); a
+ * must-be-accepted list. The validator decides which are accepted; every rejection is
+ * checked for a true reason in the entries the error names, by a brute-force witness
+ * written here.
  *
  * Requests, for every accepted configuration: every URL of up to three segments over the
  * configuration's literals (encoded; the lower-case hex too), a free value and a locale
@@ -51,8 +54,8 @@
  *
  * NOT covered here (each has its own tests): `formatUrl` and stage 0 of the generator,
  * `suffixFor` and `setQueryParamInSuffix`, `finishUrl` with `op` 1/2 or a `dest`,
- * `collectAlternates` beyond (k), the adapters' cookies, headers and status codes, the
- * trailing-slash policy (D2), domains (D1), translated parameter values (5.2), Accept-Language.
+ * `collectAlternates` beyond (k), the adapters' cookies and headers, Accept-Language beyond
+ * the one reselection. Domains (D1) run in their own stream at the end of this file.
  *
  * Rejected though safe, may be relaxed later (conservative rules, each a fixture of
  * `config-errors.test.ts`):
@@ -140,6 +143,42 @@ const FLOORS = {
   emptySegments: 335_000,
 };
 /** The gate fails if the validator accepts fewer configurations than this share. */
+/**
+ * What the corpus counted on 02.12.2026 (the fixed seed: the same numbers every run). The
+ * gate's floor for each is 80 % of it; a change that moves one past that is a change of the
+ * corpus, and the numbers here are updated with it.
+ */
+const MEASURED = {
+  vueChecked: 1_311_496,
+  nextChecked: 479_317,
+  e1: 1_847,
+  e2: 144_600,
+  neverLimit: 119_660,
+  nextSep: 4_330,
+  limitIdentity: 41_205,
+  vueTrailingEmpty: 21_974,
+  malformedVueParam: 23_968,
+  malformedNextThrows: 28_068,
+  bypassed: 4_555,
+  notFound: 74_472,
+  reselected: 6_699,
+  reselectedHeader: 4_128,
+  withAll: 63,
+  withBoth: 44,
+  keptPrefix: 14_499,
+  withPrefixes: 35,
+  alternates: 76_286,
+  hrefs: 24_123,
+  hrefEmpty: 5_069,
+  hrefErrors: 4_170,
+  hrefLimit: 496,
+  hrefTranslated: 7_723,
+  hasUrlChecked: 576_516,
+  slashOn: 420_052,
+  slashOff: 499_934,
+  slashDot: 4_376,
+  permanentChecked: 25_677,
+} as const;
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
   "unprefixed_false",
@@ -2565,18 +2604,8 @@ describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
       expect(result.rejectedBy[code] ?? 0, `${code}\n${summary}`).toBeGreaterThan(0);
     // 5.6: the corpus draws a prefix that is another locale's code in another case
     expect(result.rejectedBy.prefix_taken ?? 0, summary).toBeGreaterThan(0);
-    expect(result.vueChecked, summary).toBeGreaterThan(1000);
-    expect(result.nextChecked, summary).toBeGreaterThan(1000);
-    expect(result.e1, summary).toBeGreaterThan(0);
-    expect(result.e2, summary).toBeGreaterThan(0);
-    expect(result.neverLimit, summary).toBeGreaterThan(0);
-    expect(result.nextSep, summary).toBeGreaterThan(0);
-    expect(result.limitIdentity, summary).toBeGreaterThan(0);
-    expect(result.vueTrailingEmpty, summary).toBeGreaterThan(0);
     // B1r3: the case-variant first segments are rejected for a real defect of the model
     expect(result.rejectedWithDefect.locale_segment ?? 0, summary).toBeGreaterThan(0);
-    expect(result.malformedVueParam, summary).toBeGreaterThan(0);
-    expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
     expect(result.withRankedIntersection, summary).toBeGreaterThanOrEqual(FLOORS.ranked);
     expect(result.withOwnerHop, summary).toBeGreaterThanOrEqual(FLOORS.owner);
@@ -2584,31 +2613,12 @@ describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
     // 5.3 and 5.5: disabled records in the corpus, every outcome met, template hrefs read back
     expect(result.withFalse, summary).toBeGreaterThanOrEqual(FLOORS.withFalse);
     expect(result.bypassRedirects, summary).toBeGreaterThanOrEqual(FLOORS.bypassRedirects);
-    for (const n of [
-      "bypassed",
-      "notFound",
-      "reselected",
-      "reselectedHeader",
-      "withAll",
-      "withBoth",
-      "keptPrefix",
-      "withPrefixes",
-      "alternates",
-    ] as const)
-      expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
-    for (const n of [
-      "hrefs",
-      "hrefEmpty",
-      "hrefErrors",
-      "hrefLimit",
-      "hrefTranslated",
-      "hasUrlChecked",
-      "slashOn",
-      "slashOff",
-      "slashDot",
-      "permanentChecked",
-    ] as const)
-      expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
+    // Every count at 80 % of what the corpus measured at least (review R2b S4): a generator
+    // regression that leaves one configuration of a kind fails.
+    for (const [n, measured] of Object.entries(MEASURED))
+      expect(result[n as keyof typeof MEASURED], `${n}\n${summary}`).toBeGreaterThanOrEqual(
+        Math.floor(measured * 0.8),
+      );
     if (process.env.GATE_SUMMARY)
       (await import("node:fs")).writeFileSync(process.env.GATE_SUMMARY, summary);
   });
@@ -2825,17 +2835,21 @@ interface DomainCase extends Config {
 }
 const HOSTS = ["d0.test", "d1.test:8080", "d2.test"];
 
-export function domainCorpus(count = 90): DomainCase[] {
+export function domainCorpus(count = 120): DomainCase[] {
   const rng = mulberry32(SEED ^ 0xd0a1);
   // review S1: `false` for locales that are no domain's default, from a third stream
   const offDomains = mulberry32(SEED ^ 0xd0a3);
+  // review R2b S4: trailing slash, custom prefixes and status from a fourth stream (the cases
+  // above are unchanged)
+  const vary = mulberry32(SEED ^ 0xd0a4);
   const keep = offRng;
   offRng = mulberry32(SEED ^ 0xd0a2);
   const out: DomainCase[] = [];
   try {
     for (let guard = 0; out.length < count && guard < count * 20; guard++) {
       const config = generate(rng, rng() < 0.5 ? "next" : "nuxt");
-      if (JSON.stringify(config.map).includes("false")) continue;
+      // a page outside i18n stays (5.3); a locale switched off by `generate` does not
+      if (Object.values(config.map).some((p) => p && Object.values(p).includes(false))) continue;
       if (rng() < 0.25) config.mode = "prefix_and_default";
       if (rng() < 0.3 && impliesDefault(config.mode)) config.redirectOn = "all";
       const { locales } = config;
@@ -2853,6 +2867,13 @@ export function domainCorpus(count = 90): DomainCase[] {
       for (const page of Object.values(config.map))
         for (const l of locales)
           if (page && !defaults.has(l) && offDomains() < 0.25) page[l] = false;
+      const slash = vary();
+      if (slash < 1 / 3) config.trailingSlash = true;
+      else if (slash < 2 / 3) config.trailingSlash = false;
+      if (vary() < 0.3) config.redirectStatusCode = 308;
+      // a custom prefix for a locale that is not the default (a dotted one too, 5.6)
+      if (vary() < 0.35 && config.mode !== "never")
+        config.prefixes = { [locales[1]!]: vary() < 0.5 ? "/x1" : "/v1.2" };
       out.push({ ...config, domains });
     }
   } finally {
@@ -2925,6 +2946,14 @@ function refDomainOutcome(dc: DomainCase, host: string, path: string, req: Domai
   let hit = malformed(rest)
     ? undefined
     : refResolve(dc, rest, urlLocale ?? locale, refShared(dc), locale);
+  // 5.3: a page outside i18n, on any host (the main reference's rule)
+  if (hit && hit.t === 2) {
+    if (urlLocale) return "404";
+    const own = refSlash(dc, refFill(hit.key, hit.captures), "");
+    return sameUrl(own, rest)
+      ? `bypass ${hit.key}`
+      : `307 ${own} [${refCode(dc, urlLocale, req.detector, false, locale)}] bypass ${hit.key}`;
+  }
   let reselected = false;
   if (hit && hit.t === 1) {
     if (urlLocale || req.detector) return "404";
@@ -2961,11 +2990,25 @@ function refDomainOutcome(dc: DomainCase, host: string, path: string, req: Domai
     : refSlash(dc, page, "");
   const id = hit ? JSON.stringify([hit.key, Object.entries(hit.captures).sort()]) : "-";
   // a cross-domain redirect carries the prefix in every mode (the destination has no cookie)
+  // 5.9: another domain is always 307; else the configured status only where the URL alone
+  // decides: the locale is the request's prefix and the target keeps a prefix (by the host's
+  // default), or the default an unprefixed path implies; never for a detector or a reselection
   if (dest)
-    return `307 https://${dest.domain}${refSlash(dc, withPrefix, `/${refPrefixText(dc, locale)}`)} ${locale} - ${id}`;
+    return `307 https://${dest.domain}${refSlash(dc, withPrefix, `/${refPrefixText(dc, locale)}`)} ${locale} - ${id} 307`;
   if (sameUrl(local, path)) return `200 ${locale} ${id}`;
-  const writes = !reselected && via !== "implied" && req.cookie !== locale;
-  return `307 ${local} ${locale} ${writes ? "cookie" : "-"} ${id}`;
+  const writes =
+    !reselected && via !== "implied" && req.cookie !== locale && !(via === "path" && prefixed);
+  const code =
+    !dc.redirectStatusCode || req.detector || reselected
+      ? 307
+      : urlLocale
+        ? prefixed
+          ? dc.redirectStatusCode
+          : 307
+        : implied
+          ? dc.redirectStatusCode
+          : 307;
+  return `307 ${local} ${locale} ${writes ? "cookie" : "-"} ${id} ${code}`;
 }
 
 /** The model of the wired adapter (D.1 + D1's two plugin points), from the core. */
@@ -3019,6 +3062,15 @@ function domainMiddleware(
         domainsUnprefixed(mode, locales, routing.defaultLocale, dc.domains),
         locale,
       );
+  // 5.3: a page outside i18n, on any host: bypassed at its own URL, 404 with a prefix, else ONE
+  // redirect there (unprefixed, no cookie: the status follows how the locale was chosen)
+  if (r && r.t === 2) {
+    if (urlLocale) return "404";
+    const own = finishUrl({ ...routing, localePrefix: "never" }, pathOf(c, r, locale)!, locale);
+    return sameUrl(own, path)
+      ? `bypass ${r.key}`
+      : `307 ${own} [${statusRule(selected.via, false, dc.redirectStatusCode)}] bypass ${r.key}`;
+  }
   let page = r && r.t === 0 ? r : undefined;
   let reselected = false;
   if (r && r.t === 1) {
@@ -3036,11 +3088,24 @@ function domainMiddleware(
     dest,
   });
   const id = page ? JSON.stringify([page.key, Object.entries(page.captures).sort()]) : "-";
+  // 5.9: a redirect to another domain counts as writing (always 307, the adapters' `away`)
   if (dest.o)
-    return `307 ${domainRedirectUrl(routing, page ? pathOf(c, page, locale)! : rest, locale, dest)} ${locale} - ${id}`;
+    return `307 ${domainRedirectUrl(routing, page ? pathOf(c, page, locale)! : rest, locale, dest)} ${locale} - ${id} ${statusRule(selected.via, true, dc.redirectStatusCode)}`;
   if (sameUrl(want, path)) return `200 ${locale} ${id}`;
-  const writes = !reselected && selected.via !== "implied" && req.cookie !== locale;
-  return `307 ${want} ${locale} ${writes ? "cookie" : "-"} ${id}`;
+  // the adapters' cookie decision and status (the main gate's model, the prefix by the host's
+  // default)
+  const drops =
+    !!urlLocale &&
+    prefixUse(mode, locale === dest.d) !== 1 &&
+    incomingOp(routing, urlLocale, locale, dest) !== 1;
+  const keeps = selected.via === "path" && !reselected && !drops;
+  const writes = !keeps && !reselected && selected.via !== "implied" && req.cookie !== locale;
+  const code = statusRule(
+    reselected ? "detected" : selected.via,
+    writes || drops,
+    dc.redirectStatusCode,
+  );
+  return `307 ${want} ${locale} ${writes ? "cookie" : "-"} ${id} ${code}`;
 }
 
 export function runDomainGate(cases: readonly DomainCase[]) {
@@ -3059,6 +3124,14 @@ export function runDomainGate(cases: readonly DomainCase[]) {
     unknownHost: 0,
     absolute: 0,
     alternates: 0,
+    /** accepted cases with `trailingSlash` set, custom prefixes, status 308, a page outside i18n */
+    withSlash: 0,
+    withCustomPrefixes: 0,
+    with308: 0,
+    withOutside: 0,
+    /** answers: a page outside i18n bypassed or redirected to; a redirect with the configured 308 */
+    bypassed: 0,
+    permanent: 0,
     failures: [] as string[],
   };
   cases.forEach((dc, index) => {
@@ -3080,6 +3153,10 @@ export function runDomainGate(cases: readonly DomainCase[]) {
     }
     result.accepted++;
     if (JSON.stringify(dc.map).includes("false")) result.withFalse++;
+    if (dc.trailingSlash !== undefined) result.withSlash++;
+    if (dc.prefixes) result.withCustomPrefixes++;
+    if (dc.redirectStatusCode) result.with308++;
+    if (Object.values(dc.map).includes(false)) result.withOutside++;
     const c = compilePathnames(dc.map as PathnamesMap, dc.grammar === "nuxt")!;
     const allowed = new Set(dc.domains.map((d) => d.domain.toLowerCase()));
     const absoluteOk = (url: string, what: string) => {
@@ -3116,6 +3193,8 @@ export function runDomainGate(cases: readonly DomainCase[]) {
             continue;
           }
           if (host === "unknown.test") result.unknownHost++;
+          if (got.includes(" bypass ") || got.startsWith("bypass ")) result.bypassed++;
+          if (got.startsWith("307 ") && got.endsWith(" 308")) result.permanent++;
           if (got === "404") {
             result.notFound++;
             continue;
@@ -3250,6 +3329,14 @@ describe("the property gate with domains (D1, its own stream)", () => {
       "unknownHost",
       "absolute",
       "alternates",
+      // review R2b S4: the reference's trailing slash, custom prefixes, status and pages
+      // outside i18n run in this stream too
+      "withSlash",
+      "withCustomPrefixes",
+      "with308",
+      "withOutside",
+      "bypassed",
+      "permanent",
     ] as const)
       expect(result[n], `${n} ${summary}`).toBeGreaterThan(0);
   });
