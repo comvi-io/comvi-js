@@ -740,8 +740,9 @@ interface Answer {
 }
 
 /** The model's ONE reselection (B.4): `ok` is "the page has a URL there"; a plant swaps it. */
-const reselectOk = (c: CompiledPathnames, ref: { key: string; captures: Captures }) => (l: string) =>
-  pathIn(c, ref, l) !== undefined;
+const reselectOk =
+  (c: CompiledPathnames, ref: { key: string; captures: Captures }) => (l: string) =>
+    pathIn(c, ref, l) !== undefined;
 
 function middleware(
   config: Config,
