@@ -73,7 +73,7 @@ const D2_ENV = { COMVI_E2E_D2: "1", NEXT_PUBLIC_COMVI_E2E_D2: "1" };
 /**
  * Lot D1: the domains variant (`.next-d1`, `next-d1.spec.ts`): two hosts, `a.localhost` and
  * `b.localhost`, on ONE fixed port (the configured domains carry it, inlined at build), a custom
- * prefix and the `Link` header; and the `prefix_and_default` variant (`.next-d1p`,
+ * prefix and the `Link` header; and the `prefix-and-default` variant (`.next-d1p`,
  * `next-d1p.spec.ts`) with `alternateLinks({ origin })`. A busy port is another run: wait.
  */
 export const D1_PORT = 45871;
@@ -643,7 +643,7 @@ function neverDomainChecks() {
 }
 const STATIC_TEXT = "cannot be used with a static build";
 
-/** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
+/** `prefix-and-default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {
   const DOC = { "sec-fetch-dest": "document" };
   const LINK = '<https://example.com/about>; rel="alternate"; hreflang="en"';
@@ -892,7 +892,7 @@ const APPS = {
     };
   })(),
   // Lot D1: domains on `*.localhost` (5.4, 5.9), on both majors and both floors, and the trust
-  // variant; prefix_and_default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
+  // variant; prefix-and-default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
   "nuxt4-domains": domainStand(
     "nuxt4",
     4,
@@ -1941,7 +1941,7 @@ async function smoke(name) {
     for (const [label, env, spec, host, fixed] of [
       ["D1 domains", D1_ENV, "next-d1.spec.ts", "a.localhost", true],
       ["D1 a locale on two domains", D1M_ENV, "next-d1m.spec.ts", "a.localhost", true],
-      ["D1 prefix_and_default", D1P_ENV, "next-d1p.spec.ts", "localhost", false],
+      ["D1 prefix-and-default", D1P_ENV, "next-d1p.spec.ts", "localhost", false],
     ]) {
       let server;
       try {
@@ -2104,10 +2104,10 @@ async function main() {
         );
         process.exit(1);
       }
-      // Lot D1: the domains and prefix_and_default variants.
+      // Lot D1: the domains and prefix-and-default variants.
       for (const [label, env, out] of [
         ["D1 domains", D1_ENV, ".next-d1"],
-        ["D1 prefix_and_default", D1P_ENV, ".next-d1p"],
+        ["D1 prefix-and-default", D1P_ENV, ".next-d1p"],
         ["D1 a locale on two domains", D1M_ENV, ".next-d1m"],
       ]) {
         fs.rmSync(path.join(dir, out), { recursive: true, force: true });

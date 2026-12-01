@@ -2,7 +2,7 @@
  * Source gate (design note F.2 #14, narrowed; routing contract 5.12 "one policy function"):
  * "which locale has no prefix" is decided by `prefixUse` and the functions built on it, never
  * by a scattered comparison with a mode string. A comparison (`===`, `!==`, `switch` `case`)
- * with `"always"`, `"as-needed"` or `"prefix_and_default"` may stand only in the places listed
+ * with `"always"`, `"as-needed"` or `"prefix-and-default"` may stand only in the places listed
  * here, as data, each with its reason. `"never"` is not restricted (it is "no prefix at all",
  * not a row of the default's policy).
  *
@@ -21,7 +21,7 @@ export const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>>
   },
 };
 
-const MODE = /"(always|as-needed|prefix_and_default)"/;
+const MODE = /"(always|as-needed|prefix-and-default)"/;
 const COMPARISON = new RegExp(
   `(?:[!=]==\\s*${MODE.source})|(?:${MODE.source}\\s*[!=]==)|(?:case\\s+${MODE.source})`,
 );

@@ -797,9 +797,9 @@ export default async function Page({ params }: Props) {
 - There is no `permanentRedirect` twin: for a permanent one, call Next.js's `permanentRedirect`
   with `getPathname()`.
 
-## Both URLs for the default locale: `prefix_and_default`
+## Both URLs for the default locale: `prefix-and-default`
 
-`localePrefix: "prefix_and_default"` works as `"as-needed"`, and the default locale ALSO answers
+`localePrefix: "prefix-and-default"` works as `"as-needed"`, and the default locale ALSO answers
 with its prefix: `/en/about` and `/about` are both pages (200), and `/en/about` records `en` in the
 cookie. Every URL Comvi writes for the default locale stays unprefixed (links, `getPathname()`,
 canonical, hreflang, `x-default`, the `Link` header), so moving from `"as-needed"` shifts no
@@ -812,7 +812,7 @@ import { defineRouting } from "@comvi/next";
 export const routing = defineRouting({
   locales: ["en", "de"],
   defaultLocale: "en",
-  localePrefix: "prefix_and_default",
+  localePrefix: "prefix-and-default",
 });
 ```
 

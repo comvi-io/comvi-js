@@ -95,7 +95,7 @@ describe("generated route patterns (B-3)", () => {
 });
 
 describe("linear matching of every generated record (R2b B1)", () => {
-  const MODES: LocalePrefixMode[] = ["as-needed", "prefix_and_default", "never", "always"];
+  const MODES: LocalePrefixMode[] = ["as-needed", "prefix-and-default", "never", "always"];
   // The root catch-all twice: outside the map (the fixture's `slug`) and as a key of the map.
   // (a configuration the module rejects, e.g. the page outside the map under `never`, has no table)
   const tables = (map: object, scan: () => NuxtPage[]) =>
@@ -129,7 +129,7 @@ describe("linear matching of every generated record (R2b B1)", () => {
     }));
 
   it("the unprefixed root catch-all is the core's pattern, in every mode with an unprefixed table", () => {
-    for (const mode of ["as-needed", "prefix_and_default", "never"])
+    for (const mode of ["as-needed", "prefix-and-default", "never"])
       expect(
         all.some(([m, pages]) => m === mode && pages.some((p) => p.path.startsWith("/:slug((?!"))),
         mode,

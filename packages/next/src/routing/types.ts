@@ -2,10 +2,10 @@ import type { UrlObject } from "url";
 import type { LocaleCookieConfig } from "../middleware/types";
 
 /**
- * Where a URL carries the locale's prefix. `prefix_and_default` (0.8) is the fourth value: an
+ * Where a URL carries the locale's prefix. `prefix-and-default` (0.8) is the fourth value: an
  * exhaustive `switch` over this union needs its case.
  */
-export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
+export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix-and-default";
 
 /**
  * A different URL path per locale, written as readable text: the key is the page's path
@@ -61,7 +61,7 @@ export interface RoutingConfig<T extends string = string> {
    * - 'always': All routes have locale prefix (/en/about, /de/about)
    * - 'as-needed': Only non-default locales have prefix (/about for en, /de/about for de)
    * - 'never': No locale prefixes (cookie/header; a `pathnames` slug of one locale when no cookie decides)
-   * - 'prefix_and_default': as 'as-needed', and the default locale ALSO answers with its prefix
+   * - 'prefix-and-default': as 'as-needed', and the default locale ALSO answers with its prefix
    *   (`/en/about` and `/about` are both 200); links, canonical and hreflang stay unprefixed
    * @default 'as-needed'
    */

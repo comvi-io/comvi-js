@@ -9,11 +9,11 @@ import {
 } from "./pathnames";
 
 /**
- * Locale prefix strategy shared by all Comvi framework integrations. `prefix_and_default`
+ * Locale prefix strategy shared by all Comvi framework integrations. `prefix-and-default`
  * (routing contract 5.11): the default locale answers with and without its prefix, the
  * unprefixed URL public; every other locale is prefixed.
  */
-export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
+export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix-and-default";
 
 /**
  * Custom URL prefixes by locale code (routing contract 5.6): `{ "en-GB": "/uk" }`. Each one
@@ -63,7 +63,7 @@ export type PrefixUse = 0 | 1 | 2;
  * |---|---|---|
  * | `always` | 1 | 1 |
  * | `as-needed` | 0 | 1 |
- * | `prefix_and_default` | 2 | 1 |
+ * | `prefix-and-default` | 2 | 1 |
  * | `never` | 0 | 0 |
  */
 export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse {
@@ -74,7 +74,7 @@ export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse
       ? isDefault
         ? 0
         : 1
-      : mode === "prefix_and_default"
+      : mode === "prefix-and-default"
         ? isDefault
           ? 2
           : 1
@@ -89,7 +89,7 @@ export const hasPrefixes = (mode: LocalePrefixMode): boolean => prefixUse(mode, 
 
 /**
  * Step 4 of routing contract 2.4 and `redirectOn` apply: the mode has a public unprefixed
- * default beside prefixed locales (`as-needed`, `prefix_and_default`). Read from
+ * default beside prefixed locales (`as-needed`, `prefix-and-default`). Read from
  * {@link prefixUse}.
  */
 export const impliesDefault = (mode: LocalePrefixMode): boolean =>
@@ -168,7 +168,7 @@ const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): bool
  * The operation a request's OWN URL is judged by (design note A.2, "incoming prefix under use
  * 2"): `1` keeps the prefix the request carries, so it is answered where it stands (200, no
  * redirect), when the prefix names the selected locale and that locale has both URLs at the
- * destination (`prefixUse` 2: the default under `prefix_and_default`); else `0`, the public
+ * destination (`prefixUse` 2: the default under `prefix-and-default`); else `0`, the public
  * URL. The adapter passes it to {@link finishUrl} for the URL it compares the request with:
  * `finishUrl(routing, publicPath, locale, { op: incomingOp(routing, urlLocale, locale, dest), dest })`.
  */
@@ -498,7 +498,7 @@ export function prefixPath(
  * response (the page's public path in the locale). Bound: such a request reaches its page in at
  * most two responses, this one and, where the locale is the destination's default under
  * `as-needed` or any locale under `never`, the destination's prefix drop that records the choice
- * (the named switch's redirect); one under `always` and `prefix_and_default`.
+ * (the named switch's redirect); one under `always` and `prefix-and-default`.
  *
  * It is always 307, `redirectStatusCode` notwithstanding: the locale may come from
  * the path, but the destination's next response may drop that prefix and write the cookie, which

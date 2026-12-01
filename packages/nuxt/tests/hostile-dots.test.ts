@@ -43,7 +43,7 @@ const PAGES = (): NuxtPage[] => [
   { name: "x", path: "/x" },
 ];
 const MAP: PathnamesMap = { "/about": { de: "/ueber-uns" } };
-const MODES: LocalePrefixMode[] = ["always", "as-needed", "never", "prefix_and_default"];
+const MODES: LocalePrefixMode[] = ["always", "as-needed", "never", "prefix-and-default"];
 type Slash = boolean | undefined;
 interface Case {
   mode: LocalePrefixMode;

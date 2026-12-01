@@ -39,7 +39,7 @@ describe("createMiddleware rejects what the contract does not have", () => {
 
   it("a localePrefix outside the modes", () => {
     expect(middleware({ localePrefix: "sometimes" })).toThrow(
-      '[@comvi/next] `localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '[@comvi/next] `localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     );
   });
 

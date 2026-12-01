@@ -73,16 +73,16 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
-  it("a localePrefix outside the four modes (lot D1: prefix_and_default is one)", async () => {
+  it("a localePrefix outside the four modes (lot D1: prefix-and-default is one)", async () => {
     await expect(setup({ localePrefix: "sometimes" })).rejects.toThrow(
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     );
   });
 
-  it("prefix_and_default builds (lot D1, 5.11)", async () => {
-    await expect(setup({ localePrefix: "prefix_and_default" })).resolves.toBeUndefined();
+  it("prefix-and-default builds (lot D1, 5.11)", async () => {
+    await expect(setup({ localePrefix: "prefix-and-default" })).resolves.toBeUndefined();
     await expect(
-      setup({ localePrefix: "prefix_and_default", pathnames: { "/about": { de: "/ueber-uns" } } }),
+      setup({ localePrefix: "prefix-and-default", pathnames: { "/about": { de: "/ueber-uns" } } }),
     ).resolves.toBeUndefined();
   });
 
@@ -339,7 +339,7 @@ describe("runtimeConfig.public.comvi overrides are checked too (review item 12)"
   });
 });
 
-describe("the runtime-config override accepts prefix_and_default (D1 integration)", () => {
+describe("the runtime-config override accepts prefix-and-default (D1 integration)", () => {
   // The check passes it (it threw `later` before the integration); the mode the module writes is
   // `comvi.localePrefix`, as for every mode: the route table is built from it at build time.
   it("builds; the module's own mode is the one written", async () => {
@@ -349,7 +349,7 @@ describe("the runtime-config override accepts prefix_and_default (D1 integration
     const nuxt = nuxtStub() as unknown as {
       options: { runtimeConfig: { public: { comvi?: Record<string, unknown> } } };
     };
-    nuxt.options.runtimeConfig.public = { comvi: { localePrefix: "prefix_and_default" } };
+    nuxt.options.runtimeConfig.public = { comvi: { localePrefix: "prefix-and-default" } };
     await expect(
       definition.setup({ locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC" }, nuxt),
     ).resolves.toBeUndefined();

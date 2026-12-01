@@ -153,8 +153,8 @@ describe("the destination first, then the prefix by ITS default (E4)", () => {
       o: "http://b.test/base",
     });
   });
-  it("prefix_and_default: the destination's default keeps a request's prefix", () => {
-    const pad = { ...R, localePrefix: "prefix_and_default" } as const;
+  it("prefix-and-default: the destination's default keeps a request's prefix", () => {
+    const pad = { ...R, localePrefix: "prefix-and-default" } as const;
     expect(incomingOp(pad, "de", "de", on("b.test")("de", 0))).toBe(1);
     expect(incomingOp(pad, "de", "de", on("a.test")("de", 0))).toBe(0);
   });
@@ -228,10 +228,10 @@ describe("selection on a domain (scope)", () => {
 });
 
 describe("U: the domain defaults share one unprefixed table (2.2)", () => {
-  it("as-needed and prefix_and_default: the top default and each domain default", () => {
+  it("as-needed and prefix-and-default: the top default and each domain default", () => {
     expect(domainsUnprefixed("as-needed", LOCALES, "en", DOMAINS)).toEqual(["en", "de", "fr"]);
     expect(
-      domainsUnprefixed("prefix_and_default", LOCALES, "en", DOMAINS.slice(0, 1)),
+      domainsUnprefixed("prefix-and-default", LOCALES, "en", DOMAINS.slice(0, 1)),
     ).toBeUndefined();
     expect(domainsUnprefixed("always", LOCALES, "en", DOMAINS)).toBeUndefined();
     expect(domainsUnprefixed("never", LOCALES, "en", DOMAINS)).toEqual(LOCALES);

@@ -21,7 +21,7 @@ import {
   type UrlOp,
 } from "../src/index";
 
-const MODES: LocalePrefixMode[] = ["always", "as-needed", "never", "prefix_and_default"];
+const MODES: LocalePrefixMode[] = ["always", "as-needed", "never", "prefix-and-default"];
 const MAP = compilePathnames(
   { "/about": { de: "/ueber-uns" }, "/blog/[slug]": { de: "/artikel/[slug]" } },
   false,

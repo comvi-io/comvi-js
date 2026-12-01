@@ -1,7 +1,7 @@
 // The routing contract's D1 options in the types: `use` is a key of the routing, its entries
 // only the package's plugin values; `domains` entries are typed against `locales`;
 // `localePrefixes` names the locales; `alternateLinks` takes `{ origin }`; `trustForwardedHost`
-// belongs to `createMiddleware`; `prefix_and_default` is the fourth mode.
+// belongs to `createMiddleware`; `prefix-and-default` is the fourth mode.
 import { defineRouting, domains, getAlternates, createGetPathname } from "@comvi/next";
 import type { DomainConfig, LocalePrefixMode, RoutingPlugin } from "@comvi/next";
 import { alternateLinks, createMiddleware } from "../../src/middleware";
@@ -10,7 +10,7 @@ import type { AlternateLinksOptions } from "../../src/middleware";
 const routing = defineRouting({
   locales: ["en", "de", "uk"],
   defaultLocale: "en",
-  localePrefix: "prefix_and_default",
+  localePrefix: "prefix-and-default",
   localePrefixes: { uk: "/ua" },
   domains: [
     { domain: "example.com", defaultLocale: "en", locales: ["en", "uk"] },
@@ -51,7 +51,7 @@ alternateLinks({ origin: 1 });
 // @ts-expect-error -- alternateLinks takes an options object, not the origin
 alternateLinks("https://example.com");
 
-const mode: LocalePrefixMode = "prefix_and_default";
+const mode: LocalePrefixMode = "prefix-and-default";
 const entry: DomainConfig<"en"> = { domain: "example.com", defaultLocale: "en", locales: ["en"] };
 const plugin: RoutingPlugin = domains();
 // @ts-expect-error -- owner 02.12.2026: the plugin is a call, `domains()`

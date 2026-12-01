@@ -2,8 +2,8 @@ import http from "node:http";
 import { test as base, expect, type Page } from "@playwright/test";
 
 /**
- * The `prefix_and_default` variant build (`.next-d1p`) of `test-apps/next` and `next16`:
- * `localePrefix: "prefix_and_default"` and `alternateLinks({ origin: "https://example.com" })`
+ * The `prefix-and-default` variant build (`.next-d1p`) of `test-apps/next` and `next16`:
+ * `localePrefix: "prefix-and-default"` and `alternateLinks({ origin: "https://example.com" })`
  * without domains. The default locale answers with and without its prefix; every link,
  * canonical, hreflang and `x-default` is the unprefixed one; the `Link` header is on the
  * configured origin, never on the request's `Host`.

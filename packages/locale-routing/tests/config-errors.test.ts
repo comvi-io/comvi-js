@@ -245,7 +245,7 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "a localePrefix outside the modes",
       run: () => checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, PKG),
       message:
-        /`localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default"\.$/,
+        /`localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default"\.$/,
     },
   ],
   later: [

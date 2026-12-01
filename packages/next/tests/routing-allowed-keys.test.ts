@@ -156,7 +156,7 @@ describe("the D1 options go straight to the core's check (core request 1 of lot 
     [
       "invalid_value",
       { localePrefix: "x" },
-      '`localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '`localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     ],
     [
       "invalid_value",
@@ -172,11 +172,11 @@ describe("the D1 options go straight to the core's check (core request 1 of lot 
     );
   });
 
-  it("defineRouting takes prefix_and_default and localePrefixes, and rejects a mode outside the four", () => {
+  it("defineRouting takes prefix-and-default and localePrefixes, and rejects a mode outside the four", () => {
     expect(() =>
       defineRouting({
         ...BASE,
-        localePrefix: "prefix_and_default",
+        localePrefix: "prefix-and-default",
         localePrefixes: { de: "/d" },
       } as never),
     ).not.toThrow();

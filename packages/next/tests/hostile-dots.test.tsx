@@ -43,8 +43,8 @@ const { useSwitchLocalePath } = await import("../src/routing/hooks");
 const { createRedirect } = await import("../src/routing/redirect");
 const { domains } = await import("../src/routing/domains");
 
-type Mode = "always" | "as-needed" | "never" | "prefix_and_default";
-const MODES: Mode[] = ["always", "as-needed", "never", "prefix_and_default"];
+type Mode = "always" | "as-needed" | "never" | "prefix-and-default";
+const MODES: Mode[] = ["always", "as-needed", "never", "prefix-and-default"];
 const MAP = { "/about": { de: "/ueber-uns" }, "/blog/[slug]": { de: "/artikel/[slug]" } };
 const DOMAIN_ORIGINS = ["https://a.test", "https://b.test"];
 

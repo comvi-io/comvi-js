@@ -759,7 +759,7 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
 /**
  * The locales with unprefixed records in the route table (design note C.1), the first one's
  * records first: every locale under `never` (the default first); otherwise the default where
- * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix_and_default`).
+ * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix-and-default`).
  */
 export function sharedLocales(
   o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
@@ -961,7 +961,7 @@ export function generateRoutes(
   const out: NuxtPage[] = [];
   for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
   // Design note C.1, host-independent, by the core's policy (`prefixUse`): a prefixed clone for
-  // every locale whose URL may carry its prefix (the default under `prefix_and_default` too);
+  // every locale whose URL may carry its prefix (the default under `prefix-and-default` too);
   // unprefixed records for the locales that may go without one (`shared`: the default, every
   // locale under `never`), the first one's records, then each other locale's where its paths
   // differ from every record already there (one record per path).
@@ -973,7 +973,7 @@ export function generateRoutes(
   const order =
     shared.length > 1 ? [...shared, ...locales.filter((l) => !shared.includes(l))] : locales;
   for (const locale of order) {
-    // The prefixed clone first: where a locale has both (`prefix_and_default`), its name table
+    // The prefixed clone first: where a locale has both (`prefix-and-default`), its name table
     // entry for the page is then the unprefixed, public one.
     if (prefixedClone(o, locale))
       for (const s of roots) {

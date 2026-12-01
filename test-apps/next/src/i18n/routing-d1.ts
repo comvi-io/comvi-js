@@ -10,7 +10,7 @@ export { options };
  * es) and `b.localhost` (de; fr), with a small map (the domain defaults en and de share one
  * unprefixed route table). Every locale has one domain there, so pages stay static; `D1M` lists
  * de on a.localhost too, so the provider reads the request's domain. `D1P`: the main routing
- * under `prefix_and_default`.
+ * under `prefix-and-default`.
  */
 const D1M = process.env.NEXT_PUBLIC_COMVI_E2E_D1M === "1";
 const D1 = process.env.NEXT_PUBLIC_COMVI_E2E_D1 === "1" || D1M;
@@ -40,6 +40,6 @@ export const routing = D1
   : defineRouting({
       locales: main.locales,
       defaultLocale: main.defaultLocale,
-      localePrefix: "prefix_and_default",
+      localePrefix: "prefix-and-default",
       pathnames: main.pathnames,
     });

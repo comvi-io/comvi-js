@@ -234,7 +234,7 @@ export const LATER_KEYS: readonly string[] = [];
  * throws `later` there until that adapter's lot lands (and empties its entry).
  */
 export const ADAPTER_LATER_KEYS: Readonly<Record<string, readonly string[]>> = {};
-const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix_and_default"];
+const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix-and-default"];
 /**
  * Values the core implements and an adapter does not yet, by the adapter's package name and
  * the key: each throws `later` there until that adapter's lot lands (and empties its entry).
@@ -319,7 +319,7 @@ const TOP_REPLACED: Record<string, string> = { alternateLinks: ALTERNATE_LINKS_H
 /**
  * Reject what the contract does not have: a top-level key outside `allowed`, an
  * allowed key whose release has not come yet (`later`), a `localePrefix` outside
- * the four modes (`prefix_and_default` `later` where `ADAPTER_LATER_VALUES` says), and an unknown
+ * the four modes (`prefix-and-default` `later` where `ADAPTER_LATER_VALUES` says), and an unknown
  * key inside `localeCookie` / `localeDetection`.
  * `prefix` is how the app wrote the options' place (`"comvi."` in Nuxt).
  */
@@ -419,11 +419,14 @@ export function checkRoutingOptions(
     // the modes this adapter takes today (a later one is `later` below, not listed here)
     const later = (ADAPTER_LATER_VALUES[pkg] || {}).localePrefix || [];
     const modes = PREFIX_MODES.filter((m) => !later.includes(m));
+    // the snake_case spelling of the fourth mode (owner 02.12.2026: kebab-case, zero aliases)
+    const kebab = String(mode).replace(/_/g, "-");
+    const near = PREFIX_MODES.includes(kebab) ? ' (did you mean "' + kebab + '"?)' : "";
     throw routingError(
       pkg,
       "invalid_value",
       where,
-      " " + modes.map((m) => '"' + m + '"').join(", "),
+      " " + modes.map((m) => '"' + m + '"').join(", ") + near,
     );
   }
   for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES[pkg] || {}))
@@ -490,7 +493,7 @@ export interface LocaleDetectionConfig {
   /** Default: `["query", "cookie", "accept-language"]`. The URL path always comes first. */
   order?: LocaleDetectionSource[];
   /**
-   * Under `localePrefix: "as-needed"` and `"prefix_and_default"`: `"root"` detects (cookie, headers) on `/` only, and
+   * Under `localePrefix: "as-needed"` and `"prefix-and-default"`: `"root"` detects (cookie, headers) on `/` only, and
    * any other path without a prefix is the default locale's URL and shows it; `"all"`
    * detects on every path without a prefix. A `query` source in `order` acts on every
    * path either way. Accepted and without effect under `always` and `never`.
@@ -736,7 +739,7 @@ export interface SelectOptions {
  * 3. the sources of `localeDetection.order`, read in one pass in the written order, a
  *    source that names nothing skipped; under `never` the `slug` locale stands just
  *    before `accept-language` and acts even with detection off;
- * 4. under `as-needed` (and `prefix_and_default`, 5.11) with `redirectOn: "root"`, on an
+ * 4. under `as-needed` (and `prefix-and-default`, 5.11) with `redirectOn: "root"`, on an
  *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
  *    default locale (`implied`);

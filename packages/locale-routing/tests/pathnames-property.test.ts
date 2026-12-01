@@ -4,7 +4,7 @@
  *
  * Corpus (seeded, fixed size): random configurations (2–5 pages over a tiny alphabet, every
  * segment kind of the adapter's grammar, 2–3 locales, `always` / `as-needed` / `never`, and
- * `prefix_and_default` copies (5.11), readable `ü` and upper-case values, a prototype-like
+ * `prefix-and-default` copies (5.11), readable `ü` and upper-case values, a prototype-like
  * parameter name, pages and locales `false` (5.3), `redirectOn: "all"`, `trailingSlash`
  * true / false / unset (5.7), status 308 (5.9), custom prefixes (5.6), translated parameter
  * values in (l) (5.2)), most under the shape rule R1 and some not; a directed generator
@@ -623,11 +623,11 @@ const refEnabled = (config: Config, key: string, locale: string) =>
   recordText(config, key, locale) !== undefined;
 /**
  * From the text, not the core's policy: does the PUBLIC URL of `locale` carry a prefix?
- * `prefix_and_default` (5.11) answers as `as-needed`: the default's public URL has none.
+ * `prefix-and-default` (5.11) answers as `as-needed`: the default's public URL has none.
  */
 const refPrefixed = (config: Config, locale: string) =>
   config.mode === "always" ||
-  ((config.mode === "as-needed" || config.mode === "prefix_and_default") &&
+  ((config.mode === "as-needed" || config.mode === "prefix-and-default") &&
     locale !== config.locales[0]);
 /** 5.6 from the text: the prefix segment a locale's URL carries (its custom one, else its code). */
 const refPrefixText = (config: Config, locale: string) =>
@@ -637,7 +637,7 @@ const refPrefixLocale = (config: Config, segment: string) =>
   config.locales.find((l) => refPrefixText(config, l).toLowerCase() === segment.toLowerCase());
 /** Step 4 of 2.4 from the text: an unprefixed non-root path is the default's (`"root"`). */
 const refImplied = (config: Config) =>
-  (config.mode === "as-needed" || config.mode === "prefix_and_default") &&
+  (config.mode === "as-needed" || config.mode === "prefix-and-default") &&
   config.redirectOn !== "all";
 
 // ---------------------------------------------------------------------------
@@ -840,14 +840,14 @@ function refCode(
   if (!code || detector || reselected) return 307;
   // (5.11: a kept default's prefix is a prefix the target keeps)
   const prefixed =
-    refPrefixed(config, locale) || (config.mode === "prefix_and_default" && urlLocale === locale);
+    refPrefixed(config, locale) || (config.mode === "prefix-and-default" && urlLocale === locale);
   if (urlLocale) return prefixed ? code : 307;
   return refImplied(config) ? code : 307;
 }
 
 /**
  * A URL in a locale under the mode, from the text: the prefix where the mode has one. `kept`:
- * the request carried the default's prefix under `prefix_and_default` (5.11), which stays.
+ * the request carried the default's prefix under `prefix-and-default` (5.11), which stays.
  */
 const refUrl = (config: Config, text: string, locale: string, kept = false) =>
   refSlash(
@@ -917,7 +917,7 @@ function refOutcome(
   }
   // 5.11: the default's prefix the request carries stays (both its URLs answer 200)
   const kept =
-    config.mode === "prefix_and_default" &&
+    config.mode === "prefix-and-default" &&
     chosen.urlLocale === locale &&
     locale === config.locales[0];
   const want = refUrl(
@@ -1214,17 +1214,17 @@ interface VueRoute {
 function nuxtTable(config: Config, ordinary: boolean): VueRoute[] {
   const { locales, mode, map } = config;
   const routes: VueRoute[] = [{ path: "/", name: "index", component: {} }];
-  // 5.11 (C.1): `prefix_and_default` clones every locale AND keeps the default's unprefixed records
+  // 5.11 (C.1): `prefix-and-default` clones every locale AND keeps the default's unprefixed records
   const prefixes =
     mode === "never"
       ? []
-      : mode === "always" || mode === "prefix_and_default"
+      : mode === "always" || mode === "prefix-and-default"
         ? locales
         : locales.slice(1);
   const unprefixed =
     mode === "never"
       ? locales
-      : mode === "as-needed" || mode === "prefix_and_default"
+      : mode === "as-needed" || mode === "prefix-and-default"
         ? [locales[0]!]
         : [];
   // 5.6: a route's path carries the prefix segment, its name the code
@@ -1362,7 +1362,7 @@ export interface GateResult {
   reselectedHeader: number;
   /** accepted configurations with `redirectOn: "all"` */
   withAll: number;
-  /** 5.11: accepted `prefix_and_default` configurations; first responses that kept the default's prefix (200) */
+  /** 5.11: accepted `prefix-and-default` configurations; first responses that kept the default's prefix (200) */
   withBoth: number;
   keptPrefix: number;
   /** 5.6: accepted configurations with custom prefixes */
@@ -1493,7 +1493,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     result.accepted++;
     if (JSON.stringify(config.map).includes("false")) result.withFalse++;
     if (config.redirectOn) result.withAll++;
-    if (config.mode === "prefix_and_default") result.withBoth++;
+    if (config.mode === "prefix-and-default") result.withBoth++;
     if (config.prefixes) result.withPrefixes++;
     const hops = { ...refHops };
     const found = defects(config, result);
@@ -1669,7 +1669,7 @@ function defects(config: Config, result?: GateResult): string[] {
         if (first.status === 200) {
           if (
             result &&
-            mode === "prefix_and_default" &&
+            mode === "prefix-and-default" &&
             first.page &&
             cookie === locales[0] &&
             path === prefixedPath
@@ -2619,13 +2619,13 @@ export function corpus(): Config[] {
     // 5.9 on one of every five, crossing the above
     if (i >= 10 && i % 5 === 3) config.redirectStatusCode = 308;
   });
-  // 5.11: `prefix_and_default` copies of a third of the generated as-needed configurations,
+  // 5.11: `prefix-and-default` copies of a third of the generated as-needed configurations,
   // appended (the corpus above is unchanged), each with its original's `redirectOn` (half of
   // them "all") and slash policy
   const originals = out.length;
   for (let i = 10; i < originals; i++)
     if (out[i]!.mode === "as-needed" && (i % 6 === 0 || i % 6 === 2))
-      out.push({ ...out[i]!, mode: "prefix_and_default" });
+      out.push({ ...out[i]!, mode: "prefix-and-default" });
   // 5.6: copies of every fifth generated configuration of a mode with prefixes, with a custom
   // prefix for one locale, drawn from their own stream: a fresh segment, a literal of the
   // keys (`locale_segment`), another locale's code in another case (`prefix_taken`), a dotted
@@ -2922,7 +2922,7 @@ export function domainCorpus(count = 120): DomainCase[] {
       const config = generate(rng, rng() < 0.5 ? "next" : "nuxt");
       // a page outside i18n stays (5.3); a locale switched off by `generate` does not
       if (Object.values(config.map).some((p) => p && Object.values(p).includes(false))) continue;
-      if (rng() < 0.25) config.mode = "prefix_and_default";
+      if (rng() < 0.25) config.mode = "prefix-and-default";
       if (rng() < 0.3 && impliesDefault(config.mode)) config.redirectOn = "all";
       const { locales } = config;
       const n = rng() < 0.5 ? 2 : 3;
@@ -3036,7 +3036,7 @@ function refDomainOutcome(dc: DomainCase, host: string, path: string, req: Domai
       const text = refFill(recordText(dc, h.key, l)!, h.captures);
       const prefixed =
         dc.mode === "always" ||
-        ((dc.mode === "as-needed" || dc.mode === "prefix_and_default") && l !== def);
+        ((dc.mode === "as-needed" || dc.mode === "prefix-and-default") && l !== def);
       return prefixed || !refPrefixLocale(dc, text.split("/")[1]!);
     };
     const again = implied ? undefined : sources(usable);
@@ -3052,10 +3052,10 @@ function refDomainOutcome(dc: DomainCase, host: string, path: string, req: Domai
   // the destination, then the prefix by its default
   const dest = here && !here.locales.includes(locale) ? refHome(dc, locale) : undefined;
   const destDefault = dest ? dest.defaultLocale : def;
-  const kept = dc.mode === "prefix_and_default" && urlLocale === locale && locale === destDefault;
+  const kept = dc.mode === "prefix-and-default" && urlLocale === locale && locale === destDefault;
   const prefixed =
     dc.mode === "always" ||
-    ((dc.mode === "as-needed" || dc.mode === "prefix_and_default") && locale !== destDefault) ||
+    ((dc.mode === "as-needed" || dc.mode === "prefix-and-default") && locale !== destDefault) ||
     kept;
   const local = prefixed
     ? refSlash(dc, withPrefix, `/${refPrefixText(dc, locale)}`)
@@ -3345,7 +3345,7 @@ export function runDomainGate(cases: readonly DomainCase[]) {
           const text = refFill(record, owner.captures);
           const prefixed =
             dc.mode === "always" ||
-            ((dc.mode === "as-needed" || dc.mode === "prefix_and_default") &&
+            ((dc.mode === "as-needed" || dc.mode === "prefix-and-default") &&
               code !== home.defaultLocale);
           const want =
             `https://${home.domain}` +

@@ -172,7 +172,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     const { locales, defaultLocale, localePrefix } = value;
     const prefixes = prefixesOf(value);
     const pathLocale = extractLocaleFromPath(pathname, locales, prefixes);
-    // Only where the public URL has no prefix (`prefixUse` 0): under `prefix_and_default` the
+    // Only where the public URL has no prefix (`prefixUse` 0): under `prefix-and-default` the
     // default's prefixed URL is a 200 URL of its own (5.11) and stays. With domains the locale
     // without a prefix is this domain's default (5.4).
     const implied =

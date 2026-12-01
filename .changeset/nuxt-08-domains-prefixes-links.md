@@ -2,7 +2,7 @@
 "@comvi/nuxt": minor
 ---
 
-Routing: four new `comvi` options. `localePrefix: "prefix_and_default"` answers the default
+Routing: four new `comvi` options. `localePrefix: "prefix-and-default"` answers the default
 locale with and without its prefix (`/en/about` is 200; links, canonical and hreflang stay
 `/about`). `localePrefixes: { "en-GB": "/uk" }` gives a locale a custom URL prefix; the cookie,
 hreflang and route names keep the code. `domains: [{ domain, defaultLocale, locales }]` serves

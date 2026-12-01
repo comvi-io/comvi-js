@@ -46,7 +46,7 @@ describe("README comvi snippets build", () => {
     expect(keys).toContain("redirectStatusCode");
     // lot D1
     for (const key of ["domains", "localePrefixes", "alternateLinks"]) expect(keys).toContain(key);
-    expect(blocks.map((b) => b.comvi.localePrefix)).toContain("prefix_and_default");
+    expect(blocks.map((b) => b.comvi.localePrefix)).toContain("prefix-and-default");
   });
 
   it.each(blocks)("$title", async ({ comvi }) => {

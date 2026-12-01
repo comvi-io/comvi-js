@@ -20,7 +20,7 @@ const MAP = {
   "/admin": false,
   "/only-en": { de: false },
 } as const;
-const MODES = ["always", "as-needed", "never", "prefix_and_default"] as const;
+const MODES = ["always", "as-needed", "never", "prefix-and-default"] as const;
 const PATHS = [
   ...HOSTILE_REQUESTS,
   ...HOSTILE_HREFS.filter((h) => !/[\t\n\r\\]/.test(h)).map((h) => h.replace(/#.*$/, "")),
@@ -107,7 +107,7 @@ describe("a client's x-comvi-locale never reaches a Server Component as written"
  * not exist there.)
  */
 describe("a routing 404 that depends on the visitor is not cacheable", () => {
-  for (const localePrefix of ["always", "as-needed", "prefix_and_default"] as const) {
+  for (const localePrefix of ["always", "as-needed", "prefix-and-default"] as const) {
     const mw = createMiddleware({
       locales: ["en", "de"],
       defaultLocale: "en",

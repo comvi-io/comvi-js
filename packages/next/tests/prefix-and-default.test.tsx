@@ -1,5 +1,5 @@
 /**
- * Routing contract 5.11 in `@comvi/next` (lot D1-Next A): `localePrefix: "prefix_and_default"`.
+ * Routing contract 5.11 in `@comvi/next` (lot D1-Next A): `localePrefix: "prefix-and-default"`.
  * The default locale answers with and without its prefix: `/en/about` is 200 and records the
  * cookie, `/about` is its public URL. Links, canonical, hreflang and `x-default` are the
  * `as-needed` ones (unprefixed for the default), so a move from `as-needed` shifts no canonical;
@@ -41,7 +41,7 @@ const ORIGIN = "https://example.com";
 const PAD: MiddlewareConfig = {
   locales: ["en", "de", "fr"],
   defaultLocale: "en",
-  localePrefix: "prefix_and_default",
+  localePrefix: "prefix-and-default",
   pathnames: { "/about": { de: "/ueber-uns" } },
 };
 
@@ -61,7 +61,7 @@ function hit(config: MiddlewareConfig, path: string, cookie?: string) {
   };
 }
 
-describe("5.11 prefix_and_default: the middleware", () => {
+describe("5.11 prefix-and-default: the middleware", () => {
   it("is accepted by defineRouting and createMiddleware", () => {
     expect(() => defineRouting(PAD as RoutingConfig)).not.toThrow();
     expect(() => createMiddleware(PAD)).not.toThrow();
@@ -107,7 +107,7 @@ describe("5.11 prefix_and_default: the middleware", () => {
   });
 });
 
-describe("5.11 prefix_and_default: every URL producer", () => {
+describe("5.11 prefix-and-default: every URL producer", () => {
   const routing = defineRouting(PAD as RoutingConfig);
 
   it("getPathname and the alternates are the as-needed ones (canonical unshifted)", () => {

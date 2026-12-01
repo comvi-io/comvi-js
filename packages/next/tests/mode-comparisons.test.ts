@@ -3,7 +3,7 @@
  * `locale-routing/tests/mode-comparisons.test.ts` extended to this adapter, lot D1-Next A):
  * "which locale has no prefix" is the core's `prefixUse` / `hasPrefixes` / `impliesDefault`,
  * never a comparison (`===`, `!==`, `switch` `case`) with `"always"`, `"as-needed"` or
- * `"prefix_and_default"` in `packages/next/src`. `"never"` is not restricted (no prefix at all).
+ * `"prefix-and-default"` in `packages/next/src`. `"never"` is not restricted (no prefix at all).
  * The gate walks every source file, so a new one is covered without a line here; nothing is
  * allowed.
  */
@@ -12,7 +12,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = path.resolve(__dirname, "../src");
-const MODE = /"(always|as-needed|prefix_and_default)"/;
+const MODE = /"(always|as-needed|prefix-and-default)"/;
 const COMPARISON = new RegExp(
   `(?:[!=]==\\s*${MODE.source})|(?:${MODE.source}\\s*[!=]==)|(?:case\\s+${MODE.source})`,
 );
@@ -53,7 +53,7 @@ describe("mode strings are not compared in @comvi/next", () => {
     const planted = [
       "if (localePrefix === 'x') {}",
       '  (localePrefix === "as-needed" && pathLocale === defaultLocale)',
-      '  switch (mode) { case "prefix_and_default": }',
+      '  switch (mode) { case "prefix-and-default": }',
       '  "always" !== mode',
       '  localePrefix === "never"',
     ].join("\n");

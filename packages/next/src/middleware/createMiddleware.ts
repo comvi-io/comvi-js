@@ -314,7 +314,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     const requestHeaders = forward(request, scope.origin).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
-    // default under `prefix_and_default`), so `/en/about` is answered where it stands.
+    // default under `prefix-and-default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);
     const publicPathname = finishUrl(routing, path, locale, { op, dest });
     let response: NextResponse;

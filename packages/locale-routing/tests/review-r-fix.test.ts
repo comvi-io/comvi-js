@@ -320,3 +320,26 @@ describe("B13 (R1): a pathnames value is a string or false, never undefined (the
     );
   });
 });
+
+describe('owner 02.12: the fourth mode is "prefix-and-default"; the snake_case spelling is rejected', () => {
+  it("the old spelling: invalid_value with the four modes and the new spelling", () => {
+    expect(() =>
+      checkRoutingOptions(
+        { locales: ["en"], defaultLocale: "en", localePrefix: "prefix_and_default" },
+        MIDDLEWARE_KEYS,
+        "@comvi/next",
+      ),
+    ).toThrow(
+      '[@comvi/next] `localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default" (did you mean "prefix-and-default"?).',
+    );
+  });
+  it("the new spelling is accepted", () => {
+    expect(() =>
+      checkRoutingOptions(
+        { locales: ["en"], defaultLocale: "en", localePrefix: "prefix-and-default" },
+        MIDDLEWARE_KEYS,
+        "@comvi/next",
+      ),
+    ).not.toThrow();
+  });
+});

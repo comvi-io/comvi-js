@@ -1,5 +1,5 @@
 /**
- * `localePrefix: "prefix_and_default"` (routing contract 5.11, design note A.2 `prefixUse` 2):
+ * `localePrefix: "prefix-and-default"` (routing contract 5.11, design note A.2 `prefixUse` 2):
  * the default locale has both URLs, the unprefixed one public; every other locale is
  * prefixed. `redirectOn` and step 4 of 2.4 act as under `as-needed`; a request that carries the
  * default's prefix keeps it (200, the cookie recorded by the adapter); links, canonical,
@@ -25,13 +25,13 @@ import {
 } from "../src/index";
 
 const LOCALES = ["en", "de", "fr"];
-const PAD = { defaultLocale: "en", localePrefix: "prefix_and_default", locales: LOCALES } as const;
+const PAD = { defaultLocale: "en", localePrefix: "prefix-and-default", locales: LOCALES } as const;
 const AS_NEEDED = { ...PAD, localePrefix: "as-needed" } as const;
 
 describe("prefixUse: the fourth row", () => {
   it("the default 2 (both, unprefixed public), every other locale 1", () => {
-    expect(prefixUse("prefix_and_default", true)).toBe(2);
-    expect(prefixUse("prefix_and_default", false)).toBe(1);
+    expect(prefixUse("prefix-and-default", true)).toBe(2);
+    expect(prefixUse("prefix-and-default", false)).toBe(1);
   });
 });
 
@@ -70,7 +70,7 @@ describe("generated URLs are the as-needed ones", () => {
 });
 
 describe("incomingOp: the request's own URL keeps the default's prefix (no redirect)", () => {
-  it("prefix_and_default: kept only where the prefix names the selected locale", () => {
+  it("prefix-and-default: kept only where the prefix names the selected locale", () => {
     expect(incomingOp(PAD, "en", "en")).toBe(1);
     expect(finishUrl(PAD, "/about", "en", { op: incomingOp(PAD, "en", "en") })).toBe("/en/about");
     expect(incomingOp(PAD, undefined, "en")).toBe(0);
@@ -95,7 +95,7 @@ describe("selection: redirectOn and step 4 as under as-needed", () => {
     normalizeRoutingOptions({
       locales: LOCALES,
       defaultLocale: "en",
-      localePrefix: "prefix_and_default",
+      localePrefix: "prefix-and-default",
       localeDetection: redirectOn ? { redirectOn } : {},
     });
   const cookie = (value: string) => (source: LocaleDetectionSource) =>
@@ -125,7 +125,7 @@ describe("the option", () => {
   it("is the fourth value of localePrefix, normalized as written", () => {
     expect(() =>
       checkRoutingOptions(
-        { locales: LOCALES, defaultLocale: "en", localePrefix: "prefix_and_default" },
+        { locales: LOCALES, defaultLocale: "en", localePrefix: "prefix-and-default" },
         MIDDLEWARE_KEYS,
         "@comvi/gate",
       ),
@@ -134,9 +134,9 @@ describe("the option", () => {
       normalizeRoutingOptions({
         locales: LOCALES,
         defaultLocale: "en",
-        localePrefix: "prefix_and_default",
+        localePrefix: "prefix-and-default",
       }).localePrefix,
-    ).toBe("prefix_and_default");
+    ).toBe("prefix-and-default");
   });
 
   it("both adapters take it (lots D1-Next and D1-Nuxt)", () => {
@@ -145,13 +145,13 @@ describe("the option", () => {
       ["@comvi/nuxt", NUXT_ROUTING_KEYS],
     ] as const)
       expect(() =>
-        checkRoutingOptions({ localePrefix: "prefix_and_default" }, keys, pkg),
+        checkRoutingOptions({ localePrefix: "prefix-and-default" }, keys, pkg),
       ).not.toThrow();
   });
 
   it("an unknown mode lists the four", () => {
     expect(() =>
       checkRoutingOptions({ localePrefix: "sometimes" }, MIDDLEWARE_KEYS, "@comvi/gate"),
-    ).toThrow(/must be one of "always", "as-needed", "never", "prefix_and_default"\.$/);
+    ).toThrow(/must be one of "always", "as-needed", "never", "prefix-and-default"\.$/);
   });
 });

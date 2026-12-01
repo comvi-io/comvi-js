@@ -95,7 +95,7 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
     [
       "invalid_value",
       { localePrefix: "x" },
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
     ],
     [
       "invalid_value",
@@ -111,10 +111,10 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
     expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
   });
 
-  it("each valid value builds, prefix_and_default included", async () => {
+  it("each valid value builds, prefix-and-default included", async () => {
     await expect(
       setup({
-        localePrefix: "prefix_and_default",
+        localePrefix: "prefix-and-default",
         localePrefixes: { de: "/germany" },
         trustForwardedHost: true,
         domains: [
@@ -128,8 +128,8 @@ describe("the D1 options go straight to the core's check (core request R1)", () 
 });
 
 describe("5.11 without a map: every locale cloned, the default's records kept (C.1)", () => {
-  it("prefix_and_default", async () => {
-    await setup({ localePrefix: "prefix_and_default" });
+  it("prefix-and-default", async () => {
+    await setup({ localePrefix: "prefix-and-default" });
     const pages = PAGES();
     extendPagesHandler!(pages);
     expect(table(pages)).toEqual([

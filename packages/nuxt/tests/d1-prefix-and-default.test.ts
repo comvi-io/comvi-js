@@ -1,5 +1,5 @@
 /**
- * Lot D1-Nuxt item A, routing contract 5.11 (`localePrefix: "prefix_and_default"`): the default
+ * Lot D1-Nuxt item A, routing contract 5.11 (`localePrefix: "prefix-and-default"`): the default
  * locale answers with and without its prefix; links, canonical, hreflang and `x-default` are
  * unprefixed. The route table (design note C.1: every locale cloned AND the default's unprefixed
  * records kept, names per C.2) in the REAL vue-router 5 and 4, with and without a map; the route
@@ -45,7 +45,7 @@ const OPTIONS = {
   pathnames: MAP,
   locales: LOCALES,
   defaultLocale: "en",
-  localePrefix: "prefix_and_default" as const,
+  localePrefix: "prefix-and-default" as const,
 };
 
 const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
@@ -62,7 +62,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
 beforeEach(() => {
   resetMocks();
   mockRuntimeConfig.public.comvi.locales = LOCALES;
-  mockRuntimeConfig.public.comvi.localePrefix = "prefix_and_default";
+  mockRuntimeConfig.public.comvi.localePrefix = "prefix-and-default";
 });
 
 describe("5.11 route table with a map (C.1: every locale cloned, the default's records kept)", () => {

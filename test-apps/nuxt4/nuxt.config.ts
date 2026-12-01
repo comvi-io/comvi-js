@@ -32,7 +32,7 @@ const D2 = process.env.COMVI_E2E_D2 === "1";
  *   at the stand's fixed port, `alternateLinks: true`, the small map of the `never` variant and no
  *   root catch-all (beside the domain defaults' unprefixed records it is a build error);
  *   `COMVI_E2E_TRUST=1` adds `trustForwardedHost`;
- * - `COMVI_E2E_PAD=1`: `localePrefix: "prefix_and_default"`, `alternateLinks: { origin }`;
+ * - `COMVI_E2E_PAD=1`: `localePrefix: "prefix-and-default"`, `alternateLinks: { origin }`;
  * - `COMVI_E2E_PREFIXES=1`: `localePrefixes` (a dotted one included).
  */
 const DOMAINS = process.env.COMVI_E2E_DOMAINS;
@@ -52,7 +52,7 @@ const D1 = DOMAINS
     }
   : process.env.COMVI_E2E_PAD === "1"
     ? {
-        localePrefix: "prefix_and_default" as const,
+        localePrefix: "prefix-and-default" as const,
         alternateLinks: { origin: "https://example.com" },
       }
     : process.env.COMVI_E2E_PREFIXES === "1"

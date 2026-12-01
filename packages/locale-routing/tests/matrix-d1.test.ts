@@ -1,6 +1,6 @@
 /**
  * The contract matrix's D1 rows (5.4 domains with a `Host` column, 5.6 custom prefixes, 5.11
- * `prefix_and_default`, 5.9 the `Link` header), answered by the core alone, before either
+ * `prefix-and-default`, 5.9 the `Link` header), answered by the core alone, before either
  * adapter runs them (both pending): the model of the wired middleware, written once here with
  * the two plugin points (`routingPlugins`: the scope before selection, the hook on continued
  * responses), `incomingOp`, `domainRedirectUrl` and the cookie and status rules of lot A/D2.
@@ -46,7 +46,7 @@ const isD1 = (row: ResponseCase) =>
   !!row.settings.domains ||
   !!row.settings.localePrefixes ||
   !!row.settings.alternateLinks ||
-  row.settings.localePrefix === "prefix_and_default";
+  row.settings.localePrefix === "prefix-and-default";
 const rows = RESPONSE_CASES.filter(isD1);
 const same = (a: string, b: string) => a === b || a + "/" === b || a === b + "/";
 

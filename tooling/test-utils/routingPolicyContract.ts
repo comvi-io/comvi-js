@@ -363,7 +363,7 @@ export const COOKIE_CONTROL_CASES: readonly CookieCase[] = [
 
 /** The settings of a 2.4 row: the B6 vocabulary plus the prefix mode and the map. */
 export interface ResponseSettings extends RoutingPolicySettings {
-  localePrefix?: "always" | "as-needed" | "never" | "prefix_and_default";
+  localePrefix?: "always" | "as-needed" | "never" | "prefix-and-default";
   /** 5.6: custom prefixes by locale code */
   localePrefixes?: Record<string, string>;
   /** 5.4: the domains (Next: data in `defineRouting` plus `use: [domains()]`; Nuxt: the module key) */
@@ -526,7 +526,7 @@ const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
 
 /**
- * The rows of lot D1 (5.4 domains, 5.6 custom prefixes, 5.11 `prefix_and_default`, 5.9 the
+ * The rows of lot D1 (5.4 domains, 5.6 custom prefixes, 5.11 `prefix-and-default`, 5.9 the
  * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); both adapter
  * lots of D1 turned them on (lots D1-Next and D1-Nuxt).
  */
@@ -536,7 +536,7 @@ const DOMAINS = [
   { domain: "b.test", defaultLocale: "de", locales: ["de"] },
   { domain: "c.test:8080", defaultLocale: "fr", locales: ["fr", "uk"] },
 ];
-const PAD = { localePrefix: "prefix_and_default" } as const;
+const PAD = { localePrefix: "prefix-and-default" } as const;
 const UA = { localePrefixes: { uk: "/ua" } } as const;
 const LINKS_ABOUT =
   '<https://a.test/about>; rel="alternate"; hreflang="en", <https://a.test/de/about>; rel="alternate"; hreflang="de", <https://a.test/fr/about>; rel="alternate"; hreflang="fr", <https://a.test/uk/about>; rel="alternate"; hreflang="uk", <https://a.test/about>; rel="alternate"; hreflang="x-default"';
@@ -842,7 +842,7 @@ function D1_ROWS(): ResponseCase[] {
     {
       why: "5.4 × 5.11: on b.test /de/about (the domain's default with its prefix) is 200",
       kind: "document",
-      settings: { domains: DOMAINS, localePrefix: "prefix_and_default" },
+      settings: { domains: DOMAINS, localePrefix: "prefix-and-default" },
       request: { path: "/de/about", host: "b.test" },
       expected: page("de", "de"),
     },

@@ -36,11 +36,11 @@ describe("(a) Next 1, Nuxt R1: the shared check takes the D1 options of both ada
       }
   });
 
-  it("prefix_and_default is a mode of both adapters", () => {
+  it("prefix-and-default is a mode of both adapters", () => {
     for (const [pkg, keys] of ADAPTERS) {
       expect(ADAPTER_LATER_VALUES[pkg]).toBeUndefined();
       expect(() =>
-        checkRoutingOptions({ ...BASE, localePrefix: "prefix_and_default" }, keys, pkg),
+        checkRoutingOptions({ ...BASE, localePrefix: "prefix-and-default" }, keys, pkg),
       ).not.toThrow();
     }
   });
@@ -53,7 +53,7 @@ describe("(a) Next 1, Nuxt R1: the shared check takes the D1 options of both ada
           message: expect.stringContaining(
             "`" +
               place +
-              'localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+              'localePrefix` must be one of "always", "as-needed", "never", "prefix-and-default".',
           ),
         }),
       );

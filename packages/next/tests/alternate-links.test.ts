@@ -102,7 +102,7 @@ describe("5.9: the Link header without domains", () => {
   });
 
   it("5.11: /en/about is 200 and its header names /about for en and x-default", () => {
-    const links = parse(hit(withLinks({ localePrefix: "prefix_and_default" }), "/en/about").link);
+    const links = parse(hit(withLinks({ localePrefix: "prefix-and-default" }), "/en/about").link);
     expect(links.en!.pathname).toBe("/about");
     expect(links["x-default"]!.pathname).toBe("/about");
   });
