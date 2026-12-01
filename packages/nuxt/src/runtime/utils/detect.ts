@@ -68,9 +68,15 @@ export function detectLocale(
       if (source !== "accept-language") return undefined;
       // The matcher's answer is taken as-is, as in `@comvi/next`: one outside `locales`
       // ends detection and falls back to the default locale.
+      // The reselection (5.3) asks the header among the locales that pass `ok` only: a disabled
+      // locale is skipped, the source is still read (fix round S4).
       const value = header("accept-language");
       return value
-        ? (customAcceptLanguage ?? builtInAcceptLanguage)(value, locales, defaultLocale)
+        ? (customAcceptLanguage ?? builtInAcceptLanguage)(
+            value,
+            ok ? locales.filter(ok) : locales,
+            defaultLocale,
+          )
         : undefined;
     },
     slug,

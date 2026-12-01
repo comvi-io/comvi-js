@@ -270,3 +270,43 @@ describe("t 1: the page is switched off in the selected locale", () => {
     expect(getMockCookieWrites("comvi_locale").length).toBe(before);
   });
 });
+
+describe("fix S4: the reselection skips the disabled LOCALE, not the Accept-Language source", () => {
+  /** `always`, the module's table in a real router, a server document request. */
+  async function always(map: PathnamesMap, url: string, acceptLanguage: string) {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      { name: "only", path: "/only" },
+      { name: "about", path: "/about" },
+    ];
+    const { map: effective, tables } = generateRoutes(
+      pages,
+      { pathnames: map, locales: LOCALES, defaultLocale: "en", localePrefix: "always" },
+      {},
+    );
+    setPathnames(structuredClone(effective), { unprefixed: [], names: tables.names });
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockI18n(fakeInstance("en"));
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": acceptLanguage });
+    const r = router.resolve(url);
+    const result = (await middleware({
+      name: r.name,
+      path: r.path,
+      fullPath: url,
+      params: {},
+      matched: r.matched,
+      query: {},
+    })) as { path?: string; aborted?: { statusCode: number } } | undefined;
+    return result?.aborted ? 404 : (result?.path ?? 200);
+  }
+
+  it('"/only": { en: false }, Accept-Language en,de;q=0.5 → /de/only', async () => {
+    expect(await always({ "/only": { en: false } }, "/only", "en,de;q=0.5")).toBe("/de/only");
+  });
+
+  it("{ de: false }, Accept-Language de,uk;q=0.5 → /uk/about", async () => {
+    expect(await always({ "/about": { de: false } }, "/about", "de,uk;q=0.5")).toBe("/uk/about");
+  });
+});
