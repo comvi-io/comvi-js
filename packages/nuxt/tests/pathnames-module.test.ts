@@ -161,6 +161,8 @@ describe("5.3 in the module (lot C1): `false` validated with the core's table U"
     ["all_false", { pathnames: { "/about": { en: false, de: false } } }],
     ["false_param", { pathnames: { "/[x]": false } }],
     ["unprefixed_false", { localePrefix: "never", pathnames: { "/about": { de: false } } }],
+    // core review N1: a page outside i18n outranked in one locale only, in a prefixed mode
+    ["false_overlap", { pathnames: { "/b/[...x]": false, "/b/b/b": { en: "/b/a" } } }],
   ])("%s fails the build", async (code, options) => {
     expect(await codeOf(options)).toBe(code);
   });

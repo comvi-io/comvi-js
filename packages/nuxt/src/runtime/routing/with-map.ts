@@ -15,7 +15,6 @@ import {
   formatUrl,
   outsideI18n,
   pageUrl,
-  pathIn,
   resolveHref,
   splitPathAndSuffix,
   pathOf,
@@ -67,9 +66,12 @@ export const pageOf = (rest: string, decode: string, render: string): Resolved =
  */
 export const slugOf = (rest: string): string | undefined => slugLocale(compiled(), rest);
 
-/** The page has a URL in `locale` (the ONE reselection's test, 5.3). */
-export const hasUrl = (page: PageRef, locale: string): boolean =>
-  pathIn(compiled(), page, locale) !== undefined;
+/**
+ * The page has a URL in `locale` (the ONE reselection's test, 5.3; the core's recipe: its
+ * `pageUrl` is not `""`, so a URL whose first segment would read as a locale prefix is none).
+ */
+export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
+  pageUrl(compiled(), config, page, locale) !== "";
 
 export const publicPath = (page: PageRef | undefined, rest: string, render: string): string =>
   page ? pathOf(compiled(), page, render)! + trailing(rest) : rest;

@@ -152,6 +152,16 @@ describe("useLocaleParams", () => {
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hello");
   });
 
+  it("a misspelt name is the core's param_unknown (surfaced, not caught); undefined keeps the value", () => {
+    on("/blog/hello");
+    useLocaleParams({ de: { slugg: "hallo" } } as never);
+    expect(() => useSwitchLocalePath()("de")).toThrow(
+      expect.objectContaining({ code: "param_unknown" }),
+    );
+    useLocaleParams({ de: { slug: undefined } });
+    expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hello");
+  });
+
   it("a value the core refuses is the core's error", () => {
     on("/blog/hello");
     useLocaleParams({ de: { slug: ".." } });

@@ -74,7 +74,7 @@ export interface RoutingApi {
   /** Under `never`: the one locale whose record a locale-free path is (5.10). */
   slugOf(rest: string): string | undefined;
   /** The page has a URL in `locale` (5.3: the reselection keeps only such a locale). */
-  hasUrl(page: PageRef, locale: string): boolean;
+  hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string;
   /**

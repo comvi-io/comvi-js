@@ -141,12 +141,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Switched off in the selected locale: from the prefix 404; else ONE reselection, the same
     // sources in the same order, a locale kept only where the page has a URL.
     if (urlLocale) return notFound();
-    const again = detectLocale(
-      routing,
-      { ...input, ok: (l) => hasUrl(r, l) },
-      resolveAcceptLanguage,
-    );
-    if (!hasUrl(r, again.locale)) return notFound();
+    const config = { locales, defaultLocale, localePrefix };
+    const ok = (l: string) => hasUrl(r, l, config);
+    const again = detectLocale(routing, { ...input, ok }, resolveAcceptLanguage);
+    if (!ok(again.locale)) return notFound();
     detected = again;
     page = { t: 0, key: r.key, captures: r.captures, via: 2 };
     reselected = true;

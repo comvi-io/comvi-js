@@ -406,7 +406,9 @@ A locale `false` for a page:
   without `href` or handlers, that does nothing;
 - leaves the locale out of hreflang (and out of `x-default` when it is the default locale).
 
-`false` in every locale is an error (`all_false`): write `false` for the page. Under
+`false` in every locale is an error (`all_false`): write `false` for the page. Another page's path
+that meets a page `false` must be the same in every locale and as its key (`false_overlap`): the
+page `false` has one URL, read in whichever locale the request has. Under
 `localePrefix: "never"` a locale cannot be `false` (`unprefixed_false`): one URL serves every
 locale.
 
@@ -423,7 +425,8 @@ useLocaleParams(() => ({ de: { slug: post.value!.slugs.de } }));
 </script>
 ```
 
-The values are decoded; a param a locale does not give keeps its value on screen. They belong to
+The values are decoded; a name the page's path does not have is an error (`param_unknown`), and
+`undefined`, like a param a locale does not give, keeps the value on screen. They belong to
 the page that set them, which is the page on screen at its URL: another page never uses them, and
 they are cleared when the app navigates away. On the server they live with the request.
 Named limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a

@@ -292,6 +292,10 @@ async function respond(
     const link = mount(NuxtLinkLocale, { props: { to: from!, locale: switchTo } });
     expect(link.find("a").attributes("aria-disabled")).toBe("true");
     expect(link.find("a").attributes("href")).toBeUndefined();
+    // `switchBy: "prefetch"`: only a NuxtLink prefetches; the inert link is a plain <a>.
+    // `switchBy: "push"`: Nuxt has no router wrapper; the app's `navigateTo(url)` gets "" from
+    // the same helpers (checked above) and the README says to skip it (`v-if`).
+    expect(link.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
     return { ...stay, cookie: null };
   }
   const run = await runMiddleware(comvi, request, startLocale, settings.pathnames, real);
@@ -299,10 +303,10 @@ async function respond(
   let locale: string | null = run.locale;
   // 5.3: a request that bypasses i18n leaves the instance where it was, whatever locale it
   // starts in: run again from another locale; two different ends are no locale at all.
-  if (!result && run.calls.length === 0) {
+  if (!result?.aborted && run.calls.length === 0) {
     const other = comvi.locales.find((l) => l !== startLocale)!;
     const again = await runMiddleware(comvi, request, other, settings.pathnames, real);
-    if (!again.result && again.calls.length === 0 && again.locale !== locale) locale = null;
+    if (again.calls.length === 0 && again.locale !== locale) locale = null;
   }
   if (real && run.route.name !== undefined)
     setMockRoute({
