@@ -402,3 +402,16 @@ describe("review S1: `false` with domains", () => {
     ).not.toThrow();
   });
 });
+
+describe("review S4b: the app's own detector with domains", () => {
+  it("a valid answer the host serves is kept; one it does not serve, or an invalid one, is the HOST's default", async () => {
+    const { customLocale } = await import("../src/index");
+    const scope = domainScope(DOMAINS, "b.test");
+    expect(customLocale("de", LOCALES, "en", scope)).toEqual({ locale: "de", via: "custom" });
+    expect(customLocale("en", LOCALES, "en", scope)).toEqual({ locale: "de", via: "custom" });
+    expect(customLocale("xx", LOCALES, "en", scope)).toEqual({ locale: "de", via: "custom" });
+    expect(customLocale("fr", LOCALES, "en")).toEqual({ locale: "fr", via: "custom" });
+    expect(customLocale("xx", LOCALES, "en")).toEqual({ locale: "en", via: "custom" });
+    expect(customLocale(undefined, LOCALES, "en", scope)).toBeUndefined();
+  });
+});

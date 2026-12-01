@@ -19,6 +19,7 @@ import {
 import {
   alternateLinks,
   checkLocalePrefixes,
+  customLocale,
   hasUrl,
   checkUse,
   compilePathnames,
@@ -98,13 +99,16 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
     localePrefixes: prefixes,
     localeDetection: normalizeLocaleDetection(settings.localeDetection),
   };
-  const selected = selectLocale(config, request.path, read, undefined, { scope: scope.scope });
+  // step 1 (review S4b): the app's detector, the host's default as its fallback
+  const selected =
+    customLocale(row.detectLocale, locales, "en", scope.scope) ??
+    selectLocale(config, request.path, read, undefined, { scope: scope.scope });
   let locale = selected.locale;
   let reselected = false;
   const r = c && resolvePath(c, rest, urlLocale ?? locale, plugins.unprefixed, locale);
   if (r && r.t === 2) throw new Error("no D1 row has a page outside i18n");
   // the routing's own 404 (5.3): a page switched off in the prefix's locale; no Link header
-  if (r && r.t === 1 && urlLocale)
+  if (r && r.t === 1 && (urlLocale || row.detectLocale))
     return { status: 404, location: null, locale, cookie: null, link: null };
   let page = r && r.t === 0 ? r : undefined;
   if (r && r.t === 1) {
@@ -190,7 +194,10 @@ describe("matrix rows of D1, through the core", () => {
         rows.some((r) => r.why.startsWith(group)),
         group,
       ).toBe(true);
-    for (const row of rows) expect(row.differs?.next && row.differs?.nuxt).toMatch(/^pending/);
+    for (const row of rows) {
+      expect(row.differs?.next).toMatch(/^pending/);
+      expect(row.differs?.nuxt).toMatch(/^(pending|next only)/);
+    }
   });
 
   it.each(rows)("$why", (row) => {

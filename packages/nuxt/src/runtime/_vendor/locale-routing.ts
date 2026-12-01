@@ -712,6 +712,27 @@ export function selectLocale(
   return { locale: defaultLocale, via: implied && !found ? "implied" : "default" };
 }
 
+/**
+ * Step 1 of routing contract 2.4, the app's own detector (Next's `detectLocale`), the same rule
+ * with and without domains (review S4b): `undefined` when it answered nothing (the shared steps
+ * follow); an answer the host serves (`scope`'s locales, else every configured one) is the
+ * locale; any other answer, an invalid one or a valid one the host does not serve, is the HOST's
+ * default (`scope`'s, else `defaultLocale`): never a redirect to another domain.
+ */
+export function customLocale(
+  answer: string | undefined,
+  locales: readonly string[],
+  defaultLocale: string,
+  scope?: { defaultLocale: string; locales: readonly string[] },
+): SelectedLocale | undefined {
+  if (!answer) return undefined;
+  const served = scope ? scope.locales : locales;
+  return {
+    locale: served.includes(answer) ? answer : scope ? scope.defaultLocale : defaultLocale,
+    via: "custom",
+  };
+}
+
 /** A redirect status `redirectStatusCode` accepts (routing contract 5.9). */
 export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
 /** The statuses `redirectStatusCode` accepts; anything else is `invalid_value`. */

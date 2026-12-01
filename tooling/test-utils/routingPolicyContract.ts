@@ -807,7 +807,43 @@ function D1_ROWS(): ResponseCase[] {
       },
     },
   ];
-  return rows.map((row) => ({ ...row, differs: PENDING_D1 }));
+  // review S4b: step 1 (Next's `detectLocale`) with domains, the HOST's default as its fallback
+  const detector: Array<Omit<ResponseCase, "differs">> = [
+    {
+      why: "5.4 × step 1: a detector answer the host does not serve (en on b.test) is the host's default",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "b.test" },
+      detectLocale: "en",
+      expected: page("de", "de"),
+    },
+    {
+      why: "5.4 × step 1: an invalid detector answer is the host's default, not the top default",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "b.test" },
+      detectLocale: "xx",
+      expected: page("de", "de"),
+    },
+    {
+      why: "5.4 × step 1: a detector answer the host serves is kept (de on a.test)",
+      kind: "document",
+      settings: { domains: DOMAINS },
+      request: { path: "/about", host: "a.test" },
+      detectLocale: "de",
+      expected: { ...to("/de/about", "de", "de"), then: page("de") },
+    },
+  ];
+  return [
+    ...rows.map((row) => ({ ...row, differs: PENDING_D1 })),
+    ...detector.map((row) => ({
+      ...row,
+      differs: {
+        next: PENDING_D1.next,
+        nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
+      },
+    })),
+  ];
 }
 
 export const RESPONSE_CASES: readonly ResponseCase[] = [
