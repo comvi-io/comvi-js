@@ -2,7 +2,7 @@
 "@comvi/nuxt": minor
 ---
 
-`comvi.pathnames`: localized paths for pages, under `localePrefix: "as-needed"` and `"always"`.
+`comvi.pathnames`: localized paths for pages, in every `localePrefix` mode.
 
 - The key is the page's path as its file names it; a locale's value renames its literal segments (`"/blog/[slug]": { de: "/artikel/[slug]" }`). `[name]`, `[[name]]` and `[...name]` keep their place and name. The module builds the locale routes from the map, case-sensitive, and checks it against the pages at build time: a key with no page, a route name ending in `___<locale>` or `___default`, two pages with one route name, and an `alias` of an unlisted page that matches the map stop the build. A page outside the map that overlaps it is listed by the module itself.
 - The route middleware redirects a URL that names a page by its key or by another locale's path once (307) to the page's path in the locale, and to the page that owns the URL (`/de/neu/sale` → `/de/rabatt` when `/news/sale` has its own path).
@@ -12,4 +12,7 @@
 - The locale cookie is written by the route middleware, after the page is resolved (the plugin no longer writes it). An app without `pathnames` ships no matcher and no route name table.
 - Route names come from the module's table: `useLocalePath({ name })` reads a name from its end (`a___b___de` is the page `a___b`).
 - `useLocaleHead()` emits no hreflang alternates under `localePrefix: "never"`, where one URL serves every locale; the canonical stays.
-- `pathnames` with `localePrefix: "never"` throws "not available yet" until a later 0.8 release.
+- `false` (routing contract 5.3): `"/admin": false` takes a page out of i18n (one unprefixed route at its own path in every mode, served without a locale or a cookie, 404 under a prefix, linked by its own path, no switch and no alternates); `{ de: false }` switches a page off in a locale (no route there: 404 from the prefix, one reselection of a detected locale with no cookie written, `""` from the path helpers, an inert `<NuxtLinkLocale>`, no alternate). `all_false`, `false_param`, `unprefixed_false` and the module's `false_nested` stop the build.
+- `localePrefix: "never"` with `pathnames`: one unprefixed route table (the default locale's paths, then each locale's that differ, named `N___L___default`); a path one locale alone has names that locale on a first visit; a switch carries the prefix once.
+- A named route of a page of the map is a template: `{ name, params }`, params decoded and encoded once per segment; `param_missing`, `param_value`, `param_kind` throw.
+- `useLocaleParams(value)` (new, auto-imported; type `LocaleParams`): translated parameter values of the page on screen for the switch, `<NuxtLinkLocale locale>` links to the page and hreflang.

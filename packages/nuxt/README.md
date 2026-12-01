@@ -330,7 +330,11 @@ a locale's root: `/de/` redirects to `/de`, with a map or without one.
 (`/blog/hello`), a literal path that one page has in some locale (`/ueber-uns`), or a named route
 (`{ name: "blog-slug", params }`), and return the path in the target locale. A path that matches
 another locale's PATTERN (`/artikel/hello`) is not read as that page: write the page's own path
-or its name. `useSwitchLocalePath()` and `useLocaleHead()` read the page on screen by its route,
+or its name. A named route of a page of the map is a template: `{ name: "blog-slug", params: {
+slug: "a/b" } }` gives `/de/artikel/a%2Fb`. Its params are decoded strings (a list for `[...name]`),
+encoded once per segment; a missing required param, an empty, `.` or `..` value, a list for a
+single param or a value that is not a string throws (`param_missing`, `param_value`,
+`param_kind`). `useSwitchLocalePath()` and `useLocaleHead()` read the page on screen by its route,
 so its params carry over; canonical and hreflang name each locale's own path, and a locale where
 that path is another page's gets no alternate. Under `localePrefix: "never"` one URL serves every
 locale: `useLocaleHead()` writes the canonical and no hreflang.
@@ -348,15 +352,112 @@ The module checks the map against your pages at build time, and stops the build 
 - a root optional page (`[[x]].vue`) sits beside the map: write `[x].vue`;
 - Nuxt does not scan page meta (3.7–3.9, or `experimental.scanPageMeta: false`) and a page sets
   `name`, `path`, `alias` or `redirect` in `definePageMeta`;
-- `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect.
+- `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect;
+- a page is `false` (wholly, or in a locale) and has child pages, or a child page is `false` as a
+  whole (`false_nested`): nested pages share their parent's route.
 
 A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
 is listed by the module, as if written with `{}`, follows the same rules and is case-sensitive like
 the map's pages; a root catch-all is then every locale's own path for any URL no other page has.
 `[...name]` also matches the empty path, as Nuxt's own catch-all does, except at the root. A URL
 that differs only in case from a page that overlaps nothing of the map still reaches that page.
-`pathnames` with `localePrefix: "never"` arrives in a later 0.8 release and stops the build until
-then.
+
+### Pages outside i18n and locales switched off
+
+`false` takes a page out of i18n, `{ de: false }` switches it off in one locale:
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de", "fr"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    pathnames: {
+      "/admin": false,
+      "/about": { de: false, fr: "/a-propos" },
+    },
+  },
+});
+```
+
+A page `false`:
+
+- has one URL, its own path (`/admin`), in every mode: the module does not copy it into the
+  locales and keeps it under `always`; the URL is case-sensitive;
+- is served without i18n at that URL: no locale chosen, no cookie written, no redirect;
+- answers 404 under a locale prefix (`/de/admin`);
+- does not cover deeper paths (`/admin/users` is an ordinary page); `"/admin/[...path]": false`
+  takes a whole section out, `/admin` itself included (`[...name]` matches the empty path);
+  `/Admin` or a path that does not decode (`/admin/%ZZ`) is not that page and goes through i18n;
+- starts with a literal segment (`/[x]` cannot be `false`: `false_param`);
+- is linked by its own path from every locale (`localePath("/admin", "de")` is `/admin`); a switch
+  to another locale on it has no URL; it has no canonical and no hreflang.
+
+A locale `false` for a page:
+
+- gets no route of the page: `/de/about` answers 404;
+- is never chosen for that page by detection: `/about` with a `de` cookie under `redirectOn:
+"all"` reads the same sources again, skipping `de` (here the default `en`), and writes no
+  cookie; with no locale left the answer is 404 (in the locale first chosen);
+- gives `""` from `useLocalePath()`, `useSwitchLocalePath()` and a named route, with no warning,
+  and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`;
+- makes `<NuxtLinkLocale locale="de">` an inert link: an `<a role="link" aria-disabled="true">`
+  without `href` or handlers, that does nothing;
+- leaves the locale out of hreflang (and out of `x-default` when it is the default locale).
+
+`false` in every locale is an error (`all_false`): write `false` for the page. Under
+`localePrefix: "never"` a locale cannot be `false` (`unprefixed_false`): one URL serves every
+locale.
+
+### Translated parameter values: `useLocaleParams`
+
+A page whose params differ by locale (a slug from a CMS) names them with `useLocaleParams()`; the
+language switch, a `<NuxtLinkLocale locale>` link to the page and hreflang use them:
+
+```vue title="pages/blog/[slug].vue"
+<script setup lang="ts">
+const route = useRoute();
+const { data: post } = await useFetch(`/api/posts/${route.params.slug}`);
+useLocaleParams(() => ({ de: { slug: post.value!.slugs.de } }));
+</script>
+```
+
+The values are decoded; a param a locale does not give keeps its value on screen. They belong to
+the page that set them, which is the page on screen at its URL: another page never uses them, and
+they are cleared when the app navigates away. On the server they live with the request.
+Named limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a
+layout) has the slug on screen in the server HTML, and the translated slug once the page has
+hydrated. A switch inside the page, and hreflang, have it in the server HTML.
+
+### `localePrefix: "never"`
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    localePrefix: "never",
+    timeZone: "UTC",
+    pathnames: {
+      "/about": { de: "/ueber-uns" },
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+    },
+  },
+});
+```
+
+With `never`, every locale's paths share one unprefixed URL table: the default locale's paths,
+then each locale's that differ (`/about` and `/ueber-uns` both exist). On a first visit, a path
+that one locale alone has names that locale, before `Accept-Language` and also with detection
+off; a cookie wins over it (`/ueber-uns` with an `en` cookie redirects to `/about`). A switch
+carries the locale's prefix once (`/de/about`), which records the choice and redirects to the
+public path (`/ueber-uns`). Two pages may share a path across locales only as the same page: the
+build checks it. There is no hreflang.
+
+Named limit: a prefix is removed once per request; `/de/en/about` takes two redirects, one per
+leading locale code.
 
 Limits:
 
@@ -365,6 +466,8 @@ Limits:
 - On Nuxt 3.7 a build error of the module exits 0 without `.output` (Nuxt's own handling of a
   failing routes template): a CI should check that `.output` exists.
 - A `definePageMeta` route field whose value is computed (not a literal) is not detected.
+- `useTranslation(event)` in a server route does not read the locale of a path under `never`
+  (a server route is not a page).
 
 ## Limits
 

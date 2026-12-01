@@ -37,8 +37,7 @@ integration meets the request (an H3 event against Next's request APIs).
 
 **Shared options share names.** An option present in both has the same name, values and default. A
 capability present in one only is a documented limitation of the other, until the release that
-brings it (`pathnames` with `localePrefix: "never"` in Nuxt: the module validates the map and
-throws "not available yet" until lot C1). A name is not shared when the meaning differs.
+brings it. A name is not shared when the meaning differs.
 
 ### Shared, with one implementation
 
@@ -149,6 +148,17 @@ decisions as implemented:
 
 ### Named differences and limits
 
+- **5.3 and 5.2 (lot C1, Nuxt, 2026-12-01).** The same answers as Next, through the same core:
+  a page outside i18n bypasses i18n at its own URL, 404s under a prefix, is one unprefixed record
+  of the route table (Next: a file outside `app/[locale]`); a locale switched off 404s from the
+  prefix, otherwise one reselection; path helpers `""`, the link inert. Nuxt-only: a page `false`
+  (wholly, or in a locale) cannot have child pages, nor can a child page be `false` as a whole
+  (`false_nested`: a nested record shares its parent's route). The template form of a link is the
+  named route `{ name, params }` (Next: `{ pathname, params }`); its params go through the same
+  encoder and errors. Translated values: `useLocaleParams(value)` (Next: `<LocaleParams value>`);
+  a switch rendered before the page sets them (in `app.vue` or a layout) has the slug on screen
+  in the server HTML until hydration.
+
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
   difference between the adapters: in Nuxt by module keys (`domains: [...]`,
   `alternateLinks: true`), since the module knows the configuration at build time and leaves out
@@ -252,7 +262,9 @@ localized slug of exactly one locale (not a slug two locales share, not another 
 that locale, ranked just before `accept-language` in `localeDetection.order`. So "resolved from the
 cookie" still holds whenever the cookie is set (default order); a visitor without one gets the slug's locale rather
 than a redirect to the default locale's URL, and with `localeDetection: false` the slug decides.
-Nuxt's `pathnames` with `never` is lot C1, so its row is unchanged.
+Since lot C1 (2026-12-01) Nuxt does the same: the route middleware and the plugin pass the slug's
+locale to the shared selection (`detect.ts`); `useTranslation(event)` in a server route does not
+read it (a server route is not a page).
 
 Since 0.8 the mechanism is the same: a named switch goes to the locale-prefixed URL in both
 (above). Before, Nuxt's middleware, which runs in the browser on every navigation, recognised a
