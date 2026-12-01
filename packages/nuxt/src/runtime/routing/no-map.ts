@@ -9,14 +9,15 @@ import {
   splitLocalePrefix,
   type Alternates,
 } from "../_vendor/locale-routing";
-import { switchPath } from "../utils/locale-path";
+import { urlIn } from "../utils/locale-path";
 import { parseRouteName, routeNameOf } from "./names";
 import type { RouteLike, RoutingConfig } from "./names";
 
 const rest = (pathname: string, config: RoutingConfig) =>
-  splitLocalePrefix(pathname, config.locales).rest;
+  splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
 
 export const pageOf = (): undefined => undefined;
+export const compiledMap = (): undefined => undefined;
 export const hasUrl = (): boolean => true;
 export const slugOf = (): undefined => undefined;
 /** Never called without a map (`pageOf` answers nothing). */
@@ -46,16 +47,28 @@ export function routeNameIn(name: string, locale: string, config: RoutingConfig)
   );
 }
 
-const switched = (url: string, locale: string, c: RoutingConfig, sw?: boolean) =>
-  sw ? switchPath(url, locale, c) : url;
-
 export const routeUrl = (
   _route: RouteLike,
   pathname: string,
   locale: string,
   c: RoutingConfig,
-  sw?: boolean,
-): string => switched(finishUrl(c, rest(pathname, c), locale), locale, c, sw);
+  sw = false,
+): string => {
+  const at = urlIn(c, sw, locale);
+  return finishUrl(at.routing, rest(pathname, c), locale, at.o);
+};
+
+/**
+ * The core's `pathAlternates` without its domains step unless the app has domains: each locale's
+ * SEO URL (`op` 2, on its home with `destOf`), one hreflang per URL through `oneUrl` (review N7),
+ * which only `#build/comvi.hosts` with domains supplies (an app without them ships none of it).
+ */
+export const pathOnly = (c: RoutingConfig, path: string, locale: string, langs: boolean) => {
+  const out = collectAlternates(c.locales, c.defaultLocale, locale, langs, (l) =>
+    finishUrl(c, path, l, { op: 2, dest: c.destOf && c.destOf(l, 2) }),
+  );
+  return c.oneUrl ? c.oneUrl(out) : out;
+};
 
 export const alternates = (
   _route: RouteLike,
@@ -63,13 +76,13 @@ export const alternates = (
   locale: string,
   c: RoutingConfig,
   langs: boolean,
-): Alternates =>
-  collectAlternates(c.locales, c.defaultLocale, locale, langs, (l) =>
-    finishUrl(c, rest(pathname, c), l, { op: 2 }),
-  );
+): Alternates => pathOnly(c, rest(pathname, c), locale, langs);
 
-export function localizeHref(href: string, locale: string, c: RoutingConfig, sw?: boolean): string {
+export function localizeHref(href: string, locale: string, c: RoutingConfig, sw = false): string {
   const q = href.search(/[?#]/);
-  const url = finishUrl(c, q < 0 ? href : href.slice(0, q), locale) + (q < 0 ? "" : href.slice(q));
-  return switched(url, locale, c, sw);
+  const at = urlIn(c, sw, locale);
+  return (
+    finishUrl(at.routing, q < 0 ? href : href.slice(0, q), locale, at.o) +
+    (q < 0 ? "" : href.slice(q))
+  );
 }

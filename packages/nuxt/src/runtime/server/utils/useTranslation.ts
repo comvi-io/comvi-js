@@ -12,6 +12,7 @@ import type { BareCall, NotDeclared, U2I } from "@comvi/core/internal";
 import { useRuntimeConfig } from "#imports";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
+import { hosts } from "#comvi/hosts";
 import type { NuxtI18nRuntimeConfig } from "../../../types";
 import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
@@ -126,13 +127,20 @@ export async function useTranslation<NS extends string = "default">(
   const path = (event.path || "/").split("?")[0]!;
   const target =
     locale ??
-    extractLocaleFromPath(path, locales) ??
+    extractLocaleFromPath(path, locales, routing.localePrefixes) ??
     detectLocale(
       routing,
       {
         query: getQuery(event),
         cookie: localeCookie ? getCookie(event, localeCookie.name) : undefined,
         header: (name) => getHeader(event, name),
+        // 5.4: the locales of the request's host (`#comvi/hosts`: none without `comvi.domains`).
+        scope: hosts?.request(
+          routing,
+          hosts.host((name) => getHeader(event, name)),
+          "https:",
+          "",
+        ).scope,
       },
       resolveAcceptLanguage,
     ).locale;

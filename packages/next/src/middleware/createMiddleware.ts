@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   canonicalOf,
   checkLocalePrefixes,
+  checkRoutingOptions,
   checkUse,
   compilePathnames,
   customLocale,
+  domainRedirectUrl,
   encodePath,
   finishUrl,
   MIDDLEWARE_KEYS,
@@ -29,7 +31,7 @@ import {
   type RoutingPlugin,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { checkOptions, checkReserved } from "../routing/options";
+import { checkReserved } from "../routing/reserved";
 import { DOMAIN_HEADER, helperProtocol } from "../routing/headers";
 
 declare const __DEV__: boolean;
@@ -82,7 +84,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   // sees (`localeDetection.*`, `detectLocale`, `use`) and a config passed here without
   // `defineRouting` are therefore checked in development only: in production such an
   // invalid map may throw here, throw on a request, or route to the wrong page.
-  if (__DEV__) checkOptions(config, MIDDLEWARE_KEYS);
+  if (__DEV__) checkRoutingOptions(config, MIDDLEWARE_KEYS, "@comvi/next");
   const {
     locales,
     defaultLocale,
@@ -285,7 +287,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (queryParam && request.nextUrl.searchParams.has(queryParam))
         search = setQueryParamInSuffix(search, queryParam, locale);
       const away = NextResponse.redirect(
-        finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest }) + search,
+        domainRedirectUrl(routing, path, locale, dest) + search,
         307,
       );
       away.headers.set(LOCALE_HEADER, locale);
@@ -294,9 +296,12 @@ export function createMiddleware(config: MiddlewareConfig) {
     const requestHeaders = forward(request).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
     // 5.4: the request's domain for the links a Server Component renders (the `domains`
-    // plugin's: a configured domain's host, else ""); a client's own value is removed above.
-    const domain = (scope as { domain?: string }).domain;
-    if (domain !== undefined) requestHeaders.set(DOMAIN_HEADER, domain);
+    // plugin's scope: the configured origin of the request's domain, else ""), sent as a TOKEN,
+    // the configured host only (the server maps it back to `routing.domains`, never parses a
+    // URL out of a header); a client's own value is removed above.
+    const origin = scope.origin;
+    if (origin !== undefined)
+      requestHeaders.set(DOMAIN_HEADER, origin && origin.slice(origin.indexOf("//") + 2));
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix_and_default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);

@@ -7,6 +7,8 @@ import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { hasPrefixes } from "../_vendor/locale-routing";
+import { useRouting } from "../utils/routing";
 
 export interface LocaleHeadOptions {
   /**
@@ -69,9 +71,8 @@ export interface LocaleHeadOptions {
  */
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
-  const { locales, localeObjects, defaultLocale, localePrefix, trailingSlash } =
-    config.public.comvi;
-  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
+  const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
+  const settings = useRouting().routing;
   const current = useLocale();
   const route = useRoute();
   const currentParams = useCurrentParams();
@@ -169,7 +170,8 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
           route.path,
           currentLocale,
           settings,
-          localePrefix !== "never",
+          // one URL serves every locale under `never`, unless domains spread them (5.4)
+          hasPrefixes(localePrefix) || !!settings.destOf,
           values,
         ),
       };
@@ -192,15 +194,17 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
           alternates.languages = languages;
         }
       }
+      // With `comvi.domains` every URL is absolute already, on its locale's home (5.4).
+      const at = (href: string) => (/^[a-z][a-z\d+.-]*:/i.test(href) ? href : baseUrl + href);
       if (addCanonical && alternates.canonical) {
-        link.push({ rel: "canonical", href: baseUrl + alternates.canonical });
+        link.push({ rel: "canonical", href: at(alternates.canonical) });
       }
       if (addAlternateLinks) {
         for (const [locale, href] of Object.entries(alternates.languages ?? {})) {
           link.push({
             rel: "alternate",
             hreflang: locale === "x-default" ? locale : localeObjects[locale]?.language || locale,
-            href: baseUrl + href,
+            href: at(href),
           });
         }
       }

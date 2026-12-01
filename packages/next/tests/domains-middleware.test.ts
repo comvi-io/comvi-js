@@ -112,10 +112,14 @@ describe("5.4: configuration", () => {
     ).not.toThrow();
   });
 
-  it('domains with next.config output: "export" is domain_export (a build error); without, fine', () => {
+  it('domains with next.config output: "export" is domain_static (a build error); without, fine', () => {
     vi.stubEnv("__NEXT_CONFIG_OUTPUT", "export");
     expect(() => defineRouting({ ...BASE, domains: DOMAINS, use: [domains] })).toThrow(
-      expect.objectContaining({ code: "domain_export" }),
+      expect.objectContaining({
+        code: "domain_static",
+        message:
+          '[@comvi/next] `domains` cannot be used with a static build, which has no server to read the request\'s host (next.config `output: "export"`): build for a server, or remove the domains.',
+      }),
     );
     expect(() => defineRouting(BASE)).not.toThrow();
   });

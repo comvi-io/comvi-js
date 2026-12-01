@@ -527,12 +527,9 @@ const ALL = { redirectOn: "all" } as const;
 
 /**
  * The rows of lot D1 (5.4 domains, 5.6 custom prefixes, 5.11 `prefix_and_default`, 5.9 the
- * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); each
- * adapter lot of D1 turns them on (Next: on, lot D1-Next).
+ * `Link` header): the core answers them (`locale-routing/tests/matrix-d1.test.ts`); both adapter
+ * lots of D1 turned them on (lots D1-Next and D1-Nuxt).
  */
-const PENDING_D1 = {
-  nuxt: "pending: the Nuxt adapter lot of D1 (module keys `domains`, `alternateLinks`, localePrefixes, prefix_and_default: `later` in the module until it lands)",
-};
 /** 5.4: a.test (en, also de), b.test (home of de), c.test:8080 (fr, uk). */
 const DOMAINS = [
   { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
@@ -599,6 +596,13 @@ function D1_ROWS(): ResponseCase[] {
       expected: page("uk", "uk"),
     },
     {
+      why: "5.6: without localePrefixes, /ua/about names no locale (the default's path)",
+      kind: "document",
+      settings: {},
+      request: { path: "/ua/about" },
+      expected: page("en"),
+    },
+    {
       why: "5.6: /uk/about with the prefix /ua is no locale: it goes as written (the default's path; the framework decides its 404)",
       kind: "document",
       settings: UA,
@@ -626,6 +630,13 @@ function D1_ROWS(): ResponseCase[] {
       settings: { domains: DOMAINS },
       request: { path: "/de/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "de" } },
       expected: page("de"),
+    },
+    {
+      why: "5.4: without domains the host chooses nothing (b.test is the default's)",
+      kind: "document",
+      settings: {},
+      request: { path: "/about", host: "b.test" },
+      expected: page("en"),
     },
     {
       why: "5.4: step 4 on b.test gives the domain's default",
@@ -896,7 +907,8 @@ function D1_ROWS(): ResponseCase[] {
     },
   ];
   return [
-    ...rows.map((row) => ({ ...row, differs: PENDING_D1 })),
+    // lots D1-Next and D1-Nuxt turned every row on (Nuxt: both runner modes)
+    ...rows,
     ...detector.map((row) => ({
       ...row,
       differs: {

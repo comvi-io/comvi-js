@@ -74,6 +74,8 @@ export default defineConfig({
       "#build/comvi.detection": resolve(__dirname, "./tests/mocks/comvi-detection.ts"),
       "#build/comvi.pathnames-data": resolve(__dirname, "./tests/mocks/comvi-pathnames-data.ts"),
       "#build/comvi.pathnames": resolve(__dirname, "./tests/mocks/comvi-pathnames.ts"),
+      "#build/comvi.hosts": resolve(__dirname, "./tests/mocks/comvi-hosts.ts"),
+      "#comvi/hosts": resolve(__dirname, "./tests/mocks/comvi-hosts.ts"),
       "#components": resolve(__dirname, "./tests/mocks/nuxt-components.ts"),
       // The Nitro build's names for the same generated modules, and Nitro's own
       // auto-import entry: what the server utility imports.

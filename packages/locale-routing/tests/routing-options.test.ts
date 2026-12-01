@@ -86,7 +86,9 @@ describe("the allowed-key lists", () => {
       await import("../src/index");
     for (const key of DEFINE_ROUTING_KEYS) {
       expect(MIDDLEWARE_KEYS).toContain(key);
-      expect(NUXT_ROUTING_KEYS).toContain(key);
+      // `use` takes imported functions, which do not serialize in nuxt.config (the named difference)
+      if (key !== "use") expect(NUXT_ROUTING_KEYS).toContain(key);
     }
+    expect(NUXT_ROUTING_KEYS).not.toContain("use");
   });
 });

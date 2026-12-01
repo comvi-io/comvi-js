@@ -1,17 +1,19 @@
 import {
   checkFrameworkSlash,
   checkLocalePrefixes,
+  checkRoutingOptions,
+  checkStaticBuild,
   checkUse,
   compilePathnames,
+  DEFINE_ROUTING_KEYS,
   resolvePath,
   routingPlugins,
-  validateDomains,
   validatePathnames,
   type PathnamesMap,
   type PluginRouting,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
-import { checkExport, checkOptions, checkReserved, ROUTING_KEYS } from "./options";
+import { checkReserved } from "./reserved";
 
 declare const __DEV__: boolean;
 
@@ -20,7 +22,7 @@ declare const __DEV__: boolean;
  * A module of its own: the production client build never imports it.
  */
 export function checkRouting(config: Routing, localePrefixes?: unknown): void {
-  checkOptions(config, ROUTING_KEYS);
+  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
   // 5.6: the map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
   checkReserved({ localePrefixes, pathnames: config.pathnames });
@@ -28,11 +30,9 @@ export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   // `domains` data with its plugin (`use_missing`), then the plugins' own checks (the domains)
   const routing = config as unknown as PluginRouting;
   checkUse(routing, config.use, "@comvi/next", "routing");
-  // The plugin's own check is folded out of the production build (`__DEV__`), which is what
-  // `next build` runs: the entries are checked here too, so a bad `domains` fails the build
-  // (core request 4 of the lot D1-Next report).
-  if (config.domains !== undefined) validateDomains(config.domains, config.locales, "@comvi/next");
-  checkExport(config.domains);
+  // 5.4: Next inlines next.config `output` under this name; "export" is a static build
+  if (String(process.env.__NEXT_CONFIG_OUTPUT as unknown) === "export")
+    checkStaticBuild(config.domains, "@comvi/next", "", 'next.config `output: "export"`');
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined

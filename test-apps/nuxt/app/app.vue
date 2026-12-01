@@ -36,6 +36,8 @@ const pickLocale = (event: Event) =>
         >{{ l }}</NuxtLink
       >
       <NuxtLinkLocale data-testid="link-uk" to="/admin" locale="uk">uk admin</NuxtLinkLocale>
+      <!-- comvi-e2e (lot D1): a switch to fr, on another domain in the domains stands -->
+      <NuxtLinkLocale data-testid="link-fr" to="/about" locale="fr">fr about</NuxtLinkLocale>
       <button data-testid="direct-uk" @click="setLocale('uk')">uk</button>
       <button data-testid="push-plurals" @click="router.push(toPlurals())">push</button>
       <button data-testid="goto-plurals" @click="navigateTo(toPlurals())">goto</button>

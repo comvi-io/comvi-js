@@ -79,6 +79,7 @@ describe("the Nitro graph of src/runtime/server", () => {
 
     expect([...new Set(specifiers)].sort()).toEqual([
       "#comvi/detection",
+      "#comvi/hosts",
       "#comvi/options",
       "#imports",
     ]);

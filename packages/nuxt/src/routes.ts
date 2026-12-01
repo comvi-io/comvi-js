@@ -25,13 +25,19 @@ import {
   intersects,
   localeFreeSegment,
   catchAllPattern,
+  checkStaticBuild,
   parseTemplate,
+  hasPrefixes,
+  domainsUnprefixed,
+  prefixOf,
   prefixUse,
   rootTail,
   splitLocalePrefix,
   unprefixedLocales,
   validatePathnames,
+  type DomainConfig,
   type LocalePrefixMode,
+  type LocalePrefixes,
   type PathnamesMap,
   type Template,
 } from "./runtime/_vendor/locale-routing";
@@ -81,7 +87,18 @@ export interface RouteOptions {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
+  /** Routing contract 5.6: a clone's path carries the locale's prefix; its name keeps the code. */
+  localePrefixes?: LocalePrefixes;
+  /** Routing contract 5.4: the table does not depend on the host (design note C.1). */
+  domains?: readonly DomainConfig[];
 }
+
+/**
+ * The first segments that name a locale (5.6: its custom prefix, else its code): no unprefixed
+ * record's first parameter matches one (design note A2, the core's `localeFreeSegment`).
+ */
+export const prefixHeads = (o: Pick<RouteOptions, "locales" | "localePrefixes">): string[] =>
+  o.locales.map((l) => prefixOf(l, o.localePrefixes));
 
 /**
  * A vue-router path as a `pathnames` template, or `undefined` when it is not one (a custom
@@ -114,20 +131,20 @@ export function toTemplate(path: string): string | undefined {
  * leading `/` and takes the remaining segments with it (vue-router splits a repeated value on
  * `/`), so no lookbehind is needed (Safari before 16.4 has none).
  */
-const rootTailPattern = (first: boolean, locales: readonly string[], template: string) =>
-  first ? `(${localeFreeSegment(locales)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
+const rootTailPattern = (first: boolean, heads: readonly string[], template: string) =>
+  first ? `(${localeFreeSegment(heads)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
 
 /**
  * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
  * B1r item 12, fix round A2/A3): `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
  * catch-all at the root matches one or more non-empty segments; a parameter that is the first
- * segment of an UNPREFIXED record never matches a locale code; literals in the core's encoded
- * form, or `readable` as written.
+ * segment of an UNPREFIXED record never matches a locale code (5.6: `heads`, each locale's
+ * prefix, {@link prefixHeads}); literals in the core's encoded form, or `readable` as written.
  */
 export function keyToRoutePath(
   template: string,
   unprefixed: boolean,
-  locales: readonly string[],
+  heads: readonly string[],
   readable: boolean,
 ): string {
   const root = rootTail(template);
@@ -137,11 +154,10 @@ export function keyToRoutePath(
       if (!s.startsWith("[")) return readable ? s : encodeSegment(s);
       const name = s.replace(/[[\].]/g, "");
       const first = unprefixed && i === 1;
-      if (s.startsWith("[["))
-        return first ? `:${name}(${localeFreeSegment(locales)})?` : `:${name}?`;
+      if (s.startsWith("[[")) return first ? `:${name}(${localeFreeSegment(heads)})?` : `:${name}?`;
       if (s.startsWith("[..."))
-        return `:${name}${root ? rootTailPattern(first, locales, template) : catchAllPattern(template)}`;
-      return first ? `:${name}(${localeFreeSegment(locales)})` : `:${name}()`;
+        return `:${name}${root ? rootTailPattern(first, heads, template) : catchAllPattern(template)}`;
+      return first ? `:${name}(${localeFreeSegment(heads)})` : `:${name}()`;
     })
     .join("/");
 }
@@ -372,7 +388,13 @@ export function checkPages(
   }
   if (Object.keys(listed).length) {
     try {
-      validatePathnames(effective, locales, "@comvi/nuxt", { emptyRest: true, unprefixed });
+      validatePathnames(effective, locales, "@comvi/nuxt", {
+        emptyRest: true,
+        unprefixed,
+        prefixes: o.localePrefixes,
+        domains: o.domains,
+        defaultLocale: o.defaultLocale,
+      });
     } catch (error) {
       const key = Object.keys(listed).find((k) => (error as Error).message.includes(`["${k}"]`));
       if (!key) throw error;
@@ -393,7 +415,7 @@ export function checkPages(
     for (const alias of toArray(s.page.alias)) {
       if (typeof alias !== "string" || isExternal(alias)) continue;
       const absolute = join(s.parent, alias);
-      if (splitLocalePrefix(absolute, locales).locale !== undefined) {
+      if (splitLocalePrefix(absolute, locales, o.localePrefixes).locale !== undefined) {
         throw routeError(
           "alias_locale",
           `The alias "${alias}" of ${relPath(s.page.file)}`,
@@ -521,6 +543,19 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
 }
 
 /**
+ * Routing contract 5.4 (the plan: "`nuxt generate` with domains is a build error"): a static site
+ * answers without a request, so there is no host to choose a domain by. `nuxi generate` sets
+ * `_generate` and `nitro.static` (the same flags fix N8 reads).
+ */
+export function checkGenerate(
+  options: { _generate?: boolean; nitro?: { static?: boolean } },
+  domains: readonly unknown[] | undefined,
+): void {
+  if (options._generate || options.nitro?.static)
+    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", "`nuxt generate`");
+}
+
+/**
  * Routing contract 5.7 against the framework: vue-router (`strict` off, Nuxt's default) matches
  * one trailing slash both ways, and neither Nuxt nor Nitro redirects for a slash. A strict router
  * (`router.options.strict` in nuxt.config) matches `/about/` to no page, so every URL
@@ -617,6 +652,36 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
   }
 }
 
+/**
+ * The locales with unprefixed records in the route table (design note C.1), the first one's
+ * records first: every locale under `never` (the default first); otherwise the default where
+ * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix_and_default`).
+ */
+export function sharedLocales(
+  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
+): readonly string[] {
+  if (!hasPrefixes(o.localePrefix))
+    return [o.defaultLocale, ...o.locales.filter((l) => l !== o.defaultLocale)];
+  if (prefixUse(o.localePrefix, true) === 1) return [];
+  // 5.4: the top default, then each domain's default (the core's `U`): "Nuxt: the route table
+  // does not depend on the host, so every locale that is a default on one domain needs both
+  // routes" (the plan, revision 10).
+  return (
+    (o.domains && domainsUnprefixed(o.localePrefix, o.locales, o.defaultLocale, o.domains)) || [
+      o.defaultLocale,
+    ]
+  );
+}
+
+/**
+ * A prefixed clone of the locale's records (C.1): its URL may carry its prefix (1 or 2); with
+ * domains every locale's may (a default on one domain is prefixed on another).
+ */
+const prefixedClone = (o: RouteOptions, locale: string): boolean =>
+  o.domains
+    ? hasPrefixes(o.localePrefix)
+    : prefixUse(o.localePrefix, locale === o.defaultLocale) !== 0;
+
 /** What one pass keeps for the next: the source set, and the records it generated. */
 export interface GenerateState {
   sources?: NuxtPage[];
@@ -670,11 +735,15 @@ export function generateRoutes(
   const { locales, defaultLocale, localePrefix } = o;
   const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
   state.sources = input;
-  const unprefixed = unprefixedLocales(localePrefix, locales) ?? [];
+  const unprefixed =
+    (o.domains && domainsUnprefixed(localePrefix, locales, defaultLocale, o.domains)) ??
+    unprefixedLocales(localePrefix, locales) ??
+    [];
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;
-  const routing = { defaultLocale, localePrefix };
+  const routing = { defaultLocale, localePrefix, localePrefixes: o.localePrefixes };
+  const heads = prefixHeads(o);
   const tables: RouteTables = { names: [] };
   const routeOf = new Map<string, Map<string, string>>();
   const sourceNames = new Set<string>();
@@ -687,19 +756,19 @@ export function generateRoutes(
     if (page) {
       const record = page[locale] || t!;
       return {
-        path: prefix + keyToRoutePath(record, !prefix, locales, false),
-        readable: prefix + keyToRoutePath(record, !prefix, locales, true),
+        path: prefix + keyToRoutePath(record, !prefix, heads, false),
+        readable: prefix + keyToRoutePath(record, !prefix, heads, true),
         key: t!,
       };
     }
     if (path === "/") return { path: prefix || "/" };
     if (prefix) return { path: prefix + path };
-    const free = localeFreeSegment(locales);
+    const free = localeFreeSegment(heads);
     return {
       path: path
         .replace(/^\/:(\w+)\(\)(?=\/|$)/, `/:$1(${free})`)
         .replace(/^\/:(\w+)\?(?=\/|$)/, `/:$1(${free})?`)
-        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, locales, "/[...x]")}`),
+        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, heads, "/[...x]")}`),
     };
   };
   const redirectIn = (
@@ -712,7 +781,10 @@ export function generateRoutes(
     const local = (href: string) => {
       if (isExternal(href)) return href;
       const url = new URL(href, "http://x" + from);
-      const rest = splitLocalePrefix(url.pathname, locales).rest.replace(/^[/\\]+/, "/");
+      const rest = splitLocalePrefix(url.pathname, locales, o.localePrefixes).rest.replace(
+        /^[/\\]+/,
+        "/",
+      );
       return formatUrl(c, routing, rest + url.search + url.hash, locale);
     };
     if (typeof redirect === "string") return local(redirect);
@@ -771,7 +843,7 @@ export function generateRoutes(
     if (source) tables.names.push([source, [source, key, defaultLocale]]);
     const page = {
       ...s.page,
-      path: keyToRoutePath(key, true, locales, false),
+      path: keyToRoutePath(key, true, heads, false),
       meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
       sensitive: true,
       // A section outside i18n (fix S7): its child pages, absolute, are outside it too.
@@ -783,33 +855,48 @@ export function generateRoutes(
   const clones: [Source, NuxtPage][] = [];
   const out: NuxtPage[] = [];
   for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
-  // Under `never` one unprefixed table (C.1): the default locale's records, then each other
-  // locale's where its paths differ from every record already there (one record per path).
+  // Design note C.1, host-independent, by the core's policy (`prefixUse`): a prefixed clone for
+  // every locale whose URL may carry its prefix (the default under `prefix_and_default` too);
+  // unprefixed records for the locales that may go without one (`shared`: the default, every
+  // locale under `never`), the first one's records, then each other locale's where its paths
+  // differ from every record already there (one record per path).
+  const shared = sharedLocales(o);
   const signature = (s: Source, locale: string): string =>
     pathIn(s.path, locale, "").path + "(" + s.children.map((c) => signature(c, locale)) + ")";
-  const order =
-    localePrefix === "never"
-      ? [defaultLocale, ...locales.filter((l) => l !== defaultLocale)]
-      : locales;
   const seen = new Map<Source, Set<string>>();
+  const unprefixedClones: NuxtPage[] = [];
+  const order =
+    shared.length > 1 ? [...shared, ...locales.filter((l) => !shared.includes(l))] : locales;
   for (const locale of order) {
-    const prefix = prefixUse(localePrefix, locale === defaultLocale) === 1 ? `/${locale}` : "";
+    // The prefixed clone first: where a locale has both (`prefix_and_default`), its name table
+    // entry for the page is then the unprefixed, public one.
+    if (prefixedClone(o, locale))
+      for (const s of roots) {
+        if (s.template && map[s.template] === false) continue;
+        const page = clone(s, locale, `/${prefixOf(locale, o.localePrefixes)}`);
+        if (page) clones.push([s, page]);
+      }
+    if (!shared.includes(locale)) continue;
     for (const s of roots) {
       if (s.template && map[s.template] === false) continue;
-      if (localePrefix === "never") {
+      if (shared.length > 1) {
         const own = signature(s, locale);
         const paths = seen.get(s) ?? new Set<string>();
         seen.set(s, paths);
         if (paths.has(own)) continue;
         paths.add(own);
       }
-      const page = clone(s, locale, prefix);
-      if (page) clones.push([s, page]);
+      const page = clone(s, locale, "");
+      if (page) {
+        clones.push([s, page]);
+        unprefixedClones.push(page);
+      }
     }
   }
-  // Under `never` a cloned root's children keep no copy of a path already in the table (its
-  // child of the same path in an earlier locale answers it): no dead record (fix N6).
-  if (localePrefix === "never") {
+  // Where several locales share the unprefixed table, a cloned root's children keep no copy of
+  // a path already in it (its child of the same path in an earlier locale answers it): no dead
+  // record (fix N6).
+  if (shared.length > 1) {
     const taken = new Set<string>();
     const dropped = new Set<string>();
     const prune = (page: NuxtPage, root: boolean): boolean => {
@@ -825,7 +912,7 @@ export function generateRoutes(
       if (page.children) page.children = page.children.filter((c) => prune(c, false));
       return true;
     };
-    for (const [, page] of clones) prune(page, true);
+    for (const page of unprefixedClones) prune(page, true);
     tables.names = tables.names.filter(([name]) => !dropped.has(name));
   }
   // Redirects last: a `{ name }` target needs every clone's name. A child switched off in

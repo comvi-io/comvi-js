@@ -464,7 +464,11 @@ describe("B3: a locale outside `locales` is never a raw prefix", () => {
     for (const mode of ["never", "as-needed"] as const)
       expect(
         new URL(
-          switchPath("/about?x=1", locale, { defaultLocale: "en", localePrefix: mode }),
+          switchPath("/about?x=1", locale, {
+            locales: ["en", "de"],
+            defaultLocale: "en",
+            localePrefix: mode,
+          }),
           "https://app.test",
         ).origin,
       ).toBe("https://app.test");

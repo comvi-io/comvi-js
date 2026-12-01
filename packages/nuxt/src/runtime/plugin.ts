@@ -15,6 +15,7 @@ import { useHtmlAttrs } from "./utils/html-attrs";
 import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
+import { useRouting } from "./utils/routing";
 
 /**
  * The instance of the app: one per request on the server, one per page load in the
@@ -79,6 +80,8 @@ export default defineNuxtPlugin({
           header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
           // Under `never` with `comvi.pathnames`: the slug's locale, as the middleware reads it.
           slug: slugOf(path, routing),
+          // 5.4: the host's locales, as the middleware reads them.
+          scope: useRouting().hosts.scope,
         },
         resolveAcceptLanguage,
       );

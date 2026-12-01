@@ -71,6 +71,8 @@ export const ROUTING_ERRORS = {
   domain_host: "must be a host name with an optional port, without a scheme or a path",
   domain_duplicate: "is the host of another domain (compared without case)",
   domain_missing: "is in no domain: with `domains`, every locale is served by one",
+  domain_static:
+    "cannot be used with a static build, which has no server to read the request's host",
   domain_default_false:
     "cannot be `false`: the locale is a default without a prefix, and with `domains` those defaults share one unprefixed route table",
   use_place:
@@ -104,6 +106,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
   false_overlap:
     ": give that page the same path in every locale and as its key, or paths that do not meet",
   slash_mismatch: ": set both to the same value",
+  domain_static: ": build for a server, or remove the domains",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -659,4 +662,20 @@ export function checkLocalePrefixes(
       );
     seen.set(lower, locale);
   }
+}
+
+/**
+ * Routing contract 5.4: `domains` in a static build (Next's `output: "export"`, `nuxt generate`)
+ * is a build error, `domain_static`: static files answer without a request, so no host chooses
+ * a domain. The adapter calls it when its build is static; `command` names the framework's
+ * setting or command. Undefined or `[]`: no domains, nothing to say.
+ */
+export function checkStaticBuild(
+  domains: unknown,
+  pkg: string,
+  prefix: string,
+  command: string,
+): void {
+  if (Array.isArray(domains) && domains.length)
+    throw routingError(pkg, "domain_static", "`" + prefix + "domains`", " (" + command + ")");
 }

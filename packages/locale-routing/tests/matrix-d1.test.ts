@@ -187,7 +187,7 @@ function chain(
 }
 
 describe("matrix rows of D1, through the core", () => {
-  it("there are rows for 5.4 (a Host column), 5.6, 5.11 and the Link header, pending in both adapters", () => {
+  it("there are rows for 5.4 (a Host column), 5.6, 5.11 and the Link header, on in both adapters", () => {
     expect(rows.filter((r) => r.request.host).length).toBeGreaterThanOrEqual(10);
     for (const group of ["5.4", "5.6", "5.11", "5.9"])
       expect(
@@ -195,9 +195,9 @@ describe("matrix rows of D1, through the core", () => {
         group,
       ).toBe(true);
     for (const row of rows) {
-      // on in Next since lot D1-Next
+      // on in both adapters since lots D1-Next and D1-Nuxt; a Nuxt marker left is Next-only
       expect(row.differs?.next).toBeUndefined();
-      expect(row.differs?.nuxt).toMatch(/^(pending|next only)/);
+      if (row.differs?.nuxt !== undefined) expect(row.differs.nuxt).toMatch(/^next only/);
     }
   });
 

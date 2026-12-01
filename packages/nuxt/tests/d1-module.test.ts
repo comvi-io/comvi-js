@@ -1,0 +1,424 @@
+/**
+ * Lot D1-Nuxt in the module (build time): the route table without a map (design note C.1 through
+ * `extendPages`), the module keys of 5.4, 5.6 and 5.9 and their build errors, the runtime
+ * templates the keys select.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { NuxtPage } from "@nuxt/schema";
+
+const templates = new Map<string, () => string | Promise<string>>();
+let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
+
+vi.mock("@nuxt/kit", () => ({
+  defineNuxtModule: (definition: unknown) => definition,
+  createResolver: () => ({ resolve: (path: string) => `/resolved/${path}` }),
+  findPath: vi.fn(async () => undefined),
+  addPlugin: vi.fn(),
+  addTemplate: (t: { filename: string; getContents: () => string | Promise<string> }) => {
+    templates.set(t.filename, t.getContents);
+    return { dst: `/build/${t.filename}` };
+  },
+  addImports: vi.fn(),
+  addComponent: vi.fn(),
+  addServerImports: vi.fn(),
+  addServerPlugin: vi.fn(),
+  addRouteMiddleware: vi.fn(),
+  extendPages: (handler: (pages: NuxtPage[]) => void) => {
+    extendPagesHandler = handler;
+  },
+  updateTemplates: vi.fn(),
+}));
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+type Hook = (...args: unknown[]) => unknown;
+function nuxtStub(extra: Record<string, unknown> = {}) {
+  const hooks = new Map<string, Hook>();
+  return {
+    hooks,
+    nuxt: {
+      hook: (name: string, fn: Hook) => void hooks.set(name, fn),
+      options: {
+        runtimeConfig: { public: {} },
+        srcDir: "/absent-src",
+        rootDir: "/absent-root",
+        buildDir: "/absent-build",
+        build: { transpile: [] },
+        vite: { optimizeDeps: { include: [] } },
+        ...extra,
+      },
+    } as never,
+  };
+}
+
+async function setup(options: Record<string, unknown>, stub = nuxtStub()) {
+  vi.resetModules();
+  const definition = (await import("../src/module")).default as unknown as {
+    setup(o: unknown, n: unknown): Promise<void>;
+  };
+  await definition.setup(
+    { timeZone: "UTC", locales: ["en", "de"], defaultLocale: "en", ...options },
+    stub.nuxt,
+  );
+  return stub;
+}
+
+/** A generated template, evaluated. */
+export async function template(name: string) {
+  const dir = mkdtempSync(join(HERE, ".tmp-d1-"));
+  dirs.push(dir);
+  const file = join(dir, name);
+  writeFileSync(file, await templates.get(name)!());
+  return import(/* @vite-ignore */ file);
+}
+
+const PAGES = (): NuxtPage[] => [
+  { name: "index", path: "/" },
+  { name: "about", path: "/about" },
+];
+const table = (pages: NuxtPage[]) => pages.map((p) => [p.name, p.path]);
+
+beforeEach(() => {
+  templates.clear();
+  extendPagesHandler = undefined;
+});
+
+describe("the D1 options go straight to the core's check (core request R1)", () => {
+  it.each([
+    [
+      "invalid_value",
+      { localePrefix: "x" },
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+    ],
+    [
+      "invalid_value",
+      { trustForwardedHost: "yes" },
+      "`comvi.trustForwardedHost` must be one of true, false.",
+    ],
+    ["domain_entry", { domains: { domain: "a.test" } }, "`comvi.domains` must be an object"],
+    ["page_not_object", { localePrefixes: ["/x"] }, "`comvi.localePrefixes` "],
+    ["link_origin", { alternateLinks: { origin: "x" } }, "`comvi.alternateLinks"],
+  ])("%s: %j", async (code, options, text) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
+  });
+
+  it("each valid value builds, prefix_and_default included", async () => {
+    await expect(
+      setup({
+        localePrefix: "prefix_and_default",
+        localePrefixes: { de: "/germany" },
+        trustForwardedHost: true,
+        domains: [
+          { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+          { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+        ],
+        alternateLinks: true,
+      }),
+    ).resolves.toBeDefined();
+  });
+});
+
+describe("5.11 without a map: every locale cloned, the default's records kept (C.1)", () => {
+  it("prefix_and_default", async () => {
+    await setup({ localePrefix: "prefix_and_default" });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual([
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___en", "/en"],
+      ["about___en", "/en/about"],
+      ["index___de", "/de"],
+      ["about___de", "/de/about"],
+    ]);
+  });
+
+  it.each([
+    [
+      "as-needed",
+      [
+        ["index", "/"],
+        ["about", "/about"],
+        ["index___de", "/de"],
+        ["about___de", "/de/about"],
+      ],
+    ],
+    [
+      "always",
+      [
+        ["index___en", "/en"],
+        ["about___en", "/en/about"],
+        ["index___de", "/de"],
+        ["about___de", "/de/about"],
+      ],
+    ],
+  ])("%s keeps its table", async (localePrefix, expected) => {
+    await setup({ localePrefix });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual(expected);
+  });
+});
+
+describe("5.6 the module key localePrefixes", () => {
+  const prefixes = { de: "/deutsch" };
+
+  it("without a map: the clone's path is the prefix, its name the code", async () => {
+    await setup({ localePrefixes: prefixes });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual([
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___de", "/deutsch"],
+      ["about___de", "/deutsch/about"],
+    ]);
+  });
+
+  it("an alias that already carries a locale's prefix is re-prefixed, not doubled", async () => {
+    await setup({ localePrefixes: prefixes });
+    const pages: NuxtPage[] = [{ name: "about", path: "/about", alias: "/deutsch/old" }];
+    extendPagesHandler!(pages);
+    expect(pages.find((p) => p.name === "about___de")!.alias).toBe("/deutsch/old");
+    expect(pages.find((p) => p.name === "about")!.alias).toBe("/deutsch/old");
+  });
+
+  it("runtime config carries it where the mode has prefixes; under never it is inert", async () => {
+    const a = await setup({ localePrefixes: prefixes });
+    expect(
+      (a.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
+        .runtimeConfig.public.comvi,
+    ).toMatchObject({ localePrefixes: prefixes });
+    const b = await setup({ localePrefixes: prefixes, localePrefix: "never" });
+    expect(
+      (b.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
+        .runtimeConfig.public.comvi,
+    ).not.toHaveProperty("localePrefixes");
+  });
+
+  it.each([
+    ["prefix_value", { de: "deutsch" }, '`comvi.localePrefixes["de"]` ("deutsch")'],
+    ["prefix_value", { de: "/a/b" }, '`comvi.localePrefixes["de"]` ("/a/b")'],
+    [
+      "prefix_taken",
+      { de: "/EN" },
+      '`comvi.localePrefixes["de"]` ("/EN") is the code or the prefix of another locale',
+    ],
+    ["unknown_locale", { fr: "/fr" }, '`comvi.localePrefixes["fr"]`'],
+    ["page_not_object", ["/x"], "`comvi.localePrefixes` "],
+  ])("a build error: %s", async (code, value, text) => {
+    const error = await setup({ localePrefixes: value }).catch((e: Error & { code: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code: string }).code).toBe(code);
+    expect((error as Error).message).toContain(text);
+  });
+
+  it("pathnames: a translated path may not start with another locale's prefix", async () => {
+    await expect(
+      setup({ localePrefixes: prefixes, pathnames: { "/about": { en: "/deutsch/x" } } }),
+    ).rejects.toThrow("deutsch");
+  });
+});
+
+describe("5.4 the module key domains", () => {
+  const DOMAINS = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+    { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  ];
+
+  /** Nitro's virtual modules, as the module registers them. */
+  const nitroVirtual = (stub: ReturnType<typeof nuxtStub>) => {
+    const config: { virtual?: Record<string, () => string> } = {};
+    stub.hooks.get("nitro:config")!(config);
+    return config.virtual!;
+  };
+
+  it("without it the build template imports none of the domains code (5.12)", async () => {
+    const stub = await setup({});
+    const app = String(await templates.get("comvi.hosts.mjs")!());
+    expect(app).toBe('export * from "/resolved/./runtime/routing/no-hosts";\n');
+    expect(nitroVirtual(stub)["#comvi/hosts"]!()).toBe("export const hosts = undefined;\n");
+  });
+
+  it("with it the template selects the domains plugin, the data written beside it", async () => {
+    const stub = await setup({ domains: DOMAINS, trustForwardedHost: true });
+    const app = String(await templates.get("comvi.hosts.mjs")!());
+    expect(app).toContain('import { domains } from "/resolved/./runtime/_vendor/locale-routing";');
+    expect(app).toContain(
+      `export const useHosts = appHosts([domains], ${JSON.stringify({ domains: DOMAINS, trustForwardedHost: true })});`,
+    );
+    expect(nitroVirtual(stub)["#comvi/hosts"]!()).toContain("hostsFor([domains]");
+  });
+
+  it("without a map: every locale has its prefixed clones (the table does not depend on the host)", async () => {
+    await setup({ domains: DOMAINS });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual([
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___en", "/en"],
+      ["about___en", "/en/about"],
+      ["index___de", "/de"],
+      ["about___de", "/de/about"],
+    ]);
+  });
+
+  it("with a map: the domain defaults share the unprefixed table (U) and have both routes", async () => {
+    const stub = await setup({ domains: DOMAINS, pathnames: { "/about": { de: "/ueber" } } });
+    const pages = PAGES();
+    stub.hooks.get("pages:extend")!(pages);
+    expect(table(pages)).toEqual([
+      ["index___en", "/en"],
+      ["about___en", "/en/about"],
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___de", "/de"],
+      ["about___de", "/de/ueber"],
+      ["about___de___default", "/ueber"],
+    ]);
+    const data = await template("comvi.pathnames-data.mjs");
+    expect(data.unprefixed).toEqual(["en", "de"]);
+  });
+
+  it("`nuxt generate` with domains is a build error (the shared domain_static)", async () => {
+    const error = await setup(
+      { domains: DOMAINS },
+      nuxtStub({ _generate: true, nitro: { static: true } }),
+    ).catch((e: Error & { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe("domain_static");
+    expect((error as Error).message).toBe(
+      "[@comvi/nuxt] `comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`): build for a server, or remove the domains.",
+    );
+    await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["domain_entry", { domains: [1] }],
+    ["domain_entry", { domains: [{ domain: "a.test", defaultLocale: "en", locales: [] }] }],
+    [
+      "domain_host",
+      { domains: [{ domain: "https://a.test", defaultLocale: "en", locales: ["en", "de"] }] },
+    ],
+    [
+      "domain_host",
+      { domains: [{ domain: "a.test:443", defaultLocale: "en", locales: ["en", "de"] }] },
+    ],
+    [
+      "domain_duplicate",
+      { domains: [...DOMAINS, { domain: "A.TEST", defaultLocale: "en", locales: ["en"] }] },
+    ],
+    ["domain_missing", { domains: [DOMAINS[0]] }],
+    ["domain_default_false", { domains: DOMAINS, pathnames: { "/about": { de: false } } }],
+    ["unknown_key", { domains: [{ ...DOMAINS[0], prefix: "/x" }, DOMAINS[1]] }],
+    ["later", { domains: [{ ...DOMAINS[0], localePrefix: "always" }, DOMAINS[1]] }],
+    ["invalid_value", { domains: DOMAINS, trustForwardedHost: "yes" }],
+  ])("a build error: %s", async (code, options) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toMatch(/^\[@comvi\/nuxt\] `/);
+  });
+});
+
+describe("5.9 the module key alternateLinks", () => {
+  // The test seam (vitest.config.ts) rewrites `import.meta.server` in src, the module's template
+  // text included; the build writes it as it stands.
+  const text = async () =>
+    String(await templates.get("comvi.hosts.mjs")!()).replaceAll(
+      "(globalThis.__COMVI_TEST_SERVER__ === true)",
+      "import.meta.server",
+    );
+  const DOMAINS = [
+    { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+    { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+  ];
+
+  it("{ origin } without domains: the template adds the plugin on the server only", async () => {
+    await setup({ alternateLinks: { origin: "https://example.com" } });
+    const app = await text();
+    expect(app).toBe(
+      'import { alternateLinks } from "/resolved/./runtime/_vendor/locale-routing";\n' +
+        'import { appHosts } from "/resolved/./runtime/routing/use-hosts";\n' +
+        'import { useHosts as none } from "/resolved/./runtime/routing/no-hosts";\n' +
+        'export const useHosts = import.meta.server ? appHosts([alternateLinks({"origin":"https://example.com"})], {}) : none;\n',
+    );
+  });
+
+  it("true with domains: both plugins", async () => {
+    await setup({ alternateLinks: true, domains: DOMAINS });
+    const app = await text();
+    expect(app).toContain('import { domains, alternateLinks } from "');
+    expect(app).toContain(
+      "appHosts([domains, ...(import.meta.server ? [alternateLinks({})] : [])]",
+    );
+  });
+
+  it("false or unset: no plugin, no import", async () => {
+    for (const alternateLinks of [false, undefined]) {
+      await setup({ alternateLinks });
+      expect(String(await templates.get("comvi.hosts.mjs")!())).not.toContain("alternateLinks");
+    }
+  });
+
+  it.each([
+    [
+      "link_origin",
+      { alternateLinks: true },
+      "`comvi.alternateLinks` (true) must be the app's origin",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: {} },
+      "`comvi.alternateLinks.origin` must be the app's origin",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://example.com/shop" } },
+      '`comvi.alternateLinks.origin` ("https://example.com/shop")',
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://example.com:443" } },
+      "`comvi.alternateLinks.origin`",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "ftp://example.com" } },
+      "`comvi.alternateLinks.origin`",
+    ],
+    [
+      "link_origin",
+      { alternateLinks: { origin: "https://a.test" }, domains: DOMAINS },
+      "`comvi.alternateLinks.origin`",
+    ],
+    ["invalid_value", { alternateLinks: "yes" }, "`comvi.alternateLinks` must be one of"],
+    [
+      "unknown_key",
+      { alternateLinks: { origin: "https://a.test", base: "/x" } },
+      "`comvi.alternateLinks.base`",
+    ],
+  ])("a build error: %s %j", async (code, options, text) => {
+    const error = await setup(options).catch((e: Error & { code?: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).toBe(code);
+    expect((error as Error).message).toContain("[@comvi/nuxt] " + text);
+  });
+
+  it.each([
+    { alternateLinks: { origin: "https://example.com" } },
+    { alternateLinks: { origin: "http://localhost:3000" } },
+    { alternateLinks: true, domains: DOMAINS },
+  ])("builds: %j", async (options) => {
+    await expect(setup(options)).resolves.toBeDefined();
+  });
+});

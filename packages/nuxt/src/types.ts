@@ -2,8 +2,8 @@ import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
 
 /**
- * The shared schema's modes. `prefix_and_default` (routing contract 5.11) is `later` in this
- * module until the Nuxt lot of D1 wires it: the build throws naming it.
+ * The shared schema's modes. `prefix_and_default` (routing contract 5.11): the default locale
+ * answers with and without its prefix; its unprefixed URL is the public one.
  */
 export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
 
@@ -33,6 +33,7 @@ export type {
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
 import type {
+  DomainConfig,
   LocaleCookieConfig,
   LocaleDetectionConfig,
   PathnamesMap,
@@ -60,6 +61,8 @@ export interface NuxtI18nOptions {
    * - 'always': every URL carries the locale (`/en/about`, `/de/about`)
    * - 'as-needed': all but the default locale's (`/about`, `/de/about`)
    * - 'never': no URL does; the cookie, then `localeDetection`, decides
+   * - 'prefix_and_default': as 'as-needed', and the default locale also answers with its prefix
+   *   (`/en/about`, 200); links, canonical and hreflang stay unprefixed
    * @default 'as-needed'
    */
   localePrefix?: LocalePrefixMode;
@@ -89,6 +92,40 @@ export interface NuxtI18nOptions {
    * Unset: the slash as the link was written.
    */
   trailingSlash?: boolean;
+
+  /**
+   * Domains per locale: each serves its `locales`, its `defaultLocale` without a prefix. A
+   * locale on another domain is linked absolutely, on its home (the domain where it is the
+   * default, else the first that lists it); canonical and hreflang always name the home. An
+   * unknown host works as without domains. `nuxt generate` cannot use them (a static site has no
+   * host to choose by).
+   * @example [{ domain: "example.com", defaultLocale: "en", locales: ["en"] }, { domain: "example.de", defaultLocale: "de", locales: ["de"] }]
+   */
+  domains?: DomainConfig[];
+
+  /**
+   * Read the host from `X-Forwarded-Host` (its first value) instead of `Host`: only behind a proxy
+   * that sets it, or a client could choose the domain of a redirect.
+   * @default false
+   */
+  trustForwardedHost?: boolean;
+
+  /**
+   * The `Link` header (Google's localized versions: one `rel="alternate"; hreflang` per locale and
+   * `x-default`) on every page response the route middleware lets through on the server; never on
+   * its redirect or its own 404. Without `domains` it needs the app's origin, `{ origin:
+   * "https://example.com" }`: the header is never built from a request header. With `domains`,
+   * `true`: each URL is on its locale's home. Off by default.
+   */
+  alternateLinks?: boolean | { origin: string };
+
+  /**
+   * Custom URL prefixes by locale code: the prefix a locale's URLs carry in place of its code.
+   * One segment after `/`, unique, not another locale's code. The cookie, `hreflang` and route
+   * names keep the code. Under `localePrefix: "never"` accepted and inert.
+   * @example { "en-GB": "/uk" }
+   */
+  localePrefixes?: Record<string, string>;
 
   /**
    * The HTTP status of a routing redirect whose locale the URL itself names (its prefix, or the
@@ -210,6 +247,8 @@ export interface NuxtI18nRuntimeConfig {
     localeObjects: Record<string, LocaleObject>;
     defaultLocale: string;
     localePrefix: LocalePrefixMode;
+    /** `comvi.localePrefixes` (routing contract 5.6) where the mode has prefixes; absent: the codes. */
+    localePrefixes?: Record<string, string>;
     head?: boolean;
     localeCookie: ResolvedLocaleCookie | false;
     localeDetection: ResolvedLocaleDetection | false;

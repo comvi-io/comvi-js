@@ -2,6 +2,7 @@ import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
 import { useRuntimeConfig } from "#app";
 import { useLocaleUrl } from "../composables/useLocalePath";
+import { isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -62,7 +63,15 @@ export default defineComponent({
     // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
     // slot gets NuxtLink's slot props, inert.
     return () => {
-      if (localizedTo.value !== "") return h(NuxtLink, { ...attrs, to: localizedTo.value }, slots);
+      const to = localizedTo.value;
+      // 5.4: a locale served on another domain is an absolute URL on its home: an external link
+      // (a document load there, no client-side routing, no prefetch).
+      if (to !== "")
+        return h(
+          NuxtLink,
+          isExternalTarget(to) ? { ...attrs, to, external: true } : { ...attrs, to },
+          slots,
+        );
       if (attrs.custom !== undefined && attrs.custom !== false)
         return slots.default?.({
           href: undefined,

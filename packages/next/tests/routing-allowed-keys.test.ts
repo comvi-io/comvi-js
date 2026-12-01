@@ -17,7 +17,6 @@ import {
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
-import { ROUTING_KEYS, UNLOCKED } from "../src/routing/options";
 import { domains } from "../src/routing/domains";
 
 const EXPECTED = {
@@ -82,9 +81,7 @@ function answer(settings: object, path: string) {
 }
 
 it("the exported lists are the expected schema", () => {
-  // (`use` is this adapter's addition to the shared list until core request 2 of lot D1-Next)
-  expect([...ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
-  expect([...DEFINE_ROUTING_KEYS, "use"].sort()).toEqual([...EXPECTED.defineRouting].sort());
+  expect([...DEFINE_ROUTING_KEYS].sort()).toEqual([...EXPECTED.defineRouting].sort());
   expect([...MIDDLEWARE_KEYS].sort()).toEqual([...EXPECTED.createMiddleware].sort());
 });
 
@@ -103,8 +100,7 @@ describe.each([
   it.each([...keys])(
     "%s changes a matrix answer, throws later, or is a recorded exception",
     (key) => {
-      // (the shared list's `later` keys this adapter implements are checked like any other)
-      if (LATER_KEYS.includes(key) && !UNLOCKED.includes(key)) {
+      if (LATER_KEYS.includes(key)) {
         expect(() => create({ [key]: key === "use" ? [] : true })).toThrow("is not available yet");
         return;
       }
@@ -151,6 +147,41 @@ describe.each(["localeCookie", "localeDetection"] as const)("%s, nested", (group
   it("an unknown nested key throws", () => {
     expect(() => createMiddleware({ ...BASE, [group]: { nope: 1 } } as never)).toThrow(
       `\`${group}.nope\` is not an option`,
+    );
+  });
+});
+
+describe("the D1 options go straight to the core's check (core request 1 of lot D1-Next)", () => {
+  it.each([
+    [
+      "invalid_value",
+      { localePrefix: "x" },
+      '`localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
+    ],
+    [
+      "invalid_value",
+      { trustForwardedHost: "yes" },
+      "`trustForwardedHost` must be one of true, false.",
+    ],
+    ["domain_entry", { domains: { domain: "a.test" } }, "`domains` must be an object"],
+    ["page_not_object", { localePrefixes: ["/x"] }, "`localePrefixes` "],
+    ["invalid_value", { use: {} }, "`use` must be one of"],
+  ])("createMiddleware: %s %j", (code, options, text) => {
+    expect(() => createMiddleware({ ...BASE, ...options } as never)).toThrow(
+      expect.objectContaining({ code, message: expect.stringContaining("[@comvi/next] " + text) }),
+    );
+  });
+
+  it("defineRouting takes prefix_and_default and localePrefixes, and rejects a mode outside the four", () => {
+    expect(() =>
+      defineRouting({
+        ...BASE,
+        localePrefix: "prefix_and_default",
+        localePrefixes: { de: "/d" },
+      } as never),
+    ).not.toThrow();
+    expect(() => defineRouting({ ...BASE, localePrefix: "x" } as never)).toThrow(
+      expect.objectContaining({ code: "invalid_value" }),
     );
   });
 });

@@ -2,6 +2,7 @@
 // run pnpm --filter @comvi/nuxt vendor
 import { routingError } from "./validate";
 import { BUILTIN } from "./brand";
+import { checkLinkOrigin, validateDomains } from "./plugin-checks";
 import { unprefixedLocales, type DestOf, type RoutingShape } from "./url";
 import type { CompiledPathnames, PageRef } from "./pathnames";
 import type { DomainConfig } from "./domains";
@@ -44,6 +45,12 @@ export interface RequestScope {
   readonly scope?: { defaultLocale: string; locales: readonly string[] };
   /** the destination of every URL of the request (`finishUrl`'s `dest`); absent: this host */
   readonly destOf?: DestOf;
+  /**
+   * the `domains` plugin's: the request's configured origin (the protocol and the CONFIGURED
+   * host, never request text), `""` on a host that is no domain; absent without domains. What
+   * an adapter hands its server rendering (Next's `x-comvi-origin`).
+   */
+  readonly origin?: string;
 }
 
 /** Point 2's input: a continued response (`next()` or a rewrite, never a redirect). */
@@ -90,8 +97,8 @@ export interface RoutingPlugin {
     protocol: string,
     basePath?: string,
   ): DestOf | undefined;
-  /** the plugin's own configuration check (development and build), called by {@link checkUse} */
-  check?(routing: PluginRouting, pkg: string): void;
+  /** `alternateLinks`' `origin` option, as data: {@link checkUse} checks it (`link_origin`) */
+  readonly origin?: string;
   readonly [BUILTIN]?: true;
 }
 
@@ -117,7 +124,8 @@ export interface RoutingPlugins {
  * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
  * (`alternateLinks`: `use_place`); `domains` data without the `domains` plugin is
  * `use_missing` (5.12: the data stays in the routing, the behaviour is imported). Then each
- * plugin's own check. Nuxt passes the plugins its module keys select.
+ * plugin's configuration (`validateDomains`, {@link checkLinkOrigin}), in development and in the
+ * build alike: the adapters call it where a build checks (Next: the server `defineRouting`).
  */
 export function checkUse(
   routing: Omit<PluginRouting, "locales" | "defaultLocale" | "localePrefix"> &
@@ -138,7 +146,11 @@ export function checkUse(
   const d = routing.domains;
   if (Array.isArray(d) && d.length && !list.some((p) => p.name === "domains"))
     throw routingError(pkg, "use_missing", "`domains`", ": `use: [domains]`");
-  for (const p of list) if (p.check) p.check(routing as PluginRouting, pkg);
+  // each plugin's configuration, by its name: one place, not folded by `__DEV__`, so the build
+  // phase checks it too; the plugin values (what a bundle ships) carry no check
+  for (const p of list)
+    if (p.name === "domains") validateDomains(d, (routing.locales || []) as string[], pkg);
+    else checkLinkOrigin(p.origin, routing, pkg);
 }
 
 /**

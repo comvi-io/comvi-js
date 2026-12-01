@@ -27,6 +27,7 @@ export const routeUrl = (...a: Parameters<typeof withMap.routeUrl>) => impl().ro
 export const alternates = (...a: Parameters<typeof withMap.alternates>) => impl().alternates(...a);
 export const localizeHref = (...a: Parameters<typeof withMap.localizeHref>) =>
   impl().localizeHref(...a);
+export const compiledMap = () => (data.pathnames ? withMap.compiledMap() : undefined);
 
 /**
  * A test's app: a map (`undefined`: no map) with the locales sharing the unprefixed table and

@@ -37,6 +37,8 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -352,6 +354,271 @@ function noSlashChecks() {
   ];
 }
 
+/**
+ * Lot D1 (5.4, 5.9): the domains stands serve `a.localhost`, `b.localhost` and `c.localhost` at
+ * this fixed port, which their build names (`COMVI_E2E_DOMAINS`, test-apps/nuxt4/nuxt.config.ts):
+ * a (en, es, uk, ar), b (de, de-AT), c (fr); `alternateLinks: true`. Over plain HTTP with a
+ * `Host` header, without a cookie unless named.
+ */
+const DOMAINS_PORT = 45831;
+const DOMAIN = (x) => `${x}.localhost:${DOMAINS_PORT}`;
+const HOMES = ["a", "b", "c"].map((x) => `https://${DOMAIN(x)}`);
+function domainChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  const [a, b, c] = HOMES;
+  return [
+    {
+      name: "5.4 /fr/… on a foreign domain: ONE external 307 to fr's home, prefixed, no cookie, no Link",
+      host: DOMAIN("b"),
+      path: "/fr/about",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${c}/fr/a-propos`,
+      noSetCookie: true,
+      link: null,
+      origins: HOMES,
+    },
+    {
+      name: "5.4 the destination drops its default's prefix and writes the cookie (the second response)",
+      host: DOMAIN("c"),
+      path: "/fr/a-propos",
+      headers: DOC,
+      status: 307,
+      redirectTo: "/a-propos",
+      link: null,
+    },
+    {
+      name: "5.4 detection on / chooses among the domain's locales (Accept-Language en on b is de)",
+      host: DOMAIN("b"),
+      path: "/",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.4 detection on / among a's locales: es",
+      host: DOMAIN("a"),
+      path: "/",
+      headers: { ...DOC, "accept-language": "fr,es;q=0.5" },
+      redirectTo: "/es",
+      status: 307,
+    },
+    {
+      name: "5.4 + 5.9 the home of c: canonical, hreflang and the Link header on each locale's home",
+      host: DOMAIN("c"),
+      path: "/a-propos",
+      headers: DOC,
+      status: 200,
+      lang: "fr-FR",
+      has: [
+        `rel="canonical" href="${c}/a-propos"`,
+        `hreflang="de-DE" href="${b}/ueber-uns"`,
+        `hreflang="x-default" href="${a}/about"`,
+      ],
+      linkHas: [
+        `<${c}/a-propos>; rel="alternate"; hreflang="fr"`,
+        `<${b}/ueber-uns>; rel="alternate"; hreflang="de"`,
+        `<${a}/about>; rel="alternate"; hreflang="x-default"`,
+      ],
+      origins: HOMES,
+    },
+    {
+      name: "5.4 + 5.9 the home of b, its root",
+      host: DOMAIN("b"),
+      path: "/",
+      headers: { ...DOC, "accept-language": "de" },
+      status: 200,
+      has: [`rel="canonical" href="${b}/"`],
+      linkHas: [
+        `<${b}/>; rel="alternate"; hreflang="de"`,
+        `<${a}/>; rel="alternate"; hreflang="en"`,
+      ],
+      origins: HOMES,
+    },
+    {
+      name: "5.4 an unknown host is as without domains (no external redirect)",
+      host: "x.localhost:1",
+      path: "/fr/about",
+      headers: DOC,
+      status: 307,
+      redirectTo: "/fr/a-propos",
+      origins: HOMES,
+    },
+    {
+      name: "5.4 X-Forwarded-Host is ignored without trustForwardedHost",
+      host: DOMAIN("a"),
+      path: "/",
+      headers: { ...DOC, "x-forwarded-host": DOMAIN("b") },
+      status: 200,
+      lang: "en-US",
+    },
+    ...[
+      ["evil.test", {}],
+      [DOMAIN("a"), { "x-forwarded-host": `evil.test, ${DOMAIN("a")}` }],
+      [`${DOMAIN("a")}@evil.test`, {}],
+      [`${DOMAIN("a")}/evil.test`, {}],
+    ].flatMap(([host, headers]) =>
+      ["/fr/about", "/de/ueber-uns", "/about"].map((path) => ({
+        name: `5.4 a hostile Host (${host} ${JSON.stringify(headers)}) yields no URL outside the list`,
+        host,
+        path,
+        headers: { ...DOC, ...headers },
+        origins: HOMES,
+      })),
+    ),
+  ];
+}
+
+/** `trustForwardedHost: true` (the `nuxt4-domains-trust` stand). */
+function trustChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "5.4 X-Forwarded-Host is the host with trustForwardedHost",
+      host: DOMAIN("a"),
+      path: "/",
+      headers: { ...DOC, "x-forwarded-host": DOMAIN("b") },
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "5.4 a forwarded list: its first value",
+      host: DOMAIN("a"),
+      path: "/fr/about",
+      headers: { ...DOC, "x-forwarded-host": `${DOMAIN("b")}, ${DOMAIN("a")}` },
+      redirectTo: `${HOMES[2]}/fr/a-propos`,
+      origins: HOMES,
+    },
+    {
+      name: "5.4 a hostile forwarded host is an unknown host: no URL outside the list",
+      host: DOMAIN("a"),
+      path: "/fr/about",
+      headers: { ...DOC, "x-forwarded-host": `evil.test, ${DOMAIN("a")}` },
+      redirectTo: "/fr/a-propos",
+      origins: HOMES,
+    },
+  ];
+}
+
+/** A domains stand (lot D1): the domains variant of `from`, installed like a floor, on the port. */
+const domainStand = (from, major, pins, { overrides = {}, trust = false, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: trust ? "nuxt-domains-trust.spec.ts" : "nuxt-domains.spec.ts",
+  port: DOMAINS_PORT,
+  https: true,
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_DOMAINS: String(DOMAINS_PORT), ...(trust ? { COMVI_E2E_TRUST: "1" } : {}) },
+    // The plan: `nuxt generate` with domains is a build error.
+    mustFail: trust
+      ? []
+      : [
+          {
+            command: ["exec", "nuxi", "generate"],
+            env: {},
+            text: "`comvi.domains` cannot be used with a static build, which has no server to read the request's host (`nuxt generate`)",
+          },
+        ],
+  },
+  checks: trust ? trustChecks() : domainChecks(),
+});
+
+/** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
+function padChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  const LINK = '<https://example.com/about>; rel="alternate"; hreflang="en"';
+  return [
+    {
+      name: "5.11 /en/about (the default with its prefix) is 200, records the cookie, Link unprefixed",
+      path: "/en/about",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+      has: ['rel="canonical" href="https://example.com/about"'],
+      linkHas: [LINK, '<https://example.com/about>; rel="alternate"; hreflang="x-default"'],
+      origins: ["https://example.com"],
+    },
+    {
+      name: "5.11 /about is the public URL, no cookie (step 4)",
+      path: "/about",
+      headers: DOC,
+      status: 200,
+      noSetCookie: true,
+      linkHas: [LINK],
+    },
+    {
+      name: "5.9 alternateLinks { origin }: the header's origin is the configured one, whatever the Host",
+      host: "evil.test",
+      path: "/about",
+      headers: { ...DOC, "x-forwarded-host": "evil.test" },
+      status: 200,
+      linkHas: [LINK],
+      origins: ["https://example.com"],
+    },
+    {
+      name: "5.9 no Link header on a redirect",
+      path: "/",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      status: 307,
+      redirect: "/de",
+      link: null,
+    },
+    {
+      name: "5.9 no Link header on the routing's own 404 (/promo is false in German)",
+      path: "/de/promo",
+      headers: DOC,
+      status: 404,
+      link: null,
+    },
+  ];
+}
+
+/** `localePrefixes` (the `nuxt4-prefixes` stand): de-AT → /at, uk → /v1.ua. */
+function prefixesChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "5.6 /at/about is de-AT and records the code",
+      path: "/at/about",
+      headers: DOC,
+      status: 200,
+      lang: "de-AT",
+      has: [
+        'hreflang="de-AT" href="https://example.com/at/about"',
+        'hreflang="uk-UA" href="https://example.com/v1.ua/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81"',
+      ],
+    },
+    {
+      name: "5.6 a dotted prefix: /v1.ua is uk",
+      path: "/v1.ua",
+      headers: DOC,
+      status: 200,
+      lang: "uk-UA",
+    },
+    {
+      // the app's root catch-all answers it: its own 404 (a code is no prefix once replaced)
+      name: "5.6 /de-AT/about is no locale: it goes as written, no redirect, no cookie; the app decides its 404",
+      path: "/de-AT/about",
+      headers: DOC,
+      status: 404,
+      noSetCookie: true,
+    },
+    {
+      name: "5.6 / with a de-AT cookie redirects to its prefix",
+      path: "/",
+      headers: { ...DOC, cookie: "comvi_locale=de-AT" },
+      status: 307,
+      redirect: "/at",
+    },
+  ];
+}
+
 /** A D2 stand: the D2 variant of `from`, installed like a floor. */
 const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   kind: "nuxt",
@@ -510,6 +777,61 @@ const APPS = {
       checks: noSlashChecks(),
     };
   })(),
+  // Lot D1: domains on `*.localhost` (5.4, 5.9), on both majors and both floors, and the trust
+  // variant; prefix_and_default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
+  "nuxt4-domains": domainStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt4-domains-trust": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    { overrides: { vite: "8.3.5" }, trust: true },
+  ),
+  "nuxt3-domains": domainStand(
+    "nuxt",
+    3,
+    { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
+    { node: 22 },
+  ),
+  "nuxt-floor-domains": domainStand(
+    "nuxt",
+    3,
+    { nuxt: "3.7.0", "@nuxt/schema": "3.7.0" },
+    { node: 22 },
+  ),
+  "nuxt4-floor-domains": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.0.0" },
+    { node: 22, overrides: { nitropack: "2.12.9" } },
+  ),
+  "nuxt4-pad": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-pad.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_PAD: "1" },
+    },
+    checks: padChecks(),
+  },
+  "nuxt4-prefixes": {
+    kind: "nuxt",
+    framework: "nuxt",
+    major: 4,
+    sameSrcAs: "nuxt4",
+    spec: "nuxt-prefixes.spec.ts",
+    floor: {
+      from: "nuxt4",
+      pins: { nuxt: "4.6.2" },
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_PREFIXES: "1" },
+    },
+    checks: prefixesChecks(),
+  },
   "nuxt4-floor": {
     kind: "nuxt",
     framework: "nuxt",
@@ -568,6 +890,47 @@ function freePort() {
   });
 }
 
+/**
+ * Lot D1: a self-signed certificate for `localhost`, `*.localhost` and 127.0.0.1, made once per run
+ * with `openssl` under `FLOORS_ROOT` (a test certificate: the browser and the checks trust it by
+ * ignoring certificate errors), as Nitro's `NITRO_SSL_CERT` / `NITRO_SSL_KEY`.
+ */
+let certificate;
+function standCertificate() {
+  if (certificate) return certificate;
+  const dir = path.join(FLOORS_ROOT, "tls");
+  fs.mkdirSync(dir, { recursive: true });
+  const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
+  const made = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "2",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost,DNS:*.localhost,IP:127.0.0.1",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { encoding: "utf8" },
+  );
+  if (made.status !== 0)
+    throw new Error(`openssl could not make the stand's certificate: ${made.stderr}`);
+  certificate = {
+    NITRO_SSL_KEY: fs.readFileSync(key, "utf8"),
+    NITRO_SSL_CERT: fs.readFileSync(cert, "utf8"),
+  };
+  return certificate;
+}
+
 function startServer(app, dir, port, extraEnv = {}) {
   const [command, args] =
     app.kind === "next"
@@ -588,6 +951,9 @@ function startServer(app, dir, port, extraEnv = {}) {
       ...process.env,
       ...(app.kind === "next" ? NEXT_ENV : NUXT_ENV),
       ...extraEnv,
+      // Lot D1: a domains stand answers HTTPS (Nitro's node server), the scheme its absolute URLs
+      // carry in production.
+      ...(app.https ? standCertificate() : {}),
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "production",
@@ -687,12 +1053,13 @@ export async function stopGroup(
   throw new Error(`process group ${pgid} survived SIGKILL for ${killMs} ms`);
 }
 
-async function waitUntilUp(server, base) {
+async function waitUntilUp(server, base, tls = false) {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     let answered = false;
     try {
-      await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(2_000) });
+      if (tls) await hostGet(server.port, "/", `127.0.0.1:${server.port}`, {}, true);
+      else await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(2_000) });
       answered = true;
     } catch {
       // not up yet
@@ -716,10 +1083,77 @@ function htmlAttr(body, attr) {
   return new RegExp(`\\s${attr}="([^"]*)"`, "i").exec(tag)?.[1];
 }
 
+/**
+ * A GET to our server on 127.0.0.1 with `Host: host` (lot D1), answered as `evaluate` reads a
+ * fetch response.
+ */
+export function hostGet(port, pathname, host, headers = {}, tls = false) {
+  return new Promise((resolve, reject) => {
+    const req = (tls ? https : http).request(
+      {
+        host: "127.0.0.1",
+        port,
+        path: pathname,
+        method: "GET",
+        headers: { ...headers, host },
+        // the stand's own certificate (`standCertificate`), for every name it serves
+        ...(tls ? { rejectUnauthorized: false, servername: "localhost" } : {}),
+      },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => (body += c));
+        res.on("end", () => {
+          const one = (v) => (Array.isArray(v) ? v.join(", ") : (v ?? null));
+          resolve({
+            status: res.statusCode,
+            location: one(res.headers.location),
+            setCookie: [].concat(res.headers["set-cookie"] ?? []),
+            headers: { get: (name) => one(res.headers[name.toLowerCase()]) },
+            body,
+          });
+        });
+      },
+    );
+    req.setTimeout(15_000, () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 /** Every way `response` differs from `check`; empty means it passed. */
 export function evaluate(check, response) {
   const problems = [];
   const { status, location, body, setCookie = [] } = response;
+  // Lot D1 (5.4, 5.9): the exact Location (an absolute one is another domain's), the `Link`
+  // header (`null`: none; a string: exact), and every absolute URL of both PARSED: its origin is
+  // one of `origins` (never a request header's).
+  if (check.redirectTo !== undefined && location !== check.redirectTo)
+    problems.push(
+      `Location is ${JSON.stringify(location)}, expected ${JSON.stringify(check.redirectTo)}`,
+    );
+  const link = response.headers?.get("link") ?? null;
+  if (check.link === null && link !== null) problems.push(`a Link header: ${link}`);
+  if (typeof check.link === "string" && link !== check.link)
+    problems.push(`Link is ${JSON.stringify(link)}, expected ${JSON.stringify(check.link)}`);
+  for (const text of check.linkHas ?? [])
+    if (!link?.includes(text)) problems.push(`Link ${JSON.stringify(link)} lacks ${text}`);
+  if (check.origins) {
+    const urls = [
+      ...(location && /^[a-z][a-z\d+.-]*:/i.test(location) ? [location] : []),
+      ...[...(link ?? "").matchAll(/<([^>]*)>/g)].map((m) => m[1]),
+    ];
+    for (const url of urls) {
+      let origin;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        origin = `unparsable ${url}`;
+      }
+      if (!check.origins.includes(origin))
+        problems.push(`${url}: origin ${origin} is not one of ${check.origins.join(", ")}`);
+    }
+  }
   if (check.noSetCookie && setCookie.length > 0)
     problems.push(`writes a cookie: ${setCookie.join("; ")}`);
   if (check.redirect !== undefined) {
@@ -1121,19 +1555,20 @@ async function buildFloors(names) {
       // Builds that must fail with a code (fix round S1: an array option from two layers), before
       // the good build, which owns `.output`.
       for (const bad of floor.mustFail ?? []) {
-        const failed = await run("pnpm", ["run", "build"], {
+        const failed = await run("pnpm", bad.command ?? ["run", "build"], {
           cwd: dir,
           env: { ...env, ...bad.env },
         });
         const text = failed.stdout + failed.stderr;
         if (!text.includes(bad.text))
           throw new Error(
-            `nuxi build of the ${name} stand with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${text.slice(-2000)}`,
+            `${(bad.command ?? ["run", "build"]).join(" ")} of the ${name} stand with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${text.slice(-2000)}`,
           );
         console.log(
-          `test-apps-smoke: nuxi build of ${name} with ${JSON.stringify(bad.env)} fails with ${bad.text}, as it must`,
+          `test-apps-smoke: ${(bad.command ?? ["run", "build"]).join(" ")} of ${name} with ${JSON.stringify(bad.env)} fails with ${bad.text}, as it must`,
         );
         fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
+        fs.rmSync(path.join(dir, "dist"), { recursive: true, force: true });
       }
       const build = await run("pnpm", ["run", "build"], { cwd: dir, env, stdio: "inherit" });
       if (build.status !== 0) throw new Error(`nuxi build of the ${name} stand failed`);
@@ -1208,14 +1643,16 @@ async function browserScenarios(name, app, dir, base, spec = app.spec ?? `${app.
 /** Starts the app's server on a free port; one retry if the port was taken in between. */
 async function startReady(app, dir, extraEnv = {}) {
   for (let attempt = 1; ; attempt += 1) {
-    const port = await freePort();
+    // Lot D1: a domains stand serves the port its build names (`a.localhost:<port>`); a busy one is
+    // another lot's run (wait for it, and rerun).
+    const port = app.port ?? (await freePort());
     const server = startServer(app, dir, port, extraEnv);
     try {
-      await waitUntilUp(server, `http://127.0.0.1:${port}`);
+      await waitUntilUp(server, `http://127.0.0.1:${port}`, !!app.https);
       return server;
     } catch (error) {
       await server.stop();
-      if (error.collision && attempt === 1) continue;
+      if (error.collision && attempt === 1 && !app.port) continue;
       throw Object.assign(error, { log: server.log });
     }
   }
@@ -1254,20 +1691,30 @@ async function smoke(name) {
       let problems = gone();
       if (problems.length === 0) {
         try {
-          const res = await fetch(`${base}${check.path}`, {
-            redirect: "manual",
-            // An explicit default: undici otherwise sends `accept-language: *`,
-            // which the locale detection reads as a preference.
-            headers: { "accept-language": "en", ...check.headers },
-            signal: AbortSignal.timeout(15_000),
-          });
-          problems = evaluate(check, {
-            status: res.status,
-            location: res.headers.get("location"),
-            setCookie: res.headers.getSetCookie(),
-            headers: res.headers,
-            body: await res.text(),
-          });
+          // Lot D1: a row naming a `host` sends it as `Host` (fetch cannot; node:http can, and
+          // sends any text a client could, a hostile one included).
+          const headers = { "accept-language": "en", ...check.headers };
+          if (check.host !== undefined)
+            problems = evaluate(
+              check,
+              await hostGet(server.port, check.path, check.host, headers, !!app.https),
+            );
+          else {
+            const res = await fetch(`${base}${check.path}`, {
+              redirect: "manual",
+              // An explicit default: undici otherwise sends `accept-language: *`,
+              // which the locale detection reads as a preference.
+              headers,
+              signal: AbortSignal.timeout(15_000),
+            });
+            problems = evaluate(check, {
+              status: res.status,
+              location: res.headers.get("location"),
+              setCookie: res.headers.getSetCookie(),
+              headers: res.headers,
+              body: await res.text(),
+            });
+          }
         } catch (error) {
           problems = [`request failed: ${error.message}`];
         }
@@ -1284,7 +1731,7 @@ async function smoke(name) {
         name,
         app,
         dir,
-        `http://${app.kind === "next" ? "localhost" : "127.0.0.1"}:${server.port}`,
+        `${app.https ? "https" : "http"}://${app.kind === "next" ? "localhost" : "127.0.0.1"}:${server.port}`,
       ),
     });
   } finally {

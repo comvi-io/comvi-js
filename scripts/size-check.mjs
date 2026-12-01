@@ -349,7 +349,7 @@ export function svelteComponentPlugin(packageRoots) {
   };
 }
 
-/** Bundles one fixture entry file and returns its min+gz byte sizes. */
+/** Bundles one fixture entry file and returns its min+gz byte sizes and its minified text. */
 export async function measureFixture({
   entryFile,
   packageRoots,
@@ -385,7 +385,11 @@ export async function measureFixture({
   });
   const code = result.outputFiles[0].contents;
   const gzipped = zlib.gzipSync(code, { level: 9 });
-  return { minBytes: code.byteLength, gzipBytes: gzipped.byteLength };
+  return {
+    minBytes: code.byteLength,
+    gzipBytes: gzipped.byteLength,
+    text: result.outputFiles[0].text,
+  };
 }
 
 export function formatBytes(bytes) {
@@ -462,7 +466,7 @@ export async function runSizeCheck({
       );
     }
     const entryFile = path.join(fixturesDir, fixture.fixture);
-    const { minBytes, gzipBytes } = await measureFixture({
+    const { minBytes, gzipBytes, text } = await measureFixture({
       entryFile,
       packageRoots,
       conditions: rowConditions,
@@ -471,9 +475,21 @@ export async function runSizeCheck({
       define: { ...define, ...fixture.define },
       external: fixture.external,
     });
+    // Zero bytes for the unused (routing contract 5.12): text the row's minified bundle must
+    // not have (the built-in routing plugins in an app without them) and, as the control, text
+    // a row with the feature must have, so the gate is seen to read the bundle.
+    const leaked = (fixture.absentText ?? []).find((t) => text.includes(t));
+    const missing = (fixture.presentText ?? []).find((t) => !text.includes(t));
+    const reason =
+      leaked !== undefined
+        ? `the bundle has \`${leaked}\`, which this row must not ship`
+        : missing !== undefined
+          ? `the bundle lacks \`${missing}\`, which this row is the control for`
+          : undefined;
     results.push({
       name: fixture.name,
-      status: gzipBytes <= budget ? "pass" : "fail",
+      status: gzipBytes <= budget && reason === undefined ? "pass" : "fail",
+      ...(reason === undefined ? {} : { reason }),
       minBytes,
       gzipBytes,
       budget,
