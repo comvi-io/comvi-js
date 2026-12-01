@@ -900,11 +900,15 @@ Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while th
   fetch RSC payload" before a full navigation: link locales with Comvi's `<Link>`.
 - **Canonical, hreflang and `x-default`** (`getAlternates()`, the `Link` header) are always on the
   locale's home, absolute; `x-default` is the top default's home. Under `"never"` hreflang stays:
-  a URL shared by two locales of one domain names only that domain's default.
+  a URL shared by two locales of one domain names only that domain's default, and so does a URL a
+  translated parameter value gives another locale of that domain (it is served in the default).
 - **Server helpers** `getPathname()` and `redirect()` take the request's host as `domain`: a
   locale that domain serves gets a relative URL, another the locale's home, absolute. Without
   `domain`, or with a host that is no configured domain (a development build warns), every URL is
   the locale's home, absolute: always the right language, one hop longer than needed at most.
+  Under `"never"` a link or helper URL to another domain carries the locale's prefix
+  (`https://example.com/fr/blog`): that domain has no cookie for it yet, so the URL names the
+  locale, and the destination records it and drops the prefix. Its SEO URLs stay unprefixed.
   Pass the host the middleware reads (`X-Forwarded-Host` only if you set `trustForwardedHost`):
 
   ```ts title="src/i18n/pathname.ts" check=group=next-d1

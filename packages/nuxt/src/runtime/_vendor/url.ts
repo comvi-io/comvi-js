@@ -154,9 +154,16 @@ export interface FinishOptions {
   root?: boolean;
 }
 
-/** Stage 4's decision: does the URL carry the locale's prefix (a named switch forces it where the mode has prefixes)? */
+/**
+ * Stage 4's decision: does the URL carry the locale's prefix? A named switch forces it where the
+ * mode has prefixes; under `never` a navigation or a switch to ANOTHER domain (`dest.o`) carries
+ * it too, as {@link domainRedirectUrl} does: the destination has no cookie for the locale, so the
+ * URL names it, and the destination records it and drops the prefix (review R2c S3). SEO URLs
+ * (`op` 2) stay unprefixed: one URL per page under `never`.
+ */
 const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): boolean =>
   (o.op === 1 && hasPrefixes(routing.localePrefix)) ||
+  (routing.localePrefix === "never" && o.op !== 2 && !!(o.dest && o.dest.o)) ||
   prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1;
 
 /**

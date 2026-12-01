@@ -11,6 +11,7 @@ import {
   alternatesOf,
   compilePathnames,
   domainDestOf,
+  finishUrl,
   hasUrl,
   pageUrl,
   validatePathnames,
@@ -210,5 +211,30 @@ describe("B4 (R2b S5): under never with domains, hreflang names only each domain
       de: "https://example.de/blog/color",
       "x-default": "https://example.com/blog/color",
     });
+  });
+});
+
+describe("B6 (R2c S3): under never, a URL to ANOTHER domain carries the locale's prefix", () => {
+  const routing = {
+    locales: ["en", "fr", "de"],
+    defaultLocale: "en",
+    localePrefix: "never" as const,
+  };
+  const dest = { d: "en", o: "https://example.com" };
+  it("navigation and a switch: prefixed (the destination has no cookie for it)", () => {
+    expect(finishUrl(routing, "/blog/hello", "fr", { op: 0, dest })).toBe(
+      "https://example.com/fr/blog/hello",
+    );
+    expect(finishUrl(routing, "/blog/hello", "fr", { op: 1, dest })).toBe(
+      "https://example.com/fr/blog/hello",
+    );
+  });
+  it("this domain (relative) and SEO URLs stay unprefixed", () => {
+    expect(finishUrl(routing, "/blog/hello", "fr", { op: 0, dest: { d: "en" } })).toBe(
+      "/blog/hello",
+    );
+    expect(finishUrl(routing, "/blog/hello", "fr", { op: 2, dest })).toBe(
+      "https://example.com/blog/hello",
+    );
   });
 });

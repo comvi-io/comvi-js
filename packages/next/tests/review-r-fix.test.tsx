@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMiddleware } from "../src/middleware/createMiddleware";
-import { defineRouting } from "../src/routing/defineRouting";
+import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { domains } from "../src/routing/domains";
 import { switchLocalePath } from "../src/routing/utils";
@@ -83,5 +83,27 @@ describe("B5 (R2c S2): forcePrefix from a Server Action does not switch the lang
       /Server Action's redirect[\s\S]*set the cookie/,
     );
     expect(read("src/routing/redirect.ts")).not.toMatch(/Use it to change the visitor's language/);
+  });
+});
+
+describe("B6 (R2c S3): never + domains: a helper's URL to another domain names the locale", () => {
+  it("getPathname for fr from example.de is example.com/fr/…, which the destination records", () => {
+    const routing = defineRouting({
+      locales: ["en", "fr", "de"],
+      defaultLocale: "en",
+      localePrefix: "never",
+      domains: [
+        { domain: "example.com", defaultLocale: "en", locales: ["en", "fr"] },
+        { domain: "example.de", defaultLocale: "de", locales: ["de"] },
+      ],
+      use: [domains],
+    } as RoutingConfig);
+    const getPathname = createGetPathname(routing);
+    expect(getPathname({ locale: "fr", href: "/blog/hello", domain: "example.de" })).toBe(
+      "https://example.com/fr/blog/hello",
+    );
+    expect(getPathname({ locale: "fr", href: "/blog/hello", domain: "example.com" })).toBe(
+      "/blog/hello",
+    );
   });
 });
