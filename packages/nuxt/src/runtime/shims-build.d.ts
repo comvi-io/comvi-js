@@ -35,8 +35,8 @@ declare module "#build/comvi.pathnames" {
   export const publicPath: Api["publicPath"];
   export const settle: Api["settle"];
   export const routeNameIn: Api["routeNameIn"];
-  export const currentPath: Api["currentPath"];
-  export const alternatePath: Api["alternatePath"];
+  export const routeUrl: Api["routeUrl"];
+  export const alternates: Api["alternates"];
   export const localizeHref: Api["localizeHref"];
 }
 

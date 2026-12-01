@@ -2,7 +2,14 @@
  * `#build/comvi.pathnames` for an app WITHOUT `comvi.pathnames`: the prefix only. No matcher,
  * no name table: a clone's name is derived with the module's naming rule.
  */
-import { finishUrl, prefixUse, splitLocalePrefix } from "../_vendor/locale-routing";
+import {
+  collectAlternates,
+  finishUrl,
+  prefixUse,
+  splitLocalePrefix,
+  type Alternates,
+} from "../_vendor/locale-routing";
+import { switchPath } from "../utils/locale-path";
 import { parseRouteName, routeNameOf } from "./names";
 import type { RouteLike, RoutingConfig } from "./names";
 
@@ -29,11 +36,30 @@ export function routeNameIn(name: string, locale: string, config: RoutingConfig)
   );
 }
 
-export const currentPath = (_route: RouteLike, pathname: string, _l: string, c: RoutingConfig) =>
-  rest(pathname, c);
-export const alternatePath = currentPath;
+const switched = (url: string, locale: string, c: RoutingConfig, sw?: boolean) =>
+  sw ? switchPath(url, locale, c.defaultLocale, c.localePrefix) : url;
 
-export function localizeHref(href: string, locale: string, config: RoutingConfig): string {
+export const routeUrl = (
+  _route: RouteLike,
+  pathname: string,
+  locale: string,
+  c: RoutingConfig,
+  sw?: boolean,
+): string => switched(finishUrl(c, rest(pathname, c), locale), locale, c, sw);
+
+export const alternates = (
+  _route: RouteLike,
+  pathname: string,
+  locale: string,
+  c: RoutingConfig,
+  langs: boolean,
+): Alternates =>
+  collectAlternates(c.locales, c.defaultLocale, locale, langs, (l) =>
+    finishUrl(c, rest(pathname, c), l, { op: 2 }),
+  );
+
+export function localizeHref(href: string, locale: string, c: RoutingConfig, sw?: boolean): string {
   const q = href.search(/[?#]/);
-  return finishUrl(config, q < 0 ? href : href.slice(0, q), locale) + (q < 0 ? "" : href.slice(q));
+  const url = finishUrl(c, q < 0 ? href : href.slice(0, q), locale) + (q < 0 ? "" : href.slice(q));
+  return switched(url, locale, c, sw);
 }

@@ -2,9 +2,8 @@ import { useRuntimeConfig, useRouter } from "#app";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
-import { routeNameIn, localizeHref, currentPath } from "#build/comvi.pathnames";
+import { routeNameIn, localizeHref, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
-import { finishUrl } from "../_vendor/locale-routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -114,6 +113,16 @@ const appendQueryAndHash = (
  * ```
  */
 export function useLocalePath() {
+  const url = useLocaleUrl();
+  return (path: RouteLocationRaw, locale?: string): string => url(path, locale);
+}
+
+/**
+ * `useLocalePath()`'s function with one more argument, for `<NuxtLinkLocale>` (not
+ * auto-imported): `sw`, a named switch to `locale` (its prefix named in every mode; a page
+ * outside i18n has none, 5.3).
+ */
+export function useLocaleUrl() {
   const config = useRuntimeConfig();
   const { locales, defaultLocale, localePrefix } = config.public.comvi;
   const current = useLocale();
@@ -122,7 +131,7 @@ export function useLocalePath() {
   const settings = { locales, defaultLocale, localePrefix };
 
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
-  function localePath(path: RouteLocationRaw, locale?: string): string {
+  function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
     let targetLocale = locale || current.value || defaultLocale;
     if (!locales.includes(targetLocale)) {
       if (import.meta.dev)
@@ -158,13 +167,9 @@ export function useLocalePath() {
       try {
         const route = router.resolve(resolvedPath);
         const q = route.fullPath.search(/[?#]/);
-        const path = currentPath(route as unknown as RouteLike, route.path, targetLocale, settings);
-        // No URL in that locale (another page's there): "" as `formatUrl` answers.
-        if (path === undefined) return "";
-        return (
-          finishUrl(settings, path.replace(/^[/\\]+/, "/"), targetLocale) +
-          (q < 0 ? "" : route.fullPath.slice(q))
-        );
+        const url = routeUrl(route as unknown as RouteLike, route.path, targetLocale, settings, sw);
+        // No URL in that locale (5.3): "" as `formatUrl` answers.
+        return url && url + (q < 0 ? "" : route.fullPath.slice(q));
       } catch {
         // A partially mocked router in tests: below.
       }
@@ -202,7 +207,7 @@ export function useLocalePath() {
       pathname.startsWith("/") ? pathname : `/${pathname}`,
       locales,
     ).replace(/^[/\\]+/, "/");
-    return localizeHref(cleanPath + (q < 0 ? "" : fullPath.slice(q)), targetLocale, settings);
+    return localizeHref(cleanPath + (q < 0 ? "" : fullPath.slice(q)), targetLocale, settings, sw);
   }
 
   return localePath;

@@ -1,8 +1,7 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
 import { useRuntimeConfig } from "#app";
-import { useLocalePath } from "../composables/useLocalePath";
-import { switchPath } from "../utils/locale-path";
+import { useLocaleUrl } from "../composables/useLocalePath";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -41,21 +40,18 @@ export default defineComponent({
   },
 
   setup(props, { slots, attrs }) {
-    const localePath = useLocalePath();
-    const { locales, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
+    const localeUrl = useLocaleUrl();
+    const { locales, defaultLocale } = useRuntimeConfig().public.comvi;
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
     // in every mode (routing contract 2.4), so it works in a new tab and from a copied URL;
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
-      const path = localePath(props.to, props.locale);
       // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
       // prefix (fix round B3).
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
-      return locale && locale !== current.value
-        ? switchPath(path, locale, defaultLocale, localePrefix)
-        : path;
+      return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
     });
 
     // No URL in that locale (the page's path there is another page's): an inert link, never a

@@ -1,4 +1,10 @@
-import type { LocalePrefixMode, PageRef, Resolved } from "../_vendor/locale-routing";
+import type {
+  Alternates,
+  LocaleParams,
+  LocalePrefixMode,
+  PageRef,
+  Resolved,
+} from "../_vendor/locale-routing";
 /**
  * THE naming rule of the routes the module generates (design note C.2) and its parse, from
  * the end. The module names its clones with it at build time; without `comvi.pathnames` the
@@ -69,20 +75,28 @@ export interface RoutingApi {
   ): true | undefined | unknown;
   /** The route of the page a route name names, in a locale. */
   routeNameIn(name: string, locale: string, config: RoutingConfig): string;
-  /** The prefix-less path of the route on screen in a locale; `undefined`: it has none there. */
-  currentPath(
+  /**
+   * The URL of a route in a locale, `""` where it has none (5.3). `sw`: a named switch (the
+   * prefix named in every mode; none for a page outside i18n). `values`: translated parameter
+   * values (5.2).
+   */
+  routeUrl(
     route: RouteLike,
     pathname: string,
     locale: string,
     config: RoutingConfig,
-  ): string | undefined;
-  /** The same for an alternate link: `undefined` where that URL is another page's. */
-  alternatePath(
+    sw?: boolean,
+    values?: LocaleParams,
+  ): string;
+  /** The canonical and alternates of the route on screen (prefixed, no origin). */
+  alternates(
     route: RouteLike,
     pathname: string,
     locale: string,
     config: RoutingConfig,
-  ): string | undefined;
+    langs: boolean,
+    values?: LocaleParams,
+  ): Alternates;
   /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
-  localizeHref(href: string, locale: string, config: RoutingConfig): string;
+  localizeHref(href: string, locale: string, config: RoutingConfig, sw?: boolean): string;
 }

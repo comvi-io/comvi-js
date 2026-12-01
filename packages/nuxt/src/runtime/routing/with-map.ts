@@ -6,19 +6,29 @@
 import { abortNavigation, createError } from "#app";
 import { pathnames, unprefixed, names } from "#build/comvi.pathnames-data";
 import {
+  alternatesOf,
+  collectAlternates,
   compilePathnames,
   encodeSegment,
+  finishUrl,
   formatUrl,
+  outsideI18n,
+  pageUrl,
   pathIn,
+  resolveHref,
+  splitPathAndSuffix,
   pathOf,
   resolvePath,
   routingWork,
   splitLocalePrefix,
   type Captures,
+  type Alternates,
   type CompiledPathnames,
+  type LocaleParams,
   type PageRef,
   type Resolved,
 } from "../_vendor/locale-routing";
+import { switchPath } from "../utils/locale-path";
 import type { RouteLike, RoutingConfig } from "./names";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
@@ -160,25 +170,60 @@ export function routeNameIn(name: string, locale: string): string {
   return byLocale().get(source)?.get(locale) ?? source;
 }
 
+/** A named switch's URL (the prefix named in every mode), `""` kept. */
+const switched = (url: string, locale: string, config: RoutingConfig, sw: boolean) =>
+  url && sw ? switchPath(url, locale, config.defaultLocale, config.localePrefix) : url;
+
 /**
- * The prefix-less path of the route on screen in a locale: a page of the map by its identity,
- * through the core's `pathIn` (`undefined` when that URL is another page's there: a switch to
- * it is inert, an alternate is left out); any other route by its path without the prefix.
+ * The URL of a route (the one on screen, or one the router resolved) in a locale: a page of
+ * the map by its identity through the core's `pageUrl` (`""` where it has none: switched off
+ * there, or its URL there is another page's, 5.3); any other route by its path without the
+ * prefix. `sw`: a named switch to that locale (a page outside i18n has none: `""`). `values`:
+ * the page's translated parameter values (5.2).
  */
-export function currentPath(
+export function routeUrl(
   route: RouteLike,
   pathname: string,
   locale: string,
   config: RoutingConfig,
-): string | undefined {
+  sw = false,
+  values?: LocaleParams,
+): string {
   const rest = splitLocalePrefix(pathname, config.locales).rest;
   const ref = identityOf(route);
-  if (!ref) return rest;
-  const path = pathIn(compiled(), ref, locale);
-  return path === undefined ? undefined : path + trailing(rest);
+  if (!ref) return switched(finishUrl(config, rest, locale), locale, config, sw);
+  if (sw && outsideI18n(compiled(), ref.key)) return "";
+  const url = pageUrl(compiled(), config, ref, locale, { values, slash: !!trailing(rest) });
+  return switched(url, locale, config, sw);
 }
 
-export const alternatePath = currentPath;
+/** The alternates of the route on screen (the core's `alternatesOf` for a page of the map). */
+export function alternates(
+  route: RouteLike,
+  pathname: string,
+  locale: string,
+  config: RoutingConfig,
+  langs: boolean,
+  values?: LocaleParams,
+): Alternates {
+  const ref = identityOf(route);
+  if (ref) return alternatesOf(compiled(), config, ref, locale, langs, values);
+  const rest = splitLocalePrefix(pathname, config.locales).rest;
+  return collectAlternates(config.locales, config.defaultLocale, locale, langs, (l) =>
+    finishUrl(config, rest, l, { op: 2 }),
+  );
+}
 
-export const localizeHref = (href: string, locale: string, config: RoutingConfig): string =>
-  formatUrl(compiled(), config, href, locale);
+/** An href the app wrote, in a locale (`sw`: a named switch; a page outside i18n has none). */
+export function localizeHref(
+  href: string,
+  locale: string,
+  config: RoutingConfig,
+  sw = false,
+): string {
+  if (sw) {
+    const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
+    if (ref && outsideI18n(compiled(), ref.key)) return "";
+  }
+  return switched(formatUrl(compiled(), config, href, locale), locale, config, sw);
+}

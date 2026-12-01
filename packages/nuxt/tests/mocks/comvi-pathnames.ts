@@ -17,10 +17,8 @@ export const routeNameIn = (
   locale: string,
   config: Parameters<typeof noMap.routeNameIn>[2],
 ) => (data.pathnames ? withMap.routeNameIn(name, locale) : noMap.routeNameIn(name, locale, config));
-export const currentPath = (...a: Parameters<typeof withMap.currentPath>) =>
-  impl().currentPath(...a);
-export const alternatePath = (...a: Parameters<typeof withMap.alternatePath>) =>
-  impl().alternatePath(...a);
+export const routeUrl = (...a: Parameters<typeof withMap.routeUrl>) => impl().routeUrl(...a);
+export const alternates = (...a: Parameters<typeof withMap.alternates>) => impl().alternates(...a);
 export const localizeHref = (...a: Parameters<typeof withMap.localizeHref>) =>
   impl().localizeHref(...a);
 

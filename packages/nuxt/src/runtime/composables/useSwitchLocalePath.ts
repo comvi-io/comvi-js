@@ -1,11 +1,6 @@
 import { useRuntimeConfig, useRoute } from "#app";
-import {
-  buildLocalizedPath,
-  splitPathAndSuffix,
-  setQueryParamInSuffix,
-  switchPath,
-} from "../utils/locale-path";
-import { currentPath } from "#build/comvi.pathnames";
+import { splitPathAndSuffix, setQueryParamInSuffix } from "../utils/locale-path";
+import { routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
 
 /**
@@ -59,23 +54,18 @@ export function useSwitchLocalePath() {
     const { pathname, suffix } = splitPathAndSuffix(route.fullPath || route.path);
 
     // The page on screen in the target locale (a page of `comvi.pathnames` by its route name
-    // and params), else the path without its prefix. A leading run of `/` and `\` left by
-    // prefix stripping (`/en//evil.com`) becomes one `/` in the core's `finishUrl` (through
-    // `buildLocalizedPath`).
-    const cleanPath = currentPath(route, pathname, locale, {
-      locales,
-      defaultLocale,
-      localePrefix,
-    });
-    // The page has no URL in that locale (its path there is another page's): no link.
-    if (cleanPath === undefined) return "";
-
-    // Apply prefix based on mode and keep the configured locale query in sync.
-    const publicPath = buildLocalizedPath(cleanPath, locale, defaultLocale, localePrefix);
-    const localizedPath =
-      locale === current.value
-        ? publicPath
-        : switchPath(publicPath, locale, defaultLocale, localePrefix);
+    // and params), else the path without its prefix; a switch to another locale names it by its
+    // prefix. A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
+    // one `/` in the core's `finishUrl`. No URL there (switched off, another page's URL, or a
+    // page outside i18n): "" (5.3).
+    const localizedPath = routeUrl(
+      route,
+      pathname,
+      locale,
+      { locales, defaultLocale, localePrefix },
+      locale !== current.value,
+    );
+    if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it
     // does not carry is not added.
     const localizedSuffix =
