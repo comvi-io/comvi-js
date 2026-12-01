@@ -56,6 +56,11 @@ const D1 = DOMAINS
       ],
       alternateLinks: true,
       ...(process.env.COMVI_E2E_TRUST === "1" ? { trustForwardedHost: true } : {}),
+      // review R2d stands: prefix-and-default and custom prefixes beside the domains
+      ...(process.env.COMVI_E2E_PAD === "1" ? { localePrefix: "prefix-and-default" as never } : {}),
+      ...(process.env.COMVI_E2E_PREFIXES === "1"
+        ? { localePrefixes: { "de-AT": "/at", uk: "/v1.ua" } }
+        : {}),
     }
   : process.env.COMVI_E2E_PAD === "1"
     ? {

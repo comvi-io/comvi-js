@@ -544,6 +544,79 @@ function domainChecks() {
   ];
 }
 
+/** Review R2d stands: `prefix-and-default` beside the domains (the `nuxt4-domains-pad` stand). */
+function domainPadChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "pad × 5.4: a's default with its prefix is answered where it stands",
+      host: DOMAIN("a"),
+      path: "/en/about",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+    },
+    {
+      name: "pad × 5.4: a's public URL of its default is unprefixed",
+      host: DOMAIN("a"),
+      path: "/about",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+      noSetCookie: true,
+    },
+    {
+      name: "pad × 5.4: b's default with its prefix on its own host",
+      host: DOMAIN("b"),
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "pad × 5.4: another host's locale goes to its home, prefixed",
+      host: DOMAIN("a"),
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${HOMES[1]}/de/ueber-uns`,
+      origins: HOMES,
+    },
+  ];
+}
+
+/** Review R2d stands: custom prefixes beside the domains (the `nuxt4-domains-prefixes` stand). */
+function domainPrefixesChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "prefixes × 5.4: /at on b is de-AT",
+      host: DOMAIN("b"),
+      path: "/at/about",
+      headers: DOC,
+      status: 200,
+      lang: "de-AT",
+    },
+    {
+      name: "prefixes × 5.4: /v1.ua on a is uk",
+      host: DOMAIN("a"),
+      path: "/v1.ua",
+      headers: DOC,
+      status: 200,
+      lang: "uk-UA",
+    },
+    {
+      name: "prefixes × 5.4: de-AT on a goes to b's home under its prefix",
+      host: DOMAIN("a"),
+      path: "/at/about",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${HOMES[1]}/at/about`,
+      origins: HOMES,
+    },
+  ];
+}
+
 /** `trustForwardedHost: true` (the `nuxt4-domains-trust` stand). */
 function trustChecks() {
   const DOC = { "sec-fetch-dest": "document" };
@@ -580,13 +653,21 @@ const domainStand = (
   from,
   major,
   pins,
-  { overrides = {}, trust = false, never = false, forms = false, ...extra } = {},
+  {
+    overrides = {},
+    trust = false,
+    never = false,
+    forms = false,
+    env: more = {},
+    checks,
+    ...extra
+  } = {},
 ) => ({
   kind: "nuxt",
   framework: "nuxt",
   major,
   sameSrcAs: from,
-  spec: trust || never ? "nuxt-domains-control.spec.ts" : "nuxt-domains.spec.ts",
+  spec: trust || never || checks ? "nuxt-domains-control.spec.ts" : "nuxt-domains.spec.ts",
   port: DOMAINS_PORT,
   https: true,
   ...extra,
@@ -598,12 +679,13 @@ const domainStand = (
       COMVI_E2E_DOMAINS: String(DOMAINS_PORT),
       ...(trust ? { COMVI_E2E_TRUST: "1" } : {}),
       ...(never ? { COMVI_E2E_NEVER: "1" } : {}),
+      ...more,
     },
     // A page rendered once for every host is a static build to the domains (`domain_static`):
     // `nuxt generate`, and each prerender and cache form on both majors. The text without
     // backticks: Nitro's logger drops them.
     mustFail:
-      trust || never
+      trust || never || checks
         ? []
         : [
             { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
@@ -626,7 +708,7 @@ const domainStand = (
               : []),
           ],
   },
-  checks: trust ? trustChecks() : never ? neverDomainChecks() : domainChecks(),
+  checks: checks ?? (trust ? trustChecks() : never ? neverDomainChecks() : domainChecks()),
 });
 
 /** `never` with domains (fix round S4c): one URL serves every locale of a domain. */
@@ -1170,6 +1252,22 @@ const APPS = {
     4,
     { nuxt: "4.6.2" },
     { overrides: { vite: "8.3.5" }, never: true },
+  ),
+  "nuxt4-domains-pad": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    { overrides: { vite: "8.3.5" }, env: { COMVI_E2E_PAD: "1" }, checks: domainPadChecks() },
+  ),
+  "nuxt4-domains-prefixes": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    {
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_PREFIXES: "1" },
+      checks: domainPrefixesChecks(),
+    },
   ),
   "nuxt3-domains": domainStand(
     "nuxt",
