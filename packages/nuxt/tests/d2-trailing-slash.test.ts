@@ -180,6 +180,13 @@ describe.each([
     );
   });
 
+  it.each([true, false, undefined])('trailingSlash %s: "" is no URL; the root is "/"', (slash) => {
+    on("/", "en", slash, map);
+    expect(useLocalePath()("", "de")).toBe("");
+    expect(useLocaleRoute()("", "de")).toBeUndefined();
+    expect(useLocalePath()("/", "en")).toBe("/");
+  });
+
   it.each([
     [true, "/de/", "/en/"],
     [false, "/de", "/en"],

@@ -136,6 +136,9 @@ export function useLocaleUrl() {
 
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
+    // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
+    // root is written "/" (lot D2, as in `@comvi/next`).
+    if (path === "") return "";
     let targetLocale = locale || current.value || defaultLocale;
     if (!locales.includes(targetLocale)) {
       if (import.meta.dev)
