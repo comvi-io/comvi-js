@@ -83,7 +83,9 @@ export interface I18nProviderProps {
 /** What a provider gives its subtree: the instance, its state, the locale and dir slices. */
 export type Ctx = readonly [I18n, Accessor<State>, Accessor<string>, Accessor<"ltr" | "rtl">];
 
-const C = createContext<Ctx>();
+// `null` by default: with no provider, `useContext` returns it and the check below throws the
+// binding's own message (Solid 2's `useContext` throws first on a context without a default).
+const C = createContext<Ctx | null>(null);
 
 /** The context of the nearest provider. */
 export const useCtx = (): Ctx => {

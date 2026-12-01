@@ -182,3 +182,12 @@ describe("useI18n()", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("no provider above (owner decision 02.12, hedge B)", () => {
+  it("useI18n() throws the binding's own message", () => {
+    const Probe = () => <p>{useI18n().locale()}</p>;
+    expect(() => render(() => <Probe />)).toThrow(
+      "[@comvi/solid] no <I18nProvider> above this component",
+    );
+  });
+});
