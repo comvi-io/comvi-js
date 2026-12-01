@@ -28,7 +28,7 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { getSwitchRouting, isAppNavigation } from "../src/routing/localeSwitch";
-import { getCanonicalPathname, localizeHref } from "../src/routing/utils";
+import { getCanonicalPathname, localizeHref, urlOf } from "../src/routing/utils";
 import {
   compilePathnames,
   extractLocaleFromPath,
@@ -64,11 +64,16 @@ function request(path: string, req: PolicyRequest, kind: Kind) {
   return nextRequest;
 }
 
+/** The locale the row's own `detectLocale` returns (step 1 of 2.4), for the row being run. */
+let detectFor: string | undefined;
+
 function run(settings: ResponseSettings, req: PolicyRequest, kind: Kind = "document") {
+  const answer = detectFor;
   const config = {
     locales: [...POLICY_LOCALES] as string[],
     defaultLocale: POLICY_DEFAULT_LOCALE as string,
     ...settings,
+    ...(answer === undefined ? {} : { detectLocale: () => answer }),
   };
   const response = createMiddleware(config)(request(req.path, req, kind));
   const header = response.headers.get("location");
@@ -134,27 +139,36 @@ function respond(
   from: string | undefined,
   expected: PolicyResponse,
   switchTo?: string,
+  switchBy: "link" | "prefetch" | "push" = "link",
 ): PolicyResponse {
   if (switchTo !== undefined) {
-    // An inert switch (5.3): the switcher's link to `switchTo` on `from` (`usePathname()` +
-    // `<Link locale>`, both through the adapter's own helpers) has no URL, so nothing is
-    // requested and nothing written; the answer is the page the browser stays on, as a
-    // request that writes nothing (a client-router fetch) sees it.
+    // An inert switch (5.3): the switcher's URL for `switchTo` on `from` (`usePathname()` +
+    // `<Link locale>`, `router.prefetch(href, { locale })` or `router.push(href, { locale })`,
+    // each as the adapter computes it: a named switch is op 1 on the all-prefixed routing,
+    // a prefetch op 0) has none, so nothing is requested, navigated or written (`""` makes
+    // the link inert, and a switch link is never prefetched; the router calls nothing); the
+    // answer is the page the browser stays on, as a request that writes nothing sees it.
     expect(req.path).toBe("");
     const routing = defineRouting({
       locales: [...POLICY_LOCALES],
       defaultLocale: POLICY_DEFAULT_LOCALE,
       ...settings,
     } as Parameters<typeof defineRouting>[0]);
-    const fromLocale = run(settings, { ...req, path: from! }, "fetch").locale!;
+    const fromLocale = run(settings, { ...req, path: from! }, "fetch").locale ?? "";
     const canonical = getCanonicalPathname(
       stripLocalePrefix(from!, routing.locales),
       routing,
       fromLocale,
     );
-    expect(localizeHref(canonical, switchTo, getSwitchRouting(routing)), "the switch link").toBe(
-      "",
-    );
+    const url =
+      switchBy === "prefetch"
+        ? urlOf(routing, canonical, switchTo)
+        : switchBy === "push"
+          ? urlOf(getSwitchRouting(routing), canonical, switchTo, 1)
+          : localizeHref(canonical, switchTo, getSwitchRouting(routing), 1);
+    expect(url, `the switch (${switchBy})`).toBe("");
+    if (switchBy === "prefetch")
+      expect(localizeHref(canonical, switchTo, getSwitchRouting(routing), 1)).toBe("");
     const stay = run(settings, { ...req, path: from! }, "fetch");
     return {
       status: stay.status as 200,
@@ -234,8 +248,13 @@ function respond(
 describe("routing-policy contract (next): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.next))(
     "$kind: $why",
-    ({ settings, request: req, kind, from, expected, switchTo }) => {
-      expect(respond(settings, req, kind, from, expected, switchTo)).toEqual(expected);
+    ({ settings, request: req, kind, from, expected, switchTo, switchBy, detectLocale }) => {
+      detectFor = detectLocale;
+      try {
+        expect(respond(settings, req, kind, from, expected, switchTo, switchBy)).toEqual(expected);
+      } finally {
+        detectFor = undefined;
+      }
       ran++;
     },
   );

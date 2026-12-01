@@ -1050,7 +1050,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     request: { path: "/about", cookies: EN },
     expected: notFound("de"),
     differs: {
-      next: PENDING_C1.next,
       nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
     },
   },
