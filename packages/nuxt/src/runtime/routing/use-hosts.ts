@@ -33,17 +33,20 @@ export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
     if (import.meta.server && import.meta.prerender && data.domains?.length)
       throw createError({ statusCode: 500, statusMessage: PRERENDER_REFUSED, fatal: true });
     const state = useState<string | undefined>("comvi:host");
-    // The server stores what it read, `""` for no host it knows (a cached render without
-    // `Host`): the browser then renders as an unknown host too. Its own `location.host` only
+    // The server stores the CONFIGURED domain the request's host matched, `""` for any other
+    // host (or none: a cached render without `Host`), so a request's raw `Host` never reaches
+    // the payload; the browser then renders as the server did. Its own `location.host` only
     // without a server render.
-    if (import.meta.server) {
-      state.value ??=
-        hosts.host((name) => useRequestHeaders(["host", "x-forwarded-host"])[name]) ?? "";
-      if (import.meta.dev && data.domains?.length && !hosts.known(state.value))
+    if (import.meta.server && state.value === undefined) {
+      const read = hosts.host((name) => useRequestHeaders(["host", "x-forwarded-host"])[name]);
+      const known =
+        read && data.domains?.find((d) => d.domain.toLowerCase() === read.toLowerCase());
+      state.value = known ? known.domain : "";
+      if (import.meta.dev && data.domains?.length && !known)
         console.warn(
-          `[@comvi/nuxt] a page rendered for the host "${state.value}", which is no domain of \`comvi.domains\`: it renders as without domains. A cache that serves one render to every host (\`routeRules\` swr, isr, cache) cannot be used with domains.`,
+          `[@comvi/nuxt] a page rendered for the host "${read ?? ""}", which is no domain of \`comvi.domains\`: it renders as without domains. A cache that serves one render to every host (\`routeRules\` swr, isr, cache) cannot be used with domains.`,
         );
-    } else state.value ??= location.host;
+    } else if (!import.meta.server) state.value ??= location.host;
     // `https:`; in development the request's own.
     const protocol = import.meta.dev ? useRequestURL().protocol : "https:";
     const basePath = (useRuntimeConfig().app?.baseURL ?? "/").replace(/\/+$/, "");

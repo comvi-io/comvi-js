@@ -534,3 +534,18 @@ describe("fix round S4: mutants the matrix let live", () => {
     expect((await useTranslation(event as never)).locale).toBe("fr");
   });
 });
+
+describe("the payload carries the matched configured domain, never the request's raw host", () => {
+  it.each([
+    ["evil.test", ""],
+    ["<script>evil.test", ""],
+    ["a.test@evil.test", ""],
+    ["A.TEST", "a.test"],
+    ["b.test", "b.test"],
+  ])("Host %j: comvi:host is %j", (host, stored) => {
+    onPage(host, "en", "about", "/about");
+    useLocalePath()("/about", "de");
+    expect(useState("comvi:host").value).toBe(stored);
+    expect(JSON.stringify(useState("comvi:host").value)).not.toContain("evil");
+  });
+});
