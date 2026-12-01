@@ -49,6 +49,12 @@ export const ROUTING_ERRORS = {
   unprefixed_false:
     'cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there',
   all_false: "is `false` in every locale",
+  href_template: "is not a key of `pathnames`: a `pathname` with brackets names a page by its key",
+  param_missing: "has no value for the required parameter",
+  param_value:
+    'gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away',
+  param_kind:
+    "gives a list to a single parameter, a string to a catch-all, or a value that is not a string",
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;

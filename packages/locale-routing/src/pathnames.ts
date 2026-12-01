@@ -220,6 +220,8 @@ interface Compiled {
   b: number;
   /** the locales that have a value in some page, each once (`slugLocale` walks them) */
   v: Set<string>;
+  /** the grammar: `[...x]` matches zero segments (Nuxt); names the package in an error */
+  e: boolean;
 }
 
 /**
@@ -273,6 +275,7 @@ export function compilePathnames(
     x: undefined,
     b: 1,
     v: new Set(),
+    e: emptyRest,
   };
   let patterns = false;
   for (const key of keys) {
@@ -595,4 +598,84 @@ export function toLocalized(
   const r = c && resolveHref(c, path);
   const p = r && pathOf(c!, r, locale);
   return r ? (p === undefined ? "" : p + trailing(path)) : path;
+}
+
+// ---------------------------------------------------------------------------
+// Values the app supplies (5.5; design note A.3 stages 1 and 3): DECODED parameter
+// values, encoded once per segment into wire captures. Not in the middleware.
+// ---------------------------------------------------------------------------
+
+/** Parameter values as the app writes them: decoded; a list for a catch-all. */
+export type ParamValues = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+/** Own properties only: params may come from JSON (`__proto__`) or name `constructor`. */
+const has = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
+
+/**
+ * Encode `params` into `out` for the page `key`: every parameter of the key (`all`), or only
+ * those `params` names. Absent, `undefined`, `""` and `[]` are no value: an
+ * error for `[name]` and a one-or-more catch-all (`param_missing`), absent for an optional
+ * tail. Each value, and each element of a catch-all, is one segment: `encodeURIComponent`
+ * once (`/` → `%2F`, `%` → `%25`); `.`, `..` or an empty element throw (`param_value`), a
+ * list for `[name]`, a string for a catch-all or a non-string throw (`param_kind`).
+ */
+function encodeInto(
+  c: Compiled,
+  key: string,
+  params: object,
+  out: Record<string, string | readonly string[]>,
+  all: boolean,
+): void {
+  const t = c.p.get(key)!.k;
+  const fail = (code: "param_missing" | "param_value" | "param_kind", detail: string) =>
+    routingError(c.e ? "@comvi/nuxt" : "@comvi/next", code, '`pathname` "' + key + '"', detail);
+  // [name, kind]: 0 `[name]`, then the tail's: 1 `[[name]]`, 2 one or more, 3 zero or more
+  const names: [string, Tail][] = t.f.flatMap((s) => (typeof s === "string" ? [] : [[s.n, 0]]));
+  if (t.t) names.push([t.n, t.t]);
+  for (const [n, kind] of names) {
+    if (!all && !has(params, n)) continue;
+    const v = has(params, n) ? (params as Record<string, unknown>)[n] : undefined;
+    if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
+      if (!(kind & 1)) throw fail("param_missing", ' "' + n + '"');
+      delete out[n];
+      continue;
+    }
+    const list = kind > 1;
+    const parts: unknown[] = Array.isArray(v) ? v : [v];
+    if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
+      throw fail("param_kind", ' ("' + n + '")');
+    const bad = parts.find((x) => x === "" || x === "." || x === "..");
+    if (bad !== undefined)
+      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? v : bad) + ")");
+    const encoded = (parts as string[]).map(encodeURIComponent);
+    out[n] = list ? encoded : encoded[0]!;
+  }
+}
+
+/**
+ * The wire captures of page `key` from decoded `params` (an object href's `params`, Nuxt's
+ * `route.params`): every parameter of the key, encoded once per segment (rules at
+ * `encodeInto`). Names the key does not have are ignored. A null-prototype object.
+ */
+export function encodeCaptures(c: CompiledPathnames, key: string, params: ParamValues): Captures {
+  const out: Record<string, string | readonly string[]> = Object.create(null);
+  encodeInto(c as never as Compiled, key, params, out, true);
+  return out;
+}
+
+/**
+ * A template href (5.5): `pathname` with brackets names the page by its KEY, `params` fill
+ * it ({@link encodeCaptures}). A bracketed pathname that is not a key throws
+ * `href_template` (an app without `pathnames` has no keys: the adapter throws the same
+ * code). Its URL is {@link pageUrl}, which may be `""`.
+ */
+export function templateRef(c: CompiledPathnames, pathname: string, params: ParamValues): PageRef {
+  const cc = c as never as Compiled;
+  if (!cc.p.has(pathname))
+    throw routingError(
+      cc.e ? "@comvi/nuxt" : "@comvi/next",
+      "href_template",
+      '`pathname` "' + pathname + '"',
+    );
+  return { key: pathname, captures: encodeCaptures(c, pathname, params) };
 }

@@ -122,8 +122,9 @@ export function pageUrl(
 /**
  * Stages 0–7 of design note A.3 for an href the app wrote: an external, `?`- or `#`-only
  * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
- * page has no URL in `locale`); any other path goes through {@link finishUrl}; then
- * {@link suffixFor}.
+ * page has no URL in `locale`); any other path
+ * goes through {@link finishUrl}; then {@link suffixFor}. A string href is concrete: its
+ * brackets are text; a template href is {@link templateRef} + {@link pageUrl}.
  */
 export function formatUrl(
   c: CompiledPathnames | undefined,
