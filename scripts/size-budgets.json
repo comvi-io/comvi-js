@@ -511,14 +511,14 @@
         "process.env.NEXT_RUNTIME": "\"edge\""
       },
       "presentText": ["name:\"domains\"", "name:\"alternateLinks\""],
-      "gzipBudgetBytes": 6799,
-      "ceilingBytes": 6799,
+      "gzipBudgetBytes": 7158,
+      "ceilingBytes": 7158,
       "baseline": {
-        "minBytes": 15820,
-        "gzipBytes": 6475,
-        "measuredAt": "2026-12-01"
+        "minBytes": 16487,
+        "gzipBytes": 6817,
+        "measuredAt": "2026-12-02"
       },
-      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 6,475 B (new: the documented domains + alternateLinks() middleware); budget 6,799 = ceil(6,475 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next."
+      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 6,475 B (new: the documented domains + alternateLinks() middleware); budget 6,799 = ceil(6,475 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next. Release-review security fixes (2026-12-02, Node v24.22.1): 6,607 → 6,817 B (dot segments +102, the rest the loud link_origin, the private 404, the locale header, the Link bound); budget 6,799 → 7,158 = ceil(6,817 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 release-review security fixes."
     },
     {
       "name": "fw-next-client-domains",

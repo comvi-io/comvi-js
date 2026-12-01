@@ -3022,3 +3022,40 @@ pays for the whole of D1, against the pre-D1 base `255f0275`:
 With the keys on: client-domains 18,643, server-domains 19,721; without a map 15,131 and 17,217.
 The integration's tree-shakeable plugin values took 43/42 B off the domains rows and the module's
 plugin checks 1,264 B off the module row.
+
+## 2026-12-02 release-review security fixes (Node v24.22.1)
+
+Base: the review snapshot `e4eb95bb`, measured on the same machine; every row that moved. One
+rebaseline: `fw-next-middleware-edge-plugins`, budget 6,799 → 7,158 = ceil(6,817 × 1.05), ceiling
+= budget. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row                             | before |  after | delta |
+| ------------------------------- | -----: | -----: | ----: |
+| react-icu-cdn                   |  6,476 |  6,503 |   +27 |
+| fw-react-default                |  5,987 |  6,017 |   +30 |
+| fw-react-full-composite         |  9,219 |  9,250 |   +31 |
+| fw-next-client-default          |  8,364 |  8,392 |   +28 |
+| fw-next-plugin-node             | 12,520 | 12,616 |   +96 |
+| fw-next-middleware-edge         |  5,425 |  5,620 |  +195 |
+| fw-next-proxy-node              | 10,745 | 10,915 |  +170 |
+| fw-next-middleware-edge-plugins |  6,607 |  6,817 |  +210 |
+| fw-next-client-domains          | 12,998 | 13,021 |   +23 |
+| fw-nuxt-client                  | 14,174 | 14,278 |  +104 |
+| fw-nuxt-client-map              | 17,792 | 17,896 |  +104 |
+| fw-nuxt-client-domains          | 18,643 | 18,744 |  +101 |
+| fw-nuxt-client-domains-nomap    | 15,131 | 15,232 |  +101 |
+| fw-nuxt-server                  | 14,836 | 14,958 |  +122 |
+| fw-nuxt-server-map              | 18,451 | 18,555 |  +104 |
+| fw-nuxt-server-domains          | 19,721 | 19,895 |  +174 |
+| fw-nuxt-server-domains-nomap    | 17,217 | 17,398 |  +181 |
+| fw-nuxt-module                  | 32,982 | 33,168 |  +186 |
+
+- Dot segments (`cleanPath` in the core, every URL generator): measured by putting the old
+  normalisation back with everything else kept: edge +101, edge-plugins +102, proxy +97,
+  plugin-node +96, Next client +28; the Nuxt rows' ~+100 are the same function (vendored).
+- The rest of the Next middleware rows (edge +94, edge-plugins +108, proxy +73): the production
+  `link_origin` throw, `Cache-Control: private, no-store` on a visitor-decided 404, dropping a
+  client's `x-comvi-locale`, and (with `alternateLinks`) the 4,096-byte bound.
+- React (+27 to +31): the production `no_provider` error in place of `c is not iterable`.
+- Nuxt server rows with domains (+174/+181): plus the matched configured domain in the payload
+  and the Link header's matched-route rule.
