@@ -27,6 +27,21 @@ component below it.
 npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
+Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported yet. `npm create vite@latest -- --template
+solid-ts` now scaffolds Solid 2 (`solid-js` ^2, `@solidjs/web`, `@solidjs/vite-plugin`); move the
+new app to Solid 1 before installing:
+
+```bash
+npm uninstall @solidjs/web @solidjs/vite-plugin
+npm install solid-js@^1.9 @comvi/solid
+npm install -D vite-plugin-solid@^2.11
+```
+
+Then import the plugin from `vite-plugin-solid` in `vite.config.ts`
+(`import solid from "vite-plugin-solid"`), set `"jsxImportSource": "solid-js"` in
+`tsconfig.app.json`, and replace the template's `src/index.tsx` (it imports `@solidjs/web`) with
+the one below.
+
 `@comvi/solid` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
 the types), so every import below is from `@comvi/solid`. With two copies of the core in one app (two
@@ -55,7 +70,7 @@ const Root = () => (
     <App />
   </I18nProvider>
 );
-render(Root, document.getElementById("app")!);
+render(Root, document.getElementById("root")!);
 ```
 
 `t()` fills `{name}` from its second argument. `locale`, `dir`, `isReady`, `isLoading` and
@@ -219,7 +234,8 @@ tag renders through a prop of its name (a function that gets the tag's content),
 `components` entry (a tag name, a component, or `{ component, props }`), else as its inner text.
 Every prop but `i18nKey`, `components`, `ns`, `locale` and `markers` is a param, and a param is
 always text: a JSX element there prints as text and hydrates with a mismatch
-([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` takes the same handlers .
+([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` takes the same handlers:
+`t("terms", { link: (c) => <a href="/terms">{c}</a> })`.
 
 ## Server rendering
 
