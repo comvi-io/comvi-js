@@ -22,6 +22,14 @@ import {
 } from "../src/runtime/_vendor/locale-routing";
 
 describe("R1: the core still lists the D1 options as later for @comvi/nuxt", () => {
+  it("the exact lists the stand-in mirrors (fix round N2)", () => {
+    expect(ADAPTER_LATER_VALUES["@comvi/nuxt"]).toEqual({ localePrefix: ["prefix_and_default"] });
+    expect([...LATER_KEYS].sort()).toEqual(
+      ["alternateLinks", "domains", "localePrefixes", "trustForwardedHost", "use"].sort(),
+    );
+    expect(ADAPTER_LATER_KEYS["@comvi/nuxt"]).toBeUndefined();
+  });
+
   it("prefix_and_default", () => {
     expect(ADAPTER_LATER_VALUES["@comvi/nuxt"]?.localePrefix).toContain("prefix_and_default");
     expect(() =>
