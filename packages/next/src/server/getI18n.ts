@@ -120,19 +120,24 @@ export interface ServerI18n<NS extends string = "default"> {
 
 /**
  * `getI18n(options?)`. With no `ns`, `t` reads `default`: a type error where the generated
- * catalogs declare no `default`. With `ns`, the type argument is the first name's own (a
- * declared namespace), so it cannot promise another namespace than the one `t` reads; a
- * namespace that may be `undefined` is refused (pass a defined name, or none and `t(key, { ns })`).
+ * catalogs declare no `default` (`this`, TS2684, names what to pass). With `ns`, `NS` is inferred
+ * from it and the type argument is the first name's own (a declared namespace), so it cannot
+ * promise another namespace than the one `t` reads; a namespace that may be `undefined` is refused
+ * (pass a defined name, or none and `t(key, { ns })`). One signature, not overloads: a misspelt
+ * `ns` reports one diagnostic naming the declared namespaces, not "No overload matches this call".
+ * `options` is required while `NS` is a named namespace: inferred from the optional form alone,
+ * the required one behind a deferred index.
  */
 export interface GetI18n {
-  (
-    this: BareCall<'no default namespace: call getI18n({ ns: "<namespace>" })'>,
-    options?: { locale?: string; ns?: undefined },
-  ): Promise<ServerI18n>;
-  <NS extends NsArg<string>>(
+  <NS extends NsArg<string> | "default" = "default">(
+    this: [NS] extends ["default"]
+      ? BareCall<'no default namespace: call getI18n({ ns: "<namespace>" })'>
+      : unknown,
     ...options: [NsOf] extends [never]
       ? [options?: GetI18nOptions<NS>]
-      : [options: GetI18nOptions<NS>]
+      : [NS] extends ["default"]
+        ? [options?: GetI18nOptions<NS>]
+        : [options: [GetI18nOptions<NS>][NS extends unknown ? 0 : never]]
   ): Promise<ServerI18n<NS>>;
 }
 

@@ -81,18 +81,21 @@ const KEY = "__comviByLocale";
  * ```
  */
 // With no `ns`, `t` reads `default`: a type error where the generated catalogs declare no
-// `default`. With `ns`, the type argument is the value's own (a declared namespace), so it cannot
-// promise another namespace than the one `t` reads.
-export async function useTranslation(
-  this: BareCall<'no default namespace: call useTranslation(event, { ns: "<namespace>" })'>,
-  event: H3Event,
-  options?: { locale?: string; ns?: undefined },
-): Promise<UseTranslationResult>;
-export async function useTranslation<NS extends NsArg<string>>(
+// `default` (`this`, TS2684, names what to pass). With `ns`, the type argument is the value's own
+// (a declared namespace), so it cannot promise another namespace than the one `t` reads. One
+// signature, not overloads: a misspelt `ns` reports one diagnostic naming the declared
+// namespaces, not "No overload matches this call". `options` is required while `NS` is a named
+// namespace: inferred from the optional form alone, the required one behind a deferred index.
+export async function useTranslation<NS extends NsArg<string> | "default" = "default">(
+  this: [NS] extends ["default"]
+    ? BareCall<'no default namespace: call useTranslation(event, { ns: "<namespace>" })'>
+    : unknown,
   event: H3Event,
   ...options: [NsOf] extends [never]
     ? [options?: UseTranslationOptions<NS>]
-    : [options: UseTranslationOptions<NS>]
+    : [NS] extends ["default"]
+      ? [options?: UseTranslationOptions<NS>]
+      : [options: [UseTranslationOptions<NS>][NS extends unknown ? 0 : never]]
 ): Promise<UseTranslationResult<NS>>;
 export async function useTranslation<NS extends string = "default">(
   event: H3Event,

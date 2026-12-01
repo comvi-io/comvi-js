@@ -46,7 +46,7 @@ import {
   core,
   N,
   type BareCall,
-  type HookArg,
+  type HookUndefined,
   type HookNs,
   type State,
 } from "@comvi/core/internal";
@@ -309,7 +309,9 @@ export const useI18n: {
   // A declared namespace (`undefined` reads `default`): the type argument is the value's own, so
   // it cannot promise another namespace than the one read. A wrapper forwards a namespace typed
   // `N extends NsArg<string>`.
-  <A extends HookArg>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): UseI18n<HookNs<A>>;
+  <A extends NsArg<string> | HookUndefined>(
+    ...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]
+  ): UseI18n<HookNs<A>>;
 } = <NS extends string = "default">(ns?: NsArg<NS>): UseI18n<NS> => {
   const c = useCtx();
   const [i, s] = c;

@@ -90,7 +90,7 @@ const LIB_TAIL = `
 export declare function createI18n(o: { locale: string }): { t: TFor };
 export declare const useI18n: {
   (this: BareCall<'no default namespace: call useI18n("<namespace>")'>): { t: TFor };
-  <A extends HookArg>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): { t: TFor<HookNs<A>> };
+  <A extends NsArg<string> | HookUndefined>(...ns: [NsOf] extends [never] ? [ns?: A] : [ns: A]): { t: TFor<HookNs<A>> };
 };
 `;
 

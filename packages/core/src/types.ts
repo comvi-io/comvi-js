@@ -89,10 +89,13 @@ export type BareCall<Message extends string> = DefaultReadable extends true
   : { [K in Message]: never };
 
 /**
- * The value of a hook's namespace argument: a declared name (any string without generated
- * catalogs), or `undefined` — which reads `default` — while a `default` may exist.
+ * `undefined` while a `default` may exist, else nothing. A hook's namespace argument is a declared
+ * name (any string without generated catalogs) or this, and a binding writes that constraint as
+ * `NsArg<string> | HookUndefined` in place, with no alias of its own: an unnamed union prints its
+ * members in a diagnostic (`… parameter of type '"default" | "shop" | undefined'`), an alias its
+ * name, which tells the reader nothing.
  */
-export type HookArg = NsArg<string> | (DefaultReadable extends true ? undefined : never);
+export type HookUndefined = DefaultReadable extends true ? undefined : never;
 
 /**
  * The namespace a hook's argument reads: its name, and `default` when it may be `undefined`

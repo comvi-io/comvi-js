@@ -21,7 +21,9 @@ export async function route(event: H3Event): Promise<string[]> {
   // No `ns`: no default namespace; the message names what to pass.
   await useTranslation(event); // error: TS2684 BareCall<"no default namespace: call useTranslation(event, { ns:
   // No `ns` with the locale only.
-  await useTranslation(event, { locale: "en" }); // error: TS2769 Property 'ns' is missing
+  await useTranslation(event, { locale: "en" }); // error: TS2684 BareCall<"no default namespace: call useTranslation(event, { ns:
+  // A misspelt namespace: one diagnostic, naming the declared ones.
+  await useTranslation(event, { ns: "acount" }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
   const { t } = await useTranslation(event, { ns: "shop" });
   return [t("title"), t("dash", { ns: "admin" })];
 }

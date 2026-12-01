@@ -72,7 +72,7 @@
     "build": "node ../../tooling/clean-dist.mjs && tsc && vite build && vite build --config vite.config.dev.ts && node ../../tooling/qualify-dts-specifiers.mjs dist && esbuild src/plugin.ts --bundle --platform=node --format=cjs --target=node18 --external:next --log-level=warning --outfile=dist/plugin.cjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
     "test": "vitest run && pnpm test:types",
-    "test:types": "tsc --noEmit -p tsconfig.test-types.json && tsc --noEmit -p tsconfig.test-types-typed.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault",
+    "test:types": "tsc --noEmit -p tsconfig.test-types.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-typed.json tests/types-typed && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings=0",
