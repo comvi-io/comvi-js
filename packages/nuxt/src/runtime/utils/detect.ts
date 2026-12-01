@@ -56,7 +56,10 @@ export function detectLocale(
   const { locale, via } = selectLocale(
     config,
     pathname,
-    (source) => {
+    // `candidates`: the locales a reselection (5.3) may still choose (X1, the core's
+    // `selectLocale`); a source is read against them, so a disabled locale is skipped and the
+    // header's next one is taken.
+    (source, candidates = locales) => {
       if (source === "query") {
         const raw = queryParam ? query[queryParam] : undefined;
         return accept(Array.isArray(raw) ? raw[0] : raw);
@@ -68,15 +71,9 @@ export function detectLocale(
       if (source !== "accept-language") return undefined;
       // The matcher's answer is taken as-is, as in `@comvi/next`: one outside `locales`
       // ends detection and falls back to the default locale.
-      // The reselection (5.3) asks the header among the locales that pass `ok` only: a disabled
-      // locale is skipped, the source is still read (fix round S4).
       const value = header("accept-language");
       return value
-        ? (customAcceptLanguage ?? builtInAcceptLanguage)(
-            value,
-            ok ? locales.filter(ok) : locales,
-            defaultLocale,
-          )
+        ? (customAcceptLanguage ?? builtInAcceptLanguage)(value, candidates, defaultLocale)
         : undefined;
     },
     slug,
