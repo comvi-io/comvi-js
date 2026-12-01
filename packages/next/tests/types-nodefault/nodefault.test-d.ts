@@ -16,7 +16,6 @@ declare module "@comvi/next" {
 
 declare const getI18n: GetI18n;
 
- 
 declare const loose: any;
 
 export async function server(): Promise<string[]> {

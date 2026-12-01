@@ -30,7 +30,7 @@ import {
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
 import { checkOptions } from "../routing/options";
-import { ORIGIN_HEADER } from "../routing/headers";
+import { DOMAIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -162,7 +162,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     const pathname = rawPathname.includes("//") ? rawPathname.replace(/\/{2,}/g, "/") : rawPathname;
 
     if (shouldSkipPath(pathname)) {
-      return NextResponse.next();
+      return NextResponse.next(forward(request));
     }
 
     const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
@@ -240,7 +240,7 @@ export function createMiddleware(config: MiddlewareConfig) {
           locale,
         );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
-          return NextResponse.next();
+          return NextResponse.next(forward(request));
         // 5.9, the redirect to a page outside i18n: it writes no cookie, so the status follows
         // how the locale the path was read in was chosen.
         return NextResponse.redirect(
@@ -282,12 +282,12 @@ export function createMiddleware(config: MiddlewareConfig) {
       away.headers.set(LOCALE_HEADER, locale);
       return away;
     }
-    const requestHeaders = new Headers(request.headers);
+    const requestHeaders = forward(request).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
     // 5.4: the request's domain for the links a Server Component renders (the `domains`
-    // plugin's: a configured domain's origin, else ""), replacing a client's own value.
-    const origin = (scope as { origin?: string }).origin;
-    if (origin !== undefined) requestHeaders.set(ORIGIN_HEADER, origin);
+    // plugin's: a configured domain's host, else ""); a client's own value is removed above.
+    const domain = (scope as { domain?: string }).domain;
+    if (domain !== undefined) requestHeaders.set(DOMAIN_HEADER, domain);
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix_and_default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);
@@ -463,11 +463,21 @@ function notFound(request: NextRequest, locale: string): NextResponse {
   // A plain URL: Next's URL object would put back the request's trailing slash.
   const { basePath, search } = request.nextUrl;
   const url = new URL(basePath + "/_not-found" + search, request.url);
-  const headers = new Headers(request.headers);
-  headers.set(LOCALE_HEADER, locale);
-  const response = NextResponse.rewrite(url, { request: { headers } });
+  const init = forward(request);
+  init.request.headers.set(LOCALE_HEADER, locale);
+  const response = NextResponse.rewrite(url, init);
   response.headers.set(LOCALE_HEADER, locale);
   return response;
+}
+
+/**
+ * The request headers a continued response forwards: the request's, without a client's own
+ * domain header (5.4: only this middleware names the request's domain to Server Components).
+ */
+function forward(request: NextRequest): { request: { headers: Headers } } {
+  const headers = new Headers(request.headers);
+  headers.delete(DOMAIN_HEADER);
+  return { request: { headers } };
 }
 
 /** Drop a single trailing slash; the root path keeps its only slash. */

@@ -850,6 +850,10 @@ Limits:
 - The routing object holds `use`, a list of functions: a Client Component cannot receive it as a
   prop. `<I18nProvider routing>` hands the browser the routing without it; pass a Client
   Component only the fields it reads.
+- The server `<I18nProvider>` learns the request's domain from the middleware, as the name of a
+  configured domain (never a URL). A page the middleware's matcher skips (a path with a dot,
+  under the documented matcher) gets the links of an unknown host; a client can at most name
+  another configured domain there, which changes only which of the correct URLs are relative.
 - A `localeCookie.domain` shared by domains that serve different locales (`.example.com` for
   `fr.example.com` and `de.example.com`) lets a visit to one overwrite the preference the other
   recorded.

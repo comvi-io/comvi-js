@@ -7,7 +7,7 @@ import {
 import type { RoutingPlugin } from "./types";
 
 /**
- * The core's plugin, its request scope also naming the request's configured origin (`""` for
+ * The core's plugin, its request scope also naming the request's configured domain (`""` for
  * another host), which the middleware hands Server Components. A function marked pure, so an
  * app that does not import `domains` keeps none of this (or of the core's domains code).
  */
@@ -27,7 +27,8 @@ function withOrigin(plugin: Plugin): Plugin {
             request.header("x-forwarded-host"),
             routing.trustForwardedHost,
           );
-          return { ...found, origin: found.scope ? request.protocol + "//" + host : "" };
+          // the configured host (the scope matched it), else "": a token, not a URL
+          return { ...found, domain: found.scope ? host : "" };
         },
       };
     },

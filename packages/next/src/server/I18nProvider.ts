@@ -7,7 +7,7 @@ import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nPro
 import type { RoutingConfig } from "../routing/types";
 import type { ServerInstance } from "./getI18n";
 import { destProps } from "./destProps";
-import { basePath, ORIGIN_HEADER } from "../routing/headers";
+import { basePath, DOMAIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -88,6 +88,6 @@ async function WithDomain({
   routing: RoutingConfig;
   children?: ReactNode;
 }): Promise<ReactElement> {
-  const origin = (await headers()).get(ORIGIN_HEADER);
-  return createElement(Boundary, { ...base, ...destProps(routing, origin, basePath()) }, children);
+  const domain = (await headers()).get(DOMAIN_HEADER);
+  return createElement(Boundary, { ...base, ...destProps(routing, domain, basePath()) }, children);
 }

@@ -49,7 +49,7 @@ function hit(
     url: location ? new URL(location) : null,
     rewrite: response.headers.get("x-middleware-rewrite"),
     locale: response.headers.get("x-comvi-locale"),
-    origin: response.headers.get("x-middleware-request-x-comvi-origin"),
+    origin: response.headers.get("x-middleware-request-x-comvi-domain"),
     cookie: response.cookies.get("comvi_locale")?.value ?? null,
     link: response.headers.get("link"),
   };
@@ -214,13 +214,15 @@ describe("5.4: the middleware", () => {
     );
   });
 
-  it("the host reaches Server Components (x-comvi-origin) only as a configured domain", () => {
-    expect(hit(D, "/about", "b.test").origin).toBe("https://b.test");
+  it("the host reaches Server Components (x-comvi-domain) only as a configured domain", () => {
+    expect(hit(D, "/about", "b.test").origin).toBe("b.test");
     expect(
-      hit(D, "/about", "evil.test", { headers: { "x-comvi-origin": "https://evil.test" } }).origin,
+      hit(D, "/about", "evil.test", { headers: { "x-comvi-domain": "https://evil.test" } }).origin,
     ).toBe("");
-    // without domains the header is not this middleware's to set
-    expect(hit(BASE, "/about", "b.test").origin).toBeNull();
+    // without domains the middleware names no domain (and drops a client's value)
+    expect(
+      hit(BASE, "/about", "b.test", { headers: { "x-comvi-domain": "a.test" } }).origin,
+    ).toBeNull();
   });
 
   it.each([

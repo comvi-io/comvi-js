@@ -11,11 +11,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
 
-const reads = vi.hoisted(() => ({ n: 0, origin: "https://b.test" as string | null }));
+const reads = vi.hoisted(() => ({ n: 0, origin: "b.test" as string | null }));
 vi.mock("next/headers", () => ({
   headers: async () => {
     reads.n++;
-    return new Headers(reads.origin === null ? {} : { "x-comvi-origin": reads.origin });
+    return new Headers(reads.origin === null ? {} : { "x-comvi-domain": reads.origin });
   },
 }));
 
@@ -57,7 +57,7 @@ describe("the server provider with domains", () => {
     reads.origin = null;
     const el = await unwrap(I18nProvider({ i18n, routing, children: "x" }) as El);
     expect((el.props.dest as { t: Record<string, unknown[]> }).t.de![0]).toEqual({ d: "en" });
-    reads.origin = "https://b.test";
+    reads.origin = "b.test";
   });
 });
 

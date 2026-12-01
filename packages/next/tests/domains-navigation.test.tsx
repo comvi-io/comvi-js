@@ -100,7 +100,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("5.4: the server provider hands the browser data only", () => {
   it("the routing without its functions and the domains, and a table of destinations", () => {
-    const props = destProps(routing, "https://b.test");
+    const props = destProps(routing, "b.test");
     expect(JSON.parse(JSON.stringify(props))).toEqual(props);
     expect(props.routing).not.toHaveProperty("use");
     expect(props.routing).not.toHaveProperty("domains");
@@ -112,7 +112,7 @@ describe("5.4: the server provider hands the browser data only", () => {
   it("an unknown or missing origin is as without domains; no domains, no table", () => {
     expect(destProps(routing, "").dest!.t.fr![0]).toEqual({ d: "en" });
     const plain = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });
-    expect(destProps(plain, "https://a.test").dest).toBeUndefined();
+    expect(destProps(plain, "a.test").dest).toBeUndefined();
   });
 });
 
@@ -125,17 +125,17 @@ describe("5.4: <Link>", () => {
     );
 
   it("a locale this domain serves: relative, prefixed by this domain's default", () => {
-    expect(html("https://a.test", "en", <Link href="/about" locale="de" />)).toContain(
+    expect(html("a.test", "en", <Link href="/about" locale="de" />)).toContain(
       'href="/de/ueber-uns"',
     );
-    expect(html("https://b.test", "de", <Link href="/about" />)).toContain('href="/ueber-uns"');
+    expect(html("b.test", "de", <Link href="/about" />)).toContain('href="/ueber-uns"');
   });
 
   it("a locale of another domain: absolute on its home, a plain <a>, the switch prefixed", () => {
-    const fr = html("https://a.test", "en", <Link href="/about" locale="fr" />);
+    const fr = html("a.test", "en", <Link href="/about" locale="fr" />);
     expect(fr).toContain('href="https://c.test:8080/fr/about"');
     expect(fr).not.toContain("data-next-link");
-    const en = html("https://b.test", "de", <Link href="/about" locale="en" />);
+    const en = html("b.test", "de", <Link href="/about" locale="en" />);
     expect(en).toContain('href="https://a.test/en/about"');
   });
 
@@ -145,7 +145,7 @@ describe("5.4: <Link>", () => {
 
   it("the server render and the hydrating render agree (no mismatch)", async () => {
     const el = (
-      <Tree origin="https://a.test" locale="en">
+      <Tree origin="a.test" locale="en">
         <Link href="/about" locale="fr">
           fr
         </Link>
@@ -166,7 +166,7 @@ describe("5.4: <Link>", () => {
 
   it("clicking a link to another domain writes no cookie", () => {
     const { getByText } = render(
-      <Tree origin="https://a.test" locale="en">
+      <Tree origin="a.test" locale="en">
         <Link href="/about" locale="fr">
           fr
         </Link>
@@ -192,7 +192,7 @@ describe("5.4: the router", () => {
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
     const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
     const { result } = renderHook(() => useLocalizedRouter(), {
-      wrapper: wrapper("https://a.test", "en"),
+      wrapper: wrapper("a.test", "en"),
     });
     result.current.push("/about", { locale: "fr" });
     result.current.replace("/about", { locale: "fr" });
@@ -208,7 +208,7 @@ describe("5.4: the router", () => {
 
   it("push on this domain: the router, relative, the cookie written", () => {
     const { result } = renderHook(() => useLocalizedRouter(), {
-      wrapper: wrapper("https://a.test", "en"),
+      wrapper: wrapper("a.test", "en"),
     });
     result.current.push("/about", { locale: "de" });
     expect(nav.router.push).toHaveBeenCalledWith("/de/ueber-uns", {});
@@ -221,7 +221,7 @@ describe("5.4: useSwitchLocalePath", () => {
     nav.pathname = "/ueber-uns";
     const { result } = renderHook(() => useSwitchLocalePath(), {
       wrapper: ({ children }) => (
-        <Tree origin="https://b.test" locale="de">
+        <Tree origin="b.test" locale="de">
           {children}
         </Tree>
       ),
@@ -277,7 +277,7 @@ describe("5.4: the routing provider keeps the public URL on its domain", () => {
     window.history.replaceState(null, "", "/de/ueber-uns");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
-      <Tree origin="https://b.test" locale="de">
+      <Tree origin="b.test" locale="de">
         <p>x</p>
       </Tree>,
     );
@@ -288,7 +288,7 @@ describe("5.4: the routing provider keeps the public URL on its domain", () => {
     window.history.replaceState(null, "", "/de/ueber-uns");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
-      <Tree origin="https://a.test" locale="de">
+      <Tree origin="a.test" locale="de">
         <p>x</p>
       </Tree>,
     );
