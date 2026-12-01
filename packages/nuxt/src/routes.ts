@@ -45,7 +45,7 @@ import { parseRouteName, routeNameOf } from "./runtime/routing/names";
 
 export { parseRouteName };
 
-/** The module's own build errors (C.2, C.3, B.2, fix round A4–A7, C3): one table of codes. */
+/** The module's own build errors: one table of codes. */
 export const NUXT_ROUTE_ERRORS = {
   missing_page: "names no page of the app",
   name_suffix: "ends in a locale suffix the module reserves for its own routes",
@@ -91,15 +91,15 @@ export interface RouteOptions {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
-  /** Routing contract 5.6: a clone's path carries the locale's prefix; its name keeps the code. */
+  /** Custom prefixes: a clone's path carries the locale's prefix; its name keeps the code. */
   localePrefixes?: LocalePrefixes;
-  /** Routing contract 5.4: the table does not depend on the host (design note C.1). */
+  /** Domains: the table does not depend on the host. */
   domains?: readonly DomainConfig[];
 }
 
 /**
  * The first segments that name a locale (5.6: its custom prefix, else its code): no unprefixed
- * record's first parameter matches one (design note A2, the core's `localeFreeSegment`).
+ * record's first parameter matches one (the core's `localeFreeSegment`).
  */
 export const prefixHeads = (o: Pick<RouteOptions, "locales" | "localePrefixes">): string[] =>
   o.locales.map((l) => prefixOf(l, o.localePrefixes));
@@ -128,7 +128,7 @@ export function toTemplate(path: string): string | undefined {
 }
 
 /**
- * A root catch-all (fix rounds A2/A3, 2 B-3): one or more NON-EMPTY segments, the core's
+ * A root catch-all: one or more NON-EMPTY segments, the core's
  * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's). On an UNPREFIXED record the
  * FIRST segment is also no locale code in any case: `(LF(?:/[^/]+)*)+` with LF the core's
  * `localeFreeSegment` — the first application of the repeated pattern is anchored after the
@@ -139,10 +139,9 @@ const rootTailPattern = (first: boolean, heads: readonly string[], template: str
   first ? `(${localeFreeSegment(heads)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
 
 /**
- * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
- * B1r item 12, fix round A2/A3): `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
+ * THE one translation of a `pathnames` template into vue-router syntax: `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
  * catch-all at the root matches one or more non-empty segments; a parameter that is the first
- * segment of an UNPREFIXED record never matches a locale code (5.6: `heads`, each locale's
+ * segment of an UNPREFIXED record never matches a locale code (`heads`, each locale's
  * prefix, {@link prefixHeads}); literals in the core's encoded form, or `readable` as written.
  */
 export function keyToRoutePath(
@@ -264,7 +263,7 @@ const relPath = (file?: string) =>
   file ? `\`${file.replace(/^.*?\/pages\//, "pages/")}\`` : "a page";
 
 /**
- * Build-time checks of design note B.2/C.2/C.3 and the fix round (A4, A5), and the effective
+ * Build-time checks of the map against the pages, and the effective
  * map: the user's map plus every page outside it that intersects a record or key of it,
  * listed as `{}`. Overlaps are judged case-insensitively, as vue-router matches a page that
  * is not case-sensitive.
@@ -455,7 +454,7 @@ export function checkPages(
 
 /**
  * The top-level keys of the object literal `definePageMeta({ … })` passes, comments and strings
- * skipped (fix round 2, S-1): plain, quoted and shorthand keys and methods; a spread is `...`
+ * skipped: plain, quoted and shorthand keys and methods; a spread is `...`
  * (it cannot be read).
  */
 export function metaKeys(code: string): string[] {
@@ -508,7 +507,7 @@ export function metaKeys(code: string): string[] {
 /**
  * Nuxt without page-meta scanning (3.7–3.9, or `experimental.scanPageMeta: false`) applies a
  * page's `definePageMeta` `name`, `path`, `alias` or `redirect` at runtime, over every route
- * the module generated from it: a build error (fix round A7).
+ * the module generated from it: a build error.
  */
 export function checkPageMeta(pages: NuxtPage[]): void {
   for (const page of pages) {
@@ -535,7 +534,7 @@ export function checkPageMeta(pages: NuxtPage[]): void {
 /**
  * `experimental.early404` (Nuxt 4) answers a URL no page record has with a 404 in Nitro,
  * before the route middleware: `/de/about` (a key a locale renames) would never be redirected
- * (fix round C3). A build error until the module registers those URLs.
+ * A build error until the module registers those URLs.
  */
 export function checkExperimental(experimental: Record<string, unknown> | undefined): void {
   if (experimental?.early404)
@@ -615,7 +614,7 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
 const notPage = (path: string) => /^\/(api(\/|$)|_|__)/.test(path);
 
 /**
- * Routing contract 5.4 beside Nitro : a page is rendered for the host that asked,
+ * Domains beside Nitro: a page is rendered for the host that asked,
  * so with domains no page may be rendered once for every host. Knowable at build: a prerendered
  * page (`nitro.prerender.routes` with a page path, the crawler, a `routeRules` entry with
  * `prerender`), and a cached one (`swr`, `isr`, `cache`): Nitro's cache keys a page by its path,
@@ -674,7 +673,7 @@ export function checkPrerendered(
 }
 
 /**
- * Routing contract 5.7 against the framework: vue-router (`strict` off, Nuxt's default) matches
+ * The trailing slash against the framework: vue-router (`strict` off, Nuxt's default) matches
  * one trailing slash both ways, and neither Nuxt nor Nitro redirects for a slash. A strict router
  * (`router.options.strict` in nuxt.config) matches `/about/` to no page, so every URL
  * `trailingSlash: true` makes would be a 404: a build error. A `router.options.ts` file is
@@ -735,12 +734,12 @@ function arrayPaths(value: unknown, prefix: string, out: string[]): string[] {
 }
 
 /**
- * Routing contract 5.10: Nuxt merges the `comvi` options of the layers with `defu` (the app's
+ * Layers: Nuxt merges the `comvi` options of the layers with `defu` (the app's
  * value first, arrays CONCATENATED, objects merged key by key), so an array or a map set in two
  * layers reaches the module as one value neither layer wrote (a locale list with another
  * layer's codes appended; `localeDetection.order` of `["cookie"]` with a layer's sources
  * appended; one page's translations from two layers). Every array option, at any depth, must
- * come from one layer (fix round S1: walked, not listed), unless `LAYER_MERGEABLE_ARRAYS`
+ * come from one layer (walked, not listed), unless `LAYER_MERGEABLE_ARRAYS`
  * names it; a map is merged by its keys, each key from one layer. Other values follow Nuxt's
  * merge: the app's value first, the fields of an object one by one.
  */
@@ -806,7 +805,7 @@ export interface GenerateState {
   generated?: WeakSet<NuxtPage>;
 }
 
-/** The source set of a pass (fix round A9). */
+/** The source set of a pass. */
 function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
   const generated = (state.generated ??= new WeakSet());
   if (!pages.some((p) => generated.has(p))) return pages.slice();
