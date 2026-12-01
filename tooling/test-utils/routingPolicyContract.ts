@@ -359,17 +359,26 @@ export const COOKIE_CONTROL_CASES: readonly CookieCase[] = [
 /** The settings of a 2.4 row: the B6 vocabulary plus the prefix mode and the map. */
 export interface ResponseSettings extends RoutingPolicySettings {
   localePrefix?: "always" | "as-needed" | "never";
-  pathnames?: Record<string, Record<string, string>>;
+  /** `false` for a page outside i18n, a locale `false` for a page switched off there (5.3) */
+  pathnames?: Record<string, Record<string, string | false> | false>;
 }
 
 /** What the adapter answers. */
 export interface PolicyResponse {
-  /** 200 shows a page; 307 redirects (in Nuxt's browser router: a redirect without HTTP). */
-  status: 200 | 307;
-  /** The redirect target: path and query, no origin. `null` for a 200. */
+  /**
+   * 200 shows a page; 307 redirects (in Nuxt's browser router: a redirect without HTTP); 404
+   * is the routing's own not-found (5.3: a page switched off in the locale, a page outside
+   * i18n with a prefix).
+   */
+  status: 200 | 307 | 404;
+  /** The redirect target: path and query, no origin. `null` for a 200 and a 404. */
   location: string | null;
-  /** The locale the page renders in (for a redirect: the locale it redirects to). */
-  locale: string;
+  /**
+   * The locale the page renders in (for a redirect: the locale it redirects to; for a 404: the
+   * locale the not-found page renders in). `null`: the request bypasses i18n entirely (5.3, a
+   * page outside i18n): no locale, no cookie, no rewrite, no redirect.
+   */
+  locale: string | null;
   /** The locale cookie the response (or, in Next, the browser) writes; `null`: none. */
   cookie: string | null;
   /**
@@ -397,6 +406,12 @@ export interface ResponseCase {
   kind: "document" | "client" | "switch" | "fetch";
   /** For a `client` or `switch` row: the path the browser is on before the navigation. */
   from?: string;
+  /**
+   * A `switch` row whose link has no URL (5.3: `""` for a locale where the page is `false`):
+   * the locale the link names. Its `request.path` is `""`: nothing is requested, navigated,
+   * prefetched or written, and `expected` is the page the browser stays on (`from`).
+   */
+  switchTo?: string;
   expected: PolicyResponse;
   /**
    * A NAMED difference: the adapter that cannot run this row, and why. The only way a
@@ -406,6 +421,14 @@ export interface ResponseCase {
 }
 
 const AS_NEEDED = { localePrefix: "as-needed" } as const;
+const notFound = (locale: string): PolicyResponse => ({
+  status: 404,
+  location: null,
+  locale,
+  cookie: null,
+});
+/** 5.3: i18n bypassed entirely. */
+const BYPASS: PolicyResponse = { status: 200, location: null, locale: null, cookie: null };
 const page = (locale: string, cookie: string | null = null): PolicyResponse => ({
   status: 200,
   location: null,
@@ -464,6 +487,14 @@ const NEVER_MAP = {
   localePrefix: "never",
   pathnames: { "/blog/[slug]": PATHNAMES["/blog/[slug]"] },
 } as const;
+
+/** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
+const PENDING_C1 = {
+  next: "pending: the Next adapter lot of C1 (5.3, `false` in pathnames)",
+  nuxt: "pending: the Nuxt adapter lot of C1 (5.3, `false` in pathnames)",
+};
+const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
+const ALL = { redirectOn: "all" } as const;
 
 export const RESPONSE_CASES: readonly ResponseCase[] = [
   // The table of 2.4, `as-needed`, `defaultLocale: "en"`.
@@ -875,6 +906,120 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, localeDetection: { redirectOn: "all" } },
     request: { path: "/en/about", cookies: DE },
     expected: { ...to("/about", "en"), then: to("/de/ueber-uns", "de") },
+  },
+  // 5.3, `false` (routing contract §5.12, the critic's revision-10 bullets, one row each).
+  {
+    why: "5.3 (state of the found page): /de/about, de switched off for the page, locale from the prefix: 404",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "/de/about", cookies: DE },
+    expected: notFound("de"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (one reselection): /about under "all" with a de cookie, de switched off: the default locale\'s page, no cookie written',
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
+    request: { path: "/about", cookies: DE },
+    expected: page("en"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (one reselection): /about under "all", de and the default switched off, no other source: 404',
+    kind: "document",
+    settings: {
+      ...AS_NEEDED,
+      localeDetection: ALL,
+      pathnames: { "/about": { de: false, en: false } },
+    },
+    request: { path: "/about", cookies: DE },
+    expected: notFound("de"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (one reselection, same sources in the same order): /about under "all", cookie de switched off, Accept-Language fr: the French page',
+    kind: "document",
+    settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
+    request: { path: "/about", cookies: DE, headers: { "accept-language": "fr" } },
+    expected: to("/fr/a-propos", "fr"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (bypass): /admin, a page outside i18n, without a prefix under as-needed: no locale, cookie, rewrite or redirect",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
+    request: { path: "/admin", cookies: DE },
+    expected: BYPASS,
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (bypass, any mode): /admin under always: no redirect to a prefix",
+    kind: "document",
+    settings: { localePrefix: "always", pathnames: { "/admin": false } },
+    request: { path: "/admin", cookies: DE },
+    expected: BYPASS,
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (bypass, any mode): /admin under never with a de cookie",
+    kind: "document",
+    settings: { localePrefix: "never", pathnames: { "/admin": false } },
+    request: { path: "/admin", cookies: DE },
+    expected: BYPASS,
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3 (decided before the cookie and the navigation): a client navigation to /about, de switched off, cookie de, redirectOn all: the English page, nothing written",
+    kind: "client",
+    from: "/fr/a-propos",
+    settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: ABOUT_OFF_DE },
+    request: { path: "/about", cookies: DE },
+    expected: page("en"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (the inert link): <Link locale="de"> / <NuxtLinkLocale locale="de"> to a page switched off in de: no href, no navigation, no prefetch, no cookie',
+    kind: "switch",
+    from: "/fr/a-propos",
+    switchTo: "de",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "", cookies: { [DEFAULT_COOKIE]: "fr" } },
+    expected: page("fr"),
+    differs: PENDING_C1,
+  },
+  {
+    why: "5.3: /de/admin for a page outside i18n: 404",
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
+    request: { path: "/de/admin", cookies: DE },
+    expected: notFound("de"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (deeper paths inherit nothing): "/admin": false does not cover /admin/users, which is the default locale\'s page',
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/admin": false } },
+    request: { path: "/admin/users", cookies: DE },
+    expected: page("en"),
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (a whole section): "/admin/[...path]": false bypasses /admin/users',
+    kind: "document",
+    settings: { ...AS_NEEDED, pathnames: { "/admin/[...path]": false } },
+    request: { path: "/admin/users", cookies: DE },
+    expected: BYPASS,
+    differs: PENDING_C1,
+  },
+  {
+    why: '5.3 (path functions): getPathname / localePath / useSwitchLocalePath() give "" for a locale where the page is switched off, with no warning; the switch is inert',
+    kind: "switch",
+    from: "/about",
+    switchTo: "de",
+    settings: { ...AS_NEEDED, pathnames: ABOUT_OFF_DE },
+    request: { path: "", cookies: EN },
+    expected: page("en"),
+    differs: PENDING_C1,
   },
 ];
 

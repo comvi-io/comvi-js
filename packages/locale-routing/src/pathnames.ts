@@ -179,13 +179,16 @@ export interface CompiledPathnames {
  *   the app's own detector: 404. Otherwise ONE reselection: the same sources in the same
  *   order, a candidate kept only where the page has a URL (`ok = l => pathIn(c, ref, l) !==
  *   undefined`), the page kept (`key`, `captures`), the path not read again; no candidate: 404.
- * - `t: 2` the page is `false` (outside i18n): with a locale prefix 404, without one the
- *   request bypasses i18n entirely (no locale, no cookie, no rewrite, no redirect).
+ * - `t: 2` the page is `false` (outside i18n): with a locale prefix 404. Without one, at the
+ *   page's own URL (`pathOf`, any locale; one trailing slash ignored) the request bypasses
+ *   i18n entirely (no locale, no cookie, no rewrite, no redirect); at another URL (the
+ *   canonical owner of what the request named is that page) ONE redirect to the page's URL,
+ *   unprefixed, writing no cookie.
  */
 export type Resolved =
   | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
   | { readonly t: 1; readonly key: string; readonly captures: Captures }
-  | { readonly t: 2; readonly key: string }
+  | { readonly t: 2; readonly key: string; readonly captures: Captures }
   | undefined;
 
 /** A pattern record in a ranked list: the page's key, the template, its sort key. */
@@ -546,7 +549,7 @@ export function resolvePath(
   }
   const page = c.p.get(hit.key)!;
   return page.x
-    ? { t: 2, key: hit.key }
+    ? { t: 2, key: hit.key, captures: hit.captures }
     : page.v.get(render) === null
       ? { t: 1, key: hit.key, captures: hit.captures }
       : { t: 0, key: hit.key, captures: hit.captures, via };
