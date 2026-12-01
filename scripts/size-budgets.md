@@ -2463,3 +2463,19 @@ r, l) !== ""`, in place of `pathIn` (commit `87da38b6`):
 | ----------------------- | -----: | ----: | ------------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | fw-next-middleware-edge |  4,219 | 4,913 | 4,430 → 5,159 | `pageUrl` brings `localizedRef` and the parameter encoder with its error paths (`routingError`) into the Edge graph, which the middleware never calls with values (+694); a core request asks for a value-free entry |
 | fw-next-proxy-node      |  7,586 | 8,190 | 7,966 → 8,600 | the same (+604)                                                                                                                                                                                                      |
+
+## 2026-12-01: lot C1-Next fix round, Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+
+| Row                     | before | item 12 `hasUrl` | item 7 404 URL | other items | after |        budget |
+| ----------------------- | -----: | ---------------: | -------------: | ----------: | ----: | ------------: |
+| fw-next-middleware-edge |  4,913 |             −565 |            +22 |           0 | 4,370 | 5,159 → 4,589 |
+| fw-next-proxy-node      |  8,190 |             −480 |            +24 |           0 | 7,734 | 8,600 → 8,121 |
+| fw-next-client-default  |  8,110 |                0 |              0 |          +2 | 8,112 |         8,339 |
+
+Item 12: the reselection asks the core's value-free `hasUrl` instead of `pageUrl`, so the Edge
+graph loses `localizedRef`, the parameter encoder and its error text. Item 7: the 404 target is
+built as a plain URL with the base path and the query. The client fixture renders the provider
+only: the navigation items (BLOCKER, 1, 2, 5, 6, 11) add bytes no fixture measures. Budgets
+lowered to ceil(measured × 1.05).
