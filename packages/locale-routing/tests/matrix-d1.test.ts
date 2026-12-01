@@ -57,9 +57,11 @@ function answer(row: ResponseCase, request: PolicyRequest): PolicyResponse {
   validateDomains(settings.domains, locales, "@comvi/test");
   const use: RoutingPlugin[] = [
     ...(settings.domains ? [domains] : []),
-    ...(settings.alternateLinks ? [alternateLinks] : []),
+    ...(settings.alternateLinks
+      ? [alternateLinks(settings.alternateLinks === true ? {} : settings.alternateLinks)]
+      : []),
   ];
-  checkUse(settings, use, "@comvi/test");
+  checkUse({ ...settings, locales, use }, use, "@comvi/test");
   const routing = {
     defaultLocale: "en",
     localePrefix: mode,

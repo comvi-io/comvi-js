@@ -126,9 +126,9 @@ describe("the alternateLinks plugin on a continued response", () => {
     header: (n: string) => headers[n],
     protocol: "https:",
   });
-  it("without domains: the request's origin (Host; forwarded only with trustForwardedHost)", () => {
-    const p = routingPlugins([alternateLinks], R, c);
-    const req = request({ host: "Shop.test", "x-forwarded-host": "evil.test" });
+  it("without domains: the configured origin (review S5: never a request header)", () => {
+    const p = routingPlugins([alternateLinks({ origin: "https://shop.test" })], R, c);
+    const req = request({ host: "Other.test", "x-forwarded-host": "evil.test" });
     expect(
       p.continued(req, p.scope(req), {
         locale: "en",
@@ -140,22 +140,26 @@ describe("the alternateLinks plugin on a continued response", () => {
     });
   });
   it("with the domains plugin: each locale's home, whatever the host", () => {
-    const p = routingPlugins([domains, alternateLinks], { ...R, domains: DOMAINS }, c);
+    const p = routingPlugins([domains, alternateLinks()], { ...R, domains: DOMAINS }, c);
     const req = request({ host: "b.test" });
     const link = p.continued(req, p.scope(req), { locale: "de", path: "/shop" }).Link!;
     expect(link).toContain('<https://c.test/shop>; rel="alternate"; hreflang="fr"');
     expect(link).toContain('<https://a.test/shop>; rel="alternate"; hreflang="x-default"');
   });
-  it("never without domains, or no Host: no header", () => {
-    const never = routingPlugins([alternateLinks], { ...R, localePrefix: "never" }, c);
+  it("never without domains, or no origin without domains: no header", () => {
+    const never = routingPlugins(
+      [alternateLinks({ origin: "https://a.test" })],
+      { ...R, localePrefix: "never" },
+      c,
+    );
     expect(never.continued(request({ host: "a.test" }), {}, { locale: "en", path: "/x" })).toEqual(
       {},
     );
-    const p = routingPlugins([alternateLinks], R, c);
-    expect(p.continued(request({}), {}, { locale: "en", path: "/x" })).toEqual({});
+    const p = routingPlugins([alternateLinks()], R, c);
+    expect(p.continued(request({ host: "a.test" }), {}, { locale: "en", path: "/x" })).toEqual({});
   });
   it("a page disabled in the locale or outside i18n: no header", () => {
-    const p = routingPlugins([alternateLinks], R, c);
+    const p = routingPlugins([alternateLinks({ origin: "https://a.test" })], R, c);
     const req = request({ host: "a.test" });
     expect(
       p.continued(req, {}, { locale: "fr", ref: { key: "/about", captures: {} }, path: "/about" }),

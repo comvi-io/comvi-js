@@ -370,8 +370,11 @@ export interface ResponseSettings extends RoutingPolicySettings {
   domains?: Array<{ domain: string; defaultLocale: string; locales: string[] }>;
   /** 5.4: read `X-Forwarded-Host` */
   trustForwardedHost?: boolean;
-  /** 5.9: the `Link` header (Next: `use: [alternateLinks]`; Nuxt: the module key) */
-  alternateLinks?: true;
+  /**
+   * 5.9: the `Link` header (Next: `use: [alternateLinks(...)]`; Nuxt: the module key). Without
+   * domains its `origin` (review S5: never a request header); with domains `true`.
+   */
+  alternateLinks?: true | { origin: string };
   /** `false` for a page outside i18n, a locale `false` for a page switched off there (5.3) */
   pathnames?: Record<string, Record<string, string | false> | false>;
   /** 5.7: the slash of every generated URL and `Location`; unset: as written */
@@ -600,7 +603,7 @@ function D1_ROWS(): ResponseCase[] {
     {
       why: "5.11: canonical and hreflang do not shift: the Link header names /about for en and x-default",
       kind: "document",
-      settings: { ...PAD, alternateLinks: true },
+      settings: { ...PAD, alternateLinks: { origin: "https://a.test" } },
       request: { path: "/en/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
       expected: { ...page("en"), link: LINKS_ABOUT },
     },
@@ -729,28 +732,31 @@ function D1_ROWS(): ResponseCase[] {
     {
       why: "5.9: the Link header on a continued response, absolute on the request's origin",
       kind: "document",
-      settings: { alternateLinks: true },
+      settings: { alternateLinks: { origin: "https://a.test" } },
       request: { path: "/about", host: "a.test" },
       expected: { ...page("en"), link: LINKS_ABOUT },
     },
     {
       why: "5.9: no Link header on a redirect",
       kind: "document",
-      settings: { alternateLinks: true },
+      settings: { alternateLinks: { origin: "https://a.test" } },
       request: { path: "/en/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
       expected: { ...to("/about", "en"), link: null },
     },
     {
       why: "5.9: no Link header on the routing's own 404 (a page false in the locale)",
       kind: "document",
-      settings: { alternateLinks: true, pathnames: { "/about": { de: false } } },
+      settings: {
+        alternateLinks: { origin: "https://a.test" },
+        pathnames: { "/about": { de: false } },
+      },
       request: { path: "/de/about", host: "a.test" },
       expected: { ...notFound("de"), link: null },
     },
     {
       why: "5.9: no Link header under never without domains (one URL serves every locale)",
       kind: "document",
-      settings: { alternateLinks: true, localePrefix: "never" },
+      settings: { alternateLinks: { origin: "https://a.test" }, localePrefix: "never" },
       request: { path: "/about", host: "a.test", cookies: { [DEFAULT_COOKIE]: "en" } },
       expected: { ...page("en"), link: null },
     },

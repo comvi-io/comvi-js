@@ -12,6 +12,10 @@ import {
 } from "./url";
 import type { RequestInfo, RequestScope, RoutingPlugin } from "./plugins";
 import { requestHost } from "./host";
+import { BUILTIN } from "./brand";
+
+/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
+declare const __DEV__: boolean | undefined;
 
 // ---------------------------------------------------------------------------
 // Domains (routing contract 5.4, design note A.2 `Dest`, B.7): data in `routing.domains`,
@@ -258,6 +262,16 @@ export function domainsUnprefixed(
  */
 export const domains: RoutingPlugin = {
   name: "domains",
+  [BUILTIN]: true,
+  destOf: (routing, host, protocol, basePath) =>
+    routing.domains && routing.domains.length
+      ? domainDestOf(routing.domains, routing.defaultLocale, host, protocol, basePath)
+      : undefined,
+  // development and build only: Next's production build folds `__DEV__` and drops the validator
+  check:
+    typeof __DEV__ === "undefined" || __DEV__
+      ? (routing, pkg) => validateDomains(routing.domains, routing.locales, pkg)
+      : undefined,
   setup(routing) {
     const list = routing.domains || [];
     if (!list.length) return {};

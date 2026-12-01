@@ -1,4 +1,5 @@
 import { routingError } from "./validate";
+import { BUILTIN } from "./brand";
 import { unprefixedLocales, type DestOf, type RoutingShape } from "./url";
 import type { CompiledPathnames, PageRef } from "./pathnames";
 import type { DomainConfig } from "./domains";
@@ -7,8 +8,11 @@ import type { DomainConfig } from "./domains";
 // The two plugin points of the middleware (design note B.7, D.1 steps 1 and 9; routing
 // contract 5.12 "zero bytes for the unused"): behaviour an app may not use lives in its own
 // module (`domains.ts`, `alternate-links.ts`) and reaches the middleware only as a value the
-// app imports: Next `createMiddleware({ ...routing, use: [domains, alternateLinks] })`, Nuxt's
-// build template by the module keys. This file holds the types and the composer, no behaviour.
+// app imports (review S3): `use` is a key of the ROUTING object, so every URL producer and the
+// middleware read the same plugins. Next: `defineRouting({ …, domains, use: [domains] })` and
+// `createMiddleware({ ...routing, use: [...(routing.use ?? []), alternateLinks({ origin })] })`
+// (`alternateLinks` is middleware-only); Nuxt's build template selects them by the module keys.
+// This file holds the types, the composer and the checks, no behaviour.
 // ---------------------------------------------------------------------------
 
 /** The routing a plugin is set up with: the generator's shape plus the data plugins read. */
@@ -18,6 +22,8 @@ export interface PluginRouting extends RoutingShape {
   readonly domains?: readonly DomainConfig[];
   /** an adapter option (5.4): read `X-Forwarded-Host` */
   readonly trustForwardedHost?: boolean;
+  /** the plugins (review S3: a key of the routing object; the middleware adds its own) */
+  readonly use?: readonly RoutingPlugin[];
 }
 
 /** What the adapter tells the plugins about a request. */
@@ -62,11 +68,29 @@ export interface RoutingHooks {
   ) => Record<string, string> | undefined;
 }
 
-/** An entry of `use` (Next) or a build-template selection (Nuxt). */
+/**
+ * An entry of `use` (Next) or a build-template selection (Nuxt). Only the built-in values are
+ * accepted (`checkUse`, by an internal brand): `use` is no public plugin API.
+ */
 export interface RoutingPlugin {
   /** the routing key the plugin implements: data under it without the plugin is an error */
   readonly name: "domains" | "alternateLinks";
+  /** the middleware's two points, set up once */
   setup(routing: PluginRouting, compiled: CompiledPathnames | undefined): RoutingHooks;
+  /**
+   * URL producers (`pageUrl`, `formatUrl`, `alternatesOf` take its `dest`): the destination of a
+   * URL in a locale for a request on `host`, or `undefined` (nothing to change). Reached only
+   * through the plugin value ({@link routingDest}), so no URL producer imports its module.
+   */
+  destOf?(
+    routing: PluginRouting,
+    host: string | undefined,
+    protocol: string,
+    basePath?: string,
+  ): DestOf | undefined;
+  /** the plugin's own configuration check (development and build), called by {@link checkUse} */
+  check?(routing: PluginRouting, pkg: string): void;
+  readonly [BUILTIN]?: true;
 }
 
 /** The composed hooks: the adapter's two single call sites, and `U`. */
@@ -86,21 +110,50 @@ export interface RoutingPlugins {
 }
 
 /**
- * Check `use` (Next) against the routing: each entry a plugin; data whose behaviour is a plugin
- * (`domains` non-empty) without that plugin is `use_missing` (5.12: the data stays in
- * `defineRouting`, the behaviour is imported). Nuxt passes the plugins its module keys select.
+ * Check `use` against the routing (development and build only; it imports no plugin code):
+ * each entry one of the built-in plugin values (by the internal brand, review N5); in the
+ * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
+ * (`alternateLinks`: `use_place`); `domains` data without the `domains` plugin is
+ * `use_missing` (5.12: the data stays in the routing, the behaviour is imported). Then each
+ * plugin's own check. Nuxt passes the plugins its module keys select.
  */
-export function checkUse(routing: { domains?: unknown }, use: unknown, pkg: string): void {
+export function checkUse(
+  routing: Omit<PluginRouting, "locales" | "defaultLocale" | "localePrefix"> &
+    Partial<PluginRouting> & { domains?: unknown },
+  use: unknown,
+  pkg: string,
+  place: "routing" | "middleware" = "middleware",
+): void {
   if (use !== undefined && !Array.isArray(use))
     throw routingError(pkg, "invalid_value", "`use`", " an array of the imported functions");
-  const names = ((use as RoutingPlugin[] | undefined) || []).map((p, i) => {
-    if (!p || typeof p.setup !== "function")
-      throw routingError(pkg, "invalid_value", "`use[" + i + "]`", " domains, alternateLinks");
-    return p.name;
+  const list = (use as RoutingPlugin[] | undefined) || [];
+  list.forEach((p, i) => {
+    if (!p || p[BUILTIN] !== true)
+      throw routingError(pkg, "invalid_value", "`use[" + i + "]`", " domains, alternateLinks(...)");
+    if (place === "routing" && p.name === "alternateLinks")
+      throw routingError(pkg, "use_place", "`use[" + i + "]` (alternateLinks)");
   });
   const d = routing.domains;
-  if (Array.isArray(d) && d.length && !names.includes("domains"))
+  if (Array.isArray(d) && d.length && !list.some((p) => p.name === "domains"))
     throw routingError(pkg, "use_missing", "`domains`", ": `use: [domains]`");
+  for (const p of list) if (p.check) p.check(routing as PluginRouting, pkg);
+}
+
+/**
+ * THE destination function of a routing for URL producers (review S3): the `destOf` of the first
+ * plugin in `routing.use` that has one (the `domains` plugin), for a request on `host`; else
+ * `undefined` (no domains: no `dest`). The client passes the page's host, the server the
+ * request's (`requestHost`), and `protocol` (`"https:"`; in development the request's).
+ */
+export function routingDest(
+  routing: PluginRouting,
+  host: string | undefined,
+  protocol: string,
+  basePath?: string,
+): DestOf | undefined {
+  for (const p of routing.use || [])
+    if (p.destOf) return p.destOf(routing, host, protocol, basePath);
+  return undefined;
 }
 
 /**

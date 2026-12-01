@@ -9,6 +9,7 @@ import {
   checkFrameworkSlash,
   checkLocalePrefixes,
   checkUse,
+  alternateLinks,
   validateDomains,
   checkRoutingOptions,
   compilePathnames,
@@ -118,6 +119,22 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         ),
       message:
         /`domains` is set, but `use` does not have the function that implements it: import it from the same entry and add it: `use: \[domains\]`\.$/,
+    },
+  ],
+  use_place: [
+    {
+      why: "alternateLinks in the routing's use (review S3: middleware-only)",
+      run: () => checkUse({}, [alternateLinks({ origin: "https://a.test" })], PKG, "routing"),
+      message:
+        /`use\[0\]` \(alternateLinks\) is middleware-only: put it in `createMiddleware`'s `use`, not the routing's \(the client would ship its code\)\.$/,
+    },
+  ],
+  link_origin: [
+    {
+      why: "alternateLinks without domains and without origin (review S5)",
+      run: () => checkUse({ locales: LOCALES }, [alternateLinks()], PKG),
+      message:
+        /`alternateLinks\(\{ origin \}\)` must be the app's origin \(`https:\/\/example\.com`\) without `domains`, and absent with them: the `Link` header is never built from request headers\.$/,
     },
   ],
   prefix_value: [

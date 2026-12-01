@@ -19,19 +19,37 @@ import * as linksModule from "../src/alternate-links";
 import * as hostModule from "../src/host";
 
 const ENTRY = path.resolve(__dirname, "../src/index.ts");
-const MIDDLEWARE = path.resolve(__dirname, "../../next/src/middleware/createMiddleware.ts");
+const NEXT = path.resolve(__dirname, "../../next/src");
 
-/** The names the Next middleware imports from the core today. */
-export function middlewareImports(): string[] {
-  const text = readFileSync(MIDDLEWARE, "utf8");
-  const block = /import\s*\{([^}]*)\}\s*from\s*"@comvi\/locale-routing"/.exec(text)![1]!;
-  return block
-    .split(",")
+/** The names a Next source file imports from the core today (types left out). */
+export function coreImports(file: string): string[] {
+  const text = readFileSync(path.join(NEXT, file), "utf8");
+  return [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*"@comvi\/locale-routing"/g)]
+    .flatMap((m) => m[1]!.split(","))
     .map((s) => s.trim())
     .filter((s) => s && !s.startsWith("type "));
 }
 
-export const BASE = [...middlewareImports(), "routingPlugins", "incomingOp"];
+/** The middleware's base: its own import, plus what the wired adapter adds unconditionally. */
+export const BASE = [
+  ...coreImports("middleware/createMiddleware.ts"),
+  "routingPlugins",
+  "incomingOp",
+];
+/**
+ * The client navigation helpers' base (review S3): the core imports of `defineRouting`, the
+ * switch, the URL helpers and the routing provider, plus `routingDest` (how they reach a
+ * destination: through the routing's plugins only).
+ */
+export const CLIENT = [
+  ...new Set([
+    ...coreImports("routing/defineRouting.ts"),
+    ...coreImports("routing/localeSwitch.ts"),
+    ...coreImports("routing/utils.ts"),
+    ...coreImports("routing/context.tsx"),
+    "routingDest",
+  ]),
+];
 
 async function bundle(names: readonly string[], minify: boolean) {
   const out = await build({
@@ -68,6 +86,7 @@ describe("the base Edge bundle carries no plugin code", () => {
       expect.arrayContaining(["domains", "alternateLinks", "requestHost"]),
     );
     expect(BASE).toEqual(expect.arrayContaining(["selectLocale", "finishUrl", "resolvePath"]));
+    expect(CLIENT.length).toBeGreaterThan(3);
   });
 
   it("base: none; with each plugin: its code (the gate sees it)", async () => {
@@ -80,9 +99,47 @@ describe("the base Edge bundle carries no plugin code", () => {
     expect(definedIn(withDomains.code)).not.toContain("linkHeaderValue");
     const withLinks = await bundle([...BASE, "alternateLinks"], false);
     expect(definedIn(withLinks.code)).toEqual(
-      expect.arrayContaining(["alternateLinks", "linkHeaderValue", "requestHost"]),
+      expect.arrayContaining(["alternateLinks", "linkHeaderValue"]),
     );
+    // the header never reads a request host (review S5): no host code either
     expect(definedIn(withLinks.code)).not.toContain("domainDestOf");
+    expect(definedIn(withLinks.code)).not.toContain("requestHost");
+  });
+
+  it("the client navigation bundle: no plugin code without the domains plugin, its code with it", async () => {
+    const client = await bundle(CLIENT, false);
+    expect(definedIn(client.code)).toEqual([]);
+    const withDomains = await bundle([...CLIENT, "domains"], false);
+    expect(definedIn(withDomains.code)).toEqual(
+      expect.arrayContaining(["domains", "domainDestOf"]),
+    );
+    expect(definedIn(withDomains.code)).not.toContain("linkHeaderValue");
+    if (process.env.ZERO_BYTES_CLIENT)
+      (await import("node:fs")).writeFileSync(
+        process.env.ZERO_BYTES_CLIENT,
+        JSON.stringify({
+          client: (await bundle(CLIENT, true)).gzip,
+          domains: (await bundle([...CLIENT, "domains"], true)).gzip,
+          withoutRoutingDest: (
+            await bundle(
+              CLIENT.filter((n) => n !== "routingDest"),
+              true,
+            )
+          ).gzip,
+          middlewareWithout: (
+            await bundle(
+              BASE.filter((n) => n !== "routingPlugins" && n !== "incomingOp"),
+              true,
+            )
+          ).gzip,
+          middlewareIncomingOp: (
+            await bundle(
+              BASE.filter((n) => n !== "routingPlugins"),
+              true,
+            )
+          ).gzip,
+        }),
+      );
   });
 
   it("the four sizes (min+gz, production): each plugin costs bytes only when imported", async () => {

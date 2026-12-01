@@ -69,6 +69,10 @@ export const ROUTING_ERRORS = {
   domain_host: "must be a host name with an optional port, without a scheme or a path",
   domain_duplicate: "is the host of another domain (compared without case)",
   domain_missing: "is in no domain: with `domains`, every locale is served by one",
+  use_place:
+    "is middleware-only: put it in `createMiddleware`'s `use`, not the routing's (the client would ship its code)",
+  link_origin:
+    "must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers",
   use_missing:
     "is set, but `use` does not have the function that implements it: import it from the same entry and add it",
   no_url:
