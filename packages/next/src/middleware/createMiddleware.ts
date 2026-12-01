@@ -10,6 +10,7 @@ import {
   normalizeRoutingOptions,
   hasUrl,
   pathOf,
+  redirectStatus,
   resolveAcceptLanguage,
   resolvePath,
   selectLocale,
@@ -18,6 +19,7 @@ import {
   stripLocalePrefix,
   unprefixedLocales,
   validatePathnames,
+  type LocaleVia,
   type PathnamesMap,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
@@ -96,7 +98,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   // Compiled once per map object (the core caches it); no map, nothing compiled.
   const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
   // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
-  const { trailingSlash } = config;
+  const { trailingSlash, redirectStatusCode } = config;
   const routing = { defaultLocale, localePrefix, locales, trailingSlash };
 
   /**
@@ -156,7 +158,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         queryParam,
         resolveHeader,
       );
-    const selected = custom
+    const selected: { locale: string; via: LocaleVia } = custom
       ? { locale: locales.includes(custom) ? custom : defaultLocale, via: "custom" }
       : selectLocale(config, pathname, read, pathSlugLocale);
     let { locale } = selected;
@@ -186,7 +188,12 @@ export function createMiddleware(config: MiddlewareConfig) {
         );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
           return NextResponse.next();
-        return NextResponse.redirect(locationOf(request, own, request.nextUrl.search));
+        // 5.9, the redirect to a page outside i18n: it writes no cookie, so the status follows
+        // how the locale the path was read in was chosen.
+        return NextResponse.redirect(
+          locationOf(request, own, request.nextUrl.search),
+          redirectStatus(selected.via, false, redirectStatusCode),
+        );
       }
       // One reselection: the same sources in the same order, a locale kept only where the
       // page has a URL (the core's `hasUrl` with the locales: the URL-level identity rule, no encoder); the page and its captures stay, the path is not read again.
@@ -218,6 +225,27 @@ export function createMiddleware(config: MiddlewareConfig) {
     const isRedirect =
       withoutTrailingSlash(encodePath(pathname)) !==
       withoutTrailingSlash(encodePath(publicPathname));
+
+    // The cookie is the record of the user's choice, so the server writes it for a
+    // page the browser LOADS only: `Sec-Fetch-Dest` absent (a non-browser client)
+    // or `document`. A client-router fetch may be a prefetch (Next removes its own
+    // prefetch header before middleware runs; Next 16 re-prefetches the links of
+    // the page being left), so it writes nothing, a redirect included; next-intl
+    // has the same rule (`middleware/syncCookie.tsx`). A client navigation is
+    // recorded in the browser instead: a named switch by `<Link locale>` and the
+    // router (`localeSwitch.ts`), a landed navigation to a prefixed URL by the
+    // routing provider (`context.tsx`).
+    //
+    // The default locale an unprefixed path names (`via: "implied"`) records
+    // nothing: an opened link is not a choice of language (routing contract 2.4).
+    // Decided before the response, which the status (5.9) depends on.
+    const fetchDest = request.headers.get("sec-fetch-dest");
+    // A reselected answer (5.3) records nothing either: the cookie's locale was skipped.
+    const recordsChoice =
+      !reselected && selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
+    const writesCookie =
+      !!cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale;
+
     if (isRedirect) {
       // A locale query parameter the request carries names the locale the redirect
       // goes to, or the next request would select the stale one again. Other
@@ -226,7 +254,18 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (queryParam && request.nextUrl.searchParams.has(queryParam)) {
         search = setQueryParamInSuffix(search, queryParam, locale);
       }
-      response = NextResponse.redirect(locationOf(request, publicPathname, search));
+      // 5.9, after the cookie decision. A reselected locale (5.3) came from the sources, not
+      // the path. A redirect that drops the request's prefix (`/en/about` to `/about` under
+      // `as-needed`, any prefix under `never`) carries a named switch: it counts as writing
+      // the cookie whether or not this request writes it, so it is always 307 (a cached
+      // permanent one would skip the switch's write on the next click).
+      const dropsPrefix = !!pathLocale && !extractLocaleFromPath(publicPathname, locales);
+      const status = redirectStatus(
+        reselected ? "detected" : selected.via,
+        writesCookie || dropsPrefix,
+        redirectStatusCode,
+      );
+      response = NextResponse.redirect(locationOf(request, publicPathname, search), status);
     } else {
       // The internal path is the page's key with its captures (Next's file router dispatches
       // it), or the rest as it is off the map. The segment is the locale code.
@@ -244,24 +283,7 @@ export function createMiddleware(config: MiddlewareConfig) {
 
     response.headers.set(LOCALE_HEADER, locale);
 
-    // The cookie is the record of the user's choice, so the server writes it for a
-    // page the browser LOADS only: `Sec-Fetch-Dest` absent (a non-browser client)
-    // or `document`. A client-router fetch may be a prefetch (Next removes its own
-    // prefetch header before middleware runs; Next 16 re-prefetches the links of
-    // the page being left), so it writes nothing, a redirect included; next-intl
-    // has the same rule (`middleware/syncCookie.tsx`). A client navigation is
-    // recorded in the browser instead: a named switch by `<Link locale>` and the
-    // router (`localeSwitch.ts`), a landed navigation to a prefixed URL by the
-    // routing provider (`context.tsx`).
-    //
-    // The default locale an unprefixed path names (`via: "implied"`) records
-    // nothing: an opened link is not a choice of language (routing contract 2.4).
-    const fetchDest = request.headers.get("sec-fetch-dest");
-    // A reselected answer (5.3) records nothing either: the cookie's locale was skipped.
-    const recordsChoice =
-      !reselected && selected.via !== "implied" && (fetchDest === null || fetchDest === "document");
-
-    if (cookie && recordsChoice && request.cookies.get(cookie.name)?.value !== locale) {
+    if (cookie && writesCookie) {
       response.cookies.set(cookie.name, locale, {
         path: "/",
         maxAge: cookie.maxAge,

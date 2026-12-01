@@ -12,7 +12,7 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 
 const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
-const SECTIONS = ["## Trailing slash"];
+const SECTIONS = ["## Trailing slash", "## Redirect status"];
 const section = (title: string) => {
   const at = readme.indexOf(title);
   return at < 0 ? "" : readme.slice(at, readme.indexOf("\n## ", at + 3));

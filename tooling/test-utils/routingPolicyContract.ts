@@ -363,6 +363,8 @@ export interface ResponseSettings extends RoutingPolicySettings {
   pathnames?: Record<string, Record<string, string | false> | false>;
   /** 5.7: the slash of every generated URL and `Location`; unset: as written */
   trailingSlash?: boolean;
+  /** 5.9: the status of a redirect whose locale is the path's and that writes no cookie */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
 }
 
 /** What the adapter answers. */
@@ -372,7 +374,7 @@ export interface PolicyResponse {
    * is the routing's own not-found (5.3: a page switched off in the locale, a page outside
    * i18n with a prefix).
    */
-  status: 200 | 307 | 404;
+  status: 200 | 301 | 302 | 303 | 307 | 308 | 404;
   /** The redirect target: path and query, no origin. `null` for a 200 and a 404. */
   location: string | null;
   /**
@@ -504,6 +506,11 @@ const PENDING_C1 = {
 const PENDING_D2 = {
   nuxt: "pending: the Nuxt adapter lot of D2 (5.7 `trailingSlash`, 5.9 `redirectStatusCode`: `later` in the module through the core's ADAPTER_LATER_KEYS)",
 };
+/** 5.9: a page whose canonical owner is outside i18n, reached by its en and de spellings. */
+const OUTSIDE_OWNER = {
+  ...AS_NEEDED,
+  pathnames: { "/news/[id]": { en: "/nachrichten/[id]", de: "/neu/[id]" }, "/news/sale": false },
+} as const;
 const ABOUT_OFF_DE = { "/about": { de: false, fr: "/a-propos" } } as const;
 const ALL = { redirectOn: "all" } as const;
 
@@ -1157,6 +1164,134 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, trailingSlash: true },
     request: { path: "/en/about" },
     expected: { ...to("/about/", "en", "en"), then: page("en") },
+    differs: PENDING_D2,
+  },
+  // Lot D2, 5.9: `redirectStatusCode` only where the locale is the path's and no cookie is
+  // written; every other class 307. The 301 and the 308 row of one request answer
+  // differently, so the key changes an answer of the matrix.
+  ...([301, 308] as const).map((code): ResponseCase => ({
+    why: `5.9 (a pathname redirect, the locale from the prefix, no cookie written): ${code}`,
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: code },
+    request: { path: "/de/a-propos", cookies: DE },
+    expected: { ...to("/de/ueber-uns", "de"), status: code, then: page("de") },
+    differs: PENDING_D2,
+  })),
+  {
+    why: "5.9 (a pathname redirect, the locale from the prefix, the cookie written): 307",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/de/a-propos", cookies: EN },
+    expected: { ...to("/de/ueber-uns", "de", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (a pathname redirect a client-router fetch makes: no cookie written): 308",
+    kind: "fetch",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/de/a-propos", cookies: EN },
+    expected: { ...to("/de/ueber-uns", "de"), status: 308 },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the implied default of an unprefixed path, row 3 of the pathnames table): 308",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/a-propos", cookies: DE },
+    expected: { ...to("/about", "en"), status: 308, then: page("en") },
+    differs: PENDING_D2,
+  },
+  {
+    why: '5.9 (row 3 under "all": the locale from the cookie, not the path): 307',
+    kind: "document",
+    settings: { ...LITERAL, localeDetection: ALL, redirectStatusCode: 308 },
+    request: { path: "/a-propos", cookies: DE },
+    expected: { ...to("/de/ueber-uns", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the prefix added under always, the locale from the cookie): 307",
+    kind: "document",
+    settings: { localePrefix: "always", redirectStatusCode: 308 },
+    request: { path: "/about", cookies: DE },
+    expected: { ...to("/de/about", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the query names the locale): 307",
+    kind: "document",
+    settings: {
+      ...AS_NEEDED,
+      localeDetection: { order: ["query", "cookie"], queryParam: "lang" },
+      redirectStatusCode: 308,
+    },
+    request: { path: "/about", query: { lang: "de" }, cookies: DE },
+    expected: { ...to("/de/about?lang=de", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the default's prefix dropped under as-needed, no cookie written this time): 307, the named switch's redirect",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/en/about", cookies: EN },
+    expected: { ...to("/about", "en"), then: page("en") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9: after a 308 on a path-locale redirect the named switch still works: /en/about from /de/ueber-uns is 307 and writes en",
+    kind: "switch",
+    from: "/de/ueber-uns",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/en/about", cookies: DE },
+    expected: { ...to("/about", "en", "en"), then: page("en") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the app's own detectLocale chose the locale): 307",
+    kind: "document",
+    settings: { ...LITERAL, redirectStatusCode: 308 },
+    request: { path: "/de/a-propos", cookies: DE },
+    detectLocale: "de",
+    expected: { ...to("/de/ueber-uns", "de"), then: page("de") },
+    differs: {
+      nuxt: "next only: detectLocale is a function of createMiddleware; Nuxt has no such option",
+    },
+  },
+  {
+    why: "5.9 (a prefix dropped under never): 307",
+    kind: "document",
+    settings: { localePrefix: "never", redirectStatusCode: 308 },
+    request: { path: "/de/about", cookies: DE },
+    expected: { ...to("/about", "de"), then: page("de") },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (the redirect to a page outside i18n, the implied default): 308",
+    kind: "document",
+    settings: { ...OUTSIDE_OWNER, redirectStatusCode: 308 },
+    request: { path: "/nachrichten/sale", cookies: DE },
+    expected: { status: 308, location: "/news/sale", locale: null, cookie: null },
+    differs: PENDING_D2,
+  },
+  {
+    why: '5.9 (the redirect to a page outside i18n under "all", the locale from the cookie): 307',
+    kind: "document",
+    settings: { ...OUTSIDE_OWNER, localeDetection: ALL, redirectStatusCode: 308 },
+    request: { path: "/neu/sale", cookies: DE },
+    expected: { status: 307, location: "/news/sale", locale: null, cookie: null },
+    differs: PENDING_D2,
+  },
+  {
+    why: "5.9 (a reselection, 5.3: the cookie's locale is off for the page): 307",
+    kind: "document",
+    settings: {
+      ...AS_NEEDED,
+      pathnames: ABOUT_OFF_DE,
+      localeDetection: ALL,
+      redirectStatusCode: 308,
+    },
+    request: { path: "/a-propos", cookies: DE },
+    expected: { ...to("/about", "en"), then: page("en") },
     differs: PENDING_D2,
   },
 ];

@@ -43,7 +43,7 @@ describe("createMiddleware rejects what the contract does not have", () => {
     );
   });
 
-  it.each(["domains", "localePrefixes", "redirectStatusCode", "trustForwardedHost", "use"])(
+  it.each(["domains", "localePrefixes", "trustForwardedHost", "use"])(
     "%s arrives later and throws until then",
     (key) => {
       expect(middleware({ [key]: key === "use" ? [] : true })).toThrow(
