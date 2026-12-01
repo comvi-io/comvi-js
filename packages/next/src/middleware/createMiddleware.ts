@@ -30,7 +30,7 @@ import {
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
 import { checkOptions, checkReserved } from "../routing/options";
-import { DOMAIN_HEADER } from "../routing/headers";
+import { DOMAIN_HEADER, helperProtocol } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -187,8 +187,8 @@ export function createMiddleware(config: MiddlewareConfig) {
     // every URL of this request, from the plugins; without `domains`, nothing.
     const info = {
       header: (name: string) => request.headers.get(name),
-      // https; in development the request's own (5.4)
-      protocol: isDev ? request.nextUrl.protocol : "https:",
+      // https; http: in development: one rule with the server helpers and the provider
+      protocol: helperProtocol(),
       basePath: request.nextUrl.basePath,
     };
     const scope = plugins.scope(info);

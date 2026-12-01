@@ -204,10 +204,14 @@ describe("5.4: the middleware", () => {
     expect(hit({ ...D, detectLocale: () => "xx" }, "/about", "b.test").locale).toBe("de");
   });
 
-  it("in development the redirect's protocol is the request's; the base path is kept", () => {
+  it("in development the redirect's protocol is http: as the server helpers' (one rule); the base path is kept", () => {
     vi.stubEnv("NODE_ENV", "development");
     const r = hit(D, "/fr/about", "b.test", { basePath: "/base", url: "http://b.test" });
     expect(r.location).toBe("http://c.test:8080/base/fr/about");
+    // a development server over https (`next dev --experimental-https`): the same rule (named limit)
+    expect(hit(D, "/fr/about", "b.test", { url: "https://b.test" }).location).toBe(
+      "http://c.test:8080/fr/about",
+    );
     vi.unstubAllEnvs();
     expect(hit(D, "/fr/about", "b.test", { url: "http://b.test" }).location).toBe(
       "https://c.test:8080/fr/about",

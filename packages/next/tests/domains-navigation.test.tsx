@@ -164,6 +164,23 @@ describe("5.4: <Link>", () => {
     expect(container.innerHTML).toContain('href="https://c.test:8080/fr/about"');
   });
 
+  it("a link to another domain carries no Next-only prop onto the DOM", () => {
+    const html = renderToString(
+      <Tree origin="a.test" locale="en">
+        <Link
+          href="/about"
+          locale="fr"
+          {...({ as: "/x", unstable_dynamicOnHover: true, replace: true, scroll: false } as object)}
+        >
+          fr
+        </Link>
+      </Tree>,
+    );
+    const tag = /<a [^>]*>/.exec(html)![0];
+    expect(tag).toContain('href="https://c.test:8080/fr/about"');
+    expect(tag).not.toMatch(/\s(as|unstable_dynamicOnHover|replace|scroll)=/i);
+  });
+
   it("clicking a link to another domain writes no cookie", () => {
     const { getByText } = render(
       <Tree origin="a.test" locale="en">

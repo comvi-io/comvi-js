@@ -27,6 +27,7 @@ import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSw
 
 /** What only Next's `<Link>` takes: left off a plain `<a>` to another domain (5.4). */
 const NEXT_ONLY = new Set([
+  "as",
   "replace",
   "scroll",
   "shallow",
@@ -118,7 +119,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // the destination's middleware reads the locale from the prefix and records it).
   if (typeof localizedHref === "string" && crossDomain(localizedHref, href)) {
     const kept: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(props)) if (!NEXT_ONLY.has(key)) kept[key] = value;
+    for (const [key, value] of Object.entries(props))
+      if (!NEXT_ONLY.has(key) && !key.startsWith("unstable_")) kept[key] = value;
     return <a ref={ref} href={localizedHref} onClick={onClick} {...kept} />;
   }
 

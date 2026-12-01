@@ -226,6 +226,32 @@ describe("routing configuration checks in the built files", () => {
     ).toBe("no error");
   });
 
+  // Fix round 9: a malformed origin in production fails safe: no header (development throws).
+  it("alternateLinks with a malformed origin in production sends no Link header", async () => {
+    const prod = await builtPlugins();
+    const { createMiddleware } = (await import(path.join(packageRoot, "dist/middleware.js"))) as {
+      createMiddleware: (c: unknown) => (r: unknown) => Response;
+    };
+    const { NextRequest } = await import("next/server");
+    for (const origin of ["x.test", "https://x.test/", "https://x.test/base", "javascript:x"]) {
+      const mw = createMiddleware({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        use: [prod.alternateLinks({ origin })],
+      });
+      const response = mw(new NextRequest("https://x.test/about"));
+      expect(response.headers.get("link"), origin).toBeNull();
+    }
+    const good = createMiddleware({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      use: [prod.alternateLinks({ origin: "https://x.test" })],
+    });
+    expect(good(new NextRequest("https://x.test/about")).headers.get("link")).toContain(
+      "<https://x.test/about>",
+    );
+  });
+
   // A middleware-only option: `next build` never evaluates the middleware, so like
   // `localeDetection` and `detectLocale` it is checked in development only (README).
   it("link_origin: the development middleware checks alternateLinks' origin; production never", async () => {
