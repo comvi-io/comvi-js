@@ -810,13 +810,14 @@ function refResolve(
 /**
  * Stage 5 (5.7) from the text, written apart from the core: unset, as written; else the page's
  * text without its slash, then one `/` under `true` unless its last segment has a dot; the
- * root is `/` without a prefix and the bare prefix (`/de/` under `true`) with one.
+ * root is `/` without a prefix and the bare prefix (`/de/` under `true`, `/v1.2` with a dot) with one.
  */
 const refSlash = (config: Config, text: string, prefix: string) => {
   const ts = config.trailingSlash;
   if (ts === undefined) return prefix + text;
   const page = text.endsWith("/") ? text.slice(0, -1) : text;
-  if (!page) return prefix ? prefix + (ts ? "/" : "") : "/";
+  // the bare prefix's slash follows the dot rule too (a dotted prefix, review R2b S2: `/v1.2`)
+  if (!page) return prefix ? prefix + (ts && !prefix.includes(".") ? "/" : "") : "/";
   return prefix + page + (ts && !page.split("/").pop()!.includes(".") ? "/" : "");
 };
 

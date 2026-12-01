@@ -35,9 +35,11 @@ describe("a dotted custom prefix", () => {
     expect(finishUrl(R, "/guide", "uk")).toBe("/v1.2/guide");
   });
 
-  it("the trailing-slash dot rule ignores the prefix: /v1.2/ and /v1.2/guide/", () => {
+  it("the trailing-slash dot rule: the prefixed ROOT of a dotted prefix is its last segment (/v1.2); inner pages keep the slash", () => {
+    // Review R2b S2, probed on a real Next 16 build with `trailingSlash: true`: Next answers
+    // `/v1.2/` with 308 `/v1.2` (its rule reads `x.\w+/` as a file), before the middleware.
     const slash = { ...R, trailingSlash: true };
-    expect(finishUrl(slash, "/", "uk")).toBe("/v1.2/");
+    expect(finishUrl(slash, "/", "uk")).toBe("/v1.2");
     expect(finishUrl(slash, "/guide", "uk")).toBe("/v1.2/guide/");
     expect(finishUrl(slash, "/a.b", "uk")).toBe("/v1.2/a.b");
     expect(finishUrl({ ...R, trailingSlash: false }, "/guide/", "uk")).toBe("/v1.2/guide");

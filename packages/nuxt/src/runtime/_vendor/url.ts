@@ -245,7 +245,9 @@ export function finishUrl(
     // (`.`, `..`, which a URL resolves away) adds no prefix (B1r2 item 1).
     const segment = encodeURIComponent(prefixOf(locale.trim(), routing.localePrefixes));
     if (segment && segment !== "." && segment !== "..")
-      url = url === "/" ? "/" + segment + end : "/" + segment + url;
+      // The prefixed root is the prefix alone, so the dot rule reads it there: a dotted prefix
+      // (`/v1.2`) gets no slash (review R2b S2: Next redirects `/v1.2/` as a file).
+      url = url === "/" ? "/" + segment + (segment.includes(".") ? "" : end) : "/" + segment + url;
   }
   return ((o.dest && o.dest.o) || "") + url;
 }

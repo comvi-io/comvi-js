@@ -834,7 +834,9 @@ Every URL of `en-GB` is `/uk/…`: links, the router, `getPathname()`, alternate
 hreflang (`hreflang="en-GB"`) and `getI18n({ locale })`. `usePathname()` returns the path without
 the prefix. `/en-GB/about` is no locale: the request goes as written (usually a 404). A prefix may
 hold an inner dot (`/v1.2`) and must not be another locale's code or prefix, in any case
-(`prefix_taken`). Under `localePrefix: "never"` the map is checked and does nothing.
+(`prefix_taken`). The documented matcher skips a path with a dot, so a dotted prefix needs its own
+entry (`"/v1.2/:path*"`); its home is `/v1.2` without a slash under `trailingSlash: true`, as for
+any last segment with a dot (Next.js itself redirects `/v1.2/` to `/v1.2`). Under `localePrefix: "never"` the map is checked and does nothing.
 
 ## Domains
 
