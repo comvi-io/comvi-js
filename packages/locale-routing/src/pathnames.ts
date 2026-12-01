@@ -402,6 +402,22 @@ export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): stri
   return fill(recordOf((c as never as Compiled).p.get(ref.key)!, locale), ref.captures);
 }
 
+/**
+ * THE page's URL in `locale` (prefix-less), or `undefined` when it has none there: only when
+ * reading that URL in `locale` gives the SAME page and parameters (B1r3). A page whose URL
+ * in a locale belongs to another page (E1: `/blog/[slug]` with slug `neu` → de
+ * `/artikel/neu`, which is the `/news` page) has no URL in that locale: alternates omit it
+ * and a switch to it is inert, as for a disabled page. Hreflang, canonical, switch links
+ * and `formatUrl` all go through this.
+ */
+export function pathIn(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
+  const path = pathOf(c, ref, locale);
+  const r = path && resolvePath(c, path, locale);
+  return r && r.t === 0 && r.key === ref.key && canonicalOf(c, r) === canonicalOf(c, ref)
+    ? path
+    : undefined;
+}
+
 /** The canonical concrete pathname: the key with captures filled in. */
 export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
   return fill((c as never as Compiled).p.get(ref.key)!.k, ref.captures);

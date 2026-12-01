@@ -71,6 +71,7 @@ import {
   finishUrl,
   localeFreeSegment,
   localeOf,
+  pathIn,
   parseTemplate,
   pathOf,
   resolvePath,
@@ -861,6 +862,8 @@ export interface GateResult {
   nextSep: number;
   /** the leading-locale limit ended on another page than the one promised (named) */
   limitIdentity: number;
+  /** identities checked by (j) */
+  emitted: number;
   /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
   malformedVueParam: number;
   /** ... on which Next's route matcher throws */
@@ -893,6 +896,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     oracleChecked: 0,
     nextSep: 0,
     limitIdentity: 0,
+    emitted: 0,
     malformedVueParam: 0,
     malformedNextThrows: 0,
     withRankedIntersection: 0,
@@ -1232,6 +1236,15 @@ function defects(config: Config, result?: GateResult): string[] {
         back && back.t === 0
           ? { key: back.key, captures: back.captures, via: back.via }
           : undefined;
+      // (j) every emitted URL (alternates, switch links: `pathIn`) is the same page in its
+      // locale; a page whose URL there is another page's emits none (B1r3).
+      const itself = !!got && got.key === key && same(got.captures, captures);
+      const emitted = pathIn(c, { key, captures }, locale);
+      if (result) result.emitted++;
+      if ((emitted !== undefined) !== itself || (emitted !== undefined && emitted !== localized))
+        out.push(
+          `(j) ${key} ${JSON.stringify(captures)} in ${locale}: pathIn gives ${emitted}, but ${localized} reads back as ${JSON.stringify(got)}`,
+        );
       if (got && got.key === key && same(got.captures, captures) && got.via === 1) continue;
       // E1, by its own definition: a higher-ranked record of another page matches; and the
       // answer is then the ACTUAL winning fixed point (the reference's).

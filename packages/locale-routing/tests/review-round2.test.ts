@@ -4,12 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  collectAlternates,
+  compilePathnames,
   encodeSegment,
   extractLocaleFromPath,
   finishUrl,
   formatUrl,
   localeFreeSegment,
   localeOf,
+  pathIn,
   prefixPath,
   splitLocalePrefix,
   stripLocalePrefix,
@@ -150,5 +153,36 @@ describe("r2-5. the locale prefix is recognized in any case and answered in the 
     const re = new RegExp("^(?:" + localeFreeSegment(LOC).replace(/\\\)/g, ")") + ")$");
     for (const s of ["de", "DE", "De", "pt-br", "PT-BR", "en"]) expect(re.test(s), s).toBe(false);
     for (const s of ["x", "deu", "dee", "pt"]) expect(re.test(s), s).toBe(true);
+  });
+});
+
+describe("r3-a. a page's URL in a locale only when that URL is the same page there", () => {
+  const MAP = { "/blog/[slug]": { de: "/artikel/[slug]" }, "/news": { de: "/artikel/neu" } };
+  const c = () => {
+    validatePathnames(MAP, ["en", "de"], "@comvi/test", { emptyRest: false });
+    return compilePathnames(MAP, false)!;
+  };
+  const routing = { defaultLocale: "en", localePrefix: "as-needed" } as const;
+
+  it("blog/neu has no German URL: /de/artikel/neu is the news page", () => {
+    const ref = { key: "/blog/[slug]", captures: { slug: "neu" } };
+    expect(pathIn(c(), ref, "en")).toBe("/blog/neu");
+    expect(pathIn(c(), ref, "de")).toBeUndefined();
+    expect(pathIn(c(), { key: "/blog/[slug]", captures: { slug: "x" } }, "de")).toBe("/artikel/x");
+    expect(pathIn(c(), { key: "/news", captures: {} }, "de")).toBe("/artikel/neu");
+  });
+
+  it('alternates omit the locale; a switch link to it is inert ("")', () => {
+    const ref = { key: "/blog/[slug]", captures: { slug: "neu" } };
+    const alternates = collectAlternates(["en", "de"], "en", "en", true, (l) => {
+      const path = pathIn(c(), ref, l);
+      return path === undefined ? undefined : finishUrl(routing, path, l, { op: 2 });
+    });
+    expect(alternates).toEqual({
+      canonical: "/blog/neu",
+      languages: { en: "/blog/neu", "x-default": "/blog/neu" },
+    });
+    expect(formatUrl(c(), routing, "/blog/neu", "de", { op: 1 })).toBe("");
+    expect(formatUrl(c(), routing, "/blog/x", "de", { op: 1 })).toBe("/de/artikel/x");
   });
 });
