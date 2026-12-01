@@ -198,3 +198,30 @@ describe("(h) Nuxt R2: the Link origin check names the adapter's place", () => {
     );
   });
 });
+
+describe("(g) Next 7: the domains plugin's scope names the request's configured origin", () => {
+  it('a configured host: its origin (the request\'s protocol); another host: ""', async () => {
+    const { domains } = await import("../src/index");
+    const hooks = domains.setup(
+      {
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        localePrefix: "as-needed",
+        domains: [
+          { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+          { domain: "b.test:8080", defaultLocale: "de", locales: ["de"] },
+        ],
+        trustForwardedHost: true,
+      },
+      undefined,
+    );
+    const at = (host: string, forwarded?: string) =>
+      hooks.scope!({
+        header: (n) => (n === "host" ? host : n === "x-forwarded-host" ? forwarded : undefined),
+        protocol: "https:",
+      }).origin;
+    expect(at("A.test")).toBe("https://a.test");
+    expect(at("a.test", "b.test:8080")).toBe("https://b.test:8080");
+    expect(at("evil.test")).toBe("");
+  });
+});

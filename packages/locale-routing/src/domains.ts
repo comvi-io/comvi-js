@@ -137,8 +137,10 @@ export const domains: RoutingPlugin = /* @__PURE__ */ builtin<RoutingPlugin>({
           request.header("x-forwarded-host"),
           routing.trustForwardedHost,
         );
+        const here = domainOf(list, host);
         return {
-          scope: domainScope(list, host),
+          scope: here && { defaultLocale: here.defaultLocale, locales: here.locales },
+          origin: here ? originOf(here, request.protocol) : "",
           destOf: domainDestOf(
             list,
             routing.defaultLocale,

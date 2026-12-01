@@ -43,6 +43,12 @@ export interface RequestScope {
   readonly scope?: { defaultLocale: string; locales: readonly string[] };
   /** the destination of every URL of the request (`finishUrl`'s `dest`); absent: this host */
   readonly destOf?: DestOf;
+  /**
+   * the `domains` plugin's: the request's configured origin (the protocol and the CONFIGURED
+   * host, never request text), `""` on a host that is no domain; absent without domains. What
+   * an adapter hands its server rendering (Next's `x-comvi-origin`).
+   */
+  readonly origin?: string;
 }
 
 /** Point 2's input: a continued response (`next()` or a rewrite, never a redirect). */
