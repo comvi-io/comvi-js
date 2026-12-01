@@ -33,7 +33,7 @@ export function defineRouting<const C extends RoutingConfig>(
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
   const routing = makeRouting(config);
-  if (__DEV__) checkRouting(routing, config.localePrefixes);
+  if (__DEV__) checkRouting(routing, config);
   return routing as never;
 }
 

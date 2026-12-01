@@ -286,7 +286,9 @@ export function validatePathnames(
   /** The page's record in a locale (B.1); `undefined` where the locale is `false`. */
   const recordOf = (key: string, locale: string): string | undefined => {
     const value = (map[key] || {}) as Record<string, string | false | undefined>;
-    return value[locale] === false ? undefined : ((value[locale] as string | undefined) ?? key);
+    // own entries only: a locale code may be a prototype name (`constructor`)
+    const own = Object.prototype.hasOwnProperty.call(value, locale) ? value[locale] : undefined;
+    return own === false ? undefined : (own ?? key);
   };
   for (const key of keys) {
     const keyT = parse(key, keyAt(key), true);

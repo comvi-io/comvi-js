@@ -1,6 +1,7 @@
 import {
   checkFrameworkSlash,
   checkLocalePrefixes,
+  checkRequiredRouting,
   checkRoutingOptions,
   checkStaticBuild,
   checkUse,
@@ -21,7 +22,10 @@ declare const __DEV__: boolean;
  * Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2).
  * A module of its own: the production client build never imports it.
  */
-export function checkRouting(config: Routing, localePrefixes?: unknown): void {
+export function checkRouting(config: Routing, raw: object): void {
+  // the object as the app wrote it (`makeRouting` spreads `locales`: a string would be letters)
+  checkRequiredRouting(raw, "@comvi/next");
+  const localePrefixes = (raw as { localePrefixes?: unknown }).localePrefixes;
   checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
   // 5.6: the map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
