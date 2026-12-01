@@ -2479,3 +2479,38 @@ graph loses `localizedRef`, the parameter encoder and its error text. Item 7: th
 built as a plain URL with the base path and the query. The client fixture renders the provider
 only: the navigation items (BLOCKER, 1, 2, 5, 6, 11) add bytes no fixture measures. Budgets
 lowered to ceil(measured × 1.05).
+
+## 2026-12-01: lot D2 (core + Next: 5.7 `trailingSlash`, 5.9 `redirectStatusCode`, 5.1 `createRedirect`, X1, X2), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit on `routing/integration` (the core and the adapter checked out at each commit, built,
+`node scripts/size-check.mjs`); before = `23aebb5c`.
+
+| Row                           | before | A core | A Next | B core | B Next |   C |  X1 | X2, D |  after |        budget |
+| ----------------------------- | -----: | -----: | -----: | -----: | -----: | --: | --: | ----: | -----: | ------------: |
+| fw-next-middleware-edge       |  4,370 |    +67 |    +81 |     −1 |    +99 |   0 | +21 |     0 |  4,637 | 4,589 → 4,869 |
+| fw-next-proxy-node            |  7,734 |   +127 |   +172 |    +53 |    +91 |   0 | +30 |     0 |  8,207 | 8,121 → 8,618 |
+| fw-next-client-default        |  8,112 |     −1 |     +1 |     −1 |      0 |   0 |   0 |     0 |  8,111 |         8,339 |
+| fw-next-server-default-loader |  6,063 |      0 |      0 |      0 |      0 |   0 |   0 |     0 |  6,063 |         6,232 |
+| fw-next-plugin-node           | 12,520 |      — |      — |      — |      — |   — |   — |     — | 12,520 |        13,024 |
+| fw-nuxt-client                | 10,991 |        |        |        |        |     |     |       | 11,076 |        11,531 |
+| fw-nuxt-server                | 11,463 |        |        |        |        |     |     |       | 11,537 |        11,975 |
+| fw-nuxt-module                | 19,328 |        |        |        |        |     |     |       | 19,430 |        20,067 |
+| fw-nuxt-i18n                  |    713 |        |        |        |        |     |     |       |    713 |           731 |
+
+- A core: stage 5 of `finishUrl` (the slash policy) in every graph that finishes a URL; in the
+  proxy row also `checkRoutingOptions`'s value check of `trailingSlash` and
+  `ADAPTER_LATER_KEYS` (the server `defineRouting`'s build-time check stays in that bundle).
+- A Next: the middleware's `locationOf` (a plain URL on the base path when the policy is set)
+  and the policy on the redirect to a page outside i18n; in the proxy row also
+  `checkFrameworkSlash` with the `slash_mismatch` text.
+- B core: `redirectStatusCode`'s value check and `REDIRECT_STATUSES` (proxy row: the
+  build-time check). B Next: `redirectStatus`, the cookie decision moved before the response,
+  `dropsPrefix`.
+- C: `createRedirect` is in the server build only; no fixture imports it (0 on every row).
+- X1: the reselection's `candidates` (`locales.filter(ok)`) and the reader's second argument.
+- Nuxt rows: measured at `23aebb5c` and at the final commit only (the vendored core: stage 5,
+  the value checks, `ADAPTER_LATER_KEYS`, `redirectStatus` where reached, the two error texts);
+  within budget, not rebaselined.
+- `fw-next-plugin-node` was not walked per commit (the plugin is unchanged): the figure is the
+  final run's.
