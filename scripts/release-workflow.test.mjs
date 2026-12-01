@@ -76,7 +76,17 @@ function runGuard(ref) {
 test("the workflow has the jobs this file reasons about", () => {
   assert.deepEqual(
     [...jobs.keys()],
-    ["rc-pack", "rc-verify", "rc-publish", GUARD, "version", "pack", "verify", "publish"],
+    [
+      "ci-green",
+      "rc-pack",
+      "rc-verify",
+      "rc-publish",
+      GUARD,
+      "version",
+      "pack",
+      "verify",
+      "publish",
+    ],
   );
 });
 
@@ -120,9 +130,11 @@ for (const name of ["version", "pack", "verify", "publish"]) {
 }
 
 test("every job that is not behind the GA guard is behind rc-pack, which needs the rc input", () => {
+  // `ci-green` is the one other job: read-only, it publishes nothing and gates both paths.
   const unguarded = [...jobs.keys()].filter(
-    (name) => name !== GUARD && !ancestry(jobs, name).has(GUARD),
+    (name) => name !== GUARD && name !== "ci-green" && !ancestry(jobs, name).has(GUARD),
   );
+  assert.match(jobs.get("ci-green").text, /permissions:\n {6}actions: read\n {6}contents: read\n/);
 
   assert.deepEqual(unguarded, ["rc-pack", "rc-verify", "rc-publish"]);
   assert.deepEqual(
@@ -277,4 +289,18 @@ test("the release PR step passes its token as the github-token input, not as env
   assert.equal(inputs["github-token"], "${{ secrets.GITHUB_TOKEN }}");
   assert.doesNotMatch(step.text, /^ {8}env:/m);
   assert.doesNotMatch(step.text, /^ {10}GITHUB_TOKEN:/m);
+});
+
+test("both publishing jobs wait for a green CI run of the SAME commit (release review R)", () => {
+  const jobs = readJobs(workflow);
+  for (const name of ["publish", "rc-publish"])
+    assert.ok(ancestry(jobs, name).has("ci-green"), `${name} does not wait for ci-green`);
+  const gate = jobs.get("ci-green");
+  assert.ok(gate, "no ci-green job");
+  // It reads the CI workflow's runs for this commit, and only a success lets it pass.
+  assert.match(gate.text, /--workflow ci\.yml/);
+  assert.match(gate.text, /--commit "\$SHA"/);
+  assert.match(gate.text, /SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(gate.text, /success/);
+  assert.match(gate.text, /exit 1/);
 });
