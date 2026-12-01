@@ -195,7 +195,8 @@ describe("matrix rows of D1, through the core", () => {
         group,
       ).toBe(true);
     for (const row of rows) {
-      expect(row.differs?.next).toMatch(/^pending/);
+      // on in Next since lot D1-Next
+      expect(row.differs?.next).toBeUndefined();
       expect(row.differs?.nuxt).toMatch(/^(pending|next only)/);
     }
   });

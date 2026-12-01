@@ -275,10 +275,12 @@ export function createMiddleware(config: MiddlewareConfig) {
       let { search } = request.nextUrl;
       if (queryParam && request.nextUrl.searchParams.has(queryParam))
         search = setQueryParamInSuffix(search, queryParam, locale);
-      return NextResponse.redirect(
+      const away = NextResponse.redirect(
         finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest }) + search,
         307,
       );
+      away.headers.set(LOCALE_HEADER, locale);
+      return away;
     }
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(LOCALE_HEADER, locale);
