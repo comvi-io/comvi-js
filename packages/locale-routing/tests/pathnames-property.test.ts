@@ -69,8 +69,10 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  catchAllPattern,
   localeFreeSegment,
   localeOf,
+  pathIn,
   parseTemplate,
   pathOf,
   resolvePath,
@@ -84,6 +86,7 @@ import {
   type LocalePrefixMode,
   type PathnamesMap,
 } from "../src/index";
+import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
 
 export const SEED = 0x0c0ffee;
 const CONFIGS_PER_GRAMMAR = 260;
@@ -187,6 +190,14 @@ function generate(rng: () => number, grammar: Grammar): Config {
     for (const locale of locales) {
       if (!chance(0.55)) continue;
       values[locale] = chance(0.85) ? translate(key) : template(VALUE_LITERALS);
+      // B1r3: rarely a first segment that is a locale code in another case (`/EN/b`), which
+      // the prefix reader takes as a prefix: rejected (`locale_segment`), and (a) shows why.
+      const v = values[locale]!.split("/");
+      if (chance(0.04) && !v[1]!.includes("[")) {
+        const code = pick(locales);
+        v[1] = chance(0.5) ? code.toUpperCase() : code[0]!.toUpperCase() + code.slice(1);
+        values[locale] = v.join("/");
+      }
     }
     map[key] = values;
   }
@@ -649,7 +660,9 @@ function middleware(
   const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
-  return want === path
+  // Both adapters compare ignoring one trailing slash (Next's middleware, Nuxt's C.4): a
+  // request with one is answered where it stands (B1r3: the router then sees it).
+  return want === path || want + "/" === path
     ? { status: 200, page, locale }
     : { status: 307, location: want, page, locale };
 }
@@ -729,7 +742,8 @@ function nuxtPath(template: string, unprefixed: boolean, locales: readonly strin
       if (!s.startsWith("[")) return encodeSegment(s);
       const name = s.replace(/[[\].]/g, "");
       if (s.startsWith("[[")) return root ? `:${name}()` : `:${name}?`;
-      if (s.startsWith("[...")) return `:${name}(.*)${root ? "+" : "*"}`;
+      if (s.startsWith("[..."))
+        return NUXT_RULES ? `:${name}${catchAllPattern(template)}` : `:${name}(.*)*`;
       // Rule 2: the first segment of an unprefixed record is never a locale prefix.
       return NUXT_RULES && unprefixed && i === 1
         ? `:${name}(${localeFreeSegment(locales)})`
@@ -852,6 +866,10 @@ export interface GateResult {
   nextSep: number;
   /** the leading-locale limit ended on another page than the one promised (named) */
   limitIdentity: number;
+  /** identities checked by (j) */
+  emitted: number;
+  /** vue-router: a catch-all's empty last segment from a trailing slash (named case) */
+  vueTrailingEmpty: number;
   /** a malformed escape the core leaves unmapped that vue-router matches as a map param */
   malformedVueParam: number;
   /** ... on which Next's route matcher throws */
@@ -884,6 +902,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     oracleChecked: 0,
     nextSep: 0,
     limitIdentity: 0,
+    emitted: 0,
+    vueTrailingEmpty: 0,
     malformedVueParam: 0,
     malformedNextThrows: 0,
     withRankedIntersection: 0,
@@ -1007,13 +1027,17 @@ function defects(config: Config, result?: GateResult): string[] {
     const other = cookie && locales[(locales.indexOf(cookie) + 1) % locales.length]!;
     for (const rest of requestPaths) {
       const prefixedPath = `/${cookie}${rest === "/" ? "" : rest}`;
-      for (const [path, detector] of cookie
+      for (const [path, detector] of (cookie
         ? ([
             [rest, undefined],
             [prefixedPath, undefined],
             [prefixedPath, other],
           ] as const)
-        : ([[rest, undefined]] as const)) {
+        : ([[rest, undefined]] as const)
+      ).concat(
+        // the locale's home with a trailing slash, `/de/` (B1r3: the root tail must not take it)
+        cookie && rest === "/" ? ([[`/${cookie}/`, undefined]] as const) : [],
+      )) {
         if (result) result.requests++;
         const first = middleware(config, c, path, cookie, false, detector);
         // The lookup-step oracle: key, params and `via` of the first response.
@@ -1153,8 +1177,23 @@ function defects(config: Config, result?: GateResult): string[] {
           ),
         );
         if (result) result.vueChecked++;
+        // Named case (B1r3): Nuxt's catch-all `(.*)*` gives a trailing slash an empty last
+        // segment (`/docs/a/` → `["a", ""]`), the same page; the core reads `["a"]`.
+        const trimmed = Object.fromEntries(
+          Object.entries(params).map(([k, v]) => [
+            k,
+            Array.isArray(v) && v.length > 1 && v[v.length - 1] === "" ? v.slice(0, -1) : v,
+          ]),
+        );
+        const trailingEmpty =
+          !!page &&
+          name?.split("@")[0] === page.key &&
+          !same(page.captures, params as never) &&
+          same(page.captures, trimmed as never);
+        if (trailingEmpty && result) result.vueTrailingEmpty++;
         const ok = page
-          ? name?.split("@")[0] === page.key && same(page.captures, params as never)
+          ? name?.split("@")[0] === page.key &&
+            (same(page.captures, params as never) || trailingEmpty)
           : name === undefined || !name.includes("@");
         if (!ok)
           out.push(
@@ -1223,6 +1262,15 @@ function defects(config: Config, result?: GateResult): string[] {
         back && back.t === 0
           ? { key: back.key, captures: back.captures, via: back.via }
           : undefined;
+      // (j) every emitted URL (alternates, switch links: `pathIn`) is the same page in its
+      // locale; a page whose URL there is another page's emits none (B1r3).
+      const itself = !!got && got.key === key && same(got.captures, captures);
+      const emitted = pathIn(c, { key, captures }, locale);
+      if (result) result.emitted++;
+      if ((emitted !== undefined) !== itself || (emitted !== undefined && emitted !== localized))
+        out.push(
+          `(j) ${key} ${JSON.stringify(captures)} in ${locale}: pathIn gives ${emitted}, but ${localized} reads back as ${JSON.stringify(got)}`,
+        );
       if (got && got.key === key && same(got.captures, captures) && got.via === 1) continue;
       // E1, by its own definition: a higher-ranked record of another page matches; and the
       // answer is then the ACTUAL winning fixed point (the reference's).
@@ -1349,7 +1397,7 @@ function witness(config: Config, code: string, message: string): string | undefi
         ? text
         : undefined;
     case "locale_segment":
-      return locales.includes(text.split("/")[1]!) ? text : undefined;
+      return localeOf(text.split("/")[1]!, locales) ? text : undefined;
     case "key_chars":
       return first.value === undefined &&
         text.split("/").some((s) => !s.includes("[") && /[^A-Za-z0-9._~-]/.test(s))
@@ -1557,6 +1605,9 @@ describe("the property gate (design note F.2 #1)", () => {
     expect(result.neverLimit, summary).toBeGreaterThan(0);
     expect(result.nextSep, summary).toBeGreaterThan(0);
     expect(result.limitIdentity, summary).toBeGreaterThan(0);
+    expect(result.vueTrailingEmpty, summary).toBeGreaterThan(0);
+    // B1r3: the case-variant first segments are rejected for a real defect of the model
+    expect(result.rejectedWithDefect.locale_segment ?? 0, summary).toBeGreaterThan(0);
     expect(result.malformedVueParam, summary).toBeGreaterThan(0);
     expect(result.malformedNextThrows, summary).toBeGreaterThan(0);
     // Item 15: what random generation rarely builds, with floors.
@@ -1711,6 +1762,33 @@ describe("the property gate (design note F.2 #1)", () => {
         unprefixed: NEVER_SHADOW.locales,
       }),
     ).toThrow(expect.objectContaining({ code: "unprefixed_shadow" }));
+  });
+
+  it("B1r3: the bucketed validator gives every corpus configuration the verdict of the one it replaced", () => {
+    let caseRule = 0;
+    for (const config of [...corpus(), ...MUST_ACCEPT.map(([, c]) => c)]) {
+      const opts = {
+        emptyRest: config.grammar === "nuxt",
+        unprefixed: config.mode === "never" ? config.locales : undefined,
+      };
+      const verdict = (run: typeof validatePathnames) => {
+        try {
+          run(config.map, config.locales, "@comvi/gate", opts);
+          return "accepted";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      };
+      const after = verdict(validatePathnames);
+      // The one deliberate change since the reference: a first segment that is a locale code
+      // in another case is `locale_segment` now (B1r3); every other verdict is identical.
+      if (/must not start with a locale code \("[^"]+", the locale "/.test(after)) {
+        caseRule++;
+        continue;
+      }
+      expect(after, JSON.stringify(config)).toBe(verdict(validateBefore));
+    }
+    expect(caseRule).toBeGreaterThan(0);
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {
