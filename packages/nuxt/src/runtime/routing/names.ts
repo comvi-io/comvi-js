@@ -58,6 +58,8 @@ export interface RoutingConfig {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
+  /** Routing contract 5.7 (`comvi.trailingSlash`): unset, the slash as written. */
+  trailingSlash?: boolean;
 }
 
 /**

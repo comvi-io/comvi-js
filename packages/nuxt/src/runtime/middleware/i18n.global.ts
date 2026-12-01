@@ -43,7 +43,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
 
   const routing = useRuntimeConfig().public.comvi;
-  const { locales, defaultLocale, localePrefix, localeDetection } = routing;
+  const { locales, defaultLocale, localePrefix, localeDetection, trailingSlash } = routing;
   let { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
   /** The request line's spelling replaced the route's: a redirect is an HTTP one (below). */
   let spelled = false;
@@ -138,7 +138,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       exact,
       to,
       detected,
-      config: { locales, defaultLocale, localePrefix },
+      config: { locales, defaultLocale, localePrefix, trailingSlash },
       notFound,
       redirect,
       reselect: (ok) => detectLocale(routing, { ...input, ok }, resolveAcceptLanguage),
@@ -193,7 +193,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // keeps a locale the page is switched off in (fix round S3). That is the 404, not a URL.
   const path = publicPath(page, rest, rendered);
   if (path === undefined) return notFound();
-  const localized = finishUrl({ defaultLocale, localePrefix }, path, rendered);
+  // `trailingSlash` (5.7) shapes the URL; `settle` ignores one trailing slash, so a slash alone
+  // is never a redirect.
+  const localized = finishUrl({ defaultLocale, localePrefix, trailingSlash }, path, rendered);
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);

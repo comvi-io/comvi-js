@@ -79,6 +79,15 @@ export interface NuxtI18nOptions {
   localeDetection?: LocaleDetectionConfig | false;
 
   /**
+   * Every URL the module makes (links, the language switch, canonical and hreflang, every
+   * redirect of the route middleware) ends with one `/` (`true`) or none (`false`). The root
+   * is `/de/` under `true`; a last segment with a dot (`/v1.2`) keeps no slash. The middleware
+   * never redirects a request for its slash alone: both spellings are the same page.
+   * Unset: the slash as the link was written.
+   */
+  trailingSlash?: boolean;
+
+  /**
    * Localized pathnames: a page's path (its file's route, the key) and its path in each locale
    * that renames it. A translation renames literal segments only; `[name]`, `[[name]]` and
    * `[...name]` keep their place and name.
@@ -192,6 +201,8 @@ export interface NuxtI18nRuntimeConfig {
     head?: boolean;
     localeCookie: ResolvedLocaleCookie | false;
     localeDetection: ResolvedLocaleDetection | false;
+    /** `comvi.trailingSlash` (routing contract 5.7); absent: as written. */
+    trailingSlash?: boolean;
   };
 }
 

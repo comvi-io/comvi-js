@@ -1,5 +1,5 @@
 import { useRuntimeConfig } from "#app";
-import { buildLocalizedPath } from "../utils/locale-path";
+import { finishUrl, splitPathAndSuffix } from "../_vendor/locale-routing";
 
 export interface GetPathnameOptions {
   locale: string;
@@ -33,7 +33,8 @@ export interface GetPathnameOptions {
  */
 export function useRouteConfig() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix } = config.public.comvi;
+  const routing = config.public.comvi;
+  const { locales, defaultLocale, localePrefix } = routing;
 
   /**
    * Get localized pathname
@@ -41,7 +42,9 @@ export function useRouteConfig() {
    * Converts a path to include the correct locale prefix based on configuration
    */
   function getPathname({ locale, href }: GetPathnameOptions): string {
-    return buildLocalizedPath(href, locale, defaultLocale, localePrefix);
+    // The prefix by mode and the slash policy (5.7), the core's URL stages.
+    const { pathname, suffix } = splitPathAndSuffix(href);
+    return finishUrl(routing, pathname, locale) + suffix;
   }
 
   /**

@@ -102,8 +102,10 @@ export function offPage(
 ): { answer: unknown } | { detected: Detected; page: PageRef } {
   if (o.urlLocale) return { answer: o.notFound() };
   if (r.t === 2) {
-    const own = publicPath(r, o.rest, o.detected.locale);
-    if (own === undefined) return { answer: o.notFound() };
+    const path = publicPath(r, o.rest, o.detected.locale);
+    if (path === undefined) return { answer: o.notFound() };
+    // Its one URL, never prefixed, with the slash policy (5.7).
+    const own = finishUrl({ ...o.config, localePrefix: "never" }, path, o.detected.locale);
     const verdict = settle(o.to, r, o.pathname, own, o.exact);
     return {
       answer:
@@ -145,14 +147,18 @@ const malformed = (path: string) =>
     }
   });
 
+/** One trailing slash is no other URL (routing contract 5.7: never a redirect for a slash alone). */
+const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+
 /**
  * One URL: a segment outside ASCII (Nuxt 3.7 hands the router and the middleware a DECODED
  * path: probe #4) compared in the encoded form; every other segment as written, so `%6E`, a
- * lower-case escape or a backslash is another spelling the middleware redirects.
+ * lower-case escape or a backslash is another spelling the middleware redirects. One trailing
+ * slash is ignored.
  */
 function sameUrl(a: string, b: string): boolean {
   const norm = (p: string) =>
-    p
+    bare(p)
       .split("/")
       .map((s) => (/[^ -~]/.test(s) ? encodeSegment(s) : s))
       .join("/");
@@ -315,7 +321,7 @@ export function settle(
   // request line), so a redirect to another spelling lands on it. Otherwise (a server that
   // hands a decoded path) another page at a spelling of the map's URL is a table defect,
   // never a redirect to the same URL, which the server would decode again (fix round 2).
-  if (exact ? localized !== pathname : !sameUrl(localized, pathname)) return true;
+  if (exact ? bare(localized) !== bare(pathname) : !sameUrl(localized, pathname)) return true;
   if (import.meta.dev)
     throw new Error(
       `[@comvi/nuxt] ${pathname} matched the route "${String(route.name)}", but comvi.pathnames resolves it to ${page ? `"${page.key}"` : "no page"}. Please report this with your comvi.pathnames.`,
@@ -331,7 +337,7 @@ export function routeNameIn(name: string, locale: string): string {
 
 /** A named switch's URL (the prefix named in every mode), `""` kept. */
 const switched = (url: string, locale: string, config: RoutingConfig, sw: boolean) =>
-  url && sw ? switchPath(url, locale, config.defaultLocale, config.localePrefix) : url;
+  url && sw ? switchPath(url, locale, config) : url;
 
 /**
  * The URL of a route (the one on screen, or one the router resolved) in a locale: a page of

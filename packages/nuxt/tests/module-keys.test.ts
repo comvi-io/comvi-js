@@ -76,7 +76,6 @@ describe("comvi keys (2.1)", () => {
   it.each([
     ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
     ["localePrefixes", { de: "/deutsch" }],
-    ["trailingSlash", true],
     ["redirectStatusCode", 308],
     ["trustForwardedHost", true],
     ["alternateLinks", true],
@@ -114,6 +113,70 @@ describe("comvi keys (2.1)", () => {
   it("a layer without an options file builds", async () => {
     dir = mkdtempSync(join(tmpdir(), "comvi-layer-"));
     await expect(setup({}, [{ cwd: dir, config: { rootDir: dir } }])).resolves.toBeUndefined();
+  });
+});
+
+describe("comvi.trailingSlash (5.7, lot D2)", () => {
+  it.each([true, false])("%s builds and reaches the runtime config", async (value) => {
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi: Record<string, unknown> } } };
+    };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await definition.setup(
+      { locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC", trailingSlash: value },
+      nuxt,
+    );
+    expect(nuxt.options.runtimeConfig.public.comvi.trailingSlash).toBe(value);
+  });
+
+  it("unset: absent from the runtime config (as written)", async () => {
+    const nuxt = nuxtStub() as unknown as {
+      options: { runtimeConfig: { public: { comvi: Record<string, unknown> } } };
+    };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await definition.setup({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" }, nuxt);
+    expect("trailingSlash" in nuxt.options.runtimeConfig.public.comvi).toBe(false);
+  });
+
+  it("anything but a boolean is invalid_value", async () => {
+    await expect(setup({ trailingSlash: "yes" })).rejects.toThrow(
+      "[@comvi/nuxt] `comvi.trailingSlash` must be one of true, false.",
+    );
+  });
+
+  it("with router.options.strict: a build error (slash_strict)", async () => {
+    const nuxt = nuxtStub() as unknown as { options: Record<string, unknown> };
+    nuxt.options.router = { options: { strict: true } };
+    const definition = (await import("../src/module")).default as unknown as {
+      setup(options: unknown, nuxt: unknown): Promise<void>;
+    };
+    await expect(
+      definition.setup(
+        { locales: ["en"], defaultLocale: "en", timeZone: "UTC", trailingSlash: true },
+        nuxt,
+      ),
+    ).rejects.toThrow(/`comvi.trailingSlash` \(true\) .*router.options.strict/);
+  });
+});
+
+/**
+ * The module sets aside the keys the core still lists as `later` for Nuxt (a core request of
+ * lot D2). This fails once the core stops listing them: then the set-aside goes, one check.
+ */
+describe("the set-aside of the core's ADAPTER_LATER_KEYS (temporary, core request)", () => {
+  it("names exactly the keys the core still lists as later for @comvi/nuxt", async () => {
+    const { SET_ASIDE } = await import("../src/module");
+    const { ADAPTER_LATER_KEYS } = await import("../src/runtime/_vendor/locale-routing");
+    const later = ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [];
+    expect(
+      later.length,
+      "the core empties it: remove SET_ASIDE from src/module.ts",
+    ).toBeGreaterThan(0);
+    expect([...SET_ASIDE].sort()).toEqual([...later].filter((k) => SET_ASIDE.includes(k)).sort());
   });
 });
 

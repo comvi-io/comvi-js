@@ -39,6 +39,7 @@ import {
 import {
   checkExperimental,
   checkPageMeta,
+  checkRouterSlash,
   generateRoutes,
   type GenerateState,
   type RouteTables,
@@ -143,6 +144,14 @@ const REMOVED: Record<string, string> = {
   fallbackLanguage: "`fallbackLocale`",
 };
 
+/**
+ * Keys this module implements that the core's `ADAPTER_LATER_KEYS["@comvi/nuxt"]` still lists as
+ * `later` (a core request of lot D2): set aside from `checkRoutingOptions` and checked here with
+ * the core's own codes. `module-keys.test.ts` fails once the core stops listing them, so this
+ * set-aside goes with it.
+ */
+export const SET_ASIDE: readonly string[] = ["trailingSlash"];
+
 /** `comvi` keys besides the routing ones (routing contract 2.1: unknown keys are errors). */
 const MODULE_KEYS: readonly string[] = [
   ...NUXT_ROUTING_KEYS,
@@ -190,7 +199,19 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         throw new Error(`[@comvi/nuxt] \`comvi.${key}\` is not an option: use ${REMOVED[key]}.`);
       }
     }
-    checkRoutingOptions(input, MODULE_KEYS, "@comvi/nuxt", "comvi.");
+    checkRoutingOptions(
+      Object.fromEntries(Object.entries(input).filter(([k]) => !SET_ASIDE.includes(k))),
+      MODULE_KEYS,
+      "@comvi/nuxt",
+      "comvi.",
+    );
+    // 5.7: a boolean, or unset ("as written"); the core's check, word for word.
+    if (options.trailingSlash !== undefined && typeof options.trailingSlash !== "boolean")
+      throw routingError("@comvi/nuxt", "invalid_value", "`comvi.trailingSlash`", " true, false");
+    checkRouterSlash(
+      options.trailingSlash,
+      (nuxt.options as unknown as { router?: { options?: { strict?: boolean } } }).router,
+    );
     if (typeof options.timeZone !== "string" || !options.timeZone) {
       throw new Error(
         '[@comvi/nuxt] `comvi.timeZone` is required: the server and the browser must format dates in one zone. Add it to nuxt.config, e.g. `comvi: { timeZone: "UTC" }`.',
@@ -432,6 +453,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       head: existingPublicRuntimeConfig.head ?? options.head,
       localeCookie: routing.localeCookie,
       localeDetection,
+      trailingSlash: options.trailingSlash,
     });
 
     const detectionContents = () => detectionTemplate(resolveAcceptLanguage);

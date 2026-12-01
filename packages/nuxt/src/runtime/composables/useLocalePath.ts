@@ -126,13 +126,13 @@ export function useLocalePath() {
  */
 export function useLocaleUrl() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix } = config.public.comvi;
+  const { locales, defaultLocale, localePrefix, trailingSlash } = config.public.comvi;
   const current = useLocale();
   const router = useRouter();
   const route = useRoute();
   const currentParams = useCurrentParams();
 
-  const settings = { locales, defaultLocale, localePrefix };
+  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
 
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
@@ -177,9 +177,10 @@ export function useLocaleUrl() {
               JSON.stringify(route.params);
       const off =
         same &&
-        offMapPath(router, route, targetLocale, now.values, (n, l) => routeNameIn(n, l, settings));
-      if (typeof off === "string")
-        return off && switchPath(off, targetLocale, defaultLocale, localePrefix);
+        offMapPath(router, route, targetLocale, now.values, settings, (n, l) =>
+          routeNameIn(n, l, settings),
+        );
+      if (typeof off === "string") return off && switchPath(off, targetLocale, settings);
     }
 
     // A named route: the route of the same page in the target locale (the module's name

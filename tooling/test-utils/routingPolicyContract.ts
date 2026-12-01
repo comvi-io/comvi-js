@@ -496,7 +496,7 @@ const NEVER_MAP = {
 /** The rows of 5.3 (`false`, routing contract §5.12, each bullet of the critic's revision 10). */
 /** The rows of lot D2 (5.7, 5.9): the core and Next have them; the Nuxt adapter lot of D2 turns them on. */
 const PENDING_D2 = {
-  nuxt: "pending: the Nuxt adapter lot of D2 (5.7 `trailingSlash`, 5.9 `redirectStatusCode`: `later` in the module through the core's ADAPTER_LATER_KEYS)",
+  nuxt: "pending: the Nuxt adapter lot of D2 (5.9 `redirectStatusCode`: `later` in the module through the core's ADAPTER_LATER_KEYS)",
 };
 /** 5.9: a page whose canonical owner is outside i18n, reached by its en and de spellings. */
 const OUTSIDE_OWNER = {
@@ -1111,7 +1111,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
       ...to(trailingSlash ? "/de/ueber-uns/" : "/de/ueber-uns", "de"),
       then: page("de"),
     },
-    differs: PENDING_D2,
   })),
   {
     why: "5.7: under trailingSlash true a URL without the slash is answered where it stands",
@@ -1119,7 +1118,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, trailingSlash: true },
     request: { path: "/de/ueber-uns", cookies: DE },
     expected: page("de"),
-    differs: PENDING_D2,
   },
   {
     why: "5.7: / with a de cookie under trailingSlash true redirects to /de/",
@@ -1127,7 +1125,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, trailingSlash: true },
     request: { path: "/", cookies: DE },
     expected: { ...to("/de/", "de"), then: page("de") },
-    differs: PENDING_D2,
   },
   {
     why: "5.7: /en/about under trailingSlash true: one redirect to /about/, the cookie en",
@@ -1135,7 +1132,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...LITERAL, trailingSlash: true },
     request: { path: "/en/about" },
     expected: { ...to("/about/", "en", "en"), then: page("en") },
-    differs: PENDING_D2,
   },
   // Lot D2, 5.9: `redirectStatusCode` only where the locale is the path's and no cookie is
   // written; every other class 307. The 301 and the 308 row of one request answer

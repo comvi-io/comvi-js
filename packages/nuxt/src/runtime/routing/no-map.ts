@@ -27,13 +27,15 @@ export const namedUrl = (): undefined => undefined;
 export const checkParams = (): void => {};
 export const isMapped = (): boolean => false;
 export const publicPath = (_page: unknown, path: string): string => path;
+/** One trailing slash is no other URL (routing contract 5.7: never a redirect for a slash alone). */
+const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 export const settle = (
   _r: unknown,
   _p: unknown,
   pathname: string,
   localized: string,
   _exact?: boolean,
-) => (localized === pathname ? undefined : true);
+) => (bare(localized) === bare(pathname) ? undefined : true);
 
 export function routeNameIn(name: string, locale: string, config: RoutingConfig): string {
   const { source } = parseRouteName(name, config.locales);
@@ -45,7 +47,7 @@ export function routeNameIn(name: string, locale: string, config: RoutingConfig)
 }
 
 const switched = (url: string, locale: string, c: RoutingConfig, sw?: boolean) =>
-  sw ? switchPath(url, locale, c.defaultLocale, c.localePrefix) : url;
+  sw ? switchPath(url, locale, c) : url;
 
 export const routeUrl = (
   _route: RouteLike,

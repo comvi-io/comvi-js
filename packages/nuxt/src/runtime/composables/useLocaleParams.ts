@@ -15,7 +15,7 @@ import {
   type ShallowRef,
 } from "vue";
 import type { Router } from "vue-router";
-import { routingError, type LocaleParams } from "../_vendor/locale-routing";
+import { finishUrl, routingError, type LocaleParams } from "../_vendor/locale-routing";
 import type { RouteLike, RoutingConfig } from "../routing/names";
 
 interface Bound {
@@ -125,9 +125,8 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
   // Development: values the page cannot use throw here, with the core's message, and again
   // whenever a ref or a getter gives new ones. In production that locale has no URL.
   if (import.meta.dev) {
-    const { locales, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
     const check = (values: LocaleParams) =>
-      checkOffMap(route, values, { locales, defaultLocale, localePrefix }, mine!.page);
+      checkOffMap(route, values, useRuntimeConfig().public.comvi, mine!.page);
     check(toValue(value));
     if (mine!.live && instance) watch(() => toValue(value), check, { deep: true });
   }
@@ -162,6 +161,7 @@ export function offMapPath(
   route: RouteLike,
   locale: string,
   values: LocaleParams | undefined,
+  routing: RoutingConfig,
   nameIn: (name: string, locale: string) => string,
 ): string | undefined {
   const own = values && values[locale];
@@ -176,7 +176,8 @@ export function offMapPath(
   }
   try {
     const r = router.resolve({ name: nameIn(String(route.name), locale), params: params as never });
-    return r.matched.length ? r.path : "";
+    // The router's URL with the slash policy (5.7): stage 5 only, its prefix as it is.
+    return r.matched.length ? finishUrl({ ...routing, localePrefix: "never" }, r.path, locale) : "";
   } catch {
     return "";
   }

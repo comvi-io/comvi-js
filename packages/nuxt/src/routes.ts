@@ -53,6 +53,8 @@ export const NUXT_ROUTE_ERRORS = {
   early404: "cannot be used with `comvi.pathnames`",
   false_nested:
     "takes part of a nested section out of i18n, or a locale out of a page with child pages",
+  slash_strict:
+    "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -511,6 +513,25 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
       "early404",
       "`experimental.early404`",
       ": Nitro would answer a key a locale renames (`/de/about`) with a 404 before the route middleware redirects it. Turn `experimental.early404` off.",
+    );
+}
+
+/**
+ * Routing contract 5.7 against the framework: vue-router (`strict` off, Nuxt's default) matches
+ * one trailing slash both ways, and neither Nuxt nor Nitro redirects for a slash. A strict router
+ * (`router.options.strict` in nuxt.config) matches `/about/` to no page, so every URL
+ * `trailingSlash: true` makes would be a 404: a build error. A `router.options.ts` file is
+ * not read (named limit).
+ */
+export function checkRouterSlash(
+  trailingSlash: boolean | undefined,
+  router: { options?: { strict?: boolean } } | undefined,
+): void {
+  if (trailingSlash === true && router?.options?.strict === true)
+    throw routeError(
+      "slash_strict",
+      "`comvi.trailingSlash` (true)",
+      ": turn `router.options.strict` off, or set `comvi.trailingSlash: false`.",
     );
 }
 

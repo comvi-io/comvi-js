@@ -18,6 +18,7 @@ import {
   NUXT_ROUTE_ERRORS,
   checkExperimental,
   checkPageMeta,
+  checkRouterSlash,
   generateRoutes,
   keyToRoutePath,
   parseRouteName,
@@ -448,6 +449,8 @@ describe("the module's build errors: every code has a fixture", () => {
     early404: () => checkExperimental({ early404: true }),
     // 5.3 (lot C1): the team page has a child; `false` cannot take the parent's record away.
     false_nested: () => generate({ pathnames: { ...MAP, "/team": false } }),
+    // 5.7 (lot D2): a strict router matches no URL with a slash to a record without one.
+    slash_strict: () => checkRouterSlash(true, { options: { strict: true } }),
   };
 
   it.each(Object.keys(NUXT_ROUTE_ERRORS) as (keyof typeof NUXT_ROUTE_ERRORS)[])("%s", (code) => {

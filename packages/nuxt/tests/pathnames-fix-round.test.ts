@@ -228,7 +228,9 @@ describe("A2: a page outside the map with a dynamic first segment", () => {
 });
 
 describe("A3: /de/ is the index page, with and without a map", () => {
-  it("the root catch-all refuses an empty tail; the middleware redirects /de/ to /de", async () => {
+  // Lot D2 (5.7): a slash alone is never a redirect: `/de/` is answered where it stands (it was
+  // redirected to `/de` before `trailingSlash`); `trailingSlash` shapes the URLs the module makes.
+  it("the root catch-all refuses an empty tail; the middleware answers /de/ where it stands", async () => {
     vi.stubGlobal("__COMVI_TEST_SERVER__", true);
     const { router } = app(
       [
@@ -239,20 +241,18 @@ describe("A3: /de/ is the index page, with and without a map", () => {
       { "/about": { de: "/ueber" } },
     );
     expect(router.resolve("/de/").name).toBe("index___de");
-    expect(await visit(router, "/de/", "de")).toEqual({ redirect: "/de" });
+    expect(await visit(router, "/de/", "de")).toEqual({ page: "index___de", params: {} });
     // Without a map: the same rule.
     resetMocks();
     mockRuntimeConfig.public.comvi.locales = LOCALES;
     setMockI18n(fakeInstance("de"));
-    const result = (await middleware({
+    const result = await middleware({
       path: "/de/",
       fullPath: "/de/",
       params: {},
       query: {},
-    })) as {
-      path: string;
-    };
-    expect(result.path).toBe("/de");
+    });
+    expect(result).toBeUndefined();
   });
 });
 
@@ -462,9 +462,12 @@ describe("B2: a trailing slash on a catch-all is no empty element", () => {
 describe("B3: a locale outside `locales` is never a raw prefix", () => {
   it.each(["", "/", "//x", "\\"])("switchPath %j", (locale) => {
     for (const mode of ["never", "as-needed"] as const)
-      expect(new URL(switchPath("/about?x=1", locale, "en", mode), "https://app.test").origin).toBe(
-        "https://app.test",
-      );
+      expect(
+        new URL(
+          switchPath("/about?x=1", locale, { defaultLocale: "en", localePrefix: mode }),
+          "https://app.test",
+        ).origin,
+      ).toBe("https://app.test");
   });
 
   it.each(["", "/", "//x", "\\"])("%j", (locale) => {

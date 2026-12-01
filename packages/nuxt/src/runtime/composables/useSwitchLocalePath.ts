@@ -32,7 +32,8 @@ import { offMapPath, useCurrentParams } from "./useLocaleParams";
  */
 export function useSwitchLocalePath() {
   const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefix, localeDetection } = config.public.comvi;
+  const { locales, defaultLocale, localePrefix, localeDetection, trailingSlash } =
+    config.public.comvi;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const current = useLocale();
@@ -61,17 +62,17 @@ export function useSwitchLocalePath() {
     // prefix. A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
     // one `/` in the core's `finishUrl`. No URL there (switched off, another page's URL, or a
     // page outside i18n): "" (5.3).
-    const settings = { locales, defaultLocale, localePrefix };
+    const settings = { locales, defaultLocale, localePrefix, trailingSlash };
     const sw = locale !== current.value;
     const values = currentParams(route);
     // A page off the map: its values merged over its params, through the router (fix S2).
     const off = isMapped(route)
       ? undefined
-      : offMapPath(router, route, locale, values, (n, l) => routeNameIn(n, l, settings));
+      : offMapPath(router, route, locale, values, settings, (n, l) => routeNameIn(n, l, settings));
     const localizedPath =
       off === undefined
         ? routeUrl(route, pathname, locale, settings, sw, values)
-        : off && (sw ? switchPath(off, locale, defaultLocale, localePrefix) : off);
+        : off && (sw ? switchPath(off, locale, settings) : off);
     if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it
     // does not carry is not added.

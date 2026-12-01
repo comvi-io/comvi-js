@@ -78,6 +78,7 @@ const runtimeComvi = (
     localePrefix: settings.localePrefix ?? "as-needed",
     localeCookie,
     localeDetection,
+    ...(settings.trailingSlash === undefined ? {} : { trailingSlash: settings.trailingSlash }),
   };
 };
 

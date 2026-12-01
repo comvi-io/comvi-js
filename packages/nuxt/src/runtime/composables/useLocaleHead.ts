@@ -69,8 +69,9 @@ export interface LocaleHeadOptions {
  */
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
-  const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
-  const settings = { locales, defaultLocale, localePrefix };
+  const { locales, localeObjects, defaultLocale, localePrefix, trailingSlash } =
+    config.public.comvi;
+  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
   const current = useLocale();
   const route = useRoute();
   const currentParams = useCurrentParams();
@@ -176,7 +177,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
       // values cannot be used is left out.
       if (values && !isMapped(route)) {
         const urlOf = (l: string) =>
-          offMapPath(router, route, l, values, (n, to) => routeNameIn(n, to, settings));
+          offMapPath(router, route, l, values, settings, (n, to) => routeNameIn(n, to, settings));
         const own = urlOf(currentLocale);
         if (own !== undefined) alternates.canonical = own || undefined;
         if (alternates.languages) {
