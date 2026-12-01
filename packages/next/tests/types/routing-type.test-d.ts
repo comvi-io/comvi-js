@@ -75,3 +75,10 @@ function Prefetching() {
   return null;
 }
 void Prefetching;
+
+// Lot C1 fix (BLOCKER): without a Register an object href's `params` are optional, whatever
+// its pathname (a bracketed pathname that is not a key is a literal path).
+const getPathnameUntyped = createGetPathname(routing);
+getPathnameUntyped({ locale: "de", href: { pathname: "/x/[y]" } });
+getPathnameUntyped({ locale: "de", href: { pathname: "/x/[y]", params: { y: "1" } } });
+getPathnameUntyped({ locale: "de", href: { pathname: "/files/[x]", query: { a: "1" } } });

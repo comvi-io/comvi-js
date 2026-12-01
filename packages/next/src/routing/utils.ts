@@ -175,9 +175,29 @@ export function templateUrl(
   return url && url + (op === 2 ? "" : suffix + formatSuffix(href.query, href.hash));
 }
 
-/** Is this object href a template: a `pathname` with brackets (routing contract 2.5)? */
-export const isTemplate = (href: { pathname?: string | null }): boolean =>
-  typeof href.pathname === "string" && href.pathname.includes("[");
+/**
+ * The template key of an object href (routing contract 5.5): its `pathname`, the suffix and
+ * one trailing slash off, when that is a KEY of `pathnames` with a bracket. Anything else is
+ * a concrete path, brackets included (the switcher's `{ pathname: usePathname() }` on
+ * `/files/[x]`), and an app without `pathnames` has no templates; a development build warns
+ * once for a bracketed pathname that is not a key.
+ */
+export function templateKey(
+  routing: Routing | null | undefined,
+  href: { pathname?: string | null },
+): string | undefined {
+  if (typeof href.pathname !== "string" || !href.pathname.includes("[")) return;
+  const { pathname } = splitPathAndSuffix(href.pathname);
+  const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const map = routing && routing.pathnames;
+  if (map && key.includes("[") && Object.prototype.hasOwnProperty.call(map, key)) return key;
+  if (__DEV__ && !warned.has(`[${pathname}`)) {
+    warned.add(`[${pathname}`);
+    console.warn(
+      `[@comvi/next] \`pathname\` "${pathname}" is not a key of \`pathnames\`: treated as a literal path.`,
+    );
+  }
+}
 
 /** `?query#hash` of an object href, encoded as Next encodes an object href. */
 export function formatSuffix(query: HrefObject["query"], hash: HrefObject["hash"]): string {
@@ -206,7 +226,7 @@ export function urlOf(
   values?: LocaleParamsValue<string>,
 ): string {
   if (typeof href !== "string")
-    return isTemplate(href)
+    return templateKey(routing, href) !== undefined
       ? templateUrl(routing, href as HrefObject, locale, op, values)
       : urlOf(routing, (href.pathname || "") + formatSuffix(href.query, href.hash), locale, op);
   return routing ? hrefOf(routing, href, locale, op, values) : localizeHref(href, locale);
@@ -302,7 +322,7 @@ export const localizeUrlObject = (
   }
   // A template (5.5): its URL replaces the pathname; `params` is not a URL field. Query and
   // hash stay in the object for Next to format.
-  if (isTemplate(href)) {
+  if (templateKey(routing, href) !== undefined) {
     const { params, ...rest } = href as HrefObject;
     return {
       ...rest,

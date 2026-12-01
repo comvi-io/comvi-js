@@ -49,6 +49,8 @@ const getPathname = createGetPathname(routing);
 getPathname({ locale: "de", href: { pathname: "/blog/[slug]", params: { slug: "x" } } });
 getPathname({ locale: "de", href: { pathname: "/docs/[...path]", params: { path: ["a"] } } });
 getPathname({ locale: "de", href: { pathname: "/shop/[[...path]]", params: {} } });
+// An optional catch-all key never requires params.
+getPathname({ locale: "de", href: { pathname: "/shop/[[...path]]" } });
 getPathname({ locale: "de", href: { pathname: "/about" } });
 // Non-strict: a path that is not a key.
 getPathname({ locale: "de", href: { pathname: "/elsewhere" } });

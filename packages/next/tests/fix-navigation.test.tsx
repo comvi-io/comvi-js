@@ -97,6 +97,69 @@ describe("B1: a string href is never a template", () => {
   );
 });
 
+describe("C1 fix BLOCKER: an OBJECT href is a template only for a bracketed key of the map", () => {
+  /** The URL a Link was given, an object or a string, as one string. */
+  const asUrl = (v: unknown) =>
+    typeof v === "string"
+      ? v
+      : (v as { pathname: string }).pathname +
+        ((v as { query?: Record<string, string> }).query
+          ? "?" + new URLSearchParams((v as { query: Record<string, string> }).query)
+          : "");
+
+  it.each([
+    ["with a map", MAP],
+    ["without a map", NO_MAP],
+  ])(
+    "%s: the switcher on /de/files/[x] with { pathname: usePathname(), query } renders the en link",
+    (_name, routing) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      nav.pathname = "/de/files/[x]";
+      function Switcher() {
+        const pathname = usePathname();
+        return (
+          <Link href={{ pathname, query: { a: "1" } }} locale="en">
+            en
+          </Link>
+        );
+      }
+      render(
+        <I18nProvider payload={payloadFor("de")} routing={routing}>
+          <Switcher />
+        </I18nProvider>,
+      );
+      expect(asUrl(JSON.parse(screen.getByTestId("a").dataset.href!))).toBe("/en/files/[x]?a=1");
+    },
+  );
+
+  it.each([
+    [MAP, "/files/[q]"],
+    [NO_MAP, "/files/[r]"],
+  ] as const)(
+    "getPathname and getAlternates: a bracketed pathname that is not a key is literal text, never a throw",
+    (routing, path) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const r = defineRouting(routing);
+      const getPathname = createGetPathname(r);
+      expect(getPathname({ locale: "de", href: { pathname: path } })).toBe(`/de${path}`);
+      expect(getAlternates(r, { locale: "de", href: { pathname: path } }).canonical).toBe(
+        `/de${path}`,
+      );
+      expect(warn.mock.calls.flat().join("\n")).toContain(
+        `\`pathname\` "${path}" is not a key of \`pathnames\`: treated as a literal path.`,
+      );
+    },
+  );
+
+  it('an app without pathnames: { pathname: "/blog/[slug]", params } is the literal path', () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const getPathname = createGetPathname(defineRouting(NO_MAP));
+    expect(
+      getPathname({ locale: "de", href: { pathname: "/blog/[slug]", params: { slug: "x" } } }),
+    ).toBe("/de/blog/[slug]");
+  });
+});
+
 describe("N4: <Link> and getPathname agree on every href", () => {
   const routing = defineRouting(MAP);
   const getPathname = createGetPathname(routing);

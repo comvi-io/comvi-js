@@ -33,6 +33,15 @@ export function Navigation() {
           {l}
         </Link>
       ))}
+      {/* Lot C1 fix BLOCKER: the same switch with an object href (a pathname with brackets
+          that is not a key is a literal path, never a template). */}
+      <Link
+        href={{ pathname: path, query: { from: "obj" } }}
+        locale="en"
+        data-testid="switch-obj-en"
+      >
+        en (object)
+      </Link>
       {["en", "de"].map((l) => (
         <span key={l} data-testid={`lsw-${l}`}>
           {switchLocalePath(l)}

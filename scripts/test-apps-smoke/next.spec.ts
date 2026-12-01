@@ -981,6 +981,10 @@ test("12e: B1: the language switcher on a URL with brackets renders (a string hr
   expect(markup(res.text)).toMatch(
     /data-testid="switch-en"[^>]*href="\/en\/catch\/\[x\]"|href="\/en\/catch\/\[x\]"[^>]*data-testid="switch-en"/,
   );
+  // Lot C1 fix BLOCKER: the object-href twin of the same switcher.
+  expect(markup(res.text)).toMatch(
+    /data-testid="switch-obj-en"[^>]*href="\/en\/catch\/\[x\]\?from=obj"|href="\/en\/catch\/\[x\]\?from=obj"[^>]*data-testid="switch-obj-en"/,
+  );
 });
 
 test("12f: C1, a named limit: usePathname on a displaced key's page whose key is another page's URL", async ({

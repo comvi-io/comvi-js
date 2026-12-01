@@ -122,11 +122,19 @@ export type ParamsOf<K extends string> = {
  */
 export type HrefObject<K extends string = string> = Omit<UrlObject, "pathname"> & {
   pathname: K;
-} & (string extends K
-    ? { params?: ParamValues }
-    : K extends `${string}[${string}`
-      ? { params: ParamsOf<K> }
-      : { params?: ParamValues });
+} & ParamsField<K>;
+
+/**
+ * `params` of an object href: typed by the key, and required when the key has a required
+ * parameter, only for a key of the routing in {@link Register}; otherwise any values, optional.
+ */
+type ParamsField<K extends string> = K extends RegisteredKey
+  ? K extends `${string}[${string}`
+    ? {} extends ParamsOf<K>
+      ? { params?: ParamsOf<K> }
+      : { params: ParamsOf<K> }
+    : { params?: ParamValues }
+  : { params?: ParamValues };
 
 /** What a navigation function takes: a concrete path or an {@link HrefObject}. */
 export type Href<K extends string = string> = string | HrefObject<K>;

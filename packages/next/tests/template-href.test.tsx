@@ -114,7 +114,7 @@ describe("getPathname with a template href", () => {
     ).toBe("");
   });
 
-  it("errors: not a key (href_template), no map (href_template), a missing or malformed value", () => {
+  it("errors of a template: a missing or malformed value (a pathname that is not a key is no template)", () => {
     const code = (f: () => unknown) => {
       try {
         f();
@@ -123,15 +123,6 @@ describe("getPathname with a template href", () => {
       }
       return "no error";
     };
-    expect(
-      code(() =>
-        getPathname({ locale: "de", href: { pathname: "/nope/[x]", params: { x: "1" } } }),
-      ),
-    ).toBe("href_template");
-    const bare = createGetPathname(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }));
-    expect(
-      code(() => bare({ locale: "de", href: { pathname: "/blog/[slug]", params: { slug: "x" } } })),
-    ).toBe("href_template");
     expect(
       code(() => getPathname({ locale: "de", href: { pathname: "/blog/[slug]" } as never })),
     ).toBe("param_missing");

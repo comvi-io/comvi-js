@@ -8,7 +8,7 @@ import {
 } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import { hrefOf, isTemplate, pageAlternates, urlOf } from "./utils";
+import { hrefOf, pageAlternates, templateKey } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -54,11 +54,11 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // A template (5.5): the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
     const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
-    if (!compiled) return collect(routing, locale, langs, (l) => urlOf(routing, href, l, 2));
+    if (!compiled) return getAlternates(routing, { locale, href: href.pathname, params });
     const { pathname } = splitPathAndSuffix(href.pathname);
     const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-    if (!isTemplate({ pathname: key }))
-      return getAlternates(routing, { locale, href: key, params });
+    if (templateKey(routing, href) === undefined)
+      return getAlternates(routing, { locale, href: pathname, params });
     return alternatesOf(
       compiled,
       routing,
