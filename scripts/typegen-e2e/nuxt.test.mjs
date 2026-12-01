@@ -104,7 +104,12 @@ t("welcome", { ns: "nope", who: "Ada" });
 const WRONG_VUE_ERRORS = [
   [3, /TS2345: Argument of type '"nope"'/],
   [4, /TS2345: Argument of type '"helo"'/],
-  [5, /TS2349: This expression is not callable/],
+  // After the namespace's own error, `t` stays callable and takes a key every declared namespace
+  // has (K2: no more TS2349 "not callable" after a misspelt name).
+  [
+    5,
+    /TS2345: Argument of type 'string' is not assignable to parameter of type '\{ "a key every namespace it reads has": never; \}'/,
+  ],
   [6, /TS2554: Expected 2 arguments, but got 1/],
   [7, /TS2322: Type 'string' is not assignable to type 'number'/],
   [8, /TS2322: Type '"nope"' is not assignable to type/],
