@@ -4,7 +4,7 @@ import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
 import { useCallback } from "react";
 import { useRoutingConfig } from "./context";
-import { getCanonicalPathname, localizeHref, stripLocalePrefix } from "./utils";
+import { getCanonicalPathname, localizeHref, stripLocalePrefix, warnNoUrl } from "./utils";
 import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 /**
@@ -117,18 +117,24 @@ export function useLocalizedRouter(): LocalizedRouter {
   // The href to navigate to. Naming a locale records it in the locale cookie,
   // and naming ANOTHER locale is a switch, which goes to the locale-prefixed
   // URL: see `localeSwitch.ts`.
+  // `""` (no URL in the locale: its URL there is another page's, core round 3) → `null`:
+  // no router call and no cookie write (design note D.6), a development warning.
   const localizeNavigation = useCallback(
-    (href: string, targetLocale?: string): string => {
-      if (targetLocale === undefined) {
-        return localizeHref(href, locale, routing ?? undefined);
-      }
-      if (isAppNavigation(href)) writeLocaleCookie(routing, targetLocale);
-      const isSwitch = routing !== null && targetLocale !== locale;
-      return localizeHref(
+    (href: string, targetLocale?: string): string | null => {
+      const target = targetLocale ?? locale;
+      const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
+      const url = localizeHref(
         href,
-        targetLocale,
+        target,
         isSwitch ? getSwitchRouting(routing) : (routing ?? undefined),
       );
+      if (url === "") {
+        warnNoUrl(href, target);
+        return null;
+      }
+      if (targetLocale !== undefined && isAppNavigation(href))
+        writeLocaleCookie(routing, targetLocale);
+      return url;
     },
     [locale, routing],
   );
@@ -136,7 +142,8 @@ export function useLocalizedRouter(): LocalizedRouter {
   const push = useCallback(
     (href: string, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("push", value);
-      router.push(localizeNavigation(href, target), rest);
+      const url = localizeNavigation(href, target);
+      if (url !== null) router.push(url, rest);
     },
     [router, localizeNavigation],
   );
@@ -144,7 +151,8 @@ export function useLocalizedRouter(): LocalizedRouter {
   const replace = useCallback(
     (href: string, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("replace", value);
-      router.replace(localizeNavigation(href, target), rest);
+      const url = localizeNavigation(href, target);
+      if (url !== null) router.replace(url, rest);
     },
     [router, localizeNavigation],
   );
@@ -153,7 +161,8 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: string, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
       const localizedHref = localizeHref(href, target ?? locale, routing ?? undefined);
-      router.prefetch(localizedHref, rest as NextPrefetchOptions);
+      if (localizedHref === "") warnNoUrl(href, target ?? locale);
+      else router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },
     [router, locale, routing],
   );

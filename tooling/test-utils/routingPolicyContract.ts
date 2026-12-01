@@ -443,9 +443,6 @@ function underEach(
   ];
 }
 
-/** A row the Next adapter lot turns on: the core routes `[param]` segments, the adapter still throws `later`. */
-const PENDING_NEXT_PATTERNS =
-  "pending: the Next adapter lot of lot B (`[param]` segments throw `later` in the adapter until it lands)";
 /** `never` + `pathnames` in Nuxt is lot C1 (design note C.1): the module throws `later` until then. */
 const PENDING_NUXT_NEVER =
   'pending: lot C1 (`comvi.pathnames` with `localePrefix: "never"` throws `later` in the Nuxt module until it lands)';
@@ -774,7 +771,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/artikel/hello", cookies: DE },
     expected: page("de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: the canonical [slug] path redirects to the localized one",
@@ -782,7 +778,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/blog/hello", cookies: DE },
     expected: to("/de/artikel/hello", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: a [...path] page keeps every segment",
@@ -790,7 +785,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/docs/a/b", cookies: DE },
     expected: to("/de/doku/a/b", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: /de/neu/sale is ONE redirect to the canonical owner's /de/rabatt",
@@ -798,7 +792,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/neu/sale", cookies: DE },
     expected: to("/de/rabatt", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     why: "pathnames: the dynamic page keeps the ids no other page owns",
@@ -806,7 +799,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/neu/7", cookies: DE },
     expected: page("de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   // `never` (routing contract 2.4, the amended rule): a recognized prefix selects the
   // locale the rest is read in and is removed; prefixed or not, another locale's record on
@@ -817,7 +809,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/en/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT_NEVER },
+    differs: { nuxt: PENDING_NUXT_NEVER },
   },
   {
     why: "pathnames, never: /artikel/x with an en cookie is ONE redirect to /blog/x",
@@ -825,7 +817,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: NEVER_MAP,
     request: { path: "/artikel/x", cookies: EN },
     expected: to("/blog/x", "en"),
-    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT_NEVER },
+    differs: { nuxt: PENDING_NUXT_NEVER },
   },
   // B1r2 item 5: a locale prefix in another case is the locale's URL, ONE redirect to the
   // configured case (as next-intl does), never a parameter value or a second page.
@@ -849,7 +841,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, pathnames: { "/[section]": {} } },
     request: { path: "/DE", cookies: DE },
     expected: to("/de", "de"),
-    differs: { next: PENDING_NEXT_PATTERNS },
   },
   {
     // NAMED LIMIT (B1r item 10): under `never` a recognized prefix is removed once per
@@ -874,6 +865,16 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/en/about", headers: { "accept-language": "de" } },
     expected: to("/about", "en"),
+  },
+  {
+    // NAMED LIMIT (lot B-Next fix C5): a client-router fetch (an RSC request or a prefetch)
+    // writes no cookie, a redirect included (lot A's rule), so under `redirectOn: "all"` the
+    // cookie still selects de on the next request: two redirects.
+    why: 'named limit, a fetch of /en/about with a de cookie, redirectOn "all": /about, then /de/ueber-uns',
+    kind: "fetch",
+    settings: { ...LITERAL, localeDetection: { redirectOn: "all" } },
+    request: { path: "/en/about", cookies: DE },
+    expected: { ...to("/about", "en"), then: to("/de/ueber-uns", "de") },
   },
 ];
 

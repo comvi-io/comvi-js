@@ -26,4 +26,15 @@ describe("withComvi", () => {
       trailingSlash: true,
     });
   });
+
+  // Fix round C8: Next's own `i18n` (the Pages Router's locale routing) consumes the locale
+  // prefix before the middleware and the App Router see it.
+  it("throws on Next's own i18n option, object and function config", async () => {
+    const i18n = { locales: ["en", "de"], defaultLocale: "en" };
+    const message = "[@comvi/next] next.config `i18n` is the Pages Router's locale routing";
+    expect(() => withComvi()({ i18n } as NextConfig)).toThrow(message);
+    await expect(
+      withComvi()(() => ({ i18n }) as NextConfig)("x", { defaultConfig: {} }),
+    ).rejects.toThrow(message);
+  });
 });

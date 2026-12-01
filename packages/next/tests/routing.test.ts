@@ -151,18 +151,14 @@ describe("routing helpers", () => {
     ).toThrow('`pathnames["/team"]["de"]` ("/about") is the key of another page');
   });
 
-  it("localizes a UrlObject without routing config and defaults a missing pathname to root", () => {
+  it("localizes a UrlObject; an object without a pathname keeps the current page (fix round N5)", () => {
     expect(localizeUrlObject({ pathname: "/about", query: { x: "1" } }, "de")).toEqual({
       pathname: "/de/about",
       query: { x: "1" },
     });
     expect(localizeUrlObject({ pathname: "about" }, "de")).toEqual({ pathname: "/de/about" });
-    expect(localizeUrlObject({ query: { x: "1" } }, "de")).toEqual({
-      pathname: "/de",
-      query: { x: "1" },
-    });
+    expect(localizeUrlObject({ query: { x: "1" } }, "de")).toEqual({ query: { x: "1" } });
     expect(localizeUrlObject({ query: { x: "1" } }, "de", ROUTING_DE_ONLY)).toEqual({
-      pathname: "/de",
       query: { x: "1" },
     });
   });
@@ -501,51 +497,35 @@ describe("getAlternates: canonical and hreflang for generateMetadata", () => {
     }
   });
 
-  // `href` must be the `pathnames` key: no locale prefix, no query, no hash. Unlike `<Link>`,
-  // nothing here strips a prefix or maps a slug back; these pin what other input gives today.
-  describe("an href that is not a pathnames key is taken as it is", () => {
+  // `href` is a concrete path the map reads like a link's (lot B-Next item 4): a leading
+  // locale code is stripped; the query and the hash are dropped (the SEO operation of the
+  // core's URL generator, design note A.3 stage 7); a slug of exactly one page is that page.
+  describe("an href that is not a pathnames key", () => {
     const routing = config("as-needed");
 
-    it("a query and hash are kept on every URL, and a query hides the pathnames key", async () => {
+    it("the query and the hash are dropped from every URL, and the key is still found", async () => {
       const { getAlternates } = await load();
       expect(getAlternates(routing, { locale: "de", href: "/admin?tab=1#top" })).toStrictEqual({
-        canonical: "/de/admin?tab=1#top",
-        languages: {
-          en: "/admin?tab=1#top",
-          uk: "/uk/admin?tab=1#top",
-          de: "/de/admin?tab=1#top",
-          "x-default": "/admin?tab=1#top",
-        },
+        canonical: "/de/admin",
+        languages: { en: "/admin", uk: "/uk/admin", de: "/de/admin", "x-default": "/admin" },
       });
       expect(getAlternates(routing, { locale: "de", href: "/about?tab=1" }).canonical).toBe(
-        "/de/about?tab=1",
+        "/de/ueber-uns",
       );
     });
 
-    it("a locale prefix is not stripped: it is prefixed again", async () => {
+    it("a leading locale code is stripped, as in a link (fix round N4)", async () => {
       const { getAlternates } = await load();
-      expect(getAlternates(routing, { locale: "de", href: "/uk/admin" })).toStrictEqual({
-        canonical: "/de/uk/admin",
-        languages: {
-          en: "/uk/admin",
-          uk: "/uk/uk/admin",
-          de: "/de/uk/admin",
-          "x-default": "/uk/admin",
-        },
-      });
+      expect(getAlternates(routing, { locale: "de", href: "/uk/admin" })).toStrictEqual(
+        getAlternates(routing, { locale: "de", href: "/admin" }),
+      );
     });
 
-    it("a localized slug is not mapped back to its key", async () => {
+    it("a localized slug of one page is that page, as in a link", async () => {
       const { getAlternates } = await load();
-      expect(getAlternates(routing, { locale: "de", href: "/ueber-uns" })).toStrictEqual({
-        canonical: "/de/ueber-uns",
-        languages: {
-          en: "/ueber-uns",
-          uk: "/uk/ueber-uns",
-          de: "/de/ueber-uns",
-          "x-default": "/ueber-uns",
-        },
-      });
+      expect(getAlternates(routing, { locale: "de", href: "/ueber-uns" })).toStrictEqual(
+        getAlternates(routing, { locale: "de", href: "/about" }),
+      );
     });
   });
 

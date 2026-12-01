@@ -1,12 +1,16 @@
 import type { Pathnames, Routing, RoutingConfig } from "./types";
-import { checkRouting, makeRouting } from "./defineRouting";
+import { makeRouting } from "./defineRouting";
+import { checkRouting } from "./checkRouting";
+
+declare const __DEV__: boolean;
 
 /**
- * `defineRouting` of the server build (the `react-server` condition): the same object, and
- * it checks the configuration in production too, so a bad config fails `next build` (the
- * app's routing module is evaluated by its Server Components). The Edge middleware and the
- * client build use `./defineRouting`, which checks in development only. Production errors
- * carry a code (`ROUTING_ERRORS`, listed in the README); development, the full sentence.
+ * `defineRouting` of the server build (the `react-server` condition): the same object. It
+ * checks the configuration in development and during `next build`, so a bad config fails the
+ * build (the app's routing module is evaluated by its Server Components while Next collects
+ * page data and prerenders); it never checks at production runtime. The client build uses
+ * `./defineRouting`, which checks in development only. Build errors carry a code
+ * (`ROUTING_ERRORS`, listed in the README); development, the full sentence.
  */
 export function defineRouting<const C extends RoutingConfig>(
   config: C & RoutingConfig<C["locales"][number]>,
@@ -15,6 +19,18 @@ export function defineRouting<const C extends RoutingConfig>(
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > {
   const routing = makeRouting(config);
-  checkRouting(routing);
+  // Development, and `next build` (Next sets `NEXT_PHASE` in the process and in every build
+  // worker that evaluates the app's modules: probe in the lot B-Next report), so a bad map
+  // fails the build. Never at production runtime: a big map costs real time to check
+  // (200 pages × 20 locales: about 3 s under `never`), and production runs what the build
+  // accepted.
+  // The middleware/proxy build is never evaluated during `next build` and never checks at
+  // runtime: `NEXT_RUNTIME` is inlined there ("edge"), so the bundler drops the check and the
+  // validator from that graph (lot B-Next follow-up; probe in the report).
+  if (
+    __DEV__ ||
+    (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build")
+  )
+    checkRouting(routing);
   return routing as never;
 }

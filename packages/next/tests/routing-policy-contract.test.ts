@@ -28,7 +28,13 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { isAppNavigation } from "../src/routing/localeSwitch";
-import { extractLocaleFromPath } from "@comvi/locale-routing";
+import {
+  compilePathnames,
+  extractLocaleFromPath,
+  stripLocalePrefix,
+  toCanonical,
+  type PathnamesMap,
+} from "@comvi/locale-routing";
 import type { Routing } from "../src/routing/types";
 
 const ORIGIN = "https://example.com";
@@ -138,6 +144,19 @@ function respond(
     const routing: Routing = defineRouting({ locales, defaultLocale, localePrefix, localeCookie });
     const previous = from ? run(settings, { ...req, path: from }).locale : expected.locale;
     cookie = cookieAfterNavigation(routing, previous, result.locale, req.path) ?? null;
+  }
+  if (result.status === 200) {
+    // Fix round C7: the page a 200 dispatches to, not only status and locale. The internal
+    // path Next's file router gets is `/<locale>` + the page's canonical path, here from the
+    // core's `toCanonical` (not the middleware's own call); `next()` leaves the request path.
+    const rest = stripLocalePrefix(req.path, result.config.locales);
+    const map = compilePathnames(settings.pathnames as PathnamesMap | undefined, false);
+    const canonical = toCanonical(map, rest, result.locale);
+    const want = `/${result.locale}${canonical === "/" ? "" : canonical}`;
+    const rewrite = result.response.headers.get("x-middleware-rewrite");
+    expect(rewrite ? new URL(rewrite).pathname : req.path, `${req.path}: the page dispatched`).toBe(
+      want,
+    );
   }
   const answer: PolicyResponse = {
     status: result.status as PolicyResponse["status"],

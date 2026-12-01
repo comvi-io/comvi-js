@@ -46,6 +46,15 @@ export const ROUTING_ERRORS = {
     "matches the same unprefixed URLs as another page in another locale that shares the route table",
   unprefixed_shadow:
     "outranks another page in this locale for parameter values where their keys do not, so one unprefixed URL would be two pages",
+  unprefixed_false:
+    'cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there',
+  all_false: "is `false` in every locale",
+  href_template: "is not a key of `pathnames`: a `pathname` with brackets names a page by its key",
+  param_missing: "has no value for the required parameter",
+  param_value:
+    'gives a parameter an empty, "." or ".." segment, which a URL drops or resolves away',
+  param_kind:
+    "gives a list to a single parameter, a string to a catch-all, or a value that is not a string",
 } as const;
 
 export type RoutingErrorCode = keyof typeof ROUTING_ERRORS;
@@ -65,6 +74,7 @@ const ROUTING_FIXES: Partial<Record<RoutingErrorCode, string>> = {
     ": give the two pages paths that do not overlap, or the same path in both locales for the page that wins",
   unprefixed_shadow:
     ": list the outranking page under the other page's key path, translate the literal segment that tells the two pages apart to the same value as in the key, or give the pages paths that do not overlap",
+  all_false: ": write `false` for the page to take it out of i18n, or remove the page",
 };
 
 /** Defined by `@comvi/next`'s two builds; absent elsewhere. */
@@ -146,8 +156,12 @@ export function intersects(a: Template, b: Template): boolean {
  * Check a `pathnames` map against the grammar of routing contract 2.2 and the rules of
  * design note B.2, and throw the first violation, naming the key, the locale and, for a
  * pair, the other entry. Without `opts` (an adapter that does not route `[param]`
- * segments yet) a bracket throws `later`, never read as literal text. `false` throws
- * `later` until lot C1.
+ * segments yet) a bracket throws `later`, never read as literal text.
+ *
+ * `false` (5.3): a page `false` is outside i18n and its record is its key in every locale; a
+ * locale `false` has no record of the page (the key is displaced there). A locale on the shared
+ * unprefixed table (`opts.unprefixed`) cannot be `false` (`unprefixed_false`), and a page
+ * cannot be `false` in every locale (`all_false`).
  */
 export function validatePathnames(
   pathnames: unknown,
@@ -218,22 +232,29 @@ export function validatePathnames(
   // Each page's template as a key and in each locale (its record, B.1), and the text.
   const keys = Object.keys(map);
   const tpl = new Map<string, Template>();
-  const recordOf = (key: string, locale: string): string =>
-    (map[key] as Record<string, string | undefined>)[locale] ?? key;
+  /** The page's record in a locale (B.1); `undefined` where the locale is `false`. */
+  const recordOf = (key: string, locale: string): string | undefined => {
+    const value = (map[key] || {}) as Record<string, string | false | undefined>;
+    return value[locale] === false ? undefined : ((value[locale] as string | undefined) ?? key);
+  };
   for (const key of keys) {
     const keyT = parse(key, keyAt(key), true);
     tpl.set(key, keyT);
     const byLocale = map[key];
-    if (byLocale === false)
-      throw routingError(pkg, "later", keyAt(key), ": `false` (a page outside i18n)");
+    if (byLocale === false) continue;
     if (typeof byLocale !== "object" || byLocale === null || Array.isArray(byLocale)) {
       throw routingError(pkg, "page_not_object", keyAt(key));
     }
+    let off = 0;
     for (const locale in byLocale as Record<string, unknown>) {
       if (!locales.includes(locale)) throw routingError(pkg, "unknown_locale", at(key, locale));
       const value = (byLocale as Record<string, unknown>)[locale];
-      if (value === false)
-        throw routingError(pkg, "later", at(key, locale), ": `false` (a locale switched off)");
+      if (value === false) {
+        if (opts && opts.unprefixed && opts.unprefixed.includes(locale))
+          throw routingError(pkg, "unprefixed_false", at(key, locale));
+        off++;
+        continue;
+      }
       if (typeof value !== "string" || value === "")
         throw routingError(pkg, "locale_value", at(key, locale));
       tpl.set(value, parse(value, at(key, locale)));
@@ -256,11 +277,13 @@ export function validatePathnames(
         }
       }
     }
+    if (locales.length && off === locales.length) throw routingError(pkg, "all_false", keyAt(key));
   }
   const encodedKeys = new Set(keys.map(encodePath));
   for (const key of keys) {
-    for (const [locale, value] of Object.entries(map[key] as Record<string, string>)) {
+    for (const [locale, value] of Object.entries(map[key] || {})) {
       if (
+        typeof value === "string" &&
         !/[[\]]/.test(value) &&
         encodePath(value) !== encodePath(key) &&
         encodedKeys.has(encodePath(value))
@@ -270,6 +293,8 @@ export function validatePathnames(
     }
   }
   const rec = (key: string, ns: string) => (ns ? recordOf(key, ns) : key);
+  // A locale `false` has no record of the page: it is in no index and meets no record (and
+  // never in the shared table: `unprefixed_false` above).
   // B1r3: pairs are examined only where two records CAN meet. A literal record meets a
   // literal of the same encoded text or a pattern; two templates whose first segments are
   // different literals never meet. So each namespace's records are bucketed by their first
@@ -287,13 +312,15 @@ export function validatePathnames(
     const ix: Ix = new Map();
     spaces.forEach((ns, n) =>
       keys.forEach((key, j) => {
-        for (const b of store(tpl.get(rec(key, ns))!)) {
-          let byKey = ix.get(b);
-          if (!byKey) ix.set(b, (byKey = new Map()));
-          let list = byKey.get(j);
-          if (!list) byKey.set(j, (list = []));
-          list.push(n);
-        }
+        const r = rec(key, ns);
+        if (r !== undefined)
+          for (const b of store(tpl.get(r)!)) {
+            let byKey = ix.get(b);
+            if (!byKey) ix.set(b, (byKey = new Map()));
+            let list = byKey.get(j);
+            if (!list) byKey.set(j, (list = []));
+            list.push(n);
+          }
       }),
     );
     return ix;
@@ -318,6 +345,7 @@ export function validatePathnames(
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!;
       const path = rec(key, locale);
+      if (path === undefined) continue;
       const where = locale ? `${keyAt(key)} in "${locale}" ("${path}")` : keyAt(key);
       const other = seen.get(`${locale}\n${encodePath(path)}`);
       if (other !== undefined) throw routingError(pkg, "duplicate", where, ` (${keyAt(other)})`);
@@ -326,12 +354,13 @@ export function validatePathnames(
         if (j >= i) break;
         const otherKey = keys[j]!;
         const otherPath = rec(otherKey, locale);
-        checkPair(
-          path,
-          otherPath,
-          where,
-          locale ? `${keyAt(otherKey)} in "${locale}" ("${otherPath}")` : keyAt(otherKey),
-        );
+        if (otherPath !== undefined)
+          checkPair(
+            path,
+            otherPath,
+            where,
+            locale ? `${keyAt(otherKey)} in "${locale}" ("${otherPath}")` : keyAt(otherKey),
+          );
       }
     }
   }
@@ -349,7 +378,7 @@ export function validatePathnames(
   shared.forEach((l1, n1) => {
     let first: [number, number, number] | undefined;
     keys.forEach((k1, i1) => {
-      const a = tpl.get(rec(k1, l1))!;
+      const a = tpl.get(rec(k1, l1)!)!;
       for (const [i2, spaces] of near(a, union, shared.length)) {
         if (i2 === i1) continue;
         const k2 = keys[i2]!;
@@ -360,12 +389,12 @@ export function validatePathnames(
           const pair = rec(k1, l1) + "\n" + rec(k2, l2);
           let order = met.get(pair);
           if (order === undefined) {
-            const b = tpl.get(rec(k2, l2))!;
+            const b = tpl.get(rec(k2, l2)!)!;
             met.set(pair, (order = intersects(a, b) ? compareRank(rankOf(a), rankOf(b)) : NaN));
           }
           if (Number.isNaN(order)) continue; // they do not meet
           const winner = order < 0 ? k1 : k2;
-          if (order === 0 || encodePath(rec(winner, l1)) !== encodePath(rec(winner, l2))) {
+          if (order === 0 || encodePath(rec(winner, l1)!) !== encodePath(rec(winner, l2)!)) {
             const at: [number, number, number] = [n2, i1, i2];
             if (!first || (n2 - first[0] || i1 - first[1] || i2 - first[2]) < 0) first = at;
           }
@@ -392,10 +421,10 @@ export function validatePathnames(
   for (const l of (opts && opts.unprefixed) || []) {
     const ix = index([l]);
     for (const lowKey of keys) {
-      const low = tpl.get(recordOf(lowKey, l))!;
+      const low = tpl.get(recordOf(lowKey, l)!)!;
       for (const [h] of near(low, ix, 1)) {
         const highKey = keys[h]!;
-        const high = tpl.get(recordOf(highKey, l))!;
+        const high = tpl.get(recordOf(highKey, l)!)!;
         if (
           lowKey === highKey ||
           !intersects(low, high) ||

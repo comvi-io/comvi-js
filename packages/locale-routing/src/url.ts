@@ -1,4 +1,12 @@
-import { pathIn, resolveHref, type CompiledPathnames } from "./pathnames";
+import {
+  localizedRef,
+  outsideI18n,
+  pathIn,
+  resolveHref,
+  type CompiledPathnames,
+  type LocaleParams,
+  type PageRef,
+} from "./pathnames";
 
 /** Locale prefix strategy shared by all Comvi framework integrations. */
 export type LocalePrefixMode = "always" | "as-needed" | "never";
@@ -10,6 +18,16 @@ export type PrefixUse = 0 | 1 | 2;
 export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse {
   return mode === "always" || (mode === "as-needed" && !isDefault) ? 1 : 0;
 }
+
+/**
+ * `U` of design note B.1: the locales that share the one unprefixed route table, every locale
+ * under `never` (domains add their defaults in D1); `undefined` otherwise. The SAME list goes
+ * to `validatePathnames` (`opts.unprefixed`) and `resolvePath` (`unprefixed`).
+ */
+export const unprefixedLocales = (
+  mode: LocalePrefixMode,
+  locales: readonly string[],
+): readonly string[] | undefined => (mode === "never" ? locales : undefined);
 
 /** Where a URL is going, chosen before the prefix decision (D1). Absent: this host, no domains. */
 export interface Dest {
@@ -91,31 +109,53 @@ export function suffixFor(
 const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 
 /**
+ * Stages 2–6 of design note A.3 for a page identity: its URL in `locale` ({@link pathIn}),
+ * prefixed by {@link finishUrl}; `""` when it has none there (the page is `false` in the
+ * locale, 5.3, or its URL there is another page's, B1r3). A page outside i18n (`false`) has
+ * one URL, its key path, never prefixed. `values`: translated parameter values (5.2,
+ * {@link localizedRef}). `slash`: one trailing slash, as the href had it.
+ */
+export function pageUrl(
+  c: CompiledPathnames,
+  routing: RoutingShape,
+  ref: PageRef,
+  locale: string,
+  o: FinishOptions & { slash?: boolean; values?: LocaleParams } = {},
+): string {
+  const path = pathIn(c, (ref = localizedRef(c, ref, o.values, locale)), locale);
+  if (path === undefined) return "";
+  return finishUrl(
+    outsideI18n(c, ref.key) ? { ...routing, localePrefix: "never" } : routing,
+    path + (o.slash ? "/" : ""),
+    locale,
+    o,
+  );
+}
+
+/**
  * Stages 0–7 of design note A.3 for an href the app wrote: an external, `?`- or `#`-only
- * href comes back unchanged; a path the map knows becomes the page's path in `locale`
- * (`""` when the page is disabled there, C1); then {@link finishUrl} and {@link suffixFor}.
+ * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
+ * page has no URL in `locale`; `values`: translated parameter values, 5.2); any other path
+ * goes through {@link finishUrl}; then {@link suffixFor}. A string href is concrete: its
+ * brackets are text; a template href is {@link templateRef} + {@link pageUrl}.
  */
 export function formatUrl(
   c: CompiledPathnames | undefined,
   routing: RoutingShape,
   href: string,
   locale: string,
-  o: FinishOptions & { queryParam?: string } = {},
+  o: FinishOptions & { queryParam?: string; values?: LocaleParams } = {},
 ): string {
   if (isExternal(href) || href[0] === "?" || href[0] === "#") return href;
   const { pathname, suffix } = splitPathAndSuffix(href);
   const ref = c && resolveHref(c, pathname);
-  let path = pathname;
-  if (ref) {
-    // (`""` too when the page's URL there is another page's, B1r3)
-    const localized = pathIn(c!, ref, locale);
-    if (localized === undefined) return "";
-    path = localized + (pathname.length > 1 && pathname.endsWith("/") ? "/" : "");
-  }
-  return (
-    finishUrl(routing, path, locale, { ...o, root: pathname === "/" || pathname === "" }) +
-    suffixFor(suffix, o.op || 0, o.queryParam, locale)
-  );
+  const url = ref
+    ? pageUrl(c!, routing, ref, locale, {
+        ...o,
+        slash: pathname.length > 1 && pathname.endsWith("/"),
+      })
+    : finishUrl(routing, pathname, locale, { ...o, root: pathname === "/" || pathname === "" });
+  return url && url + suffixFor(suffix, o.op || 0, o.queryParam, locale);
 }
 
 /**

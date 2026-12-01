@@ -1,15 +1,7 @@
-import {
-  checkRoutingOptions,
-  compilePathnames,
-  DEFINE_ROUTING_KEYS,
-  DEFAULT_LOCALE_COOKIE,
-  DEFAULT_LOCALE_PREFIX,
-  prefixPath,
-  toLocalized,
-  validatePathnames,
-  type PathnamesMap,
-} from "@comvi/locale-routing";
+import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX } from "@comvi/locale-routing";
+import { checkRouting } from "./checkRouting";
 import type { Pathnames, Routing, RoutingConfig } from "./types";
+import { hrefOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -37,18 +29,22 @@ export function defineRouting<const C extends RoutingConfig>(
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > {
-  // The client build checks in development only, so the check stays out of the
-  // production client bundle; the server build (`./defineRouting.server`) always does.
+  // The client build checks in development only: `./checkRouting` is reached only from dead
+  // code in the production build, so no bundler (Turbopack included) ships the validator to
+  // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
   const routing = makeRouting(config);
   if (__DEV__) checkRouting(routing);
   return routing as never;
 }
 
-/** Check a routing config against the schema of `defineRouting` (routing contract 2.1, 2.2). */
-export function checkRouting(config: RoutingConfig): void {
-  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
-  validatePathnames(config.pathnames, config.locales, "@comvi/next");
-}
+/**
+ * `U` of the routing contract: the locales that share one unprefixed route table, every
+ * locale under `never`. The validator and the middleware's `resolvePath` get the same list.
+ */
+export const unprefixedLocales = (
+  localePrefix: string,
+  locales: readonly string[],
+): readonly string[] | undefined => (localePrefix === "never" ? locales : undefined);
 
 /**
  * The routing object with its defaults applied and its locales deduplicated (a repeated
@@ -113,7 +109,8 @@ export interface GetPathnameOptions {
  * Creates a getPathname function bound to your routing configuration.
  *
  * Use this to construct localized pathnames for sitemaps, hreflang tags, and
- * canonical URLs.
+ * canonical URLs. It returns `""` when the page has no URL in `locale` (its URL there is
+ * another page's): leave that entry out.
  *
  * @example
  * ```typescript
@@ -154,7 +151,7 @@ export interface GetPathnameOptions {
 export function createGetPathname<T extends string>(
   config: Routing<T>,
 ): (options: GetPathnameOptions) => string {
-  const { locales, defaultLocale, localePrefix, pathnames } = config;
+  const { locales } = config;
 
   return function getPathname({ locale, href }: GetPathnameOptions): string {
     if (!locales.includes(locale as T)) {
@@ -163,7 +160,6 @@ export function createGetPathname<T extends string>(
       );
     }
 
-    const compiled = compilePathnames(pathnames as PathnamesMap, false);
-    return prefixPath(toLocalized(compiled, href, locale), locale, defaultLocale, localePrefix);
+    return hrefOf(config, href, locale);
   };
 }

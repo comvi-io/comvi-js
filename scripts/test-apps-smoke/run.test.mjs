@@ -5,7 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { middlewareChunkProblems, preflight, readiness, stopGroup } from "./run.mjs";
+import {
+  clientChunkProblems,
+  middlewareChunkProblems,
+  preflight,
+  readiness,
+  stopGroup,
+} from "./run.mjs";
 
 const NEXT_LOG = [
   "   ▲ Next.js 16.4.3\n   - Local:         http://localhost:4102\n",
@@ -270,15 +276,20 @@ function builtNext({ middleware, server, layout = "edge" }) {
   return dir;
 }
 
-const SERVER = 'throw Error(`two copies of @comvi/core: ${v}, 1`);p(r,"`headers()`");';
+const SERVER =
+  'throw Error(`two copies of @comvi/core: ${v}, 1`);p(r,"`headers()`");v(p,"unprefixed_shadow");';
 
 for (const layout of ["edge", "node proxy"]) {
   test(`middleware chunk (${layout}): the server's core and next/headers are problems`, () => {
     const dir = builtNext({ middleware: SERVER, server: SERVER, layout });
     const problems = middlewareChunkProblems(dir);
-    assert.equal(problems.length, 2);
+    // The validator is checked in the Edge layout only: Next 16's Node proxy keeps it
+    // (Next inlines NEXT_RUNTIME "nodejs" there; lot B-Next follow-up).
+    assert.equal(problems.length, layout === "edge" ? 3 : 2);
     assert.match(problems[0], /core's instance code is in the middleware chunk/);
     assert.match(problems[1], /next\/headers is in the middleware chunk/);
+    if (layout === "edge")
+      assert.match(problems[2], /pathnames validator is in the middleware chunk/);
   });
 
   test(`middleware chunk (${layout}): routing alone passes`, () => {
@@ -290,7 +301,7 @@ for (const layout of ["edge", "node proxy"]) {
 test("middleware chunk: a marker the server build does not have fails the control", () => {
   const dir = builtNext({ middleware: "export const r = 1;", server: "export const s = 1;" });
   const problems = middlewareChunkProblems(dir);
-  assert.equal(problems.length, 2);
+  assert.equal(problems.length, 3);
   for (const p of problems) assert.match(p, /^control: .* is nowhere in the server build/);
 });
 
@@ -360,4 +371,26 @@ test("middleware chunk: no middleware file is a problem", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-next-"));
   fs.mkdirSync(path.join(dir, "server"));
   assert.match(middlewareChunkProblems(dir)[0], /no middleware chunk/);
+});
+
+/** A built Next app with one browser chunk and one server chunk. */
+function builtStatic({ browser, server }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-smoke-static-"));
+  fs.mkdirSync(path.join(dir, "static/chunks"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "server/chunks"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "static/chunks/a.js"), browser);
+  fs.writeFileSync(path.join(dir, "server/chunks/b.js"), server);
+  return dir;
+}
+const VALIDATOR = 'r(p,"unprefixed_shadow",w);r(p,"optional_shadow",l);';
+
+test("browser bundle: the pathnames validator in .next/static is a problem", () => {
+  const problems = clientChunkProblems(builtStatic({ browser: VALIDATOR, server: VALIDATOR }));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /pathnames validator is in the browser bundle: static\/chunks\/a\.js/);
+});
+
+test("browser bundle: without it, passes; a server build without it fails the control", () => {
+  assert.deepEqual(clientChunkProblems(builtStatic({ browser: "x", server: VALIDATOR })), []);
+  assert.match(clientChunkProblems(builtStatic({ browser: "x", server: "y" }))[0], /^control: /);
 });

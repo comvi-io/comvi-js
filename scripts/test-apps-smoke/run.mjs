@@ -496,6 +496,11 @@ export const MIDDLEWARE_FORBIDDEN = [
   // quote. Not the template-literal form: Next's own `"use cache"` messages, which a Next 16
   // proxy runtime carries, have that.
   { what: "next/headers", text: /["']`headers\(\)`["']/ },
+  // The `pathnames` validator (lot B-Next follow-up): the server `defineRouting` checks during
+  // `next build`, which never evaluates the middleware, and only where `NEXT_RUNTIME` is not
+  // "edge", which Next inlines in an Edge middleware build: there the check falls out. Next 16's
+  // Node-runtime `proxy.ts` gets "nodejs" and keeps it (it never runs there): Edge only.
+  { what: "the pathnames validator", text: /unprefixed_shadow|optional_shadow/, edgeOnly: true },
 ];
 
 /**
@@ -559,7 +564,14 @@ export function middlewareChunkProblems(nextDir) {
   const { files, problems } = middlewareFiles(nextDir);
   if (files.length === 0) return [`no middleware chunk under ${nextDir}`];
   const read = (f) => fs.readFileSync(path.join(nextDir, f), "utf8");
-  for (const { what, text } of MIDDLEWARE_FORBIDDEN) {
+  const edge = fs.existsSync(path.join(nextDir, "server/middleware-manifest.json"))
+    ? Object.values(
+        JSON.parse(fs.readFileSync(path.join(nextDir, "server/middleware-manifest.json"), "utf8"))
+          .middleware ?? {},
+      ).length > 0
+    : false;
+  for (const { what, text, edgeOnly } of MIDDLEWARE_FORBIDDEN) {
+    if (edgeOnly && !edge) continue;
     const hits = files.filter((f) => text.test(read(f)));
     if (hits.length) problems.push(`${what} is in the middleware chunk: ${hits.join(", ")}`);
     const server = fs
@@ -567,6 +579,44 @@ export function middlewareChunkProblems(nextDir) {
       .map((f) => path.join("server", String(f)))
       .filter((f) => f.endsWith(".js") && !files.includes(f));
     if (!server.some((f) => text.test(read(f))))
+      problems.push(`control: ${text} (${what}) is nowhere in the server build`);
+  }
+  return problems;
+}
+
+/**
+ * What must not reach a Next app's production BROWSER bundle (`.next/static`), by a text the
+ * build keeps: the `pathnames` validator, which checks in development and during `next
+ * build` only (lot B-Next fix S3: Turbopack shipped it to the browser when the client
+ * module that exported it was imported). Its rule codes are passed as string arguments.
+ */
+export const CLIENT_FORBIDDEN = [
+  { what: "the pathnames validator", text: /unprefixed_shadow|optional_shadow/ },
+];
+
+/**
+ * Problems with a built Next app's browser chunks: a forbidden text in `.next/static`.
+ * Control: each text is somewhere in the server build (the server `defineRouting` checks
+ * during `next build`), so a text that stops matching the build is a problem, not a pass.
+ */
+export function clientChunkProblems(nextDir) {
+  const list = (dir) =>
+    fs.existsSync(dir)
+      ? fs
+          .readdirSync(dir, { recursive: true })
+          .map((f) => path.join(dir, String(f)))
+          .filter((f) => f.endsWith(".js"))
+      : [];
+  const statics = list(path.join(nextDir, "static"));
+  if (statics.length === 0) return [`no browser chunk under ${nextDir}/static`];
+  const problems = [];
+  for (const { what, text } of CLIENT_FORBIDDEN) {
+    const hits = statics.filter((f) => text.test(fs.readFileSync(f, "utf8")));
+    if (hits.length)
+      problems.push(
+        `${what} is in the browser bundle: ${hits.map((f) => path.relative(nextDir, f)).join(", ")}`,
+      );
+    if (!list(path.join(nextDir, "server")).some((f) => text.test(fs.readFileSync(f, "utf8"))))
       problems.push(`control: ${text} (${what}) is nowhere in the server build`);
   }
   return problems;
@@ -646,7 +696,10 @@ async function buildFloors(names) {
         // The nuxt.config hook that drops the root catch-all (and its marker comment) goes.
         const config = path.join(dir, "nuxt.config.ts");
         const text = fs.readFileSync(config, "utf8");
-        const kept = text.replace(/\n {2}\/\/ comvi-e2e: no root catch-all[\s\S]*?\n {2}},\n/, "\n");
+        const kept = text.replace(
+          /\n {2}\/\/ comvi-e2e: no root catch-all[\s\S]*?\n {2}},\n/,
+          "\n",
+        );
         if (kept === text)
           throw new Error(`${name}: the catch-all hook of test-apps/nuxt was not found`);
         fs.writeFileSync(config, kept);
@@ -779,6 +832,11 @@ async function smoke(name) {
       name: "the middleware chunk has no core instance code and no next/headers",
       problems: middlewareChunkProblems(path.join(dir, ".next")),
     });
+  if (app.kind === "next")
+    results.push({
+      name: "the browser bundle has no pathnames validator",
+      problems: clientChunkProblems(path.join(dir, ".next")),
+    });
 
   let server;
   try {
@@ -874,6 +932,23 @@ async function main() {
     }
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
       const dir = path.join(ROOT, "test-apps", name);
+      // `next build` fails on a bad `pathnames` map (the server `defineRouting` checks during
+      // the build only, lot B-Next fix S2): the app's routing adds a `shape` error when
+      // `COMVI_E2E_BAD_MAP` is set. Built first, so the good build below owns `.next`.
+      fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+      const bad = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+        cwd: dir,
+        env: { ...process.env, ...NEXT_ENV, COMVI_E2E_BAD_MAP: "1" },
+      });
+      if (bad.status === 0 || !/\(shape\)/.test(bad.stdout + bad.stderr)) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with a bad pathnames map did not fail with (shape) (exit ${bad.status})\n${(bad.stdout + bad.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      console.log(
+        `test-apps-smoke: next build of ${name} with a bad pathnames map fails with (shape), as it must`,
+      );
       fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
       const next = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
         cwd: dir,

@@ -7,6 +7,9 @@
 import { describe, expect, it } from "vitest";
 import {
   checkRoutingOptions,
+  compilePathnames,
+  encodeCaptures,
+  templateRef,
   MIDDLEWARE_KEYS,
   NUXT_ROUTING_KEYS,
   ROUTING_ERRORS,
@@ -20,6 +23,11 @@ const PKG = "@comvi/next";
 const NEXT = { emptyRest: false } as const;
 const NUXT = { emptyRest: true } as const;
 const NEVER = { emptyRest: false, unprefixed: LOCALES } as const;
+/** A compiled map for the href fixtures (5.5): errors of the app's href, not of its config. */
+const HREF_MAP = compilePathnames(
+  { "/blog/[slug]": {}, "/docs/[...path]": { de: "/doku/[...path]" } },
+  false,
+)!;
 const check = (map: object, opts: { emptyRest: boolean; unprefixed?: readonly string[] } = NEXT) =>
   validatePathnames(map, LOCALES, PKG, opts);
 
@@ -109,16 +117,6 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       why: "a [param] segment in a value",
       run: () => validatePathnames({ "/blog": { de: "/artikel/[slug]" } }, LOCALES, PKG),
       message: /pathnames\["\/blog"\]\["de"\]` is not available yet/,
-    },
-    {
-      why: "false for a whole page",
-      run: () => validatePathnames({ "/admin": false }, LOCALES, PKG),
-      message: /pathnames\["\/admin"\]` is not available yet.*`false`/,
-    },
-    {
-      why: "false for one locale",
-      run: () => validatePathnames({ "/about": { de: false } }, LOCALES, PKG),
-      message: /pathnames\["\/about"\]\["de"\]` is not available yet.*`false`/,
     },
   ],
   not_absolute: [
@@ -490,6 +488,53 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
         ),
       message:
         /pathnames\["\/a\/\[s\]"\]` as a key \("\/a\/\[s\]"\) matches the same unprefixed URLs .* \(`pathnames\["\/b\/\[s\]"\]` in "de", "\/a\/\[s\]"\)/,
+    },
+  ],
+  unprefixed_false: [
+    {
+      why: "never: a locale switched off for one page (one URL serves every locale)",
+      run: () => check({ "/about": { de: false } }, NEVER),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/about"\]\["de"\]` cannot be `false` where locales share one unprefixed route table \(`localePrefix: "never"`\): one URL serves every locale there\.$/,
+    },
+  ],
+  all_false: [
+    {
+      why: "a page switched off in every locale, the default included",
+      run: () => check({ "/about": { en: false, de: false, uk: false } }),
+      message:
+        /^\[@comvi\/next\] `pathnames\["\/about"\]` is `false` in every locale: write `false` for the page to take it out of i18n, or remove the page\.$/,
+    },
+  ],
+  href_template: [
+    {
+      why: "a bracketed pathname that is not a key",
+      run: () => templateRef(HREF_MAP, "/post/[slug]", { slug: "x" }),
+      message:
+        /^\[@comvi\/next\] `pathname` "\/post\/\[slug\]" is not a key of `pathnames`: a `pathname` with brackets names a page by its key\.$/,
+    },
+  ],
+  param_missing: [
+    {
+      why: "a required parameter without a value",
+      run: () => templateRef(HREF_MAP, "/blog/[slug]", {}),
+      message: /`pathname` "\/blog\/\[slug\]" has no value for the required parameter "slug"\.$/,
+    },
+  ],
+  param_value: [
+    {
+      why: "a catch-all element ..",
+      run: () => encodeCaptures(HREF_MAP, "/docs/[...path]", { path: ["a", ".."] }),
+      message:
+        /gives a parameter an empty, "\." or "\.\." segment, which a URL drops or resolves away \("path": \["a","\.\."\]\)\.$/,
+    },
+  ],
+  param_kind: [
+    {
+      why: "a string for a catch-all",
+      run: () => encodeCaptures(HREF_MAP, "/docs/[...path]", { path: "a/b" }),
+      message:
+        /gives a list to a single parameter, a string to a catch-all, or a value that is not a string \("path"\)\.$/,
     },
   ],
   unprefixed_shadow: [

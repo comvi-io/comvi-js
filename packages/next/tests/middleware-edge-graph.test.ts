@@ -198,3 +198,64 @@ describe("@comvi/next/middleware stays an Edge-safe entry", () => {
     expect(externals.filter((specifier) => NODE_BUILTIN.test(specifier))).toEqual(["node:buffer"]);
   });
 });
+
+/**
+ * Lot B-Next item 1: `pathnames` is validated where a bad map fails `next build` (the server
+ * `defineRouting`) and in development; the production Edge bundle and the production client
+ * bundle carry no validator. The validator is a part of the private routing package, which
+ * the built package inlines into one module, so this reads the shipped TEXT of a minified
+ * production bundle for what only the validator has: its rule codes as arguments.
+ */
+const VALIDATOR_ONLY = ["unprefixed_shadow", "optional_shadow", "unprefixed_overlap"];
+
+const shippedText = async (entry: Entry, conditions: string[]): Promise<string> => {
+  const { outputFiles } = await esbuild.build({
+    ...entry,
+    absWorkingDir: packageRoot,
+    minify: true,
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "neutral",
+    mainFields: ["module", "main"],
+    target: "es2022",
+    logLevel: "silent",
+    external: ["next", "next/*", "react", "react-dom", "react-dom/*", "react/*"],
+    conditions,
+  });
+  return outputFiles.map((f) => f.text).join("\n");
+};
+
+/** A client app that uses every routing function with a pathnames map. */
+const CLIENT = app(
+  'import { defineRouting, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates } from "@comvi/next";',
+  'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });',
+  "export { routing, Link, usePathname, useLocalizedRouter, createGetPathname, getAlternates };",
+);
+const SERVER = app(
+  'import { defineRouting } from "@comvi/next";',
+  'export const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });',
+);
+const EDGE = app(
+  'import { createMiddleware } from "@comvi/next/middleware";',
+  'export default createMiddleware({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" } } });',
+);
+
+describe("the pathnames validator ships in no production bundle but the server's", () => {
+  it.each([
+    ["the production Edge middleware", EDGE, []],
+    ["the production client (default condition)", CLIENT, []],
+  ] as const)("%s carries no validator", async (_name, entry, conditions) => {
+    const text = await shippedText(entry, [...conditions]);
+    expect(VALIDATOR_ONLY.filter((code) => text.includes(code))).toEqual([]);
+  });
+
+  it.each([
+    ["the development Edge middleware", EDGE, ["development"]],
+    ["the development client", CLIENT, ["development"]],
+    ["the production server (react-server)", SERVER, ["react-server"]],
+  ] as const)("control: %s carries it", async (_name, entry, conditions) => {
+    const text = await shippedText(entry, [...conditions]);
+    expect(VALIDATOR_ONLY.filter((code) => text.includes(code))).toEqual(VALIDATOR_ONLY);
+  });
+});

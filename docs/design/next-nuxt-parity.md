@@ -215,16 +215,20 @@ alternateLinks] })`), since a runtime option cannot keep code out of the Edge bu
   named switch; Next has no such call (the URL is the locale there).
 - **`never` with `localeCookie: false`.** A switch goes through the prefixed transit URL in both,
   and nothing carries the choice past its redirect: the public path shows what detection says.
-- **Where a configuration error is reported.** Next: `defineRouting` on the server in every build
-  (a bad option fails `next build`; production messages are codes, listed in the README),
-  `createMiddleware` and the browser in development only. Options only the middleware sees
+- **Where a configuration error is reported.** Next: `defineRouting` on the server in
+  development and during `next build` (a bad option fails the build; build messages are codes,
+  listed in the README), never at production runtime; `createMiddleware` and the browser in
+  development only. Options only the middleware sees
   (`localeDetection.*`, `detectLocale`, `use`) and a raw config passed straight to
   `createMiddleware` are therefore checked in development only. Nuxt: at module build, the
   `runtimeConfig.public.comvi` overrides included; a value set at runtime through the environment
   is not seen there.
-- **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in Nuxt (a
-  vue-router location is relative to the current route) and goes to the locale's root in Next
-  (`UrlObject` without `pathname`). Each keeps its framework's meaning.
+- **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in both (a
+  vue-router location is relative to the current route; Next resolves a `UrlObject` without
+  `pathname` against it, which `<Link>` now hands over unchanged: lot B-Next fix N5).
+- **`_NEXTSEP_` in a captured segment.** Next's own route matcher strips a leading `_NEXTSEP_`
+  from a parameter value (`/en/p/_NEXTSEP_q` gives `id = "q"`), with or without Comvi; the
+  core captures the segment as written, and a Next page receives Next's value.
 - **A custom Accept-Language matcher.** Next calls the function the app passes. Nuxt copies its
   source into the build (runtime config carries JSON only), so it must be self-contained: a
   function that closes over an import fails with a reference error at its first request.

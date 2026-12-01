@@ -343,16 +343,136 @@ client that sends no locale cookie and no `Accept-Language`
 ([limit](https://comvi.io/docs/i18n/limitations#next-as-needed-default);
 [Locale routing](https://comvi.io/docs/i18n/guides/next-routing)).
 
+## Localized pathnames
+
+`pathnames` gives a page another path in a locale. The key is the page's folder under
+`src/app/[locale]`, as Next.js routes it (`[slug]`, `[...path]` and `[[...path]]` included, no
+route groups); each value is the path in that locale, in readable text:
+
+```ts title="src/i18n/routing.ts" check=group=next-pathnames
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  pathnames: {
+    "/about": { de: "/über-uns" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/docs/[...path]": { de: "/doku/[...path]" },
+  },
+});
+```
+
+A value of a page with parameters keeps the key's shape and renames its literal segments only:
+`/blog/[slug]` → `/artikel/[slug]`, not `/[slug]` or `/artikel/[slug]/x`. A page without
+parameters may have any path (`/legal/privacy` → `/datenschutz`). The literal segments of a key
+are folder names, so they use only `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` (`key_chars`); the
+readable text (`/über-uns`, `/про-нас`) goes into the values.
+
+`<Link href="/blog/hello">`, `useLocalizedRouter()`, `getPathname()` and `getAlternates()` take a
+concrete path and return the locale's path: `/de/artikel/hello`. The path is the page's canonical
+path, or a slug without parameters that exactly one page has in some locale (`/über-uns`); another
+locale's path of a page with parameters (`/artikel/hello` from English) is not read as that page:
+it goes as written, and a development build warns. A leading locale code is stripped
+(`/en/about`), `..` cannot leave the prefix, and a relative href (`about`) is left to the browser.
+A string href is text: `[`and `]` in it are characters, never parameters. `usePathname()` returns
+the canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
+
+The middleware rewrites `/de/artikel/hello` to the page's folder and redirects `/de/blog/hello`
+there, once: when a static page owns the canonical path (`/news/sale` beside `/news/[id]` → de
+`/neu/[id]`), `/de/neu/sale` goes straight to the static page's German path. A path the map does
+not know is left as it is.
+
+**The middleware knows only the pages in `pathnames`.** A page folder whose path a mapped page's
+URL can produce is listed, or Next.js's file router decides: with `/blog/[slug]` → de
+`/artikel/[slug]`, a folder `blog/new` is listed (`"/blog/new": {}`, or with its own German path),
+or `/de/artikel/new` shows it under the blog page's URL; a folder `artikel/help` is listed so that
+`/de/artikel/help` shows it and not the blog page:
+
+```ts check=group=next-pathnames-list
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  pathnames: {
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/blog/new": { de: "/artikel/neu" },
+    "/artikel/help": {},
+  },
+});
+```
+
+Do not list a root catch-all (`app/[locale]/[...slug]`): unlisted, it still answers every path
+nothing else does, while listed it answers another locale's slugs too (`/en/über-uns` stops
+redirecting to `/about`).
+
+A map that would give one URL two pages is an error, so every URL has one answer in the browser,
+in the middleware and in Next.js's own router: two pages of the same rank that match the same URLs
+(`overlap`), a page that a longer one always outranks (`optional_shadow`), a translation that moves
+or renames a parameter (`shape`), and, with `localePrefix: "never"`, where every locale shares one
+set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unprefixed_shadow`). Each
+can be allowed later without breaking an app.
+
+The documented matcher skips a path whose last segment has a dot (an asset), so the middleware
+never sees `/de/artikel/node.js`; a development build warns about such a `pathnames` entry. Let the
+paths you need through with a second matcher entry:
+
+```ts title="src/middleware.ts" check=group=next-pathnames
+import { createMiddleware } from "@comvi/next/middleware";
+import { routing } from "./i18n/routing";
+
+export default createMiddleware(routing);
+
+export const config = {
+  matcher: ["/((?!api|_next|_vercel|.*\\..*).*)", "/:locale/artikel/:path*"],
+};
+```
+
+Limits:
+
+- A page has a URL in a locale only when that URL, read in that locale, is the same page with the
+  same values. With `/blog/[slug]` → de `/artikel/[slug]` beside `/news` → de `/artikel/neu`, the
+  blog post `neu` has no German URL (`/artikel/neu` is `/news`): `getAlternates()` leaves `de`
+  out, `getPathname()` returns `""`, a `<Link locale="de">` to it renders an inert `<a>` without
+  `href` (`aria-disabled`), `push`/`replace`/`prefetch` do nothing, and a development build warns.
+  A request for `/de/blog/neu` goes to `/de/artikel/neu`, the `/news` page.
+- With `localePrefix: "never"`, a page folder at another locale's translated path
+  (`artikel/help` beside `/blog/[slug]` → de `/artikel/[slug]`) and a root catch-all beside
+  translated pages have no accepted map in 0.8: one unprefixed URL would be two pages. Use a
+  prefixed mode or rename the folder.
+- A key that is displaced in a locale and is also another page's URL there (`/blog/old` → de
+  `/alt`, beside `/archive/[id]` → de `/blog/[id]`): a prerendered page of `/blog/old` gets the
+  other page's path from `usePathname()` on the server, and the browser corrects it after a
+  hydration warning. A development build warns; give one of the pages another path.
+- Under `"never"` a response removes one leading locale code: `/en/en/q` is two redirects,
+  `/en/q` and then `/q`.
+- With `localeCookie: false` an unprefixed URL cannot carry a choice of language:
+  `/en/about` redirects to `/about`, where detection runs again. A client-router fetch (a
+  prefetch, a navigation's RSC request) records no cookie either, so under `redirectOn: "all"`
+  a fetch of `/en/about` with a `de` cookie is two redirects, `/about` and `/de/über-uns`.
+- Next.js's own `trailingSlash` redirect is a separate hop before the middleware's.
+- Next.js hands a page its params percent-encoded (`%C3%BC`, `a%2Fb`) and strips a leading
+  `_NEXTSEP_` from a captured segment; decode them in the page.
+
+Coming from next-intl: an `href` of another locale's pattern is not read as its page (next-intl
+reads `/fr/artikel/x` as the blog page and redirects to `/fr/article/x`; here it is a 404 unless
+a page owns it), and a page's own records, a listed catch-all included, answer before another
+locale's templates. `@comvi/next` routes the App Router: do not set Next.js's own `i18n` option
+(the Pages Router's locale routing), which takes the prefix first; `withComvi()` throws on it.
+
 ## Routing configuration errors
 
-`defineRouting` checks the routing on the server in every build, so a bad option fails
-`next build`; `createMiddleware` and the browser check it in development only. A development
-build names the option and says what is wrong
-(``[@comvi/next] `pathname` is not an option.``); a production build gives the code instead
+`defineRouting` checks the routing in development and during `next build`, on the server,
+so a bad option or map fails the build; it never checks at production runtime, and the browser
+checks in development only. A development build names the option and says what is wrong
+(``[@comvi/next] `pathname` is not an option.``); the build gives the code instead
 (``[@comvi/next] `pathname` (unknown_key).``). Options only the middleware sees
-(`localeDetection`, `detectLocale`) and a config passed to `createMiddleware` without
-`defineRouting` are checked in development only, as is every option of an app built with
-`output: "export"`, which has no middleware. The codes:
+(`localeDetection`, `detectLocale`) are checked in development only. A config passed to
+`createMiddleware` without `defineRouting`, and every option of an app built with
+`output: "export"` (no middleware), are checked in development only: in production an invalid
+map is not reported and may throw when the middleware is created, throw on a request, or route
+to the wrong page. The codes:
 
 | Code                 | The option or `pathnames` entry …                                                                                           |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
