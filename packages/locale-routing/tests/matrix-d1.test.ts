@@ -196,7 +196,8 @@ describe("matrix rows of D1, through the core", () => {
       ).toBe(true);
     for (const row of rows) {
       expect(row.differs?.next).toMatch(/^pending/);
-      expect(row.differs?.nuxt).toMatch(/^(pending|next only)/);
+      // lot D1-Nuxt turns its rows on: a Nuxt marker that stays is pending or Next-only
+      if (row.differs?.nuxt !== undefined) expect(row.differs.nuxt).toMatch(/^(pending|next only)/);
     }
   });
 

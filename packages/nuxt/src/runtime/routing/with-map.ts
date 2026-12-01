@@ -68,9 +68,9 @@ export const pageOf = (rest: string, decode: string, render: string): Resolved =
  */
 export function slugOf(
   path: string,
-  config: Pick<RoutingConfig, "locales" | "localePrefix">,
+  config: Pick<RoutingConfig, "locales" | "localePrefix" | "localePrefixes">,
 ): string | undefined {
-  const { locale, rest } = splitLocalePrefix(path, config.locales);
+  const { locale, rest } = splitLocalePrefix(path, config.locales, config.localePrefixes);
   return config.localePrefix === "never" && !locale ? slugLocale(compiled(), rest) : undefined;
 }
 
@@ -346,7 +346,7 @@ export function routeUrl(
   sw = false,
   values?: LocaleParams,
 ): string {
-  const rest = splitLocalePrefix(pathname, config.locales).rest;
+  const rest = splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
   const ref = identityOf(route);
   const at = urlIn(config, sw);
   if (!ref) return finishUrl(at.routing, rest, locale, at.o);
@@ -380,7 +380,7 @@ export function alternates(
     }
     return out;
   }
-  const rest = splitLocalePrefix(pathname, config.locales).rest;
+  const rest = splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
   return collectAlternates(config.locales, config.defaultLocale, locale, langs, (l) =>
     finishUrl(config, rest, l, { op: 2 }),
   );

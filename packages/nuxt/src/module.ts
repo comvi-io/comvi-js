@@ -32,6 +32,9 @@ import {
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
+  checkLocalePrefixes,
+  hasPrefixes,
+  prefixOf,
   prefixUse,
   routingError,
   unprefixedLocales,
@@ -163,7 +166,7 @@ const MODULE_KEYS: readonly string[] = [
  * them; each is checked here by the core's own checker. Remove this once the core's lists drop
  * the Nuxt entries: `tests/core-requests.test.ts` goes red then.
  */
-const IMPLEMENTED_LATER_KEYS: readonly string[] = [];
+const IMPLEMENTED_LATER_KEYS: readonly string[] = ["localePrefixes"];
 const PREFIX_MODES = ["always", "as-needed", "never", "prefix_and_default"];
 
 function checkModuleOptions(input: Record<string, unknown>): void {
@@ -406,7 +409,15 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `U` of the routing contract, the core's own list (lot C1): every locale under `never`,
     // none otherwise (the default locale under `as-needed` has its own records).
     const unprefixed = unprefixedLocales(routing.localePrefix, localeCodes) ?? [];
-    validatePathnames(pathnames, localeCodes, "@comvi/nuxt", { emptyRest: true, unprefixed });
+    // 5.6: one segment after `/`, unique, no other locale's code; under `never` accepted and
+    // inert (no URL carries a prefix, so none is read either).
+    checkLocalePrefixes(options.localePrefixes, localeCodes, "@comvi/nuxt", "comvi.");
+    const localePrefixes = hasPrefixes(routing.localePrefix) ? options.localePrefixes : undefined;
+    validatePathnames(pathnames, localeCodes, "@comvi/nuxt", {
+      emptyRest: true,
+      unprefixed,
+      prefixes: localePrefixes,
+    });
     // What the runtime reads, chosen at build time: `#build/comvi.pathnames` is the matcher over
     // the map (`with-map`) or the prefix only (`no-map`), so an app without a map ships no
     // matcher and no name table (fix round D1).
@@ -475,6 +486,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       localeObjects,
       defaultLocale: options.defaultLocale,
       localePrefix: routing.localePrefix,
+      localePrefixes,
       head: existingPublicRuntimeConfig.head ?? options.head,
       localeCookie: routing.localeCookie,
       localeDetection,
@@ -612,7 +624,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           if (!scan) checkPageMeta(pages);
           ({ map: runtimeMap, tables } = generateRoutes(
             pages,
-            { pathnames, locales: localeCodes, defaultLocale, localePrefix },
+            { pathnames, locales: localeCodes, defaultLocale, localePrefix, localePrefixes },
             state,
           ));
         } catch (error) {
@@ -627,14 +639,16 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];
 
+        // 5.6: a clone's path carries the locale's prefix; its name keeps the code.
         const withLocalePrefix = (path: string, locale: string): string => {
+          const head = `/${prefixOf(locale, localePrefixes)}`;
           if (path === "/") {
-            return `/${locale}`;
+            return head;
           }
           // Child route paths are often relative (e.g. "settings"); only absolute route
           // paths get locale prefixes. A leading `//` is a protocol-relative URL.
           if (path.startsWith("/") && !path.startsWith("//")) {
-            return `/${locale}${path}`;
+            return `${head}${path}`;
           }
           return path;
         };
@@ -646,11 +660,12 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
          */
         const withoutLocalePrefix = (path: string): string => {
           for (const locale of localeCodes) {
-            if (path === `/${locale}`) {
+            const head = prefixOf(locale, localePrefixes);
+            if (path === `/${head}`) {
               return "/";
             }
-            if (path.startsWith(`/${locale}/`)) {
-              return path.slice(locale.length + 1);
+            if (path.startsWith(`/${head}/`)) {
+              return path.slice(head.length + 1);
             }
           }
           return path;

@@ -27,12 +27,14 @@ import {
   catchAllPattern,
   parseTemplate,
   hasPrefixes,
+  prefixOf,
   prefixUse,
   rootTail,
   splitLocalePrefix,
   unprefixedLocales,
   validatePathnames,
   type LocalePrefixMode,
+  type LocalePrefixes,
   type PathnamesMap,
   type Template,
 } from "./runtime/_vendor/locale-routing";
@@ -82,7 +84,16 @@ export interface RouteOptions {
   locales: readonly string[];
   defaultLocale: string;
   localePrefix: LocalePrefixMode;
+  /** Routing contract 5.6: a clone's path carries the locale's prefix; its name keeps the code. */
+  localePrefixes?: LocalePrefixes;
 }
+
+/**
+ * The first segments that name a locale (5.6: its custom prefix, else its code): no unprefixed
+ * record's first parameter matches one (design note A2, the core's `localeFreeSegment`).
+ */
+export const prefixHeads = (o: Pick<RouteOptions, "locales" | "localePrefixes">): string[] =>
+  o.locales.map((l) => prefixOf(l, o.localePrefixes));
 
 /**
  * A vue-router path as a `pathnames` template, or `undefined` when it is not one (a custom
@@ -115,20 +126,20 @@ export function toTemplate(path: string): string | undefined {
  * leading `/` and takes the remaining segments with it (vue-router splits a repeated value on
  * `/`), so no lookbehind is needed (Safari before 16.4 has none).
  */
-const rootTailPattern = (first: boolean, locales: readonly string[], template: string) =>
-  first ? `(${localeFreeSegment(locales)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
+const rootTailPattern = (first: boolean, heads: readonly string[], template: string) =>
+  first ? `(${localeFreeSegment(heads)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
 
 /**
  * THE one translation of a `pathnames` template into vue-router syntax (design note C.3,
  * B1r item 12, fix round A2/A3): `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
  * catch-all at the root matches one or more non-empty segments; a parameter that is the first
- * segment of an UNPREFIXED record never matches a locale code; literals in the core's encoded
- * form, or `readable` as written.
+ * segment of an UNPREFIXED record never matches a locale code (5.6: `heads`, each locale's
+ * prefix, {@link prefixHeads}); literals in the core's encoded form, or `readable` as written.
  */
 export function keyToRoutePath(
   template: string,
   unprefixed: boolean,
-  locales: readonly string[],
+  heads: readonly string[],
   readable: boolean,
 ): string {
   const root = rootTail(template);
@@ -138,11 +149,10 @@ export function keyToRoutePath(
       if (!s.startsWith("[")) return readable ? s : encodeSegment(s);
       const name = s.replace(/[[\].]/g, "");
       const first = unprefixed && i === 1;
-      if (s.startsWith("[["))
-        return first ? `:${name}(${localeFreeSegment(locales)})?` : `:${name}?`;
+      if (s.startsWith("[[")) return first ? `:${name}(${localeFreeSegment(heads)})?` : `:${name}?`;
       if (s.startsWith("[..."))
-        return `:${name}${root ? rootTailPattern(first, locales, template) : catchAllPattern(template)}`;
-      return first ? `:${name}(${localeFreeSegment(locales)})` : `:${name}()`;
+        return `:${name}${root ? rootTailPattern(first, heads, template) : catchAllPattern(template)}`;
+      return first ? `:${name}(${localeFreeSegment(heads)})` : `:${name}()`;
     })
     .join("/");
 }
@@ -373,7 +383,11 @@ export function checkPages(
   }
   if (Object.keys(listed).length) {
     try {
-      validatePathnames(effective, locales, "@comvi/nuxt", { emptyRest: true, unprefixed });
+      validatePathnames(effective, locales, "@comvi/nuxt", {
+        emptyRest: true,
+        unprefixed,
+        prefixes: o.localePrefixes,
+      });
     } catch (error) {
       const key = Object.keys(listed).find((k) => (error as Error).message.includes(`["${k}"]`));
       if (!key) throw error;
@@ -394,7 +408,7 @@ export function checkPages(
     for (const alias of toArray(s.page.alias)) {
       if (typeof alias !== "string" || isExternal(alias)) continue;
       const absolute = join(s.parent, alias);
-      if (splitLocalePrefix(absolute, locales).locale !== undefined) {
+      if (splitLocalePrefix(absolute, locales, o.localePrefixes).locale !== undefined) {
         throw routeError(
           "alias_locale",
           `The alias "${alias}" of ${relPath(s.page.file)}`,
@@ -692,7 +706,8 @@ export function generateRoutes(
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;
-  const routing = { defaultLocale, localePrefix };
+  const routing = { defaultLocale, localePrefix, localePrefixes: o.localePrefixes };
+  const heads = prefixHeads(o);
   const tables: RouteTables = { names: [] };
   const routeOf = new Map<string, Map<string, string>>();
   const sourceNames = new Set<string>();
@@ -705,19 +720,19 @@ export function generateRoutes(
     if (page) {
       const record = page[locale] || t!;
       return {
-        path: prefix + keyToRoutePath(record, !prefix, locales, false),
-        readable: prefix + keyToRoutePath(record, !prefix, locales, true),
+        path: prefix + keyToRoutePath(record, !prefix, heads, false),
+        readable: prefix + keyToRoutePath(record, !prefix, heads, true),
         key: t!,
       };
     }
     if (path === "/") return { path: prefix || "/" };
     if (prefix) return { path: prefix + path };
-    const free = localeFreeSegment(locales);
+    const free = localeFreeSegment(heads);
     return {
       path: path
         .replace(/^\/:(\w+)\(\)(?=\/|$)/, `/:$1(${free})`)
         .replace(/^\/:(\w+)\?(?=\/|$)/, `/:$1(${free})?`)
-        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, locales, "/[...x]")}`),
+        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, heads, "/[...x]")}`),
     };
   };
   const redirectIn = (
@@ -730,7 +745,10 @@ export function generateRoutes(
     const local = (href: string) => {
       if (isExternal(href)) return href;
       const url = new URL(href, "http://x" + from);
-      const rest = splitLocalePrefix(url.pathname, locales).rest.replace(/^[/\\]+/, "/");
+      const rest = splitLocalePrefix(url.pathname, locales, o.localePrefixes).rest.replace(
+        /^[/\\]+/,
+        "/",
+      );
       return formatUrl(c, routing, rest + url.search + url.hash, locale);
     };
     if (typeof redirect === "string") return local(redirect);
@@ -789,7 +807,7 @@ export function generateRoutes(
     if (source) tables.names.push([source, [source, key, defaultLocale]]);
     const page = {
       ...s.page,
-      path: keyToRoutePath(key, true, locales, false),
+      path: keyToRoutePath(key, true, heads, false),
       meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
       sensitive: true,
       // A section outside i18n (fix S7): its child pages, absolute, are outside it too.
@@ -819,7 +837,7 @@ export function generateRoutes(
     if (prefixedClone(o, locale))
       for (const s of roots) {
         if (s.template && map[s.template] === false) continue;
-        const page = clone(s, locale, `/${locale}`);
+        const page = clone(s, locale, `/${prefixOf(locale, o.localePrefixes)}`);
         if (page) clones.push([s, page]);
       }
     if (!shared.includes(locale)) continue;

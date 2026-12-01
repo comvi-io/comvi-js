@@ -93,6 +93,14 @@ export interface NuxtI18nOptions {
   trailingSlash?: boolean;
 
   /**
+   * Custom URL prefixes by locale code: the prefix a locale's URLs carry in place of its code.
+   * One segment after `/`, unique, not another locale's code. The cookie, `hreflang` and route
+   * names keep the code. Under `localePrefix: "never"` accepted and inert.
+   * @example { "en-GB": "/uk" }
+   */
+  localePrefixes?: Record<string, string>;
+
+  /**
    * The HTTP status of a routing redirect whose locale the URL itself names (its prefix, or the
    * default locale a path without one is) and that writes no cookie: 301, 302, 303, 307 or 308.
    * Every other routing redirect is 307: a locale from the cookie, a header or the query may
@@ -212,6 +220,8 @@ export interface NuxtI18nRuntimeConfig {
     localeObjects: Record<string, LocaleObject>;
     defaultLocale: string;
     localePrefix: LocalePrefixMode;
+    /** `comvi.localePrefixes` (routing contract 5.6) where the mode has prefixes; absent: the codes. */
+    localePrefixes?: Record<string, string>;
     head?: boolean;
     localeCookie: ResolvedLocaleCookie | false;
     localeDetection: ResolvedLocaleDetection | false;

@@ -8,6 +8,7 @@ import { computed, watch } from "vue";
 import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { hasPrefixes } from "../_vendor/locale-routing";
+import { routingOf } from "../routing/names";
 
 export interface LocaleHeadOptions {
   /**
@@ -70,9 +71,8 @@ export interface LocaleHeadOptions {
  */
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
-  const { locales, localeObjects, defaultLocale, localePrefix, trailingSlash } =
-    config.public.comvi;
-  const settings = { locales, defaultLocale, localePrefix, trailingSlash };
+  const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
+  const settings = routingOf(config.public.comvi);
   const current = useLocale();
   const route = useRoute();
   const currentParams = useCurrentParams();

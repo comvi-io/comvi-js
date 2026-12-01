@@ -64,7 +64,7 @@ export async function useTranslation<NS extends string = "default">(
   const path = (event.path || "/").split("?")[0]!;
   const target =
     locale ??
-    extractLocaleFromPath(path, locales) ??
+    extractLocaleFromPath(path, locales, routing.localePrefixes) ??
     detectLocale(
       routing,
       {

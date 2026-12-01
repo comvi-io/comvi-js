@@ -14,7 +14,7 @@ import { parseRouteName, routeNameOf } from "./names";
 import type { RouteLike, RoutingConfig } from "./names";
 
 const rest = (pathname: string, config: RoutingConfig) =>
-  splitLocalePrefix(pathname, config.locales).rest;
+  splitLocalePrefix(pathname, config.locales, config.localePrefixes).rest;
 
 export const pageOf = (): undefined => undefined;
 export const hasUrl = (): boolean => true;

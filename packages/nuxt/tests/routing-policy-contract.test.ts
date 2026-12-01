@@ -48,6 +48,7 @@ import { setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
 import { useState } from "#app";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import type { NuxtI18nRuntimeConfig } from "../src/types";
+import { hasPrefixes } from "../src/runtime/_vendor/locale-routing";
 
 /** What h3 would read off a real event: the request this row describes. */
 interface ContractEvent {
@@ -76,6 +77,10 @@ const runtimeComvi = (
     localeObjects: {},
     defaultLocale: locales[0] ?? POLICY_DEFAULT_LOCALE,
     localePrefix: settings.localePrefix ?? "as-needed",
+    // As the module writes it: only where the mode has prefixes (5.6: inert under `never`).
+    ...(settings.localePrefixes && hasPrefixes(settings.localePrefix ?? "as-needed")
+      ? { localePrefixes: settings.localePrefixes }
+      : {}),
     localeCookie,
     localeDetection,
     ...(settings.trailingSlash === undefined ? {} : { trailingSlash: settings.trailingSlash }),

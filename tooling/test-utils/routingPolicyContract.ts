@@ -537,7 +537,7 @@ const PENDING_D1 = {
 /** The D1 features the Nuxt adapter lot has turned on, one per item (lot D1-Nuxt). */
 const NUXT_D1 = {
   prefix_and_default: true,
-  localePrefixes: false,
+  localePrefixes: true,
   domains: false,
   alternateLinks: false,
 };
@@ -610,6 +610,13 @@ function D1_ROWS(): ResponseCase[] {
       settings: UA,
       request: { path: "/ua/about" },
       expected: page("uk", "uk"),
+    },
+    {
+      why: "5.6: without localePrefixes, /ua/about names no locale (the default's path)",
+      kind: "document",
+      settings: {},
+      request: { path: "/ua/about" },
+      expected: page("en"),
     },
     {
       why: "5.6: /uk/about with the prefix /ua is no locale: it goes as written (the default's path; the framework decides its 404)",

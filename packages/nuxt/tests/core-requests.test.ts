@@ -9,7 +9,9 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  ADAPTER_LATER_KEYS,
   ADAPTER_LATER_VALUES,
+  LATER_KEYS,
   checkRoutingOptions,
   NUXT_ROUTING_KEYS,
 } from "../src/runtime/_vendor/locale-routing";
@@ -20,5 +22,10 @@ describe("R1: the core still lists the D1 options as later for @comvi/nuxt", () 
     expect(() =>
       checkRoutingOptions({ localePrefix: "prefix_and_default" }, NUXT_ROUTING_KEYS, "@comvi/nuxt"),
     ).toThrow("is not available yet");
+  });
+
+  /** The keys `IMPLEMENTED_LATER_KEYS` in `src/module.ts` takes out of the core's check. */
+  it.each(["localePrefixes"])("%s", (key) => {
+    expect([...LATER_KEYS, ...(ADAPTER_LATER_KEYS["@comvi/nuxt"] ?? [])]).toContain(key);
   });
 });

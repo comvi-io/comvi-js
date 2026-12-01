@@ -205,6 +205,30 @@ describe("comvi options from two layers", () => {
     );
   });
 
+  it("localePrefixes (lot D1, 5.6): keys merge across layers; one key in two layers is a build error", async () => {
+    // Nuxt has merged the two layers' maps into the options (defu, key by key).
+    await expect(
+      setup(
+        [
+          layer("app", false, { localePrefixes: { de: "/deutsch" } }),
+          layer("base", false, { localePrefixes: { en: "/english" } }),
+        ],
+        { localePrefixes: { de: "/deutsch", en: "/english" } },
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      setup(
+        [
+          layer("app", false, { localePrefixes: { de: "/deutsch" } }),
+          layer("base", false, { localePrefixes: { de: "/germanic" } }),
+        ],
+        { localePrefixes: { de: "/deutsch" } },
+      ),
+    ).rejects.toThrow(
+      /^\[@comvi\/nuxt\] `comvi\.localePrefixes\["de"\]` is set in more than one layer, .* \(.*app, .*base\)/,
+    );
+  });
+
   it("a scalar set in a layer only builds (Nuxt's merge: the app's value first)", async () => {
     await expect(
       setup([

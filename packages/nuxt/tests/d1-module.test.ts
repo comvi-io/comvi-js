@@ -131,3 +131,63 @@ describe("5.11 without a map: every locale cloned, the default's records kept (C
     expect(table(pages)).toEqual(expected);
   });
 });
+
+describe("5.6 the module key localePrefixes", () => {
+  const prefixes = { de: "/deutsch" };
+
+  it("without a map: the clone's path is the prefix, its name the code", async () => {
+    await setup({ localePrefixes: prefixes });
+    const pages = PAGES();
+    extendPagesHandler!(pages);
+    expect(table(pages)).toEqual([
+      ["index", "/"],
+      ["about", "/about"],
+      ["index___de", "/deutsch"],
+      ["about___de", "/deutsch/about"],
+    ]);
+  });
+
+  it("an alias that already carries a locale's prefix is re-prefixed, not doubled", async () => {
+    await setup({ localePrefixes: prefixes });
+    const pages: NuxtPage[] = [{ name: "about", path: "/about", alias: "/deutsch/old" }];
+    extendPagesHandler!(pages);
+    expect(pages.find((p) => p.name === "about___de")!.alias).toBe("/deutsch/old");
+    expect(pages.find((p) => p.name === "about")!.alias).toBe("/deutsch/old");
+  });
+
+  it("runtime config carries it where the mode has prefixes; under never it is inert", async () => {
+    const a = await setup({ localePrefixes: prefixes });
+    expect(
+      (a.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
+        .runtimeConfig.public.comvi,
+    ).toMatchObject({ localePrefixes: prefixes });
+    const b = await setup({ localePrefixes: prefixes, localePrefix: "never" });
+    expect(
+      (b.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
+        .runtimeConfig.public.comvi,
+    ).not.toHaveProperty("localePrefixes");
+  });
+
+  it.each([
+    ["prefix_value", { de: "deutsch" }, '`comvi.localePrefixes["de"]` ("deutsch")'],
+    ["prefix_value", { de: "/a/b" }, '`comvi.localePrefixes["de"]` ("/a/b")'],
+    [
+      "prefix_taken",
+      { de: "/EN" },
+      '`comvi.localePrefixes["de"]` ("/EN") is the code or the prefix of another locale',
+    ],
+    ["unknown_locale", { fr: "/fr" }, '`comvi.localePrefixes["fr"]`'],
+    ["page_not_object", ["/x"], "`comvi.localePrefixes` "],
+  ])("a build error: %s", async (code, value, text) => {
+    const error = await setup({ localePrefixes: value }).catch((e: Error & { code: string }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code: string }).code).toBe(code);
+    expect((error as Error).message).toContain(text);
+  });
+
+  it("pathnames: a translated path may not start with another locale's prefix", async () => {
+    await expect(
+      setup({ localePrefixes: prefixes, pathnames: { "/about": { en: "/deutsch/x" } } }),
+    ).rejects.toThrow("deutsch");
+  });
+});

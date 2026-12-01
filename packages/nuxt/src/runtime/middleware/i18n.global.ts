@@ -27,6 +27,7 @@ import {
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
+import { routingOf } from "../routing/names";
 
 type Navigating = {
   _comviShown?: string;
@@ -55,8 +56,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     locales,
     defaultLocale,
     localePrefix,
+    localePrefixes,
     localeDetection,
-    trailingSlash,
     redirectStatusCode,
   } = routing;
   let { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
@@ -98,7 +99,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const i18n = nuxtApp.$i18n;
   const cookie = useLocaleCookie();
-  const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales);
+  const { locale: urlLocale, rest } = splitLocalePrefix(pathname, locales, localePrefixes);
   const input = {
     pathname,
     query: to.query,
@@ -158,7 +159,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       exact,
       to,
       detected,
-      config: { locales, defaultLocale, localePrefix, trailingSlash },
+      config: routingOf(routing),
       notFound,
       // The redirect to a page outside i18n writes no cookie: the status follows how the locale
       // the path was read in was chosen.
@@ -220,9 +221,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // The request's own prefix is kept where the locale has both URLs (`incomingOp`: the default
   // under `prefix_and_default`, 5.11): `/en/about` is answered where it stands.
   const op = incomingOp(routing, urlLocale, rendered);
-  const localized = finishUrl({ defaultLocale, localePrefix, trailingSlash }, path, rendered, {
-    op,
-  });
+  const localized = finishUrl(routingOf(routing), path, rendered, { op });
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);
@@ -278,7 +277,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       cookie &&
       rendered !== shown &&
       cookie.value !== rendered &&
-      extractLocaleFromPath(pathname, locales) === rendered
+      extractLocaleFromPath(pathname, locales, localePrefixes) === rendered
     ) {
       state._comviCookie = { ref: cookie, value: rendered };
     }

@@ -14,6 +14,7 @@ import {
   hasPrefixes,
   splitLocalePrefix,
   splitPathAndSuffix,
+  type LocalePrefixes,
   type LocalePrefixMode,
 } from "../_vendor/locale-routing";
 
@@ -79,11 +80,12 @@ export function switchPath(
     locales: readonly string[];
     defaultLocale: string;
     localePrefix: LocalePrefixMode;
+    localePrefixes?: LocalePrefixes;
     trailingSlash?: boolean;
   },
 ): string {
   const { pathname, suffix } = splitPathAndSuffix(path);
-  const rest = splitLocalePrefix(pathname, routing.locales).rest;
+  const rest = splitLocalePrefix(pathname, routing.locales, routing.localePrefixes).rest;
   const at = urlIn(routing, true);
   // The core's prefix stage: the locale is one encoded segment (fix round B3); the slash policy
   // (5.7) makes the prefixed root `/en/` under `true`.

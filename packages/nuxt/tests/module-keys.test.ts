@@ -88,7 +88,6 @@ describe("comvi keys (2.1)", () => {
 
   it.each([
     ["domains", [{ domain: "example.de", defaultLocale: "de" }]],
-    ["localePrefixes", { de: "/deutsch" }],
     ["trustForwardedHost", true],
     ["alternateLinks", true],
   ])("%s arrives later and throws until then", async (key, value) => {
