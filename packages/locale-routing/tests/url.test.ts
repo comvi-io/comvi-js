@@ -116,13 +116,16 @@ describe("formatUrl: stages 0-7", () => {
   });
 
   it.each(["always", "as-needed", "never"] as LocalePrefixMode[])(
-    "%s: every emitted path starts with exactly one slash",
+    "%s: every emitted PATH starts with exactly one slash; a protocol-relative href is external, as written",
     (localePrefix) => {
-      for (const href of ["/", "//evil.com", "/blog/%2F%2Fevil.com", "/\\evil"]) {
-        const url = formatUrl(c, { defaultLocale: "en", localePrefix }, href, "en");
-        if (href.startsWith("//")) expect(url).toBe(href);
-        else expect(url).toMatch(/^\/(?!\/)/);
-      }
+      for (const href of ["/", "/blog/%2F%2Fevil.com", "/\\evil", "/..//evil.com", "/%2e%2e//evil"])
+        expect(formatUrl(c, { defaultLocale: "en", localePrefix }, href, "en")).toMatch(
+          /^\/(?!\/)/,
+        );
+      // `//evil.com` is not a path: an external href (like `https://…`) goes as written
+      expect(formatUrl(c, { defaultLocale: "en", localePrefix }, "//evil.com", "en")).toBe(
+        "//evil.com",
+      );
     },
   );
 });

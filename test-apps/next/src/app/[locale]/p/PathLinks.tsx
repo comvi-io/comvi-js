@@ -31,7 +31,12 @@ export function PathLinks() {
   return (
     <nav>
       <span data-testid="client-pathname">{pathname}</span>
-      <span data-testid="next-pathname">{nextPathname}</span>
+      {/* Not in the domains variant: its prerendered page of the custom-prefix locale (review
+          R2c B1) must hydrate cleanly, and Next's own value is the INTERNAL path there (the
+          code, `/uk/…`, where the browser has `/ua/…`), a mismatch of Next's, not Comvi's. */}
+      {process.env.NEXT_PUBLIC_COMVI_E2E_D1 !== "1" && (
+        <span data-testid="next-pathname">{nextPathname}</span>
+      )}
       {Object.entries(PATH_LINKS).map(([name, href]) => (
         <Link key={name} href={href} data-testid={`go-${name}`}>
           {name}

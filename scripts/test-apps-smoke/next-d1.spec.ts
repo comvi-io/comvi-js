@@ -265,7 +265,7 @@ test("5.6 (review R2c B1): a PRERENDERED page of the custom-prefix locale: the s
   for (const [locale, want] of [
     ["uk", "/ua/p/x/old"],
     ["en", "/en/p/x/old"],
-    ["de", `https://${B}/de/p/alt`],
+    ["de", `https://${B}/de/p/x/old`],
   ] as const)
     expect(r.body).toMatch(
       new RegExp(

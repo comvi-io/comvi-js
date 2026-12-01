@@ -1086,8 +1086,13 @@ test("13: 5.3 on direct entry and every request kind: a page outside i18n bypass
   for (const [kind, headers] of Object.entries(KINDS)) {
     // `/outside`: no redirect, no rewrite to a locale, no locale header, no cookie.
     let res = await rawGet(baseURL!, "/outside", { ...headers, ...DE_COOKIE });
-    if (res.status === 307 && rscKey("/outside", res.location))
+    // Only Next 16's own cache-key redirect of an RSC request is followed, and only when it
+    // is exactly that: same path, an `_rsc` key added (review R3: no 307 passes silently).
+    if (res.status === 307 && kind !== "document") {
+      expect(rscKey("/outside", res.location), `${kind}: ${res.location}`).toBe(true);
+      expect(new URL(res.location!, "http://x").searchParams.has("_rsc")).toBe(true);
       res = await rawGet(baseURL!, res.location!, { ...headers, ...DE_COOKIE });
+    }
     expect({ kind, status: res.status, cookies: res.cookies }).toEqual({
       kind,
       status: 200,
@@ -1284,7 +1289,7 @@ test("13d: 5.2 translated slugs: <LocaleParams> + useSwitchLocalePath, hreflang 
   await expect(text(page, "nav-locale")).toHaveText("en");
 });
 
-test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a de cookie is skipped, the next source or the default answers, no cookie; the named limit of the redirect's follow-up", async ({
+test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a de cookie is skipped, the next source or the default answers, no cookie; the redirect's follow-up keeps the de cookie (the page has no German URL)", async ({
   baseURL,
 }) => {
   // Cookie de (switched off), Accept-Language fr: one redirect to the French page, no cookie.
@@ -1298,14 +1303,15 @@ test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a 
     location: "/fr/p/seulement",
     cookies: [],
   });
-  // Its follow-up names fr by the prefix and records it (named limit, README).
+  // Its follow-up names fr by the prefix, but the page has no German URL: the de cookie stays
+  // (a page missing in the visitor's language does not change their language).
   const after = await rawGet(baseURL!, fr.location!, {
     ...KINDS.document,
     cookie: "comvi_locale=de",
   });
   expect(after.status).toBe(200);
   expect(markerIn(after.text)).toEqual({ page: "/p/only", params: {} });
-  expect(after.cookies.join(";")).toMatch(/comvi_locale=fr/);
+  expect(after.cookies).toEqual([]);
   // Cookie de and no other source: the default locale's page, rendered in place, no cookie.
   const en = await rawGet(baseURL!, "/p/only", { ...KINDS.document, cookie: "comvi_locale=de" });
   expect({
