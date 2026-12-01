@@ -228,6 +228,10 @@ detects the locale in middleware. So does a shared module
 without `"use client"` that calls `detect()` or `persist()` at module level: when the server
 imports it, the import fails.
 
+Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
+`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1
+and 3, on the server and in the browser alike.
+
 ## Report errors with `onError`
 
 `onError` receives every problem as an object with a `code` (`load_failed`, `missing_key` and
