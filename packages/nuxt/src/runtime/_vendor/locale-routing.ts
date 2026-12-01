@@ -595,15 +595,16 @@ export function selectLocale(
     pathname !== "" &&
     (!localeDetection || localeDetection.redirectOn !== "all");
   let found: string | undefined;
+  const accept = (candidate: string | undefined) =>
+    candidate && (!ok || ok(candidate)) ? candidate : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
     if (implied && source !== "query") continue;
-    const candidate = source === "accept-language" && slug ? slug : read(source);
-    if (candidate && (!ok || ok(candidate))) {
-      found = candidate;
-      break;
-    }
+    // The slug is its own candidate just before `accept-language`: when it fails `ok`,
+    // the header is still read (B1r item 8).
+    found = (source === "accept-language" && accept(slug)) || accept(read(source));
+    if (found) break;
   }
-  if (!found && slug && (!ok || ok(slug))) found = slug;
+  if (!found) found = accept(slug);
   if (found && locales.includes(found)) return { locale: found, via: "detected" };
   return { locale: defaultLocale, via: implied && !found ? "implied" : "default" };
 }

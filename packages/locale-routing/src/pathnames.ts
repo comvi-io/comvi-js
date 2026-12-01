@@ -160,6 +160,8 @@ interface Compiled {
   x: Map<string, Pattern[]> | undefined;
   /** the hop bound of the fixed point: pattern pages + 1 */
   b: number;
+  /** the locales that have a value in some page, each once (`slugLocale` walks them) */
+  v: Set<string>;
 }
 
 /**
@@ -195,7 +197,16 @@ export function compilePathnames(
   const keys = Object.keys(p);
   if (!keys.length) return undefined;
   routingWork.compile++;
-  c = { p: new Map(), k: new Map(), l: new Map(), o: new Map(), s: new Map(), x: undefined, b: 1 };
+  c = {
+    p: new Map(),
+    k: new Map(),
+    l: new Map(),
+    o: new Map(),
+    s: new Map(),
+    x: undefined,
+    b: 1,
+    v: new Set(),
+  };
   let patterns = false;
   for (const key of keys) {
     const at = '`pathnames["' + key + '"]';
@@ -212,6 +223,7 @@ export function compilePathnames(
       const value = byLocale[locale];
       if (typeof value !== "string") continue;
       page.v.set(locale, parse(value, at + '["' + locale + '"]`'));
+      c.v.add(locale);
       if (!literal) continue;
       const encoded = encodePath(value);
       let byValue = c.l.get(locale);
@@ -450,10 +462,8 @@ export function slugLocale(cp: CompiledPathnames, path: string): string | undefi
   const s = split(path);
   if (!s || winner(c, "", s)) return;
   const found = new Set(c.s.get(s.k));
-  if (c.x) {
-    for (const page of c.p.values())
-      for (const l of page.v.keys()) if (!found.has(l) && winner(c, l, s)) found.add(l);
-  }
+  // Each locale's list once (B1r item 8): at most (locales + 1) × patterns tests.
+  if (c.x) for (const l of c.v) if (!found.has(l) && winner(c, l, s)) found.add(l);
   return found.size === 1 ? [...found][0] : undefined;
 }
 

@@ -6,9 +6,13 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalOf,
   compilePathnames,
+  normalizeRoutingOptions,
   pathOf,
   resolveHref,
   resolvePath,
+  routingWork,
+  selectLocale,
+  slugLocale,
   validatePathnames,
   type Captures,
   type PathnamesMap,
@@ -189,5 +193,34 @@ describe("7. compilePathnames on an unvalidated map: the configuration error, ne
     expect(thrown).not.toBeInstanceOf(TypeError);
     expect((thrown as { code?: string }).code).toBe(code);
     expect((thrown as Error).message.startsWith(`[${pkg}] ${where} `)).toBe(true);
+  });
+});
+
+describe("8. slugLocale walks each locale once; a failing slug does not swallow accept-language", () => {
+  it("a map with templates: at most (locales + 1) × patterns tests for a path off the map", () => {
+    // Four pattern pages, each with a value in all three locales: the old walk tested a
+    // locale's list once per page that has a value there (4 × 3 × 4 = 48, plus the keys).
+    const map: PathnamesMap = {};
+    for (const p of ["a", "b", "c", "d"])
+      map[`/${p}/[x]`] = { en: `/${p}1/[x]`, de: `/${p}2/[x]`, fr: `/${p}3/[x]` };
+    const c = compiled(map, false);
+    const patterns = 4;
+    const before = routingWork.tests;
+    expect(slugLocale(c, "/zz/q")).toBeUndefined();
+    expect(routingWork.tests - before).toBe((LOCALES.length + 1) * patterns);
+  });
+
+  it("the slug's locale fails `ok`: the accept-language source after it is still read", () => {
+    const config = normalizeRoutingOptions({
+      locales: ["en", "de", "fr"],
+      defaultLocale: "en",
+      localePrefix: "never",
+    });
+    const read = (source: string) => (source === "accept-language" ? "fr" : undefined);
+    expect(selectLocale(config, "/x", read, "de", { ok: (l) => l !== "de" })).toEqual({
+      locale: "fr",
+      via: "detected",
+    });
+    expect(selectLocale(config, "/x", read, "de")).toEqual({ locale: "de", via: "detected" });
   });
 });
