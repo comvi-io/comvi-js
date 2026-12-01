@@ -9,7 +9,7 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { domains } from "../src/routing/domains";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath, urlOf } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
 
 describe("B1 (R2b S1): the switcher keeps the locale-code rule", () => {
@@ -105,5 +105,21 @@ describe("B6 (R2c S3): never + domains: a helper's URL to another domain names t
     expect(getPathname({ locale: "fr", href: "/blog/hello", domain: "example.com" })).toBe(
       "/blog/hello",
     );
+  });
+});
+
+describe("B7 (R2c S4): an object href with an origin is external for every URL producer", () => {
+  const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" } as RoutingConfig);
+  const getPathname = createGetPathname(routing);
+  it.each([
+    [{ protocol: "https:", host: "x.com", pathname: "/a" }, "https://x.com/a"],
+    [
+      { protocol: "https", hostname: "x.com", pathname: "/a", query: { q: "1" } },
+      "https://x.com/a?q=1",
+    ],
+    [{ host: "x.com", pathname: "/a", hash: "h" }, "//x.com/a#h"],
+  ])("%j → %s (never localized)", (href, want) => {
+    expect(urlOf(routing, href as never, "de")).toBe(want);
+    expect(getPathname({ locale: "de", href: href as never })).toBe(want);
   });
 });

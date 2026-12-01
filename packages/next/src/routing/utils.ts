@@ -312,6 +312,13 @@ export function urlOf(
   if (isNoUrl(href)) return "";
   if (typeof href !== "string") {
     const { pathname, suffix } = objectParts(href);
+    // An object with an origin is external, for every producer as for `<Link>` (review R2c S4):
+    // its URL as written, never localized.
+    const { protocol, host, hostname } = href as UrlObject;
+    if (protocol || host || hostname) {
+      const scheme = protocol ? (protocol.endsWith(":") ? protocol : protocol + ":") : "";
+      return scheme + "//" + (host || hostname || "") + pathname + suffix;
+    }
     const key = templateKey(routing, href);
     if (key === undefined) return urlOf(routing, pathname + suffix, locale, op, undefined, destOf);
     return templateUrl(
