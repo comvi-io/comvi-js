@@ -22,8 +22,13 @@ export interface RedirectOptions<T extends string = string, K extends string = s
   locale: T;
   /**
    * The named switch's URL: the locale's prefix where the mode has prefixes, the default
-   * locale's too (`/en/about`). The middleware records the locale in the cookie and redirects to
-   * the public URL. Use it to change the visitor's language.
+   * locale's too (`/en/about`). When the browser LOADS it as a page, the middleware records the
+   * locale in the cookie and redirects to the public URL.
+   *
+   * Limit: Next follows a Server Action's redirect (and any redirect reached by client
+   * navigation) with a client-router fetch, which the middleware does not record, so the
+   * language does not change there: set the cookie in the action yourself
+   * (`(await cookies()).set(...)`, the name and attributes of `localeCookie`) before calling it.
    */
   forcePrefix?: boolean;
   /**

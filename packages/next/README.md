@@ -776,7 +776,9 @@ export default async function Page({ params }: Props) {
 - `href` is what `<Link>` takes: a path, Next.js's URL object, or a template with `params`.
 - `forcePrefix: true` builds the named switch's URL (`/en/about` for the default locale too): when
   the browser loads it as a page, the middleware records the locale in the cookie and redirects to
-  the public URL.
+  the public URL. Next.js follows a Server Action's redirect with a client-router fetch, which the
+  middleware does not record: in a Server Action that changes the language, set the cookie
+  yourself first (`(await cookies()).set(name, locale, …)` with your `localeCookie` settings).
 - The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
   in a Server Action. The redirect writes no cookie itself.
 - Next.js adds `basePath` in a Server Component and a Server Action; Comvi does not. In a Route

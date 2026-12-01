@@ -2,6 +2,8 @@
  * The final review's fix round on `@comvi/next` (review R, 02.12.2026): one block per item,
  * each seen red before its fix.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
@@ -70,5 +72,16 @@ describe("B4 (R2b S5): never + domains + a translated value: hreflang only for t
       params: { "en-GB": { slug: "colour" } },
     } as never);
     expect(Object.keys(out.languages ?? {}).sort()).toEqual(["de", "en", "x-default"]);
+  });
+});
+
+describe("B5 (R2c S2): forcePrefix from a Server Action does not switch the language: the limit is named", () => {
+  const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
+  it("in the README's createRedirect section and in the JSDoc of forcePrefix", () => {
+    expect(read("README.md")).toMatch(/Server Action's redirect with a client-router fetch/);
+    expect(read("src/routing/redirect.ts")).toMatch(
+      /Server Action's redirect[\s\S]*set the cookie/,
+    );
+    expect(read("src/routing/redirect.ts")).not.toMatch(/Use it to change the visitor's language/);
   });
 });
