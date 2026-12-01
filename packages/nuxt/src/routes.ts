@@ -51,7 +51,8 @@ export const NUXT_ROUTE_ERRORS = {
   root_optional: "is a root optional segment beside `comvi.pathnames`",
   page_meta: "sets a route field in `definePageMeta`, which this Nuxt applies after the module",
   early404: "cannot be used with `comvi.pathnames`",
-  false_nested: "is `false` on a page with child pages, or on a child page as a whole",
+  false_nested:
+    "takes part of a nested section out of i18n, or a locale out of a page with child pages",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -330,17 +331,27 @@ export function checkPages(
   // 5.3 (lot C1): a page outside i18n is one top-level record, and a locale switched off
   // takes the page's record out of that locale; a nested record shares its parent's, so
   // neither can carry children, and a child cannot leave i18n alone.
+  // A section leaves i18n whole (fix S7): every page of a top-level subtree `false`, or none.
+  const isOut = (s: Source) => s.template !== undefined && pathnames[s.template] === false;
+  for (const root of roots) {
+    const nodes: Source[] = [];
+    walk([root], (n) => nodes.push(n));
+    const out = nodes.filter(isOut).length;
+    if (out && out !== nodes.length) {
+      throw routeError(
+        "false_nested",
+        `${relPath(root.page.file)} ("${root.path}")`,
+        `: nested pages share their parent's route, so a section leaves i18n whole. List every page under "${root.path}" as \`false\`, or none.`,
+      );
+    }
+  }
   for (const s of all) {
     const entry = s.template === undefined ? undefined : pathnames[s.template];
-    const off =
-      entry === false
-        ? s.children.length > 0 || s.parent !== "/"
-        : !!entry && s.children.length > 0 && Object.values(entry).includes(false);
-    if (off) {
+    if (entry && s.children.length > 0 && Object.values(entry).includes(false)) {
       throw routeError(
         "false_nested",
         `${relPath(s.page.file)} ("${s.template}")`,
-        `: nested pages share their parent's route. Write \`false\` for a top-level page without child pages, or switch the child pages off one by one.`,
+        `: nested pages share their parent's route, so a page with child pages is in every locale or in none. Take the locale's \`false\` out, or take the whole section out of i18n.`,
       );
     }
   }
@@ -660,6 +671,8 @@ export function generateRoutes(
       path: keyToRoutePath(key, true, locales, false),
       meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
       sensitive: true,
+      // A section outside i18n (fix S7): its child pages, absolute, are outside it too.
+      ...(s.children.length ? { children: s.children.map(outside) } : {}),
     } as NuxtPage;
     state.generated!.add(page);
     return page;

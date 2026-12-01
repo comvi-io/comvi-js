@@ -1303,6 +1303,10 @@ test("21a: false, direct entry: outside i18n bypassed (no cookie), 404 with a pr
     ["/post/hello", undefined, [200], "/post/hello", "/post/[slug]"],
     ["/de/beitrag/hallo", "de", [200], "/de/beitrag/hallo", "/post/[slug]"],
     ["/de/post/hallo", "de", [307, 200], "/de/beitrag/hallo", "/post/[slug]"],
+    // fix S7: a section with a nested layout out of i18n (`ops.vue` + `ops/index.vue` + `ops/logs.vue`)
+    ["/ops", "de", [200], "/ops", "/ops"],
+    ["/ops/logs", "de", [200], "/ops/logs", "/ops/logs"],
+    ["/de/ops/logs", undefined, [404], "/de/ops/logs", null],
   ];
   for (const [url, cookie, statuses, final, page] of rows) {
     const r = await enter(request, url, cookie);
@@ -1316,6 +1320,7 @@ test("21a: false, direct entry: outside i18n bypassed (no cookie), 404 with a pr
   // A page outside i18n writes no cookie, whatever the request carries.
   expect((await enter(request, "/internal", "de")).cookies).toEqual([]);
   expect((await enter(request, "/internal")).cookies).toEqual([]);
+  expect((await enter(request, "/ops/logs", "de")).cookies).toEqual([]);
   // The 404s write none either.
   expect((await enter(request, "/de/internal")).cookies).toEqual([]);
   expect((await enter(request, "/de/promo")).cookies).toEqual([]);

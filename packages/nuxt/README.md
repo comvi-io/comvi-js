@@ -353,8 +353,9 @@ The module checks the map against your pages at build time, and stops the build 
 - Nuxt does not scan page meta (3.7–3.9, or `experimental.scanPageMeta: false`) and a page sets
   `name`, `path`, `alias` or `redirect` in `definePageMeta`;
 - `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect;
-- a page is `false` (wholly, or in a locale) and has child pages, or a child page is `false` as a
-  whole (`false_nested`): nested pages share their parent's route.
+- a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
+  page with child pages is `false` in one locale (`false_nested`): nested pages share their
+  parent's route, so a section leaves i18n whole or not at all.
 
 A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
 is listed by the module, as if written with `{}`, follows the same rules and is case-sensitive like
@@ -387,8 +388,7 @@ A page `false`:
   locales and keeps it under `always`; the URL is case-sensitive;
 - is served without i18n at that URL: no locale chosen, no cookie written, no redirect;
 - answers 404 under a locale prefix (`/de/admin`);
-- does not cover deeper paths (`/admin/users` is an ordinary page); `"/admin/[...path]": false`
-  takes a whole section out, `/admin` itself included (`[...name]` matches the empty path);
+- does not cover deeper paths (`/admin/users` is an ordinary page; a section is below);
   `/Admin` or a path that does not decode (`/admin/%ZZ`) is not that page and goes through i18n;
 - starts with a literal segment (`/[x]` cannot be `false`: `false_param`);
 - is linked by its own path from every locale (`localePath("/admin", "de")` is `/admin`); a switch
@@ -410,9 +410,41 @@ A locale `false` for a page:
   without `href` or handlers, that does nothing;
 - leaves the locale out of hreflang (and out of `x-default` when it is the default locale).
 
-`false` in every locale is an error (`all_false`): write `false` for the page. Another page's path
-that meets a page `false` must be the same in every locale and as its key (`false_overlap`): the
-page `false` has one URL, read in whichever locale the request has. Under
+`false` in every locale is an error (`all_false`): write `false` for the page. A page `false` has
+one URL, read in whichever locale the request has: when another page's path meets it at the same
+rank, or outranks it, in some locales only, the build stops (`false_overlap`); a path that meets
+it the same way in every locale, or that it outranks everywhere (`/shop/sale` beside
+`/shop/[id]`), is fine.
+
+A whole section leaves i18n by listing each of its pages as `false`, whatever the file layout:
+
+```ts title="nuxt.config.ts"
+// pages/admin/[...path].vue: one catch-all page file (it also answers /admin)
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    timeZone: "UTC",
+    pathnames: { "/admin/[...path]": false },
+  },
+});
+```
+
+```ts title="nuxt.config.ts"
+// pages/admin/index.vue and pages/admin/users.vue (a flat directory), or the same pages under a
+// nested layout pages/admin.vue: every page of the section, the layout's index included
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "de"],
+    timeZone: "UTC",
+    pathnames: { "/admin": false, "/admin/users": false },
+  },
+});
+```
+
+With a nested layout the section is one subtree, unprefixed, not copied into the locales; a page
+of it left out of the list (or listed with locale paths) stops the build (`false_nested`). Under
 `localePrefix: "never"` a locale cannot be `false` (`unprefixed_false`): one URL serves every
 locale.
 

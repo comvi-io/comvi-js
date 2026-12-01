@@ -70,6 +70,9 @@ export default defineNuxtConfig({
           "/internal": false,
           "/promo": { de: false, uk: "/akciya" },
           "/post/[slug]": { de: "/beitrag/[slug]" },
+          // Fix S7: a section with a nested layout, out of i18n whole.
+          "/ops": false,
+          "/ops/logs": false,
         },
     // No `i18nModule`: `app/comvi.i18n.ts` is picked up by convention (srcDir, then
     // rootDir). The Nuxt 3 test app names it explicitly, so both paths stay exercised.

@@ -69,6 +69,9 @@ export default defineNuxtConfig({
           "/internal": false,
           "/promo": { de: false, uk: "/akciya" },
           "/post/[slug]": { de: "/beitrag/[slug]" },
+          // Fix S7: a section with a nested layout, out of i18n whole.
+          "/ops": false,
+          "/ops/logs": false,
         },
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.

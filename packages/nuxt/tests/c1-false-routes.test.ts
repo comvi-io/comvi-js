@@ -166,3 +166,65 @@ describe("5.3: a page outside i18n is ONE route at its key path", () => {
     ]);
   });
 });
+
+describe("fix S6/S7: a section out of i18n with a nested layout", () => {
+  /** `pages/admin.vue` + `admin/index.vue` + `admin/users.vue`, as Nuxt scans them. */
+  const nested = (): NuxtPage[] => [
+    { name: "index", path: "/", file: "/app/pages/index.vue" },
+    {
+      path: "/admin",
+      file: "/app/pages/admin.vue",
+      children: [
+        { name: "admin", path: "", file: "/app/pages/admin/index.vue" },
+        { name: "admin-users", path: "users", file: "/app/pages/admin/users.vue" },
+      ],
+    },
+  ];
+  const run = (map: PathnamesMap, pages = nested()) => {
+    generateRoutes(
+      pages,
+      { pathnames: map, locales: LOCALES, defaultLocale: "en", localePrefix: "as-needed" },
+      {},
+    );
+    return pages;
+  };
+  const codeOf = (map: PathnamesMap) => {
+    try {
+      run(map);
+    } catch (e) {
+      return [(e as { code?: string }).code, (e as Error).message];
+    }
+  };
+
+  it.each([5, 4] as const)(
+    "every page of the subtree false: one unprefixed subtree (vue-router %s)",
+    (major) => {
+      const pages = run({ "/admin": false, "/admin/users": false });
+      expect(pages.map((p) => p.path)).toEqual(["/admin", "/", "/de", "/uk"]);
+      const admin = pages[0]!;
+      expect((admin as { sensitive?: boolean }).sensitive).toBe(true);
+      expect(admin.children!.map((c) => [c.name, c.path])).toEqual([
+        ["admin", "/admin"],
+        ["admin-users", "/admin/users"],
+      ]);
+      const match = routerOf(pages, major);
+      expect(match("/admin")?.name).toBe("admin");
+      expect(match("/admin/users")?.name).toBe("admin-users");
+      expect(match("/de/admin/users")).toBeUndefined();
+    },
+  );
+
+  it("a mixed subtree stays false_nested and says so", () => {
+    for (const map of [{ "/admin": false }, { "/admin/users": false }] as PathnamesMap[]) {
+      const [code, message] = codeOf(map)!;
+      expect(code).toBe("false_nested");
+      expect(message).toContain("List every page under");
+    }
+  });
+
+  it("a page with children switched off in one locale: its own sentence", () => {
+    const [code, message] = codeOf({ "/admin": { de: false } })!;
+    expect(code).toBe("false_nested");
+    expect(message).not.toContain("List every page under");
+  });
+});
