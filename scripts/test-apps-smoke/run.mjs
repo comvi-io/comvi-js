@@ -504,6 +504,9 @@ function domainChecks() {
         headers: { ...DOC, ...headers },
         status,
         origins: HOMES,
+        // release review: the payload carries the matched configured domain, never the raw
+        // Host, so the hostile text appears nowhere in the response (body, payload, headers)
+        bodyHasNot: ["evil.test"],
       })),
     ),
   ];
@@ -1313,6 +1316,9 @@ export function evaluate(check, response) {
     if (!markup.includes(text)) problems.push(`missing text ${JSON.stringify(text)}`);
   for (const text of check.hasNot ?? [])
     if (markup.includes(text)) problems.push(`unexpected text ${JSON.stringify(text)}`);
+  // the whole body, scripts and the payload included
+  for (const text of check.bodyHasNot ?? [])
+    if (body.includes(text)) problems.push(`the body holds ${JSON.stringify(text)}`);
   if (check.json !== undefined) {
     let parsed;
     try {
