@@ -8,7 +8,7 @@ import {
 } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import { hrefOf, pageAlternates, templateKey } from "./utils";
+import { hrefOf, objectParts, pageAlternates, templateKey } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -53,13 +53,13 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   const langs = localePrefix !== "never";
   // A template (5.5): the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
-    const compiled = compilePathnames(routing.pathnames as PathnamesMap, false);
-    if (!compiled) return getAlternates(routing, { locale, href: href.pathname, params });
-    const { pathname } = splitPathAndSuffix(href.pathname);
-    const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-    if (templateKey(routing, href) === undefined)
-      return getAlternates(routing, { locale, href: pathname, params });
-    return alternatesOf(
+    // The one normalization of an object href (fix round item 6); a template only for a
+    // bracketed key of the map.
+    const { pathname } = objectParts(href);
+    const key = templateKey(routing, href);
+    if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
+    const compiled = compilePathnames(routing.pathnames as PathnamesMap, false)!;
+    const found = alternatesOf(
       compiled,
       routing,
       templateRef(compiled, key, href.params || {}),
@@ -67,6 +67,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
       langs,
       params,
     );
+    // One trailing slash, as written (what `getPathname` keeps).
+    return key !== pathname ? withSlash(found) : found;
   }
   // Not a path of this app (an external URL, a `?`/`#`-only or relative href): no page, so
   // no alternates.
