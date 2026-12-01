@@ -7,6 +7,7 @@ import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { hasPrefixes } from "../_vendor/locale-routing";
 
 export interface LocaleHeadOptions {
   /**
@@ -169,7 +170,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
           route.path,
           currentLocale,
           settings,
-          localePrefix !== "never",
+          hasPrefixes(localePrefix),
           values,
         ),
       };

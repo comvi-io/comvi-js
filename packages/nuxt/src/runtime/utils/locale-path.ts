@@ -9,7 +9,13 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import { finishUrl, splitPathAndSuffix, type LocalePrefixMode } from "../_vendor/locale-routing";
+import {
+  finishUrl,
+  hasPrefixes,
+  splitLocalePrefix,
+  splitPathAndSuffix,
+  type LocalePrefixMode,
+} from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -43,28 +49,43 @@ export function isQueryOrFragmentOnly(target: string): boolean {
 }
 
 /**
- * The URL of a NAMED switch (routing contract 2.4): it always names its locale by its
- * prefix, so the default locale's path under `as-needed`, and every path under `never`,
- * gains one (`/en/about`, `/de/about`). The route middleware answers it with a 307 to the
- * public path and records the cookie, which is how a switch wins over a cookie that names
- * another locale, also in a new tab. Only an app path is touched; an external URL comes
- * back as it is.
+ * The routing and the core's options of a URL in `locale`: a NAMED switch (`sw`, routing
+ * contract 2.4) is the core's operation 1, which names the locale by its prefix wherever the
+ * mode has prefixes (`/en/about` under `as-needed` and `prefix_and_default`); under `never` the
+ * switch still names it (`/de/about`), the transit URL the route middleware answers with the
+ * cookie and the unprefixed path. The route middleware answers a switch to the public path, or
+ * (`prefix_and_default`'s default) where it stands, and records the cookie: that is how a
+ * switch wins over a cookie that names another locale, also in a new tab.
+ */
+export function urlIn<R extends { localePrefix: LocalePrefixMode }>(
+  routing: R,
+  sw: boolean,
+): { routing: R; o: { op: 0 | 1 } } {
+  return {
+    routing:
+      sw && !hasPrefixes(routing.localePrefix) ? { ...routing, localePrefix: "always" } : routing,
+    o: { op: sw ? 1 : 0 },
+  };
+}
+
+/**
+ * A router path (its locale prefix, if any, is dropped first) and its suffix as the URL of a
+ * named switch to `locale` ({@link urlIn}).
  */
 export function switchPath(
-  localized: string,
+  path: string,
   locale: string,
   routing: {
+    locales: readonly string[];
     defaultLocale: string;
     localePrefix: LocalePrefixMode;
     trailingSlash?: boolean;
   },
 ): string {
-  const { defaultLocale, localePrefix } = routing;
-  if (localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale))
-    return localized;
-  if (!localized.startsWith("/") || localized.startsWith("//")) return localized;
-  const { pathname, suffix } = splitPathAndSuffix(localized);
+  const { pathname, suffix } = splitPathAndSuffix(path);
+  const rest = splitLocalePrefix(pathname, routing.locales).rest;
+  const at = urlIn(routing, true);
   // The core's prefix stage: the locale is one encoded segment (fix round B3); the slash policy
   // (5.7) makes the prefixed root `/en/` under `true`.
-  return finishUrl({ ...routing, localePrefix: "always" }, pathname, locale) + suffix;
+  return finishUrl(at.routing, rest, locale, at.o) + suffix;
 }

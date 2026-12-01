@@ -26,6 +26,7 @@ import {
   localeFreeSegment,
   catchAllPattern,
   parseTemplate,
+  hasPrefixes,
   prefixUse,
   rootTail,
   splitLocalePrefix,
@@ -617,6 +618,23 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
   }
 }
 
+/**
+ * The locales with unprefixed records in the route table (design note C.1), the first one's
+ * records first: every locale under `never` (the default first); otherwise the default where
+ * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix_and_default`).
+ */
+export function sharedLocales(
+  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix">,
+): readonly string[] {
+  if (!hasPrefixes(o.localePrefix))
+    return [o.defaultLocale, ...o.locales.filter((l) => l !== o.defaultLocale)];
+  return prefixUse(o.localePrefix, true) === 1 ? [] : [o.defaultLocale];
+}
+
+/** A prefixed clone of the locale's records (C.1): its URL may carry its prefix (1 or 2). */
+const prefixedClone = (o: RouteOptions, locale: string): boolean =>
+  prefixUse(o.localePrefix, locale === o.defaultLocale) !== 0;
+
 /** What one pass keeps for the next: the source set, and the records it generated. */
 export interface GenerateState {
   sources?: NuxtPage[];
@@ -783,33 +801,48 @@ export function generateRoutes(
   const clones: [Source, NuxtPage][] = [];
   const out: NuxtPage[] = [];
   for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
-  // Under `never` one unprefixed table (C.1): the default locale's records, then each other
-  // locale's where its paths differ from every record already there (one record per path).
+  // Design note C.1, host-independent, by the core's policy (`prefixUse`): a prefixed clone for
+  // every locale whose URL may carry its prefix (the default under `prefix_and_default` too);
+  // unprefixed records for the locales that may go without one (`shared`: the default, every
+  // locale under `never`), the first one's records, then each other locale's where its paths
+  // differ from every record already there (one record per path).
+  const shared = sharedLocales(o);
   const signature = (s: Source, locale: string): string =>
     pathIn(s.path, locale, "").path + "(" + s.children.map((c) => signature(c, locale)) + ")";
-  const order =
-    localePrefix === "never"
-      ? [defaultLocale, ...locales.filter((l) => l !== defaultLocale)]
-      : locales;
   const seen = new Map<Source, Set<string>>();
+  const unprefixedClones: NuxtPage[] = [];
+  const order =
+    shared.length > 1 ? [...shared, ...locales.filter((l) => !shared.includes(l))] : locales;
   for (const locale of order) {
-    const prefix = prefixUse(localePrefix, locale === defaultLocale) === 1 ? `/${locale}` : "";
+    // The prefixed clone first: where a locale has both (`prefix_and_default`), its name table
+    // entry for the page is then the unprefixed, public one.
+    if (prefixedClone(o, locale))
+      for (const s of roots) {
+        if (s.template && map[s.template] === false) continue;
+        const page = clone(s, locale, `/${locale}`);
+        if (page) clones.push([s, page]);
+      }
+    if (!shared.includes(locale)) continue;
     for (const s of roots) {
       if (s.template && map[s.template] === false) continue;
-      if (localePrefix === "never") {
+      if (shared.length > 1) {
         const own = signature(s, locale);
         const paths = seen.get(s) ?? new Set<string>();
         seen.set(s, paths);
         if (paths.has(own)) continue;
         paths.add(own);
       }
-      const page = clone(s, locale, prefix);
-      if (page) clones.push([s, page]);
+      const page = clone(s, locale, "");
+      if (page) {
+        clones.push([s, page]);
+        unprefixedClones.push(page);
+      }
     }
   }
-  // Under `never` a cloned root's children keep no copy of a path already in the table (its
-  // child of the same path in an earlier locale answers it): no dead record (fix N6).
-  if (localePrefix === "never") {
+  // Where several locales share the unprefixed table, a cloned root's children keep no copy of
+  // a path already in it (its child of the same path in an earlier locale answers it): no dead
+  // record (fix N6).
+  if (shared.length > 1) {
     const taken = new Set<string>();
     const dropped = new Set<string>();
     const prune = (page: NuxtPage, root: boolean): boolean => {
@@ -825,7 +858,7 @@ export function generateRoutes(
       if (page.children) page.children = page.children.filter((c) => prune(c, false));
       return true;
     };
-    for (const [, page] of clones) prune(page, true);
+    for (const page of unprefixedClones) prune(page, true);
     tables.names = tables.names.filter(([name]) => !dropped.has(name));
   }
   // Redirects last: a `{ name }` target needs every clone's name. A child switched off in

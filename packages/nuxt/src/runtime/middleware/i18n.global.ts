@@ -17,6 +17,7 @@ import { detectLocale } from "../utils/detect";
 import { offPage, pageOf, publicPath, settle, slugOf } from "#build/comvi.pathnames";
 import {
   finishUrl,
+  incomingOp,
   prefixUse,
   redirectStatus,
   splitLocalePrefix,
@@ -216,7 +217,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (path === undefined) return notFound();
   // `trailingSlash` (5.7) shapes the URL; `settle` ignores one trailing slash, so a slash alone
   // is never a redirect.
-  const localized = finishUrl({ defaultLocale, localePrefix, trailingSlash }, path, rendered);
+  // The request's own prefix is kept where the locale has both URLs (`incomingOp`: the default
+  // under `prefix_and_default`, 5.11): `/en/about` is answered where it stands.
+  const op = incomingOp(routing, urlLocale, rendered);
+  const localized = finishUrl({ defaultLocale, localePrefix, trailingSlash }, path, rendered, {
+    op,
+  });
   // One page whatever the spelling (fix round A1): `settle` says whether the request is the
   // page's own URL (`undefined`), goes to it (`true`), or ends otherwise (its answer).
   const verdict = settle(to, page, pathname, localized, exact);
@@ -235,7 +241,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // it. A redirect that drops the request's prefix (the named switch) still writes it.
   // By the mode, never by reading the target (the D2 fix round): `/en/de/about` drops `en` and
   // lands on a path that starts with another locale code.
-  const dropsPrefix = !!urlLocale && prefixUse(localePrefix, rendered === defaultLocale) !== 1;
+  const dropsPrefix =
+    !!urlLocale && op !== 1 && prefixUse(localePrefix, rendered === defaultLocale) !== 1;
   const via = reselected || followed ? "detected" : detected.via;
   const deferred = verdict === true && via === "path" && !dropsPrefix;
   /** This response writes the locale cookie (5.9 decides the status after it). */

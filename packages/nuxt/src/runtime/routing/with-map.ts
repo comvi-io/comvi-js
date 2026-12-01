@@ -31,7 +31,7 @@ import {
   type ParamValues,
   type Resolved,
 } from "../_vendor/locale-routing";
-import { switchPath } from "../utils/locale-path";
+import { urlIn } from "../utils/locale-path";
 import type { Current, RouteLike, RoutingConfig } from "./names";
 import type { Detected } from "../utils/detect";
 
@@ -274,12 +274,8 @@ export function namedUrl(
   if (sw && outsideI18n(compiled(), key)) return "";
   const own = usable(ref, valuesFor(ref, current), config);
   if (own.bad.has(locale)) return "";
-  return switched(
-    pageUrl(compiled(), config, ref, locale, { values: own.values }),
-    locale,
-    config,
-    sw,
-  );
+  const at = urlIn(config, sw);
+  return pageUrl(compiled(), at.routing, ref, locale, { values: own.values, ...at.o });
 }
 
 /**
@@ -335,10 +331,6 @@ export function routeNameIn(name: string, locale: string): string {
   return byLocale().get(source)?.get(locale) ?? source;
 }
 
-/** A named switch's URL (the prefix named in every mode), `""` kept. */
-const switched = (url: string, locale: string, config: RoutingConfig, sw: boolean) =>
-  url && sw ? switchPath(url, locale, config) : url;
-
 /**
  * The URL of a route (the one on screen, or one the router resolved) in a locale: a page of
  * the map by its identity through the core's `pageUrl` (`""` where it has none: switched off
@@ -356,15 +348,16 @@ export function routeUrl(
 ): string {
   const rest = splitLocalePrefix(pathname, config.locales).rest;
   const ref = identityOf(route);
-  if (!ref) return switched(finishUrl(config, rest, locale), locale, config, sw);
+  const at = urlIn(config, sw);
+  if (!ref) return finishUrl(at.routing, rest, locale, at.o);
   if (sw && outsideI18n(compiled(), ref.key)) return "";
   const own = usable(ref, values, config);
   if (own.bad.has(locale)) return "";
-  const url = pageUrl(compiled(), config, ref, locale, {
+  return pageUrl(compiled(), at.routing, ref, locale, {
     values: own.values,
     slash: !!trailing(rest),
+    ...at.o,
   });
-  return switched(url, locale, config, sw);
 }
 
 /** The alternates of the route on screen (the core's `alternatesOf` for a page of the map). */
@@ -405,10 +398,6 @@ export function localizeHref(
   if (sw && ref && outsideI18n(compiled(), ref.key)) return "";
   const own = ref ? usable(ref, valuesFor(ref, current), config) : { bad: new Set<string>() };
   if (own.bad.has(locale)) return "";
-  return switched(
-    formatUrl(compiled(), config, href, locale, { values: own.values }),
-    locale,
-    config,
-    sw,
-  );
+  const at = urlIn(config, sw);
+  return formatUrl(compiled(), at.routing, href, locale, { values: own.values, ...at.o });
 }

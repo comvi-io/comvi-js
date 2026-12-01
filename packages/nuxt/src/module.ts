@@ -27,10 +27,13 @@ import type {
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
 import {
+  ADAPTER_LATER_VALUES,
   checkRoutingOptions,
   findUnknownRoutingOptionKeys,
   normalizeRoutingOptions,
   NUXT_ROUTING_KEYS,
+  prefixUse,
+  routingError,
   unprefixedLocales,
   validatePathnames,
   type PathnamesMap,
@@ -153,6 +156,31 @@ const MODULE_KEYS: readonly string[] = [
   "types",
 ];
 
+/**
+ * Core request R1 (lot D1-Nuxt, 01.12.2026). The core still marks what this lot implements as
+ * `later` for `@comvi/nuxt`: the keys below (`LATER_KEYS`) and `localePrefix:
+ * "prefix_and_default"` (`ADAPTER_LATER_VALUES`). The core's check runs on the options without
+ * them; each is checked here by the core's own checker. Remove this once the core's lists drop
+ * the Nuxt entries: `tests/core-requests.test.ts` goes red then.
+ */
+const IMPLEMENTED_LATER_KEYS: readonly string[] = [];
+const PREFIX_MODES = ["always", "as-needed", "never", "prefix_and_default"];
+
+function checkModuleOptions(input: Record<string, unknown>): void {
+  const rest: Record<string, unknown> = { ...input };
+  for (const key of IMPLEMENTED_LATER_KEYS) delete rest[key];
+  if (input.localePrefix !== undefined && !PREFIX_MODES.includes(input.localePrefix as string))
+    throw routingError(
+      "@comvi/nuxt",
+      "invalid_value",
+      "`comvi.localePrefix`",
+      " " + PREFIX_MODES.map((m) => '"' + m + '"').join(", "),
+    );
+  for (const [key, values] of Object.entries(ADAPTER_LATER_VALUES["@comvi/nuxt"] ?? {}))
+    if (values.includes(input[key])) delete rest[key];
+  checkRoutingOptions(rest, MODULE_KEYS, "@comvi/nuxt", "comvi.");
+}
+
 /** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */
 const RUNTIME_KEYS: readonly string[] = [
   "locales",
@@ -192,7 +220,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const layers = (nuxt.options as unknown as { _layers?: readonly NuxtLayer[] })._layers ?? [];
     checkLayerOptions(layers);
     checkRequired(options);
-    checkRoutingOptions(input, MODULE_KEYS, "@comvi/nuxt", "comvi.");
+    checkModuleOptions(input);
     // Fix N8: `nuxi generate` sets `_generate` and `nitro.static` (nuxi 3.37 and @nuxt/cli 4.1,
     // the CLIs of Nuxt 3.7–4.6). Generated pages are `route/index.html`; a link without the slash
     // takes one redirect on a plain static host (probed with Python's http.server).
@@ -707,10 +735,12 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         );
         const clonedNames = collectNames(rootPages, new Set<string>());
 
+        // The table of design note C.1 by the core's policy (`prefixUse`): a prefixed clone for
+        // every locale whose URL may carry its prefix (1 or 2: the default under
+        // `prefix_and_default` has both), the source records kept unless the default's URL
+        // must carry it (`always`).
         for (const locale of localeCodes) {
-          const shouldPrefix =
-            localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale);
-          if (shouldPrefix) {
+          if (prefixUse(localePrefix, locale === defaultLocale) !== 0) {
             for (const page of rootPages) {
               localizedPages.push(clonePageWithPrefix(page, locale, clonedNames));
             }
@@ -719,8 +749,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 
         pages.push(...localizedPages);
 
-        if (localePrefix === "always" && rootPages.length > 0) {
-          // In `always` mode only prefixed routes may exist.
+        if (prefixUse(localePrefix, true) === 1 && rootPages.length > 0) {
+          // Only prefixed routes may exist.
           for (let i = pages.length - 1; i >= 0; i--) {
             if (rootPages.includes(pages[i]!)) {
               pages.splice(i, 1);

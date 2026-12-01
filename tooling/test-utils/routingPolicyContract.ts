@@ -534,6 +534,18 @@ const PENDING_D1 = {
   next: "pending: the Next adapter lot of D1 (`use: [domains, alternateLinks]`, localePrefixes, prefix_and_default: `later` in the adapter until it lands)",
   nuxt: "pending: the Nuxt adapter lot of D1 (module keys `domains`, `alternateLinks`, localePrefixes, prefix_and_default: `later` in the module until it lands)",
 };
+/** The D1 features the Nuxt adapter lot has turned on, one per item (lot D1-Nuxt). */
+const NUXT_D1 = {
+  prefix_and_default: true,
+  localePrefixes: false,
+  domains: false,
+  alternateLinks: false,
+};
+const nuxtHasD1 = (s: ResponseSettings): boolean =>
+  (s.localePrefix !== "prefix_and_default" || NUXT_D1.prefix_and_default) &&
+  (!s.localePrefixes || NUXT_D1.localePrefixes) &&
+  (!s.domains || NUXT_D1.domains) &&
+  (!s.alternateLinks || NUXT_D1.alternateLinks);
 /** 5.4: a.test (en, also de), b.test (home of de), c.test:8080 (fr, uk). */
 const DOMAINS = [
   { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
@@ -897,7 +909,10 @@ function D1_ROWS(): ResponseCase[] {
     },
   ];
   return [
-    ...rows.map((row) => ({ ...row, differs: PENDING_D1 })),
+    ...rows.map((row) => ({
+      ...row,
+      differs: nuxtHasD1(row.settings) ? { next: PENDING_D1.next } : PENDING_D1,
+    })),
     ...detector.map((row) => ({
       ...row,
       differs: {

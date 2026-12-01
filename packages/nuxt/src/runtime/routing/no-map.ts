@@ -9,7 +9,7 @@ import {
   splitLocalePrefix,
   type Alternates,
 } from "../_vendor/locale-routing";
-import { switchPath } from "../utils/locale-path";
+import { urlIn } from "../utils/locale-path";
 import { parseRouteName, routeNameOf } from "./names";
 import type { RouteLike, RoutingConfig } from "./names";
 
@@ -46,16 +46,16 @@ export function routeNameIn(name: string, locale: string, config: RoutingConfig)
   );
 }
 
-const switched = (url: string, locale: string, c: RoutingConfig, sw?: boolean) =>
-  sw ? switchPath(url, locale, c) : url;
-
 export const routeUrl = (
   _route: RouteLike,
   pathname: string,
   locale: string,
   c: RoutingConfig,
-  sw?: boolean,
-): string => switched(finishUrl(c, rest(pathname, c), locale), locale, c, sw);
+  sw = false,
+): string => {
+  const at = urlIn(c, sw);
+  return finishUrl(at.routing, rest(pathname, c), locale, at.o);
+};
 
 export const alternates = (
   _route: RouteLike,
@@ -68,8 +68,11 @@ export const alternates = (
     finishUrl(c, rest(pathname, c), l, { op: 2 }),
   );
 
-export function localizeHref(href: string, locale: string, c: RoutingConfig, sw?: boolean): string {
+export function localizeHref(href: string, locale: string, c: RoutingConfig, sw = false): string {
   const q = href.search(/[?#]/);
-  const url = finishUrl(c, q < 0 ? href : href.slice(0, q), locale) + (q < 0 ? "" : href.slice(q));
-  return switched(url, locale, c, sw);
+  const at = urlIn(c, sw);
+  return (
+    finishUrl(at.routing, q < 0 ? href : href.slice(0, q), locale, at.o) +
+    (q < 0 ? "" : href.slice(q))
+  );
 }

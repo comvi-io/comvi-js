@@ -73,10 +73,17 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
-  it("a localePrefix outside the three modes", async () => {
+  it("a localePrefix outside the four modes (lot D1: prefix_and_default is one)", async () => {
     await expect(setup({ localePrefix: "sometimes" })).rejects.toThrow(
-      '`comvi.localePrefix` must be one of "always", "as-needed", "never".',
+      '`comvi.localePrefix` must be one of "always", "as-needed", "never", "prefix_and_default".',
     );
+  });
+
+  it("prefix_and_default builds (lot D1, 5.11)", async () => {
+    await expect(setup({ localePrefix: "prefix_and_default" })).resolves.toBeUndefined();
+    await expect(
+      setup({ localePrefix: "prefix_and_default", pathnames: { "/about": { de: "/ueber-uns" } } }),
+    ).resolves.toBeUndefined();
   });
 
   it.each([
