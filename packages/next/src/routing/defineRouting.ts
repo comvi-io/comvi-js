@@ -96,6 +96,7 @@ export function hasLocale<T extends string>(locales: readonly T[], locale: strin
   return locales.includes(locale as T);
 }
 
+/** What `getPathname()` takes: the href, the locale, and with `domains` the request's host. */
 export interface GetPathnameOptions<K extends string = string> {
   locale: string;
   /**

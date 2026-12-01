@@ -47,6 +47,9 @@ export interface RoutingPlugin {
 declare const routingPlugin: unique symbol;
 
 /**
+ * What `defineRouting()` takes: the locales, the default, how URLs carry them and the routing's
+ * plugins (`use`). Plain data the middleware, the server and the browser share.
+ *
  * @typeParam T - Union type of supported locale strings (e.g., 'en' | 'uk' | 'de')
  */
 export interface RoutingConfig<T extends string = string> {

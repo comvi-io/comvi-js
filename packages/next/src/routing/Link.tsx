@@ -37,6 +37,7 @@ const NEXT_ONLY = new Set([
   "onNavigate",
 ]);
 
+/** The props of Comvi's `<Link>`: Next's `<Link>` props, an href in the routing's terms, and the target `locale`. */
 export interface LocalizedLinkProps<K extends string = string> extends Omit<
   ComponentProps<typeof NextLink>,
   "locale" | "href"

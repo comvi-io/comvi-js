@@ -1,6 +1,11 @@
 import { alternateLinks as plugin } from "@comvi/locale-routing";
 import type { RoutingPlugin } from "../routing/types";
 
+declare const __DEV__: boolean;
+
+/** An origin the header may be built on: `http(s)://host[:port]`, no path, no default port. */
+const ORIGIN = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i;
+
 /** The options of {@link alternateLinks}. */
 export interface AlternateLinksOptions {
   /**
@@ -27,11 +32,6 @@ export interface AlternateLinksOptions {
  * });
  * ```
  */
-declare const __DEV__: boolean;
-
-/** An origin the header may be built on: `http(s)://host[:port]`, no path, no default port. */
-const ORIGIN = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i;
-
 export function alternateLinks(options?: AlternateLinksOptions): RoutingPlugin {
   const origin = options && options.origin;
   // development checks it (`link_origin`); production, which checks nothing, fails safe: a

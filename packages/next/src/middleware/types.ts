@@ -65,6 +65,7 @@ export interface LocaleCookieOptions {
  */
 export type LocaleCookieConfig = false | string | LocaleCookieOptions;
 
+/** How the middleware finds the locale of a URL without a prefix: the sources, their order and where it acts. */
 export interface LocaleDetectionConfig {
   /**
    * Detection order. A locale prefix in the URL path is always checked first;
@@ -111,6 +112,7 @@ export interface LocaleDetectionConfig {
   resolveAcceptLanguage?: ResolveAcceptLanguage;
 }
 
+/** What `createMiddleware` takes: the routing (from `defineRouting`) plus the options only the middleware reads. */
 export interface MiddlewareConfig extends RoutingConfig {
   /**
    * Custom locale detection logic (optional)

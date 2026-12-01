@@ -9,6 +9,7 @@ import { currentPage, pathWithoutLocale, unusableLocales } from "./utils";
 declare const __DEV__: boolean;
 import type { LocaleParamsValue } from "./types";
 
+/** The props of `<LocaleParams>`. */
 export interface LocaleParamsProps {
   /**
    * The page's parameter values per locale, decoded (`{ de: { slug: "hallo" } }`). A

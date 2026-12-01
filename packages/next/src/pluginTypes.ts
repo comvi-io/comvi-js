@@ -26,6 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { generate, lockFileOf, watch, type GenerateMessage, type Watcher } from "@comvi/typegen";
 
+/** `withComvi({ types })`: generate typed translation keys from the catalogs, at build and in `next dev`. */
 export interface WithComviTypes {
   /**
    * The catalogs: a directory of JSON files (`<locale>.json` is the `default` namespace,

@@ -72,6 +72,7 @@ export type LocalizedPrefetchOptions = Partial<NextPrefetchOptions> & {
   locale?: string;
 };
 
+/** What `useLocalizedRouter()` returns: Next's router with localized `push`, `replace` and `prefetch`. */
 export interface LocalizedRouter {
   /** Navigate to a localized path or template href (`{ pathname: "/blog/[slug]", params }`) */
   push: <K extends HrefPathname = string>(

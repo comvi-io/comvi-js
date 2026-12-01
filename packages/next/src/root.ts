@@ -38,6 +38,11 @@ export type I18nProviderProps =
   | (ServerI18nProviderProps & { loading?: never; suspense?: never })
   | (ClientI18nProviderProps & { routing?: never });
 
+/**
+ * Hands the i18n instance to the components below it. In a Server Component it takes the
+ * request's instance (from `getI18n()`) and the `routing`, and hands the browser its catalogs;
+ * in a Client Component it takes a browser instance.
+ */
 export declare const I18nProvider: (props: I18nProviderProps) => ReactElement;
 export {
   createI18n,
