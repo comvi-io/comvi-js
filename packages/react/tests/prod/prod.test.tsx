@@ -9,17 +9,34 @@ import { describe, expect, it, vi } from "vitest";
 import { createI18n, I18nHandover, I18nProvider, T, useI18n } from "../../src";
 
 describe("production", () => {
-  it("a hook outside a provider throws, without the development message", () => {
-    const Probe = () => <p>{useI18n().locale}</p>;
+  // Release review: two copies of the binding crashed production with React's
+  // `TypeError: c is not iterable`; production now throws one stable, searchable error (it
+  // cannot tell the two cases apart: the development check that can is not shipped).
+  it.each([
+    ["a hook outside a provider", false],
+    ["a hook of one copy under the provider of another", true],
+  ])("%s throws the stable no_provider error", async (_why, twoCopies) => {
+    const other = (await import(
+      "../../src/binding.ts?prodcopy" as string
+    )) as typeof import("../../src/binding");
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+    const Probe = () => <p>{useI18n().t("hi")}</p>;
     vi.spyOn(console, "error").mockImplementation(() => {});
     let message = "";
     try {
-      renderToStaticMarkup(<Probe />);
+      renderToStaticMarkup(
+        twoCopies ? (
+          <other.I18nProvider i18n={i18n}>
+            <Probe />
+          </other.I18nProvider>
+        ) : (
+          <Probe />
+        ),
+      );
     } catch (e) {
       message = String(e);
     }
-    expect(message).toMatch(/TypeError/);
-    expect(message).not.toContain("[@comvi/react]");
+    expect(message).toBe("Error: [@comvi/react] two copies? (no_provider)");
   });
 
   it("renders the development markup: rich text, plural, handover, a tag without handler", () => {

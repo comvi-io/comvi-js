@@ -194,7 +194,13 @@ describe("the build", () => {
         .filter((f) => f.endsWith(".dev.js") === dev)
         .map((f) => fs.readFileSync(f, "utf8"))
         .join("");
-    expect(text(false)).not.toContain("[@comvi/react]");
+    // one exception, the stable production error of a missing provider (two copies): a code,
+    // no sentence (release review)
+    const prod = text(false);
+    expect(prod).toContain("[@comvi/react] two copies? (no_provider)");
+    expect(prod.split("[@comvi/react] two copies? (no_provider)").join("")).not.toContain(
+      "[@comvi/react]",
+    );
     expect(text(true)).toContain("[@comvi/react] no <I18nProvider>");
   });
 

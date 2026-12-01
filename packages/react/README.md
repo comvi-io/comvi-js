@@ -32,7 +32,10 @@ npm install @comvi/react # peer: react 18 or 19
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
 the types), so every import below is from `@comvi/react`. With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other.
+versions is thrown when an instance created by one copy reaches code of the other. Two copies of
+`@comvi/react` itself give a hook of one copy no provider: development says so, production throws
+`[@comvi/react] two copies? (no_provider)`, which also means a hook outside `<I18nProvider>`. Check
+with `npm ls @comvi/react`.
 
 ## Setup
 

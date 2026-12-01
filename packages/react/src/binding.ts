@@ -124,8 +124,8 @@ const anyCopy: Context<boolean> = __DEV__
 
 /**
  * Development: a hook with no provider of its own copy above — no `<I18nProvider>`, or two
- * copies of the binding — throws saying which. Production trusts the setup (no check: the
- * react-icu-cdn increment cap has no room for one, lot 0a).
+ * copies of the binding — throws saying which. Production throws one stable error that names
+ * both causes ({@link useCtx}).
  */
 const none = (): never => {
   throw Error(
@@ -154,7 +154,12 @@ export const provide = (v: Ctx, children: ReactNode) => {
 /** The context of the nearest provider (`<I18nHandover>` reads it). */
 export const useCtx = (): Ctx => {
   const c = useContext(C);
-  if (__DEV__ && !c) none();
+  // Production cannot tell the two apart (the check that can is not shipped), but fails with
+  // one stable, searchable error, never React's `TypeError: c is not iterable`.
+  if (!c) {
+    if (__DEV__) none();
+    throw Error("[@comvi/react] two copies? (no_provider)");
+  }
   return c;
 };
 
