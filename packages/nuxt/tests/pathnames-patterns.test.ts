@@ -16,6 +16,8 @@ import {
   createMemoryHistory as createMemoryHistory4,
   createRouter as createRouter4,
 } from "vue-router-4";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRouterMatcher, START_LOCATION } from "vue-router";
 import {
   createRouterMatcher as createRouterMatcher4,
@@ -154,5 +156,32 @@ describe("linear matching of every generated record (R2b B1)", () => {
     // every mode with an unprefixed table has its root catch-all, on both routers
     expect(report.rootTails, JSON.stringify(report)).toBeGreaterThanOrEqual(2);
     expect(report.patterns, JSON.stringify(report)).toBeGreaterThan(40);
+  });
+});
+
+describe("no RegExp is built from configuration (R2b S6)", () => {
+  // Every source file of the module, its runtime and the vendored routing core. The only
+  // patterns built from configuration are vue-router path patterns (`localeFreeSegment`,
+  // `catchAllPattern`), from locale codes and custom prefixes the option checks have already
+  // limited to letters, digits and inner `-` `_` `.` (`locale_chars`, `prefix_value`), each
+  // letter written as a class and `.` escaped; nothing calls the RegExp constructor.
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? files(join(dir, e.name))
+        : e.name.endsWith(".ts")
+          ? [join(dir, e.name)]
+          : [],
+    );
+  const sources = files(join(__dirname, "../src"));
+
+  it("walks the sources", () => {
+    expect(sources.length).toBeGreaterThan(20);
+    expect(sources.some((f) => f.endsWith("_vendor/pathnames.ts"))).toBe(true);
+  });
+
+  it("no source calls the RegExp constructor", () => {
+    for (const file of sources)
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/\bRegExp\s*\(/);
   });
 });
