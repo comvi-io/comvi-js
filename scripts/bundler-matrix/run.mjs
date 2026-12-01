@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import url from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
+import { bundleProblems, sideEffectsProblem } from "./checks.mjs";
 
 /**
  * Pack-based bundler-matrix gate.
@@ -33,8 +34,8 @@ import { execFileSync, spawnSync } from "node:child_process";
  *   - the export condition: core's dev-only text in the development bundle and not in the
  *     production one (`DEV_MARKER`; `noCore` cases assert it on module IDs instead), and the
  *     case's own `devOnlyText` in the same two directions;
- *   - the module graph: tag sentinels absent/present, `absentModules` absent and
- *     `presentModules` present (tree-shaking across the re-export hops, sideEffects);
+ *   - the module graph: `absentModules` absent and `presentModules` present (tree-shaking
+ *     across the re-export hops, sideEffects) — `checks.mjs`, each check planted in its test;
  *   - EXECUTING the bundle: the fixture asserts its own behaviour — the exports exist,
  *     `createI18n` builds an instance, `t()` translates (ICU in the base), formatters
  *     format, React/Vue render to a string — and prints `BUNDLER_MATRIX_OK <case>`.
@@ -102,19 +103,12 @@ const NEXT_ROOT_SERVER = `@comvi${path.sep}next${path.sep}dist${path.sep}index.s
 /** `@comvi/react`'s binding chunk: the provider and hooks a Client Component reads with. */
 const REACT_BINDING_08 = `@comvi${path.sep}react${path.sep}dist${path.sep}chunks${path.sep}comvi-react-binding`;
 /**
- * Matrix cases. `sentinels` says what the bundler's module graph must look
- * like for core's tag-registration chunks (the `sideEffects` set):
- *   "present" — the app opted into tags (an explicit `@comvi/core/tags` import,
- *               or the non-exported CDN entry), so the registration chunk must
- *               survive;
- *   "absent"  — the app is on the base host without tags, so nothing may pull
- *               it. Core's base entry itself is present either way and is
- *               never what these assert.
+ * Matrix cases.
  * `absentModules` adds case-specific module-ID fragments that must NOT appear
  * in the graph, and `presentModules` fragments that MUST (both matched as
  * substrings, so hashed chunk names are covered).
  *
- * PER-MODE VALUES. `sentinels`, `absentModules` and `presentModules` all accept
+ * PER-MODE VALUES. `absentModules` and `presentModules` both accept
  * either one value for the whole matrix or a map keyed by `"<bundler>:<mode>"`
  * with a `default` fallback:
  *
@@ -140,29 +134,25 @@ const REACT_BINDING_08 = `@comvi${path.sep}react${path.sep}dist${path.sep}chunks
  * above): it runs in bare node on both legs.
  *
  * `packages` are the workspace tarballs the case needs, `deps` the framework
- * peer deps its bundle imports. A case carrying `pending` is declared but not
- * run — it asserts an absence the wrappers cannot yet deliver.
+ * peer deps its bundle imports.
  */
 const CASES = [
   // ---------------------------------------------------------------------
   // The 0.8 cases (lot 1c): the core on its own, the core with every subpath, and the
-  // React binding with and without `/format`. Tags are in the core's base (R3-11): there
-  // is no registration chunk, so their tag sentinels are trivially absent.
+  // React binding with and without `/format`. Tags are in the core's base: there is no
+  // registration chunk (the packed core must be `sideEffects: false`).
   {
     name: "core-default",
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, coreEntry08("internal")],
     packages: ["@comvi/core"],
   },
   {
     name: "core-subpaths",
-    sentinels: "absent",
     presentModules: CORE_SUBPATHS_08,
     packages: ["@comvi/core"],
   },
   {
     name: "react-default",
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, REACT_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/react"],
@@ -170,7 +160,6 @@ const CASES = [
   },
   {
     name: "react-format",
-    sentinels: "absent",
     absentModules: CORE_SUBPATHS_08.filter((f) => !f.endsWith("format")),
     presentModules: [REACT_FORMAT_08, coreEntry08("format")],
     devOnlyText: [REACT_DEV_TEXT],
@@ -179,7 +168,6 @@ const CASES = [
   },
   {
     name: "vue-default",
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, VUE_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/vue"],
@@ -187,7 +175,6 @@ const CASES = [
   },
   {
     name: "vue-format",
-    sentinels: "absent",
     absentModules: CORE_SUBPATHS_08.filter((f) => !f.endsWith("format")),
     presentModules: [VUE_FORMAT_08, coreEntry08("format")],
     devOnlyText: [VUE_DEV_TEXT],
@@ -196,7 +183,6 @@ const CASES = [
   },
   {
     name: "solid-default",
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, SOLID_FORMAT_08],
     presentModules: [coreEntry08("internal")],
     packages: ["@comvi/core", "@comvi/solid"],
@@ -204,7 +190,6 @@ const CASES = [
   },
   {
     name: "solid-format",
-    sentinels: "absent",
     absentModules: CORE_SUBPATHS_08.filter((f) => !f.endsWith("format")),
     presentModules: [SOLID_FORMAT_08, coreEntry08("format")],
     devOnlyText: [SOLID_DEV_TEXT],
@@ -214,7 +199,6 @@ const CASES = [
   {
     name: "svelte-default",
     bundlers: ["vite"],
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, SVELTE_FORMAT_08],
     presentModules: [CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/svelte"],
@@ -224,7 +208,6 @@ const CASES = [
     // `/format` reaches the instance through the binding's cell alone: no `<T>` in its graph.
     name: "svelte-format",
     bundlers: ["vite"],
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08.filter((f) => !f.endsWith("format")), SVELTE_T_08],
     presentModules: [SVELTE_FORMAT_08, coreEntry08("format")],
     packages: ["@comvi/core", "@comvi/svelte"],
@@ -239,7 +222,6 @@ const CASES = [
     name: "next-server-on-default",
     target: "server",
     conditions: ["react-server"],
-    sentinels: "absent",
     absentModules: [...CORE_SUBPATHS_08, REACT_FORMAT_08],
     presentModules: [coreEntry08("ssr"), CORE_INSTANCE_CHUNK_08],
     packages: ["@comvi/core", "@comvi/react", "@comvi/next"],
@@ -266,7 +248,6 @@ const CASES = [
     // Next's server half, its root's server build and the core subpaths the app does not name
     // stay out.
     name: "next-client-default",
-    sentinels: "absent",
     absentModules: [
       ...CORE_SUBPATHS_08,
       REACT_FORMAT_08,
@@ -289,7 +270,6 @@ const CASES = [
     name: "next-proxy",
     target: "server",
     noCore: true,
-    sentinels: "absent",
     absentModules: {
       default: [NEXT_CREATE_MIDDLEWARE_DEV, ...NEXT_PROXY_FORBIDDEN],
       "webpack:development": NEXT_PROXY_FORBIDDEN,
@@ -304,13 +284,7 @@ const CASES = [
     deps: ["react", "next"],
   },
 ];
-const ACTIVE_CASES = CASES.filter((testCase) => testCase.pending === undefined);
-const PENDING_CASES = CASES.filter((testCase) => testCase.pending !== undefined);
-if (ACTIVE_CASES.length === 0) {
-  console.log("bundler-matrix: every case is pending — nothing to run");
-  for (const testCase of PENDING_CASES) console.log(`SKIP  ${testCase.name} — ${testCase.pending}`);
-  process.exit(0);
-}
+const ACTIVE_CASES = CASES;
 const MODES = ["development", "production"];
 const BUNDLERS = ["webpack", "vite"];
 
@@ -344,7 +318,7 @@ function fail(message) {
 // `--from-registry <dist-tag>`: measure what npm actually serves instead of
 // the local dist — every tarball comes from
 // `npm pack @comvi/<pkg>@<tag>`, the dist precondition is skipped, and
-// everything downstream (R2 sideEffects gate, install, bundling, sentinels)
+// everything downstream (the sideEffects gate, install, bundling, the checks)
 // runs unchanged on those registry tarballs.
 const fromRegistryIdx = process.argv.indexOf("--from-registry");
 const FROM_REGISTRY = fromRegistryIdx === -1 ? null : process.argv[fromRegistryIdx + 1];
@@ -404,57 +378,23 @@ if (FROM_REGISTRY) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. R2 gate: every sideEffects entry must be an actually-packed dist file.
+// 2. The packed core is side-effect free (0.8).
 // ---------------------------------------------------------------------------
-console.log("\n=== Checking @comvi/core sideEffects array against packed dist files");
+console.log("\n=== Checking @comvi/core sideEffects");
 const coreTarball = tarballs["@comvi/core"];
-const tarList = execFileSync("tar", ["-tzf", coreTarball], { encoding: "utf8" })
-  .split("\n")
-  .filter(Boolean);
 const packedPkgJson = JSON.parse(
   execFileSync("tar", ["-xzf", coreTarball, "-O", "package/package.json"], {
     encoding: "utf8",
   }),
 );
 
-const sideEffects = packedPkgJson.sideEffects;
-// 0.8: tags are in the base (R3-11), so no chunk registers anything on import and the
-// whole package is side-effect free. The 0.7 array of registration chunks is gone.
-if (sideEffects !== false && (!Array.isArray(sideEffects) || sideEffects.length === 0)) {
-  fail(
-    `packed @comvi/core sideEffects must be false (0.8) or a non-empty array of registration chunks, got: ${JSON.stringify(sideEffects)}`,
-  );
+// 0.8: tags are in the base (R3-11): no chunk registers anything on import, and the whole
+// package is side-effect free.
+{
+  const problem = sideEffectsProblem(packedPkgJson.sideEffects);
+  if (problem) fail(problem);
+  console.log("sideEffects OK (false)");
 }
-const missing = (sideEffects || []).filter(
-  (entry) => !tarList.includes(`package/${entry.replace(/^\.\//, "")}`),
-);
-if (missing.length > 0) {
-  const emitted = tarList
-    .filter((f) => f.startsWith("package/dist/chunks/"))
-    .map((f) => `  ${f}`)
-    .join("\n");
-  fail(
-    `sideEffects entries not found in the packed tarball (registration chunk renamed?):\n` +
-      missing.map((m) => `  ${m}`).join("\n") +
-      `\nEmitted dist/chunks files:\n${emitted}`,
-  );
-}
-console.log(
-  sideEffects === false
-    ? "sideEffects OK (false: no registration chunk in 0.8)"
-    : `sideEffects OK (${sideEffects.length} entries all present in the tarball)`,
-);
-
-/**
- * Sentinel module IDs for the tag-registration graph, derived from the packed
- * `sideEffects` array itself (never a hand-copied list): a case's assertion is
- * "does the bundler's module graph contain one of these files", matched
- * against bundler-reported module identifiers — never against output text.
- */
-const SENTINEL_FRAGMENTS = (sideEffects || []).map((entry) =>
-  `@comvi/core/${entry.replace(/^\.\//, "")}`.split("/").join(path.sep),
-);
-console.log(`tag sentinels: ${SENTINEL_FRAGMENTS.length} module IDs derived from sideEffects`);
 
 // ---------------------------------------------------------------------------
 // 3. Install bundlers + tarballs into the standalone app (npm, no workspace).
@@ -555,10 +495,6 @@ function readModuleIds(bundler, outFile) {
  * A case field that is either one value for the whole matrix or a map keyed by
  * `"<bundler>:<mode>"` with a `default` fallback. Arrays are values, not maps.
  */
-function perMode(value, bundler, mode) {
-  if (value === undefined || typeof value === "string" || Array.isArray(value)) return value;
-  return value[`${bundler}:${mode}`] ?? value.default;
-}
 
 /** Where a case's bundle runs: "node" (no DOM) or "browser" (Chromium). See the header. */
 function runtimeOf(bundler, testCase) {
@@ -676,70 +612,16 @@ for (const bundler of BUNDLERS) {
       const runtime = runtimeOf(bundler, testCase);
       const { outFile, moduleIds } = bundle(bundler, mode, fixture, testCase.conditions, runtime);
 
-      // Export-condition check: dev builds must contain the dev-only core
-      // chunk marker, prod builds must not.
-      const content = fs.readFileSync(outFile, "utf8");
-      // A `noCore` case carries no core, so its condition is asserted on its
-      // own module IDs (`presentModules` / `absentModules`) instead.
-      const hasDevMarker = content.includes(DEV_MARKER);
-      if (!testCase.noCore && mode === "development" && !hasDevMarker) {
-        failures.push(`${label}: development condition not resolved (dev marker missing)`);
-      }
-      if (mode === "production" && hasDevMarker) {
-        failures.push(`${label}: production bundle contains the development build of core`);
-      }
-
-      // Per-case dev-only TEXT: the same string asserted in both directions,
-      // because a string missing everywhere would satisfy the absence alone.
-      const devTextWrong = (testCase.devOnlyText ?? []).filter(
-        (text) => content.includes(text) !== (mode === "development"),
-      );
-      if (devTextWrong.length > 0) {
-        failures.push(
-          mode === "development"
-            ? `${label}: development bundle is MISSING dev-only text ${devTextWrong
-                .map((t) => JSON.stringify(t))
-                .join(
-                  ", ",
-                )} — the "development" artifact of the binding was not resolved, so its IS_DEV diagnostics are dead`
-            : `${label}: production bundle CONTAINS dev-only text ${devTextWrong
-                .map((t) => JSON.stringify(t))
-                .join(", ")}`,
-        );
-      }
-
-      // Module-graph check: tag registration is pulled in exactly when the
-      // app asked for tags. Module IDs, never output-text substrings.
-      const expectTags = perMode(testCase.sentinels, bundler, mode);
-      const found = moduleIds.filter((id) =>
-        SENTINEL_FRAGMENTS.some((fragment) => id.includes(fragment)),
-      );
-      const sentinelsOk = expectTags === "present" ? found.length > 0 : found.length === 0;
-      if (!sentinelsOk) {
-        failures.push(
-          `${label}: tag sentinel modules expected ${expectTags}, found ${
-            found.length > 0 ? found.join(", ") : "none"
-          }`,
-        );
-      }
-
-      // Case-specific absences: module-ID fragments the graph must not
-      // contain at all.
-      const leaked = (perMode(testCase.absentModules, bundler, mode) ?? []).flatMap((fragment) =>
-        moduleIds.filter((id) => id.includes(fragment)),
-      );
-      if (leaked.length > 0) {
-        failures.push(`${label}: modules expected absent, found ${leaked.join(", ")}`);
-      }
-
-      // Case-specific presences: fragments the graph MUST contain. An absence
-      // assertion alone cannot tell "correctly excluded" from "never built".
-      const absent = (perMode(testCase.presentModules, bundler, mode) ?? []).filter(
-        (fragment) => !moduleIds.some((id) => id.includes(fragment)),
-      );
-      if (absent.length > 0) {
-        failures.push(`${label}: modules expected present, none matched ${absent.join(", ")}`);
-      }
+      const problems = bundleProblems({
+        testCase,
+        bundler,
+        mode,
+        label,
+        content: fs.readFileSync(outFile, "utf8"),
+        moduleIds,
+        devMarker: DEV_MARKER,
+      });
+      failures.push(...problems);
 
       const exec =
         runtime === "browser"
@@ -747,28 +629,17 @@ for (const bundler of BUNDLERS) {
           : execInNode(outFile, fixture);
       const ran = exec.ok;
       if (!ran) failures.push(`${label}: bundle execution failed in ${runtime} ${exec.output}`);
-      const ok =
-        ran &&
-        sentinelsOk &&
-        leaked.length === 0 &&
-        absent.length === 0 &&
-        devTextWrong.length === 0;
+      const ok = ran && problems.length === 0;
       results.push(`${ok ? "PASS" : "FAIL"}  ${label}`);
-      console.log(`${ok ? "PASS" : "FAIL"}  ${label} [tags ${expectTags}, ran in ${runtime}]`);
+      console.log(`${ok ? "PASS" : "FAIL"}  ${label} [ran in ${runtime}]`);
     }
   }
 }
 await browser?.close();
 
-for (const testCase of PENDING_CASES) {
-  console.log(`SKIP  ${testCase.name} — pending: ${testCase.pending}`);
-}
-
 fs.rmSync(packDir, { recursive: true, force: true });
 
-console.log(
-  `\n=== Bundler matrix summary (${results.length} combinations, ${PENDING_CASES.length} pending case(s) skipped)`,
-);
+console.log(`\n=== Bundler matrix summary (${results.length} combinations)`);
 if (failures.length > 0) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n\n"));
   process.exit(1);
