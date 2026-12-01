@@ -237,8 +237,18 @@ function formatQuery(query: HrefObject["query"]): string {
 }
 
 /**
+ * `""` (a string, or an object href whose `pathname` is `""`) is "no URL" (lot D2 fix round
+ * S5): what the path functions return where a page has none. It stays `""` through every API,
+ * so it never becomes the home page; the root is written `"/"`.
+ */
+export const isNoUrl = (href: unknown): boolean =>
+  href === "" ||
+  (typeof href === "object" && href !== null && (href as { pathname?: unknown }).pathname === "");
+
+/**
  * Any href a navigation function takes (a string or an object) as the URL string in
  * `locale`: a template through {@link templateUrl}, anything else through the string path.
+ * `""` is "no URL" ({@link isNoUrl}).
  */
 export function urlOf(
   routing: Routing | null | undefined,
@@ -247,6 +257,7 @@ export function urlOf(
   op: 0 | 1 | 2 = 0,
   values?: LocaleParamsValue<string>,
 ): string {
+  if (isNoUrl(href)) return "";
   if (typeof href !== "string") {
     const { pathname, suffix } = objectParts(href);
     const key = templateKey(routing, href);
@@ -409,6 +420,7 @@ export const localizeHref = (
 ): string => {
   if (isExternalHref(href)) return href;
   if (isRelativeFragmentOrQuery(href)) return href;
+  if (isNoUrl(href)) return ""; // S5
   if (!routing) {
     const normalized = normalizePath(href);
     return `/${locale}${normalized === "/" ? "" : normalized}`;

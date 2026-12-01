@@ -19,5 +19,5 @@
     }
   },
   "include": ["src/**/*", "tests/**/*.ts", "tests/**/*.tsx"],
-  "exclude": ["node_modules", "dist", "tests/types/**", "tests/dist/**"]
+  "exclude": ["node_modules", "dist", "tests/types/**", "tests/types-next15/**", "tests/dist/**"]
 }

@@ -84,6 +84,7 @@ import {
   compilePathnames,
   encodeSegment,
   finishUrl,
+  redirectStatus,
   resolveAcceptLanguage,
   hasUrl,
   impliesDefault,
@@ -108,6 +109,8 @@ import {
   type LocalePrefixMode,
   type LocaleParams,
   type PathnamesMap,
+  prefixUse,
+  type LocaleVia,
   type RoutingShape,
 } from "../src/index";
 import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
@@ -152,6 +155,8 @@ export interface Config {
   trailingSlash?: boolean;
   /** routing contract 5.6: custom prefixes (never under `never`, where they are inert) */
   prefixes?: Record<string, string>;
+  /** routing contract 5.9; unset: 307 */
+  redirectStatusCode?: 308;
 }
 
 /**
@@ -750,6 +755,27 @@ const refSlash = (config: Config, text: string, prefix: string) => {
 const sameUrl = (a: string, b: string) => a === b || a + "/" === b || a === b + "/";
 
 /**
+ * 5.9 from the request, written apart from the core: the configured status only where the URL
+ * alone decides the answer: the locale is the request's prefix and the target keeps a prefix
+ * (not a detector, not a reselection), or the default an unprefixed path implies; else 307.
+ */
+function refCode(
+  config: Config,
+  urlLocale: string | undefined,
+  detector: string | undefined,
+  reselected: boolean,
+  locale: string,
+): number {
+  const code = config.redirectStatusCode;
+  if (!code || detector || reselected) return 307;
+  // (5.11: a kept default's prefix is a prefix the target keeps)
+  const prefixed =
+    refPrefixed(config, locale) || (config.mode === "prefix_and_default" && urlLocale === locale);
+  if (urlLocale) return prefixed ? code : 307;
+  return refImplied(config) ? code : 307;
+}
+
+/**
  * A URL in a locale under the mode, from the text: the prefix where the mode has one. `kept`:
  * the request carried the default's prefix under `prefix_and_default` (5.11), which stays.
  */
@@ -797,7 +823,9 @@ function refOutcome(
   if (hit.t === 2) {
     if (chosen.urlLocale) return "404";
     const own = refSlash(config, refFill(hit.key, hit.captures), "");
-    return sameUrl(own, chosen.rest) ? `bypass ${hit.key}` : `307 ${own} bypass ${hit.key}`;
+    return sameUrl(own, chosen.rest)
+      ? `bypass ${hit.key}`
+      : `307 ${own} [${refCode(config, chosen.urlLocale, detector, false, chosen.locale)}] bypass ${hit.key}`;
   }
   let locale = chosen.locale;
   if (hit.t === 1) {
@@ -829,7 +857,8 @@ function refOutcome(
     kept,
   );
   const status = sameUrl(want, path) ? 200 : 307;
-  return `${status} ${status === 307 ? want : ""} ${locale} ${id}${hit.t === 0 ? ` via ${hit.via}` : ""}`;
+  const code = refCode(config, chosen.urlLocale, detector, hit.t === 1, locale);
+  return `${status} ${status === 307 ? `${want} [${code}]` : ""} ${locale} ${id}${hit.t === 0 ? ` via ${hit.via}` : ""}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -838,7 +867,10 @@ function refOutcome(
 // ---------------------------------------------------------------------------
 
 interface Answer {
+  /** 307: any redirect (its HTTP status is `code`) */
   status: 200 | 307 | 404;
+  /** 5.9: the HTTP status of a redirect */
+  code?: number;
   location?: string;
   /** the page the request resolved to (for a 307: the page it promised); `via` 0: reselected */
   page?: { key: string; captures: Captures; via: number };
@@ -846,6 +878,10 @@ interface Answer {
   /** 5.3: the key of the page outside i18n the request bypasses i18n for (a 200) */
   bypass?: string;
 }
+
+/** 5.9: the model's status rule, the core's (a plant swaps it). */
+// eslint-disable-next-line prefer-const -- a plant swaps it
+let statusRule = redirectStatus;
 
 /** The model's ONE reselection (B.4): `ok` is "the page has a URL there"; a plant swaps it. */
 // eslint-disable-next-line prefer-const -- a plant swaps it
@@ -880,6 +916,15 @@ function middleware(
     (impliesDefault(mode) && config.redirectOn !== "all"
       ? routing.defaultLocale
       : (cookie ?? slugLocale(c, rest) ?? routing.defaultLocale));
+  // How the locale was chosen (5.9): the detector, the prefix, the implied default, else a
+  // source.
+  const via: LocaleVia = detector
+    ? "custom"
+    : urlLocale
+      ? "path"
+      : impliesDefault(mode) && config.redirectOn !== "all"
+        ? "implied"
+        : "detected";
   // The adapter passes `U` (all locales under `never`) and the core decides (B1r item 3:
   // the amended step 4 applies with a prefix too). `asWritten` models design note D.1 as
   // first written, which withheld `U` from a prefixed request: `/en/a/a/d` then passed
@@ -898,7 +943,13 @@ function middleware(
     const own = finishUrl({ ...routing, localePrefix: "never" }, pathOf(c, r, locale)!, locale);
     return sameUrl(own, rest)
       ? { status: 200, locale, bypass: r.key }
-      : { status: 307, location: own, locale, bypass: r.key };
+      : {
+          status: 307,
+          code: statusRule(via, false, config.redirectStatusCode),
+          location: own,
+          locale,
+          bypass: r.key,
+        };
   }
   let page: Answer["page"] =
     r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
@@ -939,20 +990,37 @@ function middleware(
   });
   // Both adapters compare ignoring one trailing slash (Next's middleware, Nuxt's C.4): a
   // request with one is answered where it stands (B1r3: the router then sees it).
-  return sameUrl(want, path)
-    ? { status: 200, page, locale }
-    : { status: 307, location: want, page, locale };
+  if (sameUrl(want, path)) return { status: 200, page, locale };
+  // 5.9, after the cookie decision (the adapters' rule, S2 included): a redirect that drops
+  // the prefix counts as writing; one that keeps the path's locale prefix writes nothing; any
+  // other writes where the cookie differs (a document load in the model).
+  const reselected = page?.via === 0;
+  // (5.11: a prefix `incomingOp` keeps is not dropped)
+  const drops =
+    !!urlLocale &&
+    prefixUse(mode, locale === routing.defaultLocale) !== 1 &&
+    incomingOp(routing, urlLocale, locale) !== 1;
+  const keeps = via === "path" && !reselected && !drops;
+  const writes = !keeps && !reselected && via !== "implied" && cookie !== locale;
+  const code = statusRule(
+    reselected ? "detected" : via,
+    writes || drops,
+    config.redirectStatusCode,
+  );
+  return { status: 307, code, location: want, page, locale };
 }
 
 /** A first response in the reference's words ({@link refOutcome}). */
 function outcome(a: Answer): string {
   if (a.bypass)
-    return a.status === 307 ? `307 ${a.location} bypass ${a.bypass}` : `bypass ${a.bypass}`;
+    return a.status === 307
+      ? `307 ${a.location} [${a.code}] bypass ${a.bypass}`
+      : `bypass ${a.bypass}`;
   if (a.status === 404) return "404";
   if (!a.page) return `unmapped ${a.locale}`;
   const id = JSON.stringify([a.page.key, Object.entries(a.page.captures).sort()]);
   const status = a.status === 307 ? 307 : 200;
-  return `${status} ${status === 307 ? a.location : ""} ${a.locale} ${id}${a.page.via ? ` via ${a.page.via}` : ""}`;
+  return `${status} ${status === 307 ? `${a.location} [${a.code}]` : ""} ${a.locale} ${id}${a.page.via ? ` via ${a.page.via}` : ""}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1235,6 +1303,10 @@ export interface GateResult {
   /** 5.7: redirect targets and template URLs requested again, under `true` and `false` */
   slashOn: number;
   slashOff: number;
+  /** 5.7's dot rule under `true`: a URL whose last segment has a dot, generated and read back */
+  slashDot: number;
+  /** 5.9 (n): configured statuses checked against every other cookie */
+  permanentChecked: number;
   failures: string[];
 }
 
@@ -1283,6 +1355,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     hasUrlChecked: 0,
     slashOn: 0,
     slashOff: 0,
+    slashDot: 0,
+    permanentChecked: 0,
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -1449,6 +1523,18 @@ function defects(config: Config, result?: GateResult): string[] {
             if (first.locale !== cookie && first.locale !== locales[0]) result.reselectedHeader++;
           }
         }
+        // (n) 5.9: a configured (permanent) status only for a target that is a function of the
+        // URL alone: every other cookie gets the same redirect with the same status.
+        if (first.status === 307 && first.code !== 307 && !detector) {
+          if (result) result.permanentChecked++;
+          for (const other of [...locales, undefined]) {
+            const again = middleware(config, c, path, other);
+            if (again.location !== first.location || again.code !== first.code)
+              out.push(
+                `(n) ${path} [cookie ${cookie}] is ${first.code} to ${first.location}, but with cookie ${other} it is ${outcome(again)}`,
+              );
+          }
+        }
         if (first.status === 404) continue;
         if (first.status === 200) {
           if (
@@ -1505,6 +1591,8 @@ function defects(config: Config, result?: GateResult): string[] {
         const second = middleware(config, c, want, first.locale, false, detector);
         if (result && config.trailingSlash !== undefined)
           result[config.trailingSlash ? "slashOn" : "slashOff"]++;
+        if (result && config.trailingSlash === true && want.split("/").pop()!.includes("."))
+          result.slashDot++;
         if (second.status !== 200) {
           out.push(
             `(a) ${path} [cookie ${cookie}${detector ? `, detector ${detector}` : ""}] -> 307 ${want} -> 307 ${second.location}: a second redirect`,
@@ -1881,6 +1969,8 @@ function defects(config: Config, result?: GateResult): string[] {
           const back = middleware(config, c, url, locale);
           if (result && config.trailingSlash !== undefined)
             result[config.trailingSlash ? "slashOn" : "slashOff"]++;
+          if (result && config.trailingSlash === true && url.split("/").pop()!.includes("."))
+            result.slashDot++;
           const ok = refOutside(config, key)
             ? back.bypass === key
             : back.status === 200 &&
@@ -1928,7 +2018,7 @@ function defects(config: Config, result?: GateResult): string[] {
 
 /** Decoded parameter values the template-href check (l) draws from: a slash, a percent sign,
  * readable text, a locale code, a space, dot segments, the empty value, literals of the map. */
-const HREF_SCALARS = ["a", "a/b", "100%", "ü", "de", "x y", ".", "..", "", "c"];
+const HREF_SCALARS = ["a", "a/b", "100%", "ü", "de", "x y", ".", "..", "", "c", "v1.2"];
 const HREF_LISTS = [["a"], ["a/b", "c"], [], ["."], ["a", ""], ["b", "c"], ["de", "x"]];
 
 /**
@@ -2341,6 +2431,8 @@ export function corpus(): Config[] {
     // 5.7 on two of every four generated configurations, every mode: true, false, unset
     if (i >= 10 && i % 4 === 1) config.trailingSlash = true;
     if (i >= 10 && i % 4 === 2) config.trailingSlash = false;
+    // 5.9 on one of every five, crossing the above
+    if (i >= 10 && i % 5 === 3) config.redirectStatusCode = 308;
   });
   // 5.11: `prefix_and_default` copies of a third of the generated as-needed configurations,
   // appended (the corpus above is unchanged), each with its original's `redirectOn` (half of
@@ -2365,10 +2457,23 @@ export function corpus(): Config[] {
     if (prefixRng() < 0.3) prefixes[pick(others)] = "/" + pick(["r", "p2", "x"]);
     out.push({ ...config, prefixes });
   }
+  // 5.7's dot rule: pages whose literal last segment has a dot, in every mode, under `true`
+  // (appended, so the corpus above is unchanged)
+  for (const mode of ["always", "as-needed", "never"] as const)
+    out.push({
+      grammar: "next",
+      locales: ["en", "de"],
+      mode,
+      map: { "/a.b": { de: "/c.d" }, "/b/[x]": { de: "/d/[x]" } },
+      trailingSlash: true,
+      redirectStatusCode: 308,
+    });
   return out;
 }
 
-describe("the property gate (design note F.2 #1)", () => {
+// Heavy: the whole model over every URL of each alphabet. The work is counted (the floors);
+// the time is the machine's, and a loaded machine passed the default 5 s per test.
+describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
   const result = runGate(corpus());
 
   it("a-f hold on every accepted configuration", () => {
@@ -2422,6 +2527,8 @@ describe("the property gate (design note F.2 #1)", () => {
       "hasUrlChecked",
       "slashOn",
       "slashOff",
+      "slashDot",
+      "permanentChecked",
     ] as const)
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)

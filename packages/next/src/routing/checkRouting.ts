@@ -20,12 +20,14 @@ export function checkRouting(config: Routing): void {
   checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
   // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
-  // a Next build (tests), where nothing is checked.
+  // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined
+  // as `__NEXT_MANUAL_TRAILING_SLASH`, same file) Next redirects nothing: no check (N2).
   const next = process.env.__NEXT_TRAILING_SLASH as unknown;
+  const manual = String(process.env.__NEXT_MANUAL_TRAILING_SLASH as unknown) === "true";
   checkFrameworkSlash(
     "@comvi/next",
     config.trailingSlash,
-    next === undefined ? undefined : String(next) === "true",
+    next === undefined || manual ? undefined : String(next) === "true",
     "next.config `trailingSlash`",
   );
   warnDottedPaths(config);

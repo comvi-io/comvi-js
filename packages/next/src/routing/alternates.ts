@@ -10,6 +10,7 @@ import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
 import {
   alternatesWith,
   hrefOf,
+  isNoUrl,
   objectParts,
   pageAlternates,
   templateKey,
@@ -57,6 +58,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     );
   }
   const langs = localePrefix !== "never";
+  // `""` is "no URL" (S5): a page with no URL has no alternates.
+  if (isNoUrl(href)) return {};
   // A template (5.5): the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
     // The one normalization of an object href (fix round item 6); a template only for a

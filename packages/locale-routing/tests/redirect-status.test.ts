@@ -65,3 +65,10 @@ describe("the option", () => {
     ).toThrow("[@comvi/nuxt] `comvi.redirectStatusCode` is not available yet");
   });
 });
+
+describe("N1: production fails safe (no development check runs there)", () => {
+  it.each([200, 304, "308", 0, true])("a configured %j outside the five is 307", (value) => {
+    expect(redirectStatus("path", false, value as never)).toBe(307);
+    expect(redirectStatus("implied", false, value as never)).toBe(307);
+  });
+});

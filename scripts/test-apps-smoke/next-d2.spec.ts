@@ -8,7 +8,7 @@ import { test as base, expect, type APIResponse, type Page } from "@playwright/t
  *
  * - 5.7: Next's own trailing slash and ours agree, so a generated URL takes no extra hop
  *   (Next's own 308 only where a URL without the slash is typed); every `Location`, link,
- *   canonical and hreflang carries the base path once and the slash; the 404 rewrite, the page
+ *   canonical and hreflang carry the slash and, through `metadataBase`, the base path; the 404 rewrite, the page
  *   outside i18n and the inert link keep working;
  * - 5.9: a redirect whose locale is the path's and that writes no cookie is 308; the others 307;
  *   after the browser cached the 308, the named switch still writes its locale;
@@ -64,10 +64,11 @@ test("5.7 + 5.9: a generated URL takes no extra hop; the path-locale redirect is
   });
   expect(second.status()).toBe(200);
   const html = await second.text();
-  // canonical and hreflang carry the slash; the base path is the app's `metadataBase`, which
-  // Next resolves them against (Comvi adds none to a path, routing contract 2.5)
-  expect(html).toContain(`<link rel="canonical" href="https://example.com/de/p/ueber-uns/"`);
-  expect(html).toMatch(/hrefLang="en" href="https:\/\/example\.com\/p\/about\/"/i);
+  // canonical and hreflang carry the slash; the base path comes from the app's `metadataBase`
+  // (`https://example.com/base` in this build), whose pathname Next joins: Comvi adds none to a
+  // path (routing contract 2.5)
+  expect(html).toContain(`<link rel="canonical" href="https://example.com${BASE}/de/p/ueber-uns/"`);
+  expect(html).toMatch(/hrefLang="en" href="https:\/\/example\.com\/base\/p\/about\/"/i);
   // a <Link> in the server HTML: the base path (Next's) once and the slash (ours)
   expect(html).toContain(`href="${BASE}/de/p/artikel/hello/"`);
   // Next's own slash redirect is a separate 308 only for a URL typed without the slash
@@ -76,16 +77,46 @@ test("5.7 + 5.9: a generated URL takes no extra hop; the path-locale redirect is
   expect(at(typed)).toBe(`${BASE}/de/p/ueber-uns/`);
 });
 
-test("5.9: the redirects whose locale is not the path's, or that write a cookie, stay 307", async ({
+test("5.7: the dot rule on real Next: a slug with a dot gets no slash, and Next takes no hop", async ({
   request,
 }) => {
-  // the cookie written (cookie en, the path names de)
-  const writes = await request.get(`${BASE}/de/p/about/`, {
+  const first = await request.get(`${BASE}/de/p/readme/`, {
+    maxRedirects: 0,
+    headers: { ...doc, cookie: "comvi_locale=de" },
+  });
+  expect([first.status(), at(first)]).toEqual([308, `${BASE}/de/p/liesmich.json`]);
+  const page = await request.get(at(first)!, {
+    maxRedirects: 0,
+    headers: { ...doc, cookie: "comvi_locale=de" },
+  });
+  expect(page.status()).toBe(200);
+});
+
+test("5.9: a prefix-keeping path-locale redirect writes no cookie and is 308 for every client (S2); the other classes stay 307", async ({
+  request,
+  playwright,
+}) => {
+  // S2: another cookie (en) and the path naming de: the redirect keeps the prefix, so it
+  // writes no cookie and is 308; its target, the German page, records de
+  const other = await request.get(`${BASE}/de/p/about/`, {
     maxRedirects: 0,
     headers: { ...doc, cookie: "comvi_locale=en" },
   });
-  expect(writes.status()).toBe(307);
-  expect(cookieOf(writes).join()).toContain("comvi_locale=de");
+  expect([other.status(), cookieOf(other)]).toEqual([308, []]);
+  const target = await request.get(at(other)!, {
+    maxRedirects: 0,
+    headers: { ...doc, cookie: "comvi_locale=en" },
+  });
+  expect(target.status()).toBe(200);
+  expect(cookieOf(target).join()).toContain("comvi_locale=de");
+  // a client with no cookie and no Sec-Fetch-Dest (curl, a crawler): a fresh context, no jar
+  const fresh = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
+  const bare = await fresh.get(`${BASE}/de/p/about/`, {
+    maxRedirects: 0,
+    headers: { "accept-language": "en" },
+  });
+  expect([bare.status(), at(bare), cookieOf(bare)]).toEqual([308, `${BASE}/de/p/ueber-uns/`, []]);
+  await fresh.dispose();
   // the default locale's prefix dropped (the named switch), no cookie written this time
   const drops = await request.get(`${BASE}/en/p/about/`, {
     maxRedirects: 0,

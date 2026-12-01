@@ -6,6 +6,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useLocaleParamsStore, useRoutingConfig, type LocaleParamsStore } from "./context";
 import {
   getCanonicalPathname,
+  isNoUrl,
   stripLocalePrefix,
   switchLocalePath,
   urlOf,
@@ -140,7 +141,7 @@ export function useLocalizedRouter(): LocalizedRouter {
       const target = targetLocale ?? locale;
       // `""` is a path function's "no URL" (`useSwitchLocalePath`): nothing, with or without a
       // locale (X2).
-      if (href === "") return null;
+      if (isNoUrl(href)) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
       const url = urlOf(
         isSwitch ? getSwitchRouting(routing) : routing,
@@ -180,7 +181,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   const prefetch = useCallback(
     (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
-      if (href === "") return; // "no URL" (X2)
+      if (isNoUrl(href)) return; // "no URL" (X2, S5)
       const localizedHref = urlOf(routing, href, target ?? locale);
       if (localizedHref === "")
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);

@@ -128,9 +128,10 @@ describe("routing helpers", () => {
     expect(getCanonicalPathname("/ueber-uns", ROUTING_DE_ONLY, "de")).toBe("/about");
   });
 
-  it("treats an empty href as the root path", () => {
-    expect(localizeHref("", "de", ROUTING_DE_ONLY)).toBe("/de");
-    expect(localizeUrlObject({ pathname: "" }, "de")).toEqual({ pathname: "/de" });
+  it('an empty href is "no URL", not the root (lot D2 fix round S5; was the root)', () => {
+    expect(localizeHref("", "de", ROUTING_DE_ONLY)).toBe("");
+    expect(localizeHref("", "de")).toBe("");
+    expect(localizeUrlObject({ pathname: "" }, "de")).toEqual({ pathname: "" });
   });
 
   it("resolves an empty pathname to the root route", () => {

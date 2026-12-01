@@ -5,8 +5,12 @@
 // `createGetI18n` is not used and keeps this import, external, where it is.
 import "server-only";
 import { cache, createElement, Fragment } from "react";
-import { headers } from "next/headers.js";
-import { notFound } from "next/navigation.js";
+// Bare, as Next documents them (lot D2 fix round B1): Next resolves the bare names to its
+// server-layer modules in Route Handlers and metadata routes (`sitemap.ts`, `robots.ts`,
+// `opengraph-image`); `next/navigation.js` bypasses that alias and fails `next build` there under
+// Turbopack. The `react-server` build only: plain Node never loads this module.
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import { createI18n, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import { core } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
