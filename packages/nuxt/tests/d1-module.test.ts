@@ -260,7 +260,7 @@ describe("5.4 the module key domains", () => {
     ).catch((e: Error & { code?: string }) => e);
     expect((error as { code?: string }).code).toBe("domains_generate");
     expect((error as Error).message).toBe(
-      "[@comvi/nuxt] `comvi.domains` cannot be used with `nuxt generate`: each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
+      "[@comvi/nuxt] `comvi.domains` cannot be used with a page rendered once for every host (`nuxt generate`, a prerendered or cached page): each domain must be served by a server that reads the request's host. Build with `nuxt build`, or remove `comvi.domains`.",
     );
     await expect(setup({}, nuxtStub({ _generate: true }))).resolves.toBeDefined();
   });
@@ -383,5 +383,85 @@ describe("5.9 the module key alternateLinks", () => {
     { alternateLinks: true, domains: DOMAINS },
   ])("builds: %j", async (options) => {
     await expect(setup(options)).resolves.toBeDefined();
+  });
+});
+
+describe("fix round B1/S6: no page rendered once for every host under domains", () => {
+  const D = [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }];
+  it.each([
+    [
+      "prerender.routes",
+      { prerender: { routes: ["/api/x", "/about"] } },
+      '`nitro.prerender.routes` has "/about"',
+    ],
+    ["crawlLinks", { prerender: { crawlLinks: true } }, "`nitro.prerender.crawlLinks`"],
+    [
+      "routeRules prerender",
+      { routeRules: { "/blog/**": { prerender: true } } },
+      '`routeRules["/blog/**"].prerender`',
+    ],
+    ["routeRules swr", { routeRules: { "/x": { swr: 60 } } }, '`routeRules["/x"].swr`'],
+    ["routeRules isr", { routeRules: { "/x": { isr: true } } }, '`routeRules["/x"].isr`'],
+    [
+      "routeRules cache",
+      { routeRules: { "/x": { cache: { maxAge: 60 } } } },
+      '`routeRules["/x"].cache`',
+    ],
+  ])("%s is domains_generate", async (_n, nitro, text) => {
+    const { checkStatic } = await import("../src/routes");
+    let error: (Error & { code?: string }) | undefined;
+    try {
+      checkStatic(nitro as never, D);
+    } catch (e) {
+      error = e as Error & { code?: string };
+    }
+    expect(error?.code).toBe("domains_generate");
+    expect(error?.message).toContain(text);
+  });
+
+  it("server routes, internals, `cache: false` and an app without domains pass", async () => {
+    const { checkStatic } = await import("../src/routes");
+    const ok = {
+      prerender: { routes: ["/api/sitemap.xml", "/_robots.txt", "/__nuxt_error"] },
+      routeRules: { "/api/**": { swr: 60, prerender: true }, "/x": { cache: false } },
+    };
+    expect(() => checkStatic(ok as never, D)).not.toThrow();
+    expect(() =>
+      checkStatic({ routeRules: { "/x": { swr: 60 } } } as never, undefined),
+    ).not.toThrow();
+  });
+
+  it("a page a prerender rendered (use-hosts' refusal) stops the build, naming it", async () => {
+    const { checkPrerendered } = await import("../src/routes");
+    const { PRERENDER_REFUSED } = await import("../src/runtime/routing/use-hosts");
+    const failed = [
+      { route: "/about", error: { statusMessage: PRERENDER_REFUSED } },
+      { route: "/x", error: { statusMessage: "Not Found" } },
+    ];
+    expect(() => checkPrerendered(failed, PRERENDER_REFUSED)).toThrow("(prerendered: /about)");
+    expect(() => checkPrerendered(failed.slice(1), PRERENDER_REFUSED)).not.toThrow();
+  });
+
+  it("the module reads the refusal by the runtime's own text", async () => {
+    const source = (await import("node:fs")).readFileSync(join(HERE, "../src/module.ts"), "utf8");
+    const { PRERENDER_REFUSED } = await import("../src/runtime/routing/use-hosts");
+    expect(source).toContain(
+      `checkPrerendered(failedRoutes, ${JSON.stringify(PRERENDER_REFUSED)})`,
+    );
+  });
+
+  it("the module checks Nitro's final config and hooks the prerender only with domains", async () => {
+    const stub = await setup({
+      domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }],
+    });
+    expect(() => stub.hooks.get("nitro:config")!({ routeRules: { "/x": { swr: 1 } } })).toThrow(
+      '`routeRules["/x"].swr`',
+    );
+    expect(stub.hooks.has("nitro:init")).toBe(true);
+    const plain = await setup({});
+    expect(() =>
+      plain.hooks.get("nitro:config")!({ routeRules: { "/x": { swr: 1 } } }),
+    ).not.toThrow();
+    expect(plain.hooks.has("nitro:init")).toBe(false);
   });
 });

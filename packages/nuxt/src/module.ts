@@ -52,6 +52,8 @@ import {
   checkRequired,
   checkRouterSlash,
   checkGenerate,
+  checkPrerendered,
+  checkStatic,
   generateRoutes,
   type GenerateState,
   type NuxtLayer,
@@ -624,6 +626,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         ): void;
       }
     ).hook("nitro:config", (nitroConfig) => {
+      // B1/S6: no page rendered once for every host under domains (what the config shows)
+      checkStatic(nitroConfig as Parameters<typeof checkStatic>[0], domains);
       nitroConfig.virtual = {
         ...nitroConfig.virtual,
         "#comvi/detection": detectionContents,
@@ -631,6 +635,31 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         "#comvi/hosts": nitroHostsContents,
       };
     });
+
+    // B1: a page a prerender renders under domains answers `PRERENDER_REFUSED` (use-hosts):
+    // Nitro would log it and go on (`failOnError` is off by default); the build stops instead.
+    if (domains)
+      (
+        nuxt as unknown as {
+          hook(
+            name: "nitro:init",
+            fn: (nitro: {
+              hooks: {
+                hook(
+                  name: "prerender:done",
+                  fn: (o: {
+                    failedRoutes: { route: string; error?: { statusMessage?: string } }[];
+                  }) => void,
+                ): void;
+              };
+            }) => void,
+          ): void;
+        }
+      ).hook("nitro:init", (nitro) => {
+        nitro.hooks.hook("prerender:done", ({ failedRoutes }) =>
+          checkPrerendered(failedRoutes, "comvi domains_generate"),
+        );
+      });
 
     addPlugin({ src: resolve("./runtime/plugin"), mode: "all" });
 

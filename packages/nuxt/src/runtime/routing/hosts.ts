@@ -48,6 +48,9 @@ export function hostsFor(use: readonly RoutingPlugin[], data: HostsData) {
     /** The request's host by the one rule (`Host`; `X-Forwarded-Host` with `trustForwardedHost`). */
     host: (header: (name: string) => string | null | undefined): string | undefined =>
       requestHost(header("host"), header("x-forwarded-host"), data.trustForwardedHost),
+    /** A configured domain (exact, port included, without case). */
+    known: (host: string | undefined): boolean =>
+      !!host && !!data.domains?.some((d) => d.domain.toLowerCase() === host.toLowerCase()),
     /** Set up once per request (cheap: closures), for a request on `host`. */
     request(
       routing: Routing,

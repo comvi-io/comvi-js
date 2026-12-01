@@ -58,6 +58,11 @@ const D1 = DOMAINS
     : process.env.COMVI_E2E_PREFIXES === "1"
       ? { localePrefixes: { "de-AT": "/at", uk: "/v1.ua" } }
       : {};
+/**
+ * comvi-e2e: fix round B1/S6, a page rendered once for every host under domains, each form the
+ * build must refuse (`COMVI_E2E_STATIC`, a mustFail build of the domains stands).
+ */
+const STATIC = process.env.COMVI_E2E_STATIC;
 /** The small map of the `never` and the domains variants. */
 const SMALL = !!(NEVER || DOMAINS);
 
@@ -68,7 +73,13 @@ export default defineNuxtConfig({
   sourcemap: false,
   // A page one render serves to everyone (the e2e checks that a request carrying the
   // catalog header cannot store its 404 there).
-  routeRules: { "/cached": { swr: 60 }, "/uk/cached": { isr: 60 } },
+  // (cached pages cannot be used with domains: the domains variant has none, fix round S6)
+  routeRules: DOMAINS
+    ? {
+        ...(STATIC === "rule" ? { "/about": { prerender: true } } : {}),
+        ...(STATIC === "swr" ? { "/about": { swr: 60 } } : {}),
+      }
+    : { "/cached": { swr: 60 }, "/uk/cached": { isr: 60 } },
   vite: {
     plugins: [tailwindVitePlugin],
   },
@@ -144,11 +155,27 @@ export default defineNuxtConfig({
           const at = pages.findIndex((p) => p.file?.endsWith("[...slug].vue"));
           if (at >= 0) pages.splice(at, 1);
         },
+        // fix round B1: a page added to the prerender after the config is known (the runtime refusal)
+        ...(STATIC === "hook"
+          ? {
+              "prerender:routes"(ctx: { routes: Set<string> }) {
+                ctx.routes.add("/about");
+              },
+            }
+          : {}),
       }
     : {},
 
   // comvi-e2e: pages `nuxt generate` writes besides the crawl (lot C1 probes of `false` and `never`).
-  nitro: { prerender: { routes: process.env.COMVI_E2E_PRERENDER?.split(",") ?? [] } },
+  nitro: {
+    prerender: {
+      routes: [
+        ...(process.env.COMVI_E2E_PRERENDER?.split(",") ?? []),
+        ...(STATIC === "routes" ? ["/about"] : []),
+      ],
+      ...(STATIC === "crawl" ? { crawlLinks: true } : {}),
+    },
+  },
 
   devtools: { enabled: false },
   telemetry: false,

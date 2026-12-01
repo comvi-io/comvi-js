@@ -32,13 +32,15 @@ const importMetaSeam = {
     if (
       !code.includes("import.meta.server") &&
       !code.includes("import.meta.dev") &&
-      !code.includes("import.meta.hot")
+      !code.includes("import.meta.hot") &&
+      !code.includes("import.meta.prerender")
     )
       return null;
     return code
       .replaceAll("import.meta.server", "(globalThis.__COMVI_TEST_SERVER__ === true)")
       .replaceAll("import.meta.dev", "(globalThis.__COMVI_TEST_DEV__ === true)")
-      .replaceAll("import.meta.hot", "globalThis.__COMVI_TEST_HOT__");
+      .replaceAll("import.meta.hot", "globalThis.__COMVI_TEST_HOT__")
+      .replaceAll("import.meta.prerender", "(globalThis.__COMVI_TEST_PRERENDER__ === true)");
   },
 };
 

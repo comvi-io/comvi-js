@@ -479,7 +479,12 @@ function trustChecks() {
 }
 
 /** A domains stand (lot D1): the domains variant of `from`, installed like a floor, on the port. */
-const domainStand = (from, major, pins, { overrides = {}, trust = false, ...extra } = {}) => ({
+const domainStand = (
+  from,
+  major,
+  pins,
+  { overrides = {}, trust = false, forms = false, ...extra } = {},
+) => ({
   kind: "nuxt",
   framework: "nuxt",
   major,
@@ -493,19 +498,24 @@ const domainStand = (from, major, pins, { overrides = {}, trust = false, ...extr
     pins,
     overrides,
     env: { COMVI_E2E_DOMAINS: String(DOMAINS_PORT), ...(trust ? { COMVI_E2E_TRUST: "1" } : {}) },
-    // The plan: `nuxt generate` with domains is a build error.
+    // A page rendered once for every host is a build error with domains (the plan: `nuxt
+    // generate`; fix round B1/S6: each prerender and cache form, on both majors). The text
+    // without backticks: Nitro's logger drops them.
     mustFail: trust
       ? []
       : [
-          {
-            command: ["exec", "nuxi", "generate"],
-            env: {},
-            text: "`comvi.domains` cannot be used with `nuxt generate`",
-          },
+          { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
+          ...(forms
+            ? ["routes", "rule", "crawl", "swr", "hook"].map((form) => ({
+                env: { COMVI_E2E_STATIC: form },
+                text: STATIC_TEXT,
+              }))
+            : []),
         ],
   },
   checks: trust ? trustChecks() : domainChecks(),
 });
+const STATIC_TEXT = "cannot be used with a page rendered once for every host";
 
 /** `prefix_and_default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {
@@ -757,7 +767,12 @@ const APPS = {
   })(),
   // Lot D1: domains on `*.localhost` (5.4, 5.9), on both majors and both floors, and the trust
   // variant; prefix_and_default with the origin's Link header (5.11, 5.9); custom prefixes (5.6).
-  "nuxt4-domains": domainStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt4-domains": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    { overrides: { vite: "8.3.5" }, forms: true },
+  ),
   "nuxt4-domains-trust": domainStand(
     "nuxt4",
     4,
@@ -768,7 +783,7 @@ const APPS = {
     "nuxt",
     3,
     { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
-    { node: 22 },
+    { node: 22, forms: true },
   ),
   "nuxt-floor-domains": domainStand(
     "nuxt",

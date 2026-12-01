@@ -18,6 +18,8 @@ type NuxtRouteLike = {
 interface ImportMeta {
   dev: boolean;
   server: boolean;
+  /** Nitro's: the server build a prerender runs (`nuxi generate`, `routeRules` prerender) */
+  prerender?: boolean;
   hot?: {
     dispose(callback: () => void): void;
   };

@@ -391,3 +391,34 @@ describe("5.9 on the server Nuxt follows the middleware's redirect inside the sa
     expect(headers).toEqual({});
   });
 });
+
+describe("fix round B1/S6: the host on a render no domain asked for", () => {
+  it("a prerender of a page under domains answers the refusal the module turns into a build error", () => {
+    onPage("a.test", "en", "about", "/about");
+    vi.stubGlobal("__COMVI_TEST_PRERENDER__", true);
+    expect(() => useLocalePath()("/about", "fr")).toThrow(
+      expect.objectContaining({ statusCode: 500, statusMessage: "comvi domains_generate" }),
+    );
+  });
+
+  it('no Host (Nitro\'s cache wrapper): the server hands over "", and the browser renders as the server did', () => {
+    onPage("a.test", "en", "about", "/about");
+    setMockRequestHeaders({});
+    const server = useLocalePath()("/about", "de");
+    expect(useState("comvi:host").value).toBe("");
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    setHosts({ domains: DOMAINS }, false);
+    expect(useLocalePath()("/about", "de")).toBe(server);
+    expect(useState("comvi:host").value).toBe("");
+  });
+
+  it("development warns once a page renders for a host that is no domain", () => {
+    onPage("evil.test", "en", "about", "/about");
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    useLocalePath()("/about", "de");
+    useLocalePath()("/about", "fr");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('"evil.test", which is no domain');
+  });
+});
