@@ -492,10 +492,10 @@
         "gzipBytes": 7102,
         "measuredAt": "2026-12-01"
       },
-      "note": "Next 16 proxy.ts on the Node runtime (its default): the same documented graph as fw-next-middleware-edge, where Next inlines process.env.NEXT_RUNTIME as \"nodejs\" (probed: Next 16.4.5 Turbopack), so the build-time check of the server `defineRouting` stays in the bundle (it never runs: it is guarded by NEXT_PHASE, which is unset at runtime). Lot B-Next follow-up (2026-12-01, Node v24.22.1): measured 6,631 B, budget = ceil(6,631 × 1.05) = 6,963, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Next follow-up."
+      "note": "Next 16 proxy.ts on the Node runtime (its default): the same documented graph as fw-next-middleware-edge, where Next inlines process.env.NEXT_RUNTIME as \"nodejs\" (probed: Next 16.4.5 Turbopack), so the build-time check of the server `defineRouting` stays in the bundle (it never runs: it is guarded by NEXT_PHASE, which is unset at runtime). Lot B-Next follow-up (2026-12-01, Node v24.22.1): measured 6,631 B, budget = ceil(6,631 × 1.05) = 6,963, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Next follow-up. Core round 3 merged into B-Next (2026-12-01, Node v24.22.1): measured 7,102 B (+471: the core validator with its index and memo, +469 min+gz by the core report), budget 6,963 → 7458 = ceil(7,102 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 B-Next core round 3."
     },
     {
-      "name": "fw-nuxt-client Core round 3 merged into B-Next (2026-12-01, Node v24.22.1): measured 7,102 B (+471: the core validator with its index and memo, +469 min+gz by the core report), budget 6,963 → 7458 = ceil(7,102 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 B-Next core round 3.",
+      "name": "fw-nuxt-client",
       "entry": ["@comvi/nuxt/dist/runtime/plugin.js", "@comvi/vue", "@comvi/core"],
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
