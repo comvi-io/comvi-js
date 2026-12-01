@@ -6,13 +6,6 @@ import {
 } from "@comvi/locale-routing";
 import type { RoutingPlugin } from "./types";
 
-/**
- * The request header the middleware hands a Server Component the request's domain in: the
- * origin (`https://example.de`) when the host is a configured domain, `""` for another host (a
- * client's own value is replaced). Read by the server `<I18nProvider>` for the links it renders.
- */
-export const ORIGIN_HEADER = "x-comvi-origin";
-
 const wrapped: Plugin = {
   ...plugin,
   setup(routing, compiled) {

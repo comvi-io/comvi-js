@@ -112,6 +112,8 @@ const MIDDLEWARE_MODULES = [
   // app that does not import it ships none of its code (`zero bytes`, smoke and size rows)
   "dist/middleware/alternateLinks.js",
   "dist/middleware/createMiddleware.js",
+  // lot D1 C: the name of the request header that hands Server Components the domain
+  "dist/routing/headers.js",
 ];
 
 const MIDDLEWARE = app('export { createMiddleware } from "@comvi/next/middleware";');

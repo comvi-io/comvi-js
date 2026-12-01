@@ -5,8 +5,39 @@ import { extractLocaleFromPath, prefixUse, stripLocalePrefix } from "@comvi/loca
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
+import { basePath } from "./headers";
 
 const RoutingContext = createContext<Routing | null>(null);
+
+/** Where a URL of a locale goes (routing contract 5.4): the locale unprefixed there, the origin. */
+export interface Dest {
+  readonly d: string;
+  readonly o?: string;
+}
+/** The destination of a locale's URL by operation: 0 navigate, 1 named switch, 2 SEO. */
+export type DestOf = (locale: string, op: 0 | 1 | 2) => Dest;
+
+/**
+ * With domains (5.4), what the server provider computed for the request's domain (data, so a
+ * server render and the hydrating render agree): per locale the destinations of operations 0, 1
+ * and 2 (`t`), and the locales that share one unprefixed route table (`u`).
+ */
+export interface DestTable {
+  t: Record<string, readonly Dest[]>;
+  u?: readonly string[];
+}
+
+/** The routing's destinations in the browser, or `null` without domains. */
+export interface RoutingDest {
+  destOf: DestOf;
+  unprefixed?: readonly string[];
+}
+const DestContext = createContext<RoutingDest | null>(null);
+
+/** The destinations of the routing provider above (5.4), `null` without domains. */
+export function useRoutingDest(): RoutingDest | null {
+  return useContext(DestContext);
+}
 
 /** Translated parameter values a page gave (`<LocaleParams>`), with the path they are for. */
 export interface LocaleParamsEntry {
@@ -45,6 +76,8 @@ const ParamsContext = createContext<LocaleParamsStore | null>(null);
 
 export interface RoutingProviderProps {
   routing: RoutingConfig;
+  /** With domains: the server's table of destinations for the request's domain (5.4). */
+  dest?: DestTable;
   /** The locale the tree renders in: a new one means a navigation landed. */
   locale: string;
   children: React.ReactNode;
@@ -85,12 +118,6 @@ export function resetCommittedLocale(): void {
   committed = undefined;
 }
 
-/** The deployment base path Next inlines into its client bundles (`basePath` in next.config). */
-function basePath(): string {
-  const base = typeof process === "undefined" ? undefined : process.env.__NEXT_ROUTER_BASEPATH;
-  return base ? base.replace(/\/+$/, "") : "";
-}
-
 /**
  * The `pathnames` map this document saw last, with its JSON. The core compiles a map once
  * per object, but Next hands this provider a NEW object with the same content after a
@@ -108,8 +135,17 @@ function sameMap(routing: RoutingConfig): RoutingConfig {
   return routing;
 }
 
-export function RoutingProvider({ routing, locale, children }: RoutingProviderProps) {
+export function RoutingProvider({ routing, dest, locale, children }: RoutingProviderProps) {
   const value = useMemo(() => defineRouting(sameMap(routing)), [routing]);
+  const json = dest && JSON.stringify(dest);
+  const destination = useMemo<RoutingDest | null>(() => {
+    if (!json) return null;
+    const table = JSON.parse(json) as DestTable;
+    return {
+      destOf: (l, op) => (table.t[l] && table.t[l]![op]) || { d: routing.defaultLocale },
+      unprefixed: table.u,
+    };
+  }, [json, routing.defaultLocale]);
   const [params] = useState(createParamsStore);
 
   // Keep the public URL in the address bar. A locale switch navigates to the
@@ -136,8 +172,11 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
     const prefixes = prefixesOf(value);
     const pathLocale = extractLocaleFromPath(pathname, locales, prefixes);
     // Only where the public URL has no prefix (`prefixUse` 0): under `prefix_and_default` the
-    // default's prefixed URL is a 200 URL of its own (5.11) and stays.
-    if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === defaultLocale) === 0) {
+    // default's prefixed URL is a 200 URL of its own (5.11) and stays. With domains the locale
+    // without a prefix is this domain's default (5.4).
+    const implied =
+      pathLocale !== undefined && destination ? destination.destOf(pathLocale, 0).d : defaultLocale;
+    if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === implied) === 0) {
       const stripped = stripLocalePrefix(pathname, locales, prefixes);
       window.history.replaceState(
         null,
@@ -145,10 +184,12 @@ export function RoutingProvider({ routing, locale, children }: RoutingProviderPr
         (base && stripped === "/" ? base : base + stripped) + location.search + location.hash,
       );
     }
-  }, [locale, value]);
+  }, [locale, value, destination]);
   return (
     <RoutingContext.Provider value={value}>
-      <ParamsContext.Provider value={params}>{children}</ParamsContext.Provider>
+      <DestContext.Provider value={destination}>
+        <ParamsContext.Provider value={params}>{children}</ParamsContext.Provider>
+      </DestContext.Provider>
     </RoutingContext.Provider>
   );
 }

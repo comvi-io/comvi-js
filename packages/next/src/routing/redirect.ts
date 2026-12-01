@@ -2,7 +2,8 @@
 // server-layer module; `next/navigation.js` would bypass that and fail `next build` there
 // (Turbopack). This module is in the `react-server` build only, which plain Node never loads.
 import { redirect as nextRedirect } from "next/navigation";
-import { requireUrl, routingError } from "@comvi/locale-routing";
+import { requireUrl, routingDest, routingError, type PluginRouting } from "@comvi/locale-routing";
+import { basePath, helperProtocol } from "./headers";
 import type { Href, HrefPathname, Routing } from "./types";
 import { getSwitchRouting } from "./localeSwitch";
 import { urlOf } from "./utils";
@@ -26,6 +27,12 @@ export interface RedirectOptions<T extends string = string, K extends string = s
    * the public URL. Use it to change the visitor's language.
    */
   forcePrefix?: boolean;
+  /**
+   * With `domains` (routing contract 5.4): the request's host
+   * (`(await headers()).get("host")`). A locale of another domain is an absolute URL on its
+   * home; unset: as without domains.
+   */
+  domain?: string;
 }
 
 /**
@@ -46,7 +53,7 @@ export interface RedirectOptions<T extends string = string, K extends string = s
 export function createRedirect<T extends string>(routing: Routing<T>) {
   return {
     redirect<K extends HrefPathname = string>(
-      { href, locale, forcePrefix }: RedirectOptions<T, K>,
+      { href, locale, forcePrefix, domain }: RedirectOptions<T, K>,
       type?: RedirectType,
     ): never {
       if (!routing.locales.includes(locale))
@@ -56,9 +63,15 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           "`redirect` locale (" + JSON.stringify(locale) + ")",
         );
       // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
+      const destOf = routingDest(
+        routing as unknown as PluginRouting,
+        domain,
+        helperProtocol(),
+        basePath(),
+      );
       const url = forcePrefix
-        ? urlOf(getSwitchRouting(routing), href, locale, 1)
-        : urlOf(routing, href, locale);
+        ? urlOf(getSwitchRouting(routing), href, locale, 1, undefined, destOf)
+        : urlOf(routing, href, locale, 0, undefined, destOf);
       const written = typeof href === "string" ? href : String(href.pathname);
       return nextRedirect(
         requireUrl(

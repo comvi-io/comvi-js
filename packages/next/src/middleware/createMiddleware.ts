@@ -30,6 +30,7 @@ import {
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
 import { checkOptions } from "../routing/options";
+import { ORIGIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -284,7 +285,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // 5.4: the request's domain for the links a Server Component renders (the `domains`
     // plugin's: a configured domain's origin, else ""), replacing a client's own value.
     const origin = (scope as { origin?: string }).origin;
-    if (origin !== undefined) requestHeaders.set("x-comvi-origin", origin);
+    if (origin !== undefined) requestHeaders.set(ORIGIN_HEADER, origin);
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix_and_default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);

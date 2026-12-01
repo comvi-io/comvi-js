@@ -3,8 +3,14 @@
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
 import { useCallback, useSyncExternalStore } from "react";
-import { useLocaleParamsStore, useRoutingConfig, type LocaleParamsStore } from "./context";
 import {
+  useLocaleParamsStore,
+  useRoutingConfig,
+  useRoutingDest,
+  type LocaleParamsStore,
+} from "./context";
+import {
+  crossDomain,
   getCanonicalPathname,
   isNoUrl,
   stripLocalePrefix,
@@ -130,6 +136,8 @@ export function useLocalizedRouter(): LocalizedRouter {
   const router = useRouter();
   const locale = useLocale();
   const routing = useRoutingConfig();
+  // 5.4: with domains, where each locale's URL goes from this page's domain (the server's data)
+  const destOf = useRoutingDest()?.destOf;
 
   // The href to navigate to. Naming a locale records it in the locale cookie,
   // and naming ANOTHER locale is a switch, which goes to the locale-prefixed
@@ -148,23 +156,28 @@ export function useLocalizedRouter(): LocalizedRouter {
         href,
         target,
         isSwitch ? 1 : 0,
+        undefined,
+        destOf,
       );
       if (url === "") {
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
         return null;
       }
-      if (targetLocale !== undefined && isAppNavigation(href))
+      // 5.4: another domain's jar is not this one's: its middleware records the locale
+      if (targetLocale !== undefined && isAppNavigation(href) && !crossDomain(url, href))
         writeLocaleCookie(routing, targetLocale);
       return url;
     },
-    [locale, routing],
+    [locale, routing, destOf],
   );
 
   const push = useCallback(
     (href: Href, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("push", value);
       const url = localizeNavigation(href, target);
-      if (url !== null) router.push(url, rest);
+      // 5.4: a page on another domain is a full navigation (Next's router stays on its origin)
+      if (url !== null && crossDomain(url, href)) location.assign(url);
+      else if (url !== null) router.push(url, rest);
     },
     [router, localizeNavigation],
   );
@@ -173,7 +186,8 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: Href, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("replace", value);
       const url = localizeNavigation(href, target);
-      if (url !== null) router.replace(url, rest);
+      if (url !== null && crossDomain(url, href)) location.replace(url);
+      else if (url !== null) router.replace(url, rest);
     },
     [router, localizeNavigation],
   );
@@ -182,12 +196,14 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
       if (isNoUrl(href)) return; // "no URL" (X2, S5)
-      const localizedHref = urlOf(routing, href, target ?? locale);
+      const localizedHref = urlOf(routing, href, target ?? locale, 0, undefined, destOf);
       if (localizedHref === "")
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
-      else router.prefetch(localizedHref, rest as NextPrefetchOptions);
+      // 5.4: another domain's page is not prefetched
+      else if (!crossDomain(localizedHref, href))
+        router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },
-    [router, locale, routing],
+    [router, locale, routing, destOf],
   );
 
   return {
@@ -244,6 +260,7 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const routing = useRoutingConfig();
   const current = useLocale();
   const store = useLocaleParamsStore() ?? NO_STORE;
+  const dest = useRoutingDest();
   const entry = useSyncExternalStore(store.subscribe, store.get, none);
   // Values are for the page they were given on only.
   const values =
@@ -257,9 +274,17 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);
   return useCallback(
     (target: string) => {
-      const url = switchLocalePath(routing, pathname, current, target, values);
+      const url = switchLocalePath(
+        routing,
+        pathname,
+        current,
+        target,
+        values,
+        dest ? dest.destOf : undefined,
+        dest ? dest.unprefixed : undefined,
+      );
       return url && url + suffix;
     },
-    [routing, pathname, current, values, suffix],
+    [routing, pathname, current, values, suffix, dest],
   );
 }

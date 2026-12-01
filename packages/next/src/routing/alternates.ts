@@ -1,10 +1,15 @@
 import {
   collectAlternates,
   compilePathnames,
+  hasPrefixes,
+  oneLocalePerUrl,
+  routingDest,
   splitPathAndSuffix,
   templateRef,
   type PathnamesMap,
+  type PluginRouting,
 } from "@comvi/locale-routing";
+import { basePath, helperProtocol } from "./headers";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
 import {
@@ -57,7 +62,15 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
     );
   }
-  const langs = localePrefix !== "never";
+  // 5.4: with domains every locale's SEO URL is on its home, absolute (`x-default` the top
+  // default's home), and hreflang exists under `never` too (one URL per home, N7)
+  const destOf = routingDest(
+    routing as unknown as PluginRouting,
+    undefined,
+    helperProtocol(),
+    basePath(),
+  );
+  const langs = hasPrefixes(localePrefix) || !!destOf;
   // `""` is "no URL" (S5): a page with no URL has no alternates.
   if (isNoUrl(href)) return {};
   // A template (5.5): the page by its key, its parameters from `params`.
@@ -75,6 +88,7 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
       locale,
       langs,
       params,
+      destOf,
     );
     // One trailing slash, as written (what `getPathname` keeps).
     return key !== pathname ? withSlash(found) : found;
@@ -91,7 +105,7 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // A page the map knows: the core's alternates of its identity (a page outside i18n has
   // none, a locale where it has no URL is left out; `params`: translated values, 5.2).
   // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
-  const found = pageAlternates(routing, href, locale, langs, params);
+  const found = pageAlternates(routing, href, locale, langs, params, destOf);
   if (found) {
     // One trailing slash, as written (what `getPathname` keeps).
     return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
@@ -100,7 +114,12 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // a translated value for it is `param_unknown` (thrown in development, the locale left out
   // in production).
   const bad = unusableLocales(undefined, undefined, href, params, false);
-  return collect(routing, locale, langs, (l) => (bad.has(l) ? "" : hrefOf(routing, href, l, 2)));
+  return oneLocalePerUrl(
+    collect(routing, locale, langs, (l) =>
+      bad.has(l) ? "" : hrefOf(routing, href, l, 2, undefined, destOf),
+    ),
+    destOf,
+  );
 }
 
 function withSlash({ canonical, languages }: Alternates): Alternates {

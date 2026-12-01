@@ -11,7 +11,7 @@ import {
 import { VER } from "@comvi/core/internal";
 import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
-import { RoutingProvider } from "../routing/context";
+import { RoutingProvider, type DestTable } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
 import { BrowserOptionsContext } from "./context";
 
@@ -29,6 +29,8 @@ export interface BoundaryProps {
   payload: Handover;
   settings?: ServerSettings;
   routing?: RoutingConfig;
+  /** With domains: the destinations for the request's domain (`destProps`, 5.4). */
+  dest?: DestTable;
   children?: ReactNode;
 }
 
@@ -121,10 +123,10 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
  * `<I18nHandover>`: nothing remounts.
  */
 export function I18nProvider(props: BoundaryProps): ReactElement {
-  const { payload, routing } = props;
+  const { payload, routing, dest } = props;
   const outer = useOuterI18n();
   const tree = createElement(outer && outer[1] === payload.locale ? Joined : Owner, props);
   return routing
-    ? createElement(RoutingProvider, { routing, locale: payload.locale, children: tree })
+    ? createElement(RoutingProvider, { routing, dest, locale: payload.locale, children: tree })
     : tree;
 }
