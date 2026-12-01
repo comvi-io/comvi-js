@@ -310,11 +310,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // branch by the core's one rule: the page in the locale it renders in (a reselected one
   // included) or the path off the map; never on a redirect or the routing's own 404 (they
   // returned above or return below), never for a page outside i18n (bypassed above).
+  // Only for a route the router matched (a page of the app): an unmatched path is the app's
+  // 404, whose header would repeat the visitor's path once per locale (the core bounds the
+  // value's size for a page too).
   if (
     import.meta.server &&
     verdict === undefined &&
     hosts.continued &&
-    !context?._comviRedirected
+    !context?._comviRedirected &&
+    to.matched &&
+    to.matched.length
   ) {
     const res = nuxtApp.ssrContext?.event?.node?.res;
     const headers = hosts.continued({ locale: rendered, ref: page, path: rest });

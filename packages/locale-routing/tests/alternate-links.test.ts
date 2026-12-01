@@ -12,6 +12,7 @@ import {
   compilePathnames,
   domainDestOf,
   domains,
+  LINK_HEADER_LIMIT,
   linkHeaderValue,
   pageUrl,
   pathAlternates,
@@ -221,5 +222,62 @@ describe("review N7: never + domains, two locales of one domain share one URL", 
     expect(p.continued(req, p.scope(req), { locale: "de", path: "/x" }).Link).toBe(
       '<https://a.test/x>; rel="alternate"; hreflang="en", <https://c.test/x>; rel="alternate"; hreflang="fr", <https://a.test/x>; rel="alternate"; hreflang="x-default"',
     );
+  });
+});
+
+describe("the Link header is bounded (release security review N2)", () => {
+  const request = { header: () => undefined, protocol: "https:" };
+  const many = Array.from({ length: 50 }, (_, i) => "l" + i);
+  const R50 = { defaultLocale: "l0", localePrefix: "as-needed", locales: many } as const;
+  /** The plugin over a routing whose `locales` reads are counted: one read per URL built. */
+  function counted(routing: typeof R50 | typeof R) {
+    const reads = { n: 0 };
+    const locales = new Proxy([...routing.locales], {
+      get: (t, k, r) => (
+        typeof k === "string" && /^\d+$/.test(k) && reads.n++,
+        Reflect.get(t, k, r)
+      ),
+    });
+    const p = routingPlugins(
+      [alternateLinks({ origin: "https://a.test" })],
+      { ...routing, locales },
+      c,
+    );
+    return { p, reads };
+  }
+  it(`a value over ${LINK_HEADER_LIMIT} bytes is not sent; one under it is`, () => {
+    for (const [routing, length] of [
+      [R, 1200],
+      [R50, 60],
+      [R50, 15_000],
+      [R, 3000],
+    ] as const) {
+      const { p } = counted(routing);
+      const path = "/" + "a".repeat(length);
+      const link = p.continued(request, {}, { locale: routing.defaultLocale, path }).Link;
+      const full = (routing.locales.length + 1) * (path.length + 40);
+      if (full > LINK_HEADER_LIMIT + 2000) expect(link, `${length}`).toBeUndefined();
+      if (link)
+        expect(new TextEncoder().encode(link).length).toBeLessThanOrEqual(LINK_HEADER_LIMIT);
+    }
+    // under the bound: sent
+    expect(counted(R).p.continued(request, {}, { locale: "en", path: "/short" }).Link).toBeTruthy();
+  });
+  it("bytes, not characters: a path of readable characters is measured encoded", () => {
+    const { p } = counted(R);
+    // 700 × `ü` is 700 characters, 4,200 bytes once percent-encoded, per URL
+    expect(
+      p.continued(request, {}, { locale: "en", path: "/" + "ü".repeat(700) }).Link,
+    ).toBeUndefined();
+  });
+  it("decided before the URLs are built: a long path costs no URL build", () => {
+    const { p, reads } = counted(R50);
+    expect(
+      p.continued(request, {}, { locale: "l0", path: "/" + "|".repeat(12_000) }).Link,
+    ).toBeUndefined();
+    expect(reads.n).toBe(0);
+    const short = counted(R50);
+    short.p.continued(request, {}, { locale: "l0", path: "/x" });
+    expect(short.reads.n).toBeGreaterThanOrEqual(50);
   });
 });

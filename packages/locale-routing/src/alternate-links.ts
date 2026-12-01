@@ -48,6 +48,16 @@ export function linkHeaderValue(alternates: Alternates, origin: string): string 
   return links.length ? links.join(", ") : undefined;
 }
 
+/**
+ * The largest `Link` header value sent, in bytes (the value is ASCII: every other character is
+ * percent-encoded). nginx's default `proxy_buffer_size` is 4 KB (8 KB on some platforms) and
+ * a larger response header is a 502; the header repeats the path once per locale, so a long
+ * URL would otherwise grow it without bound (a 20× amplification on any 404 path). Over it, no
+ * header: the page's `<link rel="alternate">` tags (`getAlternates`, `useLocaleHead`) still
+ * carry the alternates.
+ */
+export const LINK_HEADER_LIMIT = 4096;
+
 /** The `alternateLinks` options. */
 export interface AlternateLinksOptions {
   /**
@@ -82,7 +92,13 @@ export function alternateLinks(options: AlternateLinksOptions = {}): RoutingPlug
           const destOf = scope.destOf;
           // one URL for every locale (`never` without domains), or nowhere to put a relative
           // URL (no domains, no origin): no header
-          if ((!hasPrefixes(routing.localePrefix) && !destOf) || (!destOf && !origin))
+          if (
+            (!hasPrefixes(routing.localePrefix) && !destOf) ||
+            (!destOf && !origin) ||
+            // decided before any URL is built: each locale's entry (and `x-default`) holds the
+            // path at least once, so a path this long can only make a value over the bound
+            (routing.locales.length + 1) * info.path.length > LINK_HEADER_LIMIT
+          )
             return undefined;
           const alternates =
             info.ref && compiled
@@ -105,7 +121,7 @@ export function alternateLinks(options: AlternateLinksOptions = {}): RoutingPlug
                   )
               : pathAlternates(routing, info.path, info.locale, true, destOf);
           const value = linkHeaderValue(alternates, (origin || "") + (request.basePath || ""));
-          return value ? { Link: value } : undefined;
+          return value && value.length <= LINK_HEADER_LIMIT ? { Link: value } : undefined;
         },
       };
     },
