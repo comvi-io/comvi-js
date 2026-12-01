@@ -65,8 +65,7 @@ const runtimeComvi = (
     locales: [...locales],
     localeObjects: {},
     defaultLocale: locales[0] ?? POLICY_DEFAULT_LOCALE,
-    // (`prefix_and_default` rows are pending here until the Nuxt lot of D1)
-    localePrefix: (settings.localePrefix ?? "as-needed") as "always" | "as-needed" | "never",
+    localePrefix: settings.localePrefix ?? "as-needed",
     localeCookie,
     localeDetection,
   };

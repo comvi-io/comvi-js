@@ -1,7 +1,11 @@
 import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
 
-export type LocalePrefixMode = "always" | "as-needed" | "never";
+/**
+ * The shared schema's modes. `prefix_and_default` (routing contract 5.11) is `later` in this
+ * module until the Nuxt lot of D1 wires it: the build throws naming it.
+ */
+export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix_and_default";
 
 export interface LocaleObject {
   /** Locale code (e.g., "en", "de") */

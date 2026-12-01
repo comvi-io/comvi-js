@@ -10,7 +10,7 @@
  * package imported here would ship as an unresolvable import; there is no
  * bundling step to inline it with.
  */
-import { prefixPath, splitPathAndSuffix } from "../_vendor/locale-routing";
+import { prefixPath, splitPathAndSuffix, type LocalePrefixMode } from "../_vendor/locale-routing";
 
 export {
   extractLocaleFromPath,
@@ -54,7 +54,7 @@ export function buildLocalizedPath(
   path: string,
   locale: string,
   defaultLocale: string,
-  localePrefix: "always" | "as-needed" | "never",
+  localePrefix: LocalePrefixMode,
 ): string {
   return prefixPath(path, locale, defaultLocale, localePrefix);
 }
@@ -71,7 +71,7 @@ export function switchPath(
   localized: string,
   locale: string,
   defaultLocale: string,
-  localePrefix: "always" | "as-needed" | "never",
+  localePrefix: LocalePrefixMode,
 ): string {
   if (localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale))
     return localized;
