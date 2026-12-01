@@ -429,6 +429,123 @@ export const config = {
 };
 ```
 
+### Pages outside i18n and locales switched off: `false`
+
+```ts title="src/i18n/routing.ts" check=group=next-c1
+import { defineRouting } from "@comvi/next";
+
+export const routing = defineRouting({
+  locales: ["en", "de", "fr"],
+  defaultLocale: "en",
+  pathnames: {
+    "/admin/[[...path]]": false,
+    "/about": { de: false, fr: "/a-propos" },
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+  },
+});
+```
+
+- **A page `false` is outside i18n.** Its folder is outside `src/app/[locale]`
+  (`src/app/admin`, with its own root layout), and its key starts with a literal segment
+  (`false_param`). The middleware lets `/admin` through untouched in every mode: no locale, no
+  cookie, no rewrite, no redirect. `/de/admin` is a 404. A link to it is `/admin` from every
+  locale, `getAlternates()` gives `{}`, and a `<Link locale>` switch to it is inert (the page is
+  in no locale). Deeper paths inherit nothing: `"/admin": false` does not cover `/admin/users`.
+  For a whole section write `"/admin/[[...path]]": false`, which covers `/admin` too
+  (`[...path]` needs at least one segment). `/admin/%ZZ` and `/Admin` are not that page and go
+  through i18n.
+- **A locale `false` has no URL of the page.** `/de/about` is a 404. On a URL without a prefix,
+  a cookie or `Accept-Language` that chose `de` is skipped once: the same sources are read again
+  in the same order, the next locale with a URL of the page wins, the default if nothing else
+  does, and nothing is written to the cookie. No such locale is a 404, and so is a locale from
+  the prefix or from your own `detectLocale`. `getPathname()` returns `""`, `getAlternates()`
+  leaves `de` out (`{}` in `de` itself), `<Link locale="de">` renders an inert `<a>` without
+  `href` (`aria-disabled`), and `push`/`replace`/`prefetch` do nothing, without a warning: it
+  is your configuration. A page `false` in every locale is an error (`all_false`): write `false`
+  for the page instead. Under `localePrefix: "never"` a locale cannot be `false`
+  (`unprefixed_false`): one URL serves every locale.
+- The 404 is Next.js's own not-found route (`/_not-found`): your `app/not-found.tsx` with its root
+  layout when you have one, otherwise Next.js's default, with status 404 for a page load, an RSC
+  request and a prefetch, also beside a root catch-all.
+
+### Template hrefs and typed hrefs
+
+A `pathname` with brackets in an object href names the page by its key; `params` fill it, with
+decoded values (a list for a catch-all), each encoded once per segment. `<Link>`,
+`useLocalizedRouter()`, `getPathname()` and `getAlternates()` take it; `query` and `hash` stay:
+
+```tsx title="src/app/[locale]/PostLink.tsx" check=group=next-c1
+import { Link } from "@comvi/next";
+
+export function PostLink({ slug }: { slug: string }) {
+  return <Link href={{ pathname: "/blog/[slug]", params: { slug } }}>{slug}</Link>;
+}
+```
+
+A string href stays a concrete path: brackets in it are characters. A `pathname` that is not a key
+throws `href_template` (also without `pathnames`), and a missing, empty, `.`/`..` or wrongly shaped
+value throws `param_missing`, `param_value` or `param_kind`. To type hrefs by your routing,
+register it once; `pathname` then offers the keys and `params` follows the key (any other string
+is still accepted):
+
+```ts title="src/i18n/register.ts" check=group=next-c1
+import { routing } from "./routing";
+
+declare module "@comvi/next" {
+  interface Register {
+    routing: typeof routing;
+  }
+}
+```
+
+### Translated slugs: `<LocaleParams>` and `useSwitchLocalePath()`
+
+A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`) renders
+`<LocaleParams value>` with its values; `useSwitchLocalePath()` gives a locale switcher the
+current page's URL in each locale with them (a parameter a locale does not name keeps its
+value), and `getAlternates()` takes the same map as `params`:
+
+```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
+import type { Metadata } from "next";
+import { getAlternates, LocaleParams } from "@comvi/next";
+import { routing } from "@/i18n/routing";
+
+const slugs = { de: { slug: "hallo" }, fr: { slug: "bonjour" } };
+type Props = { params: Promise<{ locale: string; slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, slug } = await params;
+  return { alternates: getAlternates(routing, { locale, href: `/blog/${slug}`, params: slugs }) };
+}
+
+export default function Page() {
+  return <LocaleParams value={slugs} />;
+}
+```
+
+```tsx title="src/app/[locale]/LocaleSwitcher.tsx" check=group=next-c1
+"use client";
+import { Link, useSwitchLocalePath } from "@comvi/next";
+
+export function LocaleSwitcher() {
+  const switchLocalePath = useSwitchLocalePath();
+  return ["en", "de", "fr"].map((locale) => {
+    const href = switchLocalePath(locale);
+    return href ? (
+      <Link key={locale} href={href} locale={locale}>
+        {locale}
+      </Link>
+    ) : null;
+  });
+}
+```
+
+`switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
+redirects to the public one) and the public URL for the current one; `""` where the page has no
+URL in that locale. `<Link locale>` reads a path written with a locale's prefix in that locale,
+so the switch URL goes as it is and the click records the locale. The values belong to the page
+that gave them: they are dropped when it goes and ignored on any other URL.
+
 Limits:
 
 - A page has a URL in a locale only when that URL, read in that locale, is the same page with the
@@ -452,6 +569,14 @@ Limits:
   prefetch, a navigation's RSC request) records no cookie either, so under `redirectOn: "all"`
   a fetch of `/en/about` with a `de` cookie is two redirects, `/about` and `/de/über-uns`.
 - Next.js's own `trailingSlash` redirect is a separate hop before the middleware's.
+- `<LocaleParams>` hands its values over after hydration: in the server HTML every switcher,
+  in a layout or in the page, has the untranslated value (`/de/artikel/hello`), so a crawler or
+  a visitor without JavaScript following it reaches the German page under the English slug.
+  `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` does not
+  carry the current URL's query or hash.
+- The 404 of a page outside i18n or of a locale switched off is your root not-found
+  (`app/not-found.tsx`), not `app/[locale]/not-found.tsx`, which Next.js renders only for
+  `notFound()` inside `[locale]`.
 - Next.js hands a page its params percent-encoded (`%C3%BC`, `a%2Fb`) and strips a leading
   `_NEXTSEP_` from a captured segment; decode them in the page.
 

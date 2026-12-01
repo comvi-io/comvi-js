@@ -3,7 +3,7 @@
 import NextLink from "next/link.js";
 import { useLocale } from "@comvi/react";
 import React, { forwardRef } from "react";
-import type { ComponentProps, ReactElement, RefAttributes } from "react";
+import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "react";
 import type { UrlObject } from "url";
 import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig } from "./context";
@@ -36,6 +36,7 @@ export interface LocalizedLinkProps<K extends string = string> extends Omit<
   href: string | HrefObject<K> | (UrlObject & { pathname?: null });
   /** Target locale (defaults to current locale) */
   locale?: string;
+  children?: ReactNode;
 }
 
 /**
