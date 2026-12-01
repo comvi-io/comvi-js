@@ -173,10 +173,15 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   (Accept-Language read among those locales, not skipped). Decided for both adapters:
   - `to=""` / `href=""` is ALWAYS the inert link (`<NuxtLinkLocale>`, `<Link>`): what the helpers
     answer for a locale with no URL, never a link to the locale's home;
-  - `switchLocalePath` keeps the current query and hash (and sets the locale query parameter when
-    the URL carries it); @nuxtjs/i18n keeps both too (`src/runtime/routing/routing.ts` @
-    `32ea9fd1`, l. 83–114).
+  - `switchLocalePath` keeps the current query and hash; @nuxtjs/i18n keeps both too
+    (`src/runtime/routing/routing.ts` @ `32ea9fd1`, l. 83–114).
     Named differences:
+  - **The locale query parameter after a switch.** Nuxt's `switchLocalePath` sets
+    `localeDetection.queryParam` (`?lang=de`) to the target locale when the URL carries it; Next's
+    `useSwitchLocalePath` keeps the query as it is (`?lang=en` stays on the `de` URL), because
+    `queryParam` is a middleware option the browser does not receive. The prefix wins over the
+    query (path > query), so the page is right; the stale parameter is only text. Named in the
+    Next README (review R1 13.19).
   - **`useLocaleParams` works for any page in Nuxt; Next needs the page in `pathnames`.** Nuxt
     has a route table with a name per page and locale, so the router resolves an unmapped page's
     route in another locale from merged params; Next has no route table at runtime, and only a

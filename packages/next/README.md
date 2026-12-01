@@ -614,7 +614,9 @@ URL in that locale, which `<Link>` renders as the inert link. `""` means "no URL
 `<Link href="">` and `{ pathname: "" }` are the inert link with or without `locale`, `push`,
 `replace` and `prefetch` do nothing, `getPathname({ href: "" })` is `""` and `createRedirect`'s
 `redirect` throws `no_url`, so a switch path passed on never becomes the home page. Write the root
-as `"/"`. `<Link locale>` reads a path written with a locale's prefix in that locale,
+as `"/"`. The current query is kept as it is, a `localeDetection.queryParam` included
+(`?lang=en` stays on the `de` URL: the middleware's option does not reach the browser); the
+prefix wins over the query, so the page is in the right locale. `<Link locale>` reads a path written with a locale's prefix in that locale,
 so the switch URL goes as it is and the click records the locale. For the same reason a
 switcher built as `<Link href={usePathname()} locale>` reads a page whose path starts with a
 locale code (`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) as that

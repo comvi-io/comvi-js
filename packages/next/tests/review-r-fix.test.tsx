@@ -123,3 +123,13 @@ describe("B7 (R2c S4): an object href with an origin is external for every URL p
     expect(getPathname({ locale: "de", href: href as never })).toBe(want);
   });
 });
+
+describe("B14 (R1 13.19): Next keeps the query as it is on a switch (the named limit)", () => {
+  const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
+  it("the README names it and the parity record no longer says both adapters rewrite it", () => {
+    expect(read("README.md")).toMatch(/`\?lang=en` stays on the `de` URL/);
+    const parity = read("../../docs/design/next-nuxt-parity.md");
+    expect(parity).toMatch(/The locale query parameter after a switch/);
+    expect(parity).not.toMatch(/and sets the locale query parameter when\s+the URL carries it\)/);
+  });
+});
