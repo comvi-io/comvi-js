@@ -111,11 +111,21 @@ export function parseTemplate(
 
 /**
  * Nuxt rule 1: is this `pathnames` template a catch-all at the root (`/[...x]`)? Its route
- * must then match at least one segment (`:x(.*)+`, not `*`): the logical pathname of a map
+ * must then match at least one non-empty segment (`:x([^/]+)+`, see {@link catchAllPattern}): the logical pathname of a map
  * page is never empty (the root is not in the map), and `/de/:x(.*)*` would take `/de` from
  * the index page. (A root `[[x]]` is rejected by `validatePathnames`.)
  */
 export const rootTail = (template: string): boolean => /^\/\[\.{3}\w+\]$/.test(template);
+
+/**
+ * The vue-router pattern of a catch-all (`:x` + this), B1r3. At the root: one or more
+ * NON-EMPTY segments, `([^/]+)+`, so `/de/` (and `/de`) stay the index page's and a trailing
+ * slash adds no empty segment. Elsewhere Nuxt's own `(.*)*`: its wildcard scores below the
+ * exact parent (`/p` beats `/p/[...xs]` at `/p`); a non-empty pattern there would outrank
+ * the parent. Checked in vue-router 4 and 5 by the property gate.
+ */
+export const catchAllPattern = (template: string): string =>
+  rootTail(template) ? "([^/]+)+" : "(.*)*";
 
 /**
  * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
@@ -402,6 +412,22 @@ function fill(t: Template, captures: Captures): string {
 /** Prefix-less public pathname of the page in `locale`. `undefined` = disabled there (C1). */
 export function pathOf(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
   return fill(recordOf((c as never as Compiled).p.get(ref.key)!, locale), ref.captures);
+}
+
+/**
+ * THE page's URL in `locale` (prefix-less), or `undefined` when it has none there: only when
+ * reading that URL in `locale` gives the SAME page and parameters (B1r3). A page whose URL
+ * in a locale belongs to another page (E1: `/blog/[slug]` with slug `neu` → de
+ * `/artikel/neu`, which is the `/news` page) has no URL in that locale: alternates omit it
+ * and a switch to it is inert, as for a disabled page. Hreflang, canonical, switch links
+ * and `formatUrl` all go through this.
+ */
+export function pathIn(c: CompiledPathnames, ref: PageRef, locale: string): string | undefined {
+  const path = pathOf(c, ref, locale);
+  const r = path && resolvePath(c, path, locale);
+  return r && r.t === 0 && r.key === ref.key && canonicalOf(c, r) === canonicalOf(c, ref)
+    ? path
+    : undefined;
 }
 
 /** The canonical concrete pathname: the key with captures filled in. */

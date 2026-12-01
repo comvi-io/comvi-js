@@ -1,6 +1,6 @@
 // GENERATED from packages/locale-routing/src/url.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { pathOf, resolveHref, type CompiledPathnames } from "./pathnames";
+import { pathIn, resolveHref, type CompiledPathnames } from "./pathnames";
 
 /** Locale prefix strategy shared by all Comvi framework integrations. */
 export type LocalePrefixMode = "always" | "as-needed" | "never";
@@ -109,7 +109,8 @@ export function formatUrl(
   const ref = c && resolveHref(c, pathname);
   let path = pathname;
   if (ref) {
-    const localized = pathOf(c!, ref, locale);
+    // (`""` too when the page's URL there is another page's, B1r3)
+    const localized = pathIn(c!, ref, locale);
     if (localized === undefined) return "";
     path = localized + (pathname.length > 1 && pathname.endsWith("/") ? "/" : "");
   }
