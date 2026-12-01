@@ -151,7 +151,7 @@ export function stripLocalePrefix(
 }
 
 /**
- * THE prefix parse (the seam lot B's URL generator and Nuxt's route generation share):
+ * THE prefix parse (the seam the URL generator and Nuxt's route generation share):
  * the locale a path's first segment names and the path without it. The rules of
  * {@link stripLocalePrefix}: segment-based, at the very start only, trailing slash kept,
  * `rest` normalized to a leading slash.
@@ -174,7 +174,7 @@ export function splitLocalePrefix(
 
 /**
  * `defineRouting` (seen by the client too): the keys of routing contract 2.1, `use` included
- * (lot D1 review S3: the plugins are a key of the ROUTING object, so every URL producer reads
+ * (the plugins are a key of the ROUTING object, so every URL producer reads
  * them).
  */
 export const DEFINE_ROUTING_KEYS = [
@@ -225,7 +225,7 @@ export const NUXT_ROUTING_KEYS = [
 ] as const;
 /**
  * Allowed by the contract, implemented by a later 0.8 release: each throws `later` until then.
- * Empty since lots D1-Next and D1-Nuxt (both adapters implement every routing key).
+ * Empty: both adapters implement every routing key.
  */
 export const LATER_KEYS: readonly string[] = [];
 /**
@@ -612,7 +612,7 @@ export function findUnknownRoutingOptionKeys(
 
 /**
  * A configured locale a detection source names, or `undefined` (the caller validates).
- * `candidates`, when given, are the locales a reselection may still choose (C1, the ones that
+ * `candidates`, when given, are the locales a reselection may still choose (the ones that
  * pass `ok`): a source with several candidates (`Accept-Language`) is matched against them, so
  * one switched-off locale skips that locale, not the whole source. Absent: every locale.
  */
@@ -636,12 +636,12 @@ export interface SelectedLocale {
   via: LocaleVia;
 }
 
-/** What a second, narrower selection may add (design note B.0 H2). */
+/** What a second, narrower selection may add. */
 export interface SelectOptions {
-  /** A candidate that fails is skipped (C1: the page is disabled in it). The prefix and the
+  /** A candidate that fails is skipped (the page is disabled in it). The prefix and the
    * default are not checked: the caller decides what a failing default means. */
   ok?: (locale: string) => boolean;
-  /** The locales a host serves and its default (D1), in place of the configured ones. */
+  /** The locales a host serves and its default, in place of the configured ones. */
   scope?: { defaultLocale: string; locales: readonly string[] };
 }
 
@@ -751,7 +751,7 @@ export const REDIRECT_STATUSES: readonly RedirectStatus[] = [301, 302, 303, 307,
  * a redirect that DROPS the request's prefix carries a named switch and counts as writing
  * (307); a redirect whose locale is the path's and that KEEPS the prefix writes no cookie
  * itself (its target, a document with that prefix, writes it), so the configured status
- * reaches every client, one without the cookie too (lot D2 fix round S2).
+ * reaches every client, one without the cookie too.
  */
 export function redirectStatus(
   via: LocaleVia,

@@ -45,7 +45,7 @@ export const encodePath = (path: string): string => path.split("/").map(encodeSe
 export type Tail = 0 | 1 | 2 | 3;
 
 /**
- * A key or a value of `pathnames`, parsed (design note A.1). `f`: the fixed segments, a
+ * A key or a value of `pathnames`, parsed. `f`: the fixed segments, a
  * literal in the encoded form or `{ n }` for `[n]`; `t` and `n`: the tail and its name.
  * At most one tail and it is last, so a URL parses against a template in one way only.
  */
@@ -176,7 +176,7 @@ export interface CompiledPathnames {
 }
 
 /**
- * An incoming URL read in a locale (design note A.1). `t: 0` enabled there, with `via` 1 (the
+ * An incoming URL read in a locale. `t: 0` enabled there, with `via` 1 (the
  * locale's own record), 2 (a displaced key, or the page moved to its fixed point) or 3
  * (another locale's record); `undefined` not in the map. Routing contract 5.3 (B.4):
  * - `t: 1` the page is `false` in the render locale. With the locale from the URL's prefix or
@@ -454,7 +454,7 @@ export function outsideI18n(c: CompiledPathnames, key: string): boolean {
 /**
  * THE page's URL in `locale` (prefix-less), or `undefined` when it has none there: only when
  * reading that URL in `locale` gives the SAME page and parameters (B1r3). A page whose URL
- * in a locale belongs to another page (E1: `/blog/[slug]` with slug `neu` → de
+ * in a locale belongs to another page (e.g. `/blog/[slug]` with slug `neu` → de
  * `/artikel/neu`, which is the `/news` page) has no URL in that locale: alternates omit it
  * and a switch to it is inert, as for a disabled page. Hreflang, canonical, switch links
  * and `formatUrl` all go through this. `undefined` where the page is `false` (5.3); a page

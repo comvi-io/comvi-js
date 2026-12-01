@@ -1,7 +1,7 @@
 import { outsideI18n, type CompiledPathnames, type LocaleParams, type PageRef } from "./pathnames";
 import { finishUrl, pageUrl, type DestOf, type RoutingShape } from "./url";
 
-/** A page's SEO URLs (design note A.4). `canonical` is optional: a page disabled in the locale has none. */
+/** A page's SEO URLs. `canonical` is optional: a page disabled in the locale has none. */
 export interface Alternates {
   canonical?: string;
   languages?: Record<string, string>;
@@ -14,7 +14,7 @@ export interface Alternates {
  * locale where the page has no URL, so both ways give the same answer.
  *
  * The alternates of one page in `locale`. `urlOf` is the page's SEO URL in a locale,
- * `undefined` where the page is disabled (C1); it is called once per locale. A page
+ * `undefined` where the page is disabled; it is called once per locale. A page
  * disabled in `locale` gives `{}`; a disabled locale is left out; `x-default` is the
  * default locale's URL, left out when that is disabled. `langs`: emit `languages`
  * (false under `never` without domains, where one URL serves every locale). The core
@@ -48,7 +48,7 @@ export function collectAlternates(
  * no hash), through {@link collectAlternates}. A locale where the page is `false` (or whose
  * URL there is another page's) is left out; `{}` in such a locale, and for a page outside
  * i18n (its one URL is not localized). `values`: translated parameter values (5.2), so
- * hreflang and canonical name each locale's own slug. `destOf` (D1, the domains plugin's): each
+ * hreflang and canonical name each locale's own slug. `destOf` (the domains plugin's): each
  * locale's URL on its home domain, absolute; `x-default` is then the top default's home URL.
  */
 export function alternatesOf(
@@ -77,7 +77,7 @@ export function alternatesOf(
 }
 
 /**
- * One hreflang per URL (review N7): with domains (`destOf`) under `never`, two locales whose home
+ * One hreflang per URL: with domains (`destOf`) under `never`, two locales whose home
  * is one domain share its unprefixed URL; two hreflang values for one URL is invalid markup, so
  * that URL keeps only the locale that is the domain's default (else the first listed). Canonical
  * and `x-default` are unchanged. Without `destOf`: as given.

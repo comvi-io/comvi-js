@@ -52,7 +52,7 @@ const originOf = (d: DomainConfig, protocol: string, basePath = "") =>
   (protocol.endsWith(":") ? protocol : protocol + ":") + "//" + d.domain.toLowerCase() + basePath;
 
 /**
- * THE destination of a URL in `locale` (design note A.2, E4), chosen BEFORE the prefix, which
+ * THE destination of a URL in `locale`, chosen BEFORE the prefix, which
  * `finishUrl` then decides by THAT destination's default (`Dest.d`):
  * - navigate (`op` 0) and a named switch (`op` 1): this host when it serves the locale (a
  *   relative URL), else the locale's home, absolute; an unknown host: as without domains;
@@ -80,7 +80,7 @@ export function domainDestOf(
 }
 
 /**
- * The locales and the default a host serves (`selectLocale`'s `scope`, D1): detection
+ * The locales and the default a host serves (`selectLocale`'s `scope`): detection
  * chooses among them, step 4 gives the domain's default. An unknown host: `undefined` (the
  * configured ones).
  */

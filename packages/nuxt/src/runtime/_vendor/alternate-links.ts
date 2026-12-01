@@ -50,7 +50,7 @@ export function linkHeaderValue(alternates: Alternates, origin: string): string 
   return links.length ? links.join(", ") : undefined;
 }
 
-/** The `alternateLinks` options (review S5). */
+/** The `alternateLinks` options. */
 export interface AlternateLinksOptions {
   /**
    * The app's origin (`https://example.com`, a port where it is not the scheme's) for an app
