@@ -232,7 +232,7 @@ export function validatePathnames(
           path,
           otherPath,
           where,
-          locale ? `${keyAt(otherKey)} ("${otherPath}")` : keyAt(otherKey),
+          locale ? `${keyAt(otherKey)} in "${locale}" ("${otherPath}")` : keyAt(otherKey),
         );
       }
     }

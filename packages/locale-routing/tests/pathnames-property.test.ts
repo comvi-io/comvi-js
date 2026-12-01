@@ -681,6 +681,7 @@ export function runGate(corpus: readonly Config[]): GateResult {
     };
     const emptyRest = config.grammar === "nuxt";
     let code: string | undefined;
+    let message = "";
     try {
       validatePathnames(config.map, config.locales, "@comvi/gate", {
         emptyRest,
@@ -688,12 +689,15 @@ export function runGate(corpus: readonly Config[]): GateResult {
       });
     } catch (error) {
       code = (error as { code?: string }).code ?? "unknown";
+      message = (error as Error).message;
     }
     if (code) {
       result.rejectedBy[code] = (result.rejectedBy[code] ?? 0) + 1;
-      const reason = witness(config, code);
+      const reason = witness(config, code, message);
       if (!reason)
-        fail(`rejected with "${code}" but the brute-force search finds no reason for it`);
+        fail(
+          `rejected with "${code}" (${message}) but the brute-force search finds no reason in the entries it names`,
+        );
       // A rejected configuration whose every path parses may still be run: does the
       // model find a real defect in it? (Compilation reads validated input only.)
       const texts = Object.entries(config.map).flatMap(([k, v]) => [k, ...Object.values(v)]);
@@ -979,120 +983,198 @@ function defects(config: Config, result?: GateResult): string[] {
   return out;
 }
 
-/** A brute-force reason for a rejection, independent of the validator; `undefined` if none. */
-function witness(config: Config, code: string): string | undefined {
+/** The entries an error message names: key, the value's locale, and the namespace (`in "L"` / `as a key`). */
+function named(message: string) {
+  return [
+    ...message.matchAll(
+      /`pathnames\["([^"]*)"\](?:\["([^"]*)"\])?`(?: (?:in "([^"]*)"|(as a key)))?/g,
+    ),
+  ].map((m) => ({ key: m[1]!, value: m[2], ns: m[3] ?? (m[4] ? "" : undefined) }));
+}
+
+/**
+ * A brute-force reason for a rejection, independent of the validator and BOUND to the
+ * entries and the namespace the error names (B1r item 14); `undefined` if those entries
+ * show none.
+ */
+function witness(config: Config, code: string, message: string): string | undefined {
   const { locales, grammar, mode } = config;
-  const keys = Object.keys(config.map);
-  const texts = keys.flatMap((k) => [k, ...Object.values(config.map[k]!)]);
   const all = urls([...literalsOf(config), "z"]).filter((u) => u.length);
+  const entries = named(message);
+  const [first, second] = entries;
+  if (!first || !(first.key in config.map)) return undefined;
+  const textOf = (e: { key: string; value?: string }) =>
+    e.value === undefined ? e.key : config.map[e.key]![e.value];
+  const text = textOf(first);
+  if (text === undefined) return undefined;
+  const rec = (k: string, ns: string) => (ns ? recordText(config, k, ns) : k);
+  const encPath = (t: string) => t.split("/").map(encSafe).join("/");
+  /** A URL two templates share, when their ranks pass `test`. */
   const pairWitness = (a: string, b: string, test: (ra: number[], rb: number[]) => boolean) => {
     const ta = refParse(a, grammar);
     const tb = refParse(b, grammar);
     if (!test(refRank(ta), refRank(tb))) return undefined;
     return all.find((u) => refMatch(ta, u) && refMatch(tb, u))?.join("/");
   };
-  const namespaces = ["", ...locales];
   switch (code) {
     case "segment": {
       const ok =
         grammar === "next"
           ? /^\[(\.\.\.)?\w+\]$|^\[\[\.\.\.\w+\]\]$/
           : /^\[(\.\.\.)?\w+\]$|^\[\[\w+\]\]$/;
-      return texts.find((t) => {
-        const segments = t.split("/");
-        const names = segments.filter((x) => x.includes("[")).map((x) => x.replace(/[[\].]/g, ""));
-        return (
-          segments.some((x) => /[[\]]/.test(x) && !ok.test(x)) ||
-          new Set(names).size !== names.length
-        );
-      });
+      const segments = text.split("/");
+      const names = segments.filter((x) => x.includes("[")).map((x) => x.replace(/[[\].]/g, ""));
+      return segments.some((x) => /[[\]]/.test(x) && !ok.test(x)) ||
+        new Set(names).size !== names.length
+        ? text
+        : undefined;
     }
     case "optional_not_last":
-      return texts.find((t) =>
-        t
-          .split("/")
-          .slice(1, -1)
-          .some((s) => /^\[(\[|\.\.\.)/.test(s)),
-      );
+      return text
+        .split("/")
+        .slice(1, -1)
+        .some((s) => /^\[(\[|\.\.\.)/.test(s))
+        ? text
+        : undefined;
     case "dot_segment":
-      return texts.find((t) => t.split("/").some((s) => s === "." || s === ".."));
-    case "shape":
-      for (const key of keys) {
-        for (const value of Object.values(config.map[key]!)) {
-          const k = key.split("/");
-          const v = value.split("/");
-          const dynamicKey = key.includes("[");
-          if (!dynamicKey && !value.includes("[")) continue;
-          if (
-            k.length !== v.length ||
-            k.some((s, i) => (s.includes("[") || v[i]!.includes("[")) && s !== v[i])
-          )
-            return `${key} -> ${value}`;
-        }
-      }
-      return undefined;
-    case "duplicate":
-    case "overlap":
-    case "optional_shadow":
-      for (const ns of namespaces) {
-        for (let i = 0; i < keys.length; i++) {
-          for (let j = 0; j < i; j++) {
-            const a = ns ? recordText(config, keys[i]!, ns) : keys[i]!;
-            const b = ns ? recordText(config, keys[j]!, ns) : keys[j]!;
-            const w =
-              code === "optional_shadow"
-                ? pairWitness(a, b, (ra, rb) => {
-                    const d = ra.findIndex((x, n) => x !== rb[n]);
-                    return d >= 0 && ra[d]! * rb[d]! === 2;
-                  })
-                : pairWitness(a, b, (ra, rb) => refCompare(ra, rb) === 0);
-            if (w) return `${a} and ${b} at /${w}`;
-          }
-        }
-      }
-      return undefined;
-    case "unprefixed_overlap": {
-      if (mode !== "never") return undefined;
-      // The shared table: every locale's records and the keys (`""`, B1r item 4). A pair of
-      // pages in two of its namespaces meeting at a URL is a reason unless the higher-ranked
-      // one is the same text in both namespaces (its page's record in both).
-      const spaces = ["", ...locales];
-      const rec = (k: string, ns: string) => (ns ? recordText(config, k, ns) : k);
-      for (const l1 of spaces) {
-        for (const l2 of spaces) {
-          for (const k1 of keys) {
-            for (const k2 of keys) {
-              if (l1 === l2 || k1 === k2) continue;
-              const a = rec(k1, l1);
-              const b = rec(k2, l2);
-              const w = pairWitness(a, b, () => true);
-              if (!w) continue;
-              const order = refCompare(
-                refRank(refParse(a, grammar)),
-                refRank(refParse(b, grammar)),
-              );
-              const top = order > 0 ? k1 : k2;
-              if (order === 0 || rec(top, l1) !== rec(top, l2))
-                return `${a} (${l1 || "key"}) and ${b} (${l2 || "key"}) at /${w}`;
-            }
-          }
-        }
-      }
-      return undefined;
+      return text.split("/").some((s) => s === "." || s === "..") ? text : undefined;
+    case "root":
+      return text === "/" || (grammar === "nuxt" && /^\/\[\[\w+\]\]$/.test(text))
+        ? text
+        : undefined;
+    case "locale_segment":
+      return locales.includes(text.split("/")[1]!) ? text : undefined;
+    case "key_chars":
+      return first.value === undefined &&
+        text.split("/").some((s) => !s.includes("[") && /[^A-Za-z0-9._~-]/.test(s))
+        ? text
+        : undefined;
+    case "shape": {
+      if (first.value === undefined) return undefined;
+      const k = first.key.split("/");
+      const v = text.split("/");
+      if (!first.key.includes("[") && !text.includes("[")) return undefined;
+      return k.length !== v.length ||
+        k.some((s, i) => (s.includes("[") || v[i]!.includes("[")) && s !== v[i])
+        ? `${first.key} -> ${text}`
+        : undefined;
     }
     case "value_is_key":
-      return keys.find((k) =>
-        Object.values(config.map[k]!).some((v) => v !== k && !v.includes("[") && keys.includes(v)),
-      );
-    case "root":
-      // "/" itself, or (Nuxt) an optional segment alone, which matches "/".
-      return texts.find((t) => t === "/" || (grammar === "nuxt" && /^\/\[\[\w+\]\]$/.test(t)));
-    case "locale_segment":
-      return texts.find((t) => locales.includes(t.split("/")[1]!));
+      return first.value !== undefined &&
+        !text.includes("[") &&
+        encPath(text) !== encPath(first.key) &&
+        Object.keys(config.map).some((k) => encPath(k) === encPath(text))
+        ? text
+        : undefined;
+    case "duplicate":
+    case "overlap":
+    case "optional_shadow": {
+      if (!second || !(second.key in config.map) || first.key === second.key) return undefined;
+      const ns = first.ns ?? "";
+      const a = rec(first.key, ns);
+      const b = rec(second.key, ns);
+      if (code === "duplicate")
+        return encPath(a) === encPath(b) ? `${a} = ${b} (${ns || "keys"})` : undefined;
+      const w =
+        code === "optional_shadow"
+          ? pairWitness(a, b, (ra, rb) => {
+              const d = ra.findIndex((x, n) => x !== rb[n]);
+              return d >= 0 && ra[d]! * rb[d]! === 2;
+            })
+          : pairWitness(a, b, (ra, rb) => refCompare(ra, rb) === 0);
+      return w && `${a} and ${b} (${ns || "keys"}) at /${w}`;
+    }
+    case "unprefixed_overlap": {
+      // The shared table: every locale's records and the keys (`""`, B1r item 4). The pair
+      // the error names meets at a URL, and the higher-ranked one is not the same text in
+      // both namespaces (the exemption of B.2).
+      if (mode !== "never" || !second || first.ns === undefined || second.ns === undefined)
+        return undefined;
+      if (first.ns === second.ns || first.key === second.key) return undefined;
+      const a = rec(first.key, first.ns);
+      const b = rec(second.key, second.ns);
+      const w = pairWitness(a, b, () => true);
+      if (!w) return undefined;
+      const order = refCompare(refRank(refParse(a, grammar)), refRank(refParse(b, grammar)));
+      const top = order > 0 ? first.key : second.key;
+      return order === 0 || encPath(rec(top, first.ns)) !== encPath(rec(top, second.ns))
+        ? `${a} (${first.ns || "key"}) and ${b} (${second.ns || "key"}) at /${w}`
+        : undefined;
+    }
     default:
       return undefined;
   }
 }
+
+/**
+ * Configurations the validator MUST accept (B1r item 14), each also run through every
+ * assertion: the accepted pairs of design note B.2 and B.6, the two common cases, and the
+ * valid `never` map whose higher-ranked record is the same in every locale.
+ */
+const cfg = (grammar: Grammar, mode: LocalePrefixMode, map: Config["map"]): Config => ({
+  grammar,
+  locales: ["en", "de", "fr"],
+  mode,
+  map,
+});
+export const MUST_ACCEPT: Array<[string, Config]> = [
+  ["literal over template", cfg("next", "as-needed", { "/blog/new": {}, "/blog/[slug]": {} })],
+  [
+    "a deeper page over a catch-all (/shop/[...path] beside /shop/product/[id])",
+    cfg("next", "always", {
+      "/shop/product/[id]": { de: "/laden/produkt/[id]" },
+      "/shop/[...path]": { de: "/laden/[...path]" },
+    }),
+  ],
+  [
+    "a root [...slug] beside translated routes under a prefixed mode (Next)",
+    cfg("next", "as-needed", {
+      "/[...slug]": {},
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+      "/about": { de: "/ueber-uns" },
+    }),
+  ],
+  [
+    "a root [...slug] beside translated routes under a prefixed mode (Nuxt)",
+    cfg("nuxt", "always", { "/[...slug]": {}, "/blog/[slug]": { de: "/artikel/[slug]" } }),
+  ],
+  [
+    "values /p and /p/[[...xs]]: the exact parent (Next)",
+    cfg("next", "as-needed", {
+      "/support": { de: "/p" },
+      "/archive/[[...xs]]": { de: "/p/[[...xs]]" },
+    }),
+  ],
+  [
+    "values /docs and /docs/[...path]: the exact parent (Nuxt)",
+    cfg("nuxt", "as-needed", {
+      "/help": { de: "/docs" },
+      "/manual/[...path]": { de: "/docs/[...path]" },
+    }),
+  ],
+  ["crossing /y/[b] and /[a]/x", cfg("next", "always", { "/y/[b]": {}, "/[a]/x": {} })],
+  ["/p/[id] and /p/[[id]] (Nuxt)", cfg("nuxt", "as-needed", { "/p/[id]": {}, "/p/[[id]]": {} })],
+  ["a param over a catch-all", cfg("nuxt", "always", { "/p/[id]": {}, "/p/[...xs]": {} })],
+  [
+    "a displaced key, read in its locale's records first",
+    cfg("next", "as-needed", {
+      "/blog/[s]": { de: "/artikel/[s]" },
+      "/artikel/neu": { de: "/sonder" },
+    }),
+  ],
+  [
+    "the /info fixture of 1.6 under as-needed",
+    cfg("next", "as-needed", { "/about": { de: "/info" }, "/info-page": { fr: "/info" } }),
+  ],
+  [
+    "never: a literal sibling the same in every locale",
+    cfg("next", "never", { "/p/[x]": {}, "/p/new": {} }),
+  ],
+  [
+    "never: a translated page whose higher-ranked sibling is the same everywhere",
+    cfg("nuxt", "never", { "/news/[id]": { de: "/neu/[id]" }, "/news/sale": { de: "/rabatt" } }),
+  ],
+];
 
 export function corpus(): Config[] {
   const rng = mulberry32(SEED);
@@ -1171,6 +1253,16 @@ describe("the property gate (design note F.2 #1)", () => {
     }
     expect(defects(NUXT_ROOT_TAIL)).toEqual([]);
     expect(defects(NUXT_FIRST_PARAM)).toEqual([]);
+  });
+
+  it.each(MUST_ACCEPT)("must be accepted, and hold: %s", (_why, config) => {
+    expect(() =>
+      validatePathnames(config.map, config.locales, "@comvi/gate", {
+        emptyRest: config.grammar === "nuxt",
+        unprefixed: config.mode === "never" ? config.locales : undefined,
+      }),
+    ).not.toThrow();
+    expect(defects(config)).toEqual([]);
   });
 
   it("Codex's four-page loop is rejected by the shape rule, and is a real loop", () => {
