@@ -84,6 +84,9 @@ export default defineNuxtConfig({
       }
     : {},
 
+  // comvi-e2e: pages `nuxt generate` writes besides the crawl (lot C1 probes of `false` and `never`).
+  nitro: { prerender: { routes: process.env.COMVI_E2E_PRERENDER?.split(",") ?? [] } },
+
   devtools: { enabled: false },
   telemetry: false,
 
