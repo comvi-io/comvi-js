@@ -68,7 +68,15 @@ export function withComvi(
   const root = process.cwd();
   const { types } = options;
   if (types) validateTypes(types);
-  const apply = (nextConfig: NextConfig): NextConfig => nextConfig;
+  // Next's own `i18n` is the Pages Router's locale routing: it consumes the locale prefix
+  // before the middleware and the App Router see it (fix round C8).
+  const apply = (nextConfig: NextConfig): NextConfig => {
+    if (nextConfig && (nextConfig as { i18n?: unknown }).i18n)
+      throw new Error(
+        "[@comvi/next] next.config `i18n` is the Pages Router's locale routing; it takes the locale prefix before Comvi's middleware sees it. Remove it: `defineRouting()` and the middleware route the locales of the App Router.",
+      );
+    return nextConfig;
+  };
 
   function wrap(nextConfig?: NextConfig): NextConfig;
   function wrap(nextConfig: NextConfigFn): NextConfigFn;
