@@ -6,7 +6,6 @@
  */
 import { describe, expect, it } from "vitest";
 import { routingWork, validatePathnames } from "../src/index";
-import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
 import { realisticMap } from "./helpers/realistic-map";
 
 const pairsOf = (run: () => void) => {
@@ -47,8 +46,9 @@ describe("validatePathnames: pairs examined, counted", () => {
   it("the realistic maps are accepted (the work counted is the full scan)", () => {
     for (const never of [false, true]) {
       const m = realisticMap(200, 20);
+      // (the validator it replaced agrees: validate-differential.test.ts)
       expect(() =>
-        validateBefore(m.map, m.locales, "@comvi/test", opts(m.locales, never)),
+        validatePathnames(m.map, m.locales, "@comvi/test", opts(m.locales, never)),
       ).not.toThrow();
     }
   });
