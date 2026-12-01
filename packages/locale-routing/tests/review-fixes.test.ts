@@ -151,3 +151,43 @@ describe("6. a malformed percent-escape is not matched by the table", () => {
     });
   }
 });
+
+describe("7. compilePathnames on an unvalidated map: the configuration error, never a TypeError", () => {
+  it.each([
+    [
+      "an unbalanced bracket in a key, Next",
+      { "/a/[x": {} },
+      false,
+      "segment",
+      "@comvi/next",
+      '`pathnames["/a/[x"]`',
+    ],
+    [
+      "a bad bracket in a value, Nuxt",
+      { "/a/[x]": { de: "/b/[[...x]]" } },
+      true,
+      "segment",
+      "@comvi/nuxt",
+      '`pathnames["/a/[x]"]["de"]`',
+    ],
+    [
+      "a tail before the end",
+      { "/a/[...x]/b": {} },
+      false,
+      "optional_not_last",
+      "@comvi/next",
+      '`pathnames["/a/[...x]/b"]`',
+    ],
+  ] as const)("%s", (_why, map, emptyRest, code, pkg, where) => {
+    let thrown: unknown;
+    try {
+      compilePathnames(map as PathnamesMap, emptyRest);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(TypeError);
+    expect((thrown as { code?: string }).code).toBe(code);
+    expect((thrown as Error).message.startsWith(`[${pkg}] ${where} `)).toBe(true);
+  });
+});

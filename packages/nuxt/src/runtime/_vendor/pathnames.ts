@@ -1,5 +1,7 @@
 // GENERATED from packages/locale-routing/src/pathnames.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
+import { routingError } from "./validate";
+
 /**
  * Locale-specific slug overrides per canonical path,
  * e.g. `{ "/about": { de: "/ueber-uns" } }`.
@@ -180,6 +182,14 @@ export function compilePathnames(
   p: PathnamesMap | undefined,
   emptyRest: boolean,
 ): CompiledPathnames | undefined {
+  // A hand-built `Routing` reaches here unvalidated: a template outside the grammar is the
+  // validator's configuration error, named by the grammar's adapter (B1r item 7).
+  const parse = (path: string, where: string): Template => {
+    const t = parseTemplate(path, emptyRest);
+    if (Array.isArray(t))
+      throw routingError(emptyRest ? "@comvi/nuxt" : "@comvi/next", t[0], where, t[1]);
+    return t;
+  };
   if (!p) return undefined;
   let entry = cache.get(p);
   let c = entry && entry[+emptyRest];
@@ -190,7 +200,8 @@ export function compilePathnames(
   c = { p: new Map(), k: new Map(), l: new Map(), o: new Map(), s: new Map(), x: undefined, b: 1 };
   let patterns = false;
   for (const key of keys) {
-    const page: Page = { k: parseTemplate(key, emptyRest) as Template, v: new Map() };
+    const at = '`pathnames["' + key + '"]';
+    const page: Page = { k: parse(key, at + "`"), v: new Map() };
     c.p.set(key, page);
     const literal = isLiteral(page.k);
     if (literal) c.k.set(encodePath(key), key);
@@ -202,7 +213,7 @@ export function compilePathnames(
     for (const locale in byLocale) {
       const value = byLocale[locale];
       if (typeof value !== "string") continue;
-      page.v.set(locale, parseTemplate(value, emptyRest) as Template);
+      page.v.set(locale, parse(value, at + '["' + locale + '"]`'));
       if (!literal) continue;
       const encoded = encodePath(value);
       let byValue = c.l.get(locale);
