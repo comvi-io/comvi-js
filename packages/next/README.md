@@ -381,7 +381,9 @@ concrete path and return the locale's path: `/de/artikel/hello`. The path is the
 path, or a slug without parameters that exactly one page has in some locale (`/über-uns`); another
 locale's path of a page with parameters (`/artikel/hello` from English) is not read as that page:
 it goes as written, and a development build warns. A leading locale code is stripped
-(`/en/about`), `..` cannot leave the prefix, and a relative href (`about`) is left to the browser.
+(`/en/about`); dot segments are resolved as a browser resolves them, `%2e%2e` included, and a
+leading run of slashes left after them is one slash, so `/..//evil.com` is `/de/evil.com` and no
+`..` leaves the locale's prefix; a relative href (`about`) is left to the browser.
 A string href is text: `[`and `]` in it are characters, never parameters. `usePathname()` returns
 the canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
 
@@ -892,6 +894,9 @@ Limits:
 - A `localeCookie.domain` shared by domains that serve different locales (`.example.com` for
   `fr.example.com` and `de.example.com`) lets a visit to one overwrite the preference the other
   recorded.
+- A shared cache (a CDN) in front of the app must key pages on the host, and on
+  `X-Forwarded-Host` if you set `trustForwardedHost`: the same path renders other links on
+  another domain.
 
 ## The `Link` header: `alternateLinks`
 
@@ -922,10 +927,12 @@ is an error (`link_origin`). It belongs to the middleware: in the routing's `use
   alternates in the page's metadata with `getAlternates()` instead.
 - The middleware knows no translated slug values: a page with `<LocaleParams>` lists the
   untranslated ones; set its alternates with `getAlternates({ params })`.
-- The header grows with the locales (60 locales ≈ 5.8 KB): a proxy's response-header buffer may
-  need raising.
-- `alternateLinks`' `origin` is checked in development only (`next build` never evaluates the
-  middleware); in production a missing one sends no header.
+- The header is sent only while it fits in 4,096 bytes (nginx's default proxy buffer is 4 KB):
+  a long path, or many locales (60 locales ≈ 5.8 KB), gets no header; the page's own
+  `getAlternates()` metadata still lists the alternates. A path the routing does not map is a
+  page the middleware cannot tell from a 404, so it gets the header too, within that bound.
+- Without `domains`, `alternateLinks()` with no `origin`, or one that is not an origin, throws
+  `link_origin` when the middleware is created, in production too (a development build says why).
 
 ## Routing configuration errors
 
@@ -1001,14 +1008,25 @@ One code is this package's own:
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next…`): the routing would never answer its URLs |
 
+## Caching and security
+
+- **Caching.** A redirect of the middleware and its `Set-Cookie` depend on the locale cookie and
+  `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
+  routing's own 404 that the cookie or `Accept-Language` decided carries
+  `Cache-Control: private, no-store`.
+- **Untrusted paths.** A path you pass to a link or redirect helper (`<Link>`, the router,
+  `getPathname`, `redirect`) is normalised to a same-origin path under the locale's prefix:
+  `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`, never to another site. Still
+  validate untrusted input (a `?next=` parameter) against the pages you expect.
+
 ## Troubleshooting
 
 - **Do not add `@comvi/react` next to `@comvi/next`.** `@comvi/next` brings its own; a second
   install of another version is a second copy of the binding, whose hooks do not see the
   provider of the first.
-- **`TypeError: c is not iterable` in production** (the letter varies with the build) is that
-  case: a hook of one copy of `@comvi/react` under the `<I18nProvider>` of another. The
-  development build names the two copies. Install one version (`npm ls @comvi/react`) and import
+- **`[@comvi/react] two copies? (no_provider)` in production** is that case, or a hook outside
+  `<I18nProvider>`: a hook of one copy of `@comvi/react` under the `<I18nProvider>` of another.
+  The development build names which. Install one version (`npm ls @comvi/react`) and import
   everything from `@comvi/next`.
 
 ## Limits

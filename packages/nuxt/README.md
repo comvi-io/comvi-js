@@ -724,11 +724,12 @@ every page response the route middleware lets through: not on its redirect, its 
 `false` in the locale, a page outside i18n under a prefix) or a page outside i18n. Without
 `domains` it needs your origin: the header is never built from a request header. With `domains`
 write `alternateLinks: true`: each URL is on its locale's home. The middleware does not know the
-final status: a page that throws its own error (`createError`, a path no page matches) keeps the
-header on that response, as in next-intl. For alternates on a 200 only, or with translated
+final status: a page that throws its own error (`createError`) keeps the header on that
+response, as in next-intl; a path no page matches gets none. For alternates on a 200 only, or with translated
 parameter values, use `useLocaleHead()`. Under `never` without domains one URL serves every locale,
-so there is no header. A header for many locales is long (60 locales, about 6 KB): a proxy's
-header buffer may need raising. Under `prefix_and_default` the header carries no canonical:
+so there is no header. The header is sent only while it fits in 4,096 bytes (nginx's default
+proxy buffer is 4 KB): a long path, or many locales (60 locales, about 6 KB), gets none, and
+`useLocaleHead()` still lists the alternates in the page. Under `prefix_and_default` the header carries no canonical:
 `/en/about` and `/about` both answer 200, so set the canonical with `useLocaleHead()`.
 
 ### Build errors of these keys
@@ -754,6 +755,17 @@ header buffer may need raising. Under `prefix_and_default` the header carries no
 | `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
 | `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
 | `layer_merge`           | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
+
+## Caching and security
+
+- **Caching.** A redirect of the route middleware and its cookie depend on the locale cookie and
+  `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. With
+  `domains` a CDN must also key pages on the host (see Domains).
+- **Untrusted paths.** A path you pass to a link or redirect helper (`useLocalePath()`,
+  `<NuxtLinkLocale>`, `navigateTo(localePath(…))`) is normalised to a same-origin path under the
+  locale's prefix: dot segments are resolved as a browser resolves them, `%2e%2e` included, so
+  `/..//evil.com` is `/de/evil.com`. Still validate untrusted input (a `?next=` parameter) against
+  the pages you expect.
 
 ## Layers
 
