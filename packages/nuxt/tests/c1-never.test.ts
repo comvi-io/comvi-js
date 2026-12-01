@@ -251,3 +251,45 @@ describe("the plugin starts the instance in the slug's locale", () => {
     expect(provide.i18n.locale).toBe("de");
   });
 });
+
+describe("fix N6: no dead records under never; a shared record serves every locale that has it", () => {
+  it("a child of a cloned root keeps no copy of the default locale's path", () => {
+    const pages: NuxtPage[] = [
+      { name: "index", path: "/" },
+      {
+        name: "team",
+        path: "/team",
+        children: [{ name: "team-member", path: ":member()" }],
+      },
+    ];
+    generateRoutes(
+      pages,
+      {
+        pathnames: { "/team": { de: "/mannschaft" } },
+        locales: LOCALES,
+        defaultLocale: "en",
+        localePrefix: "never",
+      },
+      {},
+    );
+    const paths: string[] = [];
+    const walk = (list: NuxtPage[]) =>
+      list.forEach((p) => {
+        paths.push(p.path);
+        walk(p.children ?? []);
+      });
+    walk(pages);
+    expect(paths.length).toBe(new Set(paths).size);
+    expect(paths).toContain("/mannschaft");
+  });
+
+  it("a record two locales share is one record, named by the first (named limit: localeRoute in fr answers it)", () => {
+    const { tables } = app();
+    expect(
+      tables.names.filter(([, [s]]) => s === "blog-slug").map(([n, [, , l]]) => [n, l]),
+    ).toEqual([
+      ["blog-slug", "en"],
+      ["blog-slug___de___default", "de"],
+    ]);
+  });
+});

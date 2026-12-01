@@ -704,6 +704,27 @@ export function generateRoutes(
       if (page) clones.push([s, page]);
     }
   }
+  // Under `never` a cloned root's children keep no copy of a path already in the table (its
+  // child of the same path in an earlier locale answers it): no dead record (fix N6).
+  if (localePrefix === "never") {
+    const taken = new Set<string>();
+    const dropped = new Set<string>();
+    const prune = (page: NuxtPage, root: boolean): boolean => {
+      if (!root && taken.has(page.path)) {
+        const drop = (p: NuxtPage) => {
+          if (p.name) dropped.add(p.name);
+          (p.children ?? []).forEach(drop);
+        };
+        drop(page);
+        return false;
+      }
+      taken.add(page.path);
+      if (page.children) page.children = page.children.filter((c) => prune(c, false));
+      return true;
+    };
+    for (const [, page] of clones) prune(page, true);
+    tables.names = tables.names.filter(([name]) => !dropped.has(name));
+  }
   // Redirects last: a `{ name }` target needs every clone's name. A child switched off in
   // the clone's locale has no record there: the source children are matched by source path.
   const fix = (s: Source, page: NuxtPage) => {
