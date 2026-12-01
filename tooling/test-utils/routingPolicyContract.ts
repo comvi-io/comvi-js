@@ -463,6 +463,12 @@ const WITH_MAP = { ...AS_NEEDED, pathnames: PATHNAMES } as const;
 /** The literal part of the map: rows on it run in Next today. */
 const LITERAL = { ...AS_NEEDED, pathnames: { "/about": PATHNAMES["/about"] } } as const;
 const DE = { [DEFAULT_COOKIE]: "de" };
+const EN = { [DEFAULT_COOKIE]: "en" };
+/** `never` with a translated template: one unprefixed route table for every locale. */
+const NEVER_MAP = {
+  localePrefix: "never",
+  pathnames: { "/blog/[slug]": PATHNAMES["/blog/[slug]"] },
+} as const;
 
 export const RESPONSE_CASES: readonly ResponseCase[] = [
   // The table of 2.4, `as-needed`, `defaultLocale: "en"`.
@@ -809,6 +815,25 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: WITH_MAP,
     request: { path: "/de/neu/7", cookies: DE },
     expected: page("de"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  // `never` (routing contract 2.4, the amended rule): a recognized prefix selects the
+  // locale the rest is read in and is removed; prefixed or not, another locale's record on
+  // the one unprefixed table is found, and the answer is ONE redirect to this locale's URL.
+  {
+    why: "pathnames, never: /en/artikel/x with an en cookie is ONE redirect to /blog/x",
+    kind: "document",
+    settings: NEVER_MAP,
+    request: { path: "/en/artikel/x", cookies: EN },
+    expected: to("/blog/x", "en"),
+    differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
+  },
+  {
+    why: "pathnames, never: /artikel/x with an en cookie is ONE redirect to /blog/x",
+    kind: "document",
+    settings: NEVER_MAP,
+    request: { path: "/artikel/x", cookies: EN },
+    expected: to("/blog/x", "en"),
     differs: { next: PENDING_NEXT_PATTERNS, nuxt: PENDING_NUXT },
   },
   {

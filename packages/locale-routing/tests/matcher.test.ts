@@ -23,8 +23,14 @@ const compiled = (map: PathnamesMap, emptyRest = false, unprefixed?: string[]) =
   validatePathnames(map, LOCALES, "@comvi/next", { emptyRest, unprefixed });
   return compilePathnames(map, emptyRest)!;
 };
-const read = (c: ReturnType<typeof compiled>, path: string, locale: string, shared?: string[]) => {
-  const r = resolvePath(c, path, locale, shared);
+/** `unprefixed`: `U`, the locales of the one unprefixed route table (all under `never`). */
+const read = (
+  c: ReturnType<typeof compiled>,
+  path: string,
+  locale: string,
+  unprefixed?: string[],
+) => {
+  const r = resolvePath(c, path, locale, unprefixed);
   return r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
 };
 

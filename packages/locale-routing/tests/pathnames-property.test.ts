@@ -314,12 +314,12 @@ function middleware(
   // `detector`: the app's own `detectLocale` (Next), which may disagree with the prefix:
   // the path is decoded in the prefix's locale and answered in the detector's.
   const locale = detector ?? urlLocale ?? (mode === "as-needed" ? routing.defaultLocale : cookie);
-  // Amended D.1 step 4 (counterexample of this gate, see the B1 report): `shared` goes with
-  // every request whose ANSWER is an unprefixed URL on the shared table, so under `never`
-  // with a prefix too. Without it, `/en/a/a/d` passed through to `/a/a/d`, which step 4
-  // then redirected a second time.
-  const shared = mode === "never" && (!asWritten || !urlLocale) ? locales : undefined;
-  const r = resolvePath(c, rest, urlLocale ?? locale, shared, locale);
+  // The adapter passes `U` (all locales under `never`) and the core decides (B1r item 3:
+  // the amended step 4 applies with a prefix too). `asWritten` models design note D.1 as
+  // first written, which withheld `U` from a prefixed request: `/en/a/a/d` then passed
+  // through to `/a/a/d`, which step 4 redirected a second time.
+  const unprefixed = mode === "never" && !(asWritten && urlLocale) ? locales : undefined;
+  const r = resolvePath(c, rest, urlLocale ?? locale, unprefixed, locale);
   const page = r && r.t === 0 ? { key: r.key, captures: r.captures, via: r.via } : undefined;
   const want = finishUrl(routing, page ? pathOf(c, page, locale)! : rest, locale);
   return want === path

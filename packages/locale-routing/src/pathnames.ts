@@ -340,14 +340,21 @@ export function enabledIn(_c: CompiledPathnames, _key: string, _locale: string):
  * detector overrides the prefix: `/de/…` read in German, answered in French. The result
  * is the identity whose `render` URL needs no further redirect, so an adapter redirects
  * once, to `pathOf(result, render)`. `path` is a pathname without the locale prefix.
- * `shared`: the locales of `U` (B.1), only for a request WITHOUT a locale prefix on a
- * route table those locales share (`never`), so another locale's template is tried.
+ *
+ * `unprefixed`: `U` of B.1, the locales that share one unprefixed route table (all under
+ * `never`), the same list `validatePathnames` got as `opts.unprefixed`. The core decides
+ * with it: when `locale` is one of them, its answers live on that one table, so the
+ * lookup order is that locale's records, the keys it displaces, the records of the other
+ * locales of `U` (another locale's template included), and the unique foreign literal.
+ * This holds for a request WITH a recognized locale prefix too (under `never` the prefix
+ * only selects the locale the rest is read in and is removed from the public URL). A
+ * locale with a distinct prefixed table skips the foreign-template step.
  */
 export function resolvePath(
   cp: CompiledPathnames,
   path: string,
   locale: string,
-  shared?: readonly string[],
+  unprefixed?: readonly string[],
   render: string = locale,
 ): Resolved {
   const c = cp as never as Compiled;
@@ -357,10 +364,10 @@ export function resolvePath(
   // 1, 2: the locale's own records; 3: a key the locale displaces (any key that still
   // matches here is displaced: an undisplaced one is the locale's record and won above).
   let hit = winner(c, locale, s) || ((via = 2), winner(c, "", s));
-  // 4: another locale's record on a shared table, the highest-ranked.
-  if (!hit && shared) {
+  // 4: another locale's record on the shared unprefixed table, the highest-ranked.
+  if (!hit && unprefixed && unprefixed.includes(locale)) {
     via = 3;
-    for (const other of shared) {
+    for (const other of unprefixed) {
       const h = other === locale ? undefined : winner(c, other, s);
       if (h && (!hit || (hit.r && (!h.r || compareRank(h.r, hit.r) < 0)))) hit = h;
     }
@@ -370,7 +377,7 @@ export function resolvePath(
   if (!hit) {
     const owners = c.o.get(s.k);
     if (!owners || owners.size !== 1)
-      return render !== locale ? resolvePath(cp, path, render, shared) : undefined;
+      return render !== locale ? resolvePath(cp, path, render, unprefixed) : undefined;
     hit = { key: [...owners][0]!, captures: {} };
     via = 3;
   }
