@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -34,6 +34,8 @@ exactly its own version, and every import below is from `@comvi/next`. A Server 
 Client Component import the same names from it and get the build for their side (the
 `react-server` export condition). Only code that runs elsewhere has an entry of its own:
 `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for `next.config`.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Setup
 

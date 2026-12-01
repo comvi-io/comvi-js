@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -47,6 +47,11 @@ re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtool
 the types), so every import below is from `@comvi/solid`. With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+
+`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
+requested ones, most preferred first (`navigator.languages`).
 
 ## Setup
 
@@ -139,6 +144,29 @@ indicator next to text that stays on screen, or for waiting before a render. `i1
 something else: a promise that resolves when the loads in flight have settled, the failed ones too.
 After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
 catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`).
+
+## Plurals and selects
+
+Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
+`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
+and `selectordinal` work the same way; `#` is the number in the locale's format.
+
+## Load your own catalogs
+
+```ts title="src/i18n.ts"
+import { createI18n } from "@comvi/solid";
+
+export const i18n = createI18n({
+  locale: "en",
+  loader: async (locale, ns) =>
+    (await import(`./locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+});
+```
+
+The loader receives `(locale, ns, signal)` and returns the catalog itself: return
+`module.default`. A JSON module returned whole is a catalog with one key, `default`, so every `t()`
+renders its key. `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
+the others, as the type generator reads them.
 
 ## Load from Comvi
 

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -20,7 +20,10 @@
 
 `@comvi/core` is the i18n instance every Comvi binding builds on: it holds the catalogs and the
 current locale, and `t()` renders ICU messages from them. Use it on its own in a server script, a
-static site or Web Components; with a framework, install it beside the binding.
+static site or Web Components. With a framework, install the framework's package instead
+(`@comvi/react`, `@comvi/vue`, `@comvi/solid`, `@comvi/svelte`, `@comvi/next`, `@comvi/nuxt`): it
+brings this one at its own version and re-exports what an app needs. Coming from 0.7: see
+[MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Install
 
@@ -218,9 +221,18 @@ page is [`messages` and `loader`](https://comvi.io/docs/i18n/limitations#message
 | `@comvi/core/ssr`      | `handover(i18n)`: the catalogs and clock a server render hands the browser       |
 | `@comvi/core/devtools` | `devtools()`: lets the Comvi browser extension find the instance                 |
 
+`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
+requested ones, most preferred first (`navigator.languages`, an `Accept-Language` list): an exact
+match, else the nearest parent, else one of the same language and script; `fallback` when nothing
+matches. `LOCALE_KEY` (`@comvi/core/plugins`) is `"comvi_locale"`, the default cookie and storage
+key of `detect()` and `persist()`.
+
 `@comvi/core/internal` is the seam the framework packages read the instance through. It is outside
 the compatibility promise: it can change in any release, a patch included, so an app never imports
-it; the framework packages pin the exact core version they were built with.
+it; the framework packages pin the exact core version they were built with. The handle
+`devtools()` puts on `window.__COMVI__` and the types of `@comvi/core/devtools` other than
+`devtools()` itself are the browser extension's protocol, versioned by its own number, and outside
+the compatibility promise too.
 
 Plugins go in the `plugins` option: `plugins: [detect({ locales: ["en", "uk"] }), persist()]`.
 `detect()` takes the first of its `locales` it finds in the `?lang=` query (`queryParam` names
