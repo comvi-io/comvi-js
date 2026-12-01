@@ -2412,3 +2412,26 @@ proxy row and the Nuxt module keep the validator). The new functions of B and C
 no adapter yet; measured alone (esbuild, min+gz, production `__DEV__`): +84 for B and +63 for
 C over `resolvePath`/`pathIn`/`formatUrl`/`collectAlternates`. The Nuxt runtime rows do not
 import the changed code yet (the adapter lots wire it).
+
+## 2026-12-01: lot C1-Next (`false`, template hrefs, translated params in `@comvi/next`), Node v24.22.1
+
+Provisional, owner 30.11.2026 — final ceilings are set by the owner at release. Measured per
+commit (`packages/next/src` and `packages/locale-routing/src` of that commit, built, then
+`node scripts/size-check.mjs`; min+gz bytes):
+
+| Row                           | before (`266ae143`) | A `false` (middleware) | B navigation | E core `unprefixedLocales` | C template href | D LocaleParams | core review merge |  after |        budget |
+| ----------------------------- | ------------------: | ---------------------: | -----------: | -------------------------: | --------------: | -------------: | ----------------: | -----: | ------------: |
+| fw-next-middleware-edge       |               3,982 |                   +227 |            0 |                         −2 |               0 |              0 |               +12 |  4,219 | 4,100 → 4,430 |
+| fw-next-proxy-node            |               7,304 |                   +230 |            0 |                         −2 |               0 |              0 |               +54 |  7,586 | 7,458 → 7,966 |
+| fw-next-client-default        |               8,026 |                      0 |            0 |                          0 |               0 |            +86 |                −2 |  8,110 |         8,339 |
+| fw-next-server-default-loader |               6,063 |                      0 |            0 |                          0 |               0 |              0 |                 0 |  6,063 |         6,232 |
+| fw-next-plugin-node           |              12,520 |                      0 |            0 |                          0 |               0 |              0 |                 0 | 12,520 |        13,024 |
+
+What cost the bytes: A, the middleware's 5.3 branch (the `t: 1`/`t: 2` decision before the
+header and the cookie, the bypass comparison, the one reselection with `pathIn` as its `ok`, and
+the `/_not-found` rewrite with its locale header); D, the client's parameter store in the
+routing provider (`useSyncExternalStore`, subscribe/set) that `<LocaleParams>` and
+`useSwitchLocalePath` share; the merge, the core review round (the URL-level identity rule and
+the reselection's error paths). B and C add 0 to these rows because no row's fixture renders a
+`<Link>`, calls the router or `getPathname` with a template (the client fixture renders the
+provider only). Budgets: ceil(measured × 1.05), ceiling = budget.
