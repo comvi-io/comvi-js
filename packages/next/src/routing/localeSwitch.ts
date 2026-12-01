@@ -1,5 +1,5 @@
 import type { UrlObject } from "url";
-import { hasPrefixes, normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
+import { normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
 import type { Routing } from "./types";
 
 /**
@@ -32,23 +32,6 @@ export function isAppNavigation(href: string | UrlObject): boolean {
     href = typeof href.pathname === "string" ? href.pathname : "/";
   }
   return !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^[/\\]{2}|^[#?]/.test(href);
-}
-
-const switchRoutingCache = new WeakMap<Routing, Routing>();
-
-/**
- * What a switch builds its URL with (`op` 1): the routing itself where the mode has prefixes
- * (`op` 1 forces the locale's prefix there, the core's rule); under `never`, a copy with every
- * locale prefixed, so the middleware reads the switch's locale from the URL.
- */
-export function getSwitchRouting(routing: Routing): Routing {
-  if (hasPrefixes(routing.localePrefix)) return routing;
-  let switchRouting = switchRoutingCache.get(routing);
-  if (!switchRouting) {
-    switchRouting = { ...routing, localePrefix: "always" };
-    switchRoutingCache.set(routing, switchRouting);
-  }
-  return switchRouting;
 }
 
 /**

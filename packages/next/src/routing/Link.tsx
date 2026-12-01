@@ -23,7 +23,7 @@ const INERT_DROPPED = new Set([
   "legacyBehavior",
   "locale",
 ]);
-import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
+import { isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 /** What only Next's `<Link>` takes: left off a plain `<a>` to another domain. */
 const NEXT_ONLY = new Set([
@@ -86,8 +86,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // a real request through the middleware, which would move the locale cookie
   // to that locale without a click.
   const isLocaleSwitch = targetLocale !== undefined && targetLocale !== currentLocale;
-  const hrefRouting =
-    routing && isLocaleSwitch ? getSwitchRouting(routing) : (routing ?? undefined);
+  const hrefRouting = routing ?? undefined;
 
   const op = isLocaleSwitch ? 1 : 0;
   const localizedHref =

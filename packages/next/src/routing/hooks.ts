@@ -19,7 +19,7 @@ import {
   warnNoUrl,
 } from "./utils";
 import type { Href, HrefPathname } from "./types";
-import { getSwitchRouting, isAppNavigation, writeLocaleCookie } from "./localeSwitch";
+import { isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
 /**
  * Get pathname without locale prefix.
@@ -151,14 +151,7 @@ export function useLocalizedRouter(): LocalizedRouter {
       // locale (X2).
       if (isNoUrl(href)) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
-      const url = urlOf(
-        isSwitch ? getSwitchRouting(routing) : routing,
-        href,
-        target,
-        isSwitch ? 1 : 0,
-        undefined,
-        destOf,
-      );
+      const url = urlOf(routing, href, target, isSwitch ? 1 : 0, undefined, destOf);
       if (url === "") {
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
         return null;

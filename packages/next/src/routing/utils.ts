@@ -32,7 +32,6 @@ import {
 import type { Href, HrefObject, LocaleParamsValue, Routing } from "./types";
 import type { DestOf } from "./context";
 import { basePath, helperProtocol } from "./headers";
-import { getSwitchRouting } from "./localeSwitch";
 
 declare const __DEV__: boolean;
 
@@ -604,7 +603,6 @@ export function switchLocalePath(
           : pathname;
     return localizeHref(rest, target);
   }
-  const urlRouting = op ? getSwitchRouting(routing) : routing;
   const page = currentPage(routing, pathname, current, unprefixed);
   const { rest, ref } = page;
   const compiled = page.compiled as CompiledPathnames | undefined;
@@ -612,11 +610,11 @@ export function switchLocalePath(
   // (`<LocaleParams>` reports them in development where they are given).
   if (unusableLocales(compiled, ref, rest, values, true).has(target)) return "";
   return ref
-    ? pageUrl(compiled!, urlRouting, ref, target, {
+    ? pageUrl(compiled!, routing, ref, target, {
         op,
         values,
         slash: rest.length > 1 && rest.endsWith("/"),
         dest,
       })
-    : formatUrl(compiled, urlRouting, rest, target, { op, dest });
+    : formatUrl(compiled, routing, rest, target, { op, dest });
 }

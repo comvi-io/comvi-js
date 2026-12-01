@@ -4,7 +4,6 @@
 import { redirect as nextRedirect } from "next/navigation";
 import { requireUrl, routingError } from "@comvi/locale-routing";
 import type { Href, HrefPathname, Routing } from "./types";
-import { getSwitchRouting } from "./localeSwitch";
 import { helperDestOf, urlOf } from "./utils";
 
 /**
@@ -69,7 +68,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
       // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
       const destOf = helperDestOf(routing, domain);
       const url = forcePrefix
-        ? urlOf(getSwitchRouting(routing), href, locale, 1, undefined, destOf)
+        ? urlOf(routing, href, locale, 1, undefined, destOf)
         : urlOf(routing, href, locale, 0, undefined, destOf);
       const written = typeof href === "string" ? href : String(href.pathname);
       return nextRedirect(

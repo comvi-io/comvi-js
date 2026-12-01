@@ -35,10 +35,12 @@ describe("finishUrl: stages 4-6", () => {
     expect(finishUrl(AS_NEEDED, "/about", "en")).toBe("/about");
     expect(finishUrl(AS_NEEDED, "/", "de")).toBe("/de");
     expect(finishUrl(AS_NEEDED, "/about/", "de")).toBe("/de/about/");
-    // A named switch forces the prefix where the mode has prefixes, the default included.
+    // A named switch always carries the prefix, the default included, under `never` too (the
+    // middleware reads the switch's locale from it, then drops it): one rule in the core, not
+    // a copy of the routing with "always" in each adapter.
     expect(finishUrl(AS_NEEDED, "/about", "en", { op: 1 })).toBe("/en/about");
     expect(finishUrl({ ...AS_NEEDED, localePrefix: "never" }, "/about", "en", { op: 1 })).toBe(
-      "/about",
+      "/en/about",
     );
   });
 
