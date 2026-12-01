@@ -71,11 +71,10 @@ function resolveExportTarget(target, conditions) {
 }
 
 /**
- * Node subpath-pattern lookup ("./runtime/*": "./dist/runtime/*"). Returns the
- * matching target plus the substring captured by `*`, longest prefix winning
- * (Node's PATTERN_KEY_COMPARE). @comvi/nuxt publishes its runtime this way,
- * so the nuxt fixtures reach the real runtime graph through the same
- * published-exports discipline as every other entry.
+ * Node subpath-pattern lookup ("./x/*": "./dist/x/*"). Returns the matching
+ * target plus the substring captured by `*`, longest prefix winning (Node's
+ * PATTERN_KEY_COMPARE). @comvi/nuxt publishes no runtime subpath: its rows reach
+ * the runtime files its module registers by path (`files`, `moduleRegistered`).
  */
 function matchSubpathPattern(exportsField, subpath) {
   let best;
@@ -197,34 +196,58 @@ export function publishedFile(specifier, packageRoots, files = []) {
   return file;
 }
 
+/** The conditions of a production React Server Components build (Next's server graph). */
+export const SERVER_CONDITIONS = ["react-server", "production", "import", "module", "node"];
+
 /**
- * The published modules of `specifier`'s package that are SERVER modules (no `"use client"`)
- * and import the file `specifier` names by a relative path: what makes that file a client
- * reference a row may reach by path. Empty when none does.
+ * The client references of a package's PRODUCTION server root: the `"use client"` modules the
+ * root's `react-server` production build renders, found by following its relative imports
+ * through server modules (a `"use client"` module ends the server graph: what it imports is
+ * client code). What a row may reach by path is one of these — not any file some emitted
+ * module imports, which could be a stale boundary the provider no longer renders.
  */
-export function serverImporters(specifier, packageRoots) {
+export function clientReferences(packageName, packageRoots) {
+  const pkgDir = packageRoots[packageName];
+  if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+  const rel = resolvePackageExport(readPackageJson(pkgDir), ".", SERVER_CONDITIONS);
+  const refs = [];
+  const seen = new Set();
+  const todo = [path.resolve(pkgDir, rel)];
+  while (todo.length) {
+    const file = todo.pop();
+    if (seen.has(file) || !fs.existsSync(file)) continue;
+    seen.add(file);
+    const code = fs.readFileSync(file, "utf8");
+    if (/^\s*["']use client["']/.test(code)) {
+      refs.push(file);
+      continue;
+    }
+    for (const [, spec] of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g))
+      todo.push(path.resolve(path.dirname(file), spec));
+  }
+  return refs.sort();
+}
+
+/**
+ * Whether the package's root module (its `.` export) names the file `specifier` names by a
+ * relative path string, extension left off (`resolve("./runtime/plugin")`): a runtime file a
+ * Nuxt module registers with Nuxt by absolute path. Such a file is in every app that installs
+ * the module, yet no `exports` subpath reaches it, so a row reaches it by path.
+ */
+export function moduleRegistered(specifier, packageRoots) {
   const { packageName, subpath } = parseSpecifier(specifier);
   const pkgDir = packageRoots[packageName];
   if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
-  const target = path.resolve(pkgDir, subpath);
-  const importers = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (/\.m?js$/.test(entry.name) && file !== target) {
-        const code = fs.readFileSync(file, "utf8");
-        if (/^\s*["']use client["']/.test(code)) continue;
-        for (const [, rel] of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g))
-          if (path.resolve(path.dirname(file), rel) === target) importers.push(file);
-      }
-    }
-  };
-  for (const entry of readPackageJson(pkgDir).files ?? ["."]) {
-    const dir = path.resolve(pkgDir, entry);
-    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir);
-  }
-  return importers;
+  const root = resolveFixtureSpecifier(packageName, packageRoots);
+  if (root === undefined || !fs.existsSync(root)) return false;
+  const rel = path
+    .relative(path.dirname(root), path.resolve(pkgDir, subpath))
+    .split(path.sep)
+    .join("/")
+    .replace(/\.m?js$/, "");
+  if (rel.startsWith("../")) return false;
+  const code = fs.readFileSync(root, "utf8");
+  return code.includes(`"./${rel}"`) || code.includes(`'./${rel}'`);
 }
 
 /**
@@ -412,13 +435,22 @@ export async function runSizeCheck({
     // files it reaches by path: a client reference) override the run's.
     const rowConditions = fixture.conditions ?? conditions;
     const files = fixture.files ?? [];
-    // A file reached by path stands for a client reference: a server module of its package
-    // must import it, so the row cannot name an internal file by hand.
-    for (const specifier of files)
-      if (serverImporters(specifier, packageRoots).length === 0)
+    // A file reached by path stands for a client reference, or for a runtime file its package's
+    // module registers with Nuxt: for the first, the package's production server
+    // root must render it (a `"use client"` module its server graph imports), so the row can
+    // neither name an internal file by hand nor keep measuring a boundary it no longer renders.
+    for (const specifier of files) {
+      const { packageName, subpath } = parseSpecifier(specifier);
+      const pkgDir = packageRoots[packageName];
+      if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
+      if (
+        !clientReferences(packageName, packageRoots).includes(path.resolve(pkgDir, subpath)) &&
+        !moduleRegistered(specifier, packageRoots)
+      )
         throw new Error(
-          `${fixture.name}: "${specifier}" in \`files\` is imported by no server module of its package; a row reaches by path only the file a server module renders as a client reference`,
+          `${fixture.name}: "${specifier}" in \`files\` is no client reference of the production server root of ${packageName} and is registered by no module; a row reaches by path only a "use client" module that root's server graph renders`,
         );
+    }
     const unresolved = specifiers.filter(
       (specifier) =>
         publishedFile(specifier, packageRoots, files) === undefined &&

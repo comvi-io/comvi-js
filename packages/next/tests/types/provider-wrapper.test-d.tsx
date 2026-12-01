@@ -2,7 +2,7 @@
 // published names: `I18nProviderProps` (either provider), `ServerI18nProviderProps` (the
 // request's instance and `routing`) or `ClientI18nProviderProps` (any instance, no `routing`).
 // `ComponentProps<typeof I18nProvider>` is the same union. A browser instance with `routing`
-// does not compile, written out or spread.
+// does not compile, written out or spread; nor does the request's instance with `loading`.
 import type { ComponentProps, ReactNode } from "react";
 import {
   createI18n,
@@ -25,6 +25,22 @@ function Wrapper(props: I18nProviderProps & { note?: string }) {
   void note;
   return <I18nProvider {...rest} />;
 }
+
+// The named arms carry exactly their own keys (lot 0e item 11): a retired or the other
+// provider's name is no key of them, so `Pick<…, "loading">` does not compile.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export const serverKeys: Same<keyof ServerI18nProviderProps, "i18n" | "routing" | "children"> =
+  true;
+export const clientKeys: Same<
+  keyof ClientI18nProviderProps,
+  "i18n" | "loading" | "suspense" | "children"
+> = true;
+// @ts-expect-error `loading` is no key of the server props
+export type ServerLoading = Pick<ServerI18nProviderProps, "loading">;
+// @ts-expect-error nor `suspense`
+export type ServerSuspense = Pick<ServerI18nProviderProps, "suspense">;
+// @ts-expect-error `routing` is no key of the client props
+export type ClientRouting = Pick<ClientI18nProviderProps, "routing">;
 
 // A wrapper typed with ComponentProps.
 function ByComponentProps(props: ComponentProps<typeof I18nProvider>) {
@@ -65,8 +81,12 @@ export async function Server() {
       <I18nProvider i18n={i18n} routing={routing}>
         x
       </I18nProvider>
-      {/* @ts-expect-error the server provider takes no `loading` (lot 0d) */}
-      <ServerWrapper i18n={i18n} loading="…" />
+      {/* @ts-expect-error the server provider takes no `loading`: no such prop of the server props */}
+      <ServerWrapper i18n={i18n} routing={routing} loading="…" />
+      {/* @ts-expect-error nor spread into the provider from an object typed with the server props */}
+      <I18nProvider
+        {...({ i18n, loading: "…" } as ServerI18nProviderProps & { loading: string })}
+      />
       {/* @ts-expect-error nor `suspense`, through a wrapper typed with the union */}
       <Wrapper i18n={i18n} suspense />
       {/* @ts-expect-error nor through one typed with ComponentProps */}

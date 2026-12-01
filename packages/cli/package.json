@@ -22,8 +22,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "comvi": "./bin/comvi.js",
-    "comvi-typegen": "./bin/comvi.js"
+    "comvi": "./bin/comvi.js"
   },
   "exports": {
     ".": {

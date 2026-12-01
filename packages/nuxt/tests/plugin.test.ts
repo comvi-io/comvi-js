@@ -216,3 +216,31 @@ describe("the plugin in the browser", () => {
     expect(getMockCookieWrites("comvi_locale")).toEqual(["uk"]);
   });
 });
+
+describe("comvi.namespaces is the COMPLETE startup set (no implied `default`)", () => {
+  beforeEach(() => vi.stubGlobal("__COMVI_TEST_SERVER__", true));
+
+  /** The loads a server render starts before anything else asks: the startup set. */
+  const startup = async (namespaces?: readonly string[]) => {
+    const { i18n, calls } = await run({
+      event: { context: {} },
+      url: "/",
+      data: namespaces === undefined ? {} : { namespaces },
+    });
+    await i18n.ready;
+    return calls;
+  };
+
+  it("omitted: `default` only", async () => {
+    expect(await startup()).toEqual(["en:default"]);
+  });
+
+  it("[]: nothing", async () => {
+    expect(await startup([])).toEqual([]);
+  });
+
+  it('["admin"]: admin, and NOT default (an app that wants both lists both)', async () => {
+    expect(await startup(["admin"])).toEqual(["en:admin"]);
+    expect(await startup(["default", "admin"])).toEqual(["en:default", "en:admin"]);
+  });
+});

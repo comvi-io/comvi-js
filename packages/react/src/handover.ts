@@ -19,14 +19,18 @@ import {
   type ReactNode,
 } from "react";
 import type { I18n } from "@comvi/core";
-import { canonicalize, core, view } from "@comvi/core/internal";
+import { canonicalize, core, N, view } from "@comvi/core/internal";
 import type { CatalogInput } from "@comvi/core";
 import { provide, useCtx, type Ctx } from "./binding";
 
 declare const __DEV__: boolean;
 
-// React 18 warns about useLayoutEffect in a server render; the server runs no effects.
-const useCommit = typeof document < "u" ? useLayoutEffect : useEffect;
+/**
+ * An effect of the commit phase, before any passive effect of the subtree (`useLayoutEffect` in
+ * a browser). React 18 warns about useLayoutEffect in a server render; the server runs no effects.
+ * Also `@comvi/next`'s (through `@comvi/react/internal`): its owner sets plugins up in it.
+ */
+export const useCommit = typeof document < "u" ? useLayoutEffect : useEffect;
 
 /**
  * Catalogs by namespace, then locale, as a server payload carries them (`handover()` of
@@ -89,15 +93,23 @@ export interface I18nHandoverProps {
  * does not look for a handover inside the subtree it gates, which renders only when the gate
  * opens on a client render. A hydration is never gated: there it works at any depth.
  */
-export const I18nHandover = ({
+export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
   catalogs,
   locale: target,
   children,
-}: I18nHandoverProps): ReactElement => {
+  // INTERNAL (`@comvi/next`'s joined boundary): keep a catalog in place under a `null` slot,
+  // as a nested handover does, though no handover is above (a plain `<I18nProvider>` is).
+  k,
+}: I18nHandoverProps & { k?: 1 }): ReactElement => {
   if (target !== undefined && !canonicalize(target))
     throw RangeError(__DEV__ ? `[@comvi/react] invalid locale "${target}"` : target);
-  // `up`: the commit of a handover above on the same instance (none below a provider).
-  const [i, base, up] = useCtx();
+  // `up`: the commit of a handover above on the same instance (none below a provider); `o`:
+  // the payloads that chain committed in this commit.
+  const [i, base, up, o] = useCtx();
+  const [m] = useState<HandoverCatalogs[]>([]);
+  const x = (o || m) as HandoverCatalogs[];
+  // A `null` slot over a catalog in place changes nothing: in a nested or a joined handover.
+  const keep = k || up;
   // Locale handover as DERIVED state, never a render-time write: render the target while
   // the published locale has not moved since the prop was given (`lrev`), then follow it.
   // [instance, target, locale and `lrev` when the target was given, the payload a failed switch
@@ -126,33 +138,42 @@ export const I18nHandover = ({
       // nested handover, a `null` one over a catalog the instance holds.
       for (const n of Object.keys(catalogs!))
         for (const l of Object.keys(catalogs![n]))
-          if (!(up && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
+          if (!(keep && catalogs![n][l] === null && core(i).s().c[n]?.[l]))
             core(i).f(l, n, catalogs![n][l]);
       done.current = [i, catalogs!];
+      // Recorded for this commit only (its effects run in one synchronous pass).
+      if (x.push(catalogs!) < 2) queueMicrotask(() => void (x.length = 0));
     }
   };
   const v = useMemo(
-    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, up), put],
+    (): Ctx => [i, view(i, base, fresh() ? catalogs! : {}, loc, keep), put, x],
     // `up` too: a stored `put` must call the current outer commit, never an old payload's.
     [i, base, catalogs, loc, up],
   );
   useCommit(put, [i, catalogs]);
+  /** This handover's switch in flight (0: none). */
+  const q = useRef<unknown>(0);
   // The locale is decided when the instance, the target or the payload changes, by the CURRENT
   // payload — while the target is still pursued: a new payload never undoes a setLocale() made
   // since. Runs after the catalogs effect, so the switch finds the handed-over catalogs in place.
   useCommit(() => {
     // The core's switch of a handover: a pair the current payload carries as `null` is the
-    // server's result (not asked for again, no reason to stay), where `setLocale()` retries it.
-    if (go && target != i.locale)
-      void core(i)
-        .L(target, catalogs)
-        .then(
-          (f) =>
-            // Refused (reported through onError already: load_failed; the render refused an
-            // invalid tag): give the target up for this payload, so the subtree renders the
-            // instance's locale instead of keys in the target. Overtaken: nothing to give up.
-            f && setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h)),
-        );
+    // server's result (not asked for again, no reason to stay), where `setLocale()` retries it —
+    // so is one a nested payload committed in this same commit carries (a joined page's). A
+    // target back to the published locale while this handover's switch is still in flight
+    // supersedes that switch, or it would land under the new target.
+    if (go ? target != i.locale : q.current && target == h[2]) {
+      let p = catalogs;
+      for (const c of x) for (const n of Object.keys(c)) (p = N(p))[n] = N(p[n], c[n]);
+      const r = (q.current = core(i).L(target!, p));
+      void r.then((f) => {
+        if (q.current == r) q.current = 0;
+        // Refused (reported through onError already: load_failed; the render refused an
+        // invalid tag): give the target up for this payload, so the subtree renders the
+        // instance's locale instead of keys in the target. Overtaken: nothing to give up.
+        if (f) setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h));
+      });
+    }
   }, [i, target, catalogs]);
   return provide(v, children);
 };

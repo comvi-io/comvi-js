@@ -113,18 +113,15 @@ describe("missing keys", () => {
     expect(errors).toEqual([]);
   });
 
-  it("report fallback_used when a fallback LOCALE answers (not the locale's own parent)", () => {
+  it("a fallback LOCALE answering is no report, nor is the locale's own parent (lot K1 F1)", () => {
     const { i18n, errors } = make({
       locale: "pt-BR",
       fallbackLocale: "en",
       messages: { pt: { a: "pt" }, en: { b: "en" } },
     });
     expect(i18n.t("a")).toBe("pt");
-    expect(errors).toEqual([]);
     expect(i18n.t("b")).toBe("en");
-    expect(errors).toEqual([
-      expect.objectContaining({ code: "fallback_used", key: "b", locale: "pt-BR", ns: "default" }),
-    ]);
+    expect(errors).toEqual([]);
   });
 
   it("are printed once per key in development by the default reporter, with the package name", () => {
@@ -312,7 +309,6 @@ describe("onError", () => {
       message: expect.stringContaining("down"),
     });
     expect([...codes].sort()).toEqual([
-      "fallback_used",
       "invalid_locale",
       "load_failed",
       "missing_key",

@@ -11,8 +11,10 @@ import {
   addRouteMiddleware,
   extendPages,
 } from "@nuxt/kit";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
+import { LocalSource, parseWireSchema } from "@comvi/typegen";
 import type { NuxtModule, NuxtPage } from "@nuxt/schema";
 import type {
   NuxtI18nOptions,
@@ -151,6 +153,41 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     }
     if (options.types !== undefined) setupTypes(nuxt, options.types, options.defaultLocale);
+    // A name in `namespaces` the catalogs do not have is a typo that would load nothing: stop
+    // the build (COM-209). `types.from` is the one catalog the module has at build time, read
+    // here at setup, before anything reads the option; inline `messages` provide `default`.
+    // A source read successfully is the inventory, even an empty one. No `types`, or a source
+    // that cannot be read (typegen's error, in `prepare:types`): no check.
+    const from = options.types?.from;
+    if (from && options.namespaces?.length) {
+      const file = resolvePath(nuxt.options.rootDir, from);
+      let have: string[] | undefined;
+      let schema = false;
+      try {
+        if (statSync(file).isFile()) {
+          schema = true;
+          have = Object.keys(parseWireSchema(JSON.parse(readFileSync(file, "utf8"))).namespaces);
+        } else {
+          readdirSync(file);
+          const source = new LocalSource({ dir: file, fileTemplate: options.types!.fileTemplate });
+          have = [...source.stamps().keys()].map((rel) => source.namespaceOf(rel)!.ns);
+        }
+      } catch {
+        // Unreadable: no inventory to check against.
+      }
+      if (have) {
+        if (Object.keys(options.messages ?? {}).length) have.push("default");
+        have = [...new Set(have)].sort();
+        const unknown = options.namespaces.filter((ns) => !have!.includes(ns));
+        if (unknown.length)
+          throw new Error(
+            `[@comvi/nuxt] \`comvi.namespaces\` names ${unknown.map((ns) => JSON.stringify(ns)).join(", ")}, which ` +
+              (schema
+                ? `the schema ${from} (\`comvi.types.from\`) does not have; it has: ${have.join(", ") || "none"}. Fix the name in \`comvi.namespaces\`, or update the schema (\`comvi pull\`) if the namespace is new.`
+                : `the catalogs in ${from} (\`comvi.types.from\`) do not have; they have: ${have.join(", ") || "none"}. Fix the name in \`comvi.namespaces\`, or add the namespace's catalogs to ${from}.`),
+          );
+      }
+    }
 
     // A user module is addressed relative to srcDir first, then rootDir.
     const findUserModule = async (specifier: string): Promise<string | undefined> => {

@@ -5,8 +5,8 @@
 // nested provider) and a Client Component reading through the `@comvi/next` root: t() with a
 // plain {name} and a plural. Above it, the app's `<I18nClientOptions>` (every app has one, in
 // its root layout, README), from a `"use client"` module on the root. The boundary's file is
-// the one the BUILT server provider imports: the size gate checks that a row's `files` entry
-// is imported by a server module of its package.
+// the one the BUILT production server root renders: the size gate checks that a row's `files` entry
+// is a "use client" module that root's server graph imports (a client reference).
 import { createElement } from "react";
 import { I18nProvider as Boundary } from "@comvi/next/dist/client/I18nProvider.js";
 import { I18nClientOptions, useI18n } from "@comvi/next";

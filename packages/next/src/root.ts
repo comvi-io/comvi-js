@@ -7,10 +7,12 @@
  *
  * `I18nProvider` differs per build, so its props are a union: the server provider takes the
  * request's instance (`getI18n()`'s `i18n`, a `ServerInstance`) and `routing`; the client one,
- * `@comvi/react`'s, takes any instance and no `routing`. One signature, not two overloads, so
- * `ComponentProps<typeof I18nProvider>` and a wrapper typed with `I18nProviderProps` accept
- * both; the client arm's `routing?: never` rejects a browser instance with `routing` also
- * when it is spread (a spread skips the excess-property check, so it would drop `routing`).
+ * `@comvi/react`'s, takes a browser instance (not the request's) and no `routing`. One
+ * signature, not two overloads, so `ComponentProps<typeof I18nProvider>` and a wrapper typed
+ * with `I18nProviderProps` accept both. The named arms carry exactly their own keys; only the
+ * union adds each arm the other's keys as `?: never`, so a spread (which skips the
+ * excess-property check) is rejected too: a browser instance with `routing`, the request's
+ * instance with `loading` or `suspense`.
  */
 import type { ReactElement } from "react";
 import type { I18n } from "@comvi/core";
@@ -25,14 +27,16 @@ import type { ServerInstance } from "./server/getI18n";
  */
 type NotServer = { readonly [K in Exclude<keyof ServerInstance, keyof I18n>]?: never };
 
-/** The client provider's props: a browser instance, no `routing` (that is the server provider's). */
-export type ClientI18nProviderProps = ReactI18nProviderProps & {
-  i18n: NotServer;
-  routing?: never;
-};
+/** The client provider's props: a browser instance (not the request's), `loading`, `suspense`. */
+export type ClientI18nProviderProps = ReactI18nProviderProps & { i18n: NotServer };
 
-/** Either provider's props: type a wrapper of `<I18nProvider>` with this. */
-export type I18nProviderProps = ServerI18nProviderProps | ClientI18nProviderProps;
+/**
+ * Either provider's props: type a wrapper of `<I18nProvider>` with this. Each arm excludes the
+ * other's keys, so a spread of the wrong combination does not compile.
+ */
+export type I18nProviderProps =
+  | (ServerI18nProviderProps & { loading?: never; suspense?: never })
+  | (ClientI18nProviderProps & { routing?: never });
 
 export declare const I18nProvider: (props: I18nProviderProps) => ReactElement;
 export {

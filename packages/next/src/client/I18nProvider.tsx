@@ -1,15 +1,15 @@
 "use client";
 
+import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
 import {
-  createElement,
-  useContext,
-  useEffect,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from "react";
-import { createI18n, I18nHandover, I18nProvider as Provider, type I18nOptions } from "@comvi/react";
-import { useOuterI18n } from "@comvi/react/internal";
+  createI18n,
+  I18nHandover,
+  I18nProvider as Provider,
+  type I18nOptions,
+  type Plugin,
+} from "@comvi/react";
+import { VER } from "@comvi/core/internal";
+import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
 import { RoutingProvider } from "../routing/context";
 import type { RoutingConfig } from "../routing/types";
@@ -36,19 +36,26 @@ export interface BoundaryProps {
 let warnedDetect = false;
 let warnedSwitch = false;
 
-/** A provider of the locale the provider above renders: its catalogs go into that instance. */
+/**
+ * A provider of the locale the provider above renders: its catalogs go into that instance, and
+ * its `null` slot keeps a catalog the instance holds (rule 9) whatever provider is above.
+ */
 const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
-  createElement(I18nHandover, { catalogs: payload.catalogs }, children);
+  createElement(I18nHandover, { catalogs: payload.catalogs, k: 1 } as never, children);
 
 /**
  * A provider with an instance of its own: created in render from data only (no plugin, no
- * pinned namespace, so a render React discards starts nothing), its plugins set up after the
- * commit and torn down when React disconnects the effect (Strict Mode and `<Activity>` set
- * them up again). The instance is never destroyed: once unmounted, nothing references it.
+ * pinned namespace, so a render React discards starts nothing), its plugins set up in the
+ * commit, before any passive effect below (a descendant's load, a child's switch), and torn
+ * down when React disconnects the effect (Strict Mode and `<Activity>` set them up again).
+ * Plugins are the OUTERMOST provider's: a nested one isolated on another locale (a preview)
+ * gets none, so its `persist()` never writes the app's cookie. The instance is never
+ * destroyed: once unmounted, nothing references it.
  */
 const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
   // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
   const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
+  const top = !useOuterI18n();
   const [[own, use]] = useState(() => {
     const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
     if (__DEV__) {
@@ -63,9 +70,9 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
         return set(l);
       };
     }
-    return [i, plugins || []] as const;
+    return [i, (top && plugins) || []] as const;
   });
-  useEffect(() => {
+  useCommit(() => {
     const downs: (void | (() => void))[] = [];
     const off = () => {
       for (const d of downs.reverse())
@@ -79,8 +86,10 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
     };
     try {
       for (const p of use)
-        // The locale is the URL's: Next detects it in middleware, not in the browser.
-        if (p.name != "detect") downs.push(p.setup(own));
+        // The locale is the URL's: Next detects it in middleware, not in the browser. The
+        // built-in detector is told by its mark, not its name: a plugin of the app named
+        // "detect" is set up, the detector renamed is not.
+        if (!(p as Plugin & { [VER]?: 1 })[VER]) downs.push(p.setup(own));
         else if (__DEV__ && !warnedDetect) {
           warnedDetect = true;
           console.warn(

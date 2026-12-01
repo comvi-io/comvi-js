@@ -4,12 +4,9 @@ import { stdin as input, stdout as output } from "node:process";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { refuseStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync } from "../core/TranslationSync";
-import {
-  DEFAULT_FILE_TEMPLATE,
-  isDefaultFileTemplate,
-  DEFAULT_TRANSLATIONS_PATH,
-} from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_NAMESPACE, DEFAULT_TRANSLATIONS_PATH } from "../defaults";
 import type {
   ComviConfig,
   ForceMode,
@@ -72,6 +69,8 @@ export interface PushDependencies {
   config?: ComviConfig;
   /** A client already built from `config`. */
   apiClient?: ApiClient;
+  /** The caller has refused a 0.7 root file already (`translate`): no second request. */
+  layoutChecked?: boolean;
 }
 
 export type PushRunResult =
@@ -124,8 +123,9 @@ export async function runPush(
     });
 
   const fileTemplate = config.fileTemplate || DEFAULT_FILE_TEMPLATE;
+  const translationsPath = options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
   const sync = new TranslationSync({
-    translationsPath: options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+    translationsPath,
     fileTemplate,
     format: config.format || "json",
   });
@@ -156,9 +156,9 @@ export async function runPush(
     );
   }
 
-  const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-    ? await apiClient.fetchDefaultNamespace()
-    : undefined;
+  // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+  // whichever namespace the project marks as its default (C1).
+  const defaultNamespace = DEFAULT_NAMESPACE;
 
   log("🔄 Reading local translation files...");
   const localTranslations = await sync.readTranslations({
@@ -166,6 +166,18 @@ export async function runPush(
     namespaces,
     defaultNamespace,
   });
+
+  // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
+  // `default` namespace (A1).
+  if (!deps.layoutChecked) {
+    const stranded = await strandedRootFiles(sync, apiClient, {
+      translationsPath,
+      fileTemplate,
+      locales,
+      namespaces,
+    });
+    if (stranded) refuseStranded(stranded);
+  }
 
   // Judge the local locales before anything is written: a locale the
   // project does not have would otherwise be dropped by the platform

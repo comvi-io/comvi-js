@@ -28,11 +28,26 @@ describe("production", () => {
     fmt("{n, plural, one {x}}", {}, "en", env, "a");
     fmt("{x}", {}, "en", env, "b");
     fmt("{n, plural, other {#}}", { n: "z" }, "en", env, "c");
-    // Strict: production reports keep an own `message: undefined` key, as before.
+    // Strict: production reports keep an own `message: undefined` key, as before, and an own
+    // `ns` — the env's namespace (lot K1 D5), none in this env.
     expect(env.errors).toStrictEqual([
-      { code: "syntax", key: "a", locale: "en", message: undefined },
-      { code: "missing_param", key: "b", locale: "en", param: "x", message: undefined },
-      { code: "missing_param", key: "c", locale: "en", param: "n", message: undefined },
+      { code: "syntax", key: "a", locale: "en", ns: undefined, message: undefined },
+      {
+        code: "missing_param",
+        key: "b",
+        locale: "en",
+        ns: undefined,
+        param: "x",
+        message: undefined,
+      },
+      {
+        code: "missing_param",
+        key: "c",
+        locale: "en",
+        ns: undefined,
+        param: "n",
+        message: undefined,
+      },
     ]);
   });
 
@@ -71,7 +86,7 @@ describe("production syntax reports", () => {
     const env = sink();
     expect(fmt(template, { n: 1, g: "a" }, "en", env, "my.key")).toBe("my.key");
     expect(env.errors).toStrictEqual([
-      { code: "syntax", key: "my.key", locale: "en", message: undefined },
+      { code: "syntax", key: "my.key", locale: "en", ns: undefined, message: undefined },
     ]);
   });
 
@@ -79,7 +94,14 @@ describe("production syntax reports", () => {
     const env = sink();
     expect(fmt("{g, select, a {A} other {O}}", {}, "en", env, "s")).toBe("O");
     expect(env.errors).toStrictEqual([
-      { code: "missing_param", key: "s", locale: "en", param: "g", message: undefined },
+      {
+        code: "missing_param",
+        key: "s",
+        locale: "en",
+        ns: undefined,
+        param: "g",
+        message: undefined,
+      },
     ]);
   });
 });

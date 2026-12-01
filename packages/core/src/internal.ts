@@ -45,6 +45,12 @@ export type { Mark, Slot, State, Store } from "./state";
  */
 export { core };
 
+/**
+ * `Symbol.for("comvi")`: on an instance, the version of the core that created it; on a plugin,
+ * the mark of the built-in `detect()` (`@comvi/next` leaves that plugin out by it).
+ */
+export { VER } from "./instance";
+
 /** The published state of `i18n`. */
 export const state = (i18n: I18n): State => core(i18n).s();
 

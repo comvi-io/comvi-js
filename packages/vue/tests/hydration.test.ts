@@ -58,6 +58,12 @@ const App = defineComponent({
   },
 });
 const OPTIONS = { fallbackLocale: "en", timeZone: "UTC" };
+/**
+ * The one development line a uk hydration prints: `only` is English-only on purpose, and a key
+ * a fallback locale answers is warned about once per instance (core, lot K1). No Vue warning.
+ * Its wording is not a contract: only the package prefix and the key are checked.
+ */
+const ONLY = expect.stringMatching(/^\[@comvi\/core\] .*"only"/);
 
 /** The server's response: the HTML and the payload the page embeds. */
 const serve = async (locale: string, load = loader()) => {
@@ -100,7 +106,7 @@ describe("hydration from handover()", () => {
     const server = html;
     const load = loader();
     const { el, warnings } = await hydrate(html, { ...OPTIONS, ...payload, loader: load });
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([ONLY]);
     expect(load).not.toHaveBeenCalled();
     expect(el.innerHTML).toBe(server);
     expect(el.textContent).toBe("Привіт, Ann!Only EnglishПрофіль");
@@ -121,7 +127,7 @@ describe("hydration from handover()", () => {
     // The app's own options (its locale is en), then the payload over them.
     const app = { ...OPTIONS, locale: "en", messages: INLINE };
     const { el, warnings } = await hydrate(html, { ...app, ...payload, loader: load });
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([ONLY]);
     expect(load).not.toHaveBeenCalled();
     expect(el.innerHTML).toBe(html);
   });
@@ -151,7 +157,7 @@ describe("hydration from handover()", () => {
     expect(html).toContain("<h2>Account</h2>");
     const load = loader();
     const { el, warnings } = await hydrate(html, { ...OPTIONS, ...payload, loader: load });
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([ONLY]);
     expect(load).not.toHaveBeenCalled();
     expect(el.innerHTML).toBe(html);
   });

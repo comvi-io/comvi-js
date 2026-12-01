@@ -218,6 +218,10 @@ page is [`messages` and `loader`](https://comvi.io/docs/i18n/limitations#message
 | `@comvi/core/ssr`      | `handover(i18n)`: the catalogs and clock a server render hands the browser       |
 | `@comvi/core/devtools` | `devtools()`: lets the Comvi browser extension find the instance                 |
 
+`@comvi/core/internal` is the seam the framework packages read the instance through. It is outside
+the compatibility promise: it can change in any release, a patch included, so an app never imports
+it; the framework packages pin the exact core version they were built with.
+
 Plugins go in the `plugins` option: `plugins: [detect({ locales: ["en", "uk"] }), persist()]`.
 `detect()` takes the first of its `locales` it finds in the `?lang=` query (`queryParam` names
 another parameter), the `comvi_locale` cookie, `localStorage` or the browser's languages (`order`

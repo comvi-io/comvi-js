@@ -2,7 +2,7 @@
  * Error codes and the default reporter.
  *
  * Every problem the runtime can hit is reported as an {@link I18nError} with a
- * stable `code`. The default reporter prints each (code, key, param) once in
+ * stable `code`. The default reporter prints what the instance reports in
  * development and is silent in production: the production graph holds no
  * console call at all (contract test `tests/contracts/prod-graph.test.ts`).
  * Rendering never depends on which reporter is installed — dev and prod print
@@ -11,8 +11,12 @@
 
 declare const __DEV__: boolean;
 
+/**
+ * A successful fallback is not one: a key a fallback locale answers reaches no `onError`
+ * (development warns, see `fallbackLocale`).
+ */
 export type I18nErrorCode =
-  "missing_key" | "missing_param" | "syntax" | "load_failed" | "invalid_locale" | "fallback_used";
+  "missing_key" | "missing_param" | "syntax" | "load_failed" | "invalid_locale";
 
 export interface I18nError {
   code: I18nErrorCode;
@@ -32,7 +36,7 @@ export interface I18nError {
 
 export type OnError = (error: I18nError) => void;
 
-/** Dedupe set for development diagnostics: one line per (code, key) and per warning id. */
+/** Dedupe set for the development warnings of the compiler (`devWarn`): one line per id. */
 const seen = new Set<string>();
 
 const once = (id: string): boolean => !seen.has(id) && !!seen.add(id);
@@ -50,44 +54,33 @@ const printable = (cause: unknown): string => {
 };
 
 /**
- * The reporter used when none is configured: development `console.error` once per
- * (code, key, param) — and per (locale, ns) for the reports that name no key (a load
- * failure, an invalid locale); production silent.
+ * The reporter used when none is configured: development `console.error` for every report it
+ * receives — the instance reports a read diagnostic once and a load failure per event (lot K1
+ * D1–D4), so nothing is remembered here: a server's next request prints its own; production
+ * silent.
  */
 export const defaultOnError: OnError = !__DEV__
   ? noop
-  : (error) => {
-      if (
-        once(
-          [
-            error.code,
-            error.key,
-            error.param,
-            error.key === undefined && error.locale + "/" + error.ns,
-          ].join("\0"),
-        )
-      ) {
-        console.error(
-          `[@comvi/core] ${error.code}` +
-            (error.key === undefined ? "" : ` "${error.key}"`) +
-            (error.locale === undefined
-              ? ""
-              : error.code == "load_failed"
-                ? ` (${error.locale}, namespace "${error.ns}")`
-                : ` (${error.locale})`) +
-            (error.code == "load_failed"
-              ? `: ${printable(error.cause)}`
-              : error.message
-                ? `: ${error.message}`
-                : ""),
-        );
-      }
-    };
+  : (error) =>
+      console.error(
+        `[@comvi/core] ${error.code}` +
+          (error.key === undefined ? "" : ` "${error.key}"`) +
+          (error.locale === undefined
+            ? ""
+            : error.code == "load_failed"
+              ? ` (${error.locale}, namespace "${error.ns}")`
+              : ` (${error.locale})`) +
+          (error.code == "load_failed"
+            ? `: ${printable(error.cause)}`
+            : error.message
+              ? `: ${error.message}`
+              : ""),
+      );
 
 /** Development-only warning, printed once per `id`. Folds out of production builds. */
 export const devWarn = (id: string, message: string): void => {
   if (__DEV__ && once("w\0" + id)) console.warn(`[@comvi/core] ${message}`);
 };
 
-/** Test seam: forget which diagnostics were already printed. */
-export const _resetDiagnostics = (): void => seen.clear();
+/** Test seam: forget which development warnings (`devWarn`) were already printed. */
+export const _resetDevWarnings = (): void => seen.clear();

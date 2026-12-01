@@ -247,7 +247,8 @@ describe("x.load(version?) — the editor on the page (R3-15)", () => {
   const BASE = "https://cdn.jsdelivr.net/npm/@comvi/editor@";
 
   it.each([
-    [undefined, "latest"],
+    // No version: the editor of this core's own version, never a moving `latest` (lot K1 item 4).
+    [undefined, VERSION],
     ["latest", "latest"],
     ["1.2.3", "1.2.3"],
     ["0.8.0-rc.1", "0.8.0-rc.1"],

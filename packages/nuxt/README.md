@@ -28,10 +28,21 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22.20 or newer
 ```
 
-`@comvi/nuxt` is the one package the app installs: it brings the core and the Vue binding at its
-own version. With two copies of the core in one app (two versions, or one version installed twice)
-nothing fails at import: an error that names both versions is thrown when an instance created by
-one copy reaches code of the other.
+`@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
+version. It has two entry points:
+
+- `@comvi/nuxt`, the Nuxt module: `modules: ["@comvi/nuxt"]` in `nuxt.config.ts`, run at build
+  time in Node;
+- `@comvi/nuxt/i18n`, the runtime entry for the app's `comvi.i18n.ts`: `defineI18nOptions`,
+  `cdn`, `api`, `createCatalogStore`, `devtools` and the formatters.
+
+A component imports nothing: `useI18n()`, `useFormat()`, the routing composables, `<T>` and
+`<NuxtLinkLocale>` are auto-imported. The package exports no other path; the files the module
+registers with Nuxt are internal.
+
+With two copies of the core in one app (two versions, or one version installed twice) nothing fails
+at import: an error that names both versions is thrown when an instance created by one copy
+reaches code of the other.
 
 On Nuxt 4.0.0, add a `nitropack` override first (`pnpm.overrides`, npm `overrides` or Yarn
 `resolutions`): `"nitropack": "2.12.9"`. That is the configuration the module is tested with on Nuxt
@@ -48,6 +59,10 @@ export default defineNuxtConfig({
   comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
 });
 ```
+
+`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
 
 The functions go to `comvi.i18n.ts` next to it. A dynamic import returns a module, so the loader
 returns its `default`, the catalog. Catalogs are nested or flat JSON, `locales/<ns>/<locale>.json`:
@@ -120,15 +135,26 @@ const { t } = useI18n();
 ```
 
 A param the message uses is required too. A misspelt namespace literal is an error in
-`useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and `useTranslation(event, { ns })`;
-a name held in a `string` passes `load()`, `add()` and `has()` unchecked
-([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). The `namespaces` option
-of `nuxt.config` is not checked by the types: the module reports a misspelt one when it builds.
-Catalogs with no `default` namespace take `useI18n("<namespace>")` and `useTranslation(event,
-{ ns })`: the bare calls are type errors there.
-A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
+`useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and `useTranslation(event, { ns })`,
+and the error lists the declared namespaces; a name held in a `string` passes `load()`, `add()` and
+`has()` unchecked ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). In
+`comvi.namespaces` a misspelt name stops the module: with `types`, every name there must exist in
+the `types.from` source (inline `comvi.messages` count as `default`), the same thing the type
+checker says for `useI18n("name")`. The error lists every unknown name, the source it read and what
+that source has; fix the name, or add the catalogs (update a schema with `comvi pull`). The check
+runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt typecheck`); the dev
+watcher does not repeat it after a catalog edit. Without `types` there is no check. Catalogs with no
+`default` namespace take `useI18n("<namespace>")` and `useTranslation(event, { ns })`: the bare
+calls are type errors there. A wrapper hook types its namespace with `NsArg`:
+`<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
+
+`comvi.namespaces` in `nuxt.config.ts` is the complete set of namespaces loaded at start and held
+for the app's life. Without it the set is `["default"]`; a list replaces that set rather than
+adding to it, so `namespaces: ["account"]` does not load `default`: write
+`namespaces: ["default", "account"]` for both. An app whose catalogs have no `default` lists what
+it has, or `[]` to load nothing at start.
 
 `useI18n("account")` binds `t` to the `account` namespace and holds the namespace while the
 component is mounted: it loads on the server render, for the locale on screen and for every locale a

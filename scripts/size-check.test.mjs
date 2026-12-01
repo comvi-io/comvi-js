@@ -192,8 +192,8 @@ test("a full measurement resolves a conditional transitive dependency with the r
   fs.rmSync(dir, { recursive: true });
 });
 
-test("a `files` entry must be imported by a server module of its package (a client reference)", async () => {
-  const { serverImporters } = await import("./size-check.mjs");
+test("a `files` entry must be a client reference of the package's production server root (lot 0e)", async () => {
+  const { clientReferences } = await import("./size-check.mjs");
   const fs = await import("node:fs");
   const path = await import("node:path");
   const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
@@ -201,37 +201,98 @@ test("a `files` entry must be imported by a server module of its package (a clie
   fs.mkdirSync(path.join(dir, "dist/server"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "package.json"),
-    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/a.js" } }),
+    JSON.stringify({
+      name: "@comvi/x",
+      files: ["dist"],
+      exports: {
+        ".": {
+          "react-server": {
+            development: "./dist/index.server.dev.js",
+            default: "./dist/index.server.js",
+          },
+          default: "./dist/index.js",
+        },
+      },
+    }),
   );
-  fs.writeFileSync(path.join(dir, "dist/client/boundary.js"), '"use client";\nexport {};\n');
-  fs.writeFileSync(path.join(dir, "dist/client/context.js"), '"use client";\nexport {};\n');
-  fs.writeFileSync(
-    path.join(dir, "dist/client/options.js"),
-    '"use client";\nimport { c } from "./context.js";\nexport {};\n',
+  const w = (f, t) => fs.writeFileSync(path.join(dir, "dist", f), t);
+  w("index.js", "export {};\n");
+  w("index.server.dev.js", 'export { P } from "./server/old.js";\n');
+  // The production server root renders the NEW boundary; an emitted module the root no longer
+  // reaches (and the development build) still imports the old one.
+  w("index.server.js", 'export { P } from "./server/provider.js";\n');
+  w("server/provider.js", 'import { B } from "../client/boundary.js";\nexport const P = B;\n');
+  w("server/old.js", 'import { B } from "../client/old.js";\nexport const P = B;\n');
+  w(
+    "client/boundary.js",
+    '"use client";\nimport { c } from "./context.js";\nexport const B = c;\n',
   );
-  fs.writeFileSync(
-    path.join(dir, "dist/server/provider.js"),
-    'import { B } from "../client/boundary.js";\nexport {};\n',
-  );
+  w("client/old.js", '"use client";\nexport const B = 1;\n');
+  w("client/context.js", '"use client";\nexport const c = 1;\n');
   const roots = { "@comvi/x": dir };
-  assert.deepEqual(serverImporters("@comvi/x/dist/client/boundary.js", roots), [
-    path.join(dir, "dist/server/provider.js"),
+  assert.deepEqual(clientReferences("@comvi/x", roots), [
+    path.join(dir, "dist/client/boundary.js"),
   ]);
-  // Imported only by a client module: not a client reference.
-  assert.deepEqual(serverImporters("@comvi/x/dist/client/context.js", roots), []);
+  const rejected = (file) =>
+    runSizeCheck({
+      budgets: { fixtures: [{ ...row({ name: "by-hand" }), entry: [file], files: [file] }] },
+      fixturesDir: dir,
+      packageRoots: roots,
+    });
+  // A boundary only a stale module imports, and a client module the boundary imports itself.
+  await assert.rejects(
+    rejected("@comvi/x/dist/client/old.js"),
+    /no client reference of the production server root/,
+  );
+  await assert.rejects(
+    rejected("@comvi/x/dist/client/context.js"),
+    /no client reference of the production server root/,
+  );
+  // A server module the root imports is no client reference: it has no "use client".
+  await assert.rejects(
+    rejected("@comvi/x/dist/server/provider.js"),
+    /no client reference of the production server root/,
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("a `files` entry may be a runtime file its package's module registers by a relative path (Nuxt)", async () => {
+  const { moduleRegistered } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  fs.mkdirSync(path.join(dir, "dist/runtime/utils"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "@comvi/x",
+      files: ["dist"],
+      exports: { ".": { import: "./dist/module.mjs" } },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "dist/module.mjs"),
+    'addPlugin({ src: resolve("./runtime/plugin") });\nexport default {};\n',
+  );
+  fs.writeFileSync(path.join(dir, "dist/runtime/plugin.js"), "export default 1;\n");
+  fs.writeFileSync(path.join(dir, "dist/runtime/utils/x.js"), "export {};\n");
+  const roots = { "@comvi/x": dir };
+  assert.equal(moduleRegistered("@comvi/x/dist/runtime/plugin.js", roots), true);
+  // An internal file the module does not register is no entry of any app.
+  assert.equal(moduleRegistered("@comvi/x/dist/runtime/utils/x.js", roots), false);
   const results = runSizeCheck({
     budgets: {
       fixtures: [
         {
-          ...row({ name: "by-hand" }),
-          entry: ["@comvi/x/dist/client/context.js"],
-          files: ["@comvi/x/dist/client/context.js"],
+          ...row({ name: "internal" }),
+          entry: ["@comvi/x/dist/runtime/utils/x.js"],
+          files: ["@comvi/x/dist/runtime/utils/x.js"],
         },
       ],
     },
     fixturesDir: dir,
     packageRoots: roots,
   });
-  await assert.rejects(results, /imported by no server module/);
+  await assert.rejects(results, /registered by no module/);
   fs.rmSync(dir, { recursive: true });
 });

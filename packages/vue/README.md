@@ -231,6 +231,10 @@ on the server. In the browser, `createI18n({ ...options, ...payload })` starts f
 state: hydration matches, and the loader is asked for nothing the server sent
 ([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
 
+`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its

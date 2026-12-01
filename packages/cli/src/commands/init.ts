@@ -1,10 +1,10 @@
 import { isHttpUrl } from "../core/apiBaseUrl";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import { promises as fs } from "fs";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { ApiClient } from "../core/ApiClient";
 import { timeoutsFromEnv, type Timeouts } from "../core/timeouts";
-import { DEFAULT_FILE_TEMPLATE } from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_OUTPUT_PATH } from "../defaults";
 import { EXIT_VALIDATION, exitCodeFor, isTypegenError } from "../utils/errors";
 import type { ComviConfig } from "../types";
 
@@ -18,132 +18,141 @@ async function fileExists(filePath: string): Promise<boolean> {
 }
 
 export function createInitCommand(): Command {
-  return new Command("init")
-    .description("Initialize a new .comvirc.json configuration file")
-    .option("-k, --api-key <key>", "API key for TMS (prefer COMVI_API_KEY env var)")
-    .option(
-      "-u, --api-url <url>",
-      "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
-    )
-    .option("-o, --output <path>", "Output path for generated types", "src/types/i18n.d.ts")
-    .option("--translations-path <path>", "Local translations folder", "./src/locales")
-    .option("--file-template <template>", "File template pattern", DEFAULT_FILE_TEMPLATE)
-    .option("--force", "Overwrite an existing .comvirc.json")
-    .action(async (options) => {
-      // ApiClient rejects a malformed URL from inside the key-validation block,
-      // where it read as "API key validation failed" — and the bad value was
-      // written to the config anyway.
-      // The environment the other commands read: without this, a staging key
-      // was validated against production and the config pointed there.
-      const apiUrl: string =
-        options.apiUrl || process.env.COMVI_API_BASE_URL || "https://api.comvi.io";
-      if (!isHttpUrl(apiUrl)) {
-        const fromEnv = !options.apiUrl && process.env.COMVI_API_BASE_URL;
-        console.error(
-          `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : ""}: ${apiUrl}`,
-        );
-        process.exit(EXIT_VALIDATION);
-      }
-
-      let timeouts: Timeouts;
-      try {
-        timeouts = timeoutsFromEnv();
-      } catch (error) {
-        if (!isTypegenError(error)) throw error;
-        console.error(`✗ ${error.message}`);
-        process.exit(EXIT_VALIDATION);
-      }
-
-      // `create()` replaces the file wholesale, so re-running init without this
-      // guard silently dropped a configured project's namespaces, locales and
-      // push/pull settings.
-      const configPath = ConfigLoader.defaultConfigPath();
-      if (!options.force && (await fileExists(configPath))) {
-        console.error(`✗ Configuration already exists: ${configPath}`);
-        console.error(
-          "   Re-run 'comvi init --force' to overwrite it. The existing file was left untouched.",
-        );
-        process.exit(EXIT_VALIDATION);
-      }
-
-      try {
-        if (options.apiKey) {
+  return (
+    new Command("init")
+      .description("Initialize a new .comvirc.json configuration file")
+      .option("-k, --api-key <key>", "API key for TMS (prefer COMVI_API_KEY env var)")
+      .option(
+        "-u, --api-url <url>",
+        "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
+      )
+      .option("-o, --out <file>", "Declaration file comvi typegen writes", DEFAULT_OUTPUT_PATH)
+      // 0.7's spelling: refused with the new name (one flag for the declaration file).
+      // Its value is optional, so `--output` alone gets the same hint, not commander's error.
+      .addOption(new Option("--output [path]").hideHelp())
+      .option("--translations-path <path>", "Local translations folder", "./src/locales")
+      .option("--file-template <template>", "File template pattern", DEFAULT_FILE_TEMPLATE)
+      .option("--force", "Overwrite an existing .comvirc.json")
+      .action(async (options) => {
+        if (options.output !== undefined) {
+          console.error("✗ --output was renamed --out (-o): comvi init --out <file>");
+          process.exit(EXIT_VALIDATION);
+        }
+        // ApiClient rejects a malformed URL from inside the key-validation block,
+        // where it read as "API key validation failed" — and the bad value was
+        // written to the config anyway.
+        // The environment the other commands read: without this, a staging key
+        // was validated against production and the config pointed there.
+        const apiUrl: string =
+          options.apiUrl || process.env.COMVI_API_BASE_URL || "https://api.comvi.io";
+        if (!isHttpUrl(apiUrl)) {
+          const fromEnv = !options.apiUrl && process.env.COMVI_API_BASE_URL;
           console.error(
-            "⚠  --api-key is visible to other local users (ps) and shell history. " +
-              "Prefer the COMVI_API_KEY environment variable.",
+            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : ""}: ${apiUrl}`,
           );
+          process.exit(EXIT_VALIDATION);
         }
 
-        const apiKey = options.apiKey || process.env.COMVI_API_KEY;
+        let timeouts: Timeouts;
+        try {
+          timeouts = timeoutsFromEnv();
+        } catch (error) {
+          if (!isTypegenError(error)) throw error;
+          console.error(`✗ ${error.message}`);
+          process.exit(EXIT_VALIDATION);
+        }
 
-        const config: Partial<ComviConfig> = {
-          // Only include apiKey if explicitly provided via --api-key flag
-          // Environment variable is preferred and will be read at runtime
-          ...(options.apiKey ? { apiKey: options.apiKey } : {}),
-          apiBaseUrl: apiUrl,
-          outputPath: options.output,
-          translationsPath: options.translationsPath,
-          fileTemplate: options.fileTemplate,
-        };
+        // `create()` replaces the file wholesale, so re-running init without this
+        // guard silently dropped a configured project's namespaces, locales and
+        // push/pull settings.
+        const configPath = ConfigLoader.defaultConfigPath();
+        if (!options.force && (await fileExists(configPath))) {
+          console.error(`✗ Configuration already exists: ${configPath}`);
+          console.error(
+            "   Re-run 'comvi init --force' to overwrite it. The existing file was left untouched.",
+          );
+          process.exit(EXIT_VALIDATION);
+        }
 
-        if (apiKey) {
-          console.log("🔄 Validating API key...");
-          try {
-            const apiClient = new ApiClient({
-              apiKey: apiKey,
-              apiBaseUrl: config.apiBaseUrl || "https://api.comvi.io",
-              ...timeouts,
-            });
-            const projectInfo = await apiClient.validateApiKey();
-            console.log(`✓ API key valid for project: ${projectInfo.name}`);
-          } catch (error) {
-            if (error instanceof Error) {
-              console.error(`⚠  API key validation failed: ${error.message}`);
-              console.log("   You can still create the config and fix the API key later.");
+        try {
+          if (options.apiKey) {
+            console.error(
+              "⚠  --api-key is visible to other local users (ps) and shell history. " +
+                "Prefer the COMVI_API_KEY environment variable.",
+            );
+          }
+
+          const apiKey = options.apiKey || process.env.COMVI_API_KEY;
+
+          const config: Partial<ComviConfig> = {
+            // Only include apiKey if explicitly provided via --api-key flag
+            // Environment variable is preferred and will be read at runtime
+            ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+            apiBaseUrl: apiUrl,
+            outputPath: options.out,
+            translationsPath: options.translationsPath,
+            fileTemplate: options.fileTemplate,
+          };
+
+          if (apiKey) {
+            console.log("🔄 Validating API key...");
+            try {
+              const apiClient = new ApiClient({
+                apiKey: apiKey,
+                apiBaseUrl: config.apiBaseUrl || "https://api.comvi.io",
+                ...timeouts,
+              });
+              const projectInfo = await apiClient.validateApiKey();
+              console.log(`✓ API key valid for project: ${projectInfo.name}`);
+            } catch (error) {
+              if (error instanceof Error) {
+                console.error(`⚠  API key validation failed: ${error.message}`);
+                console.log("   You can still create the config and fix the API key later.");
+              }
             }
           }
-        }
 
-        const filePath = await ConfigLoader.create(config);
+          const filePath = await ConfigLoader.create(config);
 
-        console.log(`✓ Created configuration file: ${filePath}`);
+          console.log(`✓ Created configuration file: ${filePath}`);
 
-        if (!apiKey) {
-          console.log("\n⚠  API key not found. Set COMVI_API_KEY environment variable:");
-          console.log("   export COMVI_API_KEY=your_api_key_here");
-          console.log("\n   Or add to .env file:");
-          console.log("   COMVI_API_KEY=your_api_key_here");
-        } else if (!options.apiKey) {
-          console.log("\n✓ Using API key from COMVI_API_KEY environment variable");
-        } else {
-          console.log(
-            "\n⚠  API key stored in config file. Consider using COMVI_API_KEY env var instead.",
-          );
-        }
-
-        console.log("\nNext steps:");
-
-        const steps: Array<{ text: string; hint?: string }> = [
-          ...(apiKey ? [] : [{ text: "Set COMVI_API_KEY environment variable" }]),
-          {
-            text: "Run 'comvi typegen' to generate types",
-            hint: "or 'comvi typegen --watch' for real-time updates",
-          },
-          { text: "Run 'comvi pull' to download translations" },
-          { text: "Run 'comvi push' to upload translations" },
-        ];
-
-        steps.forEach((step, index) => {
-          console.log(`  ${index + 1}. ${step.text}`);
-          if (step.hint) {
-            console.log(`     (${step.hint})`);
+          if (!apiKey) {
+            console.log("\n⚠  API key not found. Set COMVI_API_KEY environment variable:");
+            console.log("   export COMVI_API_KEY=your_api_key_here");
+            console.log("\n   Or add to .env file:");
+            console.log("   COMVI_API_KEY=your_api_key_here");
+          } else if (!options.apiKey) {
+            console.log("\n✓ Using API key from COMVI_API_KEY environment variable");
+          } else {
+            console.log(
+              "\n⚠  API key stored in config file. Consider using COMVI_API_KEY env var instead.",
+            );
           }
-        });
-      } catch (error) {
-        if (error instanceof Error) {
-          console.error(`✗ Failed to initialize: ${error.message}`);
+
+          console.log("\nNext steps:");
+
+          const steps: Array<{ text: string; hint?: string }> = [
+            ...(apiKey ? [] : [{ text: "Set COMVI_API_KEY environment variable" }]),
+            {
+              text: "Run 'comvi typegen' to generate types",
+              hint: "or 'comvi typegen --watch' for real-time updates",
+            },
+            { text: "Run 'comvi pull' to download translations" },
+            { text: "Run 'comvi push' to upload translations" },
+          ];
+
+          steps.forEach((step, index) => {
+            console.log(`  ${index + 1}. ${step.text}`);
+            if (step.hint) {
+              console.log(`     (${step.hint})`);
+            }
+          });
+        } catch (error) {
+          if (error instanceof Error) {
+            console.error(`✗ Failed to initialize: ${error.message}`);
+          }
+          process.exit(exitCodeFor(error));
         }
-        process.exit(exitCodeFor(error));
-      }
-    });
+      })
+  );
 }

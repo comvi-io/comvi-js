@@ -233,7 +233,9 @@ to a running instance. On a client render, an `<I18nHandover>` under a shut `loa
 gate hands nothing over until the gate opens, so the order is data, then gate, then content. With
 two `<I18nHandover>` on one instance, the last payload applied wins for each pair of locale and
 namespace; NESTED ones whose payloads arrive in one commit apply the outer one first, so the inner
-one wins, and a nested `null` slot leaves a catalog the instance already has in place
+one wins, and a nested `null` slot leaves a catalog the instance already has in place. An
+`<I18nProvider>` of the same instance between two handovers keeps that order; one of another
+instance starts a chain of its own
 ([Server-side rendering](https://comvi.io/docs/i18n/ssr)). This is classic server
 rendering: every module of `@comvi/react` starts with `"use client"`, so in a React Server
 Components framework `handover` imported from it is a client reference, not a function a Server

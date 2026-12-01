@@ -314,7 +314,7 @@ describe("comvi typegen", () => {
 
       expect(await run(["-c", configPath, "--check"])).toBe(4);
 
-      expect(output.stderr).toContain("`ns` is a per-call option");
+      expect(output.stderr).toContain("the parameter {ns} has a reserved name");
     });
 
     it("documents the exit codes in the --check flag help", () => {

@@ -31,15 +31,15 @@ const PROJECT_ID = 123;
 
 const PATHS = {
   project: "/v1/project",
-  namespaces: `/v1/projects/${PROJECT_ID}/namespaces`,
   translations: "/v1/translations",
   importCommit: `/v1/projects/${PROJECT_ID}/import/commit`,
 } as const;
 
-/** Answers the project lookup that resolves the default namespace to "common". */
+/** Answers the project lookup. */
 const DEFAULT_NAMESPACE_ROUTES: Routes = {
   [PATHS.project]: { body: { id: PROJECT_ID } },
-  [PATHS.namespaces]: { body: [{ namespace: "common", isDefault: true }] },
+  // A root <locale>.json is the namespace named "default": the CLI checks the project has it.
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
   // The locales push checks local files against before it writes.
   "/v1/project/locales": {
     body: {
@@ -207,7 +207,7 @@ describe("comvi push", () => {
     expect(exitCode).toBe(0);
     expect(commitBody()).toEqual({
       namespaces: {
-        common: { en: { greeting: "Hello" } },
+        default: { en: { greeting: "Hello" } },
         admin: { en: { title: "Admin" } },
       },
       options: {
@@ -255,7 +255,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: {
         body: {
@@ -303,7 +303,7 @@ describe("comvi push", () => {
     expect(exitCode).toBe(0);
     expect(http.paths()).toEqual([
       PATHS.project,
-      PATHS.namespaces,
+      `/v1/projects/${PROJECT_ID}/namespaces`,
       "/v1/project/locales",
       PATHS.importCommit,
     ]);
@@ -315,7 +315,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
 
@@ -339,7 +339,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
@@ -400,7 +400,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -424,7 +424,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
       [PATHS.importCommit]: {
         body: {
@@ -433,7 +433,7 @@ describe("comvi push", () => {
           errors: [
             {
               key: "greeting",
-              namespace: "common",
+              namespace: "default",
               message: "Conflict: local value differs from server value",
             },
           ],
@@ -445,7 +445,7 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(1);
     expect(output.error[0]).toBe(
-      "✗ Push failed: 1 value changed on the platform since this push read them (common:greeting). " +
+      "✗ Push failed: 1 value changed on the platform since this push read them (default:greeting). " +
         "Nothing was written; run the push again to resolve it.",
     );
   });
@@ -456,7 +456,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
 
@@ -476,7 +476,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -500,7 +500,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -519,7 +519,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
     setStdinTTY(true);
@@ -540,7 +540,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -575,7 +575,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -596,7 +596,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -651,7 +651,7 @@ describe("comvi push", () => {
     const configPath = await writeConfig({
       translationsPath: localesDir,
       locales: ["en", "uk"],
-      namespaces: ["common", "admin"],
+      namespaces: ["default", "admin"],
     });
     await writeTranslationFile("en.json", { greeting: "Hello" });
     await writeTranslationFile("uk.json", { greeting: "Привіт" });
@@ -661,7 +661,7 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(0);
     expect(output.log).toContain("📄 Using locales from .comvirc.json: en, uk");
-    expect(output.log).toContain("📄 Using namespaces from .comvirc.json: common, admin");
+    expect(output.log).toContain("📄 Using namespaces from .comvirc.json: default, admin");
   });
 
   it("falls back to the documented API base URL when the config sets none", async () => {
@@ -687,7 +687,7 @@ describe("comvi push", () => {
     const exitCode = await runPush(["-c", configPath, "--force-mode", "override"]);
 
     expect(exitCode).toBe(0);
-    expect(commitBody().namespaces).toEqual({ common: { en: { greeting: "Hello" } } });
+    expect(commitBody().namespaces).toEqual({ default: { en: { greeting: "Hello" } } });
   });
 
   it("--dry-run diffs against the remote values matching the filters", async () => {
@@ -696,15 +696,15 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
-    const exitCode = await runPush(["-c", configPath, "--dry-run", "-l", "en", "-n", "common"]);
+    const exitCode = await runPush(["-c", configPath, "--dry-run", "-l", "en", "-n", "default"]);
 
     expect(exitCode).toBe(0);
     expect(http.urlFor(PATHS.translations)).toBe(
-      `${API_BASE_URL}/v1/translations?locales=en&namespaces=common`,
+      `${API_BASE_URL}/v1/translations?locales=en&namespaces=default`,
     );
   });
 
@@ -714,7 +714,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -727,12 +727,12 @@ describe("comvi push", () => {
       "-l",
       "en",
       "-n",
-      "common",
+      "default",
     ]);
 
     expect(exitCode).toBe(0);
     expect(http.urlFor(PATHS.translations)).toBe(
-      `${API_BASE_URL}/v1/translations?locales=en&namespaces=common`,
+      `${API_BASE_URL}/v1/translations?locales=en&namespaces=default`,
     );
   });
 
@@ -742,7 +742,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -760,7 +760,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });
@@ -779,7 +779,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
     setStdinTTY(true);
@@ -800,7 +800,7 @@ describe("comvi push", () => {
     http = stubFetch({
       ...DEFAULT_NAMESPACE_ROUTES,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
       [PATHS.importCommit]: COMMIT_OK,
     });

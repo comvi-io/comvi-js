@@ -212,7 +212,9 @@ and no catalog of its parents (`de` for `de-AT`) is usable; a `fallbackLocale`'s
 write `<T i18nKey="terms" components={{ b: "strong" }}>` with a snippet for the link inside it,
 `{#snippet link(children: string)}<a href="/terms">{children}</a>{/snippet}`. A tag renders through
 its `components` entry (a tag name, a component, or `{ component, props }`), else through a snippet
-of its name (`children` is the tag's text), else as its inner text. Every prop but `i18nKey`,
+of its name (`children` is the tag's text), else as its inner text: a `components` entry beats a
+snippet of the same name, unlike a handler prop in React, Solid and Vue. A value prop beats
+`components`: `count={3}` stays the param `count` when `components` has a `count` entry. Every prop but `i18nKey`,
 `components`, `ns`, `locale` and `markers` is a param, and a param is always text
 ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` returns a string: with
 typed keys, a key whose message has tags is a type error in `t()`, and `<T>` renders it .

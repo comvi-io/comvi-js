@@ -21,7 +21,7 @@
  * `persist()` writes every locale switch back (cookie by default, or localStorage).
  * Outside a browser both read and write nothing.
  */
-import type { Plugin } from "./instance";
+import { VER, type Plugin } from "./instance";
 import { negotiate } from "./locale";
 
 declare const __DEV__: boolean;
@@ -91,6 +91,8 @@ export const detect = (o: DetectOptions): Plugin => {
   } = o;
   return {
     name: "detect",
+    // The built-in detector's identity (`@comvi/next` leaves it out, whatever its `name`).
+    [VER]: 1,
     setup(i18n) {
       if (typeof document != "undefined")
         for (const s of order) {

@@ -14,7 +14,7 @@
 //   declared, and every declared value is in at least one build.
 //
 // `export *` from another package hides names from this comparison, so it is a failure: entries
-// use named re-exports only. Patterns (`./runtime/*`) name no one entry and are left out.
+// use named re-exports only. A subpath pattern (`./x/*`) names no one entry and is left out.
 //
 // `node scripts/check-export-names.mjs` skips a package with no dist and says so, because
 // `pnpm test:release-tools` also runs in the CI job that builds nothing; `--require-dist` (the
@@ -51,7 +51,8 @@ const BASE = ["import", "require", "default", "types"];
  * The `{ subpath, types, targets: [{ condition, file }] }` of one package's `exports` map.
  * `targets` are the files the entry resolves to under every real combination of its
  * conditions (each subset of the optional ones, with `import` or with `require`), in the
- * map's order; `condition` names the first combination that reaches the file.
+ * map's order; `condition` names the first combination that reaches the file. `unreachable`:
+ * the files the map names that no combination reaches (a `default` above them shadows them).
  */
 export function entriesOf(pkgDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
@@ -59,11 +60,14 @@ export function entriesOf(pkgDir) {
   for (const [subpath, value] of Object.entries(manifest.exports ?? {})) {
     if (subpath.includes("*") || subpath === "./package.json") continue;
     const optional = new Set();
-    const collect = (node) => {
+    // Every file the map names (but its `types`): one no combination reaches is a dead build.
+    const listed = new Set();
+    const collect = (node, under) => {
+      if (typeof node === "string" && under !== "types") listed.add(node);
       if (!node || typeof node !== "object") return;
       for (const [condition, next] of Object.entries(node)) {
         if (!BASE.includes(condition)) optional.add(condition);
-        collect(next);
+        collect(next, condition);
       }
     };
     collect(value);
@@ -79,7 +83,10 @@ export function entriesOf(pkgDir) {
         targets.push({ condition: label.join(".") || "default", file });
       }
     }
-    if (types !== undefined) entries.push({ subpath, types, targets });
+    const unreachable = [...listed].filter(
+      (f) => f !== types && !targets.some((t) => t.file === f),
+    );
+    if (types !== undefined) entries.push({ subpath, types, targets, unreachable });
   }
   return entries;
 }
@@ -224,7 +231,11 @@ export async function checkPackages(pkgDirs) {
   const jobs = [];
   for (const dir of pkgDirs) {
     const name = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).name;
-    for (const { subpath, types, targets } of entriesOf(dir)) {
+    for (const { subpath, types, targets, unreachable } of entriesOf(dir)) {
+      for (const file of unreachable)
+        failures.push(
+          `${name} ${subpath}: ${file} is in the exports map, but no combination of conditions reaches it (a key above it matches first)`,
+        );
       const typesFile = path.join(dir, types);
       const present = targets.filter((t) => fs.existsSync(path.join(dir, t.file)));
       if (!fs.existsSync(typesFile) || present.length < targets.length) {

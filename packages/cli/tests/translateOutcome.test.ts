@@ -12,7 +12,10 @@ describe("reduceExitCode", () => {
     [[2, 3], 3],
     [[1, 3], 3],
     [[0, 2, 0], 2],
-  ])("%j → %i (precedence 3 > 1 > 2 > 0)", (outcomes, expected) => {
+    [[4, 1, 2], 4],
+    [[1, 4], 4],
+    [[4, 3], 3],
+  ])("%j → %i (precedence 3 > 4 > 1 > 2 > 0)", (outcomes, expected) => {
     expect(reduceExitCode(outcomes)).toBe(expected);
   });
 });

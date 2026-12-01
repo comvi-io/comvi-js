@@ -33,6 +33,11 @@ raise for that fix). The ceilings are not raised for the store, and only the own
   keeps the last good catalog. A 304 and a failure both restart the `ttl` clock, so a failing CDN is
   asked again once per `ttl`, not once per request. A failed fetch with nothing stored is not
   remembered: the instance remembers its failed pairs.
+- **The store is opaque** (lot K1, 30.11.2026). `CatalogStore` exposes nothing callable: it is
+  made by `createCatalogStore()` and taken by `cdn()` and `api()`, which reach it through an
+  internal seam. Its shape (the key, the fetch tuple) can change in any release without breaking
+  an app, and a store an app wrote cannot exist to break. A custom store can be added later as a
+  documented interface; opening the type now could not be taken back.
 - **No default store (pending the owner's word).** `cdn(base)` without `store` is the lot-1b
   loader: each load is its own request and the caller's abort cancels it; the browser's HTTP cache
   revalidates (R4-10). A server passes ONE store to every instance's loader. The SSR bindings (lots
@@ -43,12 +48,13 @@ raise for that fix). The ceilings are not raised for the store, and only the own
 - **`api(base, { key })`** reads `GET <base>/v1/translations?locales=<locale>&namespaces=<ns>` with
   `Authorization: Bearer <key>`, the platform's public route for runtime loaders, and answers
   `namespaces[ns][locale]` of the body, reading own properties only; a body without the pair fails
-  with its own message. In a store its catalogs are kept under the SHA-256 of the key (a counter
-  per loader where Web Crypto is missing), never the key itself, so no store holds the credential
-  and two projects behind one URL never share a catalog. It is for servers and scripts: a key in a
+  with its own message. In a store its catalogs are kept under the SHA-256 of the key, never the key
+  itself, so no store holds the credential and two projects behind one URL never share a catalog.
+  Where Web Crypto is missing (or `digest()` fails) the loader does not use the store: a counter
+  per loader, the earlier fallback, starts at the same number in every loaded copy of the core, so
+  two copies sharing one store could serve one project's catalog to the other (lot K1 review). It is for servers and scripts: a key in a
   browser bundle is readable by anyone.
-- **The store is opaque.** Its one method is the loaders' seam (`@internal` in the typings);
-  application code only creates one and passes it on. A failed first fetch removes its entry, so
+- **Application code only creates a store and passes it on.** A failed first fetch removes its entry, so
   failed URLs do not accumulate in a process-level store.
 
 ## Consequences

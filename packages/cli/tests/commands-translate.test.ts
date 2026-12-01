@@ -131,9 +131,9 @@ function completed(
 const waiting = (jobId: string): RouteResponse => ({ body: { jobId, status: "waiting" } });
 
 function translationsBody(byLocale: Record<string, Record<string, string>>): RouteResponse {
-  const common: Record<string, Record<string, string>> = {};
-  for (const [locale, values] of Object.entries(byLocale)) common[locale] = values;
-  return { body: { locales: ["en", "de", "uk"], namespaces: { common } } };
+  const catalogs: Record<string, Record<string, string>> = {};
+  for (const [locale, values] of Object.entries(byLocale)) catalogs[locale] = values;
+  return { body: { locales: ["en", "de", "uk"], namespaces: { default: catalogs } } };
 }
 
 /** The platform with de's farewell still empty while its source is there. */
@@ -180,7 +180,7 @@ describe("comvi translate", () => {
   function serve(extra: Routes): FetchCapture {
     http = stubFetch({
       [PATHS.project]: { body: { id: 123, sourceLocale: "en" } },
-      [PATHS.namespaces]: { body: [{ namespace: "common", isDefault: true }] },
+      [PATHS.namespaces]: { body: [{ namespace: "default", isDefault: true }] },
       [PATHS.locales]: { body: { locales: [{ code: "en" }, { code: "de" }, { code: "uk" }] } },
       [PATHS.commit]: COMMIT_OK,
       [PATHS.translations]: TRANSLATED,
@@ -324,14 +324,14 @@ describe("comvi translate", () => {
     it("matches -l to the project's spelling and pushes the source locale with it", async () => {
       serve({ [PATHS.fill]: [contract.fill.dryRun, NO_WORK] });
 
-      expect(await translate(["--force-mode", "override", "-l", "DE", "--ns", "common"])).toBe(0);
+      expect(await translate(["--force-mode", "override", "-l", "DE", "--ns", "default"])).toBe(0);
 
       expect(fillBodies()).toEqual([
         { dryRun: true, targetLocaleCodes: ["de"] },
-        { targetLocaleCodes: ["de"], namespaces: ["common"], maxPairs: 1000 },
+        { targetLocaleCodes: ["de"], namespaces: ["default"], maxPairs: 1000 },
       ]);
       const pushed = http.jsonBodyFor(PATHS.commit).namespaces as Record<string, object>;
-      expect(Object.keys(pushed.common).sort()).toEqual(["de", "en"]);
+      expect(Object.keys(pushed.default).sort()).toEqual(["de", "en"]);
       expect(await exists("uk")).toBe(false);
     });
   });
@@ -843,7 +843,7 @@ describe("comvi translate", () => {
           body: {
             locales: ["en", "de", "uk", "fr"],
             namespaces: {
-              common: {
+              default: {
                 en: { greeting: "Hello", farewell: "Bye" },
                 de: { greeting: "Hallo (platform)", farewell: "Tschüss" },
                 uk: { greeting: "Привіт" },
@@ -1219,7 +1219,7 @@ describe("comvi translate", () => {
           apiBaseUrl: API_BASE_URL,
           translationsPath: localesDir,
           locales: ["de", "uk"],
-          namespaces: ["common", "admin"],
+          namespaces: ["default", "admin"],
         }),
       );
       serve({ [PATHS.fill]: NO_WORK });
@@ -1227,9 +1227,9 @@ describe("comvi translate", () => {
       expect(await translate(["--no-push"])).toBe(0);
 
       expect(output.log).toContain("📄 Using locales from .comvirc.json: de, uk");
-      expect(output.log).toContain("📄 Using namespaces from .comvirc.json: common, admin");
+      expect(output.log).toContain("📄 Using namespaces from .comvirc.json: default, admin");
       expect(fillBodies()).toEqual([
-        { targetLocaleCodes: ["de", "uk"], namespaces: ["common", "admin"], maxPairs: 1000 },
+        { targetLocaleCodes: ["de", "uk"], namespaces: ["default", "admin"], maxPairs: 1000 },
       ]);
     });
   });
@@ -1241,13 +1241,13 @@ describe("comvi translate", () => {
       expect(await translate(["--no-push"])).toBe(2);
     });
 
-    it("a status the platform refuses as invalid: exit 1", async () => {
+    it("a status the platform refuses as invalid: exit 4, as every command (C12)", async () => {
       serve({
         [PATHS.fill]: fillResponse([{ jobId: DE_JOB, targetLocaleCode: "de" }]),
         [PATHS.status(DE_JOB)]: { status: 400, body: { code: "BAD_REQUEST", message: "Bad id" } },
       });
 
-      expect(await translate(["--no-push"])).toBe(1);
+      expect(await translate(["--no-push"])).toBe(4);
       expect(statusRequests(DE_JOB)).toBe(1);
     });
 
@@ -1317,12 +1317,12 @@ describe("comvi translate", () => {
     it("fetches the results with the filters", async () => {
       serve({ [PATHS.fill]: NO_WORK });
 
-      expect(await translate(["--no-push", "-l", "de", "--ns", "common"])).toBe(0);
+      expect(await translate(["--no-push", "-l", "de", "--ns", "default"])).toBe(0);
 
       const query = new URL(http.urlFor(PATHS.translations)).searchParams;
       // The source comes too: it tells a translatable gap from one push must fill.
       expect(query.get("locales")).toBe("de,en");
-      expect(query.get("namespaces")).toBe("common");
+      expect(query.get("namespaces")).toBe("default");
     });
 
     it("--no-push fills a target value that is null in the local file", async () => {
@@ -1359,7 +1359,7 @@ describe("comvi translate", () => {
         [PATHS.translations]: {
           body: {
             locales: ["en", "pt-BR"],
-            namespaces: { common: { "pt-BR": { greeting: "Oi", farewell: "Tchau" } } },
+            namespaces: { default: { "pt-BR": { greeting: "Oi", farewell: "Tchau" } } },
           },
         },
       });
@@ -1658,10 +1658,10 @@ describe("comvi translate", () => {
       await fs.writeFile(join(localesDir, "admin/en.json"), JSON.stringify({ title: "Admin" }));
       serve({ [PATHS.fill]: [contract.fill.dryRun, NO_WORK] });
 
-      expect(await translate(["--force-mode", "override", "--ns", "common,admin"])).toBe(0);
+      expect(await translate(["--force-mode", "override", "--ns", "default,admin"])).toBe(0);
 
       const pushed = http.jsonBodyFor(PATHS.commit).namespaces as Record<string, object>;
-      expect(Object.keys(pushed).sort()).toEqual(["admin", "common"]);
+      expect(Object.keys(pushed).sort()).toEqual(["admin", "default"]);
     });
 
     it("a completed job without a result counts nothing and is fine", async () => {
@@ -1707,7 +1707,8 @@ describe("comvi translate", () => {
         [PATHS.translations]: translationsBody({ uk: { nested: "Вкладене" } }),
       });
 
-      expect(await translate(["--no-push", "--format", "json"])).toBe(1);
+      // A status request the platform refused as invalid is the scheme's 4 (C12).
+      expect(await translate(["--no-push", "--format", "json"])).toBe(4);
 
       expect(JSON.parse(output.log[0]).errors).toEqual([
         {
@@ -1731,7 +1732,8 @@ describe("comvi translate", () => {
         [PATHS.translations]: { status: 400, body: { code: "BAD", message: "No" } },
       });
 
-      expect(await translate(["--no-push", "--format", "json"])).toBe(2);
+      // A 400 is a request the platform refused: 4, as in every command (C12).
+      expect(await translate(["--no-push", "--format", "json"])).toBe(4);
 
       expect(JSON.parse(output.log[0]).errors).toEqual([
         {
@@ -1740,6 +1742,19 @@ describe("comvi translate", () => {
         },
       ]);
     });
+
+    it.each([
+      [404, { code: "NOT_FOUND", message: "No route" }, 4],
+      [404, { code: "PROJECT_NOT_FOUND", message: "Gone" }, 3],
+      [503, { message: "Down" }, 2],
+    ])(
+      "a final fetch answering %i exits as every command would (C12)",
+      async (status, body, code) => {
+        serve({ [PATHS.fill]: NO_WORK, [PATHS.translations]: { status, body } });
+
+        expect(await translate(["--no-push", "--format", "json"])).toBe(code);
+      },
+    );
 
     it("lists exactly 20 problems without a 'more' line", async () => {
       const errors = Array.from({ length: 20 }, (_, i) => ({
@@ -1897,9 +1912,9 @@ describe("comvi translate", () => {
         }),
       );
       await fs.mkdir(localesDir, { recursive: true });
-      await fs.writeFile(join(localesDir, "common-en.json"), JSON.stringify({ a: "A" }));
-      await fs.writeFile(join(localesDir, "common-en-en.json"), JSON.stringify({ b: "B" }));
-      await fs.writeFile(join(localesDir, "common-en-ca.json"), JSON.stringify({ a: "Kept" }));
+      await fs.writeFile(join(localesDir, "default-en.json"), JSON.stringify({ a: "A" }));
+      await fs.writeFile(join(localesDir, "default-en-en.json"), JSON.stringify({ b: "B" }));
+      await fs.writeFile(join(localesDir, "default-en-ca.json"), JSON.stringify({ a: "Kept" }));
       const before = (await fs.readdir(localesDir)).sort();
       serve({
         [PATHS.locales]: {
@@ -1914,11 +1929,11 @@ describe("comvi translate", () => {
       expect(http.paths()).not.toContain(PATHS.fill);
       expect(http.paths()).not.toContain(PATHS.commit);
       expect((await fs.readdir(localesDir)).sort()).toEqual(before);
-      expect(JSON.parse(await fs.readFile(join(localesDir, "common-en-ca.json"), "utf-8"))).toEqual(
-        {
-          a: "Kept",
-        },
-      );
+      expect(
+        JSON.parse(await fs.readFile(join(localesDir, "default-en-ca.json"), "utf-8")),
+      ).toEqual({
+        a: "Kept",
+      });
     });
 
     it("a write phase that throws: exit 1, written: false, and the summary still prints", async () => {
@@ -1928,7 +1943,7 @@ describe("comvi translate", () => {
         [PATHS.translations]: {
           body: {
             locales: ["en", "de", ".."],
-            namespaces: { common: { de: { farewell: "Tschüss" } } },
+            namespaces: { default: { de: { farewell: "Tschüss" } } },
           },
         },
       });
@@ -1976,7 +1991,7 @@ describe("comvi translate", () => {
           body: {
             locales: ["en", "fr", "de", "uk"],
             namespaces: {
-              common: {
+              default: {
                 en: { greeting: "Hello", farewell: "Bye" },
                 fr: { greeting: "Bonjour", farewell: "Salut" },
                 de: { greeting: "Hallo (platform)", farewell: "Tschüss" },
@@ -2044,7 +2059,7 @@ describe("comvi translate", () => {
     );
 
     const NAMESPACES: RouteResponse = {
-      body: ["common", "admin"].map((namespace, i) => ({
+      body: ["default", "admin"].map((namespace, i) => ({
         id: i + 1,
         projectId: 123,
         namespace,
@@ -2057,29 +2072,25 @@ describe("comvi translate", () => {
     it("--dry-run with the push counts only the --ns namespaces the platform has", async () => {
       // `fresh` exists only locally: the push would create it, and the push
       // preview counts its pairs. The stub answers the same whatever the body,
-      // so the body is what proves the platform count covers `common` alone.
+      // so the body is what proves the platform count covers `default` alone.
       serve({ [PATHS.namespaces]: NAMESPACES, [PATHS.fill]: contract.fill.dryRun });
       expect(
-        await translate(["--dry-run", "--force-mode", "override", "--ns", "common,fresh"]),
+        await translate(["--dry-run", "--force-mode", "override", "--ns", "default,fresh"]),
       ).toBe(0);
-      expect(fillBodies()).toEqual([{ dryRun: true, namespaces: ["common"] }]);
+      expect(fillBodies()).toEqual([{ dryRun: true, namespaces: ["default"] }]);
     });
 
     it("--dry-run stops when the namespaces cannot be read, before any fill", async () => {
-      // The first read (the default namespace, in setup) succeeds; the dry
-      // run's own read is the one that fails.
-      serve({ [PATHS.namespaces]: [NAMESPACES, { status: 503, body: { error: "unavailable" } }] });
-      expect(await translate(["--dry-run", "--force-mode", "override", "--ns", "common"])).toBe(2);
+      // The dry run's read of the namespaces is the only one: setup reads none.
+      serve({ [PATHS.namespaces]: { status: 503, body: { error: "unavailable" } } });
+      expect(await translate(["--dry-run", "--force-mode", "override", "--ns", "default"])).toBe(2);
       expect(fillBodies()).toEqual([]);
 
       exits.codes.length = 0;
       serve({
-        [PATHS.namespaces]: [
-          NAMESPACES,
-          { status: 403, body: { code: "FORBIDDEN", message: "forbidden" } },
-        ],
+        [PATHS.namespaces]: { status: 403, body: { code: "FORBIDDEN", message: "forbidden" } },
       });
-      expect(await translate(["--dry-run", "--force-mode", "override", "--ns", "common"])).toBe(3);
+      expect(await translate(["--dry-run", "--force-mode", "override", "--ns", "default"])).toBe(3);
       expect(fillBodies()).toEqual([]);
     });
 
@@ -2098,8 +2109,8 @@ describe("comvi translate", () => {
 
       exits.codes.length = 0;
       serve({ [PATHS.fill]: contract.fill.dryRun });
-      expect(await translate(["--dry-run", "--no-push", "--ns", "common"])).toBe(0);
-      expect(fillBodies()).toEqual([{ dryRun: true, namespaces: ["common"] }]);
+      expect(await translate(["--dry-run", "--no-push", "--ns", "default"])).toBe(0);
+      expect(fillBodies()).toEqual([{ dryRun: true, namespaces: ["default"] }]);
     });
 
     it("a status request that stalls near the deadline is cut at the deadline", async () => {
@@ -2245,7 +2256,7 @@ describe("comvi translate", () => {
           body: {
             locales: ["en", "de", "pt-BR"],
             namespaces: {
-              common: {
+              default: {
                 en: { greeting: "Hello", farewell: "Bye" },
                 de: { greeting: "Hallo", farewell: "Tschüss" },
                 "pt-BR": { greeting: "Oi", farewell: "Tchau" },

@@ -144,10 +144,13 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             // 2: 0.8 reads messages with core's own scanner; `unbalancedTags` (a warning)
             // became `syntax` (an error: core renders the key of a message it refuses).
             // `unclosedTag` (a warning, B12) was added to version 2: core renders a
-            // never-closed opening tag as text.
+            // never-closed opening tag as text; and `source.reserved` (an error, COM-214):
+            // a param or tag name t() or <T> keeps for itself; `reserved` and `tagParam` (a
+            // name both a param and a tag) in the source and every locale report too.
             version: 2,
             source: report.source,
-            translationsPath,
+            // As the config writes it (or the flag gives it): the same from any directory.
+            translationsPath: options.path ?? ConfigLoader.writtenPath(config, "translationsPath"),
             fileTemplate,
             keys: report.keys,
             locales: report.locales,
@@ -222,6 +225,8 @@ const RULE_LABELS: Record<Rule, string> = {
   syntax: "syntax",
   unclosedTag: "unclosed tag",
   unsupportedIcu: "unsupported ICU",
+  reserved: "reserved name",
+  tagParam: "tag and param",
   identical: "identical",
 };
 
@@ -237,6 +242,23 @@ const list = (values: string[]) => `{${values.join(", ")}}`;
 const unclosedLine = (locale: string, f: CatalogCheckUnclosedTagFinding) =>
   `unclosed tag  ${locale}:${f.key}  ${f.tags.map((t) => `<${t}>`).join(", ")} never closed: rendered as text`;
 
+/** The `reserved` and `tagParam` lines of one locale. */
+function nameLines(
+  locale: string,
+  report: Pick<CatalogCheckReport["source"], "reserved" | "tagParam">,
+): string[] {
+  return [
+    ...report.reserved.map(
+      (f) =>
+        `reserved name  ${locale}:${f.key}  ${f.names.join(", ")}: kept for t() options and <T> props, so a message works with both — rename it`,
+    ),
+    ...report.tagParam.map(
+      (f) =>
+        `tag and param  ${locale}:${f.key}  ${f.names.join(", ")}: a {param} and a <tag> of one name — rename one`,
+    ),
+  ];
+}
+
 function formatText(
   report: CatalogCheckReport,
   translationsPath: string,
@@ -251,7 +273,9 @@ function formatText(
     rule === "plural" ||
     rule === "syntax" ||
     rule === "unclosedTag" ||
-    rule === "unsupportedIcu"
+    rule === "unsupportedIcu" ||
+    rule === "reserved" ||
+    rule === "tagParam"
       ? source[rule].length
       : 0,
   );
@@ -275,6 +299,7 @@ function formatText(
   for (const f of source.unsupportedIcu) {
     details.push(`unsupported ICU  ${source.locale}:${f.key}  ${f.argumentType}`);
   }
+  details.push(...nameLines(source.locale, source));
 
   for (const locale of targets) {
     const entry = report.locales[locale];
@@ -309,6 +334,7 @@ function formatText(
     for (const f of entry.unsupportedIcu) {
       details.push(`unsupported ICU  ${locale}:${f.key}  ${f.argumentType}`);
     }
+    details.push(...nameLines(locale, entry));
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
 

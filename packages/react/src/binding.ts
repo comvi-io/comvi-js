@@ -97,9 +97,10 @@ export interface I18nProviderProps {
 /**
  * What a provider gives its subtree: the instance, the state its render shows and, below an
  * `<I18nHandover>`, that handover's commit (a nested handover runs it before its own, so the
- * inner payload wins when both arrive in one commit).
+ * inner payload wins when both arrive in one commit) and the payloads the handovers of that
+ * chain committed in the current commit (the outermost one's switch honours their `null`s).
  */
-export type Ctx = readonly [I18n, State, (() => void)?];
+export type Ctx = readonly [I18n, State, (() => void)?, object[]?];
 
 // No provider: `0` (development checks it; production trusts the setup).
 const C = createContext<Ctx>(0 as never);
@@ -111,9 +112,14 @@ const L = createContext("");
  * have two contexts: a hook of one copy under the provider of the other sees none of its own
  * above it, but sees this one, which tells that from a missing provider. One context, not a
  * list of every copy's: a module evaluated again (HMR) adds nothing.
+ *
+ * The value under this key is a contract between VERSIONS of the binding (two copies are
+ * usually two versions): its shape — a React context of `boolean`, provided `true` — is FROZEN.
+ * A different shape takes a different key, named after it, as this one is (an unreleased
+ * generation kept an array under `Symbol.for("@comvi/react")`).
  */
 const anyCopy: Context<boolean> = __DEV__
-  ? ((globalThis as any)[Symbol.for("@comvi/react")] ||= createContext(false))
+  ? ((globalThis as any)[Symbol.for("@comvi/react.anyCopy:context")] ||= createContext(false))
   : (0 as never);
 
 /**
@@ -180,7 +186,10 @@ export const I18nProvider = ({
   // snapshot there, which marks `open` (with the state itself: any truthy value does).
   let open: unknown = painted.has(i);
   const s = useSyncExternalStore(i.on, get, () => (open = get()));
-  const v = useMemo((): Ctx => [i, s], [i, s]);
+  // A provider of the instance already provided above is no ownership boundary: the outer
+  // view and handover chain go on through it (the inner handover's payload still wins).
+  const o = useContext(C);
+  const v = useMemo((): Ctx => (o && o[0] == i ? o : [i, s]), [i, s, o]);
   // The first paint waits while a load is in flight for a namespace that is not ready —
   // the core's `isReady`: no catalog of the locale on screen, a parent or a fallback locale
   // (one of another locale shows no text of this one) — but never on a server or in a
@@ -405,7 +414,8 @@ const read = ({
     // entry that is `undefined` leaves the tag to be rendered as text. `c` is the joined
     // Fragment; an empty tag passes no children, since a void element refuses even that.
     const e = m[k] as { component?: ComponentType; props?: object } & ComponentType;
-    if (p[k] === undefined && e)
+    // An own prop only: `p` is a plain object, so a tag named `toString` must not find Object's.
+    if ((p[k] === undefined || !Object.prototype.hasOwnProperty.call(p, k)) && e)
       p[k] = (c: ReactElement<{ children?: ReactNode }>) =>
         createElement(e.component || e, e.props, c.props.children && c);
   }

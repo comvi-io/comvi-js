@@ -43,6 +43,42 @@ describe("<T components>", () => {
     expect(render({})).toContain("<mark>the new terms</mark>");
   });
 
+  it.each(["constructor", "toString"])(
+    "a tag called %s renders through its `components` entry, not an inherited member (parity)",
+    (n) => {
+      const { i18n } = make({ locale: "en", messages: { en: { m: `<${n}>x</${n}>` } } });
+      expect(mountWith(i18n, T, { i18nKey: "m", components: { [n]: "b" } }).html()).toBe(
+        "<b>x</b>",
+      );
+    },
+  );
+
+  it("an explicit scalar param keeps its value over a `components` entry of its name (as React, Solid, Vue)", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "{count} new <b>now</b>" } } });
+    const components = { b: "strong", count: "em" };
+    expect(mountWith(i18n, T, { i18nKey: "m", count: 3, components }).html()).toBe(
+      "3 new <strong>now</strong>",
+    );
+    // `0`, `""` and `null` are values too; only `undefined` leaves the name to the entry.
+    expect(mountWith(i18n, T, { i18nKey: "m", count: 0, components }).html()).toBe(
+      "0 new <strong>now</strong>",
+    );
+    expect(mountWith(i18n, T, { i18nKey: "m", count: "", components }).html()).toBe(
+      " new <strong>now</strong>",
+    );
+    // `null` blocks the entry too; as a param it is missing, so the placeholder stays.
+    expect(mountWith(i18n, T, { i18nKey: "m", count: null, components }).html()).toBe(
+      "{count} new <strong>now</strong>",
+    );
+  });
+
+  it("a scalar on a TAG's name beats its `components` entry: not a handler, so the tag is text", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { m: "a <b>c</b>" } } });
+    expect(
+      mountWith(i18n, T, { i18nKey: "m", b: "bold", components: { b: "strong" } }).html(),
+    ).toBe("a c");
+  });
+
   it("a snippet passed as an attribute (`b={s}`) renders as `{#snippet b}` does", () => {
     const { i18n } = make({ locale: "en", messages: { en: { m: "a <b>c</b>" } } });
     const b = createRawSnippet((c: () => string) => ({ render: () => `<u>${c()}</u>` }));

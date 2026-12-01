@@ -70,13 +70,54 @@ const FORCE_MODES: readonly string[] = ["override", "keep", "ask", "abort"];
 /** What to write instead, for the fields people are likely to carry over. */
 const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   languages: 'use "locales"',
-  defaultNsName: "the default namespace is read from the TMS, so delete it",
+  defaultNsName: '`<locale>.json` holds the namespace named "default", so delete it',
   strictParams: "generated params are always required: pass them to t()",
   defaultParams: "removed in 0.8, every generated param is required: pass params to t()",
 };
 
 export class ConfigLoader {
   private static readonly CONFIG_FILENAME = ".comvirc.json";
+
+  /** The directory of the file each loaded config came from (the working directory without one). */
+  private static readonly dirs = new WeakMap<ComviConfig, string>();
+
+  /** The paths as the file writes them, before {@link resolvePaths}. */
+  private static readonly written = new WeakMap<ComviConfig, Partial<ComviConfig>>();
+
+  /**
+   * `key` as the config file writes it (its default when it does not), relative to the
+   * config's directory: the same text from any working directory, for a report to print.
+   */
+  static writtenPath(config: ComviConfig, key: "translationsPath" | "outputPath"): string {
+    const value = (this.written.get(config) ?? config)[key];
+    return value ?? (key === "translationsPath" ? DEFAULT_TRANSLATIONS_PATH : DEFAULT_OUTPUT_PATH);
+  }
+
+  /**
+   * The project directory of a loaded config: the directory of its `.comvirc.json`, or the
+   * working directory when the command runs on defaults. The schema file and the app's
+   * `package.json` are found there.
+   */
+  static dirOf(config: ComviConfig): string {
+    return this.dirs.get(config) ?? resolve(process.cwd());
+  }
+
+  /**
+   * The config's paths are the project's, so they resolve from the directory of the file
+   * (it is found by walking up: a command may start in a subdirectory, and `-c` may name a
+   * file elsewhere). Every command resolves a path from the working directory, so from
+   * anywhere else they are made absolute; a flag's path is the shell's and stays as typed.
+   * From the config's own directory nothing changes.
+   */
+  private static resolvePaths(config: ComviConfig, dir: string): void {
+    this.written.set(config, {
+      translationsPath: config.translationsPath,
+      outputPath: config.outputPath,
+    });
+    if (dir === resolve(process.cwd())) return;
+    config.translationsPath = resolve(dir, config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH);
+    config.outputPath = resolve(dir, config.outputPath ?? DEFAULT_OUTPUT_PATH);
+  }
 
   /**
    * Find the nearest `.comvirc.json` by walking up from `startDir`.
@@ -182,6 +223,9 @@ export class ConfigLoader {
 
       this.validateConfig(config, requireApiKey);
 
+      const dir = dirname(filePath);
+      this.resolvePaths(config, dir);
+      this.dirs.set(config, dir);
       return config;
     } catch (error) {
       if (error instanceof TypegenError) {

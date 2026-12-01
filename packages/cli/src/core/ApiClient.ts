@@ -443,7 +443,8 @@ export class ApiClient {
         { method: "GET", headers: this.authHeaders() },
         { failure: "Failed to validate API key" },
       );
-      if (!isRecord(projectInfo) || typeof projectInfo.id !== "number") {
+      // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
+      if (!isRecord(projectInfo) || !isProjectId(projectInfo.id)) {
         throw invalidResponse("project");
       }
       this.projectInfo = projectInfo;
@@ -490,9 +491,7 @@ export class ApiClient {
           scopeHint: "Reading translations needs an API key with the translations:read scope.",
         },
       );
-      if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) {
-        throw invalidResponse("translations");
-      }
+      if (!isTranslationsResponse(body)) throw invalidResponse("translations");
       return normalizeTranslationsResponse(body);
     } catch (error) {
       if (error instanceof TypegenError) {
@@ -592,25 +591,6 @@ export class ApiClient {
       }
       throw wrapError(error, "Failed to fetch namespaces", ErrorCodes.API_CONNECTION_FAILED);
     }
-  }
-
-  /**
-   * Fetch the namespace currently marked default by the project.
-   */
-  async fetchDefaultNamespace(): Promise<string> {
-    const namespaces = await this.fetchNamespaces();
-    const defaults = namespaces.filter((ns) => ns.isDefault);
-
-    if (defaults.length !== 1) {
-      throw new TypegenError(
-        defaults.length === 0
-          ? "Project has no default namespace"
-          : "Project has multiple default namespaces",
-        ErrorCodes.API_INVALID_RESPONSE,
-      );
-    }
-
-    return defaults[0].namespace;
   }
 
   /**
@@ -903,6 +883,23 @@ export class ApiClient {
   }
 }
 
+/**
+ * The whole answer, before anything is planned from it: locale names are strings, every
+ * namespace and locale level is an object, and every value is a string. A `null` catalog
+ * used to become `{}` and a pull wrote it over a good local file.
+ */
+function isTranslationsResponse(body: unknown): body is ApiTranslationsResponse {
+  if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) return false;
+  if (!body.locales.every((locale) => typeof locale === "string")) return false;
+  return Object.values(body.namespaces).every(
+    (locales) =>
+      isRecord(locales) &&
+      Object.values(locales).every(
+        (values) => isRecord(values) && Object.values(values).every((v) => typeof v === "string"),
+      ),
+  );
+}
+
 function normalizeTranslationsResponse(response: ApiTranslationsResponse): TranslationsResponse {
   // All three levels are keyed by names the CLI does not control — the server
   // chose the locales and namespaces, the project chose the keys — so all
@@ -993,6 +990,10 @@ function toImportConflictResolution(
     case "abort":
       return "fail";
   }
+}
+
+function isProjectId(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

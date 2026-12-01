@@ -47,7 +47,11 @@ export type Loader = (
   signal: AbortSignal,
 ) => Promise<CatalogInput | Catalog>;
 
-/** A plugin: set up once by `createI18n`; the returned function runs on `destroy()`. */
+/**
+ * A plugin: `createI18n` sets it up; the returned function runs on `destroy()`. A binding may also
+ * tear it down while the instance lives and call `setup` again on the same instance afterwards
+ * (Strict Mode, `<Activity>` in `@comvi/next`): each `setup` call is undone by its own teardown.
+ */
 export interface Plugin {
   name: string;
   setup(i18n: I18n): void | (() => void);
@@ -119,7 +123,10 @@ export interface I18nOptions {
    * pair unknown again); with a loader a pair never requested or still loading keeps it
    * unknown (no report), without one the catalogs in place are complete. Reported at the
    * read. `load_failed`: a load failed. A namespace with no catalog of the read's chain (a
-   * typo) is no report; development warns.
+   * typo) is no report; development warns. A read diagnostic (`missing_key`, `missing_param`,
+   * `syntax`) reaches it once per instance and (code, locale, ns, key, param) — until a
+   * catalog of that namespace is added, loaded or handed over; `load_failed` and
+   * `invalid_locale` are reported per event. A key a fallback locale answers is no report.
    */
   onError?: OnError;
   /**
@@ -204,7 +211,9 @@ export interface I18n {
   /**
    * Whether `key` has a message in namespace `ns` (default `default`) for `locale` (default:
    * the current one) or its fallback chain. `fallback: false` looks in `locale` alone —
-   * neither its parents (`pt-BR` → `pt`) nor the fallback locales.
+   * neither its parents (`pt-BR` → `pt`) nor the fallback locales. A `locale` that is not a tag
+   * is reported (`invalid_locale`) and answered for the current locale, as `t()` renders it.
+   * Never warns.
    */
   has<N extends string>(
     key: string,
@@ -378,9 +387,49 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   // supported. Read as given, never written.
   const fb = o.fallbackLocale || 0;
   const h = o.onError || defaultOnError;
-  /** Reports; what the reporter throws is rethrown outside the render or the load. */
+  /**
+   * The read diagnostics reported (lot K1 D1–D7), by namespace, then by id: the JSON of
+   * `[code, locale, key, param]` (`[locale, key]` for a development fallback warning), so no
+   * two tuples share an id. The value says what the report depends on: `[1, locale]` the chain
+   * of the READ's locale (`missing_key`, the fallback warning), `[0, tag]` the slot that
+   * answered (`missing_param`, `syntax` of a message: its locale's canonical tag). Kept by the
+   * instance, never the module: a server's next request reports its own. Uncapped: it grows
+   * with distinct problems, not with reads. Production without `onError` adds nothing to it (its
+   * reporter is `noop`); made empty with the instance — made on the first report it measured
+   * +17 B min+gz (lot K1 review).
+   */
+  const dg: Record<string, Record<string, [unknown, string]>> = N();
+  /** True the first time `id` is seen in namespace `n`; `v`: what it depends on. */
+  const once = (
+    n: string,
+    id: unknown[],
+    v: [unknown, string],
+    m = (dg[n] ||= N()),
+    k = JSON.stringify(id),
+  ) => !m[k] && (m[k] = v);
+  /**
+   * A slot of (`l`, `n`) changed (lot K1 D2, review fix): forgets the reports that depend on it
+   * — a read whose chain holds `l`, a message `l` answered. Contents decide, not the call:
+   * a re-added or re-handed catalog the slot already renders changes nothing and re-arms
+   * nothing; nor does a failed load.
+   */
+  const arm = (l: string, n: string, m = dg[n], t = canonicalize(l)) => {
+    for (const id in m)
+      if (m[id][0] ? chain(m[id][1]).some((y) => y[0] == l) : m[id][1] == t) delete m[id];
+  };
+  /** Reports an event (`load_failed`, `invalid_locale`) or a catalog's ingestion problem. */
   const report: OnError = (e) => safe(() => h(e));
-  const env: Env = { r: report };
+  /**
+   * Reports a read diagnostic once — counted before the call, so one whose handler threw counts
+   * too; `w`: it depends on the read's chain (else on the slot that answered). Production
+   * without `onError` reports nothing and keeps nothing.
+   */
+  const diag = (e: I18nError, w?: 1) =>
+    once(e.ns!, [e.code, e.locale, e.key, e.param], [w, e.locale!]) && report(e);
+  const rr: OnError = h == noop ? noop : diag;
+  /** The render env of the `default` namespace (the fast path's); `ev` holds them by namespace. */
+  const env: Env = { r: rr, n: D };
+  const ev: Record<string, Env> = N();
   const load = o.loader;
   const subs = new Set<() => void>();
   /** Loads in flight, by `locale + "\0" + ns`. */
@@ -476,6 +525,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     return ch;
   };
 
+  /**
+   * The locale a read with the per-call locale `x` renders in: `x` when it is a tag, else `l`
+   * (an invalid one is reported once, its chain being memoized) — `t()` and `has()` alike
+   * (lot K1 C7).
+   */
+  const loc = (x: string | undefined, l: string) => (x && chain(x).o ? x : l);
+
   /** A state for locale `l`, a valid tag: `createI18n()` and `setLocale()` refuse any other. */
   const st = (rev: number, lrev: number, l: string, c: Store) => {
     const h = chain(l);
@@ -528,8 +584,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    */
   const sf = (l: string, n: string) =>
     Error(__DEV__ ? `[@comvi/core] the server could not load "${n}" in "${l}"` : l + K + n);
-  const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown): Store =>
-    valid(l) ? put(c, n, l, fm(l, m, n), u) : c;
+  /** Re-arms what depends on (l, n) when the slot changes (lot K1 D2). */
+  const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown, r?: Store): Store =>
+    valid(l) && (r = put(c, n, l, fm(l, m, n), u)) != c ? (arm(l, n), r!) : c;
 
   let c0: Store = N();
   const cats: Record<string, Readonly<Record<string, CatalogInput | null>>> = N(o.catalogs);
@@ -572,6 +629,24 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         (x) => !s.c[n]?.[x[0]] && !bad.has(x[0] + K + n) && !s.x?.includes(x[0] + K + n),
       ));
 
+  /**
+   * A catalog of namespace `n` is in place for a pair of `q` (a chain, or its head) and every
+   * pair of `q` is SETTLED — in place or failed, with no load of it in flight (a request has
+   * priority over a catalog `add()`ed meanwhile, a retry makes a pair unknown again). With a
+   * loader a pair never requested or still loading is unknown; without one the catalogs in
+   * place are the complete set.
+   */
+  const known = (s: State, n: string, q: readonly (readonly [string, string])[]) =>
+    q.some(([x]) => s.c[n]?.[x]) &&
+    (!load ||
+      // A pair a render-local view carries as failed is settled, its live flight superseded (as
+      // in `coming()`): the commit's `Core.f` aborts it (lot K1 review item 5).
+      q.every(([x]) =>
+        s.x?.includes(x + K + n)
+          ? 1
+          : (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n),
+      ));
+
   /** The message `look()` found last; copied by the caller before anything can call back. */
   let hit: Compiled;
 
@@ -583,8 +658,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     return -1;
   };
 
-  /** The env with a binding's joiner: one per instance, rebuilt only for another joiner. */
-  let ej: Env = env;
   const tr = (s: State, key: string, p?: Params, n = D, j?: Env["j"]): Rendered => {
     let l = s.locale;
     let r: Rendered;
@@ -593,7 +666,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     // per-call locale is reported once (its chain is memoized), then falls back to `l`.
     if (p) {
       n = (arg(p, "ns") as string) || n;
-      if ((x = arg(p, "locale")) && chain(x as string).o) l = x as string;
+      l = loc(arg(p, "locale") as string, l);
       x = arg(p, "markers");
     }
     // An empty namespace is the default one (`i18n.ns("")`, `useI18n("")` and its `<T>`).
@@ -601,10 +674,21 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     const ch = chain(l);
     const i = look(s, key, n, ch);
     if (i >= 0) {
-      // Kept before the report: an `onError` that calls has() or t() moves `hit`.
+      // A fallback locale answered (lot K1 F2): no report, a development warning once per
+      // (locale, namespace, key) — only when the locale's OWN chain has a settled catalog of
+      // the namespace (the rule of `missing_key` over that chain), so a locale still loading,
+      // failed or untranslated on purpose prints nothing. `hit` is read first: nothing here
+      // calls back into the instance before the render.
       const m = hit;
-      if (i >= ch.o) err("fallback_used", l, n, key);
-      r = render(m, p, ch[i][1], j ? (ej.j == j ? ej : (ej = { ...env, j })) : env);
+      if (__DEV__ && i >= ch.o && known(s, n, ch.slice(0, ch.o)) && once(n, [l, key], [1, l]))
+        console.warn(
+          `[@comvi/core] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
+        );
+      // The env names the namespace (lot K1 D5): a nested t() of another namespace renders
+      // with its own, so the outer message's reports keep theirs. One per namespace, kept
+      // while its joiner is the same (a list alternating `<T>` and `<T ns>` rebuilds nothing).
+      const v = ev[n];
+      r = render(m, p, ch[i][1], v && v.j == j ? v : (ev[n] = { r: rr, j, n }));
     } else {
       // Development (lot 4c, brief §6): a read of a namespace with no catalog in the chain —
       // with a loader: no consumer, no load in flight and no failed load (a known result), so
@@ -641,13 +725,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // never replayed. With no reporter to call (production without `onError`:
       // `defaultOnError` is silent there) nothing is checked or built: a missing key costs the
       // lookup only.
-      if (
-        h != noop &&
-        ch.some(([x]) => s.c[n]?.[x]) &&
-        (!load ||
-          ch.every(([x]) => (s.c[n]?.[x] || bad.has(x + K + n)) && !s.ld.includes(x + K + n)))
-      )
-        err("missing_key", l, n, key);
+      if (h != noop && known(s, n, ch)) diag({ code: "missing_key", key, locale: l, ns: n }, 1);
       // A missing key is marked too: the translator clicks keys no catalog has (H4).
       r = o.missing ? o.missing(key, l, n) : key;
     }
@@ -863,14 +941,16 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         if (c != S.c) pub(S.locale, c);
       }
     },
-    has: (key, q = {}) => {
-      const ch = chain(q.locale || S.locale);
+    // Options are read from the object's OWN properties, as `t()` reads its params (lot K1
+    // review item 6).
+    has: (key, q) => {
+      const ch = chain(loc(arg(q, "locale") as string, S.locale));
       return (
         look(
           S,
           key,
-          q.ns || D,
-          q.fallback === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
+          (arg(q, "ns") as string) || D,
+          arg(q, "fallback") === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
         ) >= 0
       );
     },
@@ -930,9 +1010,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       if (m) {
         const z = whole(y, fm(l, m, n));
         bad.delete(k);
-        // The slot already holds exactly these messages: nothing changes.
-        if (z != y) pub(S.locale, N(S.c, { [n]: N(x, { [l]: z }) }));
+        // The slot already holds exactly these messages: nothing changes, nothing re-arms.
+        if (z != y) {
+          arm(l, n);
+          pub(S.locale, N(S.c, { [n]: N(x, { [l]: z }) }));
+        }
       } else if (y || !bad.has(k)) {
+        // A slot that leaves re-arms what it answered; a pair that only becomes failed does not.
+        if (y) arm(l, n);
         bad.set(k, ((cnt[n] |= 0), sf(l, n)));
         const z = N(x);
         delete z[l];
