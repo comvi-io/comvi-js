@@ -8,7 +8,6 @@ import {
   toCanonical,
   stripLocalePrefix as stripLocalePrefixShared,
   type PathnamesMap,
-  type UrlOp,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
 
@@ -69,7 +68,7 @@ export const getCanonicalPathname = (
  * the operation (`op` 2, SEO: dropped). An external, `?`- or `#`-only href is returned
  * unchanged. A bracketed pathname is a template with `params`: lot C1, `later` until then.
  */
-export function hrefOf(routing: Routing, href: string, locale: string, op?: UrlOp): string {
+export function hrefOf(routing: Routing, href: string, locale: string, op?: 0 | 1 | 2): string {
   if (/[[\]]/.test(splitPathAndSuffix(href).pathname)) {
     throw routingError(
       "@comvi/next",
