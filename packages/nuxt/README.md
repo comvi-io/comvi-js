@@ -669,8 +669,10 @@ with the top `defaultLocale`. Detection on `/` chooses among the host's locales,
 a prefix is the host's default.
 
 A locale's home is the domain where it is the default, else the first that lists it. A link to a
-locale this host serves stays relative; any other is absolute on the locale's home
-(`https://example.fr/a-propos`), and `<NuxtLinkLocale>` renders it as an external link. Canonical
+locale this host serves stays relative; any other is absolute on the locale's home: on
+`example.com`, `localePath("/about", "fr")` gives `https://example.fr/a-propos`, and a switch to
+French (`switchLocalePath("fr")`, `<NuxtLinkLocale locale="fr">`) names its prefix,
+`https://example.fr/fr/a-propos`. `<NuxtLinkLocale>` renders such a URL as an external link. Canonical
 and hreflang always name each locale's home, absolutely. `/fr/about` on `example.com` is one 307
 to `https://example.fr/fr/a-propos`, with no cookie: the destination drops its default's prefix
 and writes the cookie, so the page takes at most two redirects (one under `always` and
@@ -679,11 +681,26 @@ the links do not change.
 
 Named limits:
 
-- `switchLocalePath()` can return an absolute URL: `navigateTo(url)` needs `{ external: true }` for it.
+- `switchLocalePath()` and `localePath()` can return an absolute URL; `navigateTo()` needs
+  `{ external: true }` for it: `navigateTo(url, { external: /^https?:/.test(url) })`.
+- `useLocaleRoute()(to, locale)` is `undefined` for a locale on another domain: its URL is no
+  route of this app.
+- `setLocale()` to a locale this host does not serve changes the language on this host; the URL
+  stays here. Link to the locale's home instead.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
   domain overwrite the choice made on another.
-- `nuxt generate` with `domains` stops the build (`domains_generate`): a static site has no host
-  to choose a domain by.
+- `domains` are compiled into the build, not runtime config: one build serves one set of hosts.
+  Any other host (a staging or preview host) is an unknown host and works as without domains. To
+  try the domains locally, list `*.localhost` hosts with the dev server's port
+  (`a.localhost:3000`, `b.localhost:3000`): browsers resolve them to your machine.
+- The domain defaults share one table of URLs without a prefix, so a root `[slug].vue` or
+  `[...slug].vue` beside a translated page is a build error, as under `never`.
+- A page is rendered for the host that asked. A page rendered once for every host stops the
+  build (`domains_generate`): `nuxt generate`, a prerendered page (`nitro.prerender.routes`, the
+  crawler, `routeRules` `prerender`) and a cached one (`routeRules` `swr`, `isr`, `cache`). Server
+  routes may be prerendered and cached.
+- A shared cache in front of the app (a CDN) must key pages on the host, and on
+  `X-Forwarded-Host` with `trustForwardedHost`.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
   `defaultLocale` or a domain's default it stops the build (`domain_default_false`).
 - In development the absolute URLs use the request's protocol; in production `https:`.
@@ -716,20 +733,27 @@ header buffer may need raising. Under `prefix_and_default` the header carries no
 
 ### Build errors of these keys
 
-| Code                   | When                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prefix_value`         | a `localePrefixes` value is not one segment after `/`                                                                                      |
-| `prefix_taken`         | a prefix is another locale's code or prefix (without case)                                                                                 |
-| `page_not_object`      | `localePrefixes` is not an object of locales                                                                                               |
-| `domain_entry`         | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                       |
-| `domain_host`          | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                        |
-| `domain_duplicate`     | two entries have one host (without case)                                                                                                   |
-| `domain_missing`       | a locale is in no domain                                                                                                                   |
-| `domain_default_false` | a page is `false` for the top default or a domain's default                                                                                |
-| `domains_generate`     | `nuxt generate` with `domains`                                                                                                             |
-| `link_origin`          | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
-| `invalid_value`        | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
-| `layer_merge`          | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
+| Code                    | When                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `prefix_value`          | a `localePrefixes` value is not one segment after `/`                                                                                      |
+| `prefix_taken`          | a prefix is another locale's code or prefix (without case)                                                                                 |
+| `page_not_object`       | `localePrefixes` is not an object of locales                                                                                               |
+| `domain_entry`          | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                       |
+| `domain_host`           | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                        |
+| `domain_duplicate`      | two entries have one host (without case)                                                                                                   |
+| `domain_missing`        | a locale is in no domain                                                                                                                   |
+| `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                |
+| `domains_generate`      | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                          |
+| `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                        |
+| `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                     |
+| `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                           |
+| `later`                 | `domains[].localePrefix`: a prefix mode per domain is not available yet                                                                    |
+| `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                     |
+| `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                        |
+| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`)                                                                        |
+| `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
+| `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
+| `layer_merge`           | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
 
 ## Layers
 
