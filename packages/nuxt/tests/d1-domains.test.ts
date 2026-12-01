@@ -530,14 +530,9 @@ describe("fix round S4: mutants the matrix let live", () => {
 
   it("(d) useTranslation reads the request path's custom prefix", async () => {
     setComviOptions({}, () => ({ loader: async () => ({}) }));
-    setNitroRuntimeConfig({
-      public: {
-        comvi: {
-          ...mockRuntimeConfig.public.comvi,
-          locales: LOCALES,
-          localePrefixes: { fr: "/francais" },
-        },
-      },
+    Object.assign(mockRuntimeConfig.public.comvi, {
+      locales: LOCALES,
+      localePrefixes: { fr: "/francais" },
     });
     const event = { path: "/francais/x", headers: { host: "x.test" }, context: {} };
     expect((await useTranslation(event as never)).locale).toBe("fr");

@@ -82,6 +82,8 @@ export default defineConfig({
       // The Nitro build's names for the same generated modules, and Nitro's own
       // auto-import entry: what the server utility imports.
       "#comvi/options": resolve(__dirname, "./tests/mocks/comvi-options.ts"),
+      "#build/comvi.routing": resolve(__dirname, "./tests/mocks/comvi-routing.ts"),
+      "#comvi/routing": resolve(__dirname, "./tests/mocks/comvi-routing.ts"),
       "#comvi/detection": resolve(__dirname, "./tests/mocks/comvi-detection.ts"),
       "#imports": resolve(__dirname, "./tests/mocks/nitro-imports.ts"),
     },

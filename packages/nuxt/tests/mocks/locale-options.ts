@@ -1,11 +1,7 @@
 import { normalizeRoutingOptions } from "../../src/runtime/_vendor/locale-routing";
-import type {
-  LocaleCookieConfig,
-  LocaleDetectionConfig,
-  NuxtI18nRuntimeConfig,
-} from "../../src/types";
+import type { LocaleCookieConfig, LocaleDetectionConfig, RoutingData } from "../../src/types";
 
-type RuntimeLocaleKeys = Pick<NuxtI18nRuntimeConfig["comvi"], "localeCookie" | "localeDetection">;
+type RuntimeLocaleKeys = Pick<RoutingData, "localeCookie" | "localeDetection">;
 
 /**
  * The runtime keys the module writes for these options, through the same

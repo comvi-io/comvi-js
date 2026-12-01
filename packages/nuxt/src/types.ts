@@ -240,23 +240,24 @@ export type I18nOptionsFactory = (event: H3Event | undefined) => NuxtI18nFileOpt
  */
 export type ResolvedLocaleDetection = Omit<SharedResolvedLocaleDetection, "resolveAcceptLanguage">;
 
-/** `runtimeConfig.public.comvi`: the routing contract, read by the module's runtime. */
-export interface NuxtI18nRuntimeConfig {
-  comvi: {
-    locales: string[];
-    localeObjects: Record<string, LocaleObject>;
-    defaultLocale: string;
-    localePrefix: LocalePrefixMode;
-    /** `comvi.localePrefixes` where the mode has prefixes; absent: the codes. */
-    localePrefixes?: Record<string, string>;
-    head?: boolean;
-    localeCookie: ResolvedLocaleCookie | false;
-    localeDetection: ResolvedLocaleDetection | false;
-    /** `comvi.trailingSlash`; absent: as written. */
-    trailingSlash?: boolean;
-    /** `comvi.redirectStatusCode`; absent: 307. */
-    redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
-  };
+/**
+ * `#build/comvi.routing` (`#comvi/routing` in Nitro): the routing options as the module bakes them
+ * at build, read by the module's runtime. Internal: not exported from the module root.
+ */
+export interface RoutingData {
+  locales: string[];
+  localeObjects: Record<string, LocaleObject>;
+  defaultLocale: string;
+  localePrefix: LocalePrefixMode;
+  /** `comvi.localePrefixes` where the mode has prefixes; absent: the codes. */
+  localePrefixes?: Record<string, string>;
+  head?: boolean;
+  localeCookie: ResolvedLocaleCookie | false;
+  localeDetection: ResolvedLocaleDetection | false;
+  /** `comvi.trailingSlash`; absent: as written. */
+  trailingSlash?: boolean;
+  /** `comvi.redirectStatusCode`; absent: 307. */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
 }
 
 declare module "@nuxt/schema" {
@@ -269,8 +270,5 @@ declare module "@nuxt/schema" {
   }
   interface NuxtOptions {
     comvi?: NuxtI18nOptions;
-  }
-  interface PublicRuntimeConfig {
-    comvi: NuxtI18nRuntimeConfig["comvi"];
   }
 }

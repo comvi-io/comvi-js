@@ -97,6 +97,12 @@ function template(filename: string) {
 
 const optionsTemplateContents = () => template("comvi.options.mjs")?.getContents();
 
+/** The routing options the module baked into `#build/comvi.routing`. */
+const baked = (): Record<string, any> => {
+  const text = String(template("comvi.routing.mjs")!.getContents());
+  return JSON.parse(text.slice(text.indexOf("=") + 1).replace(/;\s*$/, ""));
+};
+
 const tempDirs: string[] = [];
 
 afterAll(() => {
@@ -156,64 +162,29 @@ describe("nuxt module setup", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("merges the runtime config overrides of the fields the module writes", async () => {
+  it("bakes the routing options the module resolved, nothing undefined", async () => {
     const moduleDefinition = await importModule();
     const nuxt = createNuxtStub();
-    nuxt.options.runtimeConfig.public.comvi = {
-      head: false,
-      localeCookie: { name: "runtime_locale", maxAge: 30 },
-    };
 
     await moduleDefinition.setup(
       {
         locales: ["en", "de"],
         defaultLocale: "en",
+        head: false,
         localeCookie: { name: "module_locale", maxAge: 60 },
       },
       nuxt,
     );
 
-    expect(nuxt.options.runtimeConfig.public.comvi).toEqual({
+    expect(baked()).toEqual({
       locales: ["en", "de"],
       localeObjects: { en: { code: "en" }, de: { code: "de" } },
       defaultLocale: "en",
       localePrefix: "as-needed",
       head: false,
-      localeCookie: { name: "runtime_locale", maxAge: 30, secure: true, sameSite: "lax" },
+      localeCookie: { name: "module_locale", maxAge: 60, secure: true, sameSite: "lax" },
       localeDetection: { order: ["query", "cookie", "accept-language"], redirectOn: "root" },
     });
-  });
-
-  it("falls back to the module's localeCookie when runtime config leaves it undefined", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-    nuxt.options.runtimeConfig.public.comvi = {
-      localeCookie: undefined,
-    };
-
-    await moduleDefinition.setup(
-      {
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localeCookie: { name: "module_locale", maxAge: 60 },
-      },
-      nuxt,
-    );
-
-    expect(nuxt.options.runtimeConfig.public.comvi.localeCookie).toMatchObject({
-      name: "module_locale",
-      maxAge: 60,
-    });
-  });
-
-  it("drops an undefined value an existing public runtime config carries", async () => {
-    const moduleDefinition = await importModule();
-    const nuxt = createNuxtStub();
-    nuxt.options.runtimeConfig.public.comvi = { head: undefined };
-
-    await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en", head: undefined }, nuxt);
-
-    expect(nuxt.options.runtimeConfig.public.comvi).not.toHaveProperty("head");
   });
 
   it("keeps the app's own vite configuration while pre-bundling the wrappers", async () => {
@@ -362,7 +333,7 @@ describe("nuxt module setup", () => {
         { locales: ["en", "de"], defaultLocale: "en", ...options },
         nuxt,
       );
-      return nuxt.options.runtimeConfig.public.comvi;
+      return baked();
     };
 
     it("resolves every localeCookie attribute into runtime config", async () => {
@@ -543,16 +514,6 @@ describe("nuxt module setup", () => {
         "[@comvi/nuxt] `comvi.locales[1].iso` is not an option: use `comvi.locales[1].language`.",
       ],
       [
-        {},
-        { cookieName: "x" },
-        "[@comvi/nuxt] `runtimeConfig.public.comvi.cookieName` is not an option: use `localeCookie`.",
-      ],
-      [
-        {},
-        { detectBrowserLanguage: {} },
-        "[@comvi/nuxt] `runtimeConfig.public.comvi.detectBrowserLanguage` is not an option: use `localeCookie` and `localeDetection`.",
-      ],
-      [
         { localeDetection: { cookieName: "x" } },
         undefined,
         "[@comvi/nuxt] `comvi.localeDetection.cookieName` is not an option: use `comvi.localeCookie.name`.",
@@ -561,16 +522,6 @@ describe("nuxt module setup", () => {
         { localeCookie: { cookieMaxAge: 60 } },
         undefined,
         "[@comvi/nuxt] `comvi.localeCookie.cookieMaxAge` is not an option: use `comvi.localeCookie.maxAge`.",
-      ],
-      [
-        {},
-        { localeDetection: { cookieName: "x" } },
-        "[@comvi/nuxt] `runtimeConfig.public.comvi.localeDetection.cookieName` is not an option: use `runtimeConfig.public.comvi.localeCookie.name`.",
-      ],
-      [
-        { localeCookie: "LANG" },
-        { localeCookie: { cookieSecure: true } },
-        "[@comvi/nuxt] `runtimeConfig.public.comvi.localeCookie.cookieSecure` is not an option: use `runtimeConfig.public.comvi.localeCookie.secure`.",
       ],
       [
         { localeDetection: { redirectOnFirstVisit: false } },
@@ -596,8 +547,7 @@ describe("nuxt module setup", () => {
 
     await moduleDefinition.setup(input, nuxt);
 
-    const { locales, defaultLocale, localePrefix, localeCookie, localeDetection } =
-      nuxt.options.runtimeConfig.public.comvi;
+    const { locales, defaultLocale, localePrefix, localeCookie, localeDetection } = baked();
     // `pathnames` does not travel in runtime config (routing contract 4.4): it is not here.
     const { pathnames: _, ...shared } = normalizeRoutingOptions(input);
     expect({ locales, defaultLocale, localePrefix, localeCookie, localeDetection }).toEqual(shared);
@@ -1011,8 +961,7 @@ describe("nuxt module setup", () => {
       const contents = optionsTemplateContents()!;
       expect(contents).toContain("export const options = () => ({});");
       expect(contents).toContain(`export const config = ${JSON.stringify(data)};`);
-      for (const key of Object.keys(data))
-        expect(nuxt.options.runtimeConfig.public.comvi).not.toHaveProperty(key);
+      for (const key of Object.keys(data)) expect(baked()).not.toHaveProperty(key);
       // The Nitro build gets the same module under its own name.
       const [[hook, register]] = nuxt.hook.mock.calls.filter(
         ([name]: [string]) => name === "nitro:config",

@@ -1,4 +1,4 @@
-import { useNuxtApp, useRoute, useRuntimeConfig } from "#app";
+import { useNuxtApp, useRoute } from "#app";
 import { checkParams } from "#build/comvi.pathnames";
 import {
   getCurrentInstance,
@@ -17,6 +17,7 @@ import {
 import type { Router } from "vue-router";
 import { finishUrl, routingError, type LocaleParams } from "../_vendor/locale-routing";
 import type { RouteLike, RoutingConfig } from "../routing/names";
+import { routing as baked } from "#build/comvi.routing";
 
 interface Bound {
   /** The URL on screen when the values were set: a plain value applies there only. */
@@ -125,8 +126,7 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
   // Development: values the page cannot use throw here, with the core's message, and again
   // whenever a ref or a getter gives new ones. In production that locale has no URL.
   if (import.meta.dev) {
-    const check = (values: LocaleParams) =>
-      checkOffMap(route, values, useRuntimeConfig().public.comvi, mine!.page);
+    const check = (values: LocaleParams) => checkOffMap(route, values, baked, mine!.page);
     check(toValue(value));
     if (mine!.live && instance) watch(() => toValue(value), check, { deep: true });
   }

@@ -102,6 +102,7 @@ describe("the client graph (item 8, fix round D1)", () => {
       external: [
         "#app",
         "#build/comvi.options",
+        "#build/comvi.routing",
         "#build/comvi.detection",
         "#build/comvi.pathnames-data",
         "#components",

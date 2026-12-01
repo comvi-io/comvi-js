@@ -1,9 +1,9 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
-import { useRuntimeConfig } from "#app";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * Prefixes the `to` prop with the current or specified locale, following the
@@ -42,7 +42,7 @@ export default defineComponent({
 
   setup(props, { slots, attrs }) {
     const localeUrl = useLocaleUrl();
-    const { locales, defaultLocale } = useRuntimeConfig().public.comvi;
+    const { locales, defaultLocale } = baked;
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix

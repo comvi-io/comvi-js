@@ -16,6 +16,7 @@ import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * The instance of the app: one per request on the server, one per page load in the
@@ -35,7 +36,7 @@ export default defineNuxtPlugin({
 
   async setup(nuxtApp) {
     const runtime = useRuntimeConfig();
-    const routing = runtime.public.comvi;
+    const routing = baked;
     // Development only (fix N7): the build checks `router.options.strict` in nuxt.config; one set
     // in `app/router.options.ts` is seen here. A strict router matches no URL with a slash to a
     // page without one, so every URL `trailingSlash: true` makes would 404.

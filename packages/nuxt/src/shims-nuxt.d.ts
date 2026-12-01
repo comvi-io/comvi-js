@@ -1,7 +1,5 @@
 type ComviRuntimeConfig = {
-  public: import("./types").NuxtI18nRuntimeConfig & {
-    [key: string]: unknown;
-  };
+  public: { [key: string]: unknown };
   app?: { baseURL?: string };
   [key: string]: unknown;
 };

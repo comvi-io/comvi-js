@@ -47,7 +47,7 @@ import { mount } from "@vue/test-utils";
 import { setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
 import { useState } from "#app";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
-import type { NuxtI18nRuntimeConfig } from "../src/types";
+import type { RoutingData } from "../src/types";
 import {
   domainsUnprefixed,
   extractLocaleFromPath,
@@ -75,7 +75,7 @@ const search = (query: Record<string, string> = {}) => {
 const runtimeComvi = (
   settings: ResponseSettings,
   locales: readonly string[] = POLICY_LOCALES,
-): NuxtI18nRuntimeConfig["comvi"] => {
+): RoutingData => {
   const { localeCookie, localeDetection } = runtimeLocaleKeys(settings);
   return {
     locales: [...locales],
@@ -99,14 +99,14 @@ const runtimeComvi = (
 const TEST_HOST = "nuxt.invalid";
 
 /** `U` as the module computes it (5.4: with domains, the domains' defaults). */
-const unprefixedOf = (comvi: NuxtI18nRuntimeConfig["comvi"], settings: ResponseSettings) =>
+const unprefixedOf = (comvi: RoutingData, settings: ResponseSettings) =>
   (settings.domains &&
     domainsUnprefixed(comvi.localePrefix, comvi.locales, comvi.defaultLocale, settings.domains)) ??
   (comvi.localePrefix === "never" ? comvi.locales : []);
 
 /** The locale the route middleware rendered (on the server), and the cookie it wrote, if any. */
 const runMiddleware = async (
-  comvi: NuxtI18nRuntimeConfig["comvi"],
+  comvi: RoutingData,
   request: PolicyRequest,
   startLocale = comvi.defaultLocale,
   pathnames?: ResponseSettings["pathnames"],
@@ -245,7 +245,7 @@ const runMiddleware = async (
 };
 
 /** `useTranslation(event)` on an event carrying the same request. */
-const runHelper = async (comvi: NuxtI18nRuntimeConfig["comvi"], request: PolicyRequest) => {
+const runHelper = async (comvi: RoutingData, request: PolicyRequest) => {
   setNitroRuntimeConfig({ public: { comvi } });
   const event = { path: `${request.path}${search(request.query)}`, request, context: {} };
   return useTranslation(event as never);

@@ -301,6 +301,11 @@ unknown `comvi` key is a build error. `useLocalePath()`,
 `useLocaleHead()` adds canonical, hreflang and `og:locale`
 ([Nuxt guide](https://comvi.io/docs/i18n/nuxt)).
 
+Every `comvi` option is fixed at build time: the route table is built from them, and the module
+bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
+variable does not change them; set `comvi.*` in `nuxt.config.ts` and build again. Setting
+`runtimeConfig.public.comvi` is a build error.
+
 ### Trailing slash and redirect status
 
 ```ts title="nuxt.config.ts"

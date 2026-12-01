@@ -192,17 +192,13 @@ describe("5.6 the module key localePrefixes", () => {
     expect(pages.find((p) => p.name === "about")!.alias).toBe("/deutsch/old");
   });
 
-  it("runtime config carries it where the mode has prefixes; under never it is inert", async () => {
-    const a = await setup({ localePrefixes: prefixes });
-    expect(
-      (a.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
-        .runtimeConfig.public.comvi,
-    ).toMatchObject({ localePrefixes: prefixes });
-    const b = await setup({ localePrefixes: prefixes, localePrefix: "never" });
-    expect(
-      (b.nuxt as { options: { runtimeConfig: { public: { comvi: object } } } }).options
-        .runtimeConfig.public.comvi,
-    ).not.toHaveProperty("localePrefixes");
+  it("the baked routing carries it where the mode has prefixes; under never it is inert", async () => {
+    await setup({ localePrefixes: prefixes });
+    expect(await template("comvi.routing.mjs")).toMatchObject({
+      routing: { localePrefixes: prefixes },
+    });
+    await setup({ localePrefixes: prefixes, localePrefix: "never" });
+    expect((await template("comvi.routing.mjs")).routing).not.toHaveProperty("localePrefixes");
   });
 
   it.each([

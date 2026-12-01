@@ -1,8 +1,8 @@
 import { selectLocale, type LocaleVia } from "../_vendor/locale-routing";
 import { resolveAcceptLanguage as builtInAcceptLanguage } from "./resolve-locale";
-import type { NuxtI18nRuntimeConfig, ResolveAcceptLanguage } from "../../types";
+import type { RoutingData, ResolveAcceptLanguage } from "../../types";
 
-type Config = NuxtI18nRuntimeConfig["comvi"];
+type Config = RoutingData;
 
 export interface DetectInput {
   /** The target's pathname; `undefined` for a request that is not a page (a Nitro route). */

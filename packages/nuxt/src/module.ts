@@ -19,7 +19,6 @@ import { LocalSource, parseWireSchema } from "@comvi/typegen";
 import type { NuxtModule, NuxtPage } from "@nuxt/schema";
 import type {
   NuxtI18nOptions,
-  NuxtI18nRuntimeConfig,
   ResolveAcceptLanguage,
   ResolvedLocaleDetection,
   LocaleObject,
@@ -82,7 +81,6 @@ export type {
   ResolveAcceptLanguage,
   ResolvedLocaleCookie,
   ResolvedLocaleDetection,
-  NuxtI18nRuntimeConfig,
 } from "./types";
 // Translated parameter values per locale, the argument of `useLocaleParams` (5.2).
 export type { LocaleParams } from "./runtime/_vendor/locale-routing";
@@ -193,17 +191,6 @@ function checkLinks(value: unknown, routing: PluginRouting): void {
     value === true ? "`comvi.alternateLinks` (true)" : "`comvi.alternateLinks.origin`",
   );
 }
-
-/** The fields of `runtimeConfig.public.comvi` (the module writes them; an app may override). */
-const RUNTIME_KEYS: readonly string[] = [
-  "locales",
-  "localeObjects",
-  "defaultLocale",
-  "localePrefix",
-  "head",
-  "localeCookie",
-  "localeDetection",
-];
 
 const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOptions>({
   meta: {
@@ -364,47 +351,22 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     }
 
-    const existingPublicRuntimeConfig: Partial<NuxtI18nRuntimeConfig["comvi"]> &
-      Record<string, unknown> = nuxt.options.runtimeConfig.public.comvi ?? {};
-    for (const [key, use] of [
-      ["detectBrowserLanguage", "`localeCookie` and `localeDetection`"],
-      ["cookieName", "`localeCookie`"],
-    ]) {
-      if (existingPublicRuntimeConfig[key!] !== undefined) {
-        throw new Error(
-          `[@comvi/nuxt] \`runtimeConfig.public.comvi.${key}\` is not an option: use ${use}.`,
-        );
-      }
+    // Every option is fixed at build time: the route table and the generated modules are built
+    // from them, so runtime config (and its `NUXT_PUBLIC_*` environment overrides) is not read.
+    if (nuxt.options.runtimeConfig.public.comvi !== undefined)
+      throw new Error(
+        "[@comvi/nuxt] `runtimeConfig.public.comvi` is not read: the module's options are fixed at build time. Set them under `comvi` in nuxt.config.",
+      );
+    const localeCookieInput = options.localeCookie;
+    const localeDetectionInput = options.localeDetection;
+    for (const { key, use } of findUnknownRoutingOptionKeys({
+      localeCookie: options.localeCookie,
+      localeDetection: options.localeDetection,
+    })) {
+      throw new Error(
+        `[@comvi/nuxt] \`comvi.${key}\` is not an option` + (use ? `: use \`comvi.${use}\`.` : "."),
+      );
     }
-    const localeCookieInput = existingPublicRuntimeConfig.localeCookie ?? options.localeCookie;
-    const localeDetectionInput =
-      existingPublicRuntimeConfig.localeDetection ?? options.localeDetection;
-    // Both sources, each under its own name: a stale key in runtime config is as wrong
-    // as one in `comvi`, even when the other side would win.
-    for (const [where, source] of [
-      ["comvi", options],
-      ["runtimeConfig.public.comvi", existingPublicRuntimeConfig],
-    ] as const) {
-      for (const { key, use } of findUnknownRoutingOptionKeys({
-        localeCookie: source.localeCookie as NuxtI18nOptions["localeCookie"],
-        localeDetection: source.localeDetection as NuxtI18nOptions["localeDetection"],
-      })) {
-        throw new Error(
-          `[@comvi/nuxt] \`${where}.${key}\` is not an option` +
-            (use ? `: use \`${where}.${use}\`.` : "."),
-        );
-      }
-    }
-
-    // The effective options: an override in runtime config goes through the same schema
-    // (values included), and may name only what the module writes there. An override set
-    // at runtime through the environment is not seen here (a named limit).
-    checkRoutingOptions(
-      existingPublicRuntimeConfig,
-      RUNTIME_KEYS,
-      "@comvi/nuxt",
-      "runtimeConfig.public.comvi.",
-    );
 
     // The ONE schema `@comvi/next` normalizes through too, defaults included.
     const routing = normalizeRoutingOptions({
@@ -553,22 +515,22 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       ({ resolveAcceptLanguage, ...localeDetection } = routing.localeDetection);
     }
 
-    // Routing travels in public runtime config; translation data in a generated build
-    // module (below). The inline `messages` are in that module, so the bundle has them and
-    // the plugin leaves them out of every page payload.
-    nuxt.options.runtimeConfig.public.comvi = withoutUndefined({
-      ...existingPublicRuntimeConfig,
+    // Routing travels in a generated module, `#build/comvi.routing` (`#comvi/routing` in Nitro),
+    // baked at build like the route table: the runtime cannot disagree with the build.
+    const routingData = withoutUndefined({
       locales: localeCodes,
       localeObjects,
       defaultLocale: options.defaultLocale,
       localePrefix: routing.localePrefix,
       localePrefixes,
-      head: existingPublicRuntimeConfig.head ?? options.head,
+      head: options.head,
       localeCookie: routing.localeCookie,
       localeDetection,
       trailingSlash: options.trailingSlash,
       redirectStatusCode: options.redirectStatusCode,
     });
+    const routingContents = () => `export const routing = ${JSON.stringify(routingData)};\n`;
+    addTemplate({ filename: "comvi.routing.mjs", getContents: routingContents });
 
     const detectionContents = () => detectionTemplate(resolveAcceptLanguage);
     addTemplate({ filename: "comvi.detection.mjs", getContents: detectionContents });
@@ -608,6 +570,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         ...nitroConfig.virtual,
         "#comvi/detection": detectionContents,
         "#comvi/options": optionsContents,
+        "#comvi/routing": routingContents,
         "#comvi/hosts": nitroHostsContents,
       };
     });

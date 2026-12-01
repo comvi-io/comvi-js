@@ -1,8 +1,8 @@
-import { useRuntimeConfig } from "#app";
 import { useHosts } from "#build/comvi.hosts";
 import { compiledMap } from "#build/comvi.pathnames";
 import { routingOf, type RoutingConfig } from "../routing/names";
 import type { RequestHosts } from "../routing/hosts";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * The routing every URL helper and the route middleware read: `runtimeConfig.public.comvi`, and
@@ -10,7 +10,7 @@ import type { RequestHosts } from "../routing/hosts";
  * `hosts`, the request's answers (`#build/comvi.hosts`: nothing without the module keys).
  */
 export function useRouting(): { routing: RoutingConfig; hosts: RequestHosts } {
-  const base = routingOf(useRuntimeConfig().public.comvi);
+  const base = routingOf(baked);
   const hosts = useHosts(base, compiledMap());
   return {
     routing: hosts.destOf ? { ...base, destOf: hosts.destOf, oneUrl: hosts.oneUrl } : base,

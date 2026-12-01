@@ -9,6 +9,7 @@ import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { finishUrl, hasPrefixes, splitLocalePrefix } from "../_vendor/locale-routing";
 import { useRouting } from "../utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 export interface LocaleHeadOptions {
   /**
@@ -71,7 +72,7 @@ export interface LocaleHeadOptions {
  */
 export function useLocaleHead(options: LocaleHeadOptions = {}) {
   const config = useRuntimeConfig();
-  const { locales, localeObjects, defaultLocale, localePrefix } = config.public.comvi;
+  const { locales, localeObjects, defaultLocale, localePrefix } = baked;
   const settings = useRouting().routing;
   const current = useLocale();
   const route = useRoute();

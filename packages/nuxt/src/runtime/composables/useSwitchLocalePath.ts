@@ -1,9 +1,10 @@
-import { useRuntimeConfig, useRoute, useRouter } from "#app";
+import { useRoute, useRouter } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
 import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { useRouting } from "../utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -32,8 +33,7 @@ import { useRouting } from "../utils/routing";
  * ```
  */
 export function useSwitchLocalePath() {
-  const config = useRuntimeConfig();
-  const { locales, defaultLocale, localeDetection } = config.public.comvi;
+  const { locales, defaultLocale, localeDetection } = baked;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const { routing } = useRouting();

@@ -29,6 +29,7 @@ import { watchNavigations } from "../utils/target";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
 import { notPage } from "../routing/names";
+import { routing as baked } from "#build/comvi.routing";
 
 type Navigating = {
   _comviShown?: string;
@@ -52,7 +53,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp();
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
 
-  const routing = useRuntimeConfig().public.comvi;
+  const routing = baked;
   const {
     locales,
     defaultLocale,

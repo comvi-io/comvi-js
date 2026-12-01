@@ -9,11 +9,10 @@ import {
   type TFor,
 } from "@comvi/core";
 import type { BareCall, NotDeclared, U2I } from "@comvi/core/internal";
-import { useRuntimeConfig } from "#imports";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
 import { hosts } from "#comvi/hosts";
-import type { NuxtI18nRuntimeConfig } from "../../../types";
+import { routing } from "#comvi/routing";
 import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
@@ -117,7 +116,6 @@ export async function useTranslation<NS extends string = "default">(
   event: H3Event,
   { ns, locale }: { ns?: string; locale?: string } = {},
 ): Promise<UseTranslationResult<NS>> {
-  const routing = (useRuntimeConfig(event) as { public: NuxtI18nRuntimeConfig }).public.comvi;
   const { locales, localeCookie } = routing;
   if (locale !== undefined && !locales.includes(locale)) {
     throw new RangeError(

@@ -1,4 +1,4 @@
-import { useRoute, useRuntimeConfig, useRouter } from "#app";
+import { useRoute, useRouter } from "#app";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
@@ -7,6 +7,7 @@ import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../u
 import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
 import { useRouting } from "../utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -126,8 +127,7 @@ export function useLocalePath() {
  * outside i18n has none, 5.3).
  */
 export function useLocaleUrl() {
-  const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefixes } = config.public.comvi;
+  const { locales, defaultLocale, localePrefixes } = baked;
   const current = useLocale();
   const router = useRouter();
   const route = useRoute();
