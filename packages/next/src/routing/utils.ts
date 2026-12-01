@@ -1,6 +1,7 @@
 import type { UrlObject } from "url";
 import {
   canonicalOf,
+  alternatesOf,
   compilePathnames,
   enabledIn,
   outsideI18n,
@@ -231,8 +232,23 @@ function appPath(routing: Routing, href: string) {
   };
 }
 
+/**
+ * The core's alternates of the page a string href names (a key, or a parameter-less slug of
+ * one page), with translated `values`; `undefined` when the map does not have the page.
+ */
+export function pageAlternates(
+  routing: Routing,
+  href: string,
+  locale: string,
+  langs: boolean,
+  values?: LocaleParamsValue<string>,
+): { canonical?: string; languages?: Record<string, string> } | undefined {
+  const page = pageOf(routing, href);
+  return page && alternatesOf(page.compiled, routing, page.ref, locale, langs, values);
+}
+
 /** The page an href names (a key, or a parameter-less slug of one page), if the map has it. */
-export function pageOf(
+function pageOf(
   routing: Routing,
   href: string,
 ): { compiled: CompiledPathnames; ref: PageRef } | undefined {

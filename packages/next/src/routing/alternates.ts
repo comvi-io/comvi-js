@@ -8,7 +8,7 @@ import {
 } from "@comvi/locale-routing";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import { hrefOf, isTemplate, pageOf, urlOf } from "./utils";
+import { hrefOf, isTemplate, pageAlternates, urlOf } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -80,9 +80,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // A page the map knows: the core's alternates of its identity (a page outside i18n has
   // none, a locale where it has no URL is left out; `params`: translated values, 5.2).
   // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
-  const page = pageOf(routing, href);
-  if (page) {
-    const found = alternatesOf(page.compiled, routing, page.ref, locale, langs, params);
+  const found = pageAlternates(routing, href, locale, langs, params);
+  if (found) {
     // One trailing slash, as written (what `getPathname` keeps).
     return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
   }
