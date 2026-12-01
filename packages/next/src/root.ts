@@ -91,10 +91,6 @@ export type {
   LocalePrefixMode,
   Register,
   Href,
-  HrefObject,
-  HrefPathname,
-  ParamsOf,
-  ParamValues,
   LocaleParamsValue,
 } from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";

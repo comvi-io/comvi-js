@@ -10,7 +10,7 @@ import {
   Link,
   useLocalizedRouter,
 } from "@comvi/next";
-import type { HrefObject, HrefPathname, ParamsOf } from "@comvi/next";
+import type { HrefObject, HrefPathname, ParamsOf } from "../../src/routing/types";
 
 const routing = defineRouting({
   locales: ["en", "de"],

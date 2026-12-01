@@ -48,7 +48,7 @@ export interface Alternates {
  */
 export function getAlternates<T extends string, K extends HrefPathname = string>(
   routing: Routing<T>,
-  { locale, href, params }: AlternatesOptions<K>,
+  { locale, href, params }: AlternatesOptions<K, T>,
 ): Alternates {
   const { locales, localePrefix } = routing;
   if (!locales.includes(locale as T)) {
@@ -120,10 +120,13 @@ function collect(
 }
 
 /** The options of {@link getAlternates}: `getPathname`'s, plus translated parameter values. */
-export interface AlternatesOptions<K extends string = string> extends GetPathnameOptions<K> {
+export interface AlternatesOptions<
+  K extends string = string,
+  T extends string = string,
+> extends GetPathnameOptions<K> {
   /**
    * Translated parameter values per locale (routing contract 5.2), the same map
    * `<LocaleParams value>` takes: hreflang and canonical name each locale's own slug.
    */
-  params?: LocaleParamsValue<string>;
+  params?: LocaleParamsValue<T>;
 }
