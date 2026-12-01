@@ -323,14 +323,14 @@ without one, so with `trailingSlash: true` it is a build error (`slash_strict`).
 `redirectStatusCode` is the status of a redirect whose locale the URL itself names and that
 writes no cookie; every other routing redirect is 307. One rule decides it:
 
-| Redirect                                                                      | Locale from                          | Status               |
-| ----------------------------------------------------------------------------- | ------------------------------------ | -------------------- |
-| `/de/about` → `/de/ueber-uns` (the path, another spelling, a slash policy)    | the prefix                           | `redirectStatusCode` |
-| `/ueber-uns` → `/about` under `as-needed`                                     | the default an unprefixed path names | `redirectStatusCode` |
-| `/en/about` → `/about`, any prefix under `never` (a named switch lands there) | the prefix, dropped                  | 307                  |
-| `/` → `/de`, `/about` → `/de/about` under `always` or `redirectOn: "all"`     | the cookie, a header or the query    | 307                  |
-| a page switched off in the cookie's locale → another locale (5.3)             | the sources again                    | 307                  |
-| a page outside i18n reached by a locale's path → its own URL                  | as the request's locale was chosen   | by that locale       |
+| Redirect                                                                                                                                                    | Locale from                          | Status               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------- |
+| `/de/about` → `/de/ueber-uns` (another locale's path, another spelling)                                                                                     | the prefix                           | `redirectStatusCode` |
+| `/ueber-uns` → `/about` under `as-needed`                                                                                                                   | the default an unprefixed path names | `redirectStatusCode` |
+| `/en/about` → `/about`, any prefix under `never` (a named switch lands there)                                                                               | the prefix, dropped                  | 307                  |
+| `/` → `/de`, `/about` → `/de/about` under `always` or `redirectOn: "all"`                                                                                   | the cookie, a header or the query    | 307                  |
+| a page switched off in the cookie's locale → another locale (5.3)                                                                                           | the sources again                    | 307                  |
+| `/nachrichten/sale` → `/news/sale`: a page outside i18n reached by another unprefixed spelling of its own URL (with a prefix, `/de/news/sale`, it is a 404) | as the request's locale was chosen   | by that locale       |
 
 A redirect whose locale the path names and whose target keeps that prefix writes no cookie: the
 target page's load does. So a crawler or a first visit sees the configured status. On a direct
