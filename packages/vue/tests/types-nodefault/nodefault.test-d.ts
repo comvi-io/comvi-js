@@ -21,10 +21,10 @@ const Tc = T as unknown as (props: object) => VNodeChild;
 void Tc;
 
 export function setup() {
-  // @ts-expect-error a bare hook: no default namespace (TS2684 names what to call)
-  useI18n();
-  // @ts-expect-error `undefined` reads `default`, which does not exist
-  useI18n(undefined);
+  // A bare hook: no default namespace; the message names what to call.
+  useI18n(); // error: TS2684 BareCall<"no default namespace: call useI18n(
+  // `undefined` reads `default`, which does not exist.
+  useI18n(undefined); // error: TS2345 'undefined' is not assignable to parameter of type 'HookArg'
   const { t, T: ShopT } = useI18n("shop");
   const a: string = t("title");
   const b: string = t("cart.title", { count: 1 });
@@ -40,8 +40,8 @@ export function setup() {
 // The raw instance: `ns` required.
 const i18n = createI18n({ locale: "en", namespaces: ["shop", "admin"] });
 export const raw: string = i18n.t("title", { ns: "shop" });
-// @ts-expect-error no namespace
-i18n.t("title");
+// No namespace: the message says what to pass.
+i18n.t("title"); // error: TS2345 no default namespace: pass { ns } to t(), or ns to <T>
 // @ts-expect-error a type argument names the namespace, but nothing passes it at run time
 i18n.t<"title", "shop">("title");
 declare const bag: { ns?: "shop" };

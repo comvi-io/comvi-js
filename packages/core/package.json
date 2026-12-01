@@ -85,7 +85,7 @@
     "dev": "vite build --watch",
     "build": "node ../../tooling/clean-dist.mjs && tsc && vite build && vite build --config vite.config.dev.ts && node ../../tooling/qualify-dts-specifiers.mjs dist",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
-    "test:types": "node tests/types/negative.mjs && tsc --noEmit -p tsconfig.test-types.json && node tests/types-nodefault/check.mjs",
+    "test:types": "node tests/types/negative.mjs && tsc --noEmit -p tsconfig.test-types.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault",
     "test": "vitest run && pnpm test:types",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

@@ -58,7 +58,7 @@
     "build": "node ../../tooling/clean-dist.mjs && vue-tsc --noEmit && vite build && vite build --config vite.config.dev.ts && node ../../tooling/qualify-dts-specifiers.mjs dist",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.tests.json",
     "test": "vitest run && pnpm test:types",
-    "test:types": "vue-tsc --noEmit -p tsconfig.test-types.json && vue-tsc --noEmit -p tsconfig.test-types-untyped.json && vue-tsc --noEmit -p tsconfig.test-types-nodefault.json",
+    "test:types": "vue-tsc --noEmit -p tsconfig.test-types.json && vue-tsc --noEmit -p tsconfig.test-types-untyped.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault --vue",
     "test:e2e": "node e2e/run.mjs && node e2e/run.mjs --red no-handover",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

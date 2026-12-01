@@ -10,10 +10,10 @@
 import { useI18n } from "../../src";
 
 export function setup() {
-  // @ts-expect-error a bare hook: no default namespace (TS2684 names what to call)
-  useI18n();
-  // @ts-expect-error `undefined` reads `default`, which does not exist
-  useI18n(undefined);
+  // A bare hook: no default namespace; the message names what to call.
+  useI18n(); // error: TS2684 BareCall<"no default namespace: call useI18n(
+  // `undefined` reads `default`, which does not exist.
+  useI18n(undefined); // error: TS2345 'undefined' is not assignable to parameter of type 'HookArg'
   const { t } = useI18n("shop");
   const a: string = t("title");
   const b: string = t("cart.title", { count: 1 });
