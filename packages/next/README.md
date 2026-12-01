@@ -972,11 +972,12 @@ to the wrong page. The codes:
 | `use_missing`          | is set, but `use` does not have the function that implements it: import it from the same entry and add it                                                         |
 | `no_url`               | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
 
-One code is this package's own:
+Two codes are this package's own:
 
-| Code            | `domains` …                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `domain_export` | needs a server: next.config `output: "export"` serves static files, where no middleware reads the host |
+| Code               | The option, `pathnames` entry or `domains` …                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `domain_export`    | needs a server: next.config `output: "export"` serves static files, where no middleware reads the host                 |
+| `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next…`): the routing would never answer its URLs |
 
 ## Troubleshooting
 

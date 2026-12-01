@@ -29,7 +29,7 @@ import {
   type RoutingPlugin,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { checkOptions } from "../routing/options";
+import { checkOptions, checkReserved } from "../routing/options";
 import { DOMAIN_HEADER } from "../routing/headers";
 
 declare const __DEV__: boolean;
@@ -124,6 +124,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   const unprefixed = plugins.unprefixed;
   if (__DEV__) {
     checkLocalePrefixes(config.localePrefixes, locales, "@comvi/next");
+    checkReserved(config);
     validatePathnames(config.pathnames, locales, "@comvi/next", {
       emptyRest: false,
       unprefixed,

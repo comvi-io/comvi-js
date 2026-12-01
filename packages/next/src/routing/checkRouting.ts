@@ -11,7 +11,7 @@ import {
   type PluginRouting,
 } from "@comvi/locale-routing";
 import type { Routing } from "./types";
-import { checkExport, checkOptions, ROUTING_KEYS } from "./options";
+import { checkExport, checkOptions, checkReserved, ROUTING_KEYS } from "./options";
 
 declare const __DEV__: boolean;
 
@@ -23,6 +23,7 @@ export function checkRouting(config: Routing, localePrefixes?: unknown): void {
   checkOptions(config, ROUTING_KEYS);
   // 5.6: the map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
+  checkReserved({ localePrefixes, pathnames: config.pathnames });
   // 5.4, 5.12: each entry of `use` a built-in plugin, none middleware-only (`use_place`), the
   // `domains` data with its plugin (`use_missing`), then the plugins' own checks (the domains)
   const routing = config as unknown as PluginRouting;
