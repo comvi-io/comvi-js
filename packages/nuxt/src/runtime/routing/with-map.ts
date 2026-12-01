@@ -11,6 +11,7 @@ import {
   formatUrl,
   pathOf,
   resolvePath,
+  routingWork,
   splitLocalePrefix,
   type Captures,
   type CompiledPathnames,
@@ -19,6 +20,11 @@ import {
 import type { RouteLike, RoutingConfig } from "./types";
 
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
+
+// Development only: the core's work counters where a test of the real app reads them (fix
+// round E4: one compile per side). Folded away with the counters in a production build.
+if (import.meta.dev)
+  (globalThis as { __comviRoutingWork?: unknown }).__comviRoutingWork = routingWork;
 const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
 
 /** source name → locale → route name: the inverse of the table, built once per table. */
