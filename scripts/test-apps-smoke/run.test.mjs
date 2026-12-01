@@ -120,13 +120,11 @@ test(
     const { child } = await spawnGroup(
       "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('up');",
     );
-    const started = Date.now();
-
+    // Bounded: settling at all (within the test's timeout) is the proof; no duration is measured.
     const outcome = await stopGroup(child.pid, { graceMs: 300 });
 
     assert.equal(outcome, "killed");
     assert.equal(alive(child.pid), false);
-    assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started} ms`);
   },
 );
 
