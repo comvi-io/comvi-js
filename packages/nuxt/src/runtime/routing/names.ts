@@ -71,6 +71,8 @@ export interface RoutingApi {
    * the core's answer (`t` 0 a page, 1 switched off in `render`, 2 outside i18n).
    */
   pageOf(rest: string, decode: string, render: string): Resolved;
+  /** The route is a page of the map (its translated values go through the core). */
+  isMapped(route: RouteLike): boolean;
   /** Development: throws the core's error for values the page on screen cannot use (5.2). */
   checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void;
   /** Under `never`: the one locale whose record a locale-free path is (5.10). */

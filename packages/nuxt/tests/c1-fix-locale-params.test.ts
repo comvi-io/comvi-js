@@ -1,0 +1,183 @@
+/**
+ * Fix round S1 and S2 of lot C1-Nuxt: `useLocaleParams` belongs to the component that calls it
+ * (no router hook: an aborted navigation, a `<KeepAlive>` re-activation and a persistent parent
+ * keep it), and works for any page — a page off `comvi.pathnames` and an app without a map
+ * merge the locale's values over the route's params and resolve through the router.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from "vue-router";
+import { defineComponent, h, KeepAlive, nextTick, ref } from "vue";
+import { mount } from "@vue/test-utils";
+import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
+import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
+import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
+import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
+import { mockRuntimeConfig, resetMocks, setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
+import { setPathnames } from "./mocks/comvi-pathnames";
+import { useState } from "#app";
+
+const LOCALES = ["en", "de", "uk"];
+/** Lot A's table without a map: `post-slug` unprefixed (en), `post-slug___de` and `___uk`. */
+const ROUTES: RouteRecordRaw[] = [
+  { path: "/", name: "index", component: {} },
+  { path: "/post/:slug()", name: "post-slug", component: {} },
+  { path: "/de/post/:slug()", name: "post-slug___de", component: {} },
+  { path: "/uk/post/:slug()", name: "post-slug___uk", component: {} },
+];
+
+function at(url: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes: ROUTES });
+  setRouterOverride(router);
+  const r = router.resolve(url);
+  setMockRoute({
+    name: String(r.name),
+    path: r.path,
+    fullPath: url,
+    params: r.params as never,
+    matched: r.matched as never,
+  });
+  return router;
+}
+
+beforeEach(() => {
+  resetMocks();
+  setPathnames(undefined);
+  mockRuntimeConfig.public.comvi.locales = LOCALES;
+  mockRuntimeConfig.public.comvi.localeObjects = {};
+  useState("i18n-locale", () => "en").value = "en";
+});
+afterEach(() => setRouterOverride(null));
+
+describe("S2: an app without comvi.pathnames", () => {
+  it("the switch, a <NuxtLinkLocale> switch link and hreflang use the locale's value", () => {
+    at("/post/hello");
+    useLocaleParams({ de: { slug: "hallo" } });
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+    expect(useSwitchLocalePath()("uk")).toBe("/uk/post/hello");
+    expect(
+      mount(NuxtLinkLocale, { props: { to: "/post/hello", locale: "de" } })
+        .find("a")
+        .attributes("href"),
+    ).toBe("/de/post/hallo");
+    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+      link: Array<Record<string, string>>;
+    };
+    expect(head.link.filter((l) => l.hreflang).map((l) => [l.hreflang, l.href])).toEqual([
+      ["en", "https://x.test/post/hello"],
+      ["de", "https://x.test/de/post/hallo"],
+      ["uk", "https://x.test/uk/post/hello"],
+      ["x-default", "https://x.test/post/hello"],
+    ]);
+  });
+
+  it("a value the page cannot use: that locale has no URL (production)", () => {
+    at("/post/hello");
+    useLocaleParams({ de: { slug: ".." }, uk: { slug: "pryvit" } });
+    expect(useSwitchLocalePath()("de")).toBe("");
+    expect(useSwitchLocalePath()("uk")).toBe("/uk/post/pryvit");
+  });
+});
+
+describe("S1: the values belong to the component that set them", () => {
+  it("an aborted navigation leaves them in place", async () => {
+    const router = at("/post/hello");
+    await router.push("/post/hello");
+    useLocaleParams({ de: { slug: "hallo" } });
+    router.beforeEach((to) => (to.path === "/post/other" ? false : undefined));
+    await router.push("/post/other");
+    expect(router.currentRoute.value.path).toBe("/post/hello");
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+  });
+
+  it("<KeepAlive>: gone while deactivated, back when activated again", async () => {
+    at("/post/hello");
+    const Page = defineComponent({
+      setup() {
+        useLocaleParams({ de: { slug: "hallo" } });
+        return () => h("div");
+      },
+    });
+    const show = ref(true);
+    mount(
+      defineComponent({
+        setup: () => () => h(KeepAlive, null, [show.value ? h(Page) : h("span")]),
+      }),
+    );
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+    show.value = false;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hello");
+    show.value = true;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+  });
+
+  it("a parent or a layout: a name the page on screen does not have is ignored", () => {
+    at("/post/hello");
+    const Layout = defineComponent({
+      setup() {
+        useLocaleParams({ de: { slug: "hallo", section: "x" } } as never);
+        return () => h("div");
+      },
+    });
+    mount(Layout);
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+  });
+});
+
+describe("S2 in an app WITH a map: a page off the map", () => {
+  it("merges over its params through the router", () => {
+    at("/post/hello");
+    setPathnames(
+      { "/about": { de: "/ueber" } },
+      {
+        unprefixed: [],
+        names: [
+          ["post-slug", ["post-slug", "", "en"]],
+          ["post-slug___de", ["post-slug", "", "de"]],
+          ["post-slug___uk", ["post-slug", "", "uk"]],
+        ],
+      },
+    );
+    useLocaleParams({ de: { slug: "hallo" } });
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+  });
+});
+
+describe("N4: development re-checks a ref or a getter whenever it gives new values", () => {
+  it("a later misspelt name is the core's param_unknown, reported where it was given", async () => {
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const values = ref<Record<string, Record<string, string>>>({ de: { slug: "hallo" } });
+    const errors: unknown[] = [];
+    const Page = defineComponent({
+      setup() {
+        useLocaleParams(values);
+        return () => h("div");
+      },
+    });
+    // The page itself: the route's own component (a misspelt name is its error).
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/post/:slug()", name: "post-slug", component: Page }],
+    });
+    setRouterOverride(router);
+    const r = router.resolve("/post/hello");
+    setMockRoute({
+      name: "post-slug",
+      path: r.path,
+      fullPath: r.path,
+      params: r.params as never,
+      matched: r.matched as never,
+    });
+    // Rendered by vue-router's RouterView, as Nuxt renders a page.
+    await router.push("/post/hello");
+    mount(defineComponent({ setup: () => () => h(RouterView) }), {
+      global: { plugins: [router], config: { errorHandler: (e) => void errors.push(e) } },
+    });
+    await nextTick();
+    expect(errors).toEqual([]);
+    values.value = { de: { slugg: "hallo" } };
+    await nextTick();
+    expect(errors).toEqual([expect.objectContaining({ code: "param_unknown" })]);
+  });
+});

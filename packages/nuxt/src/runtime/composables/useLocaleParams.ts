@@ -1,40 +1,92 @@
-import { useNuxtApp, useRoute, useRouter, useRuntimeConfig } from "#app";
+import { useNuxtApp, useRoute, useRuntimeConfig } from "#app";
 import { checkParams } from "#build/comvi.pathnames";
-import { shallowRef, toValue, type MaybeRefOrGetter, type ShallowRef } from "vue";
-import type { LocaleParams } from "../_vendor/locale-routing";
-import type { RouteLike } from "../routing/names";
+import {
+  getCurrentInstance,
+  getCurrentScope,
+  isRef,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  shallowRef,
+  toRaw,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+  type ShallowRef,
+} from "vue";
+import type { Router } from "vue-router";
+import { routingError, type LocaleParams } from "../_vendor/locale-routing";
+import type { RouteLike, RoutingConfig } from "../routing/names";
 
 interface Bound {
-  /** The path of the page that set them: never applied to another URL. */
+  /** The URL on screen when the values were set: a plain value applies there only. */
   path: string;
   value: MaybeRefOrGetter<LocaleParams>;
+  /** A ref or a getter: read at use, for the route on screen. */
+  live: boolean;
+  /** Set by the page itself (the route's own component): a name it lacks is an error, not ignored. */
+  page: boolean;
 }
 type State = { _comviLocaleParams?: ShallowRef<Bound | undefined> };
 
-/** The values of the page on screen, kept on the Nuxt app (one per request on the server). */
+/** The slot of the component that set values, kept on the Nuxt app (one per request on the server). */
 function state(): ShallowRef<Bound | undefined> {
   const nuxtApp = useNuxtApp() as unknown as State;
-  if (!nuxtApp._comviLocaleParams) {
-    const bound = (nuxtApp._comviLocaleParams = shallowRef<Bound | undefined>());
-    // Gone once the app navigates away: a stale map never comes back with the URL.
-    if (!import.meta.server)
-      useRouter().afterEach((to) => {
-        if (bound.value && bound.value.path !== (to as { path: string }).path)
-          bound.value = undefined;
-      });
-  }
-  return nuxtApp._comviLocaleParams;
+  return (nuxtApp._comviLocaleParams ??= shallowRef<Bound | undefined>());
+}
+
+const usable = (v: unknown) =>
+  (typeof v === "string" && v !== "" && v !== "." && v !== "..") || typeof v === "number";
+
+/** From a parent or a layout: the names `route`'s page does not have are left out. */
+function pick(values: LocaleParams, route: RouteLike, page: boolean): LocaleParams {
+  if (page) return values;
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const locale of Object.keys(values))
+    out[locale] = Object.fromEntries(
+      Object.entries(values[locale] ?? {}).filter(([name]) => name in route.params),
+    );
+  return out as LocaleParams;
+}
+
+/**
+ * Development: values a page off `comvi.pathnames` cannot use (a name its route does not have,
+ * an empty, `.` or `..` value) throw with the core's codes. A page of the map is the core's.
+ */
+function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfig, page: boolean) {
+  const values = pick(given, route, page);
+  checkParams(route, values, config);
+  for (const locale of Object.keys(values))
+    for (const [name, v] of Object.entries(values[locale] ?? {})) {
+      if (v === undefined) continue;
+      const where = `\`useLocaleParams\` for "${String(route.name)}"`;
+      if (!(name in route.params)) {
+        if (page) throw routingError("@comvi/nuxt", "param_unknown", where, ` ("${name}")`);
+      } else if (!(Array.isArray(v) ? v.length && v.every(usable) : usable(v)))
+        throw routingError(
+          "@comvi/nuxt",
+          "param_value",
+          where,
+          ` ("${name}": ${JSON.stringify(v)})`,
+        );
+    }
 }
 
 /**
  * Translated parameter values of the page on screen, per locale (routing contract 5.2): the
- * language switch (`useSwitchLocalePath()`, a `<NuxtLinkLocale locale>` link to this page) and
- * `useLocaleHead()`'s hreflang and canonical name each locale's own slug. Values are DECODED; a
- * parameter a locale does not give keeps its current value.
+ * language switch (`useSwitchLocalePath()`, a `<NuxtLinkLocale locale>` link to the page) and
+ * `useLocaleHead()`'s hreflang and canonical name each locale's own value. Values are DECODED;
+ * `undefined`, like a param a locale does not give, keeps the value on screen. Any page works:
+ * a page of `comvi.pathnames` through the map, any other through the router.
  *
- * Call it in the page (its values belong to it: another page never gets them, and they are
- * cleared when the app navigates away). A switcher in a layout renders before the page's
- * setup on the server: its server HTML has the untranslated slug until hydration.
+ * The values belong to the component that calls it, while it is active: set in its setup and
+ * again when a `<KeepAlive>` brings it back, gone when it is unmounted or deactivated. A plain
+ * value applies to the URL on screen when it was set; a ref or a getter is read when a link is
+ * made, for the route on screen then. From a parent page or a layout, a name the page on screen
+ * does not have is ignored; from the page itself it is an error (development: thrown here; a
+ * production build gives that locale no URL, as for any value the page cannot use). A switch
+ * rendered before the page's setup (in `app.vue` or a layout) has the slug on screen in the
+ * server HTML until hydration.
  *
  * @example
  * ```vue
@@ -46,24 +98,82 @@ function state(): ShallowRef<Bound | undefined> {
  */
 export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
   const route = useRoute();
-  // Development: values the page cannot use throw here, with the core's message. In
-  // production a locale whose values are unusable simply has no URL (the switch gives "",
-  // the head leaves it out).
+  const slot = state();
+  const instance = getCurrentInstance();
+  let mine: Bound | undefined;
+  const bind = () => {
+    const matched = (route.matched ?? []) as { components?: { default?: unknown } }[];
+    const own = matched[matched.length - 1]?.components?.default;
+    slot.value = mine = {
+      path: route.path,
+      value,
+      live: isRef(value) || typeof value === "function",
+      // Outside a component (a plugin, a test) there is no parent: it counts as the page.
+      page: !instance || (!!own && toRaw(own) === toRaw(instance.type)),
+    };
+  };
+  const release = () => {
+    if (slot.value === mine) slot.value = undefined;
+  };
+  bind();
+  if (instance) {
+    onActivated(bind);
+    onDeactivated(release);
+  }
+  if (getCurrentScope()) onScopeDispose(release);
+  // Development: values the page cannot use throw here, with the core's message, and again
+  // whenever a ref or a getter gives new ones. In production that locale has no URL.
   if (import.meta.dev) {
     const { locales, defaultLocale, localePrefix } = useRuntimeConfig().public.comvi;
-    checkParams(route, toValue(value), { locales, defaultLocale, localePrefix });
+    const check = (values: LocaleParams) =>
+      checkOffMap(route, values, { locales, defaultLocale, localePrefix }, mine!.page);
+    check(toValue(value));
+    if (mine!.live && instance) watch(() => toValue(value), check, { deep: true });
   }
-  state().value = { path: route.path, value };
 }
 
 /**
- * The values the page on screen set, if they are `route`'s. Called in a composable's setup:
+ * The values for `route`, from the component that set them. Called in a composable's setup:
  * the function it returns runs anywhere (a head entry is resolved outside the Nuxt context).
+ * A name `route` does not have is left out when a parent or a layout set it.
  */
 export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefined {
-  const bound = state();
+  const slot = state();
   return (route) => {
-    const own = bound.value;
-    return own && own.path === route.path ? toValue(own.value) : undefined;
+    const own = slot.value;
+    if (!own || (!own.live && own.path !== route.path)) return;
+    const values = toValue(own.value);
+    return values && pick(values, route, own.page);
   };
+}
+
+/**
+ * The URL of a route OFF `comvi.pathnames` in `locale` with that locale's values merged over its
+ * params by name, through the router (the route of the same page in `locale`): `undefined`
+ * when the locale gives no values; `""` when they cannot be used (a name the route lacks, an
+ * empty, `.` or `..` value) or the router has no such route.
+ */
+export function offMapPath(
+  router: Pick<Router, "resolve">,
+  route: RouteLike,
+  locale: string,
+  values: LocaleParams | undefined,
+  nameIn: (name: string, locale: string) => string,
+): string | undefined {
+  const own = values && values[locale];
+  if (!own || route.name === undefined || route.name === null) return;
+  const params: Record<string, unknown> = { ...route.params };
+  for (const name of Object.keys(own)) {
+    const v = own[name];
+    if (v === undefined) continue;
+    if (!(name in params) || !(Array.isArray(v) ? v.length && v.every(usable) : usable(v)))
+      return "";
+    params[name] = Array.isArray(v) ? v.map(String) : String(v);
+  }
+  try {
+    const r = router.resolve({ name: nameIn(String(route.name), locale), params: params as never });
+    return r.matched.length ? r.path : "";
+  } catch {
+    return "";
+  }
 }

@@ -1,9 +1,10 @@
 import { useRoute, useRuntimeConfig, useRouter } from "#app";
-import { useCurrentParams } from "./useLocaleParams";
+import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
 import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
-import { routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
+import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
 
 type QueryValue = string | number | boolean | null | undefined;
@@ -160,6 +161,26 @@ export function useLocaleUrl() {
     }
 
     let resolvedPath = path;
+
+    // A switch link to the page on screen when it is off the map and set values: its values
+    // merged over its params through the router (fix S2), as `useSwitchLocalePath()`.
+    if (now?.values && !isMapped(route)) {
+      const nameOf = (n: unknown) => routeNameIn(String(n), targetLocale, settings);
+      const same =
+        typeof path === "string"
+          ? path === route.path || path === route.fullPath
+          : !!path &&
+            "name" in path &&
+            !!path.name &&
+            nameOf(path.name) === nameOf(route.name) &&
+            JSON.stringify(("params" in path && path.params) || {}) ===
+              JSON.stringify(route.params);
+      const off =
+        same &&
+        offMapPath(router, route, targetLocale, now.values, (n, l) => routeNameIn(n, l, settings));
+      if (typeof off === "string")
+        return off && switchPath(off, targetLocale, defaultLocale, localePrefix);
+    }
 
     // A named route: the route of the same page in the target locale (the module's name
     // table, a name read from its end), and its URL from the page's identity, never by

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import { mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { effectScope, ref } from "vue";
 import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
@@ -124,24 +124,14 @@ describe("useLocaleParams", () => {
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/other");
   });
 
-  it("cleared when the app navigates away: coming back does not bring a stale map back", async () => {
-    const router = on("/blog/hello");
-    await router.push("/blog/hello");
-    // A fresh app on this router (an earlier test's head watcher may have made the state on the
-    // stub router after its reset).
-    delete (useNuxtApp() as { _comviLocaleParams?: unknown })._comviLocaleParams;
-    useLocaleParams({ de: { slug: "hallo" } });
-    await router.push("/blog/other");
-    await router.push("/blog/hello");
-    setMockRoute({
-      name: "blog-slug",
-      path: "/blog/hello",
-      fullPath: "/blog/hello",
-      params: { slug: "hello" },
-    });
+  it("gone with the component that set them (fix S1): a plain value is not brought back by its URL", () => {
+    on("/blog/hello");
+    const scope = effectScope();
+    scope.run(() => useLocaleParams({ de: { slug: "hallo" } }));
+    expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hallo");
+    scope.stop();
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/hello");
   });
-
   it("kept on the Nuxt app (one per request on the server), not in the module", () => {
     on("/blog/hello");
     useLocaleParams({ de: { slug: "hallo" } });

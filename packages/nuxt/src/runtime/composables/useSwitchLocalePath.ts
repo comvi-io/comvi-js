@@ -1,8 +1,8 @@
-import { useRuntimeConfig, useRoute } from "#app";
-import { splitPathAndSuffix, setQueryParamInSuffix } from "../utils/locale-path";
-import { routeUrl } from "#build/comvi.pathnames";
+import { useRuntimeConfig, useRoute, useRouter } from "#app";
+import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
+import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
-import { useCurrentParams } from "./useLocaleParams";
+import { offMapPath, useCurrentParams } from "./useLocaleParams";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -37,6 +37,7 @@ export function useSwitchLocalePath() {
   const route = useRoute();
   const current = useLocale();
   const currentParams = useCurrentParams();
+  const router = useRouter();
 
   /**
    * @param locale - must be in the configured locales list; an unknown one
@@ -60,14 +61,17 @@ export function useSwitchLocalePath() {
     // prefix. A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
     // one `/` in the core's `finishUrl`. No URL there (switched off, another page's URL, or a
     // page outside i18n): "" (5.3).
-    const localizedPath = routeUrl(
-      route,
-      pathname,
-      locale,
-      { locales, defaultLocale, localePrefix },
-      locale !== current.value,
-      currentParams(route),
-    );
+    const settings = { locales, defaultLocale, localePrefix };
+    const sw = locale !== current.value;
+    const values = currentParams(route);
+    // A page off the map: its values merged over its params, through the router (fix S2).
+    const off = isMapped(route)
+      ? undefined
+      : offMapPath(router, route, locale, values, (n, l) => routeNameIn(n, l, settings));
+    const localizedPath =
+      off === undefined
+        ? routeUrl(route, pathname, locale, settings, sw, values)
+        : off && (sw ? switchPath(off, locale, defaultLocale, localePrefix) : off);
     if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it
     // does not carry is not added.

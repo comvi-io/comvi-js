@@ -121,6 +121,9 @@ const normalized = (captures: Captures) =>
       }),
   );
 
+/** The route is a page of the map (its translated values go through the core). */
+export const isMapped = (route: RouteLike): boolean => !!identityOf(route);
+
 /** The key of a route name: its own row, else (a page switched off where `N` would be) any row of the source. */
 function keyOfName(name: string): string | undefined {
   const entry = names.get(name) ?? names.get(byLocale().get(name)?.values().next().value ?? "");
