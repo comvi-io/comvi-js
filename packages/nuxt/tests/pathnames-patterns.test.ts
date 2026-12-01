@@ -143,20 +143,25 @@ describe("linear matching of every generated record (R2b B1)", () => {
     );
   });
 
-  it("counted work grows linearly with the path, on vue-router 5 and 4", () => {
-    const patterns = new Map<string, ReturnType<typeof routePatterns>[number]>();
-    for (const [, pages] of all)
-      for (const p of [
-        ...routePatterns("5", createRouterMatcher(records(pages) as never, {}), START_LOCATION),
-        ...routePatterns("4", createRouterMatcher4(records(pages) as never, {}), START_LOCATION4),
-      ])
-        patterns.set(p.id, p);
-    const report = linearWork(patterns.values(), [500, 1000, 2000, 4000]);
-    expect(report.failures, report.failures.join("\n")).toEqual([]);
-    // every mode with an unprefixed table has its root catch-all, on both routers
-    expect(report.rootTails, JSON.stringify(report)).toBeGreaterThanOrEqual(2);
-    expect(report.patterns, JSON.stringify(report)).toBeGreaterThan(40);
-  });
+  // (work is counted, not timed; the budget only keeps a loaded machine from cutting it short)
+  it(
+    "counted work grows linearly with the path, on vue-router 5 and 4",
+    { timeout: 60_000 },
+    () => {
+      const patterns = new Map<string, ReturnType<typeof routePatterns>[number]>();
+      for (const [, pages] of all)
+        for (const p of [
+          ...routePatterns("5", createRouterMatcher(records(pages) as never, {}), START_LOCATION),
+          ...routePatterns("4", createRouterMatcher4(records(pages) as never, {}), START_LOCATION4),
+        ])
+          patterns.set(p.id, p);
+      const report = linearWork(patterns.values(), [500, 1000, 2000, 4000]);
+      expect(report.failures, report.failures.join("\n")).toEqual([]);
+      // every mode with an unprefixed table has its root catch-all, on both routers
+      expect(report.rootTails, JSON.stringify(report)).toBeGreaterThanOrEqual(2);
+      expect(report.patterns, JSON.stringify(report)).toBeGreaterThan(40);
+    },
+  );
 });
 
 describe("no RegExp is built from configuration (R2b S6)", () => {
