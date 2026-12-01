@@ -317,3 +317,46 @@ describe("hasUrl judges with the destination (review S2)", () => {
     }
   });
 });
+
+describe("review N2: hosts a browser's Host can never equal are rejected at configuration", () => {
+  it.each([
+    ["the scheme's default port 443", "a.test:443", /port of its scheme/],
+    ["the scheme's default port 80", "a.test:80", /port of its scheme/],
+    ["port 0", "a.test:0", /1 to 65535/],
+    ["a port out of range", "a.test:70000", /1 to 65535/],
+    ["a malformed IPv6", "[::g]", /IPv6/],
+    ["a path", "a.test/x", /must be a host name/],
+    ["user info", "u@a.test", /must be a host name/],
+    ["whitespace", "a .test", /must be a host name/],
+    ["non-ASCII", "bücher.test", /punycode/],
+  ])("%s", (_why, domain, message) => {
+    expect(() =>
+      validateDomains([{ domain, defaultLocale: "en", locales: LOCALES }], LOCALES, "@comvi/next"),
+    ).toThrow(
+      expect.objectContaining({ code: "domain_host", message: expect.stringMatching(message) }),
+    );
+  });
+  it("accepts a port, an IPv6 address and punycode", () => {
+    for (const domain of ["a.test:3000", "[::1]:3000", "xn--bcher-kva.test", "localhost"])
+      expect(() =>
+        validateDomains(
+          [{ domain, defaultLocale: "en", locales: LOCALES }],
+          LOCALES,
+          "@comvi/next",
+        ),
+      ).not.toThrow();
+  });
+});
+
+describe("review N3, N4: no loop on an unvalidated config; an empty forwarded value falls back", () => {
+  it("navigation to a locale whose home is this host stays relative", () => {
+    // unvalidated: a.test is fr's home by its default, but does not list fr
+    const broken = [{ domain: "a.test", defaultLocale: "fr", locales: ["en"] }];
+    expect(domainDestOf(broken, "en", "a.test", "https:")("fr", 0)).toEqual({ d: "fr" });
+    expect(domainDestOf(broken, "en", "a.test", "https:")("fr", 2).o).toBe("https://a.test");
+  });
+  it("an empty first X-Forwarded-Host value is Host", () => {
+    expect(requestHost("a.test", ", b.test", true)).toBe("a.test");
+    expect(requestHost("a.test", " ", true)).toBe("a.test");
+  });
+});

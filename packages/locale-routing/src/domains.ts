@@ -33,9 +33,41 @@ export interface DomainConfig {
 }
 
 const DOMAIN_KEYS = ["domain", "defaultLocale", "locales"];
-/** A host name or a bracketed IPv6 address, with an optional port. */
-const HOST =
-  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
+const LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
+const NAME = new RegExp("^" + LABEL + "(?:\\." + LABEL + ")*$", "i");
+
+/**
+ * Why a configured host can never be a browser's `Host` (review N2), or `undefined` when it can:
+ * an ASCII name (non-ASCII: punycode) or a bracketed IPv6 address as a URL writes it, with an
+ * optional port 1–65535 that is not a scheme's own (80, 443: a browser never sends it). `""`:
+ * not a host at all.
+ */
+function hostProblem(value: unknown): string | undefined {
+  if (typeof value !== "string") return "";
+  // eslint-disable-next-line no-control-regex -- the ASCII range is the rule
+  if (/[^\u0000-\u007f]/.test(value)) return ": write a non-ASCII name in punycode (xn--…)";
+  const m = /^(\[[^\]]*\]|[^:[\]]+)(?::(\d+))?$/.exec(value);
+  if (!m) return "";
+  const [, name, port] = m;
+  if (port !== undefined) {
+    const n = Number(port);
+    if (!(n >= 1 && n <= 65535) || String(n) !== port) return ": a port is 1 to 65535";
+    if (n === 80 || n === 443)
+      return ": a browser never sends the port of its scheme (80, 443) in `Host`; leave it out";
+  }
+  if (name![0] !== "[") return NAME.test(name!) ? undefined : "";
+  // IPv6, lower-case hex: eight groups, or fewer around one `::`
+  const parts = name!.slice(1, -1).split("::");
+  const groups = parts.map((p) => (p ? p.split(":") : []));
+  const count = groups.reduce((n, g) => n + g.length, 0);
+  if (
+    parts.length <= 2 &&
+    groups.every((g) => g.every((x) => /^[0-9a-f]{1,4}$/.test(x))) &&
+    (parts.length === 2 ? count <= 7 : count === 8)
+  )
+    return undefined;
+  return ": an IPv6 address in brackets, written as a URL writes it";
+}
 
 /**
  * Check `routing.domains` (5.4 with the critic's revision 10): each entry an object with
@@ -67,9 +99,15 @@ export function validateDomains(
       if (!DOMAIN_KEYS.includes(key)) throw routingError(pkg, "unknown_key", at(i, key));
     }
     const { domain, defaultLocale, locales: own } = record;
-    if (typeof domain !== "string" || !HOST.test(domain))
-      throw routingError(pkg, "domain_host", at(i, "domain") + " (" + JSON.stringify(domain) + ")");
-    const other = hosts.get(domain.toLowerCase());
+    const problem = hostProblem(domain);
+    if (problem !== undefined)
+      throw routingError(
+        pkg,
+        "domain_host",
+        at(i, "domain") + " (" + JSON.stringify(domain) + ")",
+        problem,
+      );
+    const other = hosts.get((domain as string).toLowerCase());
     if (other !== undefined)
       throw routingError(
         pkg,
@@ -77,7 +115,7 @@ export function validateDomains(
         at(i, "domain"),
         " (" + at(other, "domain") + ")",
       );
-    hosts.set(domain.toLowerCase(), i);
+    hosts.set((domain as string).toLowerCase(), i);
     if (!Array.isArray(own) || !own.length)
       throw routingError(pkg, "domain_entry", at(i, "locales"));
     for (const l of own) {
@@ -147,8 +185,10 @@ export function domainDestOf(
   const here = domainOf(domains, host);
   return (locale, op): Dest => {
     if (op !== 2 && !here) return { d: defaultLocale };
-    if (op !== 2 && here!.locales.includes(locale)) return { d: here!.defaultLocale };
     const home = homeOf(domains, locale);
+    // this host serves it, or is its home (review N3: an unvalidated config never loops here)
+    if (op !== 2 && (here!.locales.includes(locale) || home === here))
+      return { d: here!.defaultLocale };
     // (a locale in no domain is a configuration error; unvalidated, it stays here)
     return home
       ? { d: home.defaultLocale, o: originOf(home, protocol, basePath) }

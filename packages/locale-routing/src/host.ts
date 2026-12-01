@@ -8,6 +8,7 @@ export function requestHost(
   forwardedHost: string | null | undefined,
   trustForwardedHost: boolean | undefined,
 ): string | undefined {
-  const value = (trustForwardedHost && forwardedHost ? forwardedHost.split(",")[0] : host) || "";
-  return value.trim().toLowerCase() || undefined;
+  // an empty first forwarded value (`, b.test`) is no value: `Host` (review N4)
+  const forwarded = trustForwardedHost && forwardedHost ? forwardedHost.split(",")[0]!.trim() : "";
+  return (forwarded || (host || "").trim()).toLowerCase() || undefined;
 }
