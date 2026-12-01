@@ -10,6 +10,7 @@
     "./fakeI18nCore": "./fakeI18nCore.ts",
     "./fakeVueI18n": "./fakeVueI18n.ts",
     "./messageFuzz": "./messageFuzz.ts",
+    "./regexSteps": "./regexSteps.ts",
     "./routingPolicyContract": "./routingPolicyContract.ts",
     "./ssrFallbackContract": "./ssrFallbackContract.ts"
   },

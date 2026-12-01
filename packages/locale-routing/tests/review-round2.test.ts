@@ -193,4 +193,11 @@ describe("r3-b. the root tail refuses an empty value (`/de/` stays the index pag
     expect(catchAllPattern("/[...slug]")).toBe("([^/]+)+");
     expect(catchAllPattern("/docs/[...path]")).toBe("(.*)*");
   });
+
+  it("catchAllPattern with heads (unprefixed): no locale prefix first, one split (R2b B1)", () => {
+    expect(catchAllPattern("/[...slug]", ["en", "de"])).toBe(
+      "((?!(?:[eE][nN]|[dD][eE]\\)(?:/|$\\)\\)[^/]+(?:/[^/]+\\)*(?=/?$\\))+",
+    );
+    expect(catchAllPattern("/docs/[...path]", ["en", "de"])).toBe("(.*)*");
+  });
 });

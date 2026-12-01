@@ -42,7 +42,12 @@
  * l. template hrefs (5.5): from (key, decoded params) every generated URL reads back as the
  *    same identity, or is `""` exactly where the reference says the identity has no URL;
  *    encoding errors are the reference's.
- * m. `hasUrl` answers what `pageUrl(...) !== ""` answers without values, every operation.
+ * m. `hasUrl` answers what `pageUrl(...) !== ""` answers without values, every operation;
+ * o. linear matching (review R2b, B1): every pattern of the Nuxt tables, built by the core's
+ *    own `catchAllPattern` and `localeFreeSegment` (the functions the module calls), runs on
+ *    hostile paths of its own record (empty segments, `%2F` runs, long segments and long
+ *    paths) within a counted bound that grows linearly (`@comvi/test-utils/regexSteps`); and
+ *    paths with an empty segment, short and long, give the same answer on both routers.
  *
  * NOT covered here (each has its own tests): `formatUrl` and stage 0 of the generator,
  * `suffixFor` and `setQueryParamInSuffix`, `finishUrl` with `op` 1/2 or a `dest`,
@@ -116,13 +121,24 @@ import {
   type RoutingShape,
 } from "../src/index";
 import { validatePathnames as validateBefore } from "./reference/validate-before-r3";
+import { linearWork, routePatterns, type RoutePattern } from "@comvi/test-utils/regexSteps";
 
 export const SEED = 0x0c0ffee;
 const CONFIGS_PER_GRAMMAR = 260;
 /** Configurations of the directed generator (page 2 = page 1 with a literal), per grammar. */
 const DIRECTED_PER_GRAMMAR = 60;
 /** Floors of item 15's counters (accepted configurations), set below the measured values. */
-const FLOORS = { ranked: 100, owner: 70, public: 70, withFalse: 60, bypassRedirects: 100 };
+const FLOORS = {
+  ranked: 100,
+  owner: 70,
+  public: 70,
+  withFalse: 60,
+  bypassRedirects: 100,
+  // R2b B1 (measured 02.12.2026: 1,102 patterns, 8 unprefixed root catch-alls, 418,970 paths)
+  routePatterns: 880,
+  rootTails: 6,
+  emptySegments: 335_000,
+};
 /** The gate fails if the validator accepts fewer configurations than this share. */
 const MIN_ACCEPTED_SHARE = 0.3;
 const B2_CODES = [
@@ -1102,8 +1118,12 @@ function nuxtPath(template: string, unprefixed: boolean, locales: readonly strin
       if (!s.startsWith("[")) return encodeSegment(s);
       const name = s.replace(/[[\].]/g, "");
       if (s.startsWith("[[")) return root ? `:${name}()` : `:${name}?`;
+      // The module's own call (`keyToRoutePath`): on an unprefixed record the root catch-all
+      // also keeps a locale prefix out of its first segment.
       if (s.startsWith("[..."))
-        return NUXT_RULES ? `:${name}${catchAllPattern(template)}` : `:${name}(.*)*`;
+        return NUXT_RULES
+          ? `:${name}${catchAllPattern(template, unprefixed ? locales : undefined)}`
+          : `:${name}(.*)*`;
       // Rule 2: the first segment of an unprefixed record is never a locale prefix.
       return NUXT_RULES && unprefixed && i === 1
         ? `:${name}(${localeFreeSegment(locales)})`
@@ -1111,6 +1131,10 @@ function nuxtPath(template: string, unprefixed: boolean, locales: readonly strin
     })
     .join("/");
 }
+
+/** R2b B1: the long requests, `LONG_SEGMENTS` segments of each token. */
+const LONG_TOKENS = ["a", "z", "de"];
+const LONG_SEGMENTS = 24;
 
 /** The two Nuxt generation rules in the model; `false` shows Codex's two cases (item 12). */
 let NUXT_RULES = true;
@@ -1309,6 +1333,10 @@ export interface GateResult {
   slashDot: number;
   /** 5.9 (n): configured statuses checked against every other cookie */
   permanentChecked: number;
+  /** R2b B1: paths with an empty segment resolved on both routers */
+  emptySegments: number;
+  /** every distinct route pattern of the Nuxt tables, with a matcher that can stringify it */
+  routePatterns: Map<string, RoutePattern>;
   failures: string[];
 }
 
@@ -1359,6 +1387,8 @@ export function runGate(corpus: readonly Config[]): GateResult {
     slashOff: 0,
     slashDot: 0,
     permanentChecked: 0,
+    emptySegments: 0,
+    routePatterns: new Map(),
     failures: [],
   };
   corpus.forEach((config, index) => {
@@ -1446,6 +1476,8 @@ function defects(config: Config, result?: GateResult): string[] {
     ...all.map((u) => "/" + u.join("/")),
     // a trailing slash on the short URLs
     ...all.filter((u) => u.length && u.length <= 2).map((u) => "/" + u.join("/") + "/"),
+    // R2b B1: long paths (with empty segments: the router stream below)
+    ...LONG_TOKENS.map((t) => "/" + Array.from({ length: LONG_SEGMENTS }, () => t).join("/")),
     ...ORDINARY_REQUESTS,
   ];
   const refs = new Map<string, Ref>();
@@ -1473,6 +1505,45 @@ function defects(config: Config, result?: GateResult): string[] {
       ["5", createRouterMatcher5(vueRoutes as never, {}), START5],
       ["4", createRouterMatcher4(vueRoutes as never, {}), START4],
     ] as const);
+  // R2b B1, the router stream: paths with an empty segment (last, inner, first; short and
+  // long), the requests that made an unprefixed root catch-all backtrack exponentially. The
+  // middleware collapses `//` (its own tests); the router runs first, on the raw path, so
+  // both routers must give the same answer, and an unprefixed record never reads a locale
+  // prefix as its first segment.
+  if (vueMatchers) {
+    const empties = [
+      ...all.filter((u) => u.length && u.length <= 2).map((u) => "/" + u.join("/") + "//"),
+      ...all.filter((u) => u.length === 2).map((u) => "/" + u.join("//")),
+      ...alphabet.map((t) => "//" + t),
+      ...LONG_TOKENS.flatMap((t) => {
+        const long = "/" + Array.from({ length: LONG_SEGMENTS }, () => t).join("/");
+        return [long + "//", long.replace(/\/([^/]*)$/, "//$1"), "//" + long.slice(1)];
+      }),
+    ];
+    for (const prefix of ["", ...locales.map((l) => "/" + refPrefixText(config, l))])
+      for (const path of empties.map((e) => prefix + e)) {
+        const [a, b] = vueMatchers.map(([, matcher, start]) => {
+          const hit = matcher.resolve({ path }, start as never);
+          return {
+            name: hit.name === undefined ? undefined : String(hit.name),
+            params: hit.params,
+          };
+        });
+        if (result) result.emptySegments++;
+        if (JSON.stringify(a) !== JSON.stringify(b))
+          out.push(
+            `(d, empty segment) ${path}: vue-router 5 ${JSON.stringify(a)}, 4 ${JSON.stringify(b)}`,
+          );
+        // an unprefixed record (of the map, or outside i18n) never reads a prefix
+        if (/@(u|out)$/.test(a!.name ?? "") && refPrefixLocale(config, path.split("/")[1]!))
+          out.push(`(d, empty segment) ${path}: ${a!.name} reads ${JSON.stringify(a!.params)}`);
+      }
+  }
+  // Every record's compiled pattern, once per router and source, for the counted-work check.
+  if (vueMatchers && result)
+    for (const [version, matcher, start] of vueMatchers)
+      for (const p of routePatterns(version, matcher, start))
+        if (!result.routePatterns.has(p.id)) result.routePatterns.set(p.id, p);
 
   // Next: the file router; only a recognized invalid file tree is skipped.
   let nextOrder: ReturnType<typeof nextTable> | undefined;
@@ -1562,7 +1633,8 @@ function defects(config: Config, result?: GateResult): string[] {
           // redirects, on the page its URL names without the code, which may differ from
           // the identity the first response promised: counted, never skipped silently.
           let k = 0;
-          for (const segment of path.split("/").slice(1)) {
+          // (an empty segment is no segment: the middleware reads `//` as `/`)
+          for (const segment of path.split("/").slice(1).filter(Boolean)) {
             if (!refPrefixLocale(config, segment)) break;
             k++;
           }
@@ -2476,6 +2548,9 @@ export function corpus(): Config[] {
 
 // Heavy: the whole model over every URL of each alphabet. The work is counted (the floors);
 // the time is the machine's, and a loaded machine passed the default 5 s per test.
+/** R2b B1: the sizes of the hostile paths for the counted-work check (doubling at the end). */
+const LINEAR_SIZES = [16, 128, 256];
+
 describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
   const result = runGate(corpus());
 
@@ -2536,6 +2611,15 @@ describe("the property gate (design note F.2 #1)", { timeout: 120_000 }, () => {
       expect(result[n], `${n}\n${summary}`).toBeGreaterThan(0);
     if (process.env.GATE_SUMMARY)
       (await import("node:fs")).writeFileSync(process.env.GATE_SUMMARY, summary);
+  });
+
+  it("every route pattern of the Nuxt tables matches in linear work, counted (R2b B1)", () => {
+    const report = linearWork(result.routePatterns.values(), LINEAR_SIZES);
+    expect(report.failures, report.failures.join("\n")).toEqual([]);
+    expect(report.patterns, JSON.stringify(report)).toBeGreaterThanOrEqual(FLOORS.routePatterns);
+    expect(report.rootTails, JSON.stringify(report)).toBeGreaterThanOrEqual(FLOORS.rootTails);
+    expect(result.emptySegments).toBeGreaterThanOrEqual(FLOORS.emptySegments);
+    expect(report.lineTerminatorNamed, JSON.stringify(report)).toBeGreaterThan(0);
   });
 
   it("Codex's original four-page loop, shape rule off: the exact cycle, and the core stops at its bound", () => {

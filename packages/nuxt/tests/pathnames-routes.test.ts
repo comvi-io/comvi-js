@@ -134,7 +134,7 @@ describe("keyToRoutePath (the one translation into vue-router syntax)", () => {
     [
       "/[...slug]",
       true,
-      "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+(?:/[^/]+\\)*)+",
+      "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+(?:/[^/]+\\)*(?=/?$\\))+",
     ],
     ["/[[tab]]/x", true, "/:tab((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+)?/x"],
     ["/über-uns", false, "/%C3%BCber-uns"],
@@ -173,7 +173,7 @@ describe("the route table (C.1–C.3)", () => {
     expect(byName["docs-path___de"]!.path).toBe("/de/doku/:path(.*)*");
     // A root catch-all matches at least one segment (`rootTail`).
     expect(byName["slug"]!.path).toBe(
-      "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+(?:/[^/]+\\)*)+",
+      "/:slug((?!(?:[eE][nN]|[dD][eE]|[uU][kK]\\)(?:/|$\\)\\)[^/]+(?:/[^/]+\\)*(?=/?$\\))+",
     );
     expect(byName["slug___de"]!.path).toBe("/de/:slug([^/]+)+");
     // The first parameter of an unprefixed record is never a locale code.

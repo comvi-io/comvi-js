@@ -31,7 +31,6 @@ import {
   domainsUnprefixed,
   prefixOf,
   prefixUse,
-  rootTail,
   splitLocalePrefix,
   unprefixedLocales,
   validatePathnames,
@@ -128,17 +127,6 @@ export function toTemplate(path: string): string | undefined {
 }
 
 /**
- * A root catch-all: one or more NON-EMPTY segments, the core's
- * `catchAllPattern` (`([^/]+)+`, so `/de/` stays the index page's). On an UNPREFIXED record the
- * FIRST segment is also no locale code in any case: `(LF(?:/[^/]+)*)+` with LF the core's
- * `localeFreeSegment` — the first application of the repeated pattern is anchored after the
- * leading `/` and takes the remaining segments with it (vue-router splits a repeated value on
- * `/`), so no lookbehind is needed (Safari before 16.4 has none).
- */
-const rootTailPattern = (first: boolean, heads: readonly string[], template: string) =>
-  first ? `(${localeFreeSegment(heads)}(?:/[^/]+\\)*)+` : catchAllPattern(template);
-
-/**
  * THE one translation of a `pathnames` template into vue-router syntax: `[x]` → `:x()`, `[[x]]` → `:x?`, `[...x]` → `:x(.*)*`; a
  * catch-all at the root matches one or more non-empty segments; a parameter that is the first
  * segment of an UNPREFIXED record never matches a locale code (`heads`, each locale's
@@ -150,7 +138,6 @@ export function keyToRoutePath(
   heads: readonly string[],
   readable: boolean,
 ): string {
-  const root = rootTail(template);
   return template
     .split("/")
     .map((s, i) => {
@@ -159,7 +146,7 @@ export function keyToRoutePath(
       const first = unprefixed && i === 1;
       if (s.startsWith("[[")) return first ? `:${name}(${localeFreeSegment(heads)})?` : `:${name}?`;
       if (s.startsWith("[..."))
-        return `:${name}${root ? rootTailPattern(first, heads, template) : catchAllPattern(template)}`;
+        return `:${name}${catchAllPattern(template, first ? heads : undefined)}`;
       return first ? `:${name}(${localeFreeSegment(heads)})` : `:${name}()`;
     })
     .join("/");
@@ -886,7 +873,7 @@ export function generateRoutes(
       path: path
         .replace(/^\/:(\w+)\(\)(?=\/|$)/, `/:$1(${free})`)
         .replace(/^\/:(\w+)\?(?=\/|$)/, `/:$1(${free})?`)
-        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${rootTailPattern(true, heads, "/[...x]")}`),
+        .replace(/^\/:(\w+)\(\.\*\)[*+]$/, `/:$1${catchAllPattern("/[...x]", heads)}`),
     };
   };
   const redirectIn = (
