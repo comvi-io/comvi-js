@@ -1039,7 +1039,9 @@ test("12g: core round 3: a page without a URL in a locale — hreflang omits it,
   // In the browser: clicking it does nothing.
   await page.goto("/p/blog/neu");
   await hydrated(page);
-  await text(page, "switch-de").click();
+  // `aria-disabled` makes Playwright wait for the link to be enabled: force the click.
+  await expect(text(page, "switch-de")).toHaveAttribute("aria-disabled", "true");
+  await text(page, "switch-de").click({ force: true });
   await expect(text(page, "nav-locale")).toHaveText("en");
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/p\/blog\/neu$/);
   // A request for its German canonical path is redirected to the page that owns that URL.
