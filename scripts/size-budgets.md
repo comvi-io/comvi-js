@@ -2912,3 +2912,28 @@ What an app WITHOUT these features pays (client row, +432 B over before; server 
 
 With the keys on (the domains rows over the map rows): client +841 (the domains plugin's
 destinations and scope, the hosts state, `routingPlugins`), server +1,202 (plus the `Link` writer).
+
+## 2026-12-01 lot D1-Nuxt fix round (Node v24.22.1)
+
+All rows within their budgets but the two new ones. Provisional, owner 30.11.2026.
+
+| Row                          | lot head | fix round | delta | budget |
+| ---------------------------- | -------: | --------: | ----: | ------ |
+| fw-nuxt-client               |   14,089 |    14,172 |   +83 | 14,794 |
+| fw-nuxt-client-map           |   17,715 |    17,794 |   +79 | 18,601 |
+| fw-nuxt-client-domains       |   18,556 |    18,686 |  +130 | 19,484 |
+| fw-nuxt-client-domains-nomap |        — |    15,169 |   new | 15,928 |
+| fw-nuxt-server               |   14,765 |    14,835 |   +70 | 15,504 |
+| fw-nuxt-server-map           |   18,372 |    18,454 |   +82 | 19,291 |
+| fw-nuxt-server-domains       |   19,574 |    19,763 |  +189 | 20,553 |
+| fw-nuxt-server-domains-nomap |        — |    17,257 |   new | 18,120 |
+| fw-nuxt-module               |   33,379 |    34,246 |  +867 | 35,048 |
+
+- Rows without domains (+70 to +83): S1, the head's off-map alternates through `finishUrl` with
+  the prefix split off, and the rule that no head URL takes the request's origin with domains.
+- Domains rows (+130/+189): plus the per-app memo, the `""` host and the prerender refusal in
+  `use-hosts` (B1, S6, N12).
+- Module (+867, build time): `checkStatic`, `checkPrerendered` and its hook (B1, S6),
+  `checkPrefixHeads` (S2), `checkTrust` (N4), the origin's normalisation (N5).
+- The no-map domains rows: what an app with domains and without `pathnames` ships (the zero-bytes
+  move of the cross-domain branch behind the hosts template was not made: not a clean small edit).
