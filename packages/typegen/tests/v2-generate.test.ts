@@ -688,3 +688,21 @@ describe("watch(): two watchers of one file", { timeout: 60_000 }, () => {
     expect(fs.existsSync(lock)).toBe(false);
   });
 });
+
+describe("which file is a catalog: one rule with the CLI's pull, push and check", () => {
+  it("a hidden directory, a hidden file or a control character names no namespace or locale", () => {
+    const source = new LocalSource({ dir: "/x", sourceLocale: "en" });
+    expect(source.namespaceOf("en.json")).toMatchObject({ ns: "default", locale: "en" });
+    expect(source.namespaceOf("shop/en.json")).toMatchObject({ ns: "shop", locale: "en" });
+    for (const file of [".backup/en.json", ".en.json", "shop/.en.json", "a\u0001b/en.json"])
+      expect(source.namespaceOf(file), file).toBeUndefined();
+  });
+
+  it("unsafePathSegmentReason is the function the CLI refuses names with", async () => {
+    const { unsafePathSegmentReason } = await import("../src/index");
+    expect(unsafePathSegmentReason(".backup")).toBe("it starts with a dot");
+    expect(unsafePathSegmentReason("")).toBe("it is empty");
+    expect(unsafePathSegmentReason("a/b")).toBe("it contains a path separator");
+    expect(unsafePathSegmentReason("shop")).toBeUndefined();
+  });
+});

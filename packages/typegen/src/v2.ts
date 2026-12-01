@@ -25,3 +25,5 @@ export { CatalogFileError, LocalSource, DEFAULT_FILE_TEMPLATE } from "./v2/local
 export type { LocalSourceOptions } from "./v2/local";
 export { PlatformError, PlatformSource } from "./v2/platform";
 export type { PlatformSourceOptions } from "./v2/platform";
+
+export { unsafePathSegmentReason } from "./v2/segment";
