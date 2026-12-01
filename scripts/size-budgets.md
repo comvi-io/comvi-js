@@ -2940,3 +2940,41 @@ What an app WITHOUT these features pays (client row, +432 B over before; server 
 
 With the keys on (the domains rows over the map rows): client +841 (the domains plugin's
 destinations and scope, the hosts state, `routingPlugins`), server +1,202 (plus the `Link` writer).
+
+## 2026-12-01 — D1 integration (`routing/integration`: D1-Next and D1-Nuxt merged, the core requests)
+
+Node v24.22.1, min+gz. No row failed and no budget changed: every routing row is within its
+budget, most dropped. Columns: the merge of both adapter lots (`948f81b7`), after items a–c
+(`2eaccddc`: options unlocked, `use` in the routing keys, `domain_static`), after item e
+(`2b050723`: the built-in plugins tree-shakeable), after item d (`c5979e2c`: the plugins' checks
+in `checkUse`), final (`d63f416b`: f, g, h). Provisional, owner 30.11.2026 — final ceilings are
+set by the owner at release.
+
+| Row                             |  merge |    a–c |      e |      d |  final | budget |
+| ------------------------------- | -----: | -----: | -----: | -----: | -----: | -----: |
+| fw-next-client-default          |  8,871 |  8,872 |  8,426 |  8,369 |  8,369 |  9,315 |
+| fw-next-middleware-edge         |  5,771 |  5,771 |  5,356 |  5,301 |  5,313 |  6,060 |
+| fw-next-proxy-node              | 10,881 | 10,742 | 10,355 | 10,465 | 10,479 | 11,426 |
+| fw-next-middleware-edge-plugins |  6,475 |  6,475 |  6,487 |  6,433 |  6,376 |  6,799 |
+| fw-next-client-domains          | 13,481 | 13,482 | 13,042 | 12,994 | 12,994 | 14,156 |
+| fw-nuxt-client                  | 14,089 | 14,089 | 14,089 |        | 14,089 | 14,794 |
+| fw-nuxt-client-map              | 17,715 | 17,714 | 17,714 |        | 17,712 | 18,601 |
+| fw-nuxt-client-domains          | 18,556 | 18,559 | 18,567 |        | 18,514 | 19,484 |
+| fw-nuxt-server                  | 14,765 | 14,763 | 14,763 |        | 14,763 | 15,504 |
+| fw-nuxt-server-map              | 18,372 | 18,372 | 18,372 |        | 18,371 | 19,291 |
+| fw-nuxt-server-domains          | 19,574 | 19,574 | 19,585 |        | 19,541 | 20,553 |
+| fw-nuxt-module                  | 33,379 | 33,250 | 33,262 |        | 32,274 | 35,048 |
+
+- e: the core's `domains` value was an object literal with a computed `[BUILTIN]` key, which
+  esbuild keeps (and every function it references) in each bundle of the vendored core; as a
+  `/* @__PURE__ */ builtin({...})` call it is dropped where unused: client −446, Edge −415, Node
+  proxy −387, client domains −440 (the browser gets the destinations as data). The rows now carry
+  `absentText` (`name:"domains"`, `name:"alternateLinks"`; red on the three default Next rows
+  before the change) and the Edge plugins row `presentText`.
+- d: the plugins carry no `check` (client −57, Edge −55); the Node proxy keeps the build-time check,
+  which now also has `checkLinkOrigin` through `checkUse` (+110).
+- a–c: Next's option mask and its own `trustForwardedHost`/`domains` shape checks gone, the
+  core's check has them (proxy −139); Nuxt's module drops its stand-in (−129).
+- final: Next's `withOrigin` wrapper gone, the origin from the plugin's scope (Edge plugins −57);
+  Nuxt's module drops its message rewrite and checks through the core (−988 over d's column,
+  measured over e's: the module was not measured at d).
