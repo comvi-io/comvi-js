@@ -372,6 +372,16 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
       run: () => check({ "/[...xs]": {}, "/blog/[s]": { de: "/artikel/[s]" } }, NEVER),
       message: /matches the same unprefixed URLs/,
     },
+    {
+      why: "never: a key every locale displaces is another page's record in another locale",
+      run: () =>
+        check(
+          { "/a/[s]": { en: "/x/[s]", de: "/y/[s]", uk: "/z/[s]" }, "/b/[s]": { de: "/a/[s]" } },
+          NEVER,
+        ),
+      message:
+        /pathnames\["\/a\/\[s\]"\]` as a key \("\/a\/\[s\]"\) matches the same unprefixed URLs .* \(`pathnames\["\/b\/\[s\]"\]` in "de", "\/a\/\[s\]"\)/,
+    },
   ],
 };
 

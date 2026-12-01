@@ -206,6 +206,18 @@ export const NEVER_PREFIXED: Config = {
 };
 
 /**
+ * B1r item 4: under `never` a key both locales displace, `/a/[s]`, is the German record of
+ * another page: `/a/q` was `/b/[s]` with a German cookie and `/a/[s]` (redirected to
+ * `/x/q`) with an English one. The key space is a member of the shared table.
+ */
+export const NEVER_DISPLACED_KEY: Config = {
+  grammar: "next",
+  locales: ["en", "de"],
+  mode: "never",
+  map: { "/a/[s]": { en: "/x/[s]", de: "/y/[s]" }, "/b/[s]": { de: "/a/[s]" } },
+};
+
+/**
  * B1r item 2: a detector answers `fr` for `/de/d/k/z`. Decoded in German, the page is
  * `/a/[p]/[q]`; stabilized in German it rendered `/fr/f/k/z`, which redirected again to
  * `/fr/sale`. Stabilized in the render locale, one redirect.
@@ -625,6 +637,27 @@ function defects(config: Config, result?: GateResult): string[] {
     }
   }
 
+  // (h) under `never` one unprefixed URL is one page: after at most one redirect, the page
+  // is the same whatever the cookie says (B1r item 4).
+  if (mode === "never") {
+    for (const u of all) {
+      if (!u.length) continue;
+      const path = "/" + u.join("/");
+      const pages = locales.map((cookie) => {
+        const first = middleware(config, c, path, cookie);
+        const end =
+          first.status === 200 ? first : middleware(config, c, first.location!, first.locale);
+        return end.page
+          ? JSON.stringify([end.page.key, Object.entries(end.page.captures).sort()])
+          : "none";
+      });
+      if (new Set(pages).size > 1)
+        out.push(
+          `(h) ${path} under never is ${locales.map((l, i) => `${pages[i]} [cookie ${l}]`).join(", ")}`,
+        );
+    }
+  }
+
   if (routingWork.capped !== capped)
     out.push(`(b) the fixed point reached its hop bound ${routingWork.capped - capped} time(s)`);
   return out;
@@ -702,22 +735,35 @@ function witness(config: Config, code: string): string | undefined {
         }
       }
       return undefined;
-    case "unprefixed_overlap":
+    case "unprefixed_overlap": {
       if (mode !== "never") return undefined;
-      for (const l1 of locales) {
-        for (const l2 of locales) {
+      // The shared table: every locale's records and the keys (`""`, B1r item 4). A pair of
+      // pages in two of its namespaces meeting at a URL is a reason unless the higher-ranked
+      // one is the same text in both namespaces (its page's record in both).
+      const spaces = ["", ...locales];
+      const rec = (k: string, ns: string) => (ns ? recordText(config, k, ns) : k);
+      for (const l1 of spaces) {
+        for (const l2 of spaces) {
           for (const k1 of keys) {
             for (const k2 of keys) {
               if (l1 === l2 || k1 === k2) continue;
-              const a = recordText(config, k1, l1);
-              const b = recordText(config, k2, l2);
+              const a = rec(k1, l1);
+              const b = rec(k2, l2);
               const w = pairWitness(a, b, () => true);
-              if (w) return `${a} (${l1}) and ${b} (${l2}) at /${w}`;
+              if (!w) continue;
+              const order = refCompare(
+                refRank(refParse(a, grammar)),
+                refRank(refParse(b, grammar)),
+              );
+              const top = order > 0 ? k1 : k2;
+              if (order === 0 || rec(top, l1) !== rec(top, l2))
+                return `${a} (${l1 || "key"}) and ${b} (${l2 || "key"}) at /${w}`;
             }
           }
         }
       }
       return undefined;
+    }
     case "value_is_key":
       return keys.find((k) =>
         Object.values(config.map[k]!).some((v) => v !== k && !v.includes("[") && keys.includes(v)),
@@ -731,7 +777,13 @@ function witness(config: Config, code: string): string | undefined {
 
 export function corpus(): Config[] {
   const rng = mulberry32(SEED);
-  const out: Config[] = [CODEX_LOOP, OWNER_CHAIN, NEVER_PREFIXED, DETECTOR_SPLIT];
+  const out: Config[] = [
+    CODEX_LOOP,
+    OWNER_CHAIN,
+    NEVER_PREFIXED,
+    DETECTOR_SPLIT,
+    NEVER_DISPLACED_KEY,
+  ];
   for (const grammar of ["next", "nuxt"] as const) {
     for (let i = 0; i < CONFIGS_PER_GRAMMAR; i++) out.push(generate(rng, grammar));
   }

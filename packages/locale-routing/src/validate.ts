@@ -219,28 +219,30 @@ export function validatePathnames(
       }
     }
   }
-  // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`).
-  const shared = (opts && opts.unprefixed) || [];
+  // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`). The keys
+  // (`""`) are a member of that table too: a key every locale displaces is still read
+  // there (A.1 step 3), so it must not overlap another page's record in another locale
+  // (B1r item 4: else one unprefixed URL is two pages, by the cookie).
+  const shared = opts && opts.unprefixed && opts.unprefixed.length ? ["", ...opts.unprefixed] : [];
+  const rec = (key: string, ns: string) => (ns ? recordOf(key, ns) : key);
+  const inNs = (ns: string) => (ns ? `in "${ns}"` : "as a key");
   for (const l1 of shared) {
     for (const l2 of shared) {
       if (l1 === l2) continue;
       for (const k1 of keys) {
         for (const k2 of keys) {
           if (k1 === k2) continue;
-          const a = tpl.get(recordOf(k1, l1))!;
-          const b = tpl.get(recordOf(k2, l2))!;
+          const a = tpl.get(rec(k1, l1))!;
+          const b = tpl.get(rec(k2, l2))!;
           if (!intersects(a, b)) continue;
           const order = compareRank(rankOf(a), rankOf(b));
           const winner = order < 0 ? k1 : k2;
-          if (
-            order === 0 ||
-            encodePath(recordOf(winner, l1)) !== encodePath(recordOf(winner, l2))
-          ) {
+          if (order === 0 || encodePath(rec(winner, l1)) !== encodePath(rec(winner, l2))) {
             throw routingError(
               pkg,
               "unprefixed_overlap",
-              `${keyAt(k1)} in "${l1}" ("${recordOf(k1, l1)}")`,
-              ` (${keyAt(k2)} in "${l2}", "${recordOf(k2, l2)}")`,
+              `${keyAt(k1)} ${inNs(l1)} ("${rec(k1, l1)}")`,
+              ` (${keyAt(k2)} ${inNs(l2)}, "${rec(k2, l2)}")`,
             );
           }
         }
