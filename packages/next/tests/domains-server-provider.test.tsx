@@ -11,11 +11,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
 
-const reads = vi.hoisted(() => ({ n: 0, origin: "https://b.test" as string | null }));
+const reads = vi.hoisted(() => ({ n: 0, origin: "b.test" as string | null }));
 vi.mock("next/headers", () => ({
   headers: async () => {
     reads.n++;
-    return new Headers(reads.origin === null ? {} : { "x-comvi-origin": reads.origin });
+    return new Headers(reads.origin === null ? {} : { "x-comvi-domain": reads.origin });
   },
 }));
 
@@ -25,8 +25,9 @@ const { defineRouting } = await import("../src/routing/defineRouting");
 const { domains } = await import("../src/routing/domains");
 
 const i18n = createI18n({ locale: "de", timeZone: "UTC" }) as ServerInstance;
+// de on both domains: the domain does not follow from the locale, the provider reads the request
 const DOMAINS = [
-  { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+  { domain: "a.test", defaultLocale: "en", locales: ["en", "de"] },
   { domain: "b.test", defaultLocale: "de", locales: ["de"] },
 ] as const;
 
@@ -47,17 +48,53 @@ describe("the server provider with domains", () => {
     const el = await unwrap(I18nProvider({ i18n, routing, children: "x" }) as El);
     expect(reads.n).toBe(1);
     expect(el.type).toBe(Boundary);
-    const props = el.props as { routing: object; dest: { t: Record<string, unknown[]> } };
+    const props = el.props as { routing: object; dest: { t: Record<string, unknown> } };
     expect(props.routing).not.toHaveProperty("use");
-    expect(props.dest.t.de![0]).toEqual({ d: "de" });
-    expect(props.dest.t.en![0]).toEqual({ d: "en", o: "https://a.test" });
+    expect(props.dest.t.de).toEqual({ d: "de" });
+    expect(props.dest.t.en).toEqual({ d: "en", o: "https://a.test" });
   });
 
   it("no header (a page rendered without the middleware): as without domains", async () => {
     reads.origin = null;
     const el = await unwrap(I18nProvider({ i18n, routing, children: "x" }) as El);
-    expect((el.props.dest as { t: Record<string, unknown[]> }).t.de![0]).toEqual({ d: "en" });
-    reads.origin = "https://b.test";
+    expect((el.props.dest as { t: Record<string, unknown> }).t.de).toEqual({ d: "en" });
+    reads.origin = "b.test";
+  });
+});
+
+describe("the server provider when every locale has exactly one domain (fix round 5)", () => {
+  const routing = defineRouting({
+    locales: ["en", "de", "fr"],
+    defaultLocale: "en",
+    domains: [
+      { domain: "a.test", defaultLocale: "en", locales: ["en", "fr"] },
+      { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+    ],
+    use: [domains],
+  });
+
+  it("reads no header (the page can stay static): the domain follows from the page's locale", () => {
+    reads.n = 0;
+    for (const [locale, home] of [
+      ["en", "a.test"],
+      ["fr", "a.test"],
+      ["de", "b.test"],
+    ] as const) {
+      const el = I18nProvider({
+        i18n: createI18n({ locale, timeZone: "UTC" }) as ServerInstance,
+        routing,
+        children: "x",
+      }) as El;
+      expect(el.type).toBe(Boundary);
+      const t = (el.props.dest as { t: Record<string, unknown> }).t;
+      // the page's own domain: its locales relative, the other's absolute
+      expect(JSON.stringify(t)).toContain(
+        home === "a.test"
+          ? '"de":{"d":"de","o":"https://b.test"}'
+          : '"en":{"d":"en","o":"https://a.test"}',
+      );
+    }
+    expect(reads.n).toBe(0);
   });
 });
 

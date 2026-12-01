@@ -1,10 +1,12 @@
 /**
  * The request header the middleware hands a Server Component the request's domain in (routing
- * contract 5.4): the origin (`https://example.de`) when the host is a configured domain, `""`
- * for another host (a client's own value is replaced); absent without `domains`. Read by the
- * server `<I18nProvider>` for the links it renders.
+ * contract 5.4): the CONFIGURED host of the request's domain (a token: never parsed for a scheme
+ * or an authority; the server maps it back to `routing.domains` and takes the protocol from its
+ * own rule), `""` for another host. The middleware replaces or removes a client's own value on
+ * every response it continues; a request it does not see (a path its matcher skips) may carry
+ * any value, which is then an unknown host.
  */
-export const ORIGIN_HEADER = "x-comvi-origin";
+export const DOMAIN_HEADER = "x-comvi-domain";
 
 /**
  * The deployment base path Next inlines into its bundles (`basePath` in next.config). A neutral

@@ -28,3 +28,9 @@ export const notAPlugin = defineRouting({
   defaultLocale: "en",
   use: [() => {}], // error: TS2322 Type '() => void' is not assignable to type 'RoutingPlugin'.
 });
+
+export const handMade = defineRouting({
+  locales: ["en"],
+  defaultLocale: "en",
+  use: [{ name: "domains" }], // error: TS2353 Object literal may only specify known properties, and 'name' does not exist in type 'RoutingPlugin'
+});

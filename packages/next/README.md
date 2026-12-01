@@ -784,7 +784,10 @@ hold an inner dot (`/v1.2`) and must not be another locale's code or prefix, in 
 ## Domains
 
 One host per group of locales: the data in the routing, the behaviour the `domains` function you
-add to its `use` (an app without it ships none of this code):
+add to its `use` (an app without it ships none of this code). Static rendering: when every locale
+is listed by exactly one domain, a page's domain follows from its locale and pages stay static;
+when a locale is listed by two domains, the links depend on the request's host, so no page under
+`<I18nProvider routing>` is static (it renders per request).
 
 ```ts title="src/i18n/routing.ts" check=group=next-d1
 import { defineRouting, domains } from "@comvi/next";
@@ -810,6 +813,9 @@ export default createMiddleware({
 });
 ```
 
+Keep `...(routing.use ?? [])`: a middleware whose `use` lacks `domains` while the routing has
+`domains` data throws when it is created, in every build.
+
 - **The host.** `Host`, compared exactly with its port and without case. `X-Forwarded-Host` (its
   first value) only with `trustForwardedHost: true` in `createMiddleware`, behind a proxy that
   sets it; otherwise a client would choose its domain. A host that is no configured domain is
@@ -830,15 +836,40 @@ export default createMiddleware({
   plain `<a>`: Next.js neither prefetches nor routes it, and nothing writes the cookie (the
   destination's middleware does); `push` and `replace` to it are full navigations
   (`location.assign`). The server `<I18nProvider>` tells the browser the request's domain, as data,
-  so the server HTML and the hydrated page have the same hrefs.
+  so the server HTML and the hydrated page have the same hrefs. A plain `next/link` to another
+  domain's locale (`/de/…` on example.com) is prefetched across origins and Next.js logs "Failed to
+  fetch RSC payload" before a full navigation: link locales with Comvi's `<Link>`.
 - **Canonical, hreflang and `x-default`** (`getAlternates()`, the `Link` header) are always on the
   locale's home, absolute; `x-default` is the top default's home. Under `"never"` hreflang stays:
   a URL shared by two locales of one domain names only that domain's default.
-- **Server helpers** take the host: `getPathname({ locale, href, domain })` and
-  `redirect({ href, locale, domain })` (`domain: (await headers()).get("host")`); without it, as
-  without domains. Absolute URLs are `https:` (`http:` from a development server).
-- `false` for the top default or a domain's default is `domain_default_false` (those defaults
-  share the unprefixed URLs); for another locale it works.
+- **Server helpers** `getPathname()` and `redirect()` take the request's host as `domain`: a
+  locale that domain serves gets a relative URL, another the locale's home, absolute. Without
+  `domain`, or with a host that is no configured domain (a development build warns), every URL is
+  the locale's home, absolute: always the right language, one hop longer than needed at most.
+  Pass the host the middleware reads (`X-Forwarded-Host` only if you set `trustForwardedHost`):
+
+  ```ts title="src/i18n/pathname.ts" check=group=next-d1
+  import { headers } from "next/headers";
+  import { createGetPathname } from "@comvi/next";
+  import { routing } from "./routing";
+
+  const getPathname = createGetPathname(routing);
+
+  export async function germanAbout() {
+    const h = await headers();
+    // with trustForwardedHost: h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("host")
+    const domain = h.get("host") ?? undefined;
+    return getPathname({ locale: "de", href: "/about", domain });
+  }
+  ```
+
+  Absolute URLs are `https:`, and `http:` from a development server, the middleware's and the
+  links' too (a development server with `--experimental-https` gets `http:` URLs to another domain).
+
+- `false` is `domain_default_false` for a locale that is the top `defaultLocale` or a domain's
+  default when those defaults are two or more different locales (they then share the unprefixed
+  URLs); with one default for every domain (`{ en: false }` on a single-language setup) it is
+  accepted as without domains, and for any other locale it works.
 - `localePrefix` per domain is not available in 0.8 (`later`).
 
 Limits:
@@ -847,9 +878,17 @@ Limits:
   pages under it render per request. A page Next.js renders without the middleware (a static
   export, `force-static`) has the links of an unknown host. `output: "export"` with domains is a
   build error (`domain_static`): static files have no middleware to read the host.
+- With `cacheComponents` (Next.js 16), a locale listed by two domains makes the provider read the
+  request outside a `<Suspense>`: the build reports a blocking route. Wrap `<I18nProvider>` in
+  `<Suspense>` there, or list each locale on one domain (then nothing is read and the pages
+  prerender).
 - The routing object holds `use`, a list of functions: a Client Component cannot receive it as a
   prop. `<I18nProvider routing>` hands the browser the routing without it; pass a Client
   Component only the fields it reads.
+- The server `<I18nProvider>` learns the request's domain from the middleware, as the name of a
+  configured domain (never a URL). A page the middleware's matcher skips (a path with a dot,
+  under the documented matcher) gets the links of an unknown host; a client can at most name
+  another configured domain there, which changes only which of the correct URLs are relative.
 - A `localeCookie.domain` shared by domains that serve different locales (`.example.com` for
   `fr.example.com` and `de.example.com`) lets a visit to one overwrite the preference the other
   recorded.
@@ -955,6 +994,12 @@ to the wrong page. The codes:
 | `link_origin`          | must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers                   |
 | `use_missing`          | is set, but `use` does not have the function that implements it: import it from the same entry and add it                                                         |
 | `no_url`               | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
+
+One code is this package's own:
+
+| Code               | The option or `pathnames` entry …                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next…`): the routing would never answer its URLs |
 
 ## Troubleshooting
 

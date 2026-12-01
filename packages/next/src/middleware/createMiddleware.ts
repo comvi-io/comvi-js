@@ -31,7 +31,8 @@ import {
   type RoutingPlugin,
 } from "@comvi/locale-routing";
 import type { MiddlewareConfig, LocaleDetectionSource } from "./types";
-import { ORIGIN_HEADER } from "../routing/headers";
+import { checkReserved } from "../routing/reserved";
+import { DOMAIN_HEADER, helperProtocol } from "../routing/headers";
 
 declare const __DEV__: boolean;
 
@@ -104,6 +105,14 @@ export function createMiddleware(config: MiddlewareConfig) {
   // `alternateLinks`), set up once; an app without them imports none of their code.
   const use = config.use as readonly RoutingPlugin[] | undefined;
   if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
+  // In every build (fix round 2): `domains` data without its plugin in the middleware's `use`
+  // (a forgotten `...(routing.use ?? [])`) would serve production without the domains.
+  else if (
+    config.domains &&
+    config.domains.length &&
+    !(use || []).some((p) => p.name === "domains")
+  )
+    throw new Error("[@comvi/next] `domains` (use_missing).");
   const plugins = routingPlugins(
     use,
     {
@@ -117,6 +126,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   const unprefixed = plugins.unprefixed;
   if (__DEV__) {
     checkLocalePrefixes(config.localePrefixes, locales, "@comvi/next");
+    checkReserved(config);
     validatePathnames(config.pathnames, locales, "@comvi/next", {
       emptyRest: false,
       unprefixed,
@@ -137,7 +147,7 @@ export function createMiddleware(config: MiddlewareConfig) {
   /**
    * A redirect's URL: `pathname` (generated, no base path) and `search` on the request's
    * origin and base path. Without `trailingSlash` it is Next's own URL object, which keeps the
-   * slash the request carried (lot B, unchanged); with it, a plain URL, so the slash is the
+   * slash the request carried; with it, a plain URL, so the slash is the
    * policy's (Next's URL object would put back the request's).
    */
   const locationOf = (request: NextRequest, pathname: string, search: string): URL | string => {
@@ -163,7 +173,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     const pathname = rawPathname.includes("//") ? rawPathname.replace(/\/{2,}/g, "/") : rawPathname;
 
     if (shouldSkipPath(pathname)) {
-      return NextResponse.next();
+      return NextResponse.next(forward(request));
     }
 
     const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
@@ -179,8 +189,8 @@ export function createMiddleware(config: MiddlewareConfig) {
     // every URL of this request, from the plugins; without `domains`, nothing.
     const info = {
       header: (name: string) => request.headers.get(name),
-      // https; in development the request's own (5.4)
-      protocol: isDev ? request.nextUrl.protocol : "https:",
+      // https; http: in development: one rule with the server helpers and the provider
+      protocol: helperProtocol(),
       basePath: request.nextUrl.basePath,
     };
     const scope = plugins.scope(info);
@@ -241,7 +251,7 @@ export function createMiddleware(config: MiddlewareConfig) {
           locale,
         );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
-          return NextResponse.next();
+          return NextResponse.next(forward(request));
         // 5.9, the redirect to a page outside i18n: it writes no cookie, so the status follows
         // how the locale the path was read in was chosen.
         return NextResponse.redirect(
@@ -283,12 +293,15 @@ export function createMiddleware(config: MiddlewareConfig) {
       away.headers.set(LOCALE_HEADER, locale);
       return away;
     }
-    const requestHeaders = new Headers(request.headers);
+    const requestHeaders = forward(request).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
     // 5.4: the request's domain for the links a Server Component renders (the `domains`
-    // plugin's: a configured domain's origin, else ""), replacing a client's own value.
+    // plugin's scope: the configured origin of the request's domain, else ""), sent as a TOKEN,
+    // the configured host only (the server maps it back to `routing.domains`, never parses a
+    // URL out of a header); a client's own value is removed above.
     const origin = scope.origin;
-    if (origin !== undefined) requestHeaders.set(ORIGIN_HEADER, origin);
+    if (origin !== undefined)
+      requestHeaders.set(DOMAIN_HEADER, origin && origin.slice(origin.indexOf("//") + 2));
     // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix_and_default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);
@@ -456,19 +469,29 @@ function shouldSkipPath(pathname: string): boolean {
 
 /**
  * The 404 of routing contract 5.3: a rewrite to Next's own `/_not-found` route, the app's
- * root not-found with status 404 for a document, an RSC and a prefetch request (probe 1 of
- * lot C1-Next, Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
+ * root not-found with status 404 for a document, an RSC and a prefetch request (probed on
+ * Next 15 and 16; every other "missing" path is an app catch-all's). No cookie;
  * the locale header names the locale the request selected.
  */
 function notFound(request: NextRequest, locale: string): NextResponse {
   // A plain URL: Next's URL object would put back the request's trailing slash.
   const { basePath, search } = request.nextUrl;
   const url = new URL(basePath + "/_not-found" + search, request.url);
-  const headers = new Headers(request.headers);
-  headers.set(LOCALE_HEADER, locale);
-  const response = NextResponse.rewrite(url, { request: { headers } });
+  const init = forward(request);
+  init.request.headers.set(LOCALE_HEADER, locale);
+  const response = NextResponse.rewrite(url, init);
   response.headers.set(LOCALE_HEADER, locale);
   return response;
+}
+
+/**
+ * The request headers a continued response forwards: the request's, without a client's own
+ * domain header (5.4: only this middleware names the request's domain to Server Components).
+ */
+function forward(request: NextRequest): { request: { headers: Headers } } {
+  const headers = new Headers(request.headers);
+  headers.delete(DOMAIN_HEADER);
+  return { request: { headers } };
 }
 
 /** Drop a single trailing slash; the root path keeps its only slash. */

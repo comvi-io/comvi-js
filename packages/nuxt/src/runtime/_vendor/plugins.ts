@@ -25,7 +25,7 @@ export interface PluginRouting extends RoutingShape {
   readonly domains?: readonly DomainConfig[];
   /** an adapter option (5.4): read `X-Forwarded-Host` */
   readonly trustForwardedHost?: boolean;
-  /** the plugins (review S3: a key of the routing object; the middleware adds its own) */
+  /** the plugins (a key of the routing object; the middleware adds its own) */
   readonly use?: readonly RoutingPlugin[];
 }
 
@@ -120,7 +120,7 @@ export interface RoutingPlugins {
 
 /**
  * Check `use` against the routing (development and build only; it imports no plugin code):
- * each entry one of the built-in plugin values (by the internal brand, review N5); in the
+ * each entry one of the built-in plugin values (by the internal brand); in the
  * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
  * (`alternateLinks`: `use_place`); `domains` data without the `domains` plugin is
  * `use_missing` (5.12: the data stays in the routing, the behaviour is imported). Then each
@@ -154,7 +154,7 @@ export function checkUse(
 }
 
 /**
- * THE destination function of a routing for URL producers (review S3): the `destOf` of the first
+ * THE destination function of a routing for URL producers: the `destOf` of the first
  * plugin in `routing.use` that has one (the `domains` plugin), for a request on `host`; else
  * `undefined` (no domains: no `dest`). The client passes the page's host, the server the
  * request's (`requestHost`), and `protocol` (`"https:"`; in development the request's).

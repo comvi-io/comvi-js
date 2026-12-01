@@ -8,7 +8,7 @@ import type { GetI18n } from "@comvi/next";
 
 declare const getI18n: GetI18n;
 declare const maybe: "shop" | undefined;
- 
+
 declare const loose: any;
 
 export async function server(): Promise<void> {

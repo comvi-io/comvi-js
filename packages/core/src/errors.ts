@@ -55,9 +55,8 @@ const printable = (cause: unknown): string => {
 
 /**
  * The reporter used when none is configured: development `console.error` for every report it
- * receives — the instance reports a read diagnostic once and a load failure per event (lot K1
- * D1–D4), so nothing is remembered here: a server's next request prints its own; production
- * silent.
+ * receives — the instance reports a read diagnostic once and a load failure per event, so
+ * nothing is remembered here: a server's next request prints its own; production silent.
  */
 export const defaultOnError: OnError = !__DEV__
   ? noop

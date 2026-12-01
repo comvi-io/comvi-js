@@ -7,6 +7,8 @@ import {
   oneLocalePerUrl,
   outsideI18n,
   formatUrl,
+  routingDest,
+  type PluginRouting,
   extractLocaleFromPath,
   localizedRef,
   pageUrl,
@@ -26,6 +28,7 @@ import {
 } from "@comvi/locale-routing";
 import type { Href, HrefObject, LocaleParamsValue, Routing } from "./types";
 import type { DestOf } from "./context";
+import { basePath, helperProtocol } from "./headers";
 import { getSwitchRouting } from "./localeSwitch";
 
 declare const __DEV__: boolean;
@@ -113,6 +116,29 @@ const withoutDots = (path: string): string => {
   return "/" + out.join("/");
 };
 
+/**
+ * The destinations of a server helper (`getPathname`, `redirect`) for the request's host `domain`
+ * (5.4): with a CONFIGURED domain, the domain's (relative where it serves the locale); without
+ * one, or with another host, each locale's HOME, absolute (always the right language: a
+ * relative URL would be read by whatever host the page is on). `undefined` without domains. A
+ * development build warns once for a host that is no configured domain.
+ */
+export function helperDestOf(routing: Routing, domain: string | undefined): DestOf | undefined {
+  const shape = routing as unknown as PluginRouting;
+  const known = domain
+    ? (routing.domains || []).find((d) => d.domain.toLowerCase() === domain.toLowerCase())
+    : undefined;
+  const destOf = routingDest(shape, known && known.domain, helperProtocol(), basePath());
+  if (!destOf || known) return destOf;
+  if (__DEV__ && domain && !warned.has(`domain\n${domain}`)) {
+    warned.add(`domain\n${domain}`);
+    console.warn(
+      `[@comvi/next] "${domain}" is not a configured domain: the URL is the locale's home, absolute.`,
+    );
+  }
+  return (locale) => destOf(locale, 2);
+}
+
 /** Development only: the hrefs already warned about (once each). */
 const warned = new Set<string>();
 
@@ -198,7 +224,7 @@ function templateUrl(
 }
 
 /**
- * THE normalization of an object href (fix round item 6), for `<Link>`, the router,
+ * THE normalization of an object href, for `<Link>`, the router,
  * `getPathname` and `getAlternates` alike: the pathname without its own `?`/`#` part; the
  * suffix from that part, then `query` (or `search`) joined with `&`, then `hash` (else the
  * pathname's own); one trailing slash kept as written.
@@ -261,8 +287,8 @@ function formatQuery(query: HrefObject["query"]): string {
 }
 
 /**
- * `""` (a string, or an object href whose `pathname` is `""`) is "no URL" (lot D2 fix round
- * S5): what the path functions return where a page has none. It stays `""` through every API,
+ * `""` (a string, or an object href whose `pathname` is `""`) is "no URL":
+ * what the path functions return where a page has none. It stays `""` through every API,
  * so it never becomes the home page; the root is written `"/"`.
  */
 export const isNoUrl = (href: unknown): boolean =>

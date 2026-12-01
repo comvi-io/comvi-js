@@ -126,6 +126,11 @@ async function overHttp(context: BrowserContext) {
 const on = (host: string, path: string) =>
   new RegExp(`^https?://${host.replace(/\./g, "\\.")}${path}$`);
 
+// A routed request still in flight when a test ends belongs to no test: drop the routes first.
+test.afterEach(async ({ context }) => {
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 const hydrated = (page: Page) => expect(page.locator("html[data-hydrated]")).toHaveCount(1);
 
 test("5.4: /fr/… on a foreign domain is ONE 307 to fr's home, prefixed, without a cookie or Link", async () => {
@@ -286,4 +291,31 @@ test("5.4: hostile hosts never produce a Location or Link URL outside the config
             expect(HOSTS.has(url.host), `${host} ${xfh} ${path}: ${url.href}`).toBe(true);
         }
   expect(cross).toBeGreaterThan(0);
+});
+
+test("5.1 × 5.4: createRedirect from a Server Action to another domain's locale lands there", async ({
+  page,
+  context,
+}) => {
+  await overHttp(context);
+  await page.goto(`http://${A}/r/away`);
+  await hydrated(page);
+  await page.getByTestId("redirect-away").click();
+  await page.waitForURL(on(B, "/fr/p/about"));
+  await expect(page.getByTestId("nav-locale")).toHaveText("fr");
+});
+
+test("5.2 × 5.4: <LocaleParams> translated slugs: the switch to another domain's locale is absolute with its slug", async ({
+  page,
+}) => {
+  await page.goto(`http://${A}/p/post/hello`);
+  await hydrated(page);
+  await expect(page.getByTestId("sls-de")).toHaveAttribute(
+    "href",
+    `https://${B}/de/p/beitrag/hallo`,
+  );
+  await expect(page.getByTestId("sls-fr")).toHaveAttribute(
+    "href",
+    `https://${B}/fr/p/post/bonjour`,
+  );
 });

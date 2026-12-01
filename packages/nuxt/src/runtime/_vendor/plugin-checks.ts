@@ -13,7 +13,7 @@ const DOMAIN_KEYS = ["domain", "defaultLocale", "locales"];
 const NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i;
 
 /**
- * Why a configured host can never be a browser's `Host` (review N2), or `undefined` when it can:
+ * Why a configured host can never be a browser's `Host`, or `undefined` when it can:
  * an ASCII name (non-ASCII: punycode) or a bracketed IPv6 address as a URL writes it, with an
  * optional port 1–65535 that is not a scheme's own (80, 443: a browser never sends it). `""`:
  * not a host at all.
@@ -123,7 +123,7 @@ const ORIGIN =
   /^https?:\/\/[a-z0-9.-]+(?::(\d{1,5}))?$|^https?:\/\/\[[0-9a-f:]+\](?::(\d{1,5}))?$/i;
 
 /**
- * The configuration check of `alternateLinks` (5.9, review S5; development and build, called by
+ * The configuration check of `alternateLinks` (5.9; development and build, called by
  * {@link checkUse} and Nuxt's module, never shipped by the plugin value): without `domains`,
  * `origin` an `http(s)` origin with no path and no scheme's own port; with them, no `origin`.
  * Else `link_origin`, at `place`: how the adapter's app writes the option (Next's

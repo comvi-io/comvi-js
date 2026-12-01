@@ -198,8 +198,7 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
 - **5.4, 5.6, 5.9 `Link`, 5.11 in Next (2026-12-01).** The answers are the core's, the same as
   Nuxt's (the shared matrix's D1 rows run in Next). Next-specific, recorded:
   - Next has no build-time view of the request's host in the browser: the server
-    `<I18nProvider>` reads the domain the middleware hands over (`x-comvi-origin`, a configured
-    domain's origin or `""`) and gives the browser a table of destinations, data only, so the
+    `<I18nProvider>` reads the domain the middleware hands over (`x-comvi-domain`: a token, the configured host of the request's domain or `""`, mapped back to `routing.domains` on the server, never parsed for a scheme or an authority) and gives the browser a table of destinations, data only, so the
     server HTML and the hydrated page agree and the browser ships no domains code. A page under it
     renders per request with domains (named limit); Nuxt reads `useRequestURL()`.
   - The routing object carries `use` (functions): `<I18nProvider routing>` hands the browser the

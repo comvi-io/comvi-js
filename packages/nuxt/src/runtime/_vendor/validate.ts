@@ -135,7 +135,7 @@ export function routingError(
   return error;
 }
 
-/** How the adapter reads templates (design note B.0 H7). */
+/** How the adapter reads templates. */
 export interface ValidateOptions {
   /** `[...name]` also matches zero segments, and the grammar is Nuxt's (`[[name]]`, no `[[...name]]`). */
   emptyRest: boolean;
@@ -147,7 +147,7 @@ export interface ValidateOptions {
    */
   prefixes?: Readonly<Record<string, string>>;
   /**
-   * 5.4 (review S1): the domains and the top `defaultLocale`, so that a `false` for a default
+   * 5.4: the domains and the top `defaultLocale`, so that a `false` for a default
    * without a prefix names the domain(s) it is the default of (`domain_default_false`).
    */
   domains?: readonly { readonly domain: string; readonly defaultLocale: string }[];
@@ -181,7 +181,7 @@ const fillT = (t: Template, c: Record<string, string>): string[] => [
   ...(c[t.n] !== undefined && t.t ? c[t.n]!.split("/") : []),
 ];
 
-/** Do two templates match at least one common URL (design note B.1)? */
+/** Do two templates match at least one common URL? */
 export function intersects(a: Template, b: Template): boolean {
   if (import.meta.dev !== false) routingWork.pairs++;
   const [aLo, aHi] = lengths(a);
@@ -587,7 +587,7 @@ export function validatePathnames(
  * it must agree with `trailingSlash`, or every generated URL takes one more hop.
  * `framework` undefined: not known here (or it redirects nothing), nothing to check. `ours`
  * undefined is "as written", which agrees only with a framework that adds no slash: the
- * framework's `true` with ours unset is a mismatch too (lot D2 fix round N3). `setting` names
+ * framework's `true` with ours unset is a mismatch too. `setting` names
  * the framework's option in the message.
  */
 export function checkFrameworkSlash(

@@ -53,11 +53,11 @@ export const prefixOf = (locale: string, prefixes?: LocalePrefixes): string => {
   return typeof custom === "string" ? custom.slice(1) : locale;
 };
 
-/** 0 = no prefix; 1 = prefix required; 2 = both valid, the unprefixed URL is public (D1). */
+/** 0 = no prefix; 1 = prefix required; 2 = both valid, the unprefixed URL is public. */
 export type PrefixUse = 0 | 1 | 2;
 
 /**
- * Does a URL in this mode carry the locale's prefix (design note A.2)? THE policy: the one
+ * Does a URL in this mode carry the locale's prefix? THE policy: the one
  * table of the modes, and the only place a mode string other than `"never"` is compared.
  * `isDefault`: the locale is the one without a prefix at the destination ({@link impliedLocale}).
  *
@@ -99,7 +99,7 @@ export const impliesDefault = (mode: LocalePrefixMode): boolean =>
 
 /**
  * `U` of design note B.1: the locales that share the one unprefixed route table, every locale
- * under `never` (domains add their defaults in D1); `undefined` otherwise. The SAME list goes
+ * under `never` (the domains plugin adds their defaults); `undefined` otherwise. The SAME list goes
  * to `validatePathnames` (`opts.unprefixed`) and `resolvePath` (`unprefixed`).
  */
 export const unprefixedLocales = (
@@ -107,7 +107,7 @@ export const unprefixedLocales = (
   locales: readonly string[],
 ): readonly string[] | undefined => (mode === "never" ? locales : undefined);
 
-/** Where a URL is going, chosen before the prefix decision (D1). Absent: this host, no domains. */
+/** Where a URL is going, chosen before the prefix decision. Absent: this host, no domains. */
 export interface Dest {
   /** the locale that is unprefixed at the destination */
   readonly d: string;
@@ -116,7 +116,7 @@ export interface Dest {
 }
 /** 0 = navigate; 1 = named switch to a locale; 2 = SEO (canonical, hreflang, `Link`). */
 export type UrlOp = 0 | 1 | 2;
-/** D1, in `domains.ts`. Without domains the adapters pass no `dest`. */
+/** In `domains.ts`. Without domains the adapters pass no `dest`. */
 export type DestOf = (locale: string, op: UrlOp) => Dest;
 
 /** The routing the URL generator reads. */
@@ -125,7 +125,7 @@ export interface RoutingShape {
   readonly localePrefix: LocalePrefixMode;
   /**
    * The configured locales. Given, {@link pageUrl} drops a URL whose first segment the
-   * middleware would read as a locale prefix (C1 review S2); absent, it cannot.
+   * middleware would read as a locale prefix; absent, it cannot.
    */
   readonly locales?: readonly string[];
   /**
@@ -139,7 +139,7 @@ export interface RoutingShape {
 }
 
 /**
- * THE policy "which locale has no prefix": the destination's (D1), else the default.
+ * THE policy "which locale has no prefix": the destination's, else the default.
  * Every prefix decision reads it here, through {@link finishUrl}.
  */
 export const impliedLocale = (routing: RoutingShape, dest?: Dest): string =>
@@ -148,7 +148,7 @@ export const impliedLocale = (routing: RoutingShape, dest?: Dest): string =>
 export interface FinishOptions {
   /** default 0 */
   op?: UrlOp;
-  /** D1 */
+  /** where the URL goes (the domains plugin's) */
   dest?: Dest;
   /** the logical path is "/" (remembered before prefixing; stage 5 reads the path itself) */
   root?: boolean;
@@ -307,7 +307,7 @@ function urlPath(
 
 /**
  * {@link pageUrl} without translated values: the same URL, `""` where it has none. For the Edge
- * middleware's `Link` header (D1): it brings no parameter encoder, values or error text.
+ * middleware's `Link` header: it brings no parameter encoder, values or error text.
  */
 export function plainPageUrl(
   c: CompiledPathnames,
@@ -321,7 +321,7 @@ export function plainPageUrl(
 }
 
 /**
- * Does the page have a URL in `locale` for operation `op` (default 0) at destination `dest` (D1,
+ * Does the page have a URL in `locale` for operation `op` (default 0) at destination `dest` (
  * the domains plugin's)? Exactly `pageUrl(c, routing, ref, locale, { op, dest }) !== ""` (no
  * translated values): `false` where the
  * page is `false` in the locale, for a page outside i18n under a switch or SEO, where its URL
@@ -438,7 +438,7 @@ export function setQueryParamInSuffix(
 
 /**
  * The prefix of a path in a mode, without a map or a destination: {@link finishUrl} for
- * navigation. For lot A's callers (Nuxt's runtime, Next without `pathnames`).
+ * navigation. For the callers without a map (Nuxt's runtime, Next without `pathnames`).
  */
 export function prefixPath(
   path: string,
@@ -461,7 +461,7 @@ export function prefixPath(
  * `as-needed` or any locale under `never`, the destination's prefix drop that records the choice
  * (the named switch's redirect); one under `always` and `prefix_and_default`.
  *
- * It is always 307, `redirectStatusCode` notwithstanding (review N1): the locale may come from
+ * It is always 307, `redirectStatusCode` notwithstanding: the locale may come from
  * the path, but the destination's next response may drop that prefix and write the cookie, which
  * a cached permanent redirect would shortcut on a later visit; a second status rule for this one
  * case is not worth it. In this module (not `domains.ts`), so the base middleware reaches it

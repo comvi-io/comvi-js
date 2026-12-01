@@ -79,6 +79,19 @@ const D2_ENV = { COMVI_E2E_D2: "1", NEXT_PUBLIC_COMVI_E2E_D2: "1" };
 export const D1_PORT = 45871;
 const D1_ENV = { NEXT_PUBLIC_COMVI_E2E_D1: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
 const D1P_ENV = { NEXT_PUBLIC_COMVI_E2E_D1P: "1" };
+const D1M_ENV = { NEXT_PUBLIC_COMVI_E2E_D1M: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
+
+/**
+ * Lot D1 fix round 5: the prerendered routes of a build (`prerender-manifest.json`). The domains
+ * variant whose every locale has one domain prerenders what the main build does: its provider
+ * reads no request header.
+ */
+export function prerenderedRoutes(nextDir) {
+  const file = path.join(nextDir, "prerender-manifest.json");
+  return fs.existsSync(file)
+    ? Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).routes ?? {}).sort()
+    : null;
+}
 /** `createRedirect` (5.1) in the main build: a Server Component and a Route Handler. */
 function nextChecks() {
   return [
@@ -1864,8 +1877,20 @@ async function smoke(name) {
       name: "the domains variant's middleware chunk has no core instance code and no next/headers",
       problems: middlewareChunkProblems(path.join(dir, ".next-d1")),
     });
+    {
+      const main = prerenderedRoutes(path.join(dir, ".next"));
+      const d1 = prerenderedRoutes(path.join(dir, ".next-d1"));
+      results.push({
+        name: "the domains variant (every locale on one domain) prerenders what the main build does",
+        problems:
+          main && d1 && main.length > 0 && JSON.stringify(main) === JSON.stringify(d1)
+            ? []
+            : [`main ${JSON.stringify(main)} vs the domains variant ${JSON.stringify(d1)}`],
+      });
+    }
     for (const [label, env, spec, host, fixed] of [
       ["D1 domains", D1_ENV, "next-d1.spec.ts", "a.localhost", true],
+      ["D1 a locale on two domains", D1M_ENV, "next-d1m.spec.ts", "a.localhost", true],
       ["D1 prefix_and_default", D1P_ENV, "next-d1p.spec.ts", "localhost", false],
     ]) {
       let server;
@@ -2033,6 +2058,7 @@ async function main() {
       for (const [label, env, out] of [
         ["D1 domains", D1_ENV, ".next-d1"],
         ["D1 prefix_and_default", D1P_ENV, ".next-d1p"],
+        ["D1 a locale on two domains", D1M_ENV, ".next-d1m"],
       ]) {
         fs.rmSync(path.join(dir, out), { recursive: true, force: true });
         const built = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {

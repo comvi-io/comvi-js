@@ -55,7 +55,7 @@ export type Params = Readonly<Record<string, unknown>>;
 export interface Env {
   /** Error sink; `defaultOnError` when absent. */
   r?: OnError;
-  /** The namespace of the message rendered: the `ns` of its reports (lot K1 D5). */
+  /** The namespace of the message rendered: the `ns` of its reports. */
   n?: string;
   /**
    * Joiner: what a tag handler receives as its children, from their parts. A

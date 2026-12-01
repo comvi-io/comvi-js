@@ -168,6 +168,7 @@ describe("routing configuration checks in the built files", () => {
       (p: Plugins) => ({ domains: DOMAINS, use: [p.domains], pathnames: { "/x": { de: false } } }),
     ],
     ["use_missing", (_: Plugins) => ({ domains: DOMAINS })],
+    ["reserved_segment", (_: Plugins) => ({ localePrefixes: { de: "/api" } })],
     ["use_place", (p: Plugins) => ({ use: [p.alternateLinks({ origin: "https://a.test" })] })],
     ["invalid_value", (_: Plugins) => ({ use: [{ name: "domains", setup: () => ({}) }] })],
   ])(
@@ -178,7 +179,9 @@ describe("routing configuration checks in the built files", () => {
       duringBuild();
       expect(await call("index.server.js", "defineRouting", config)).toContain(`(${code})`);
       expect(await call("index.js", "defineRouting", config)).toBe("no error");
-      expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
+      // (`use_missing` is the one the production middleware throws too: fix round 2, below)
+      if (code !== "use_missing")
+        expect(await call("middleware.js", "createMiddleware", config)).not.toContain(`(${code})`);
     },
   );
 
@@ -194,6 +197,58 @@ describe("routing configuration checks in the built files", () => {
     };
     expect(await call("index.server.js", "defineRouting", config)).toBe(
       '[@comvi/next] `domains` (domain_static) (next.config `output: "export"`).',
+    );
+  });
+
+  // Fix round 2: a forgotten spread of the routing's `use` (`createMiddleware({ ...routing, use:
+  // [alternateLinks()] })`) would run production without the domains behaviour: it throws at
+  // creation in every build, the production one with the code.
+  it("domains without the domains plugin in the middleware's use throws at creation, in production too", async () => {
+    const prod = await builtPlugins();
+    const config = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      domains: DOMAINS,
+      use: [prod.alternateLinks()],
+    };
+    expect(await call("middleware.js", "createMiddleware", config)).toBe(
+      "[@comvi/next] `domains` (use_missing).",
+    );
+    const dev = await builtPlugins(".dev");
+    expect(
+      await call("middleware.dev.js", "createMiddleware", {
+        ...config,
+        use: [dev.alternateLinks()],
+      }),
+    ).toContain("`use` does not have the function that implements it");
+    expect(
+      await call("middleware.js", "createMiddleware", { ...config, use: [prod.domains] }),
+    ).toBe("no error");
+  });
+
+  // Fix round 9: a malformed origin in production fails safe: no header (development throws).
+  it("alternateLinks with a malformed origin in production sends no Link header", async () => {
+    const prod = await builtPlugins();
+    const { createMiddleware } = (await import(path.join(packageRoot, "dist/middleware.js"))) as {
+      createMiddleware: (c: unknown) => (r: unknown) => Response;
+    };
+    const { NextRequest } = await import("next/server");
+    for (const origin of ["x.test", "https://x.test/", "https://x.test/base", "javascript:x"]) {
+      const mw = createMiddleware({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        use: [prod.alternateLinks({ origin })],
+      });
+      const response = mw(new NextRequest("https://x.test/about"));
+      expect(response.headers.get("link"), origin).toBeNull();
+    }
+    const good = createMiddleware({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      use: [prod.alternateLinks({ origin: "https://x.test" })],
+    });
+    expect(good(new NextRequest("https://x.test/about")).headers.get("link")).toContain(
+      "<https://x.test/about>",
     );
   });
 

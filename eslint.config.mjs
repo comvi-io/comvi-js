@@ -32,6 +32,7 @@ export default [
       "**/.next-d2/**",
       "**/.next-d1/**",
       "**/.next-d1p/**",
+      "**/.next-d1m/**",
       "**/.nuxt/**",
       "**/.output/**",
       "**/.svelte-kit/**",

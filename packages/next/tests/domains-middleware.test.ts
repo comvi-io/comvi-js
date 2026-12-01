@@ -49,7 +49,7 @@ function hit(
     url: location ? new URL(location) : null,
     rewrite: response.headers.get("x-middleware-rewrite"),
     locale: response.headers.get("x-comvi-locale"),
-    origin: response.headers.get("x-middleware-request-x-comvi-origin"),
+    origin: response.headers.get("x-middleware-request-x-comvi-domain"),
     cookie: response.cookies.get("comvi_locale")?.value ?? null,
     link: response.headers.get("link"),
   };
@@ -208,23 +208,29 @@ describe("5.4: the middleware", () => {
     expect(hit({ ...D, detectLocale: () => "xx" }, "/about", "b.test").locale).toBe("de");
   });
 
-  it("in development the redirect's protocol is the request's; the base path is kept", () => {
+  it("in development the redirect's protocol is http: as the server helpers' (one rule); the base path is kept", () => {
     vi.stubEnv("NODE_ENV", "development");
     const r = hit(D, "/fr/about", "b.test", { basePath: "/base", url: "http://b.test" });
     expect(r.location).toBe("http://c.test:8080/base/fr/about");
+    // a development server over https (`next dev --experimental-https`): the same rule (named limit)
+    expect(hit(D, "/fr/about", "b.test", { url: "https://b.test" }).location).toBe(
+      "http://c.test:8080/fr/about",
+    );
     vi.unstubAllEnvs();
     expect(hit(D, "/fr/about", "b.test", { url: "http://b.test" }).location).toBe(
       "https://c.test:8080/fr/about",
     );
   });
 
-  it("the host reaches Server Components (x-comvi-origin) only as a configured domain", () => {
-    expect(hit(D, "/about", "b.test").origin).toBe("https://b.test");
+  it("the host reaches Server Components (x-comvi-domain) only as a configured domain", () => {
+    expect(hit(D, "/about", "b.test").origin).toBe("b.test");
     expect(
-      hit(D, "/about", "evil.test", { headers: { "x-comvi-origin": "https://evil.test" } }).origin,
+      hit(D, "/about", "evil.test", { headers: { "x-comvi-domain": "https://evil.test" } }).origin,
     ).toBe("");
-    // without domains the header is not this middleware's to set
-    expect(hit(BASE, "/about", "b.test").origin).toBeNull();
+    // without domains the middleware names no domain (and drops a client's value)
+    expect(
+      hit(BASE, "/about", "b.test", { headers: { "x-comvi-domain": "a.test" } }).origin,
+    ).toBeNull();
   });
 
   it.each([
