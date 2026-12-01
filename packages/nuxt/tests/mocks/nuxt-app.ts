@@ -368,6 +368,7 @@ export function resetMocks() {
     "_comviTargetEnds",
     "_processingMiddleware",
     "payload",
+    "ssrContext",
   ])
     delete (mockNuxtApp as Record<string, unknown>)[key];
   cookieStore.clear();

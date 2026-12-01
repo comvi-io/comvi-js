@@ -47,7 +47,11 @@ declare module "#app" {
      * per-request instance to the Nitro teardown through this event's context.
      * Nuxt's own type has `event` required; optional is the safer shim.
      */
-    ssrContext?: { event?: import("h3").H3Event; url?: string; [key: string]: unknown };
+    ssrContext?: {
+      event?: import("h3").H3Event & { node?: { req?: { url?: string } } };
+      url?: string;
+      [key: string]: unknown;
+    };
     hook(name: string, callback: (...args: unknown[]) => unknown): void;
     $i18n: import("@comvi/vue").VueI18n;
     isHydrating?: boolean;
@@ -82,6 +86,7 @@ declare module "#app" {
     to: string,
     options?: {
       redirectCode?: number;
+      external?: boolean;
     },
   ): unknown;
   export function useRoute(): NuxtRouteLike;

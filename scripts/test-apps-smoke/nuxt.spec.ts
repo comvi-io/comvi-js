@@ -1060,10 +1060,6 @@ const PATHNAMES: Array<{
     params: {},
     final: UK_ABOUT,
     redirects: 1,
-    // The server hands Nuxt's router and the middleware the path decoded (observed on Nuxt
-    // 3.21 and 4.6): the page is served as asked. In the browser the router gets the escape
-    // as written and the middleware redirects it once to the registered form.
-    entry: { final: UK_ABOUT.toLowerCase(), redirects: 0 },
   },
   {
     url: "/de/artikel/a%2Fb",
@@ -1072,15 +1068,21 @@ const PATHNAMES: Array<{
     final: "/de/artikel/a%2Fb",
     redirects: 0,
   },
-  // fix round A1: another spelling of the static page's URL goes to it (the [slug] page never
-  // renders). The server hands Nuxt the path decoded: served as asked.
+  // fix rounds A1 and 2 B-1: another spelling of the static page's URL goes to it (the [slug]
+  // page never renders), on direct entry as on a client navigation.
   {
     url: "/de/artikel/%6Eeu",
     page: "/blog/new",
     params: {},
     final: "/de/artikel/neu",
     redirects: 1,
-    entry: { final: "/de/artikel/%6Eeu", redirects: 0 },
+  },
+  {
+    url: "/de/%61rtikel/hello",
+    page: "/blog/[slug]",
+    params: { slug: "hello" },
+    final: "/de/artikel/hello",
+    redirects: 1,
   },
   // fix round A2: a locale prefix in another case is one redirect to the configured case
   { url: "/DE", page: null, params: {}, final: "/de", redirects: 1 },
@@ -1219,6 +1221,27 @@ test("19c: pathnames, client navigation: the page, its params, the final URL and
       params: row.params,
     });
   }
+});
+
+test("19d: direct entry in a browser: the page after hydration, the address bar, no mismatch (fix round 2, B-1)", async ({
+  page,
+}) => {
+  const mismatches: string[] = [];
+  page.on("console", (m) => /mismatch/i.test(m.text()) && mismatches.push(m.text()));
+  for (const [url, final, mark] of [
+    ["/de/artikel/%6Eeu", "/de/artikel/neu", "/blog/new"],
+    ["/de/%61rtikel/hello", "/de/artikel/hello", "/blog/[slug]"],
+    [UK_ABOUT.toLowerCase(), UK_ABOUT, "/about"],
+  ] as const) {
+    await page.goto(url);
+    await hydrated(page);
+    expect([
+      url,
+      new URL(page.url()).pathname,
+      await page.locator('[data-testid="page-mark"]').last().getAttribute("data-page"),
+    ]).toEqual([url, final, mark]);
+  }
+  expect(mismatches).toEqual([]);
 });
 
 test("20: the production client build carries nothing of development or validation (fix round D1)", async () => {

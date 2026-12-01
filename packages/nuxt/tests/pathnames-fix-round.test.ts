@@ -28,7 +28,7 @@ import {
   setRouterOverride,
 } from "./mocks/nuxt-app";
 import { setPathnames } from "./mocks/comvi-pathnames";
-import { useState } from "#app";
+import { useNuxtApp, useState } from "#app";
 import { mount } from "@vue/test-utils";
 
 const LOCALES = ["en", "de"];
@@ -612,4 +612,49 @@ describe("fix round 2, B-2: a non-final optional or catch-all segment beside the
       expect(router.resolve("/shop/list").name).toBe("odd");
     },
   );
+});
+
+describe("fix round 2, B-1: a direct entry is judged on the request as the browser sent it", () => {
+  /** The server's run: Nuxt hands the router a DECODED path; the request line keeps the spelling. */
+  async function serverVisit(
+    router: ReturnType<typeof createRouter>,
+    raw: string,
+    decoded: string,
+  ) {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockI18n(fakeInstance("de"));
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: { node: { req: { url: raw } } },
+    };
+    const r = router.resolve(decoded);
+    const result = (await middleware({
+      name: r.name,
+      path: r.path,
+      fullPath: decoded,
+      params: r.params as Record<string, string>,
+      matched: r.matched,
+      query: {},
+    })) as { path?: string; external?: boolean } | undefined;
+    if (result?.path) expect(result.external).toBe(true);
+    return result?.path ?? null;
+  }
+
+  it.each([
+    ["/de/artikel/%6Eeu", "/de/artikel/neu", "/de/artikel/neu"],
+    ["/de/%61rtikel/hello", "/de/artikel/hello", "/de/artikel/hello"],
+    ["/de/artikel/%6Eeu?x=1", "/de/artikel/neu?x=1", "/de/artikel/neu?x=1"],
+  ])("%s → 307 %s", async (raw, decoded, location) => {
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    expect(await serverVisit(router, raw, decoded)).toBe(location);
+  });
+
+  it("the request as written is the page's URL: no redirect", async () => {
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    expect(await serverVisit(router, "/de/artikel/neu", "/de/artikel/neu")).toBeNull();
+  });
+
+  it("a server-side redirect of the router (another route than the request): the route's path", async () => {
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    expect(await serverVisit(router, "/de/old", "/de/artikel/neu")).toBeNull();
+  });
 });

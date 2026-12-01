@@ -42,7 +42,37 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const routing = useRuntimeConfig().public.comvi;
   const { locales, defaultLocale, localePrefix, localeDetection } = routing;
-  const { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
+  let { pathname, suffix } = splitPathAndSuffix(to.fullPath || to.path);
+  /** The request line's spelling replaced the route's: a redirect is an HTTP one (below). */
+  let spelled = false;
+  // A direct entry is judged on the request as the browser sent it (fix round 2, B-1): Nitro
+  // hands Nuxt's router a DECODED path, so `/de/artikel/%6Eeu` would be served as the page of
+  // `/de/artikel/neu` and the browser, which routes the address bar as written, would hydrate
+  // another page. When the request line is this route's URL in another spelling, its spelling
+  // is read, and the middleware redirects it as it does a client navigation.
+  if (import.meta.server) {
+    const raw = nuxtApp.ssrContext?.event?.node?.req?.url;
+    if (raw) {
+      const base = (useRuntimeConfig().app?.baseURL ?? "/").replace(/\/+$/, "");
+      const request = splitPathAndSuffix(raw);
+      const path =
+        base && (request.pathname === base || request.pathname.startsWith(base + "/"))
+          ? request.pathname.slice(base.length) || "/"
+          : request.pathname;
+      const decode = (p: string) => {
+        try {
+          return decodeURIComponent(p);
+        } catch {
+          return p;
+        }
+      };
+      if (path !== pathname && decode(path) === decode(pathname)) {
+        pathname = path;
+        suffix = request.suffix;
+        spelled = true;
+      }
+    }
+  }
   // Nuxt internals and API endpoints are not pages.
   if (pathname.startsWith("/_nuxt") || pathname === "/api" || pathname.startsWith("/api/")) return;
 
@@ -140,7 +170,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
       queryParam !== undefined && Object.prototype.hasOwnProperty.call(to.query ?? {}, queryParam);
     return navigateTo(
       `${localized}${keepsQuery ? setQueryParamInSuffix(suffix, queryParam!, rendered) : suffix}`,
-      { redirectCode: 307 },
+      // To the same route in the router's (decoded) eyes: a router redirect would land on this
+      // route again and run this again; the response redirects instead (Nuxt's `external`).
+      spelled ? { redirectCode: 307, external: true } : { redirectCode: 307 },
     );
   }
 });
