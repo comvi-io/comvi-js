@@ -21,6 +21,10 @@ import type { HrefObject as _HrefObject } from "@comvi/next";
 import type { ParamsOf as _ParamsOf } from "@comvi/next";
 // @ts-expect-error -- not a public name: no prop or option takes it (release review R)
 import type { ProviderCatalogs as _ProviderCatalogs } from "@comvi/next";
+// @ts-expect-error -- not a public name: a wrapper types its options with LocalizedNavigateOptions
+import type { NextNavigateOptions as _NextNavigateOptions } from "@comvi/next";
+// @ts-expect-error -- not a public name: a wrapper types its options with LocalizedPrefetchOptions
+import type { NextPrefetchOptions as _NextPrefetchOptions } from "@comvi/next";
 
 export function MyLink(props: LocalizedLinkProps) {
   return <Link {...props} className="my" />;

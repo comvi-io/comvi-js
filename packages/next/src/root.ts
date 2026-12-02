@@ -109,8 +109,6 @@ export type {
   LocalizedRouter,
   LocalizedNavigateOptions,
   LocalizedPrefetchOptions,
-  NextNavigateOptions,
-  NextPrefetchOptions,
 } from "./routing/hooks";
 export type { BoundT, TagComponent, TComponent, UntypedParams, UseI18n } from "@comvi/react";
 export type { Formatters } from "@comvi/react/format";
