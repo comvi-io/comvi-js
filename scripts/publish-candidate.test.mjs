@@ -458,6 +458,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     attempt,
     tagging = true,
     tag = "latest",
+    killAfterMs,
   } = {}) => {
     const outputFile = path.join(root, `output-${Date.now()}-${Math.random()}`);
     const env = {
@@ -492,7 +493,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         ...(tagging ? ["--git-tag", "--push-tags"] : []),
         ...(dryRun ? ["--dry-run"] : []),
       ],
-      { cwd: repo, env },
+      { cwd: repo, env, ...(killAfterMs && { timeout: killAfterMs }) },
     );
     const outputs = Object.fromEntries(
       (fs.existsSync(outputFile) ? fs.readFileSync(outputFile, "utf8") : "")
@@ -568,8 +569,15 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
 
 function spawnSyncNode(args, options) {
   const result = spawnSync(process.execPath, args, { encoding: "utf8", ...options });
+  // Killed at `timeout`: a regression that waits out the visibility deadline (or a read that never
+  // returns) fails with this, instead of hanging the suite.
+  if (result.error && result.error.code === "ETIMEDOUT")
+    throw new Error(`the script did not finish within ${options.timeout} ms (killed)`);
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+
+/** The bound on a run whose own deadlines are long or whose fake read hangs (a kill, not a measure). */
+const KILL_AFTER_MS = 120_000;
 
 const FULL_SET = JSON.stringify([
   { name: "@comvi/core", version: "0.5.0" },
@@ -901,7 +909,12 @@ test("read-after-write: a version npm accepted is waited for past the ~30 s of b
   // Backoff alone (four lookups) gives up long before react shows (its 12th lookup); the
   // visibility wait does not. Counted lookups and a wait no run reaches: nothing here depends on
   // how fast the machine is.
-  const result = ws.run({ late: ["@comvi/react"], lateViews: 12, visibleWaitMs: 3_600_000 });
+  const result = ws.run({
+    late: ["@comvi/react"],
+    lateViews: 12,
+    visibleWaitMs: 3_600_000,
+    killAfterMs: KILL_AFTER_MS,
+  });
   assert.equal(result.status, 0, result.log);
   assert.equal(result.outputs.published, "true");
   assert.equal(result.outputs.publishedPackages, FULL_SET);
@@ -930,6 +943,7 @@ test("read-after-write: a hung `npm view` is killed at the visibility deadline, 
     hang: ["@comvi/react"],
     visibleWaitMs: 400,
     env: { COMVI_PUBLISH_READ_TIMEOUT_MS: "2000" },
+    killAfterMs: KILL_AFTER_MS,
   });
   // One killed read (the 2 s floor), not the fake's 10 min hang.
   // The fake's read hangs for 10 min: this run returning at all is the kill.
