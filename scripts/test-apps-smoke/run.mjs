@@ -174,7 +174,12 @@ function nextChecks() {
     },
   ];
 }
-const NUXT_ENV = { NUXT_COMVI_SOURCE: MOCK_URL, NUXT_TELEMETRY_DISABLED: "1" };
+const NUXT_ENV = {
+  NUXT_COMVI_SOURCE: MOCK_URL,
+  // the `*-opts` stands' `cdn()` loader reads the mock directly, on the server and in the browser
+  NUXT_PUBLIC_COMVI_E2E_MOCK: MOCK_URL,
+  NUXT_TELEMETRY_DISABLED: "1",
+};
 
 const EN_TITLE = "Comvi i18n Example";
 const UK_TITLE = "Приклад Comvi i18n";
