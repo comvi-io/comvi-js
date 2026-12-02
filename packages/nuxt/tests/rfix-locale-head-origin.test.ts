@@ -87,3 +87,36 @@ describe("the configured locales for a switcher", () => {
     expect(source).not.toMatch(/useRouteConfig/);
   });
 });
+
+describe("useLocaleHead's origin: the build check's rule, the value never printed", () => {
+  it.each([
+    "https://site.test:abc",
+    "https://site.test:443",
+    "https://user:sample-password@site.test",
+    "https://site.test/shop",
+  ])("%s is refused without echoing it", (origin) => {
+    let message = "";
+    try {
+      useLocaleHead({ origin });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("useLocaleHead({ origin }) must be an http(s) origin");
+    expect(message).not.toContain("site.test");
+    expect(message).not.toContain("sample-password");
+  });
+});
+
+describe("useLocales() shares no mutable state between requests", () => {
+  it("only the documented fields (code, name, language, dir), so nothing nested is shared", () => {
+    mockRuntimeConfig.public.comvi.localeObjects = {
+      en: { code: "en", name: "English", meta: { label: "English" } } as never,
+      de: { code: "de", name: "Deutsch", language: "de-DE", dir: "ltr" },
+    };
+    const list = useLocales();
+    expect(list.map((l) => l.code)).toEqual(["en", "de"]);
+    expect(list[0]).toEqual({ code: "en", name: "English" });
+    expect(list[1]).toEqual({ code: "de", name: "Deutsch", language: "de-DE", dir: "ltr" });
+    expect(useLocales()[0]).not.toHaveProperty("meta");
+  });
+});

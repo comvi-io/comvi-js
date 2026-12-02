@@ -18,7 +18,7 @@ import type {
   ForceMode,
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
-import { API_URL_RULE, isApiUrl, shownUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
 import { DEFAULT_COMMIT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS } from "./timeouts";
 import {
   isMtFillResponse,
@@ -343,7 +343,7 @@ export class ApiClient {
 
     if (!isApiUrl(options.apiBaseUrl)) {
       throw new TypegenError(
-        `Invalid API base URL: ${shownUrl(options.apiBaseUrl)} (it must be ${API_URL_RULE})`,
+        `Invalid API base URL: it must be ${API_URL_RULE}`,
         ErrorCodes.INVALID_INPUT,
       );
     }

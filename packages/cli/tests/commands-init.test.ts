@@ -162,7 +162,10 @@ describe("comvi init", () => {
       }),
     ).rejects.toMatchObject({ exitCode: 4 });
 
-    expect(output.stderr).toContain("✗ Invalid API base URL: a value that is not a URL");
+    expect(output.stderr).toContain(
+      "✗ Invalid API base URL (--api-url): it must be an https URL (http only for localhost), without user:password",
+    );
+    expect(output.stderr).not.toContain("nonsense");
     expect(output.stderr).not.toContain("API key validation failed");
   });
 
@@ -172,7 +175,7 @@ describe("comvi init", () => {
         from: "user",
       }),
     ).rejects.toMatchObject({ exitCode: 4 });
-    expect(output.stderr).toContain("✗ Invalid API base URL: a value that is not a URL");
+    expect(output.stderr).toContain("✗ Invalid API base URL (--api-url): it must be");
     expect(output.stderr).not.toContain("secret");
   });
 
@@ -181,7 +184,8 @@ describe("comvi init", () => {
       createInitCommand().parseAsync(["--api-url", "ftp://api.comvi.io"], { from: "user" }),
     ).rejects.toMatchObject({ exitCode: 4 });
 
-    expect(output.stderr).toContain("✗ Invalid API base URL: ftp://api.comvi.io");
+    expect(output.stderr).toContain("✗ Invalid API base URL (--api-url): it must be");
+    expect(output.stderr).not.toContain("ftp://api.comvi.io");
   });
 
   it("writes no config file when --api-url is not a URL", async () => {

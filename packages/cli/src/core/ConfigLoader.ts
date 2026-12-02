@@ -15,8 +15,6 @@ import {
   isApiUrl,
   KEY_DESTINATION_FIX,
   keyMayGo,
-  NOT_A_URL,
-  shownUrl,
   type ApiSource,
 } from "./apiBaseUrl";
 import { dotenvSourceOf } from "./EnvLoader";
@@ -356,9 +354,9 @@ export class ConfigLoader {
 
     this.assertOptionalNonEmptyString(config.apiBaseUrl, "apiBaseUrl");
     if (config.apiBaseUrl !== undefined && !isApiUrl(config.apiBaseUrl)) {
-      const shown = shownUrl(config.apiBaseUrl);
+      // The value is never printed: a refused URL may carry a password.
       throw new TypegenError(
-        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}, received ${shown === NOT_A_URL ? shown : describe(shown)}`,
+        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}`,
         ErrorCodes.CONFIG_INVALID,
       );
     }

@@ -185,6 +185,12 @@ describe("5.4 helpers: the destination first, then the prefix by its default", (
     });
   });
 
+  it("useLocaleHead: an origin is not read with domains, so not even a malformed one throws", () => {
+    onPage("b.test", "de", "about___de___default", "/ueber");
+    for (const origin of ["https://site.test/shop", "https://site.test:abc"])
+      expect(() => useLocaleHead({ origin }).value).not.toThrow();
+  });
+
   it("useLocaleHead: canonical and hreflang on each locale's home, absolute (x-default the top default's)", () => {
     onPage("b.test", "de", "about___de___default", "/ueber");
     const head = useLocaleHead({ origin: "https://ignored.test" }).value as {

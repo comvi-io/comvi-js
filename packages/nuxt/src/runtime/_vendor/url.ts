@@ -107,6 +107,25 @@ export const unprefixedLocales = (
   locales: readonly string[],
 ): readonly string[] | undefined => (mode === "never" ? locales : undefined);
 
+// The runtime's WHATWG URL parser (every target has one: browsers, Node, Edge); the core's
+// own lib has no DOM types.
+declare const URL: new (input: string) => { protocol: string; port: string; origin: string };
+
+/**
+ * A site origin as a URL parser reads it: `http:` or `https:`, a host and a port only (no user,
+ * password, path, query or hash), written as its own origin (`https://a.test`, not
+ * `https://a.test:443` or `https://a.test/shop`); a scheme in any case. The one rule of every
+ * place an app writes an origin, at build and at runtime.
+ */
+export function isSiteOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) && url.port !== "0" && url.origin === value.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 /** Where a URL is going, chosen before the prefix decision. Absent: this host, no domains. */
 export interface Dest {
   /** the locale that is unprefixed at the destination */

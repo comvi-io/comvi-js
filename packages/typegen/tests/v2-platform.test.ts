@@ -407,22 +407,22 @@ describe("PlatformSource errors", () => {
   // and never a URL with credentials (the message leaves them out).
   it("refuses a base URL that is not https (http for localhost only) or carries credentials", () => {
     const rule = "apiBaseUrl must be an https URL (http only for localhost), without user:password";
-    expect(() => source(fetch, "ftp://x")).toThrow(`${rule}, received "ftp://x"`);
-    expect(() => source(fetch, "not a url")).toThrow(rule);
-    expect(() => source(fetch, "http://evil.test")).toThrow(rule);
-    expect(() => source(fetch, "https://u:secret@tms.test")).toThrow(
-      `${rule}, received "https://tms.test/"`,
-    );
-    // A value that does not parse (here: an invalid port) is never printed: it may carry a password.
-    let message = "";
-    try {
-      source(fetch, "https://u:secret@tms.test:99999");
-    } catch (error) {
-      message = (error as Error).message;
+    // The value is never printed (it may carry a password): the option and its form only.
+    for (const bad of [
+      "ftp://x",
+      "not a url",
+      "http://evil.test",
+      "https://u:secret@tms.test",
+      "https://u:secret@tms.test:99999",
+    ]) {
+      let message = "";
+      try {
+        source(fetch, bad);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message, bad).toBe(rule);
     }
-    expect(message).toContain(rule);
-    expect(message).not.toContain("secret");
-    expect(message).toContain("a value that is not a URL");
     for (const ok of [
       "https://tms.test",
       "http://localhost:3000",

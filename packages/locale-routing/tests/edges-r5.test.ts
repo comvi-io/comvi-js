@@ -10,7 +10,9 @@
 import { describe, expect, it } from "vitest";
 import {
   alternatesOf,
+  checkLinkOrigin,
   compilePathnames,
+  isSiteOrigin,
   formatUrl,
   pageUrl,
   templateRef,
@@ -76,5 +78,39 @@ describe("never with domains: a locale alone on its domain keeps its hreflang", 
     const found = alternatesOf(c, routing, ref, "de", true, { de: { section: "hilfe" } }, destOf);
     expect(found.canonical).toBe("https://b.test/hilfe/help");
     expect(found.languages?.de).toBe("https://b.test/hilfe/help");
+  });
+});
+
+describe("an origin is judged by a URL parser, and a rejected one is never printed", () => {
+  it.each([
+    "https://site.test:abc",
+    "https://site.test:443",
+    "http://site.test:80",
+    "https://user:sample-password@site.test",
+    "https://site.test/shop",
+    "https://site.test?x",
+    "ftp://site.test",
+    "site.test",
+  ])("%s is no site origin; link_origin names the option only", (origin) => {
+    expect(isSiteOrigin(origin)).toBe(false);
+    let message = "";
+    try {
+      checkLinkOrigin(origin, {}, "@comvi/nuxt", "`comvi.alternateLinks.origin`");
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("`comvi.alternateLinks.origin` must be the app's origin");
+    expect(message).not.toContain(origin);
+    expect(message).not.toContain("sample-password");
+  });
+  it.each([
+    "https://site.test",
+    "http://localhost:3000",
+    "https://site.test:8443",
+    "HTTPS://Site.Test",
+    "http://[::1]:3000",
+  ])("%s is a site origin", (origin) => {
+    expect(isSiteOrigin(origin)).toBe(true);
+    expect(() => checkLinkOrigin(origin, {}, "@comvi/next")).not.toThrow();
   });
 });

@@ -23,26 +23,6 @@ export function isApiUrl(value: string): boolean {
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";
 
-/** What a message shows for a value that does not parse as a URL. */
-export const NOT_A_URL = "a value that is not a URL";
-
-/**
- * A refused value as an error message shows it: user and password, if any, left out. A value
- * that does not parse is never printed (it may carry a password the parser could not find).
- */
-export function shownUrl(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return NOT_A_URL;
-  }
-  if (!url.username && !url.password) return value;
-  url.username = "";
-  url.password = "";
-  return url.href;
-}
-
 /** Where the API key or its destination came from. `dotenv` and `file` are checkout content. */
 export type ApiSource = "shell" | "flag" | "dotenv" | "file";
 

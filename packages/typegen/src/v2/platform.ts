@@ -80,15 +80,9 @@ export class PlatformSource {
         (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
       )
     ) {
-      // A value that does not parse is never printed: it may carry a password.
-      let shown = "a value that is not a URL";
-      if (url) {
-        const creds = url.username || url.password;
-        url.username = url.password = "";
-        shown = JSON.stringify(creds ? url.href : base);
-      }
+      // The value is never printed: a refused URL may carry a password.
       throw new PlatformError(
-        `apiBaseUrl must be an https URL (http only for localhost), without user:password, received ${shown}`,
+        "apiBaseUrl must be an https URL (http only for localhost), without user:password",
         undefined,
         { config: true },
       );

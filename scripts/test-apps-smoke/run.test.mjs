@@ -625,3 +625,35 @@ test("the parity record names the Nuxt 3 version the floor stands really pin", (
   assert.ok(said, "the parity record states the floor stands' Nuxt 3 version");
   assert.equal(said[1], `3.${floor[0]}.${floor[1]}`);
 });
+
+test("every advertised Nuxt floor stand pins the peer floor of its major", async () => {
+  const { nuxtFloorPins } = await import("./run.mjs");
+  const peer = JSON.parse(
+    fs.readFileSync(new URL("../../packages/nuxt/package.json", import.meta.url), "utf8"),
+  ).peerDependencies.nuxt;
+  // `^3.12.3 || ^4.0.0`: the floor of each major
+  const floors = Object.fromEntries(
+    [...peer.matchAll(/\^(\d+)\.(\d+)\.(\d+)/g)].map((m) => [Number(m[1]), m.slice(1).join(".")]),
+  );
+  const stands = nuxtFloorPins();
+  assert.ok(stands.length >= 6, `the floor stands: ${stands.map((s) => s.name).join(", ")}`);
+  for (const stand of stands) assert.equal(stand.nuxt, floors[stand.major], stand.name);
+});
+
+test("the Nuxt versions excused Nuxt's own 404 hydration message are within the peer range", () => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const spec = fs.readFileSync(path.join(here, "nuxt.spec.ts"), "utf8");
+  const list = /const NUXT_404_HYDRATION_MESSAGE = \[([^\]]*)\]/.exec(spec);
+  assert.ok(list, "the list in nuxt.spec.ts");
+  const versions = [...list[1].matchAll(/"([0-9.]+)"/g)].map((m) => m[1].split(".").map(Number));
+  assert.ok(versions.length > 0);
+  const below = (v, floor) =>
+    v[0] === floor[0] && (v[1] < floor[1] || (v[1] === floor[1] && v[2] < floor[2]));
+  for (const v of versions) {
+    assert.ok([3, 4].includes(v[0]), v.join("."));
+    assert.ok(
+      !below(v, [3, 12, 3]) && !below(v, [4, 0, 0]),
+      `${v.join(".")} is below the peer floor`,
+    );
+  }
+});

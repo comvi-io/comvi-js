@@ -1447,6 +1447,13 @@ export function floorStands() {
   };
 }
 
+/** Every advertised Nuxt floor stand (its name says "floor"): its Nuxt major and pinned version. */
+export function nuxtFloorPins() {
+  return Object.entries(APPS)
+    .filter(([name, app]) => app.framework === "nuxt" && name.includes("floor"))
+    .map(([name, app]) => ({ name, major: app.major, nuxt: app.floor && app.floor.pins.nuxt }));
+}
+
 /** Where the floor stands are installed: outside the repo, so nothing resolves from its node_modules. */
 const FLOORS_ROOT = SLOT.floors;
 

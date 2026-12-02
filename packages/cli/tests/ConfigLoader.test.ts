@@ -334,8 +334,6 @@ describe("ConfigLoader", () => {
         'string "{namespace}/{namespace}/{languageTag}.json"',
       ],
       ["apiBaseUrl", 5, "number 5"],
-      ["apiBaseUrl", "not a url", "a value that is not a URL"],
-      ["apiBaseUrl", "ftp://api.comvi.io", 'string "ftp://api.comvi.io"'],
     ])("rejects %s = %j as CONFIG_INVALID naming the field", async (field, value, received) => {
       const error = await rejectionOf(loadWith({ [field]: value }));
 
@@ -344,6 +342,18 @@ describe("ConfigLoader", () => {
       expect((error as TypegenError).message).toContain(`"${field}"`);
       expect((error as TypegenError).message).toContain(`received ${received}`);
     });
+
+    // A refused URL is never printed (it may carry a password): the field and its form only.
+    it.each(["not a url", "ftp://api.comvi.io"])(
+      "rejects apiBaseUrl = %j naming the field and the form, not the value",
+      async (value) => {
+        const error = await rejectionOf(loadWith({ apiBaseUrl: value }));
+        expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
+        expect((error as TypegenError).message).toBe(
+          'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password',
+        );
+      },
+    );
   });
 
   describe("namespaces / locales filter validation", () => {
@@ -958,7 +968,7 @@ describe("ConfigLoader", () => {
 
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toBe(
-        'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password, received string "ftp://api.comvi.io"',
+        'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password',
       );
     });
 

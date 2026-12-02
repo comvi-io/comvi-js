@@ -4,7 +4,6 @@ import {
   isApiUrl,
   KEY_DESTINATION_FIX,
   keyMayGo,
-  shownUrl,
   type ApiSource,
 } from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
@@ -58,7 +57,7 @@ export function createInitCommand(): Command {
         if (!isApiUrl(apiUrl)) {
           const fromEnv = !options.apiUrl && process.env.COMVI_API_BASE_URL;
           console.error(
-            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : ""}: ${shownUrl(apiUrl)} (it must be ${API_URL_RULE})`,
+            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : " (--api-url)"}: it must be ${API_URL_RULE}`,
           );
           process.exit(EXIT_VALIDATION);
         }

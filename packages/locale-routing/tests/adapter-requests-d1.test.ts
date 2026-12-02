@@ -174,7 +174,7 @@ describe("(h) Nuxt R2: the Link origin check names the adapter's place", () => {
       expect.objectContaining({
         code: "link_origin",
         message: expect.stringContaining(
-          '[@comvi/nuxt] `comvi.alternateLinks.origin` ("ftp://a.test") must be the app\'s origin',
+          "[@comvi/nuxt] `comvi.alternateLinks.origin` must be the app's origin",
         ),
       }),
     );

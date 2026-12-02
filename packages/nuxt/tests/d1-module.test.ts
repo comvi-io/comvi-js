@@ -388,7 +388,7 @@ describe("5.9 the module key alternateLinks", () => {
     [
       "link_origin",
       { alternateLinks: { origin: "https://example.com/shop" } },
-      '`comvi.alternateLinks.origin` ("https://example.com/shop")',
+      "`comvi.alternateLinks.origin` must be the app's origin",
     ],
     [
       "link_origin",

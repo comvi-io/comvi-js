@@ -7,7 +7,7 @@ import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
 import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
-import { finishUrl, hasPrefixes, splitLocalePrefix } from "../_vendor/locale-routing";
+import { finishUrl, hasPrefixes, isSiteOrigin, splitLocalePrefix } from "../_vendor/locale-routing";
 import { useRouting } from "../utils/routing";
 import { routing as baked } from "#build/comvi.routing";
 
@@ -97,11 +97,13 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
     console.warn(
       "[@comvi/nuxt] useLocaleHead({ origin }) is not read with `comvi.domains`: canonical and hreflang are on each locale's domain.",
     );
-  const origin = (options.origin ?? baked.origin ?? "").replace(/\/+$/, "");
-  // An http(s) origin only: scheme, host and port, no path (the base path is `app.baseURL`'s).
-  if (origin && !/^https?:\/\/[^/?#@\s]+$/i.test(origin))
+  // Read only without domains; then a site origin (the build check's rule, `isSiteOrigin`):
+  // scheme, host and port, no user, no path (the base path is `app.baseURL`'s). The value is
+  // never printed: a rejected origin may carry a password.
+  const origin = settings.destOf ? "" : (options.origin ?? baked.origin ?? "").replace(/\/+$/, "");
+  if (origin && !isSiteOrigin(origin))
     throw new Error(
-      `[@comvi/nuxt] useLocaleHead({ origin }) must be an http(s) origin without a path ("https://example.com"), received ${JSON.stringify(origin)}: the base path comes from \`app.baseURL\`.`,
+      '[@comvi/nuxt] useLocaleHead({ origin }) must be an http(s) origin without a user, a path or the scheme\'s own port ("https://example.com"): the base path comes from `app.baseURL`.',
     );
   // The base path exactly once, after the origin.
   const siteUrl = origin && origin + basePath;

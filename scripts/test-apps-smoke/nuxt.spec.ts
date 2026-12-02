@@ -919,7 +919,7 @@ const HAS_CATCH_ALL = !fs
  * through on them, and requires it, so the exclusion cannot outlive the defect unnoticed. With
  * the root catch-all a route always matches and no version prints it.
  */
-const NUXT_404_HYDRATION_MESSAGE = ["3.7.0", "3.12.3", "4.0.0"];
+const NUXT_404_HYDRATION_MESSAGE = ["3.12.3", "4.0.0"];
 const NUXT_VERSION: string = JSON.parse(
   fs.readFileSync(path.join(APP_DIR, "node_modules/nuxt/package.json"), "utf8"),
 ).version;

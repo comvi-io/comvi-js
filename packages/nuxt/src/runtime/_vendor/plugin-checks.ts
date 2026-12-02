@@ -1,6 +1,7 @@
 // GENERATED from packages/locale-routing/src/plugin-checks.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
 import { routingError } from "./validate";
+import { isSiteOrigin } from "./url";
 
 // ---------------------------------------------------------------------------
 // The configuration checks of the built-in plugins (`domains`, `alternateLinks`):
@@ -129,13 +130,10 @@ export function validateDomains(
       );
 }
 
-const ORIGIN =
-  /^https?:\/\/[a-z0-9.-]+(?::(\d{1,5}))?$|^https?:\/\/\[[0-9a-f:]+\](?::(\d{1,5}))?$/i;
-
 /**
  * The configuration check of `alternateLinks` (development and build, called by
  * {@link checkUse} and Nuxt's module, never shipped by the plugin value): without `domains`,
- * `origin` an `http(s)` origin with no path and no scheme's own port; with them, no `origin`.
+ * `origin` a site origin ({@link isSiteOrigin}); with them, no `origin`.
  * Else `link_origin`, at `place`: how the adapter's app writes the option (Next's
  * `alternateLinks({ origin })`, Nuxt's `comvi.alternateLinks.origin`).
  */
@@ -146,15 +144,9 @@ export function checkLinkOrigin(
   place = "`alternateLinks({ origin })`",
 ): void {
   const withDomains = !!(routing.domains && routing.domains.length);
-  const m = origin === undefined ? undefined : ORIGIN.exec(origin);
-  const port = m && Number(m[1] || m[2] || 1);
   const ok = withDomains
     ? origin === undefined
-    : !!m && port! >= 1 && port! <= 65535 && !/:(80|443)$/.test(origin!);
-  if (!ok)
-    throw routingError(
-      pkg,
-      "link_origin",
-      place + (origin === undefined ? "" : " (" + JSON.stringify(origin) + ")"),
-    );
+    : typeof origin === "string" && isSiteOrigin(origin);
+  // The value is never printed: a rejected origin may carry a password.
+  if (!ok) throw routingError(pkg, "link_origin", place);
 }
