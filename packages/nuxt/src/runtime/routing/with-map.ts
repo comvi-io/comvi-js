@@ -30,6 +30,7 @@ import {
   type PageRef,
   type ParamValues,
   type Resolved,
+  usableValues,
 } from "../_vendor/locale-routing";
 import { urlIn } from "../utils/locale-path";
 import { pathOnly } from "./no-map";
@@ -144,7 +145,7 @@ export const keepsCookie = (
   const previous = from && identityOf(from.route);
   // The page the previous page's own switch names for `rendered`: with the translated values it
   // set (those the core can use), else its key and parameters.
-  const values = previous && usable(previous, from!.values, config).values;
+  const values = previous && usableValues(compiled(), previous, from!.values).values;
   return !recordsLocale(
     compiled(),
     config,
@@ -243,30 +244,6 @@ function identityOf(route: RouteLike): PageRef | undefined {
   }
 }
 
-/**
- * Translated values with the locales whose values the core refuses left out (and listed in
- * `bad`): in production such a locale simply has no URL; development throws where the values
- * are given (`checkParams`).
- */
-function usable(
-  ref: PageRef,
-  values: LocaleParams | undefined,
-  config: RoutingConfig,
-): { values?: LocaleParams; bad: Set<string> } {
-  const bad = new Set<string>();
-  if (!values) return { bad };
-  const good: Record<string, LocaleParams[string]> = {};
-  for (const l of Object.keys(values)) {
-    try {
-      pageUrl(compiled(), config, ref, l, { values });
-      good[l] = values[l];
-    } catch {
-      bad.add(l);
-    }
-  }
-  return { values: good, bad };
-}
-
 /** Development: the core's error for values the page on screen cannot use, where they are given. */
 export function checkParams(route: RouteLike, values: LocaleParams, config: RoutingConfig): void {
   const ref = identityOf(route);
@@ -305,7 +282,7 @@ export function namedUrl(
     given[n] = Array.isArray(v) ? v.map(text) : text(v);
   }
   const ref = { key, captures: encodeCaptures(compiled(), key, given as ParamValues) };
-  const own = usable(ref, valuesFor(ref, current), config);
+  const own = usableValues(compiled(), ref, valuesFor(ref, current));
   if (own.bad.has(locale)) return "";
   const at = urlIn(config, sw, locale);
   return pageUrl(compiled(), at.routing, ref, locale, { values: own.values, ...at.o });
@@ -383,7 +360,7 @@ export function routeUrl(
   const ref = identityOf(route);
   const at = urlIn(config, sw, locale);
   if (!ref) return finishUrl(at.routing, rest, locale, at.o);
-  const own = usable(ref, values, config);
+  const own = usableValues(compiled(), ref, values);
   if (own.bad.has(locale)) return "";
   return pageUrl(compiled(), at.routing, ref, locale, {
     values: own.values,
@@ -403,7 +380,7 @@ export function alternates(
 ): Alternates {
   const ref = identityOf(route);
   if (ref) {
-    const own = usable(ref, values, config);
+    const own = usableValues(compiled(), ref, values);
     const out = alternatesOf(compiled(), config, ref, locale, langs, own.values, config.destOf);
     if (own.bad.has(locale)) return {};
     for (const l of own.bad) {
@@ -425,7 +402,9 @@ export function localizeHref(
   current?: Current,
 ): string {
   const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
-  const own = ref ? usable(ref, valuesFor(ref, current), config) : { bad: new Set<string>() };
+  const own = ref
+    ? usableValues(compiled(), ref, valuesFor(ref, current))
+    : { bad: new Set<string>() };
   if (own.bad.has(locale)) return "";
   const at = urlIn(config, sw, locale);
   return formatUrl(compiled(), at.routing, href, locale, { values: own.values, ...at.o });

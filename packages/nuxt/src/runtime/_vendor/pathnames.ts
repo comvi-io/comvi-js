@@ -753,3 +753,27 @@ export function localizedRef(
   encodeInto(c as never as Compiled, ref.key, own, captures, false);
   return { key: ref.key, captures };
 }
+
+/**
+ * The translated values the page `ref` can use: `values` without the locales whose own values
+ * {@link localizedRef} rejects (a missing, empty, `.`/`..`, wrongly shaped value or a name the
+ * page's key does not have), and those locales in `bad`. Never throws: the filter of every
+ * reader that runs where nobody wrote the values (a cookie rule, a switch link).
+ */
+export function usableValues(
+  c: CompiledPathnames,
+  ref: PageRef,
+  values: LocaleParams | undefined,
+): { values?: LocaleParams; bad: Set<string> } {
+  const bad = new Set<string>();
+  if (!values) return { bad };
+  const good: Record<string, ParamValues | undefined> = {};
+  for (const l of Object.keys(values))
+    try {
+      localizedRef(c, ref, values, l);
+      good[l] = values[l];
+    } catch {
+      bad.add(l);
+    }
+  return { values: good, bad };
+}

@@ -30,16 +30,32 @@ export default defineConfig({
       { find: /^@comvi\/react\/(internal|format)$/, replacement: resolve(REACT_SRC, "../$1.ts") },
     ],
   },
-  define: { __DEV__: JSON.stringify(true) },
   test: {
     // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
     fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     environment: "happy-dom",
-    include: ["tests/**/*.test.{ts,tsx}"],
     globals: true,
     restoreMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,
+    // `unit` runs the source with `__DEV__` true, `prod` with `__DEV__` false (the production
+    // arms: what an app's build ships).
+    projects: [
+      {
+        extends: true,
+        define: { __DEV__: JSON.stringify(true) },
+        test: {
+          name: "unit",
+          include: ["tests/**/*.test.{ts,tsx}"],
+          exclude: ["tests/prod/**"],
+        },
+      },
+      {
+        extends: true,
+        define: { __DEV__: JSON.stringify(false) },
+        test: { name: "prod", include: ["tests/prod/**/*.test.{ts,tsx}"] },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

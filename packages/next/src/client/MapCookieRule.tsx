@@ -2,7 +2,13 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { localizedRef, recordsLocale, type CompiledPathnames } from "@comvi/locale-routing";
+import {
+  localizedRef,
+  recordsLocale,
+  usableValues,
+  type CompiledPathnames,
+  type LocaleParams,
+} from "@comvi/locale-routing";
 import { setMapCookieRule, trackPath } from "../routing/context";
 import { currentPage } from "../routing/utils";
 
@@ -19,7 +25,13 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
   const compiled = page.compiled as CompiledPathnames | undefined;
   const from =
     previousPath === undefined ? undefined : currentPage(routing, previousPath, previous);
-  const values = from && given.find((entry) => entry.pathname === from.rest);
+  const entry = from && given.find((e) => e.pathname === from.rest);
+  // Only the values the core accepts (in production `<LocaleParams>` reports none): a locale
+  // whose value is unusable keeps the page's own parameters, never a throw in this effect.
+  const values =
+    entry && compiled && from.ref
+      ? usableValues(compiled, from.ref, entry.value as LocaleParams).values
+      : undefined;
   return recordsLocale(
     compiled,
     routing,
@@ -28,7 +40,7 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
     cookie,
     from &&
       from.ref && {
-        ref: values && compiled ? localizedRef(compiled, from.ref, values.value, locale) : from.ref,
+        ref: values ? localizedRef(compiled!, from.ref, values, locale) : from.ref,
         locale: previous,
       },
   );
