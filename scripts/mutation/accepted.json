@@ -2419,24 +2419,6 @@
       "reason": "the switch default is the last statement of detectFromSource and every other case returns — emptying it falls off the end and yields the same undefined. (The predicted 185 equivalence; Stryker emits it at the default: token.) Hand-applied; 308/308 green."
     },
     {
-      "reason": "the `^` alternative matches only a page path that starts with `:locale` with no leading slash; Nuxt hands extendPages absolute top-level paths, so that alternative is unreachable. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/module.ts",
-      "snippet": "return /(?:^|\\/):locale(?:$|[/?+*()])/u.test(path);",
-      "mutators": ["Regex"],
-      "kind": "equivalent",
-      "lineHint": 65
-    },
-    {
-      "reason": "widening rootPages to every page only adds clones of :locale/[locale] pages, and lines 395-403 delete every page and clone that matches either marker — the final page list is identical. / same: any page the relaxed filter lets through is removed again by the :locale/[locale] cleanup. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/module.ts",
-      "snippet": "(page) => !isLocaleParamRoute(page.path) && !page.file?.includes(\"[locale]\"),",
-      "mutators": ["ConditionalExpression", "LogicalOperator"],
-      "kind": "equivalent",
-      "lineHint": 370
-    },
-    {
       "reason": "the two extra iterations read pages[i] === undefined, which rootPages.includes rejects, so no extra splice happens. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
       "package": "packages/nuxt",
       "file": "src/module.ts",
@@ -2491,15 +2473,6 @@
       "lineHint": 30
     },
     {
-      "reason": "an emptied catch falls out of getBaseUrl returning undefined, which is as falsy as the \"\" it replaces; the only consumer is `if (baseUrl)` at L137. Evidence: hand-applied in the worktree, full suite (279 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/composables/useLocaleHead.ts",
-      "snippet": "} catch {",
-      "mutators": ["BlockStatement"],
-      "kind": "equivalent",
-      "lineHint": 79
-    },
-    {
       "reason": "the two surviving variants relax guards that `path.name` already subsumes: `true && path.name` still rejects string paths (a string has no `name`), and forcing `path !== null` true only matters for `localePath(null)`, which is not a RouteLocationRaw. The whole-condition ConditionalExpression and the `\"name\" in path` variant on this line ARE killed. Evidence: hand-applied in the worktree, full suite (279 tests) run, observed GREEN, restored",
       "package": "packages/nuxt",
       "file": "src/runtime/composables/useLocalePath.ts",
@@ -2525,24 +2498,6 @@
       "mutators": ["StringLiteral"],
       "kind": "equivalent",
       "lineHint": 83
-    },
-    {
-      "reason": "`typeof path === \"object\"` is always true inside the catch, so `||` and `&&` select the same operand. / the surviving ConditionalExpression variant, `true && path.path`, drops a guard that is constant-true inside the catch (only objects reach it). Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/composables/useLocalePath.ts",
-      "snippet": "if (typeof path === \"object\" && \"path\" in path && path.path) {",
-      "mutators": ["ConditionalExpression", "LogicalOperator"],
-      "kind": "equivalent",
-      "lineHint": 85
-    },
-    {
-      "reason": "the else-if is only reached by objects that failed the `path` branch; every valid RouteLocationRaw that gets there carries a `name`, so relaxing the guard changes nothing for any accepted input. / resolvedPath is always an object inside the catch, so the left operand is constant true and `||` selects it. / same as the else-if guard: only name-carrying objects reach it among valid route locations. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/composables/useLocalePath.ts",
-      "snippet": "} else if (typeof resolvedPath === \"object\" && \"name\" in resolvedPath) {",
-      "mutators": ["ConditionalExpression", "LogicalOperator"],
-      "kind": "equivalent",
-      "lineHint": 87
     },
     {
       "reason": "the catch is the last statement of the function, so an emptied block returns undefined exactly like `return undefined`. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
