@@ -15,6 +15,7 @@ import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
 import {
   alternatesWith,
   hrefOf,
+  isExternalObject,
   isNoUrl,
   objectParts,
   pageAlternates,
@@ -75,6 +76,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   if (isNoUrl(href)) return {};
   // A template: the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
+    // An object with an origin is another site's URL: no page here, no alternates.
+    if (isExternalObject(href)) return {};
     // The one normalization of an object href; a template only for a
     // bracketed key of the map.
     const { pathname } = objectParts(href);

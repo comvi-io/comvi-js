@@ -286,6 +286,57 @@ function formatQuery(query: HrefObject["query"]): string {
     .join("&");
 }
 
+/** An object href with an origin (`protocol`, `host` or `hostname`): external. */
+export const isExternalObject = (href: unknown): boolean =>
+  !!href &&
+  typeof href === "object" &&
+  !!((href as UrlObject).protocol || (href as UrlObject).host || (href as UrlObject).hostname);
+
+/**
+ * An external object href as Next's own `formatUrl` (`next/dist/shared/lib/router/utils/
+ * format-url`) writes it, so `createRedirect`, `getPathname` and the router send exactly what
+ * `<Link>` would: the authority is `host`, else `hostname` (bracketed when it has a `:`) and
+ * `port`; with an authority the pathname gets its leading slash.
+ */
+function externalUrl(o: UrlObject): string {
+  const auth = o.auth ? encodeURIComponent(o.auth).replace(/%3A/i, ":") + "@" : "";
+  let host: string | false = o.host
+    ? auth + o.host
+    : o.hostname
+      ? auth +
+        (o.hostname.includes(":") ? `[${o.hostname}]` : o.hostname) +
+        (o.port ? ":" + o.port : "")
+      : false;
+  let protocol = o.protocol || "";
+  let pathname = o.pathname || "";
+  let hash = o.hash || "";
+  let query: unknown = o.query || "";
+  if (query && typeof query === "object") {
+    const params = new URLSearchParams();
+    const text = (v: unknown) =>
+      typeof v === "string"
+        ? v
+        : (typeof v === "number" && !isNaN(v)) || typeof v === "boolean"
+          ? String(v)
+          : "";
+    for (const [k, v] of Object.entries(query))
+      if (Array.isArray(v)) for (const x of v) params.append(k, text(x));
+      else params.set(k, text(v));
+    query = String(params);
+  }
+  let search: string = o.search || (query ? `?${String(query)}` : "");
+  if (protocol && !protocol.endsWith(":")) protocol += ":";
+  if (o.slashes || ((!protocol || /https?|ftp|gopher|file/.test(protocol)) && host !== false)) {
+    host = "//" + (host || "");
+    if (pathname && pathname[0] !== "/") pathname = "/" + pathname;
+  } else if (!host) host = "";
+  if (hash && hash[0] !== "#") hash = "#" + hash;
+  if (search && search[0] !== "?") search = "?" + search;
+  pathname = pathname.replace(/[?#]/g, encodeURIComponent);
+  search = search.replace("#", "%23");
+  return `${protocol}${host}${pathname}${search}${hash}`;
+}
+
 /**
  * `""` (a string, or an object href whose `pathname` is `""`) is "no URL":
  * what the path functions return where a page has none. It stays `""` through every API,
@@ -310,14 +361,10 @@ export function urlOf(
 ): string {
   if (isNoUrl(href)) return "";
   if (typeof href !== "string") {
-    const { pathname, suffix } = objectParts(href);
     // An object with an origin is external, for every producer as for `<Link>`:
-    // its URL as written, never localized.
-    const { protocol, host, hostname } = href as UrlObject;
-    if (protocol || host || hostname) {
-      const scheme = protocol ? (protocol.endsWith(":") ? protocol : protocol + ":") : "";
-      return scheme + "//" + (host || hostname || "") + pathname + suffix;
-    }
+    // its URL as Next writes it, never localized.
+    if (isExternalObject(href)) return externalUrl(href as UrlObject);
+    const { pathname, suffix } = objectParts(href);
     const key = templateKey(routing, href);
     if (key === undefined) return urlOf(routing, pathname + suffix, locale, op, undefined, destOf);
     return templateUrl(
