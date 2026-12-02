@@ -290,9 +290,10 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
 - **`withComvi()` refuses next.config `i18n`** (the Pages Router option): Next only; Nuxt has
   no such second configuration place.
 - **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and the link helpers
-  build the URL of an unknown locale as given, with a warning in production too. Nuxt: the
-  composables throw a `RangeError` for an unknown locale, or fall back to the current one where
-  the API says so.
+  build the URL of an unknown locale as given, with a warning in production too. Nuxt:
+  `useLocalePath()`, `useSwitchLocalePath()` and `<NuxtLinkLocale locale>` give no URL (`""`, an
+  inert link) for a locale outside `locales`, with a warning in development; the server's
+  `useTranslation()` throws a `RangeError`.
 - **`trustForwardedHost: true` without `domains`** is a configuration error in both
   (`trust_without_domains`, the core's check): it has no effect there.
 - **`setLocale()` in Nuxt outside a navigation writes the cookie.** An explicit API call is a

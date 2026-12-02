@@ -231,15 +231,15 @@ describe("useSwitchLocalePath", () => {
     expect(switchLocalePath("uk")).toBe("/uk/products?sort=asc#list");
   });
 
-  it("falls back to default locale for invalid input, silently outside dev builds", () => {
+  it("has no URL for a locale outside locales, silently outside dev builds", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMockRoute({ path: "/about", fullPath: "/about" });
     useState<string>("i18n-locale", () => "en");
 
     const switchLocalePath = useSwitchLocalePath();
 
-    // "es" is unsupported, so it falls back to "en", the locale on screen: its public path.
-    expect(switchLocalePath("es")).toBe("/about");
+    // "es" is not a configured locale: no URL (as localePath), an inert link.
+    expect(switchLocalePath("es")).toBe("");
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -251,7 +251,7 @@ describe("useSwitchLocalePath", () => {
 
     const switchLocalePath = useSwitchLocalePath();
 
-    expect(switchLocalePath("es")).toBe("/about");
+    expect(switchLocalePath("es")).toBe("");
     expect(warnSpy).toHaveBeenCalledWith(
       '[@comvi/nuxt] switchLocalePath called with invalid locale "es". ' +
         "Available locales: en, de, uk",

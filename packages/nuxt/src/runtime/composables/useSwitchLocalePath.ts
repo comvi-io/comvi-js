@@ -33,7 +33,7 @@ import { routing as baked } from "#build/comvi.routing";
  * ```
  */
 export function useSwitchLocalePath() {
-  const { locales, defaultLocale, localeDetection } = baked;
+  const { locales, localeDetection } = baked;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const { routing } = useRouting();
@@ -42,8 +42,8 @@ export function useSwitchLocalePath() {
   const router = useRouter();
 
   /**
-   * @param locale - must be in the configured locales list; an unknown one
-   *   warns in dev mode and falls back to the default locale.
+   * @param locale - one of the configured locales; another has no URL (`""`, an inert link, as
+   *   `localePath` gives), with a warning in development.
    */
   function switchLocalePath(locale: string): string {
     if (!locales.includes(locale)) {
@@ -53,7 +53,7 @@ export function useSwitchLocalePath() {
             `Available locales: ${locales.join(", ")}`,
         );
       }
-      locale = defaultLocale;
+      return "";
     }
 
     const { pathname, suffix } = splitPathAndSuffix(route.fullPath || route.path);

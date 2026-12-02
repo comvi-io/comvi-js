@@ -49,8 +49,8 @@ export default defineComponent({
     // in every mode, so it works in a new tab and from a copied URL;
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
-      // A locale outside `locales` is the default one (as `useSwitchLocalePath`), never a raw
-      // prefix.
+      // A locale outside `locales` has no URL (`localeUrl` gives "", as `useSwitchLocalePath`):
+      // the inert link, never a raw prefix.
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home.

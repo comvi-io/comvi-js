@@ -135,7 +135,7 @@ export function useLocaleUrl() {
 
   const settings = useRouting().routing;
 
-  /** @param locale - defaults to the current locale; one outside `locales` is the default. */
+  /** @param locale - defaults to the current locale; one outside `locales` has no URL (`""`). */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
     // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
     // root is written "/" (as in `@comvi/next`).
