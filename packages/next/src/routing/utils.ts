@@ -235,16 +235,23 @@ export function objectParts(href: {
   search?: string | null;
   hash?: string | null;
 }): { pathname: string; suffix: string } {
-  const { pathname, suffix: own } = splitPathAndSuffix(href.pathname || "");
-  const at = own.indexOf("#");
-  const ownSearch = (at < 0 ? own : own.slice(0, at)).replace(/^\?/, "");
-  const ownHash = at < 0 ? "" : own.slice(at);
   const extra =
     href.query != null
       ? formatQuery(href.query)
       : typeof href.search === "string"
         ? href.search.replace(/^\?/, "")
         : "";
+  // Only the end of the WHOLE href is trimmed (as a URL parser trims its input): before an
+  // appended query or hash the pathname's own last characters are inside the URL. The marker
+  // stands for what follows, so the core's split reads them so (a space run before it is
+  // percent-encoded in the path, kept in a query).
+  const follows = !!extra || !!href.hash;
+  const split = splitPathAndSuffix((href.pathname || "") + (follows ? "#x" : ""));
+  const pathname = split.pathname;
+  const own = follows ? split.suffix.slice(0, -2) : split.suffix;
+  const at = own.indexOf("#");
+  const ownSearch = (at < 0 ? own : own.slice(0, at)).replace(/^\?/, "");
+  const ownHash = at < 0 ? "" : own.slice(at);
   const search = [ownSearch, extra].filter(Boolean).join("&");
   const hash = href.hash ? (href.hash[0] === "#" ? href.hash : "#" + href.hash) : ownHash;
   return { pathname, suffix: (search ? "?" + search : "") + hash };
