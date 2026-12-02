@@ -435,7 +435,13 @@ slash alone; `trailingSlash` shapes the URLs the module makes.
 (`/blog/hello`), a literal path that one page has in some locale (`/ueber-uns`), or a named route
 (`{ name: "blog-slug", params }`), and return the path in the target locale. A path that matches
 another locale's PATTERN (`/artikel/hello`) is not read as that page: write the page's own path
-or its name. A named route of a page of the map is a template: `{ name: "blog-slug", params: {
+or its name. A string path is read without a locale prefix written in it, and the rest as a path:
+on `/de/de/help` (the page `/[section]/help` with `section` `de`, under `as-needed`)
+`localePath("/de/de/help", "en")` is `/de/help`, which the middleware reads as the German `/help`,
+and `<NuxtLinkLocale to="/de/de/help" locale="en">` links to `/en/de/help`, which it redirects
+there too. To switch the page on screen, use `useSwitchLocalePath()`, which reads the route
+itself: `useSwitchLocalePath()("en")` is `""` here, the page has no `en` URL whose first segment
+is not read as a prefix. A named route of a page of the map is a template: `{ name: "blog-slug", params: {
 slug: "a/b" } }` gives `/de/artikel/a%2Fb`. Its params are decoded strings or numbers (a list for
 `[...name]`), encoded once per segment; a missing required param, an empty, `.` or `..` value, a
 list for a single param or another kind of value throws (`param_missing`, `param_value`,
