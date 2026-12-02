@@ -22,12 +22,15 @@ const detecting = createMiddleware({
 });
 
 // An app with its own detector (`detectLocale`), which wins over the prefix: the e2e sends the
-// locale it detects in `x-e2e-detector`.
+// locale it detects in `x-e2e-detector` ("none": the detector answers nothing).
 const custom = createMiddleware({
   ...routing,
   ...status,
   ...extra,
-  detectLocale: (request) => request.headers.get("x-e2e-detector") || undefined,
+  detectLocale: (request) => {
+    const answer = request.headers.get("x-e2e-detector");
+    return answer && answer !== "none" ? answer : undefined;
+  },
 });
 
 export default function middleware(request: Parameters<typeof main>[0]) {

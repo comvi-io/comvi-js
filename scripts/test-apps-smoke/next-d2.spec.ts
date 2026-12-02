@@ -134,6 +134,26 @@ test("5.9: a prefix-keeping path-locale redirect writes no cookie and is 308 for
   expect([implied.status(), at(implied), cookieOf(implied)]).toEqual([308, `${BASE}/p/about/`, []]);
 });
 
+test("5.9: with the app's own detector every redirect is 307 and private, whatever redirectStatusCode says", async ({
+  request,
+}) => {
+  // The detector answering nothing leaves the prefix's de (/de/p/about is /de/p/ueber-uns);
+  // naming en sends the same URL to the English page: one URL, two answers, neither cacheable.
+  for (const [detector, target] of [
+    ["none", `${BASE}/de/p/ueber-uns/`],
+    ["en", `${BASE}/p/about/`],
+  ] as const) {
+    const r = await request.get(`${BASE}/de/p/about/`, {
+      maxRedirects: 0,
+      headers: { ...doc, "x-e2e-detector": detector },
+    });
+    expect([detector, r.status(), at(r)]).toEqual([detector, 307, target]);
+    const cache = r.headers()["cache-control"] ?? "";
+    expect(cache).toMatch(/\bprivate\b/);
+    expect(cache).toMatch(/\bno-store\b/);
+  }
+});
+
 test("5.7: the 404 rewrite, the page outside i18n and the inert link under the base path and the slash", async ({
   request,
   page,

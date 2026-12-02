@@ -791,7 +791,9 @@ A redirect of the first three kinds writes no locale cookie: the page it leads t
 locale's prefix, records the locale. So a client without the cookie (a crawler, `curl`, a first
 visit) gets the configured status too, and a cached permanent redirect skips no write. The named
 switch is 307 and writes the cookie, so `<Link locale>` keeps working after a permanent redirect
-was cached. Next.js's own
+was cached. A redirect whose target can depend on the visitor (any redirect once `detectLocale`
+is set, a locale from the cookie or a header) is 307 with `Cache-Control: private, no-store`, so
+no cache replays one visitor's answer to another. Next.js's own
 trailing-slash redirect is 308 and is not the middleware's.
 
 ## Redirects on the server: `createRedirect`

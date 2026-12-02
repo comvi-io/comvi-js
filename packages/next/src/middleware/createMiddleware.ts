@@ -248,6 +248,19 @@ export function createMiddleware(config: MiddlewareConfig) {
       ) || selectLocale(config, pathname, read, pathSlugLocale, { scope: scope.scope });
     const custom = selected.via === "custom";
     let { locale } = selected;
+    // A redirect whose target can depend on the visitor (the app's detector runs on every
+    // request; a locale a source read is this visitor's cookie or header) is 307 and private,
+    // whatever `redirectStatusCode` says: a cache would replay one visitor's answer to the next.
+    let reselected = false;
+    const redirect = (url: string | URL, status: number) => {
+      const visitor =
+        !!customDetector ||
+        reselected ||
+        (selected.via !== "path" && selected.via !== "implied" && !!detection);
+      const response = NextResponse.redirect(url, visitor ? 307 : status);
+      if (visitor) response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    };
     // The rest of the path is READ in the prefix's locale
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
@@ -259,7 +272,6 @@ export function createMiddleware(config: MiddlewareConfig) {
     const slash = rest.length > 1 && rest.endsWith("/") ? "/" : "";
     // The routing rules, decided before the locale header, the cookie and the rewrite: a
     // page `false` in the locale (`t: 1`) or outside i18n (`t: 2`).
-    let reselected = false;
     if (resolved && resolved.t) {
       // A locale the URL's prefix or the app's own detector named is not chosen again.
       // Its answer depends on the visitor wherever the app's own detector runs (it wins over
@@ -279,7 +291,7 @@ export function createMiddleware(config: MiddlewareConfig) {
           return NextResponse.next(forward(request, scope.origin));
         // The redirect to a page outside i18n: it writes no cookie, so the status follows
         // how the locale the path was read in was chosen.
-        return NextResponse.redirect(
+        return redirect(
           locationOf(request, own, request.nextUrl.search),
           redirectStatus(selected.via, false, redirectStatusCode),
         );
@@ -311,10 +323,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       let { search } = request.nextUrl;
       if (queryParam && request.nextUrl.searchParams.has(queryParam))
         search = setQueryParamInSuffix(search, queryParam, locale);
-      const away = NextResponse.redirect(
-        domainRedirectUrl(routing, path, locale, dest) + search,
-        307,
-      );
+      const away = redirect(domainRedirectUrl(routing, path, locale, dest) + search, 307);
       away.headers.set(LOCALE_HEADER, locale);
       return away;
     }
@@ -394,7 +403,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         writesCookie || dropsPrefix,
         redirectStatusCode,
       );
-      response = NextResponse.redirect(locationOf(request, publicPathname, search), status);
+      response = redirect(locationOf(request, publicPathname, search), status);
     } else {
       // The internal path is the page's key with its captures (Next's file router dispatches
       // it), or the rest as it is off the map. The segment is the locale code.

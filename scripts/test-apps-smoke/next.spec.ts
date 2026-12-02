@@ -1342,7 +1342,8 @@ test("13f: a visitor-dependent routing 404 (redirectOn all, the page switched of
   const cache = res.headers.get("cache-control") ?? "";
   expect({ status: res.status, cache }).toEqual({ status: 404, cache: expect.any(String) });
   expect(cache).not.toMatch(/public|s-maxage|max-age=[1-9]/);
-  expect(cache).toMatch(/private|no-store/);
+  expect(cache).toMatch(/\bprivate\b/);
+  expect(cache).toMatch(/\bno-store\b/);
   // Another visitor (Accept-Language de) is redirected from the same URL.
   const de = await rawGet(baseURL!, "/p/noen", { ...KINDS.document, "accept-language": "de" });
   expect({ status: de.status, location: de.location }).toEqual({
@@ -1361,12 +1362,13 @@ test("13f2: with the app's own detector a prefixed URL's routing 404 depends on 
       headers: { ...KINDS.document, "x-e2e-detector": locale },
     });
   const de = await get("de");
-  expect({ status: de.status, cache: de.headers.get("cache-control") ?? "" }).toEqual({
-    status: 404,
-    cache: expect.stringMatching(/private|no-store/),
-  });
-  expect(de.headers.get("cache-control")).not.toMatch(/public|s-maxage|max-age=[1-9]/);
-  expect((await get("en")).status).not.toBe(404);
+  const cache = de.headers.get("cache-control") ?? "";
+  expect({ status: de.status, cache }).toEqual({ status: 404, cache: expect.any(String) });
+  expect(cache).toMatch(/\bprivate\b/);
+  expect(cache).toMatch(/\bno-store\b/);
+  expect(cache).not.toMatch(/public|s-maxage|max-age=[1-9]/);
+  // The other visitor (detector en) gets the English page itself.
+  expect((await get("en")).status).toBe(200);
 });
 
 test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
