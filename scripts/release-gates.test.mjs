@@ -1,21 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GATES, LAST, NOT_RELEASE_GATES, commandOf, envOf, plan } from "./release-gates.mjs";
+import {
+  GATES,
+  LAST,
+  NOT_RELEASE_GATES,
+  RELEASE_NET,
+  commandOf,
+  envOf,
+  plan,
+} from "./release-gates.mjs";
 
 const scripts = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).scripts;
 
-test("every check:*, test:* and audit:* script is a release gate or says why it is not", () => {
+test("every check-like root script is a release gate or says why it is not", () => {
   const named = new Set([
     ...GATES.filter((g) => !g.filter).map((g) => g.script),
     LAST.script,
     ...Object.keys(NOT_RELEASE_GATES),
   ]);
-  const missing = Object.keys(scripts).filter(
-    (name) => /^(check|test|audit):/.test(name) && !named.has(name),
-  );
+  const missing = Object.keys(scripts).filter((name) => RELEASE_NET.test(name) && !named.has(name));
   assert.deepEqual(missing, []);
 });
 
@@ -126,4 +132,22 @@ test("the Node 22 stands do not inherit the repo's pnpm config (engine-strict) t
     ).npm_config_engine_strict,
     "true",
   );
+});
+
+test("the net catches the scripts that check something by name: docs, examples, extension, perf, mutation", () => {
+  for (const name of [
+    "docs:quickstart",
+    "examples:verify",
+    "extension:gate-e",
+    "perf",
+    "mutation",
+    "bundler-matrix",
+    "typegen:e2e",
+  ])
+    assert.ok(RELEASE_NET.test(name), name);
+});
+
+test("every step runs turbo without its cache, so no replayed result passes a gate", () => {
+  for (const s of plan({ node22: "/opt/node22/bin", www: "/w" }))
+    assert.equal(envOf(s, {}).TURBO_FORCE, "true", s.script);
 });

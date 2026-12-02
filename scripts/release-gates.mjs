@@ -10,8 +10,11 @@
  *   pnpm test:release --list                              (print the plan, run nothing)
  *   pnpm test:release --keep-going …                      (run every step, list the failures)
  *
- * Every root `check:*`, `test:*` and `audit:*` script is either a gate here or in
- * NOT_RELEASE_GATES with the reason (scripts/release-gates.test.mjs).
+ * Every root script that checks something by its name (RELEASE_NET: `check:*`, `test:*`,
+ * `audit:*`, `docs:*`, `examples:*`, `extension:*`, `typegen:*`, `bundler-matrix`, `perf`,
+ * `mutation`) is either a gate here or in NOT_RELEASE_GATES with the reason
+ * (scripts/release-gates.test.mjs). Every step runs with `TURBO_FORCE=true`: a gate never passes
+ * on a result turbo replays from its cache.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -64,6 +67,10 @@ export const GATES = [
 /** After the stands: the examples in both modes (local catalogs, then the CDN), the last gate. */
 export const LAST = { script: "examples:e2e:all" };
 
+/** The root scripts that check something by their name: each is a gate or says why not. */
+export const RELEASE_NET =
+  /^(?:(?:check|test|audit|docs|examples|extension|typegen):.+|bundler-matrix|perf|mutation)$/;
+
 /** Root scripts named like a gate that are not one, and why. */
 export const NOT_RELEASE_GATES = {
   "test:release": "this aggregate itself",
@@ -73,6 +80,21 @@ export const NOT_RELEASE_GATES = {
   "test:nightly": "the nightly coverage run (test:coverage), not a release check",
   "audit:published":
     "reads what npm serves AFTER a publish (RELEASING.md, After GA); there is nothing to read before",
+  "docs:quickstart":
+    "scaffolds every framework's project with its own creator from the npm registry (network) and runs the www quick starts: run before a docs deploy, not a check of this commit alone",
+  "examples:verify":
+    "installs, builds and typechecks each example from the local tarballs: examples:e2e:all (the last gate) does the same install and builds, then opens every app",
+  "examples:e2e": "the local-catalog half of examples:e2e:all, the last gate, which runs it first",
+  "examples:sync-locales": "writes the examples' catalogs from one source: a writer, not a check",
+  "examples:use-tag": "rewrites the examples' Comvi version tag: a writer, not a check",
+  "extension:build": "builds the Chrome extension, which extension:test (a gate) builds too",
+  "extension:gate-e":
+    "the Chrome extension's browser suite against framework apps: the extension ships on its own release (Chrome Web Store), not with the npm packages",
+  "extension:release":
+    "the Chrome extension's own release check and zip: it ships on its own release, not with the npm packages",
+  perf: "a timing bench for reading (RELEASING.md, before the cut): timings are not gated",
+  mutation:
+    "the mutation campaign (Stryker): hours of work, run between releases; its registry's staleness is gated in test:release-tools",
 };
 
 /**
@@ -133,7 +155,7 @@ export function commandOf(s) {
  * a stopped install.
  */
 export function envOf(s, base = process.env) {
-  const env = { ...base, ...s.env };
+  const env = { ...base, ...s.env, TURBO_FORCE: "true" };
   if (s.node === "22")
     for (const name of Object.keys(env)) if (/^(npm|pnpm)_config_/i.test(name)) delete env[name];
   return env;

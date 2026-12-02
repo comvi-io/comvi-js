@@ -38,9 +38,21 @@ that path today.
       the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
       Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). The examples in both modes (`examples:e2e:all`) run last.
-      `pnpm test:release --list --node22 <dir>` prints the plan. A root `check:*`, `test:*` or
-      `audit:*` script that is not a gate is listed in `NOT_RELEASE_GATES` with its reason
-      (`scripts/release-gates.test.mjs` fails on one that is neither).
+      `pnpm test:release --list --node22 <dir> --www <dir>` prints the plan. Every step runs with
+      `TURBO_FORCE=true`, so no gate passes on a result turbo replays from its cache. A root
+      script that checks something by its name (`check:*`, `test:*`, `audit:*`, `docs:*`,
+      `examples:*`, `extension:*`, `typegen:*`, `bundler-matrix`, `perf`, `mutation`) that is not
+      a gate is listed in `NOT_RELEASE_GATES` with its reason (`scripts/release-gates.test.mjs`
+      fails on one that is neither).
+- [ ] **Run `pnpm test:release` on the release commit itself**, the exact SHA that `release.yml`
+      will publish. CI is not that run. `release.yml`'s `ci-green` waits for any successful
+      `ci.yml` run of the SHA, and `ci.yml` does not cover the release: its `examples-e2e`,
+      `test-apps-smoke` and `test-apps-smoke-nuxt-floors` jobs run only when their change
+      detection finds a change (a release commit that touches only versions and changelogs skips
+      them, and a skipped job does not fail the run); it never runs `check:next-readme-setup`,
+      `check:readme-links`, `check:snippets:content` or `check:types-ide`; and its
+      `cancel-in-progress` concurrency can cancel the run of an earlier push to the same branch.
+      Only the local aggregate runs every gate on one commit.
 - [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).
 - [ ] On npmjs.com, every one of the 10 published packages' trusted publisher (this repository,
       `release.yml`) has **Allow npm dist-tag** enabled. It is off by default, and without it the
