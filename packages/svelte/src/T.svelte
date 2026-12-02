@@ -43,7 +43,7 @@
       else if (v !== undefined) q[k] = v;
     }
     for (const k in components) {
-      // A tag name, a component, or `{ component, props }` (R3-24), over a snippet of the same
+      // A tag name, a component, or `{ component, props }`, over a snippet of the same
       // name. An entry that is `undefined` leaves the tag to its snippet; a param of the name
       // that is a value (`count={3}`) keeps it, as in React, Solid and Vue.
       const e = components[k];

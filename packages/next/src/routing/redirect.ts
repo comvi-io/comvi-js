@@ -65,7 +65,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
           "unknown_locale",
           "`redirect` locale (" + JSON.stringify(locale) + ")",
         );
-      // `""` and `{ pathname: "" }` are "no URL" in `urlOf` (S5): `no_url` below.
+      // `""` and `{ pathname: "" }` are "no URL" in `urlOf`: `no_url` below.
       const destOf = helperDestOf(routing, domain);
       const url = forcePrefix
         ? urlOf(routing, href, locale, 1, undefined, destOf)

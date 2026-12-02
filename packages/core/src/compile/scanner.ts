@@ -10,20 +10,20 @@
  *   IMMEDIATE sub-message of a plural/selectordinal — `#`. The literal runs to the
  *   next lone `'` (or the end of the text; an unterminated quote is not an error).
  *   Any other `'` is literal.
- * - `{name}` prints a parameter as `String(value)`, never through Intl (R3-17, fmt.ts) — a
+ * - `{name}` prints a parameter as `String(value)`, never through Intl (fmt.ts) — a
  *   function or an object (a framework node) too: a plain `{x}` is always text (04.11.2026);
  *   `{name, plural|selectordinal|select, …}` is handled by icu.ts. Every other
  *   argument type (`number`, `date`, `time`, …) is a `syntax` error.
  * - `#` is the plural count only in the immediate sub-message of a plural or
  *   selectordinal; anywhere else — top level, or a `select` nested in a plural —
- *   it is a literal `#`, as in ICU4C (R3-9).
+ *   it is a literal `#`, as in ICU4C.
  * - `}` outside any argument is literal text (ICU4C accepts it).
- * - `<tag>…</tag>` and `<tag/>` are rich-text tags, always on (R3-11). A tag name
+ * - `<tag>…</tag>` and `<tag/>` are rich-text tags, always on. A tag name
  *   starts with a letter; anything else after `<` is literal text. The handler is
  *   the parameter of the same name; without one, the children render inline.
  * - A closing tag closes the nearest open tag of its name in the same (sub-)message; the
  *   tags opened after that one, and every tag still open when the (sub-)message ends, were
- *   never closed: each such opening tag is its own literal text (B12, owner 21–22.11.2026).
+ *   never closed: each such opening tag is its own literal text.
  *   A closing tag that closes nothing is a `syntax` error.
  * - The compiled tree is at most 200 levels high: each ICU sub-message and each
  *   closed tag is one level, a never-closed tag none. Deeper is a `syntax` error, not a
@@ -40,8 +40,7 @@ import { argument } from "./icu";
 declare const __DEV__: boolean;
 
 /**
- * The compiled tree of one message is at most 200 levels high (owner decision P3,
- * 22.11.2026): an internal guard, no option, written as a literal at its two checks in
+ * The compiled tree of one message is at most 200 levels high: an internal guard, no option, written as a literal at its two checks in
  * `message()`. Render recursion follows the tree, so this bounds the stack.
  */
 const DEEP = __DEV__ ? "nested deeper than 200 levels" : "";

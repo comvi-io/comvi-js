@@ -1,5 +1,5 @@
 /**
- * Canonical observation hash — Wave 2a shared spec (ralplan-wave2a.md §DR hash contract).
+ * Canonical observation hash, shared with the platform's hash contract.
  *
  * ┌──────────────────────────────────────────────────────────────────────────┐
  * │ THIS FILE IS A VERSIONED CROSS-REPO SPEC.                                   │

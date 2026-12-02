@@ -1,13 +1,13 @@
 /**
- * The Svelte binding over the 0.8 core (design §3.6, R4-18; mirrors `@comvi/react` and
+ * The Svelte binding over the 0.8 core (mirrors `@comvi/react` and
  * `@comvi/vue`).
  *
- * - `useI18n(ns)` holds its namespace from mount to destroy (lot 4c), never during init; on a
+ * - `useI18n(ns)` holds its namespace from mount to destroy, never during init; on a
  *   server it holds at once, per request (nothing is destroyed there: the instance dies with the
  *   request). A server render is synchronous, so a route loads with `i18n.load(ns)` first.
  * - The state members are getters over the instance's cell: read them through the object
  *   (`i18n.locale`), as `page` of `$app/state`; destructured in a `<script>`, one is read once.
- * - `t` is text only (critic K10: a snippet needs `{@render}`, so rich text is `<T>`'s).
+ * - `t` is text only (a snippet needs `{@render}`, so rich text is `<T>`'s).
  * - `useI18n(ns).T` is `<T>` with its namespace: one wrapper per namespace, which forwards the
  *   props through a Proxy so a param stays reactive (a getter of the parent's) on the client.
  */
@@ -411,7 +411,7 @@ export const useI18n: {
       return c.s.dir;
     },
     // Until the hold at mount, what the hold will load is loading already: no frame that says
-    // "unavailable", no `missing_key` (lot 1d, 4c).
+    // "unavailable", no `missing_key`.
     get isReady() {
       return a.every((m) => x.r(c.s, m));
     },

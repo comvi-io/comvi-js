@@ -137,7 +137,7 @@ export interface CatalogCheckLocaleReport {
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
   /**
-   * Error: a param or tag with a reserved name (COM-214: `ns`, `locale`, `markers`,
+   * Error: a param or tag with a reserved name (`ns`, `locale`, `markers`,
    * `default`, `i18nKey`, `components`, `key`, …), the list the type generator refuses. Each
    * message of the locale is judged on its own, a key the source lacks included.
    */

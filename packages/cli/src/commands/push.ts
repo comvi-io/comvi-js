@@ -159,7 +159,7 @@ export async function runPush(
   }
 
   // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
-  // whichever namespace the project marks as its default (C1).
+  // whichever namespace the project marks as its default.
   const defaultNamespace = DEFAULT_NAMESPACE;
 
   log("🔄 Reading local translation files...");
@@ -170,7 +170,7 @@ export async function runPush(
   });
 
   // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
-  // `default` namespace (A1).
+  // `default` namespace.
   if (!deps.layoutChecked) {
     const stranded = await strandedRootFiles(sync, apiClient, {
       translationsPath,

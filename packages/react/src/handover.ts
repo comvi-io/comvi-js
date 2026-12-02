@@ -1,13 +1,13 @@
 /**
- * `<I18nHandover catalogs locale>` (design §2.5; synthesis R4-15, R4-16; lot-0 spike S9,
- * the commit model). It renders its subtree from a RENDER-LOCAL state,
+ * `<I18nHandover catalogs locale>` (the commit
+ * model). It renders its subtree from a RENDER-LOCAL state,
  * `view(published, catalogs, locale)`: catalogs handed over as a prop (an SSR or RSC
  * payload) and a target locale render at once, and are PUBLISHED (`add()`, `setLocale()`)
  * only at commit, so a render React abandons, suspends or runs on the server publishes
- * nothing (S9: H5, R2, R5).
+ * nothing.
  *
  * Its own module, built into its own chunk (vite.entries.ts): an app without a server
- * payload carries none of it, not even its React imports (the R3-10 binding cap).
+ * payload carries none of it, not even its React imports (the binding's size cap).
  */
 import {
   useEffect,

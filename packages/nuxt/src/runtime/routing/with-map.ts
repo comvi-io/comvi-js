@@ -38,8 +38,8 @@ import type { Detected } from "../utils/detect";
 const compiled = (): CompiledPathnames => compilePathnames(pathnames, true)!;
 export const compiledMap = compiled;
 
-// Development only: the core's work counters where a test of the real app reads them (fix
-// round E4: one compile per side). Folded away with the counters in a production build.
+// Development only: the core's work counters where a test of the real app reads them (one
+// compile per side). Folded away with the counters in a production build.
 if (import.meta.dev)
   (globalThis as { __comviRoutingWork?: unknown }).__comviRoutingWork = routingWork;
 const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
@@ -120,7 +120,7 @@ export function offPage(
 }
 
 /**
- * The page has a URL in `locale` (the ONE reselection's test, 5.3; the core's recipe: its
+ * The page has a URL in `locale` (the ONE reselection's test; the core's recipe: its
  * `pageUrl` is not `""`, so a URL whose first segment would read as a locale prefix is none).
  */
 export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): boolean =>
@@ -152,7 +152,7 @@ export const keepsCookie = (
   );
 };
 
-/** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed: 5.3). */
+/** `undefined`: the page has no URL in `render` (a reselected locale whose switch failed). */
 export function publicPath(
   page: PageRef | undefined,
   rest: string,
@@ -266,7 +266,7 @@ export function checkParams(route: RouteLike, values: LocaleParams, config: Rout
   if (ref) for (const l of Object.keys(values)) pageUrl(compiled(), config, ref, l, { values });
 }
 
-/** `current.values` when `ref` is the page on screen (the values belong to it alone, 5.2). */
+/** `current.values` when `ref` is the page on screen (the values belong to it alone). */
 const valuesFor = (ref: PageRef, current?: Current): LocaleParams | undefined => {
   if (!current || !current.values) return;
   const own = identityOf(current.route);
@@ -360,7 +360,7 @@ export function routeNameIn(name: string, locale: string): string {
 /**
  * The URL of a route (the one on screen, or one the router resolved) in a locale: a page of
  * the map by its identity through the core's `pageUrl` (`""` where it has none: switched off
- * there, or its URL there is another page's, 5.3); any other route by its path without the
+ * there, or its URL there is another page's); any other route by its path without the
  * prefix. `sw`: a named switch to that locale (a page outside i18n has none: `""`). `values`:
  * the page's translated parameter values.
  */

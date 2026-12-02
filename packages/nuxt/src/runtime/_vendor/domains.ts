@@ -46,7 +46,7 @@ export function homeOf(domains: readonly DomainConfig[], locale: string): Domain
 /**
  * The origin of a domain's absolute URLs: the protocol (`"https:"`; in development the
  * request's, the adapter passes it), `//`, the CONFIGURED host (never request text: a
- * cross-host authority comes only from the validated list, D.5 invariant 2), the base path.
+ * cross-host authority comes only from the validated list), the base path.
  */
 const originOf = (d: DomainConfig, protocol: string, basePath = "") =>
   (protocol.endsWith(":") ? protocol : protocol + ":") + "//" + d.domain.toLowerCase() + basePath;
@@ -84,7 +84,7 @@ export function domainDestOf(
  * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
  * `defaultLocale` and each domain's default (each once, the top first), when that is more than
  * one locale; else `undefined`. The SAME list goes to `validatePathnames` (`opts.unprefixed`,
- * so the "addresses without a prefix" rules of 2.2 apply to the domain defaults) and to
+ * so the "addresses without a prefix" rules of `pathnames` apply to the domain defaults) and to
  * `resolvePath` (`unprefixed`).
  */
 export function domainsUnprefixed(

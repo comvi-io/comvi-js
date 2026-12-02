@@ -105,7 +105,7 @@ export function createPullCommand(): Command {
           options.schema === false ? undefined : await fetchSchema(config, schemaShown);
 
         // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
-        // whichever namespace the project marks as its default (C1).
+        // whichever namespace the project marks as its default.
         const defaultNamespace = DEFAULT_NAMESPACE;
 
         // Judge every name and every resolved path before the clear: the clear
@@ -113,7 +113,7 @@ export function createPullCommand(): Command {
         // catalog and restore only part of it.
         await sync.assertWritable(translations, { defaultNamespace });
 
-        // A root file 0.7 wrote for a renamed default namespace (A1): pull writes that
+        // A root file 0.7 wrote for a renamed default namespace: pull writes that
         // namespace to its own directory and leaves the old file, with any local edits, as it
         // is — `--empty-dir` included — and says where it goes.
         const stranded = await strandedRootFiles(sync, apiClient, {

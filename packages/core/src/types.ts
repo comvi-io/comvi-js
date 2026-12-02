@@ -136,9 +136,9 @@ export type U2I<U> = (U extends unknown ? (x: U) => void : never) extends (x: in
 /**
  * Keys per namespace as a MAPPED type. tsc does not cache `keyof X` for a concrete X,
  * so `keyof Catalogs[N]` in a generic signature rebuilds the key union several times per
- * call — check time linear in catalog size (3.6 s at 20k keys). A property of a resolved
+ * call — check time linear in catalog size (seconds at 20k keys). A property of a resolved
  * mapped type is cached once per program. Do NOT turn this into a conditional alias or a
- * typegen-emitted key union: both bring the O(keys) scan back (measured, S2).
+ * typegen-emitted key union: both bring the O(keys) scan back.
  */
 export type KeysOf = { [N in NsOf]: keyof Catalogs[N] };
 
@@ -307,7 +307,7 @@ type PropsOf<P, S> = [P] extends [never]
  * The `components` prop and the params of a `<T>`: `S = 1` makes the `Tag` params optional
  * always (Vue: a slot of the tag's name may render it) and takes any other attribute — so
  * vue-tsc, which hides an unknown attribute's error, still reports a required param that a
- * misspelt attribute left out (`nmae="x"` for `{name}`, DX review item 14); `S = 2` makes
+ * misspelt attribute left out (`nmae="x"` for `{name}`); `S = 2` makes
  * them optional only when `components` is passed (React: without it nothing but a handler
  * prop renders a tag, so a missing handler stays a type error); `S = 0` never.
  */

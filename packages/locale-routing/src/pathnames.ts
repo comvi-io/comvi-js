@@ -7,7 +7,7 @@ import { routingError } from "./validate";
 export type PathnamesMap = Record<string, Record<string, string | false> | false>;
 
 // ---------------------------------------------------------------------------
-// `pathnames`: one compiled form per map object (2.2–2.4 of the routing contract).
+// `pathnames`: one compiled form per map object.
 //
 // The map is written in readable text (`/über-uns`) and validated by
 // `validatePathnames`. Every comparison runs on ONE encoded form: each segment
@@ -195,7 +195,7 @@ export interface CompiledPathnames {
 /**
  * An incoming URL read in a locale. `t: 0` enabled there, with `via` 1 (the
  * locale's own record), 2 (a displaced key, or the page moved to its fixed point) or 3
- * (another locale's record); `undefined` not in the map. The routing rules (B.4):
+ * (another locale's record); `undefined` not in the map. The routing rules:
  * - `t: 1` the page is `false` in the render locale. With the locale from the URL's prefix or
  *   the app's own detector: 404. Otherwise ONE reselection: the same sources in the same
  *   order, a candidate kept only where the page has a URL (`ok = l => pathIn(c, ref, l) !==
@@ -389,7 +389,7 @@ function match(t: Template, s: Split): Record<string, string | string[]> | undef
   return captures;
 }
 
-/** The record of a page in a locale: its value, else its key; none where it is `false` (B.1). */
+/** The record of a page in a locale: its value, else its key; none where it is `false`. */
 const recordOf = (page: Page, locale: string): Template | undefined => {
   const value = page.v.get(locale);
   return value === null ? undefined : value || page.k;
@@ -493,13 +493,13 @@ export function canonicalOf(c: CompiledPathnames, ref: PageRef): string {
 }
 
 /**
- * An incoming URL: DECODED in locale `locale` (the table of the design), then moved to the fixed point of B.3 in the RENDER locale `render`, the
+ * An incoming URL: DECODED in locale `locale`, then moved to the fixed point in the RENDER locale `render`, the
  * locale the response is for (default: `locale`). The two differ when the app's own
  * detector overrides the prefix: `/de/…` read in German, answered in French. The result
  * is the identity whose `render` URL needs no further redirect, so an adapter redirects
  * once, to `pathOf(result, render)`. `path` is a pathname without the locale prefix.
  *
- * `unprefixed`: `U` of B.1, the locales that share one unprefixed route table (all under
+ * `unprefixed`: `U`, the locales that share one unprefixed route table (all under
  * `never`), the same list `validatePathnames` got as `opts.unprefixed`. The core decides
  * with it: when `locale` is one of them, its answers live on that one table, so the
  * lookup order is that locale's records, the keys it displaces, the records of the other
@@ -539,7 +539,7 @@ export function resolvePath(
     hit = { key: [...owners][0]!, captures: {} };
     via = 3;
   }
-  // The fixed point (B.3) in the render locale: the canonical owner among the keys, then
+  // The fixed point in the render locale: the canonical owner among the keys, then
   // the public winner among `render`'s records, until neither changes. A literal page is
   // its own. The public winner is known already only for the decode locale's own record.
   // A page `false` in `render`, or outside i18n, has no public record: the walk stops there.
@@ -588,7 +588,7 @@ export function resolveHref(cp: CompiledPathnames, path: string): PageRef | unde
 }
 
 /**
- * The one locale whose record a locale-free path is under `never` (A.1 step 4's lookup):
+ * The one locale whose record a locale-free path is under `never`:
  * `undefined` for a path a key matches, one two locales share, or a path off the map.
  */
 export function slugLocale(cp: CompiledPathnames, path: string): string | undefined {
@@ -618,7 +618,7 @@ export function toCanonical(
 }
 
 // ---------------------------------------------------------------------------
-// Values the app supplies (5.5, 5.2; the design stages 1 and 3): DECODED parameter
+// Values the app supplies (translated parameter values): DECODED parameter
 // values, encoded once per segment into wire captures. Not in the middleware.
 // ---------------------------------------------------------------------------
 
@@ -648,7 +648,7 @@ function encodeInto(
   all: boolean,
 ): void {
   const t = c.p.get(key)!.k;
-  // no params at all (an href without them): every required parameter is missing (N5)
+  // no params at all (an href without them): every required parameter is missing
   if (params == null) params = {};
   const fail = (
     code: "param_missing" | "param_value" | "param_kind" | "param_unknown",
@@ -657,7 +657,7 @@ function encodeInto(
   // [name, kind]: 0 `[name]`, then the tail's: 1 `[[name]]`, 2 one or more, 3 zero or more
   const names: [string, Tail][] = t.f.flatMap((s) => (typeof s === "string" ? [] : [[s.n, 0]]));
   if (t.t) names.push([t.n, t.t]);
-  // An override (translated values, N3) names only the key's parameters: a misspelt name
+  // An override (translated values) names only the key's parameters: a misspelt name
   // would leave the untranslated value in hreflang without a word. A template's `params`
   // may carry more (`useParams()` has `locale`): ignored.
   if (!all)
@@ -672,7 +672,7 @@ function encodeInto(
             ")",
         );
   for (const [n, kind] of names) {
-    // in an override, `undefined` keeps the current value (N4)
+    // in an override, `undefined` keeps the current value
     const given = has(params, n) && (params as Record<string, unknown>)[n] !== undefined;
     if (!all && !given) continue;
     const v = has(params, n) ? (params as Record<string, unknown>)[n] : undefined;
@@ -682,7 +682,7 @@ function encodeInto(
       continue;
     }
     const list = kind > 1;
-    // a hole of a sparse list is an empty element (S4): `[, "a"]` is never `/docs//a`
+    // a hole of a sparse list is an empty element: `[, "a"]` is never `/docs//a`
     const parts: unknown[] = Array.isArray(v)
       ? Array.from(v, (x) => (x === undefined ? "" : x))
       : [v];
@@ -695,7 +695,7 @@ function encodeInto(
     try {
       encoded = (parts as string[]).map(encodeURIComponent);
     } catch {
-      // a lone surrogate: no URL carries it (S4)
+      // a lone surrogate: no URL carries it
       throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")");
     }
     out[n] = list ? encoded : encoded[0]!;

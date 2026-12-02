@@ -1,7 +1,7 @@
 /**
  * @comvi/core/cdn — the loaders for the Comvi CDN and the Comvi API, and the catalog store.
  *
- * `cdn(base)` reads the CDN layout v1 UNCHANGED (design R3-7, R4-10; lot-0 spike S5): the
+ * `cdn(base)` reads the CDN layout v1 UNCHANGED: the
  * platform publishes flat ICU catalogs at
  *
  *   <base>/<locale>.json        the platform's root namespace, `default`
@@ -38,8 +38,8 @@
  *
  * Without a `store` every load is its own request, and the caller's abort cancels it: the
  * instance already deduplicates its loads per (locale, namespace), and the browser's HTTP
- * cache revalidates (`max-age=30, must-revalidate`; R4-10). With a {@link CatalogStore}
- * (`createCatalogStore()`, design §2.3 item 6, R4-13) — the SSR case: ONE store per server
+ * cache revalidates (`max-age=30, must-revalidate`). With a {@link CatalogStore}
+ * (`createCatalogStore()`) — the SSR case: ONE store per server
  * process, an instance per request — the loaders keep what they fetched, per URL: the
  * catalog, its ETag and when it was fetched.
  *
@@ -48,25 +48,24 @@
  *   fetch's own.
  * - A catalog younger than `ttl` (default 60 s) is answered from the store without a
  *   request. An older one is answered at once too, while ONE revalidation runs behind it
- *   (stale-while-revalidate, R4-13b): a conditional GET with `If-None-Match` when the
+ *   (stale-while-revalidate): a conditional GET with `If-None-Match` when the
  *   response had an ETag the code can read. A 304 keeps the SAME catalog object, so its
  *   compiled messages (the compile cache is keyed by catalog identity) survive the
  *   revalidation; a 200 replaces it. A failure keeps the last good catalog
- *   (stale-on-error, R4-13c); a 304 and a failure both count as fetched now, so the next
+ *   (stale-on-error); a 304 and a failure both count as fetched now, so the next
  *   revalidation waits another `ttl`.
  * - A failed fetch with nothing stored is not remembered (its entry is removed): the next
  *   request fetches again (the instance remembers its failed pairs itself).
  * - Every instance gets the catalog BY REFERENCE: catalogs are immutable once attached.
  *
- * A store has no module-wide default (a deviation from design §2.3 item 6, pending the
- * owner's word): a default costs about 165 B min+gz (size row `core-icu-cdn-store`) in
- * every bundle that loads from the CDN, over the R3-13 ceiling, so a server says which
- * process-level store its requests share (lots 6 and 7: the SSR bindings create it). In a
+ * A store has no module-wide default: a default costs about 165 B min+gz (size row `core-icu-cdn-store`) in
+ * every bundle that loads from the CDN, over the core's size ceiling, so a server says which
+ * process-level store its requests share (the SSR bindings create it). In a
  * browser the CDN's ETag is not exposed cross-origin (the worker sends no
  * `Access-Control-Expose-Headers`), so a store there never sends `If-None-Match` and no
  * request leaves the CORS-safelisted set.
  *
- * `fallback` (design R3-12): bundled catalogs for when the CDN cannot answer — a network
+ * `fallback`: bundled catalogs for when the CDN cannot answer — a network
  * error, a non-2xx status, a body that is not a catalog or the timeout; never an abort.
  * Keys are `"<locale>"` (the root namespace) or `"<locale>:<ns>"`, values functions that
  * return THE CATALOG (flat or nested), as a `Loader` does — never a module: a dynamic `import()`
@@ -260,7 +259,7 @@ export const api = (base: string, o: ApiOptions): Loader => {
   // nor its map holds the credential; two keys behind one URL never share a catalog. Without
   // Web Crypto (or when `digest()` fails) there is no partition that two copies of the core
   // sharing the store could not both pick, so the loader bypasses the store: each load is its
-  // own request (lot K1 review item 4).
+  // own request.
   const part = (async () => {
     try {
       return [

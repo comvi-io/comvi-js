@@ -1,8 +1,7 @@
 /**
  * The transport primitives of the API request path: one JSON request under one timeout,
  * the abort vocabulary around it, and the identifier check every URL builder runs before
- * it interpolates a path segment. Copied from 0.7's `@comvi/plugin-fetch-loader` in lot 2c
- * (see `index.ts`); the error prefix is that package's, as the editor's tests expect.
+ * it interpolates a path segment. Copied from 0.7's `@comvi/plugin-fetch-loader` (see `index.ts`); the error prefix is that package's, as the editor's tests expect.
  */
 
 export interface ExtendedFetchOptions extends RequestInit {

@@ -1,7 +1,7 @@
 /**
  * The API request path's URL builders and response transform, on top of the transport
  * primitives in `http-core.ts` (re-exported here, so the modules of this directory import
- * one name). Copied from 0.7's `@comvi/plugin-fetch-loader` in lot 2c (see `index.ts`).
+ * one name). Copied from 0.7's `@comvi/plugin-fetch-loader` (see `index.ts`).
  */
 import type { ExportApiResponse, TranslationStore } from "./types";
 import { API_BASE_URL } from "./options";

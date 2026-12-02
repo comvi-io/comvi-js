@@ -244,8 +244,8 @@ const isCode = (l: unknown) => typeof l === "string" || (isObject(l) && typeof l
 /**
  * The routing object of an adapter that takes the app's own object (`@comvi/next`'s
  * `defineRouting` and `createMiddleware`): `locales` a non-empty list of code STRINGS and a
- * `defaultLocale` (review R2b S3: `createMiddleware({})` rewrote `/` to `/undefined`, and a
- * locale object threw a `TypeError` per request). Nuxt's module takes locale objects and checks
+ * `defaultLocale` (without them `createMiddleware({})` would rewrite `/` to `/undefined`, and a
+ * locale object would throw a `TypeError` per request). Nuxt's module takes locale objects and checks
  * its required keys itself.
  */
 export function checkRequiredRouting(input: object, pkg: string): void {
@@ -354,7 +354,7 @@ export function checkRoutingOptions(
     !(Array.isArray(record.domains) && record.domains.length)
   )
     throw routingError(pkg, "trust_without_domains", "`" + prefix + "trustForwardedHost`");
-  // 5.9: one of the five redirect statuses.
+  // One of the five redirect statuses.
   const status = record.redirectStatusCode;
   if (status !== undefined && !REDIRECT_STATUSES.includes(status as RedirectStatus))
     throw routingError(
@@ -363,7 +363,7 @@ export function checkRoutingOptions(
       "`" + prefix + "redirectStatusCode`",
       " " + REDIRECT_STATUSES.join(", "),
     );
-  // 5.4: a list (its entries are the `domains` plugin's check, `validateDomains`).
+  // A list (its entries are the `domains` plugin's check, `validateDomains`).
   if (record.domains !== undefined && !Array.isArray(record.domains))
     throw routingError(
       pkg,
@@ -515,7 +515,7 @@ export interface NormalizedRoutingOptions {
   localeCookie: ResolvedLocaleCookie | false;
   localeDetection: ResolvedLocaleDetection | false;
   pathnames: PathnamesMap;
-  /** 5.6: present only where it acts (a non-empty map, a mode with prefixes) */
+  /** Present only where it acts (a non-empty map, a mode with prefixes) */
   localePrefixes?: LocalePrefixes;
 }
 
@@ -617,7 +617,7 @@ export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutin
     localeCookie: normalizeLocaleCookie(input.localeCookie),
     localeDetection: normalizeLocaleDetection(input.localeDetection),
     pathnames: input.pathnames ?? {},
-    // 5.6: inert under `never` (no URL has a prefix), so it is dropped there
+    // Inert under `never` (no URL has a prefix), so it is dropped there
     localePrefixes:
       input.localePrefixes &&
       Object.keys(input.localePrefixes).length &&
@@ -710,7 +710,7 @@ export interface SelectOptions {
  * 3. the sources of `localeDetection.order`, read in one pass in the written order, a
  *    source that names nothing skipped; under `never` the `slug` locale stands just
  *    before `accept-language` and acts even with detection off;
- * 4. under `as-needed` (and `prefix-and-default`, 5.11) with `redirectOn: "root"`, on an
+ * 4. under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
  *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
  *    default locale (`implied`);
@@ -815,7 +815,7 @@ export function redirectStatus(
   writesCookie: boolean,
   configured: RedirectStatus | undefined,
 ): RedirectStatus {
-  // A value outside the five is 307 (N1): production runs no configuration check.
+  // A value outside the five is 307: production runs no configuration check.
   return REDIRECT_STATUSES.includes(configured!) &&
     (via === "path" || via === "implied") &&
     !writesCookie

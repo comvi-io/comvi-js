@@ -34,7 +34,7 @@ export interface BoundaryProps {
   payload: Handover;
   settings?: ServerSettings;
   routing?: RoutingConfig;
-  /** With domains: the destinations for the request's domain (`destProps`, 5.4). */
+  /** With domains: the destinations for the request's domain (`destProps`). */
   dest?: DestTable;
   children?: ReactNode;
 }

@@ -163,7 +163,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
     if ((baseUrl || settings.destOf) && (addCanonical || addAlternateLinks)) {
       // The page's SEO URL in each locale: a page of `comvi.pathnames` by its
       // identity through the core's `alternatesOf` (a locale where it has no URL left out, a
-      // page outside i18n none at all, 5.3), any other by its path; one URL serves every locale
+      // page outside i18n none at all), any other by its path; one URL serves every locale
       // under `never`, so there are no alternates there.
       const values = currentParams(route);
       const alternates = {

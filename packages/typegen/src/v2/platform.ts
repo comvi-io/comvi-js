@@ -63,7 +63,7 @@ export class PlatformSource {
       );
     this.key = key;
     const base = options.apiBaseUrl ?? process.env.COMVI_API_BASE_URL ?? "https://api.comvi.io";
-    // The key goes to this URL (release security review M1): https, or http to this machine
+    // The key goes to this URL: https, or http to this machine
     // only; never a URL with credentials, which the message leaves out.
     let url: URL | undefined;
     try {

@@ -27,20 +27,20 @@ export function checkRouting(config: Routing, raw: object): void {
   checkRequiredRouting(raw, "@comvi/next");
   const localePrefixes = (raw as { localePrefixes?: unknown }).localePrefixes;
   checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
-  // 5.6: the map as written (the routing drops it under `never`, where it is inert)
+  // The map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
   checkReserved({ localePrefixes, pathnames: config.pathnames });
-  // 5.4, 5.12: each entry of `use` a built-in plugin, none middleware-only (`use_place`), the
+  // Each entry of `use` a built-in plugin, none middleware-only (`use_place`), the
   // `domains` data with its plugin (`use_missing`), then the plugins' own checks (the domains)
   const routing = config as unknown as PluginRouting;
   checkUse(routing, config.use, "@comvi/next", "routing");
-  // 5.4: Next inlines next.config `output` under this name; "export" is a static build
+  // Next inlines next.config `output` under this name; "export" is a static build
   if (String(process.env.__NEXT_CONFIG_OUTPUT as unknown) === "export")
     checkStaticBuild(config.domains, "@comvi/next", "", 'next.config `output: "export"`');
-  // 5.7: Next's own trailing-slash redirect runs before the middleware. Next inlines its
+  // Next's own trailing-slash redirect runs before the middleware. Next inlines its
   // setting into every bundle under this name (`define-env`, Next 15 and 16); unset outside
   // a Next build (tests), where nothing is checked. With `skipTrailingSlashRedirect` (inlined
-  // as `__NEXT_MANUAL_TRAILING_SLASH`, same file) Next redirects nothing: no check (N2).
+  // as `__NEXT_MANUAL_TRAILING_SLASH`, same file) Next redirects nothing: no check.
   const next = process.env.__NEXT_TRAILING_SLASH as unknown;
   const manual = String(process.env.__NEXT_MANUAL_TRAILING_SLASH as unknown) === "true";
   checkFrameworkSlash(

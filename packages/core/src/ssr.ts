@@ -1,6 +1,6 @@
 /**
- * @comvi/core/ssr — what a server render hands the browser (design §2.6, R3-21; public since
- * lot 6a, R3-25): `handover(i18n)`, the snapshot the browser's `createI18n({ ...options,
+ * @comvi/core/ssr — what a server render hands the browser:
+ * `handover(i18n)`, the snapshot the browser's `createI18n({ ...options,
  * ...payload })` starts from. The same implementation `@comvi/core/internal` re-exports for the
  * bindings: one payload format.
  */
@@ -54,7 +54,7 @@ export const handover = (i18n: I18n): Handover => {
   // consumer holds anything in a React server render), one a per-call `{ locale }` read. A
   // patched slot is handed over as one catalog: the base with the patch on top, in a plain object;
   // so is a base the core flattened from a patch, which is prototype-free (React Server Components
-  // refuse a null-prototype prop; lot 6a review). Any other catalog is handed over as the object
+  // refuse a null-prototype prop). Any other catalog is handed over as the object
   // the instance holds: React's serializer writes a catalog two payloads of a request share once.
   for (const n in s.c)
     for (const l in s.c[n]) {
@@ -62,7 +62,7 @@ export const handover = (i18n: I18n): Handover => {
       (catalogs[n] ||= N())[l] = y.p || !Object.getPrototypeOf(y.m) ? { ...y.m, ...y.p } : y.m;
     }
   // A slot whose load failed (the negative cache) is handed over as `null`, so the browser
-  // renders the fallback the server rendered and does not ask for it at hydration (R3-21);
+  // renders the fallback the server rendered and does not ask for it at hydration;
   // `createI18n` keeps it failed until an explicit retry (`load(ns)`, a switch to its locale).
   x.b.forEach((_, k) => {
     const [l, n] = k.split("\0");
@@ -73,7 +73,7 @@ export const handover = (i18n: I18n): Handover => {
     timeZone: x.o.timeZone,
     serverNow: clock(i18n),
     // Built prototype-free (a namespace called `constructor` is its own key), handed over with
-    // Object.prototype: React Server Components refuse a null-prototype prop (lot 6a). Spread
+    // Object.prototype: React Server Components refuse a null-prototype prop. Spread
     // and `fromEntries` define own keys, `__proto__` included.
     catalogs: Object.fromEntries(Object.entries(catalogs).map(([n, c]) => [n, { ...c }])),
   };

@@ -1,5 +1,5 @@
 /**
- * The clock of an instance (design §2.6, lot 4b): its `now` option, fixed for the
+ * The clock of an instance: its `now` option, fixed for the
  * instance's life; else, for a render that is not `live`, the `serverNow` a server render
  * handed over (`handover()`) — a binding's `useFormat()` passes `live` for every render but
  * a component's hydration, so the hydration formats what the server formatted and every

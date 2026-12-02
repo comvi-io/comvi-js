@@ -1,7 +1,7 @@
 import { routingError } from "./validate";
 
 // ---------------------------------------------------------------------------
-// The configuration checks of the built-in plugins (5.4 `domains`, 5.9 `alternateLinks`):
+// The configuration checks of the built-in plugins (`domains`, `alternateLinks`):
 // development and build only, called by `checkUse` (Next) and the Nuxt module, never by a
 // plugin value. A module of checks, not of behaviour: an app's production bundle reaches them
 // only through a check it runs (Next's server `defineRouting` at build time).
@@ -44,7 +44,7 @@ function hostProblem(value: unknown): string | undefined {
 }
 
 /**
- * Check `routing.domains` (5.4 with the critic's revision 10): each entry an object with
+ * Check `routing.domains`: each entry an object with
  * `domain` (a host, unique without case), `defaultLocale` (one of its `locales`) and a
  * non-empty `locales` of configured locales; `localePrefix` per domain is `later` (0.8 rejects
  * it); any other key is unknown. The top `locales` are the union: a locale in no domain is an
@@ -131,7 +131,7 @@ const ORIGIN =
   /^https?:\/\/[a-z0-9.-]+(?::(\d{1,5}))?$|^https?:\/\/\[[0-9a-f:]+\](?::(\d{1,5}))?$/i;
 
 /**
- * The configuration check of `alternateLinks` (5.9; development and build, called by
+ * The configuration check of `alternateLinks` (development and build, called by
  * {@link checkUse} and Nuxt's module, never shipped by the plugin value): without `domains`,
  * `origin` an `http(s)` origin with no path and no scheme's own port; with them, no `origin`.
  * Else `link_origin`, at `place`: how the adapter's app writes the option (Next's

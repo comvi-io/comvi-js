@@ -56,7 +56,7 @@ export function makeRouting(config: RoutingConfig): Routing {
     pathnames: config.pathnames ?? {},
     // always a list, so `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`
     use: config.use ?? [],
-    // 5.6: inert under `never` (no URL has a prefix), as the shared normalization drops it
+    // Inert under `never` (no URL has a prefix), as the shared normalization drops it
     ...(localePrefixes &&
       Object.keys(localePrefixes).length > 0 &&
       hasPrefixes(localePrefix) && { localePrefixes: localePrefixes as Record<string, string> }),

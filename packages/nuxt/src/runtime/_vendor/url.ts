@@ -186,7 +186,7 @@ export function incomingOp(
 }
 
 /**
- * Stages 0–1 of the design, THE normalization of a path, in its one order (D.5):
+ * THE normalization of a path, in its one order:
  * 1. TAB, CR and LF percent-encoded (a browser drops them, so `/\t/evil.com` would read as
  *    `//evil.com`, and `/.\t./` as `/../`);
  * 2. the leading run of `/` and `\` one `/`; a later backslash is `%5C`, text, never a
@@ -238,7 +238,7 @@ export function finishUrl(
   // Stage 5 on the page's path, before the prefix (which never counts for the dot
   // rule): the root first (`/`, then `/de/` below), then no slash after a last segment with
   // a literal dot (`%2E` is not one). Unset: as written.
-  // Anything but a boolean is unset (N1): production runs no configuration check.
+  // Anything but a boolean is unset: production runs no configuration check.
   const slash = routing.trailingSlash;
   let end = "";
   if (slash === true || slash === false) {
@@ -278,10 +278,10 @@ const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.s
  * one URL, its key path, never prefixed, for navigation (`op` 0); a named switch to it
  * (`op` 1) and its SEO URL (`op` 2) are `""`: it is in no locale. With `routing.locales`, a
  * URL without a prefix whose first segment is a locale code (any case) is `""` too: the
- * middleware would read that segment as the locale's prefix (S2). So the identity rule of
+ * middleware would read that segment as the locale's prefix. So the identity rule of
  * {@link pathIn} holds for the full URL: a URL in `locale` exists only when, read back by the
- * middleware, it is the same page with the same parameters in `locale`. `values`: translated parameter values (5.2,
- * {@link localizedRef}). `slash`: one trailing slash, as the href had it.
+ * middleware, it is the same page with the same parameters in `locale`. `values`: translated parameter values
+ * ({@link localizedRef}). `slash`: one trailing slash, as the href had it.
  */
 export function pageUrl(
   c: CompiledPathnames,
@@ -327,13 +327,13 @@ function urlPath(
   rule: boolean,
 ): [path: string, routing: RoutingShape] | undefined {
   const outside = outsideI18n(c, ref.key);
-  // A page outside i18n is in no locale: a named switch to it is inert (S1), and it has no
-  // SEO URL of a locale (S3: no canonical, no hreflang, whichever way alternates are built).
+  // A page outside i18n is in no locale: a named switch to it is inert, and it has no
+  // SEO URL of a locale (no canonical, no hreflang, whichever way alternates are built).
   if (outside && o.op) return;
   const path = pathIn(c, ref, locale);
   if (path === undefined) return;
   const r: RoutingShape = outside ? { ...routing, localePrefix: "never" } : routing;
-  // S2: an unprefixed URL whose first segment is a locale code (any case) is read back by the
+  // An unprefixed URL whose first segment is a locale code (any case) is read back by the
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
   // A named switch (`op` 1) too, where the locale's PUBLIC URL has no prefix: the middleware
@@ -419,7 +419,7 @@ function samePage(a: PageRef, b: PageRef): boolean {
 /**
  * Stages 0–7 of the design for an href the app wrote: an external, `?`- or `#`-only
  * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
- * page has no URL in `locale`; `values`: translated parameter values, 5.2); any other path
+ * page has no URL in `locale`; `values`: translated parameter values); any other path
  * goes through {@link finishUrl}; then {@link suffixFor}. A string href is concrete: its
  * brackets are text; a template href is {@link templateRef} + {@link pageUrl}.
  */
@@ -517,8 +517,8 @@ export function setQueryParamInSuffix(
  * THE `Location` of a redirect to another domain (`dest.o` set): absolute on the destination
  * and ALWAYS prefixed, whatever the mode (`never` included), because the destination has no
  * cookie for the locale and its `/` would detect again: the URL carries the locale, the
- * destination selects it by its path and writes the cookie (5.4, revision 10: "the destination
- * writes"); this response writes none. The request's own path change happens in this SAME
+ * destination selects it by its path and writes the cookie (the destination
+ * writes); this response writes none. The request's own path change happens in this SAME
  * response (the page's public path in the locale). Bound: such a request reaches its page in at
  * most two responses, this one and, where the locale is the destination's default under
  * `as-needed` or any locale under `never`, the destination's prefix drop that records the choice

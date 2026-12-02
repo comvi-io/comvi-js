@@ -565,7 +565,7 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
 }
 
 /**
- * the plan: "`nuxt generate` with domains is a build error": a static site
+ * `nuxt generate` with domains is a build error: a static site
  * answers without a request, so there is no host to choose a domain by. `nuxi generate` sets
  * `_generate` and `nitro.static` (the same flags the module reads).
  */
@@ -793,7 +793,7 @@ export function sharedLocales(
   if (prefixUse(o.localePrefix, true) === 1) return [];
   // the top default, then each domain's default (the core's `U`): "Nuxt: the route table
   // does not depend on the host, so every locale that is a default on one domain needs both
-  // routes" (the plan, revision 10).
+  // routes".
   return (
     (o.domains && domainsUnprefixed(o.localePrefix, o.locales, o.defaultLocale, o.domains)) || [
       o.defaultLocale,
@@ -889,7 +889,7 @@ export function generateRoutes(
   const sourceNames = new Set<string>();
   walk(roots, (s) => s.page.name && sourceNames.add(s.page.name));
   // `prefix + path` for a record of the map in this locale, else for the source path; the
-  // first dynamic segment of an unprefixed record never takes a locale code (A2).
+  // first dynamic segment of an unprefixed record never takes a locale code.
   const pathIn = (path: string, locale: string, prefix: string) => {
     const t = toTemplate(path);
     const page = t && t !== "/" ? map[t] : undefined;
@@ -917,7 +917,7 @@ export function generateRoutes(
     from: string,
   ): NuxtPage["redirect"] => {
     // A relative target is read against the source record; the suffix is split off before
-    // the prefix; a leading run of slashes left by the split is one slash (A6).
+    // the prefix; a leading run of slashes left by the split is one slash.
     const local = (href: string) => {
       if (isExternalTarget(href)) return href;
       const url = new URL(href, "http://x" + from);

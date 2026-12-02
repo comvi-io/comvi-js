@@ -1,6 +1,6 @@
 /**
  * ICU complex arguments: `plural`, `selectordinal` and `select`, with `=N` exact
- * selectors and `offset:` (design rev 3, R3-8). Called by the scanner right after
+ * selectors and `offset:`. Called by the scanner right after
  * the comma of `{name,`.
  *
  * Semantics follow ICU4C 78 (golden table `tests/golden/icu4c.json`):
@@ -8,9 +8,9 @@
  *   plural category against `value - offset`; `#` prints `value - offset`;
  * - every plural, selectordinal and select needs an `other` branch;
  * - a plural count is a number; a numeric string is converted with Number() (0.7
- *   behaviour kept by the owner, 27.10.2026), where ICU4C rejects any string;
+ *   behaviour, kept), where ICU4C rejects any string;
  * - `#` is the count only in the immediate sub-messages of a plural or
- *   selectordinal. A `select` nested in one keeps `#` literal (R3-9); development
+ *   selectordinal. A `select` nested in one keeps `#` literal; development
  *   builds warn once per (key, locale), see `compile()`.
  *
  * `{x, number}`, `{x, date}`, `{x, time}` and every other argument type are not
@@ -56,8 +56,8 @@ export const argument = (P: Scan, name: string, under: boolean, d: number): Part
   const ordinal = type == "selectordinal";
   if (!select && !ordinal && type != "plural") {
     fail(
-      // The useFormat() hint ships in production too: the owner's 1.0 contract reports it
-      // through onError({ code: "syntax" }) in every build (R3-8).
+      // The useFormat() hint ships in production too: the 1.0 contract reports it
+      // through onError({ code: "syntax" }) in every build.
       type == "number" || type == "date" || type == "time"
         ? __DEV__
           ? `{${name}, ${type}} is not supported: format it in code with useFormat() and pass a plain {${name}}`
@@ -145,7 +145,7 @@ export const argument = (P: Scan, name: string, under: boolean, d: number): Part
   let rl: string | undefined;
   return (p, l, x) => {
     // A plural selects on a number. A numeric string (`"5"`, `" 2.5 "`) is converted with
-    // Number(), as 0.7 did (owner decision 27.10.2026; ICU4C itself rejects strings). A
+    // Number(), as 0.7 did (ICU4C itself rejects strings). A
     // blank or non-numeric string, NaN, a missing value or any other type renders `{n}`.
     const v = arg(p, name);
     const n = typeof v === "string" && v.trim() ? +v : v;

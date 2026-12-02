@@ -1,10 +1,9 @@
 /**
- * The React binding over the 0.8 core (design §3.4, §2.5; synthesis R4-15, R4-16, R4-20;
- * lot-0 spike S9, the commit model).
+ * The React binding over the 0.8 core (the commit model).
  *
  * - ONE subscription per provider: `useSyncExternalStore` on the instance's published
  *   state. Hooks read a SLICE of what the provider renders: `useI18n()` the whole state
- *   (a new snapshot re-renders it — the accepted compromise of §2.5), `useLocale()` only
+ *   (a new snapshot re-renders it — the accepted compromise), `useLocale()` only
  *   the locale (a namespace load re-renders nothing that reads it). The context value is
  *   memoized on (instance, state): a provider re-rendered by its parent re-renders no
  *   consumer.
@@ -14,10 +13,10 @@
  *   namespace, a retry or a switch never unmounts it.
  * - `useI18n(ns)` holds `ns` from its commit to its cleanup (an effect: a render React
  *   abandons holds nothing, Strict Mode's second setup is counted right); `t()` and `<T>`
- *   read only (lot 4c).
+ *   read only.
  * - `<I18nHandover>` (handover.ts) renders its subtree from a render-local `view()` and
- *   publishes at commit (S9).
- * - Fixed hook order in every component; nothing publishes during render (R4-17).
+ *   publishes at commit.
+ * - Fixed hook order in every component; nothing publishes during render.
  */
 import {
   createContext,
@@ -340,7 +339,7 @@ export const useI18n: {
   return useMemo(() => {
     // From this render's snapshot (a handover's view at hydration). Until the hold at commit,
     // what the hold will load is loading already: no frame that says "unavailable", no
-    // `missing_key` (lot 1d, 4c).
+    // `missing_key`.
     const r = a.every((m) => x.r(s, m));
     const f = a.some((m) => x.w(s, m));
     return {
@@ -413,10 +412,10 @@ export type TComponent = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => ReactNode
-  : // The typo guard of `t()` (R3-2) is in the shared core type: see TComponentFor.
+  : // The typo guard of `t()` is in the shared core type: see TComponentFor.
     TComponentFor<ReactNode, 2, Readonly<Record<string, TagComponent>>>;
 
-/** `<T>`'s render: reads the message, never loads (lot 4c). */
+/** `<T>`'s render: reads the message, never loads. */
 const read = ({
   components: m,
   ...p
@@ -426,7 +425,7 @@ const read = ({
   components?: Record<string, TagComponent>;
 } & Record<string, unknown>) => {
   for (const k in m) {
-    // A tag name, a component, or `{ component, props }` (R3-24); a component (a function,
+    // A tag name, a component, or `{ component, props }`; a component (a function,
     // a class, a memo/forwardRef/lazy object) has no `props` of its own to misread. An
     // entry that is `undefined` leaves the tag to be rendered as text. `c` is the joined
     // Fragment; an empty tag passes no children, since a void element refuses even that.

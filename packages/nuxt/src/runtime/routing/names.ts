@@ -58,7 +58,7 @@ export interface RouteLike {
   matched?: readonly { aliasOf?: unknown }[];
 }
 
-/** The page on screen and the values it set (`useLocaleParams`, 5.2). */
+/** The page on screen and the values it set (`useLocaleParams`). */
 export interface Current {
   route: RouteLike;
   values?: LocaleParams;
@@ -107,7 +107,7 @@ export interface RoutingApi {
     path: string,
     config: Pick<RoutingConfig, "locales" | "localePrefix" | "localePrefixes">,
   ): string | undefined;
-  /** 5.3 for a page switched off or outside i18n (with a map only). */
+  /** The answer for a page switched off or outside i18n (with a map only). */
   offPage: typeof import("./with-map").offPage;
   /** The page has a URL in `locale` (the reselection keeps only such a locale). */
   hasUrl(page: PageRef, locale: string, config: RoutingConfig): boolean;

@@ -1,6 +1,6 @@
 /**
  * @comvi/core/plugins — the locale detector and persistence that `@comvi/plugin-locale-
- * detector` provided (R3-11), over the one `negotiate()` (locale.ts).
+ * detector` provided, over the one `negotiate()` (locale.ts).
  *
  * ```ts
  * import { createI18n } from "@comvi/core";
@@ -12,7 +12,7 @@
  * });
  * ```
  *
- * `detect()` is a plugin (design §3.3): in `setup` — before the instance starts its first
+ * `detect()` is a plugin: in `setup` — before the instance starts its first
  * loads — it switches to the first source in `order` that names one of its `locales`:
  * `query` (`?lang=`), `cookie` (`comvi_locale`), `storage` (localStorage `comvi_locale`),
  * `navigator` (`navigator.languages`). The answer is the `locales` entry AS SPELLED. So

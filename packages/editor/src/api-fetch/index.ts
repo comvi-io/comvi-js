@@ -1,7 +1,7 @@
 /**
  * The Comvi API request path the editor reads translations through: a copy of 0.7's
  * `@comvi/plugin-fetch-loader/api` (`fetchApiTranslations`, `clearProjectInfoCache`), moved
- * here in lot 2c when that package left the monorepo (R3-11). Lot 8 (protocol 2) replaces
+ * here when that package left the monorepo. The protocol-2 editor replaces
  * it with the editor's own loading.
  */
 export { clearProjectInfoCache, fetchApiTranslations, fetchProjectInfo } from "./cache";

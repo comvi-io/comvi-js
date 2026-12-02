@@ -37,7 +37,7 @@ export interface RequestInfo {
   readonly basePath?: string;
 }
 
-/** Point 1's answer, before selection (D.1 step 1). */
+/** Point 1's answer, before selection. */
 export interface RequestScope {
   /** `selectLocale`'s `scope`: the host's locales and default; absent: the configured ones */
   readonly scope?: { defaultLocale: string; locales: readonly string[] };
@@ -107,7 +107,7 @@ export interface RoutingPlugins {
   /** point 1, before `selectLocale`: pass `scope` to it, `destOf(locale, op)` to `finishUrl` */
   scope(request: RequestInfo): RequestScope;
   /**
-   * point 2: the headers of a CONTINUED response, the one rule of 5.9 for both adapters: call
+   * point 2: the headers of a CONTINUED response, the one rule for both adapters: call
    * it for every response the middleware continues (`next()` or a rewrite) of a page that is
    * enabled (`t: 0`, a reselected one included) or a path off the map; never for a redirect,
    * the routing's own 404 (a page `false` in the locale, a page outside i18n with a prefix) or
@@ -117,8 +117,8 @@ export interface RoutingPlugins {
 }
 
 /**
- * The public form of `use`, written ONCE for every error that shows it (the form of the plugins
- * is the owner's: these follow it).
+ * The public form of `use`, written ONCE for every error that shows it (the form the plugins
+ * are written in).
  */
 export const USE_LIST = "a list of the imported plugins (`domains()`, `alternateLinks()`)";
 /** Where `alternateLinks` goes, for the `unknown_key` of a top-level `alternateLinks`. */
@@ -130,7 +130,7 @@ export const ALTERNATE_LINKS_HINT =
  * each entry one of the built-in plugin values (by the internal brand); in the
  * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
  * (`alternateLinks`: `use_place`); `domains` data without the `domains` plugin is
- * `use_missing` (5.12: the data stays in the routing, the behaviour is imported). Then each
+ * `use_missing` (the data stays in the routing, the behaviour is imported). Then each
  * plugin's configuration (`validateDomains`, {@link checkLinkOrigin}), in development and in the
  * build alike: the adapters call it where a build checks (Next: the server `defineRouting`).
  */

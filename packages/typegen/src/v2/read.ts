@@ -19,7 +19,7 @@
  * - a repeated selector's sub-message never renders (core keeps the first): its params,
  *   tags and options are not recorded;
  * - a syntax error stops the scan; what was read before it is kept and `error` says why.
- *   `{x, number|date|time}` records its kind and then fails, like core (R3-8). Here the
+ *   `{x, number|date|time}` records its kind and then fails, like core. Here the
  *   platform is more lenient — it reads on past such an argument — so a message core
  *   refuses can differ from the platform's schema after the failure point; both report
  *   it (the platform as a warning, `local.ts` as an issue).

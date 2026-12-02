@@ -248,7 +248,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // `trailingSlash` shapes the URL; `settle` ignores one trailing slash, so a slash alone
   // is never a redirect.
   // The request's own prefix is kept where the locale has both URLs (`incomingOp`: the default
-  // under `prefix-and-default`, 5.11): `/en/about` is answered where it stands.
+  // under `prefix-and-default`): `/en/about` is answered where it stands.
   const dest = settings.destOf && settings.destOf(rendered, 0);
   const op = incomingOp(routing, urlLocale, rendered, dest);
   const localized = finishUrl(settings, path, rendered, { op, dest });

@@ -1,5 +1,5 @@
 /**
- * @comvi/vue — the Vue binding of the 0.8 core (design §3.5): `createI18n()` (a Vue plugin:
+ * @comvi/vue — the Vue binding of the 0.8 core: `createI18n()` (a Vue plugin:
  * `app.use(i18n)`), `useI18n()`, `<T>`, the global `$t`, and `handover()` for a server
  * render. `@comvi/vue/format` adds `useFormat()`.
  */

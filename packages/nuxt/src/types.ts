@@ -266,8 +266,8 @@ export interface RoutingData {
 declare module "@nuxt/schema" {
   interface NuxtConfig {
     /**
-     * Partial: a layer sets part of the options and Nuxt merges the layers (the
-     * 5.10); the module's build checks what the merged options must have (`timeZone`).
+     * Partial: a layer sets part of the options and Nuxt merges the layers; the
+     * module's build checks what the merged options must have (`timeZone`).
      */
     comvi?: Partial<NuxtI18nOptions>;
   }

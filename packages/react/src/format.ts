@@ -1,7 +1,7 @@
 /**
  * @comvi/react/format — `useFormat()`: the `@comvi/core/format` formatters bound to the
  * nearest provider's instance and to the locale its render shows, re-rendering on a locale
- * change (design §3.3). Nothing of it is in an app that does not import this subpath.
+ * change. Nothing of it is in an app that does not import this subpath.
  */
 import {
   displayName,

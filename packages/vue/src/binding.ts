@@ -1,14 +1,14 @@
 /**
- * The Vue binding over the 0.8 core (design §3.5, §2.5, R3-5; mirrors `@comvi/react`).
+ * The Vue binding over the 0.8 core (mirrors `@comvi/react`).
  *
  * - `createI18n(options)` is core's instance plus `install`: `app.use(i18n)` provides it to
  *   every component of the app and sets the global `$t`. On a server, an instance per request
- *   (R3-18(3)): the app factory creates both.
+ *   and an app per request: the app factory creates both.
  * - ONE subscription per instance: a `shallowRef` of its published state, made when the
  *   instance is. Readers take a SLICE through `computed`: `locale` and `dir` re-render only
  *   when they change, `t()` / `$t()` read the whole state (a new snapshot re-renders what
- *   called them — the accepted compromise of §2.5, as in React).
- * - `useI18n(ns)` holds its namespace from mount to unmount (lot 4c; `KeepAlive`: released on
+ *   called them — the accepted compromise, as in React).
+ * - `useI18n(ns)` holds its namespace from mount to unmount (`KeepAlive`: released on
  *   deactivation, held again on activation), never during setup or render (React: in an
  *   effect); on a server it holds in setup, per request, and the render waits for a load in
  *   `onServerPrefetch` (`renderToString` waits for it, so `handover()` carries it). React
@@ -16,7 +16,7 @@
  *   renders.
  * - `useI18n(ns).T` is a functional component (its namespace is that `useI18n`'s); the
  *   exported `<T>` (T.ts, its own chunk) reads the namespace of its `ns` attribute and loads
- *   nothing (lot 4c), and is in an app's bundle only when the app imports it.
+ *   nothing, and is in an app's bundle only when the app imports it.
  */
 import {
   camelize,
@@ -142,7 +142,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   ];
   i.install = (app) => {
     // A server serves requests concurrently: one instance installed into two apps would
-    // render one request in the locale another request switched to (R3-18(3)).
+    // render one request in the locale another request switched to.
     if (__DEV__ && typeof document == "undefined") {
       if (served.has(i))
         throw Error(
@@ -164,7 +164,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 /**
  * Development: a server render (renderToString provides its context) of an instance with
  * no zone throws, checked as the first component renders, not at handover() — a server and
- * a browser in different zones format the same date differently (design §2.6). An app that
+ * a browser in different zones format the same date differently. An app that
  * runs in Node without a server render (a test, a script) needs no zone. Called in setup
  * or render, where `inject` reads the app's context.
  */
@@ -239,7 +239,7 @@ export type TComponent = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => VNodeChild
-  : // The typo guard of `t()` (R3-2) is in the shared core type: see TComponentFor.
+  : // The typo guard of `t()` is in the shared core type: see TComponentFor.
     TComponentFor<VNodeChild, 1, Readonly<Record<string, TagComponent>>>;
 
 /** `<T>` bound to namespace NS (from `useI18n(ns)`): typed by that namespace's keys. */
@@ -357,7 +357,7 @@ export const render = (
       return slots[k]({ children: x as string });
     };
   for (const k in m) {
-    // A tag name, a component, or `{ component, props }` (R3-24): an element takes the
+    // A tag name, a component, or `{ component, props }`: an element takes the
     // content as its children, a component as its default slot. An entry that is
     // `undefined` leaves the tag to its slot. An element is never given a function: Vue
     // 3.5.0 (the peer floor) reads one as slots, which an element does not render.
@@ -429,7 +429,7 @@ export const useI18n: {
   const a = [n, ...((ns === undefined && x.o.namespaces) || [])];
   const isFetching = computed(() => a.some((m) => x.w(s.value, m, !g || !u)));
   // Until the hold at mount, what the hold will load is loading already: no frame that
-  // says "unavailable", no `missing_key` (lot 1d, 4c).
+  // says "unavailable", no `missing_key`.
   const isReady = computed(() => a.every((m) => x.r(s.value, m)));
   // Outside a component (a store, a router guard, `app.runWithContext()`) there is no
   // lifecycle to release in: nothing is held there and no hook is registered (Vue warns about
@@ -457,7 +457,7 @@ export const useI18n: {
   }
   return {
     t: tr(i, n) as UseI18n<NS>["t"],
-    // Functional, one per instance and namespace (R3-5(b)): with no declared props every
+    // Functional, one per instance and namespace: with no declared props every
     // attribute is a prop of it, so every one reaches the params and none falls through —
     // the exported `<T>`'s policy (`inheritAttrs: false`). It reads the namespace this
     // `useI18n(ns)` holds.

@@ -261,7 +261,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     }
     if (options.types !== undefined) setupTypes(nuxt, options.types, options.defaultLocale);
     // A name in `namespaces` the catalogs do not have is a typo that would load nothing: stop
-    // the build (COM-209). `types.from` is the one catalog the module has at build time, read
+    // the build. `types.from` is the one catalog the module has at build time, read
     // here at setup, before anything reads the option; inline `messages` provide `default`.
     // A source read successfully is the inventory, even an empty one. No `types`, or a source
     // that cannot be read (typegen's error, in `prepare:types`): no check.
@@ -407,7 +407,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       domains,
       defaultLocale: options.defaultLocale,
     });
-    // 5.4 and 5.9, chosen at build time: `#build/comvi.hosts` imports the code of
+    // Chosen at build time: `#build/comvi.hosts` imports the code of
     // `domains` and `alternateLinks` only when the module keys are set; Nitro's `#comvi/hosts`
     // (`useTranslation`'s host scope) only `domains`.
     const vendor = JSON.stringify(resolve("./runtime/_vendor/locale-routing"));

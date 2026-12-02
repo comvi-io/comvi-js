@@ -185,7 +185,7 @@ export class Core {
       this.options,
     );
 
-    // Context collection is OFF in 0.8 (lot 8, owner D4): the collector never starts, so no
+    // Context collection is OFF in 0.8: the collector never starts, so no
     // request goes to /context/handshake or /context/usages. Where its control lives, and
     // whether it returns, is an open product question before the 0.8 release.
     this.collector = new Collector(this.eventBus, this.translationRegistry, this.instanceId, {

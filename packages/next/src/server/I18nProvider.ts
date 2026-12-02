@@ -100,7 +100,7 @@ function withRouting(
     : createElement(WithDomain, { base, routing, children });
 }
 
-/** 5.4: the boundary with the destinations of the request's domain. */
+/** The boundary with the destinations of the request's domain. */
 async function WithDomain({
   base,
   routing,

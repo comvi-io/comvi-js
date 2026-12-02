@@ -50,6 +50,17 @@ export const DOC_INTERNAL_REF =
   /\bcontract\s+[0-9]+\.[0-9]+|§|\bplan rev\b|\bplan [0-9]+\.[0-9]+|\bdesign note\b|\blater 0\.[0-9]+ release\b|\b[Ww]orkspace-private\b|\b[Ll]ot\s+[0-9]|\b[A-Z][0-9]+r[0-9]*\b|\bowner,?\s+[0-9]{1,2}\.[0-9]{1,2}\b|\(\s*[1-9][0-9]?\.[0-9]{1,2}[a-z]?\s*\)|\bdecision\s+[0-9]+\.[0-9]+|\bround [0-9]+\b/g;
 
 /**
+ * Review and plan references in the forms a second pass found shipping: a critic or an owner's
+ * word (`the critic's revision 10`, `is the owner's`), a review item (`review R2b`, `review item
+ * 14`, `review 7`), a plan revision (`rev 14`), a section number opening a parenthesis with more
+ * words (`(5.4 with …)`, not `(5.6 or newer)`), closing one after a comma or a word (`…, 5.3)`,
+ * `(the 5.10)`), followed by a word of the plan (`5.3 for a page`, `5.4:`), and an item label in a
+ * parenthesis or a list (`(S2)`, `, N7)`, `(M1:`, `// S2: `), and a design-note section (`B.1`, `D.5`).
+ */
+export const DTS_REVIEW_FORM =
+  /\bcritic\b|\bowner's\b|\breview\s+(?:item\s+)?[A-Z]?[0-9]+[a-z]?\b|\brev(?:ision)?\s+[0-9]+\b|\(\s*[2-9]\.[0-9]{1,2}\s+(?:with|and|of|in|for|the|plus|item)\b|(?:,|\bthe)[\s*]+[0-9]\.[0-9]{1,2}\s*\)|(?<![\w.^~=<>v-])[2-9]\.[0-9]{1,2}(?::\s|\s+for\s+a\b)|[(,]\s*[SNMLRX][0-9]{1,2}[a-z]?\s*[):]|(?<![\w.])[A-E]\.[0-9](?![\w.])|(?:\/\/|\*)[ \t]*[SNMLRX][0-9]{1,2}[a-z]?:\s/g;
+
+/**
  * Packages whose declarations still carry process labels another lot removes, with the reason;
  * the release plan's pattern above still applies to them. An entry is removed with its cleanup.
  */
@@ -75,6 +86,7 @@ export function scanDeclarations(files, { labels = true } = {}) {
     const found = [
       ...text.matchAll(DTS_INTERNAL_REF),
       ...text.matchAll(DOC_INTERNAL_REF),
+      ...text.matchAll(DTS_REVIEW_FORM),
       ...(labels ? text.matchAll(DTS_PROCESS_LABEL) : []),
     ];
     // One match per stretch of text: two patterns that hit one reference report it once.

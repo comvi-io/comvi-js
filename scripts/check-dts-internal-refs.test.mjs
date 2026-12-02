@@ -66,6 +66,7 @@ test("scanTarball: every alternative of the pattern is caught", async () => {
     "design\n * §1.5",
     "synthesis §4.2",
     "owner 30.10",
+    "merges the layers (the\n * 5.10)",
   ];
   const { tgz, cleanup } = await fixtureTarball({
     "dist/index.d.ts": samples.map((s) => `// ${s}`).join("\n"),
@@ -98,6 +99,22 @@ test("scanTarball: every process reference the release review found is caught, i
     "decision 7.24",
     "(plan 8.48)",
     "since round 2",
+    "Check `routing.domains` (5.4 with the critic's revision 10)",
+    "(review R2b S3: the middleware rewrote `/`)",
+    "check time (measured, S2)",
+    "a misspelt attribute (DX review item 14)",
+    "the name is the owner's: these follow it",
+    "the plan, rev 14",
+    "a page switched off, N7)",
+    "the prefix (M1: no slash)",
+    "a page outside i18n has none, 5.3)",
+    "merges the layers (the 5.10)",
+    "5.3 for a page switched off",
+    "// 5.4: with domains the URL goes",
+    "the second review 7",
+    "the locales that share one table (B.1 `U`)",
+    "in its one order (D.5):",
+    "// S2: an unprefixed URL",
   ];
   const files = Object.fromEntries(samples.map((s, i) => [`dist/s${i}.d.ts`, `/** ${s} */\n`]));
   const { tgz, cleanup } = await fixtureTarball({
@@ -126,6 +143,8 @@ test("scanTarball: user-facing text a README and a declaration need is not a pro
     "Returns the key (default: `missing`), 5 B smaller, RFC 5646 tags such as en-US.",
     "The owner of the instance; items 1 to 3 of the list; a round trip.",
     "Opens in Next 16 (Turbopack) and Next 15.5 (webpack); TypeScript (5.6 or newer).",
+    "`nuxt generate` (checked on Nuxt 3.21 and 4.6): pages outside i18n",
+    "`localePrefix` per domain is `later` (0.8 rejects it).",
   ].join("\n");
   const { tgz, cleanup } = await fixtureTarball({
     "README.md": text,

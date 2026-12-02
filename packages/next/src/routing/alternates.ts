@@ -62,8 +62,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
       `[@comvi/next] getAlternates: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
     );
   }
-  // 5.4: with domains every locale's SEO URL is on its home, absolute (`x-default` the top
-  // default's home), and hreflang exists under `never` too (one URL per home, N7)
+  // With domains every locale's SEO URL is on its home, absolute (`x-default` the top
+  // default's home), and hreflang exists under `never` too (one URL per home)
   const destOf = routingDest(
     routing as unknown as PluginRouting,
     undefined,
@@ -71,7 +71,7 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     basePath(),
   );
   const langs = hasPrefixes(localePrefix) || !!destOf;
-  // `""` is "no URL" (S5): a page with no URL has no alternates.
+  // `""` is "no URL": a page with no URL has no alternates.
   if (isNoUrl(href)) return {};
   // A template: the page by its key, its parameters from `params`.
   if (typeof href !== "string") {
@@ -103,7 +103,7 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     return {};
   }
   // A page the map knows: the core's alternates of its identity (a page outside i18n has
-  // none, a locale where it has no URL is left out; `params`: translated values, 5.2).
+  // none, a locale where it has no URL is left out; `params`: translated values).
   // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
   const found = pageAlternates(routing, href, locale, langs, params, destOf);
   if (found) {

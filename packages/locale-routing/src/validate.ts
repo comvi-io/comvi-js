@@ -139,15 +139,15 @@ export function routingError(
 export interface ValidateOptions {
   /** `[...name]` also matches zero segments, and the grammar is Nuxt's (`[[name]]`, no `[[...name]]`). */
   emptyRest: boolean;
-  /** The locales that share one unprefixed route table (B.1 `U`): all under `never`. */
+  /** The locales that share one unprefixed route table (`U`): all under `never`. */
   unprefixed?: readonly string[];
   /**
-   * 5.6: the custom prefixes; a key or value may not start with one either. The codes
+   * The custom prefixes; a key or value may not start with one either. The codes
    * stay forbidden too: `/en-GB/…` with `{ "en-GB": "/uk" }` is no page path.
    */
   prefixes?: Readonly<Record<string, string>>;
   /**
-   * 5.4: the domains and the top `defaultLocale`, so that a `false` for a default
+   * The domains and the top `defaultLocale`, so that a `false` for a default
    * without a prefix names the domain(s) it is the default of (`domain_default_false`).
    */
   domains?: readonly { readonly domain: string; readonly defaultLocale: string }[];
@@ -249,7 +249,7 @@ export function validatePathnames(
     // The prefix is read in any case, in every mode (under `never` too, where a
     // leading locale code is read as a prefix and removed): so is this rule.
     const code = locales.find((l) => l.toLowerCase() === first.toLowerCase());
-    // 5.6: a custom prefix is named as one
+    // A custom prefix is named as one
     const prefixOwner = locales.find(
       (l) =>
         typeof opts?.prefixes?.[l] === "string" &&
@@ -281,10 +281,10 @@ export function validatePathnames(
   };
   const keyAt = (key: string) => `\`pathnames["${key}"]\``;
   const at = (key: string, locale: string) => `\`pathnames["${key}"]["${locale}"]\``;
-  // Each page's template as a key and in each locale (its record, B.1), and the text.
+  // Each page's template as a key and in each locale (its record), and the text.
   const keys = Object.keys(map);
   const tpl = new Map<string, Template>();
-  /** The page's record in a locale (B.1); `undefined` where the locale is `false`. */
+  /** The page's record in a locale; `undefined` where the locale is `false`. */
   const recordOf = (key: string, locale: string): string | undefined => {
     const value = (map[key] || {}) as Record<string, string | false | undefined>;
     // own entries only: a locale code may be a prototype name (`constructor`)
@@ -439,9 +439,9 @@ export function validatePathnames(
       }
     }
   }
-  // Two locales that share the unprefixed route table (B.2 `unprefixed_overlap`). The keys
+  // Two locales that share the unprefixed route table (`unprefixed_overlap`). The keys
   // (`""`) are a member of that table too: a key every locale displaces is still read
-  // there (A.1 step 3), so it must not overlap another page's record in another locale
+  // there, so it must not overlap another page's record in another locale
   // (else one unprefixed URL is two pages, by the cookie). A page outside i18n
   // has ONE unprefixed URL in every mode, read in whichever locale the request selects:
   // in the other modes its pairs are checked over every locale (`only`).
@@ -514,7 +514,7 @@ export function validatePathnames(
       );
     }
   });
-  // Under `never` the public-winner hop of the fixed point (B.3) runs in the cookie's
+  // Under `never` the public-winner hop of the fixed point runs in the cookie's
   // locale: where a page outranks another in a locale's records, it must outrank it among
   // the keys for the SAME parameter values, or one unprefixed URL is two pages by cookie
   // (`/blog/[slug]` → de `/artikel/[slug]` with `/blog/new` → de `/artikel/neu`:
@@ -622,7 +622,7 @@ export function requireUrl(pkg: string, url: string, where: string): string {
 }
 
 /**
- * One URL segment: a locale code's characters (`locale_chars`) plus an inner `.` (5.7's
+ * One URL segment: a locale code's characters (`locale_chars`) plus an inner `.` (as in
  * `/v1.2`); never `.` or `..`, no dot at an edge.
  */
 const SEGMENT = /^[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*$/;

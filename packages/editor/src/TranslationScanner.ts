@@ -1,6 +1,6 @@
 /**
  * Listens for DOM change events and scans the affected nodes for translation frames
- * (`./marker`: the format of editor plan §3.2).
+ * (`./marker` holds the frame format).
  */
 
 import type { TranslationSystemInnerOptions } from "./types";

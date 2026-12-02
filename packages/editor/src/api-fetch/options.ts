@@ -1,7 +1,7 @@
 /**
  * The two values of 0.7's `@comvi/plugin-fetch-loader/src/options.ts` the API request path
- * reads. The editor carried them over in lot 2c, when that package left the monorepo
- * (R3-11); lot 8 replaces this directory with the protocol-2 editor's own loading.
+ * reads. The editor carried them over when that package left the monorepo;
+ * the protocol-2 editor's own loading replaces this directory.
  */
 
 /** Project metadata from `GET /v1/project`. */

@@ -1,6 +1,6 @@
 /**
  * @comvi/core/format — Intl formatters for values a message should not format itself
- * (design §3.3; R3-8: no `{x, number|date|time}` in messages). Standalone functions, so
+ * (a message has no `{x, number|date|time}`). Standalone functions, so
  * an app that never formats carries none of this; they share the message compiler's one
  * process-level Intl cache (fmt.ts), keyed by locale and normalized option VALUES —
  * never `JSON.stringify` on the hot path.

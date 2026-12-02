@@ -1,5 +1,5 @@
 /**
- * The marker format (editor plan §3.2): a frame `U+E007E` · payload · `U+E007F`, where the
+ * The marker format: a frame `U+E007E` · payload · `U+E007F`, where the
  * payload is `inst "|" ns "|" key` written only with the tag characters `U+E0020–U+E007D`,
  * which mirror ASCII `0x20–0x7D`. Each component is its UTF-8 bytes: `0x21–0x7D` except `|`
  * and `%` as they are, every other byte as `%XX` (upper case). A closing frame of a rich

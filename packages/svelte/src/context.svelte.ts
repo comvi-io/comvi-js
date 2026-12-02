@@ -1,5 +1,5 @@
 /**
- * One reactive cell per instance (design §3.6, R4-18): its published state in a `$state.raw`,
+ * One reactive cell per instance: its published state in a `$state.raw`,
  * fed by `i.on`. Every reader (`t`, `locale`, `<T>`, a formatter) reads the cell, so a new
  * snapshot re-runs what read it, in a template or a `$derived`. No `<T>` in this module's
  * graph: `@comvi/svelte/format` reaches the instance through it alone.
@@ -27,7 +27,7 @@ const served = new WeakSet<I18n>();
  */
 export const setI18n = (i18n: I18n): void => {
   // A server serves requests concurrently: one instance in two renders would render one
-  // request in the locale another request switched to (R3-18(3)).
+  // request in the locale another request switched to.
   if (DEV && !BROWSER) {
     if (served.has(i18n))
       throw Error(

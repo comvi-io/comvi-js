@@ -1,9 +1,9 @@
 /**
- * Compilation and the process-level compile cache (design §2.2, R4-1/R4-2).
+ * Compilation and the process-level compile cache.
  *
  * `compile(template)` turns a catalog string into either
  * - the string itself, when it holds no syntax — a static entry costs nothing more
- *   than the catalog's own string (R4-1c; `typeof === "string"` on the hot path), or
+ *   than the catalog's own string (`typeof === "string"` on the hot path), or
  * - a render function `(params, locale, env) => string | unknown[]`.
  *
  * The cache is `WeakMap<Catalog, Record<key, Compiled>>`: keyed by the IDENTITY of
@@ -11,8 +11,8 @@
  * a reference to the same catalog shares one compiled record, and a catalog that is
  * dropped takes its record with it. The grammar has one configuration, so nothing
  * else keys the record; per-instance data such as tag renderers is read from the
- * parameters at render time (R4-2). A second syntax configuration would add a key
- * here (R3-13).
+ * parameters at render time. A second syntax configuration would add a key
+ * here.
  *
  * Callers resolve the record ONCE when they attach a catalog (`recordFor`) and then
  * read `lookup(record, catalog, key)`; the hot path never touches the WeakMap.

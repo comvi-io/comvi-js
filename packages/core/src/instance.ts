@@ -1,11 +1,10 @@
 /**
- * `createI18n` — the instance (design §2.4, §3.1; synthesis §4.2, R4-1, R4-11, R4-12,
- * R4-15, R4-17). A factory over closures: no class, no `#private` (contract test).
+ * `createI18n` — the instance A factory over closures: no class, no `#private` (contract test).
  *
  * State is ONE immutable snapshot (state.ts) replaced on every change and announced to
  * `on()` subscribers synchronously. Nothing on a read path (`t`, `has`, `locale`, `dir`,
  * `ready`, `rev`) publishes: a binding may read inside a reactive derivation (Svelte
- * `$derived`, Vue `computed`) where a synchronous emit is an error (R4-17).
+ * `$derived`, Vue `computed`) where a synchronous emit is an error.
  *
  * Catalog keys and loader requests use the locale AS THE APP SPELLS IT (`pt-BR`, `iw`):
  * the platform canonicalizes separator and case only, so `canonicalize()`'s output
@@ -13,13 +12,13 @@
  * computed alongside and is what Intl receives; a tag that does not canonicalize is
  * refused BEFORE anything renders it (`invalid_locale`).
  *
- * Loading: one flight per (locale, namespace), deduped; each pair settles on its own
- * (R4-11). `setLocale(l)` switches when the target needs nothing (synchronously, inside
+ * Loading: one flight per (locale, namespace), deduped; each pair settles on its own.
+ * `setLocale(l)` switches when the target needs nothing (synchronously, inside
  * the call) or when its loads settle with a catalog of `l`'s own chain (`l` or a parent:
  * `pt-BR` → `pt`) in place for at least one active namespace; fallback-locale failures
  * never block. The switch waits for the namespaces active when it was called; one activated
  * while it is pending loads for the locale on screen, then for the target right after the
- * switch (lot 4b). A failed pair is remembered (no refetch on every switch)
+ * switch. A failed pair is remembered (no refetch on every switch)
  * until `setLocale()` targets its locale again or `load()` names its namespace. A switch
  * superseded by a later one, and every load of a locale that left the chain, is aborted.
  * A parent's failed load (`pt` while switching to `pt-BR`) is reported only when the
@@ -391,7 +390,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const fb = o.fallbackLocale || 0;
   const h = o.onError || defaultOnError;
   /**
-   * The read diagnostics reported (lot K1 D1–D7), by namespace, then by id: the JSON of
+   * The read diagnostics reported, by namespace, then by id: the JSON of
    * `[code, locale, key, param]` (`[locale, key]` for a development fallback warning), so no
    * two tuples share an id. The value says what the report depends on: `[1, locale]` the chain
    * of the READ's locale (`missing_key`, the fallback warning), `[0, tag]` the slot that
@@ -399,7 +398,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * instance, never the module: a server's next request reports its own. Uncapped: it grows
    * with distinct problems, not with reads. Production without `onError` adds nothing to it (its
    * reporter is `noop`); made empty with the instance — made on the first report it measured
-   * +17 B min+gz (lot K1 review).
+   * +17 B min+gz.
    */
   const dg: Record<string, Record<string, [unknown, string]>> = N();
   /** True the first time `id` is seen in namespace `n`; `v`: what it depends on. */
@@ -411,7 +410,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     k = JSON.stringify(id),
   ) => !m[k] && (m[k] = v);
   /**
-   * A slot of (`l`, `n`) changed (lot K1 D2, review fix): forgets the reports that depend on it
+   * A slot of (`l`, `n`) changed: forgets the reports that depend on it
    * — a read whose chain holds `l`, a message `l` answered. Contents decide, not the call:
    * a re-added or re-handed catalog the slot already renders changes nothing and re-arms
    * nothing; nor does a failed load.
@@ -462,7 +461,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     }
   };
   /**
-   * Hold counts by namespace (lot 4c). A namespace of the `namespaces` option starts at 1,
+   * Hold counts by namespace. A namespace of the `namespaces` option starts at 1,
    * a pin never released; a key at 0 is a namespace needed once (held, `load()`ed, handed
    * over), no longer active. The active set is the keys above 0.
    */
@@ -481,7 +480,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   let rd: Promise<void> | 0 = 0;
   let seq = 0;
   let dead = 0;
-  /** The marking hook (R3-14 H4); every state built from now on carries it. */
+  /** The marking hook; every state built from now on carries it. */
   let mf: Mark | null | undefined;
   let S: State;
 
@@ -493,7 +492,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     cause?: unknown,
   ) => report({ code, key, locale, ns, cause });
 
-  /** The canonical tag of `l`, or nothing after reporting `invalid_locale` (R3-1, R4-10). */
+  /** The canonical tag of `l`, or nothing after reporting `invalid_locale`. */
   const valid = (l: string): string | void => canonicalize(l) || void err("invalid_locale", l);
 
   /**
@@ -530,8 +529,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 
   /**
    * The locale a read with the per-call locale `x` renders in: `x` when it is a tag, else `l`
-   * (an invalid one is reported once, its chain being memoized) — `t()` and `has()` alike
-   * (lot K1 C7).
+   * (an invalid one is reported once, its chain being memoized) — `t()` and `has()` alike.
    */
   const loc = (x: string | undefined, l: string) => (x && chain(x).o ? x : l);
 
@@ -553,7 +551,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 
   /**
    * `c` with `m` layered at (l, n), after checking the locale and flattening the catalog
-   * (flat.ts); with `u` (a load landing) under what the pair holds (R3-14 H8).
+   * (flat.ts); with `u` (a load landing) under what the pair holds.
    */
   /**
    * `m` as a flat catalog (flat.ts): nested groups become flat keys; a collision or an invalid
@@ -587,14 +585,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    */
   const sf = (l: string, n: string) =>
     Error(__DEV__ ? `[${reporter()}] the server could not load "${n}" in "${l}"` : l + K + n);
-  /** Re-arms what depends on (l, n) when the slot changes (lot K1 D2). */
+  /** Re-arms what depends on (l, n) when the slot changes. */
   const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown, r?: Store): Store =>
     valid(l) && (r = put(c, n, l, fm(l, m, n), u)) != c ? (arm(l, n), r!) : c;
 
   let c0: Store = N();
   const cats: Record<string, Readonly<Record<string, CatalogInput | null>>> = N(o.catalogs);
   // `messages` fills the `default` slots that `catalogs` leaves out: per locale, `catalogs`
-  // wins (a `null` slot too), never the whole namespace (Codex re-check HIGH B). With
+  // wins (a `null` slot too), never the whole namespace. With
   // neither, `default` is an empty record: nothing to ingest.
   cats[D] = N(o.messages, cats[D]);
   // A `null` slot failed to load on the server (`handover()`): it starts in the negative
@@ -609,14 +607,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   S = st(0, 0, start, c0);
 
   /**
-   * `isReady` (lot 4c): a catalog of namespace `n` from the chain of the state's locale (the
+   * `isReady`: a catalog of namespace `n` from the chain of the state's locale (the
    * locale on screen, its parents, the fallback locales) is in place — an empty one too. A
    * catalog of a locale outside the chain does not count.
    */
   const usable = (s: State, n: string) => chain(s.locale).some((x) => s.c[n]?.[x[0]]);
 
   /**
-   * `isFetching` (lot 4c): a load of `n` is in flight in `s` (for any locale: a parent, a
+   * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
    * fallback, the target of a pending switch), or the
    * instance has a loader and a pair of the chain of the state's locale is neither in place
    * nor failed — the load a consumer's hold makes (React holds at commit, Vue at mount, after
@@ -643,7 +641,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     q.some(([x]) => s.c[n]?.[x]) &&
     (!load ||
       // A pair a render-local view carries as failed is settled, its live flight superseded (as
-      // in `coming()`): the commit's `Core.f` aborts it (lot K1 review item 5).
+      // in `coming()`): the commit's `Core.f` aborts it.
       q.every(([x]) =>
         s.x?.includes(x + K + n)
           ? 1
@@ -665,7 +663,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     let l = s.locale;
     let r: Rendered;
     let x: unknown;
-    // Per-call options are read from the params object's OWN properties (R4-17). An invalid
+    // Per-call options are read from the params object's OWN properties. An invalid
     // per-call locale is reported once (its chain is memoized), then falls back to `l`.
     if (p) {
       n = (arg(p, "ns") as string) || n;
@@ -677,7 +675,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     const ch = chain(l);
     const i = look(s, key, n, ch);
     if (i >= 0) {
-      // A fallback locale answered (lot K1 F2): no report, a development warning once per
+      // A fallback locale answered: no report, a development warning once per
       // (locale, namespace, key) — only when the locale's OWN chain has a settled catalog of
       // the namespace (the rule of `missing_key` over that chain), so a locale still loading,
       // failed or untranslated on purpose prints nothing. `hit` is read first: nothing here
@@ -687,13 +685,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         console.warn(
           `[${reporter()}] "${key}" has no translation in "${l}" (namespace "${n}"); rendered from "${ch[i][0]}"`,
         );
-      // The env names the namespace (lot K1 D5): a nested t() of another namespace renders
+      // The env names the namespace: a nested t() of another namespace renders
       // with its own, so the outer message's reports keep theirs. One per namespace, kept
       // while its joiner is the same (a list alternating `<T>` and `<T ns>` rebuilds nothing).
       const v = ev[n];
       r = render(m, p, ch[i][1], v && v.j == j ? v : (ev[n] = { r: rr, j, n }));
     } else {
-      // Development (lot 4c, brief §6): a read of a namespace with no catalog in the chain —
+      // Development: a read of a namespace with no catalog in the chain —
       // with a loader: no consumer, no load in flight and no failed load (a known result), so
       // nothing will load it; without one: nothing ever will. A render's `useI18n(ns)` marks
       // `ns` declared until its hold (`Core.p`). Checked again after the render's task (a
@@ -717,7 +715,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
           );
         }
       }
-      // Missing (lot 4c, owner 30.10): no message, a catalog of the namespace in place for the
+      // Missing: no message, a catalog of the namespace in place for the
       // read's chain (a per-call `{ locale }`/`{ ns }` included), and every pair of that chain
       // SETTLED — in place or failed (the negative cache), and no load of it in flight: a
       // request has priority (a catalog `add()`ed meanwhile, a retry of a failure). With a
@@ -729,10 +727,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // `defaultOnError` is silent there) nothing is checked or built: a missing key costs the
       // lookup only.
       if (h != noop && known(s, n, ch)) diag({ code: "missing_key", key, locale: l, ns: n }, 1);
-      // A missing key is marked too: the translator clicks keys no catalog has (H4).
+      // A missing key is marked too: the translator clicks keys no catalog has.
       r = o.missing ? o.missing(key, l, n) : key;
     }
-    // The marking hook of an editor session (R3-14 H4); `{ markers: false }` is checked
+    // The marking hook of an editor session; `{ markers: false }` is checked
     // BEFORE it, so the hook never sees the call's options. A destroyed instance marks
     // nothing (protocol 2 `afterDestroy`).
     return s.mk && x !== false && !dead ? s.mk(r, key, n) : r;
@@ -775,7 +773,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             y = u;
             a.signal.addEventListener("abort", (x = v));
           })
-            // Under what `add()` put in the pair meanwhile: a saved edit survives (H8).
+            // Under what `add()` put in the pair meanwhile: a saved edit survives.
             .then((m) => no() || drop(k, f!, ing(S.c, l, m, n, 1)))
             // Also takes what layering a value that is not a catalog throws.
             // A parent's failure waits for `p`'s own load of `n` and is reported only if
@@ -836,7 +834,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * call (a switch meanwhile changes nothing). `n` is needed from now on (`handover()` hands it over);
    * the first time, in the one publish of `ensure()`. `y`: a consumer's hold, counted BEFORE
    * anything publishes — a subscriber that switches the locale in that publish sees `n` in
-   * the active set (Codex review of lot 4c, HIGH).
+   * the active set.
    */
   const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
     const g = !(n in cnt);
@@ -883,7 +881,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         // until nothing is left to load).
         const ps = ensure(l, ns);
         if (ps.length) return Promise.all(ps).then(go);
-        // Partial failure switches (R4-11): a namespace is missing only when the target
+        // Partial failure switches: a namespace is missing only when the target
         // itself failed AND no catalog of its own chain (`de-AT` → `de`) is in place. The
         // locale kept on screen gets back what this switch's start aborted. Stale after that
         // recovery's publish: it resolves, like any superseded call.
@@ -923,7 +921,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     get ready() {
       return fl.size ? rd || (rd = Promise.all([...fl.values()].map((f) => f[0])).then(noop)) : R;
     },
-    // Fast path (R4-1d): a message already compiled in the primary record (default
+    // Fast path: a message already compiled in the primary record (default
     // namespace at the locale), called without per-call options. An empty
     // string is untranslated and takes the full path (the fallback chain).
     t: ((key: string, p?: Params, f = S.pr?.[key]) =>
@@ -936,7 +934,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       return use(n, 1);
     },
     add(l, m, n: string = D) {
-      // A load of the same pair in flight goes on (R3-14 H8): when it lands its catalog
+      // A load of the same pair in flight goes on: when it lands its catalog
       // goes UNDER these messages, so they win and nothing the editor saved is lost.
       if (!dead) {
         const c = ing(S.c, l, m, n);
@@ -944,8 +942,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         if (c != S.c) pub(S.locale, c);
       }
     },
-    // Options are read from the object's OWN properties, as `t()` reads its params (lot K1
-    // review item 6).
+    // Options are read from the object's OWN properties, as `t()` reads its params.
     has: (key, q) => {
       const ch = chain(loc(arg(q, "locale") as string, S.locale));
       return (
@@ -980,7 +977,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         downs.reverse().forEach(safe);
       }
     },
-    // LAST, after every static member (B3 perf): V8 builds the members before the first
+    // LAST, after every static member: V8 builds the members before the first
     // computed key from the literal's boilerplate, one shape shared by every instance. Put
     // first, a computed key makes V8 define every member at runtime, and the getters (fresh
     // closures) give each instance a hidden class of its own: construction gets slower, and
@@ -1033,7 +1030,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   if (__DEV__) c.p = (n) => void (cnt[n] || idle.add(K + n));
   CORE.set(i18n, c);
 
-  // The marking hook's setter, for `devtools()` only (R3-14 H4).
+  // The marking hook's setter, for `devtools()` only.
   MS.set(i18n, (f) => {
     mf = f;
     pub();

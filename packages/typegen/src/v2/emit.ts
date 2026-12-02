@@ -1,5 +1,5 @@
 /**
- * The one emitter of the 0.8 declaration (`comvi.d.ts`, design §3.8 + rev 3 R3-2a): the
+ * The one emitter of the 0.8 declaration (`comvi.d.ts`): the
  * `Catalogs` interface of `@comvi/core`, one member per namespace, one property per key,
  * whose type is the key's params DIRECTLY (no `{ params }` wrapper, `p-flat-u2i`):
  *
@@ -17,7 +17,7 @@
  *   }
  *
  * Every source (platform route, local directory, the CLI, the Vite plugin, Next, Nuxt)
- * ends here, so equal schemas give equal bytes. Rules the type gates rely on (R3-19): flat
+ * ends here, so equal schemas give equal bytes. Rules the type gates rely on: flat
  * string keys, no template-literal path types, one inline object type per namespace (the
  * key union is `keyof` of it, cached by core's mapped `KeysOf`), params read by indexed
  * access, nothing repeated per locale.
@@ -50,11 +50,11 @@ const BOTH = "<T> cannot pass it to the message (t() can, but a message must wor
 const PROP = `is a prop of <T>: ${BOTH}`;
 const FRAMEWORK = `is taken by React or Vue on <T>: ${BOTH}`;
 const RESERVED: Record<string, string> = {
-  // R3-1, R3-14 H9: `t("k", { ns, locale, markers })` never passes them to the message.
+  // `t("k", { ns, locale, markers })` never passes them to the message.
   ns: OPTION,
   locale: OPTION,
   markers: OPTION,
-  // COM-214 (owner, 26.11.2026): kept for a default text, `t("k", { default: "…" })`.
+  // Kept for a default text, `t("k", { default: "…" })`.
   default: "is reserved for a future option of t() (a default text)",
   i18nKey: PROP,
   // Vue reads `<T>`'s attributes camelized: `i18n-key="…"` is the `i18nKey` prop.
@@ -74,7 +74,7 @@ const RESERVED: Record<string, string> = {
 };
 
 /**
- * The names no message param or tag may have (COM-214), one list for `t()` and `<T>`: the
+ * The names no message param or tag may have, one list for `t()` and `<T>`: the
  * options of `t()` (and `default`, kept for a future one), the props of `<T>` and the
  * attributes React and Vue keep for themselves, which `<T>` cannot pass to a message.
  * `comvi check` reports the same names.
@@ -106,7 +106,7 @@ const q = JSON.stringify;
 /** The TypeScript type of one param. */
 function paramType(p: WireParam): string {
   switch (p.kind) {
-    // A plain `{x}` prints String(value) (R3-17): numbers are fine there (COM-168).
+    // A plain `{x}` prints String(value): numbers are fine there.
     case "string":
       return "string | number";
     case "number":
@@ -121,7 +121,7 @@ function paramType(p: WireParam): string {
       if (p.other !== false) options.push("(string & {})");
       return options.join(" | ");
     }
-    // Messages core refuses (R3-8): typed by what they ask for; generation reports them.
+    // Messages core refuses: typed by what they ask for; generation reports them.
     case "date":
     case "time":
       return "Date | number";

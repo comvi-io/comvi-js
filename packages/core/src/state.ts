@@ -1,19 +1,19 @@
 /**
- * The immutable state snapshot and the catalog slots (design §2.5, R4-1, R4-15).
+ * The immutable state snapshot and the catalog slots.
  *
  * A catalog lives in a SLOT per (namespace, locale): `{ m, c, p?, pc? }` — the base
  * catalog `m` and its compiled record `c` (resolved ONCE when the slot is made, so
  * `t()` never touches the compile cache's WeakMap), plus an optional small PATCH layer
  * `p` with its own record `pc`. `add()` on a slot that already holds a catalog writes a
  * new patch — O(|patch|), never O(catalog) — and keeps the base catalog and every
- * compiled message of it (R4-1b). After {@link FLAT} patched keys the patch is flattened
+ * compiled message of it. After {@link FLAT} patched keys the patch is flattened
  * into a new base that inherits the compiled messages whose template did not change.
  *
  * Every `State` is built by {@link mk}, which also derives the primary record `pr`:
  * the compiled record of the default namespace at the state's locale, when that slot
  * has no patch. `t(key)` without params returns `pr[key]` when it is a string. Because
  * `pr` is derived from the state it lives on, no path can replace a slot and keep a
- * stale `pr` (R4-1d) — a stale-prim test runs every slot-replacing path.
+ * stale `pr` — a stale-prim test runs every slot-replacing path.
  */
 import {
   inherit,

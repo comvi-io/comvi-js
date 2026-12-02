@@ -615,7 +615,7 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
   }
 
   // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
-  // whichever namespace the project marks as its default (C1).
+  // whichever namespace the project marks as its default.
   const defaultNamespace = DEFAULT_NAMESPACE;
 
   // The keys to fill come from the local source catalog; a broken file stops
@@ -629,7 +629,7 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
   const sourceLocale = local.locales[0];
 
   // A root file 0.7 wrote for a renamed default namespace: neither pushed into a new
-  // `default` namespace nor filled from it (A1). Before any push or MT.
+  // `default` namespace nor filled from it. Before any push or MT.
   const stranded = await strandedRootFiles(sync, api, {
     translationsPath: config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
     fileTemplate,

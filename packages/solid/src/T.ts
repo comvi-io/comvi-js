@@ -1,5 +1,5 @@
 /**
- * The exported `<T>` (design §3.4, R3-5): its own module and chunk — `useI18n(ns).T` is the
+ * The exported `<T>`: its own module and chunk — `useI18n(ns).T` is the
  * bound one (binding.ts).
  */
 import { read, type TComponent } from "./binding";

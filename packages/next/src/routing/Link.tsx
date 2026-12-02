@@ -78,7 +78,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   const currentLocale = useLocale();
   const locale = targetLocale ?? currentLocale;
   const routing = useRoutingConfig();
-  // 5.4: with domains, where each locale's URL goes from this page's domain (the server's data)
+  // With domains, where each locale's URL goes from this page's domain (the server's data)
   const destOf = useRoutingDest()?.destOf;
 
   // A link to ANOTHER locale is a locale switch (see `localeSwitch.ts`). It
@@ -99,7 +99,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
   // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with
-  // or without a `locale` (X2: as NuxtLink renders `to=""`, so both adapters agree).
+  // or without a `locale` (as NuxtLink renders `to=""`, so both adapters agree).
   const pathname = isNoUrl(href)
     ? ""
     : typeof localizedHref === "string"
@@ -114,7 +114,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
     return <a ref={ref} role="link" aria-disabled="true" data-comvi-disabled="" {...kept} />;
   }
 
-  // 5.4: a page on another domain (an absolute URL the domains made): a plain `<a>`, a full
+  // A page on another domain (an absolute URL the domains made): a plain `<a>`, a full
   // navigation that Next neither prefetches nor routes, and no cookie (another domain's jar:
   // the destination's middleware reads the locale from the prefix and records it).
   if (typeof localizedHref === "string" && crossDomain(localizedHref, href)) {

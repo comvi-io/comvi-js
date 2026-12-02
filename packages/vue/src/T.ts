@@ -1,12 +1,12 @@
 /**
- * The exported `<T>` (design §3.5, R3-5): its own module and chunk, so an app that never
+ * The exported `<T>`: its own module and chunk, so an app that never
  * imports it carries none of it — `useI18n(ns).T` is the functional bound one (binding.ts).
  */
 import { render, use, type TComponent } from "./binding";
 
 const setup = (_: unknown, c: { attrs: Record<string, unknown>; slots: Record<string, any> }) => {
   const i = use();
-  // It reads only (lot 4c): no hold, no load — in a browser or on a server.
+  // It reads only: no hold, no load — in a browser or on a server.
   return () => render(i, c.attrs.ns, c.attrs, c.slots);
 };
 

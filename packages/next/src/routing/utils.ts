@@ -170,7 +170,7 @@ export function hrefOf(
   const written = appPath(routing, href);
   if (!written) return href;
   const { path, suffix, compiled, prefix } = written;
-  // 5.4: the destination of the URL (this domain, relative; another, absolute on it)
+  // The destination of the URL (this domain, relative; another, absolute on it)
   const dest = destOf && destOf(locale, op || 0);
   if (compiled && !resolveHref(compiled, path)) {
     // A path written with a locale's prefix is first read in THAT locale, as the middleware
@@ -396,7 +396,7 @@ export function alternatesWith(
 ): Alternates {
   const c = compiled as CompiledPathnames;
   const bad = unusableLocales(c, ref, ref.key, values, false);
-  // 5.4: each locale's SEO URL on its home, absolute; one hreflang per URL (N7)
+  // Each locale's SEO URL on its home, absolute; one hreflang per URL
   return valueOwners(
     oneLocalePerUrl(
       collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) =>
@@ -542,7 +542,7 @@ export const localizeUrlObject = (
   // and the query and hash as given, or (a pathname with its own `?`/`#`, or `search`) the
   // normalized suffix as `search` and `hash`.
   const url = urlOf(routing, href as HrefObject, locale, op || 0, undefined, destOf);
-  // 5.4: another domain's URL is absolute, a string (a full navigation)
+  // Another domain's URL is absolute, a string (a full navigation)
   if (isExternalHref(url)) return url;
   const { params: _params, ...rest } = href as HrefObject;
   const { pathname, suffix } = splitPathAndSuffix(url);
@@ -581,7 +581,7 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
  * The URL of the page on `pathname` (the browser's, with its prefix) in `target`, for a
  * locale switch (`useSwitchLocalePath`, the routing rules): the page the URL is in the
  * current locale, with the translated `values` merged by name; another locale is a named
- * switch (prefixed, 2.4), the current one its public URL; `""` where the page has none.
+ * switch (prefixed), the current one its public URL; `""` where the page has none.
  */
 export function switchLocalePath(
   routing: Routing | null,

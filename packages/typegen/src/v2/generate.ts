@@ -547,7 +547,7 @@ export function watch(options: WatchOptions): Watcher {
     }
   };
 
-  // One writer per declaration file (R3-18: a reloaded config, a second dev server, a
+  // One writer per declaration file (a reloaded config, a second dev server, a
   // framework worker must not write it twice).
   const lock = lockFileOf(ctx.out);
   const token = `${process.pid}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2)}`;

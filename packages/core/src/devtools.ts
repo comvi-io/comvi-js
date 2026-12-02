@@ -1,6 +1,6 @@
 /**
- * @comvi/core/devtools — the browser-extension hook, kept as thin as it can be (design
- * R3-14 H1, R3-15, R3-16): it ships to every visitor, the editor only to whoever opens it,
+ * @comvi/core/devtools — the browser-extension hook, kept as thin as it can be: it
+ * ships to every visitor, the editor only to whoever opens it,
  * so everything that can live in the editor or the extension lives there.
  *
  * ```ts
@@ -114,8 +114,7 @@ export const devtools = (): Plugin => ({
   setup(i18n) {
     if (typeof window == "undefined") return;
     const c = CORE.get(i18n)!;
-    // The marking hook's setter of this instance (keyed by it); only this module reads it
-    // (R3-14 H4).
+    // The marking hook's setter of this instance (keyed by it); only this module reads it.
     // `o`: the registration that set the hook last (the setter is one per instance). One torn
     // down while the instance lives (`<Activity>`, an unmounted provider) clears the hook only
     // when it is its own: with two registrations on one instance, the other's session stays.

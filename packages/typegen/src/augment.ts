@@ -22,7 +22,7 @@ import { join } from "node:path";
  * declares it means it.
  *
  * `@comvi/next` comes last: a Next app installs it alone and imports everything from its
- * root (lot 0a), whose one declaration file re-exports core's interface for both builds,
+ * root, whose one declaration file re-exports core's interface for both builds,
  * server and client; an app that also declares a binding keeps augmenting that binding.
  */
 export const AUGMENTABLE_MODULES = [

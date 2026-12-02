@@ -1,7 +1,7 @@
 /**
  * @comvi/solid/format — `useFormat()`: the `@comvi/core/format` formatters over the nearest
  * provider's instance and its locale, read at the call, so a JSX expression or a memo that
- * formats re-runs on a locale change, and only then (design §3.3). Nothing of it is in an app
+ * formats re-runs on a locale change, and only then. Nothing of it is in an app
  * that does not import this subpath.
  */
 import {

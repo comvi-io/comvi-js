@@ -136,7 +136,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   const router = useRouter();
   const locale = useLocale();
   const routing = useRoutingConfig();
-  // 5.4: with domains, where each locale's URL goes from this page's domain (the server's data)
+  // With domains, where each locale's URL goes from this page's domain (the server's data)
   const destOf = useRoutingDest()?.destOf;
 
   // The href to navigate to. Naming a locale records it in the locale cookie,
@@ -148,7 +148,7 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: Href, targetLocale?: string): string | null => {
       const target = targetLocale ?? locale;
       // `""` is a path function's "no URL" (`useSwitchLocalePath`): nothing, with or without a
-      // locale (X2).
+      // locale.
       if (isNoUrl(href)) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
       const url = urlOf(routing, href, target, isSwitch ? 1 : 0, undefined, destOf);
@@ -156,7 +156,7 @@ export function useLocalizedRouter(): LocalizedRouter {
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
         return null;
       }
-      // 5.4: another domain's jar is not this one's: its middleware records the locale
+      // Another domain's jar is not this one's: its middleware records the locale
       if (targetLocale !== undefined && isAppNavigation(href) && !crossDomain(url, href))
         writeLocaleCookie(routing, targetLocale);
       return url;
@@ -168,7 +168,7 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: Href, value?: LocalizedNavigateOptions) => {
       const { locale: target, ...rest } = options("push", value);
       const url = localizeNavigation(href, target);
-      // 5.4: a page on another domain is a full navigation (Next's router stays on its origin)
+      // A page on another domain is a full navigation (Next's router stays on its origin)
       if (url !== null && crossDomain(url, href)) location.assign(url);
       else if (url !== null) router.push(url, rest);
     },
@@ -188,11 +188,11 @@ export function useLocalizedRouter(): LocalizedRouter {
   const prefetch = useCallback(
     (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
-      if (isNoUrl(href)) return; // "no URL" (X2, S5)
+      if (isNoUrl(href)) return; // "no URL"
       const localizedHref = urlOf(routing, href, target ?? locale, 0, undefined, destOf);
       if (localizedHref === "")
         warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
-      // 5.4: another domain's page is not prefetched
+      // Another domain's page is not prefetched
       else if (!crossDomain(localizedHref, href))
         router.prefetch(localizedHref, rest as NextPrefetchOptions);
     },

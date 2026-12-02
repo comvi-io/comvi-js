@@ -1,14 +1,14 @@
 /**
- * The Solid binding over the 0.8 core (design §3.4, §2.5, R3-18; mirrors `@comvi/react`).
+ * The Solid binding over the 0.8 core (mirrors `@comvi/react`).
  *
  * - ONE signal per provider, fed by the instance's published state. Readers take a SLICE:
  *   `locale` and `dir` are memos that re-run on a change of their value only, `t()` reads the
- *   whole state (a new snapshot re-runs what called it: the accepted compromise of §2.5).
+ *   whole state (a new snapshot re-runs what called it: the accepted compromise).
  * - `loading` gates the FIRST paint of an instance only, on the core's `isReady`, never on a
  *   server or in a hydration; after that the children stay mounted.
- * - `useI18n(ns)` holds `ns` from its mount to its cleanup; `t()` and `<T>` read only (lot 4c).
+ * - `useI18n(ns)` holds `ns` from its mount to its cleanup; `t()` and `<T>` read only.
  *   On a server it holds at once, per request (no mount there), and the nearest `<Suspense>`
- *   waits through `createResource` for a load in flight (R3-18), so `renderToStringAsync` and a
+ *   waits through `createResource` for a load in flight, so `renderToStringAsync` and a
  *   stream send text and `handover()` carries the catalog.
  * - `<T>` re-renders only on a state that can change its message: a render makes new nodes.
  * - No JSX in here: the source compiles to `createComponent` calls, so one build serves the
@@ -282,7 +282,7 @@ export const read = (p: Record<string, any>, n?: string): SolidElement => {
     const q: Record<string, any> = N(p);
     const m = q.components;
     for (const k in m) {
-      // A tag name, a component, or `{ component, props }` (R3-24); an entry that is `undefined`
+      // A tag name, a component, or `{ component, props }`; an entry that is `undefined`
       // leaves the tag to be rendered as text. An empty tag passes no children.
       const e = m[k];
       if (q[k] === undefined && e)
@@ -346,7 +346,7 @@ export const useI18n: {
   const a = [n, ...((ns === undefined && x.o.namespaces) || [])];
   const isFetching = () => a.some((m) => x.w(s(), m, u));
   // Until the hold at mount, what the hold will load is loading already: no frame that says
-  // "unavailable", no `missing_key` (lot 1d, 4c).
+  // "unavailable", no `missing_key`.
   const isReady = () => a.every((m) => x.r(s(), m));
   if (isServer) {
     x.h(n);

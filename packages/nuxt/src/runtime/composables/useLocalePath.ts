@@ -124,7 +124,7 @@ export function useLocalePath() {
 /**
  * `useLocalePath()`'s function with one more argument, for `<NuxtLinkLocale>` (not
  * auto-imported): `sw`, a named switch to `locale` (its prefix named in every mode; a page
- * outside i18n has none, 5.3).
+ * outside i18n has none).
  */
 export function useLocaleUrl() {
   const { locales, defaultLocale, localePrefixes } = baked;

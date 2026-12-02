@@ -1,6 +1,6 @@
 /**
  * @comvi/vue/format — `useFormat()`: the `@comvi/core/format` formatters bound to the app's
- * instance and to the locale on screen (design §3.3). Every call reads that locale
+ * instance and to the locale on screen. Every call reads that locale
  * reactively, so a template that formats re-renders when the locale changes — and only
  * then. Nothing of it is in an app that does not import this subpath.
  */

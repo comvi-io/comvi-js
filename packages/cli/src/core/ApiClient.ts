@@ -510,7 +510,7 @@ export class ApiClient {
 
   /**
    * The locale codes this key may read and write, in the project's spelling
-   * (the key owner's language restrictions applied).
+   * (the language restrictions of the key's owner applied).
    * GET /v1/project/locales — `undefined` from a platform that lacks it.
    */
   async fetchProjectLocales(): Promise<string[] | undefined> {

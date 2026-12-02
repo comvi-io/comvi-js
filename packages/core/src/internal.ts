@@ -1,6 +1,6 @@
 /**
  * @comvi/core/internal — seams for bindings, devtools and benches. Not documented,
- * no semver guarantee (design §2.1, R4-15).
+ * no semver guarantee.
  *
  * The binding surface is three functions over an instance's immutable {@link State}:
  * `state(i18n)` (the published snapshot), `view(i18n, state, extra)` (a render-local
@@ -8,9 +8,9 @@
  * `translate(i18n, state, key, params, ns)`, plus `loading(state, ns)`,
  * `coming(i18n, state, ns)` (`isFetching`), `available(i18n, state, ns)` (`isReady`) and
  * `acquire(i18n, ns)` (a consumer's hold) — or, in a binding, `core(i18n)`, the seam those
- * read. A state carries the marking hook of an editor session (`mk`,
- * R3-14 H4), which only the `/devtools` handle sets; nothing here sets it. `handover(i18n)`
- * is what a server render gives the browser (design §2.6, R3-21).
+ * read. A state carries the marking hook of an editor session (`mk`),
+ * which only the `/devtools` handle sets; nothing here sets it. `handover(i18n)`
+ * is what a server render gives the browser.
  */
 import type { Rendered } from "./compile/cache";
 import type { Env, Params } from "./compile/scanner";
@@ -135,7 +135,7 @@ export const view = (
       c,
       state.ld,
       h.o ? h[0][1] : locale,
-      // An editor session's marking hook carries over: render-local output is marked too (H4).
+      // An editor session's marking hook carries over: render-local output is marked too.
       state.mk,
     ),
     { x },

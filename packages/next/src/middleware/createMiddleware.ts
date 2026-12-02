@@ -107,12 +107,12 @@ export function createMiddleware(config: MiddlewareConfig) {
   const { detectLocale: customDetector } = config;
   // Compiled once per map object (the core caches it); no map, nothing compiled.
   const compiled = compilePathnames(config.pathnames as PathnamesMap | undefined, false);
-  // 5.7: the policy is the core's (`finishUrl`); unset, the slash as written.
+  // The policy is the core's (`finishUrl`); unset, the slash as written.
   const { trailingSlash, redirectStatusCode } = config;
-  // 5.6: every public URL writes the locale's PREFIX (`finishUrl` reads `localePrefixes`); the
+  // Every public URL writes the locale's PREFIX (`finishUrl` reads `localePrefixes`); the
   // internal rewrite segment, the cookie and the locale header keep the CODE.
   const routing = { defaultLocale, localePrefix, locales, trailingSlash, localePrefixes };
-  // 5.4, 5.9, 5.12: the plugins of `use` (the routing's `domains`, this function's own
+  // The plugins of `use` (the routing's `domains`, this function's own
   // `alternateLinks`), set up once; an app without them imports none of their code.
   const use = config.use as readonly RoutingPlugin[] | undefined;
   if (__DEV__) checkUse(config as never, use, "@comvi/next", "middleware");
@@ -203,7 +203,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         ? slugLocale(compiled, pathname)
         : undefined;
 
-    // D.1 step 1: the host's scope (its locales and default) and the destination of
+    // The host's scope (its locales and default) and the destination of
     // every URL of this request, from the plugins; without `domains`, nothing.
     const info = {
       header: (name: string) => request.headers.get(name),
@@ -223,7 +223,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       localePrefixes,
       localeDetection: detection,
     };
-    // `candidates`: the locales a reselection may still choose (X1), else every locale.
+    // `candidates`: the locales a reselection may still choose, else every locale.
     const read = (source: LocaleDetectionSource, candidates: readonly string[] = locales) =>
       detectFromSource(
         request,
@@ -271,7 +271,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         );
         if (withoutTrailingSlash(encodePath(rest)) === withoutTrailingSlash(encodePath(own)))
           return NextResponse.next(forward(request, scope.origin));
-        // 5.9, the redirect to a page outside i18n: it writes no cookie, so the status follows
+        // The redirect to a page outside i18n: it writes no cookie, so the status follows
         // how the locale the path was read in was chosen.
         return NextResponse.redirect(
           locationOf(request, own, request.nextUrl.search),
@@ -296,7 +296,7 @@ export function createMiddleware(config: MiddlewareConfig) {
 
     const found = resolved && resolved.t === 0 ? resolved : undefined;
     const path = found ? pathOf(compiled!, found, locale) + slash : rest;
-    // 5.4: the domain the locale's URL goes to, chosen before the prefix (by THAT domain's
+    // The domain the locale's URL goes to, chosen before the prefix (by THAT domain's
     // default). Another domain: ONE 307 there, ALWAYS prefixed (the destination has no cookie
     // for the locale: it reads it from the path, writes it and drops its default's prefix), with
     // the page's public path in the same response; no cookie here, before any other redirect.
@@ -314,7 +314,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     }
     const requestHeaders = forward(request, scope.origin).request.headers;
     requestHeaders.set(LOCALE_HEADER, locale);
-    // 5.11: `op` 1 keeps the prefix the request carries where the locale has both URLs (the
+    // `op` 1 keeps the prefix the request carries where the locale has both URLs (the
     // default under `prefix-and-default`), so `/en/about` is answered where it stands.
     const op = incomingOp(routing, pathLocale, locale, dest);
     const publicPathname = finishUrl(routing, path, locale, { op, dest });
@@ -359,7 +359,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       !!pathLocale &&
       op === 0 &&
       prefixUse(localePrefix, locale === (dest ? dest.d : defaultLocale)) !== 1;
-    // 5.9 S2: a redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
+    // A redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
     // no cookie itself: its target, a document with the same prefix, writes it. So the
     // configured status reaches every client, one without the cookie too (a crawler, curl, a
     // first visit), and a cached permanent redirect skips no write.
@@ -382,7 +382,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       if (queryParam && request.nextUrl.searchParams.has(queryParam)) {
         search = setQueryParamInSuffix(search, queryParam, locale);
       }
-      // 5.9, after the cookie decision. A reselected locale came from the sources, not the path.
+      // After the cookie decision. A reselected locale came from the sources, not the path.
       const status = redirectStatus(
         reselected ? "detected" : selected.via,
         writesCookie || dropsPrefix,
@@ -402,7 +402,7 @@ export function createMiddleware(config: MiddlewareConfig) {
         url.pathname = internalPathname;
         response = NextResponse.rewrite(url, middlewareInit);
       }
-      // 5.9, D.1 step 9: the headers of a CONTINUED response of a page the routing serves (a
+      // The headers of a CONTINUED response of a page the routing serves (a
       // reselected one included, or a path off the map): the `Link` header of `alternateLinks`.
       // Never on a redirect, the routing's own 404 or a page outside i18n (returned above).
       const add = plugins.continued(info, scope, { locale, ref: found, path: rest });
@@ -511,7 +511,7 @@ function notFound(
 
 /**
  * The request headers a continued response forwards: the request's, without a client's own
- * domain and locale headers (5.4: only this middleware names the request's domain and locale
+ * domain and locale headers (only this middleware names the request's domain and locale
  * to Server Components; a skipped path gets neither). `origin` (the `domains` plugin's scope:
  * the configured origin of the request's domain, else ""): the request's domain for the links a
  * Server Component renders, sent as a TOKEN, the configured host only (the server maps it back
