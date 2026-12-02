@@ -39,6 +39,12 @@ export const GATES = [
   { script: "check:export-names" },
   { script: "check:dts-internal-refs" },
   { script: "audit:package-contracts" },
+  // `pnpm audit --prod` over the workspace, the published packages' paths only (read-only; it
+  // asks the npm registry's advisory database, so it needs the network).
+  { script: "audit:published" },
+  // The examples' catalogs are real copies of one source: `--check` compares, writes nothing
+  // (CI runs the same).
+  { script: "examples:sync-locales", args: ["--check"] },
   { script: "check:publint" },
   { script: "check:types-exports" },
   { script: "check:inlined-version" },
@@ -78,14 +84,11 @@ export const NOT_RELEASE_GATES = {
   "test:watch": "an interactive watch mode, not a check",
   "test:coverage": "coverage reports for reading; no threshold gates on it",
   "test:nightly": "the nightly coverage run (test:coverage), not a release check",
-  "audit:published":
-    "reads what npm serves AFTER a publish (RELEASING.md, After GA); there is nothing to read before",
   "docs:quickstart":
     "scaffolds every framework's project with its own creator from the npm registry (network) and runs the www quick starts: run before a docs deploy, not a check of this commit alone",
   "examples:verify":
     "installs, builds and typechecks each example from the local tarballs: examples:e2e:all (the last gate) does the same install and builds, then opens every app",
   "examples:e2e": "the local-catalog half of examples:e2e:all, the last gate, which runs it first",
-  "examples:sync-locales": "writes the examples' catalogs from one source: a writer, not a check",
   "examples:use-tag": "rewrites the examples' Comvi version tag: a writer, not a check",
   "extension:build": "builds the Chrome extension, which extension:test (a gate) builds too",
   "extension:gate-e":

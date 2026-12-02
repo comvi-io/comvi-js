@@ -151,3 +151,12 @@ test("every step runs turbo without its cache, so no replayed result passes a ga
   for (const s of plan({ node22: "/opt/node22/bin", www: "/w" }))
     assert.equal(envOf(s, {}).TURBO_FORCE, "true", s.script);
 });
+
+test("the two read-only checks CI runs are gates: the published-package audit and the catalog sync --check", async () => {
+  const { GATES, NOT_RELEASE_GATES } = await import("./release-gates.mjs");
+  assert.ok(GATES.some((g) => g.script === "audit:published"));
+  assert.ok(
+    GATES.some((g) => g.script === "examples:sync-locales" && (g.args ?? []).includes("--check")),
+  );
+  assert.equal(NOT_RELEASE_GATES["audit:published"], undefined);
+});
