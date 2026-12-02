@@ -185,6 +185,8 @@ export default defineNuxtConfig({
           // A nested layout with its index page, translated (review R2d B1).
           "/ops": { de: "/betrieb" },
           "/ops/logs": { de: "/betrieb/protokolle" },
+          // A layout inside a layout, renamed only at the leaf in German (review B1 of the second pass).
+          "/deep/cart/pay": { de: "/deep/cart/zahlen" },
           // case 9 (a build that must fail): a page switched off in one locale under never
           ...(process.env.COMVI_E2E_NEVER_FALSE === "1" ? { "/plurals": { uk: false } } : {}),
         }
@@ -207,6 +209,8 @@ export default defineNuxtConfig({
           // Fix S1: a kept-alive child and a persistent parent with useLocaleParams.
           "/shop/[item]": { de: "/laden/[item]" },
           "/club/[member]": { de: "/verein/[member]" },
+          // The client's cookie rule: a page without a German URL whose slug it translates.
+          "/story/[slug]": { de: false },
         },
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.

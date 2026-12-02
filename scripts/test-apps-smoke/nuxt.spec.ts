@@ -1417,6 +1417,46 @@ test("21c: in a browser: after hydration the layout's switch names the translate
   await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/plurals");
 });
 
+test("21f: the client's cookie rule: a plain link to a page without a German URL keeps de; the switch on that page records", async ({
+  page,
+}) => {
+  await page.goto("/de/about");
+  await hydrated(page);
+  await expect.poll(() => cookieOf(page)).toBe("de");
+  await id(page, "raw-uk-promo").click();
+  await expect(page).toHaveURL(/\/uk\/akciya$/);
+  await expect(id(page, "nav-locale")).toHaveText("uk");
+  expect(await cookieOf(page)).toBe("de");
+  // The layout's switch on that page: the same page in another locale records it.
+  await id(page, "switch-en").click();
+  await expect(id(page, "nav-locale")).toHaveText("en");
+  await expect(id(page, "page-mark")).toHaveAttribute("data-page", "/promo");
+  await expect.poll(() => cookieOf(page)).toBe("en");
+});
+
+test("21g: a page with translated slugs and no German URL: its switch to the translated URL records, a de cookie otherwise stays", async ({
+  page,
+}) => {
+  await page.goto("/de/about");
+  await hydrated(page);
+  await expect.poll(() => cookieOf(page)).toBe("de");
+  await page.evaluate(async () => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    await app.config.globalProperties.$router.push("/en/story/hello");
+  });
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"hello"}');
+  expect(await cookieOf(page)).toBe("de");
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/story/pryvit");
+  await id(page, "switch-uk").click();
+  await expect(page).toHaveURL(/\/uk\/story\/pryvit$/);
+  await expect(id(page, "nav-locale")).toHaveText("uk");
+  await expect.poll(() => cookieOf(page)).toBe("uk");
+});
+
 test("21d: in a browser: the inert link does nothing; a page outside i18n leaves the cookie alone; a client navigation to a disabled locale is the 404", async ({
   page,
 }) => {

@@ -1200,7 +1200,19 @@ const APPS = {
     major: 3,
     node: 22,
     sameSrcAs: "nuxt",
-    floor: { from: "nuxt", pins: { nuxt: "3.10.1", "@nuxt/schema": "3.10.1" }, overrides: {} },
+    floor: {
+      from: "nuxt",
+      pins: { nuxt: "3.10.1", "@nuxt/schema": "3.10.1" },
+      overrides: {},
+      // A build error the module raises inside Nuxt's routes template (case 9, the map under
+      // never): on the floor it must stop the build with a non-zero exit, not only print.
+      mustFail: [
+        {
+          env: { COMVI_E2E_NEVER: "1", COMVI_E2E_NEVER_FALSE: "1" },
+          text: "where locales share one unprefixed route table",
+        },
+      ],
+    },
     checks: nuxtChecks(),
   },
   // Fix round 2, S-4: the Nuxt 3 app WITH the pathnames fixture's root catch-all (test-apps/nuxt

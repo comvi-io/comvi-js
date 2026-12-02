@@ -99,6 +99,20 @@ test("N1: direct entry: the slug's locale, a cookie over the slug, the prefix re
   expect((await enter(request, "/internal")).page).toBe("/internal");
 });
 
+test("N1b: a layout inside a layout keeps its page renamed at the leaf: /deep/cart/zahlen is the German pay page", async ({
+  request,
+}) => {
+  for (const [url, page] of [
+    ["/deep/cart/zahlen", "/deep/cart/pay"],
+    ["/deep/cart/pay", "/deep/cart/pay"],
+    ["/deep/cart", "/deep/cart"],
+    ["/deep", "/deep"],
+  ] as const) {
+    const r = await enter(request, url);
+    expect({ url, final: r.final, page: r.page }).toEqual({ url, final: url, page });
+  }
+});
+
 test("N2: the head under never: the canonical only, each locale's own path", async ({
   request,
 }) => {
