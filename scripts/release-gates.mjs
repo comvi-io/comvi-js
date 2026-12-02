@@ -125,6 +125,19 @@ export function commandOf(s) {
   return ["pnpm", [...(s.filter ? ["--filter", s.filter] : []), "run", s.script, ...s.args]];
 }
 
+/**
+ * The environment of a step. On Node 22 it is the shell's, without what `pnpm run` exported from
+ * this repo's config as `npm_config_*` (`engine-strict=true` above all): a floor stand installs
+ * as an app does, and a dependency whose `engines` asks for a newer 22.x is a warning there, not
+ * a stopped install.
+ */
+export function envOf(s, base = process.env) {
+  const env = { ...base, ...s.env };
+  if (s.node === "22")
+    for (const name of Object.keys(env)) if (/^(npm|pnpm)_config_/i.test(name)) delete env[name];
+  return env;
+}
+
 const ROOT_SCRIPTS = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts;
 
 function main(argv) {
@@ -150,7 +163,7 @@ function main(argv) {
     const r = spawnSync(cmd, args, {
       cwd: ROOT,
       stdio: "inherit",
-      env: { ...process.env, ...s.env },
+      env: envOf(s),
     });
     if (r.status !== 0) {
       console.error(`\ntest:release: FAILED at ${label} (exit ${r.status})`);

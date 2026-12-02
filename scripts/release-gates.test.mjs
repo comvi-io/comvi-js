@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GATES, LAST, NOT_RELEASE_GATES, commandOf, plan } from "./release-gates.mjs";
+import { GATES, LAST, NOT_RELEASE_GATES, commandOf, envOf, plan } from "./release-gates.mjs";
 
 const scripts = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -106,4 +106,24 @@ test("the Node 22 stands run their script with node, not through pnpm (pnpm chec
   const [other, otherArgs] = commandOf(steps.find((s) => s.script === "lint"));
   assert.equal(other, "pnpm");
   assert.deepEqual(otherArgs, ["run", "lint"]);
+});
+
+test("the Node 22 stands do not inherit the repo's pnpm config (engine-strict) that pnpm run exports; other steps keep it", () => {
+  const steps = plan({ node22: "/opt/node22/bin", www: "/w" });
+  const base = { npm_config_engine_strict: "true", pnpm_config_x: "1", PATH: "/bin", HOME: "/h" };
+  const n22 = envOf(
+    steps.find((s) => s.node === "22"),
+    base,
+  );
+  assert.equal(n22.npm_config_engine_strict, undefined);
+  assert.equal(n22.pnpm_config_x, undefined);
+  assert.equal(n22.HOME, "/h");
+  assert.ok(n22.PATH.startsWith("/opt/node22/bin"));
+  assert.equal(
+    envOf(
+      steps.find((s) => s.script === "lint"),
+      base,
+    ).npm_config_engine_strict,
+    "true",
+  );
 });
