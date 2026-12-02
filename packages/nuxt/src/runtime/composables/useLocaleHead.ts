@@ -98,8 +98,13 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
       "[@comvi/nuxt] useLocaleHead({ origin }) is not read with `comvi.domains`: canonical and hreflang are on each locale's domain.",
     );
   const origin = (options.origin ?? baked.origin ?? "").replace(/\/+$/, "");
-  // The base path once: an origin written with it already (`https://x.com/shop`) keeps it.
-  const siteUrl = !origin || (basePath && origin.endsWith(basePath)) ? origin : origin + basePath;
+  // An http(s) origin only: scheme, host and port, no path (the base path is `app.baseURL`'s).
+  if (origin && !/^https?:\/\/[^/?#@\s]+$/i.test(origin))
+    throw new Error(
+      `[@comvi/nuxt] useLocaleHead({ origin }) must be an http(s) origin without a path ("https://example.com"), received ${JSON.stringify(origin)}: the base path comes from \`app.baseURL\`.`,
+    );
+  // The base path exactly once, after the origin.
+  const siteUrl = origin && origin + basePath;
   if (import.meta.dev && !origin && !settings.destOf && (options.addCanonical ?? true))
     console.warn(
       "[@comvi/nuxt] useLocaleHead() writes no canonical and no hreflang without an origin: pass useLocaleHead({ origin }) or set `comvi.alternateLinks: { origin }`.",

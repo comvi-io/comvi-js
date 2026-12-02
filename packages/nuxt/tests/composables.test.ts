@@ -418,8 +418,17 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it.each(["https://example.com/shop", "https://example.com/shop/"])(
-    "an origin that already ends with app.baseURL (%s) gets it once (review item 16)",
+  it.each(["https://example.com/shop", "https://example.com/shop/", "example.com", "ftp://x.test"])(
+    "an origin with a path or not http(s) (%s) is a configuration error",
+    (origin) => {
+      setMockRoute({ path: "/about", fullPath: "/about" });
+      mockRuntimeConfig.app.baseURL = "/shop/";
+      expect(() => useLocaleHead({ origin })).toThrow("must be an http(s) origin");
+    },
+  );
+
+  it.each(["https://shop", "https://shop/", "https://example.com:8443"])(
+    "app.baseURL is appended to the origin exactly once (%s)",
     (origin) => {
       setMockRoute({ path: "/about", fullPath: "/about" });
       mockRuntimeConfig.app.baseURL = "/shop/";
@@ -429,7 +438,7 @@ describe("useLocaleHead", () => {
       const head = useLocaleHead({ origin }).value as Record<string, unknown>;
       const canonical = (head.link as Array<Record<string, string>>)[0]!.href;
 
-      expect(canonical).toBe("https://example.com/shop/about");
+      expect(canonical).toBe(`${origin.replace(/\/$/, "")}/shop/about`);
     },
   );
 

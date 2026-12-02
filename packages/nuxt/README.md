@@ -338,7 +338,8 @@ choice and redirects to the public path; the locale on screen gets its public pa
 unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead({ origin })` adds canonical, hreflang and `og:locale` (it calls `useHead()` itself;
-call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`); without it,
+call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`: scheme, host
+and port, no path; `app.baseURL` is added after it); without it,
 the `comvi.alternateLinks.origin`; with neither, no canonical and no hreflang (a development
 warning says so), because the request's own host could be set by any client. With `domains` each
 URL is on its locale's domain. `useLocales()` lists the configured locales (each `{ code, name?,
