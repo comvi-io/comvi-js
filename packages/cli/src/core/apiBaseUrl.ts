@@ -21,17 +21,22 @@ export function isApiUrl(value: string): boolean {
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";
 
-/** A refused value as an error message shows it: user and password, if any, left out. */
+/** What a message shows for a value that does not parse as a URL. */
+export const NOT_A_URL = "a value that is not a URL";
+
+/**
+ * A refused value as an error message shows it: user and password, if any, left out. A value
+ * that does not parse is never printed (it may carry a password the parser could not find).
+ */
 export function shownUrl(value: string): string {
+  let url: URL;
   try {
-    const url = new URL(value);
-    if (url.username || url.password) {
-      url.username = "";
-      url.password = "";
-      return url.href;
-    }
+    url = new URL(value);
   } catch {
-    // not a URL: shown as written
+    return NOT_A_URL;
   }
-  return value;
+  if (!url.username && !url.password) return value;
+  url.username = "";
+  url.password = "";
+  return url.href;
 }

@@ -162,8 +162,18 @@ describe("comvi init", () => {
       }),
     ).rejects.toMatchObject({ exitCode: 4 });
 
-    expect(output.stderr).toContain("✗ Invalid API base URL: nonsense");
+    expect(output.stderr).toContain("✗ Invalid API base URL: a value that is not a URL");
     expect(output.stderr).not.toContain("API key validation failed");
+  });
+
+  it("never prints a URL that does not parse: it may carry a password", async () => {
+    await expect(
+      createInitCommand().parseAsync(["--api-url", "https://u:secret@api.test:99999"], {
+        from: "user",
+      }),
+    ).rejects.toMatchObject({ exitCode: 4 });
+    expect(output.stderr).toContain("✗ Invalid API base URL: a value that is not a URL");
+    expect(output.stderr).not.toContain("secret");
   });
 
   it("exits 4 when --api-url is a URL that is not http(s)", async () => {

@@ -9,7 +9,7 @@ import {
 import type { ComviConfig } from "../types";
 import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
-import { API_URL_RULE, isApiUrl, shownUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl, NOT_A_URL, shownUrl } from "./apiBaseUrl";
 import { isModuleSpecifier } from "@comvi/typegen";
 
 async function fileExists(path: string): Promise<boolean> {
@@ -319,8 +319,9 @@ export class ConfigLoader {
 
     this.assertOptionalNonEmptyString(config.apiBaseUrl, "apiBaseUrl");
     if (config.apiBaseUrl !== undefined && !isApiUrl(config.apiBaseUrl)) {
+      const shown = shownUrl(config.apiBaseUrl);
       throw new TypegenError(
-        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}, received ${describe(shownUrl(config.apiBaseUrl))}`,
+        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}, received ${shown === NOT_A_URL ? shown : describe(shown)}`,
         ErrorCodes.CONFIG_INVALID,
       );
     }

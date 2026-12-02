@@ -80,13 +80,15 @@ export class PlatformSource {
         (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
       )
     ) {
-      let shown = base;
-      if (url && (url.username || url.password)) {
+      // A value that does not parse is never printed: it may carry a password.
+      let shown = "a value that is not a URL";
+      if (url) {
+        const creds = url.username || url.password;
         url.username = url.password = "";
-        shown = url.href;
+        shown = JSON.stringify(creds ? url.href : base);
       }
       throw new PlatformError(
-        `apiBaseUrl must be an https URL (http only for localhost), without user:password, received ${JSON.stringify(shown)}`,
+        `apiBaseUrl must be an https URL (http only for localhost), without user:password, received ${shown}`,
         undefined,
         { config: true },
       );

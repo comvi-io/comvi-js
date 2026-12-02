@@ -413,6 +413,16 @@ describe("PlatformSource errors", () => {
     expect(() => source(fetch, "https://u:secret@tms.test")).toThrow(
       `${rule}, received "https://tms.test/"`,
     );
+    // A value that does not parse (here: an invalid port) is never printed: it may carry a password.
+    let message = "";
+    try {
+      source(fetch, "https://u:secret@tms.test:99999");
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(rule);
+    expect(message).not.toContain("secret");
+    expect(message).toContain("a value that is not a URL");
     for (const ok of [
       "https://tms.test",
       "http://localhost:3000",
