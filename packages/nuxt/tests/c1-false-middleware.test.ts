@@ -127,11 +127,18 @@ async function visit(
       matched: f.matched,
       query: {},
     },
-  )) as { path?: string; external?: boolean; aborted?: { statusCode: number } } | undefined;
+  )) as
+    | { path?: string; external?: boolean; redirectCode?: number; aborted?: { statusCode: number } }
+    | undefined;
   if (result === undefined) endNavigation();
   const pending = (useNuxtApp() as { _comviCookie?: { value: string } })._comviCookie;
   return {
-    status: result?.aborted ? result.aborted.statusCode : result?.path ? 307 : 200,
+    // The code the middleware passed to `navigateTo` (Nuxt's default is 302), not an assumed one.
+    status: result?.aborted
+      ? result.aborted.statusCode
+      : result?.path
+        ? (result.redirectCode ?? 302)
+        : 200,
     location: result?.path ?? null,
     external: !!result?.external,
     setLocale: calls,
@@ -589,7 +596,8 @@ describe("an unreadable cookie is no cookie", () => {
     mockRuntimeConfig.public.comvi.localeObjects = {};
     setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
     const withRaw = await visit("/about", { server, cookie: raw });
-    expect({ ...withRaw, cookie: null }).toEqual({ ...without, cookie: null });
+    // The cookie writes too: the answer without a cookie, compared as observed.
+    expect(withRaw).toEqual(without);
     expect(withRaw.status).toBe(307);
   });
 });
