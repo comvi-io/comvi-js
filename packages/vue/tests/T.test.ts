@@ -65,6 +65,16 @@ describe("<T i18nKey>", () => {
     );
   });
 
+  it("a param given in its own spelling keeps its value whatever the attribute order", () => {
+    const m = en({ hi: "{firstName} {first-name}" });
+    expect(html(m, { "i18n-key": "hi", firstName: "Own", "first-name": "Kebab" })).toBe(
+      "Own Kebab",
+    );
+    expect(html(m, { "i18n-key": "hi", "first-name": "Kebab", firstName: "Own" })).toBe(
+      "Own Kebab",
+    );
+  });
+
   it("a template's :first-name reaches {firstName} (compiled template)", () => {
     const C = defineComponent({
       components: { T: T as never },

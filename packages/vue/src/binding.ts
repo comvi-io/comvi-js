@@ -365,8 +365,13 @@ export const render = (
     const t = e && (e.component || e);
     if (e) q[k] = (c: Children) => h(t, e.component && e.props, typeof t == "string" ? c : () => c);
   }
-  // Both spellings: a message may name `{first-name}` (as written) or `{firstName}`.
-  for (const k in attrs) if (attrs[k] !== undefined) q[k] = q[camelize(k)] = attrs[k];
+  // Both spellings: a message may name `{first-name}` (as written) or `{firstName}`. A param
+  // passed in its own camelized spelling keeps its value.
+  for (const k in attrs)
+    if (attrs[k] !== undefined) {
+      q[k] = attrs[k];
+      if (!(camelize(k) in attrs)) q[camelize(k)] = attrs[k];
+    }
   // `ns`, `locale` and `markers` are attributes too: the core reads them off the params as
   // per-call options. The caller's namespace is set last: a bound `<T>`'s wins over an
   // `ns` attribute (one an untyped project can pass).
