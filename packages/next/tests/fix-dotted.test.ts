@@ -1,5 +1,5 @@
 /**
- * Fix round C2: the documented matcher skips a path with a dot in its last segment, so the
+ * Fix round C2: the documented matcher skips a path with a dot in any segment, so the
  * middleware never sees such a `pathnames` URL. `defineRouting` warns in development, naming
  * the entry; a dot is not an error (a wider matcher serves it: README, smoke 12).
  */
@@ -20,12 +20,22 @@ describe("a dot in the last segment of a key or a value warns in development", (
     expect(warn.mock.calls[0]![0]).toContain("matcher");
   });
 
-  it("a dot in an earlier segment, or none: no warning", () => {
+  it("a dot in an earlier segment warns too (the matcher skips a dot in any segment)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     defineRouting({
       locales: ["en", "de"],
       defaultLocale: "en",
-      pathnames: { "/v1.2/about": { de: "/v1.2/ueber-uns" }, "/blog/[slug]": {} },
+      pathnames: { "/v1.2/about": { de: "/v1.2/ueber-uns" } },
+    });
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("no dot, or a dot only in a parameter's value: no warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      pathnames: { "/about": { de: "/ueber-uns" }, "/blog/[slug]": {} },
     });
     expect(warn).not.toHaveBeenCalled();
   });

@@ -62,22 +62,24 @@ export function checkRouting(config: Routing, raw: object): void {
 }
 
 /**
- * Development only: the matcher the README documents skips a path whose last
- * segment has a dot (an asset), so the middleware never sees such a `pathnames` URL. Not an
- * error: a wider matcher serves it. One warning per entry.
+ * Development only: the matcher the README documents skips a path with a dot in any
+ * segment (a file), so the middleware never sees such a `pathnames` URL. Not an error: a wider
+ * matcher serves it. One warning per entry.
  */
 export function warnDottedPaths(config: Routing): void {
   if (!__DEV__) return;
-  const dotted = (path: string) => /\.[^/]*$/.test(path.slice(path.lastIndexOf("/")));
+  // a literal segment with a dot (a parameter's value is not the path's text)
+  const dotted = (path: string) =>
+    path.split("/").some((segment) => segment.includes(".") && !segment.startsWith("["));
   for (const [key, page] of Object.entries(config.pathnames)) {
     const entries: [string, string][] = [[`\`pathnames["${key}"]\``, key]];
     if (page)
       for (const [l, v] of Object.entries(page))
         if (typeof v === "string") entries.push([`\`pathnames["${key}"]["${l}"]\``, v]);
     for (const [where, path] of entries)
-      if (dotted(path) && !path.slice(path.lastIndexOf("/")).startsWith("/["))
+      if (dotted(path))
         console.warn(
-          `[@comvi/next] ${where} ("${path}") ends in a segment with a dot: the documented middleware matcher skips such paths, so the middleware will not see this URL. Widen the matcher (README, "Localized pathnames") or rename it.`,
+          `[@comvi/next] ${where} ("${path}") has a segment with a dot: the documented middleware matcher skips such paths, so the middleware will not see this URL. Widen the matcher (README, "Localized pathnames") or rename it.`,
         );
   }
 }

@@ -55,7 +55,7 @@ const LOCALE_HEADER = "x-comvi-locale";
  * export default createMiddleware(routing);
  *
  * // files, `/api` and Next's own paths stay out of it (without a matcher they answer 404)
- * export const config = { matcher: ["/((?!api|_next|_vercel|.*\\..*).*)"] };
+ * export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"] };
  * ```
  *
  * @example
@@ -67,7 +67,7 @@ const LOCALE_HEADER = "x-comvi-locale";
  * export default createMiddleware(routing);
  *
  * // files, `/api` and Next's own paths stay out of it (without a matcher they answer 404)
- * export const config = { matcher: ["/((?!api|_next|_vercel|.*\\..*).*)"] };
+ * export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"] };
  * ```
  *
  * @example

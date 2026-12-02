@@ -152,7 +152,7 @@ import { routing } from "./i18n/routing";
 
 export default createMiddleware(routing); // getI18n() without `locale` reads the locale it sets
 
-export const config = { matcher: ["/((?!api|_next|_vercel|.*\\..*).*)"] };
+export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"] };
 ```
 
 On Next.js 15 the same file is `src/middleware.ts`, importing from `@comvi/next/middleware`.
@@ -498,9 +498,9 @@ or renames a parameter (`shape`), and, with `localePrefix: "never"`, where every
 set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unprefixed_shadow`). Each
 can be allowed later without breaking an app.
 
-The documented matcher skips a path whose last segment has a dot (an asset), so the middleware
-never sees `/de/artikel/node.js`; a development build warns about such a `pathnames` entry. Let the
-paths you need through with a second matcher entry:
+The documented matcher skips a path with a dot in any segment (a file: `/favicon.ico`,
+`/v1.2/docs` too), so the middleware never sees `/de/artikel/node.js`; a development build warns
+about such a `pathnames` entry. Let the paths you need through with a second matcher entry:
 
 ```ts title="src/middleware.ts" check=group=next-pathnames
 import { createMiddleware } from "@comvi/next/middleware";
@@ -509,7 +509,7 @@ import { routing } from "./i18n/routing";
 export default createMiddleware(routing);
 
 export const config = {
-  matcher: ["/((?!api|_next|_vercel|.*\\..*).*)", "/:locale/artikel/:path*"],
+  matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)", "/:locale/artikel/:path*"],
 };
 ```
 

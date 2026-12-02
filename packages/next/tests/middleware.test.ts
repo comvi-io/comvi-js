@@ -4,7 +4,7 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import type { LocaleDetectionSource, MiddlewareConfig } from "../src/middleware/types";
 
 const RECOMMENDED_MATCHER =
-  "/((?!api|_next|_vercel|.*\\.(?:avif|bmp|css|csv|eot|gif|ico|jpeg|jpg|js|json|map|mjs|mp3|mp4|otf|pdf|png|svg|txt|ttf|wav|webm|webmanifest|webp|woff|woff2|xml|zip)$).*)";
+  "/((?!api(?:/|$)|_next/|_vercel/|.*\\.(?:avif|bmp|css|csv|eot|gif|ico|jpeg|jpg|js|json|map|mjs|mp3|mp4|otf|pdf|png|svg|txt|ttf|wav|webm|webmanifest|webp|woff|woff2|xml|zip)$).*)";
 
 /**
  * These blocks test how detection reads its sources on an unprefixed path, which
