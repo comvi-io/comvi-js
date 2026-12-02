@@ -771,8 +771,9 @@ Named limits:
   `swr`, `isr`, `cache`, `static`, inline `defineRouteRules` included) (`domain_shared_render`).
   The module reads Nitro's options as they are just before its build, so a rule another module
   adds is caught too. A cache it cannot see (outside Nitro) renders without a `Host`: such a
-  render works as without domains, and the server warns once. Server routes (`/api`) may be
-  prerendered and cached.
+  render works as without domains, and the server warns once. A rule is judged by the routes it
+  can render: one for a server route (`/api`, a module's `/sitemap.xml`) or for a path no page
+  matches (`/feed.xml`, `/_ipx/**`) stands; with a catch-all page every other path is a page.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
   `X-Forwarded-Host` with `trustForwardedHost`.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
@@ -819,7 +820,7 @@ proxy buffer is 4 KB): a long path, or many locales (60 locales, about 6 KB), ge
 | `domain_missing`        | a locale is in no domain                                                                                                                                              |
 | `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                                           |
 | `domain_static`         | `domains` in a static build: `nuxt generate`, a static preset                                                                                                         |
-| `domain_shared_render`  | `domains` with a prerendered or cached page (`routeRules` `prerender`, `swr`, `isr`, `cache`, `static`; `nitro.prerender`)                                            |
+| `domain_shared_render`  | `domains` with a prerendered or cached route of a page (`routeRules` `prerender`, `swr`, `isr`, `cache`, `static`; `nitro.prerender`)                                 |
 | `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                                                   |
 | `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                                                |
 | `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                                                      |

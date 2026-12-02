@@ -71,7 +71,7 @@ export const NUXT_ROUTE_ERRORS = {
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
   domain_shared_render:
-    "renders a page once for every host, so one domain's page would be served on every domain of `comvi.domains`",
+    "renders a route of a page once for every host, so one domain's answer would be served on every domain of `comvi.domains`",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -629,14 +629,89 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
 }
 
 /**
+ * Whether a route rule's path or glob (`/blog/**`, `/sitemap.xml`) can render a page of the app:
+ * `paths` are the page records' paths (vue-router syntax, children joined), `prefixes` the
+ * locale prefixes a rule may start with, `handlers` the routes of Nitro's server handlers (an
+ * API route, a module's `/sitemap.xml`): a rule on one of those renders no page. With pages
+ * switched off (`paths` undefined) every other path renders `app.vue`.
+ */
+export function pageRule(
+  paths: readonly string[] | undefined,
+  prefixes: readonly string[],
+  handlers: readonly string[] = [],
+): (rule: string) => boolean {
+  // Matched segment by segment, case-insensitively as vue-router matches, without building a
+  // RegExp from configuration.
+  const split = (path: string) => path.toLowerCase().split("/").filter(Boolean);
+  /** `*` in a glob segment: any run of characters. */
+  const wild = (pattern: string, text: string): boolean => {
+    const star = pattern.indexOf("*");
+    if (star < 0) return pattern === text;
+    if (!text.startsWith(pattern.slice(0, star))) return false;
+    for (let i = star; i <= text.length; i++)
+      if (wild(pattern.slice(star + 1), text.slice(i))) return true;
+    return false;
+  };
+  /** A glob (`**` any segments, `*` within one) against a concrete path. */
+  const glob = (g: readonly string[], p: readonly string[]): boolean => {
+    if (!g.length) return !p.length;
+    if (g[0] === "**") return glob(g.slice(1), p) || (p.length > 0 && glob(g, p.slice(1)));
+    return p.length > 0 && wild(g[0]!, p[0]!) && glob(g.slice(1), p.slice(1));
+  };
+  type Token = "rest" | "opt" | "one" | { lit: string };
+  /** A page path (`/blog/:slug()`, `/:all(.*)*`, `/x/:id?`) against a concrete path. */
+  const page = (t: readonly Token[], p: readonly string[]): boolean => {
+    if (!t.length) return !p.length;
+    const [head, ...tail] = t;
+    if (head === "rest") return true;
+    if (head === "opt") return page(tail, p) || (p.length > 0 && page(tail, p.slice(1)));
+    if (!p.length) return false;
+    return (head === "one" || head!.lit === p[0]) && page(tail, p.slice(1));
+  };
+  const tokens = (path: string): Token[] =>
+    split(path).map((segment) =>
+      segment.startsWith(":") && segment.endsWith(")*")
+        ? "rest"
+        : segment.startsWith(":") && segment.endsWith("?")
+          ? "opt"
+          : segment.includes(":")
+            ? "one"
+            : { lit: segment },
+    );
+  const sample = (rule: string) => split(rule).map((segment) => segment.replace(/\*+/g, "x"));
+  const literal = (t: readonly Token[]) => t.map((x) => (typeof x === "string" ? "x" : x.lit));
+  const handled = handlers.map(split);
+  const pages = (paths ?? []).map(tokens);
+  return (rule) => {
+    if (handled.some((h) => glob(h, sample(rule)))) return false;
+    if (!paths) return true;
+    const own = split(rule);
+    const heads = [own];
+    for (const prefix of prefixes) if (own[0] === prefix.toLowerCase()) heads.push(own.slice(1));
+    return heads.some((g) =>
+      pages.some(
+        (t) =>
+          page(
+            t,
+            g.map((x) => x.replace(/\*+/g, "x")),
+          ) || glob(g, literal(t)),
+      ),
+    );
+  };
+}
+
+/**
  * Domains beside Nitro: a page is rendered for the host that asked, so with domains no page may
- * be rendered once for every host. Knowable at build: a prerendered page (`nitro.prerender.routes`
- * with a page path, the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`,
- * `isr`, `cache`, `static`): Nitro's cache keys a page by its path, and its prerenderer and cache
- * wrapper send no `Host` of a domain. A path that renders no page (`notPage`) stays allowed. The
- * module runs this on the config, and again on Nitro's final options before its build (a later
- * module, an inline `defineRouteRules`); a page a prerender renders all the same answers an error
- * the module turns into a build error (`checkPrerendered`).
+ * be rendered once for every host. Knowable at build: a prerendered route (`nitro.prerender.routes`,
+ * the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`, `isr`, `cache`,
+ * `static`): Nitro's cache keys a route by its path, and its prerenderer and cache wrapper send no
+ * `Host` of a domain. A rule is judged by the routes it can render (`isPage`, {@link pageRule}):
+ * one for a server route or a path no page matches (`/sitemap.xml`, `/feed.xml`, `/_ipx/**`)
+ * stays allowed; without `isPage` (the pages not known yet) only the crawler and Nuxt's own
+ * internal paths are judged. The module runs this on the config, and again on Nitro's final
+ * options before its build (a later module, an inline `defineRouteRules`), once the pages are
+ * known; a page a prerender renders all the same answers an error the module turns into a build
+ * error (`checkPrerendered`).
  */
 export function checkStatic(
   nitro: {
@@ -644,22 +719,25 @@ export function checkStatic(
     routeRules?: Record<string, Record<string, unknown> | undefined>;
   },
   domains: readonly unknown[] | undefined,
+  isPage?: (path: string) => boolean,
 ): void {
   if (!domains?.length) return;
   const fail = (where: string, why: string) => {
     throw routeError("domain_shared_render", where, `: ${why} Remove the rule, or the domains.`);
   };
-  const prerendered = "a prerendered page is one host's answer.";
-  const page = (nitro.prerender?.routes ?? []).find((r) => !notPage(r));
-  if (page) fail(`\`nitro.prerender.routes\` has "${page}"`, prerendered);
   if (nitro.prerender?.crawlLinks)
     fail("`nitro.prerender.crawlLinks`", "the crawler prerenders the pages it finds for one host.");
+  if (!isPage) return;
+  const page = (path: string) => !notPage(path) && isPage(path);
+  const prerendered = "a prerendered route is one host's answer.";
+  const first = (nitro.prerender?.routes ?? []).find(page);
+  if (first) fail(`\`nitro.prerender.routes\` has "${first}"`, prerendered);
   for (const [path, rule] of Object.entries(nitro.routeRules ?? {})) {
-    if (!rule || notPage(path)) continue;
+    if (!rule || !page(path)) continue;
     if (rule.prerender) fail(`\`routeRules["${path}"].prerender\``, prerendered);
     for (const key of ["swr", "isr", "cache", "static"])
       if (rule[key])
-        fail(`\`routeRules["${path}"].${key}\``, "a cached page is keyed by its path.");
+        fail(`\`routeRules["${path}"].${key}\``, "a cached route is keyed by its path.");
   }
 }
 

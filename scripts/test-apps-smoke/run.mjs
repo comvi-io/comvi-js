@@ -796,7 +796,7 @@ function neverDomainChecks() {
 }
 const STATIC_TEXT = "cannot be used with a static build";
 /** Every other form (review R2d S1/S2): the rule named, the reason given. */
-const SHARED_TEXT = "renders a page once for every host";
+const SHARED_TEXT = "renders a route of a page once for every host";
 
 /** `prefix-and-default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {

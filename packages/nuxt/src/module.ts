@@ -51,6 +51,7 @@ import {
   checkPrerendered,
   checkTrust,
   checkStatic,
+  pageRule,
   checkLocalePages,
   unprefixedOf,
   checkPathnames,
@@ -483,6 +484,23 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       const pages = (nuxt.options as unknown as { pages?: boolean | { enabled?: boolean } }).pages;
       return pages === false || (typeof pages === "object" && pages.enabled === false);
     };
+    // The page records' paths once the module has its route table (its own clones included):
+    // under domains a route rule is judged by the pages it can render.
+    let pagePaths: string[] | undefined;
+    const notePages = (pages: NuxtPage[]) => {
+      const paths: string[] = [];
+      const walk = (list: NuxtPage[], parent: string) => {
+        for (const page of list) {
+          const path = page.path.startsWith("/")
+            ? page.path
+            : `${parent.replace(/\/$/, "")}/${page.path}`;
+          paths.push(path);
+          walk(page.children ?? [], path);
+        }
+      };
+      walk(pages, "/");
+      pagePaths = paths;
+    };
     let pagesSeen = false;
     let unresolved = () => false;
     const pagesDone = () => {
@@ -584,14 +602,32 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `PRERENDER_REFUSED` (use-hosts): Nitro would log it and go on (`failOnError` is off by
     // default); the build stops instead.
     type NitroLike = {
-      options: Parameters<typeof checkStatic>[0] & { static?: boolean };
+      options: Parameters<typeof checkStatic>[0] & {
+        static?: boolean;
+        handlers?: readonly { route?: string }[];
+      };
+      scannedHandlers?: readonly { route?: string }[];
       hooks: { hook(name: string, fn: (arg: never) => void): void };
     };
+    // The page records' paths, once Nuxt has them (the module's own clones included): a route
+    // rule is judged by the pages it can render. Undefined with pages switched off.
     if (domains)
       (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: NitroLike) => void): void }).hook(
         "nitro:init",
         (nitro) => {
-          nitro.hooks.hook("build:before", () => checkStatic(nitro.options, domains));
+          nitro.hooks.hook("build:before", () =>
+            checkStatic(
+              nitro.options,
+              domains,
+              pageRule(
+                pagesOff() ? undefined : (pagePaths ?? []),
+                localeCodes.map((l) => prefixOf(l, localePrefixes)),
+                [...(nitro.options.handlers ?? []), ...(nitro.scannedHandlers ?? [])]
+                  .map((h) => h.route)
+                  .filter((r): r is string => !!r),
+              ),
+            ),
+          );
           nitro.hooks.hook(
             "prerender:done",
             ({
@@ -710,6 +746,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           console.error((error as Error).message);
           throw error;
         }
+        notePages(pages);
         pagesDone();
       });
     } else {
@@ -823,7 +860,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         };
 
         checkLocalePages(pages);
-        if (localePrefix === "never") return;
+        if (localePrefix === "never") return notePages(pages);
         const rootPages = pages.slice();
         // No page begins with a locale's prefix (the map's branch checks in generateRoutes)
         checkPrefixHeads(rootPages, heads);
@@ -857,6 +894,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             }
           }
         }
+        notePages(pages);
       });
     }
   },

@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NuxtPage } from "@nuxt/schema";
+import { checkStatic as checkStaticSync, pageRule } from "../src/routes";
 
 const templates = new Map<string, () => string | Promise<string>>();
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
@@ -429,6 +430,9 @@ describe("5.9 the module key alternateLinks", () => {
   });
 });
 
+/** The pages of the checks below: a rule is judged by the pages it can render. */
+const isPage = pageRule(["/", "/about", "/x", "/blog/:slug()", "/_legal"], ["en", "de"]);
+
 describe("fix round B1/S6: no page rendered once for every host under domains", () => {
   const D = [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }];
   it.each([
@@ -454,7 +458,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     const { checkStatic } = await import("../src/routes");
     let error: (Error & { code?: string }) | undefined;
     try {
-      checkStatic(nitro as never, D);
+      checkStatic(nitro as never, D, isPage);
     } catch (e) {
       error = e as Error & { code?: string };
     }
@@ -468,7 +472,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
       prerender: { routes: ["/api/sitemap.xml", "/_nuxt/robots.txt", "/__nuxt_error"] },
       routeRules: { "/api/**": { swr: 60, prerender: true }, "/x": { cache: false } },
     };
-    expect(() => checkStatic(ok as never, D)).not.toThrow();
+    expect(() => checkStatic(ok as never, D, isPage)).not.toThrow();
     expect(() =>
       checkStatic({ routeRules: { "/x": { swr: 60 } } } as never, undefined),
     ).not.toThrow();
@@ -499,13 +503,15 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     const stub = await setup({
       domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }],
     });
-    expect(() => stub.hooks.get("nitro:config")!({ routeRules: { "/x": { swr: 1 } } })).toThrow(
-      '`routeRules["/x"].swr`',
+    // before the pages are known only the crawler is judged; the rules are judged before
+    // Nitro's build, against the pages
+    expect(() => stub.hooks.get("nitro:config")!({ prerender: { crawlLinks: true } })).toThrow(
+      "`nitro.prerender.crawlLinks`",
     );
     expect(stub.hooks.has("nitro:init")).toBe(true);
     const plain = await setup({});
     expect(() =>
-      plain.hooks.get("nitro:config")!({ routeRules: { "/x": { swr: 1 } } }),
+      plain.hooks.get("nitro:config")!({ prerender: { crawlLinks: true } }),
     ).not.toThrow();
     expect(plain.hooks.has("nitro:init")).toBe(false);
   });
@@ -540,16 +546,16 @@ describe("review R2d S1/S2: every form that renders a page once for every host, 
     ],
   ])("%s", async (_n, nitro, where) => {
     const { checkStatic } = await import("../src/routes");
-    const error = thrown(() => checkStatic(nitro as never, D));
+    const error = thrown(() => checkStatic(nitro as never, D, isPage));
     expect(error?.code).toBe("domain_shared_render");
     expect(error?.message).toContain(where);
   });
 
   it("a cache rule's message names the reason and says to remove the rule, not to build for a server", async () => {
     const { checkStatic } = await import("../src/routes");
-    const error = thrown(() => checkStatic({ routeRules: { "/about": { swr: 60 } } }, D));
+    const error = thrown(() => checkStatic({ routeRules: { "/about": { swr: 60 } } }, D, isPage));
     expect(error?.message).toBe(
-      '[@comvi/nuxt] `routeRules["/about"].swr` renders a page once for every host, so one domain\'s page would be served on every domain of `comvi.domains`: a cached page is keyed by its path. Remove the rule, or the domains.',
+      '[@comvi/nuxt] `routeRules["/about"].swr` renders a route of a page once for every host, so one domain\'s answer would be served on every domain of `comvi.domains`: a cached route is keyed by its path. Remove the rule, or the domains.',
     );
   });
 
@@ -563,11 +569,12 @@ describe("review R2d S1/S2: every form that renders a page once for every host, 
         "/x": { cache: false },
       },
     };
-    expect(thrown(() => checkStatic(ok as never, D))).toBeUndefined();
+    expect(thrown(() => checkStatic(ok as never, D, isPage))).toBeUndefined();
   });
 
   it("Nitro's final config is checked again before its build (a later module, an inline rule, nitro:init)", async () => {
     const stub = await setup({ domains: D });
+    extendPagesHandler!(PAGES());
     const before: (() => unknown)[] = [];
     const nitro = {
       options: {
@@ -660,4 +667,80 @@ describe("fix round N4, N5", () => {
         ((await setup({ alternateLinks: { origin } }).catch((e) => e)) as { code?: string }).code,
       ).toBe("link_origin");
   });
+});
+
+describe("domain_shared_render judges a rule by the routes it can render", () => {
+  const D = [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }];
+  const thrown = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      return e as Error & { code?: string };
+    }
+    return undefined;
+  };
+  it.each([
+    ["/sitemap.xml", { swr: 3600 }],
+    ["/feed.xml", { prerender: true }],
+    ["/robots.txt", { cache: { maxAge: 60 } }],
+    ["/_ipx/**", { cache: { maxAge: 60 } }],
+    ["/__sitemap__/**", { swr: 60 }],
+    ["/_og/**", { isr: true }],
+  ])("%s: no page matches it, the rule stands", (path, rule) => {
+    expect(thrown(() => checkStaticOf({ routeRules: { [path]: rule } }))).toBeUndefined();
+  });
+  it.each([
+    ["/about", { swr: 60 }],
+    ["/de/about", { swr: 60 }],
+    ["/blog/**", { prerender: true }],
+    ["/blog/hello", { isr: true }],
+    ["/**", { swr: 60 }],
+  ])("%s renders a page: domain_shared_render, the message says route", (path, rule) => {
+    const error = thrown(() => checkStaticOf({ routeRules: { [path]: rule } }));
+    expect(error?.code).toBe("domain_shared_render");
+    expect(error?.message).toMatch(/a (cached|prerendered) route/);
+  });
+  it("with a catch-all page every path is a page, except a server route's", async () => {
+    const { checkStatic, pageRule } = await import("../src/routes");
+    const all = pageRule(["/", "/:slug(.*)*"], ["en", "de"], ["/sitemap.xml"]);
+    expect(
+      thrown(() => checkStatic({ routeRules: { "/feed.xml": { swr: 1 } } }, D, all))?.code,
+    ).toBe("domain_shared_render");
+    expect(
+      thrown(() => checkStatic({ routeRules: { "/sitemap.xml": { swr: 1 } } }, D, all)),
+    ).toBeUndefined();
+  });
+  it("with pages switched off every path renders app.vue", async () => {
+    const { checkStatic, pageRule } = await import("../src/routes");
+    const off = pageRule(undefined, []);
+    expect(
+      thrown(() => checkStatic({ routeRules: { "/feed.xml": { swr: 1 } } }, D, off))?.code,
+    ).toBe("domain_shared_render");
+  });
+  it("the module judges Nitro's final rules against its pages and server routes", async () => {
+    const stub = await setup({ domains: D });
+    extendPagesHandler!(PAGES());
+    const before: (() => unknown)[] = [];
+    const nitro = {
+      options: {
+        static: false,
+        routeRules: { "/sitemap.xml": { swr: 60 }, "/api/feed": { swr: 60 } } as Record<
+          string,
+          unknown
+        >,
+        prerender: { routes: [] },
+        handlers: [{ route: "/api/feed" }],
+      },
+      hooks: {
+        hook: (name: string, fn: () => unknown) => name === "build:before" && before.push(fn),
+      },
+    };
+    stub.hooks.get("nitro:init")!(nitro);
+    expect(thrown(() => before[0]!())).toBeUndefined();
+    nitro.options.routeRules["/de/about"] = { swr: 60 };
+    expect(thrown(() => before[0]!())?.code).toBe("domain_shared_render");
+  });
+  function checkStaticOf(nitro: Record<string, unknown>) {
+    return checkStaticSync(nitro, D, isPage);
+  }
 });
