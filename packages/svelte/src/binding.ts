@@ -353,7 +353,7 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   if (ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[@comvi/svelte] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+    `[${reporter()}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
   );
 };
 

@@ -61,7 +61,7 @@ permissions: {}
 # binding (which names the workflow file) holds for GA and RC alike.
 
 jobs:
-  # Both publishing paths wait for CI of the SAME commit (release review R): the release
+  # Both publishing paths wait for CI of the SAME commit: the release
   # gates that run only in CI (size, bundler matrix, strict consumer, export names, the
   # declarations' references, publint, the tests) must be green on exactly the bytes pack
   # builds. Read-only: it lists the runs of ci.yml for this commit and passes on a success,

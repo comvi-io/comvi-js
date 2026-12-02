@@ -178,6 +178,23 @@ describe("useI18n()", () => {
     expect(() => mount(C)).toThrow("[@comvi/vue] no app.use(i18n) above this component");
     warn.mockRestore();
   });
+
+  it("names the package the app installed: [@comvi/nuxt] in a Nuxt app (the reporter)", async () => {
+    const { reporter } = await import("@comvi/core/internal");
+    const C = defineComponent({
+      setup() {
+        useI18n();
+        return () => null;
+      },
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    reporter("@comvi/nuxt");
+    try {
+      expect(() => mount(C)).toThrow("[@comvi/nuxt] no app.use(i18n) above this component");
+    } finally {
+      reporter("@comvi/vue");
+    }
+  });
 });
 
 describe("reactivity slices (§2.5): counted renders", () => {

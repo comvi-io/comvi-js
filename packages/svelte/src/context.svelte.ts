@@ -7,7 +7,7 @@
 import { BROWSER, DEV } from "esm-env";
 import { getContext, setContext } from "svelte";
 import type { I18n } from "@comvi/core";
-import { core, type State } from "@comvi/core/internal";
+import { core, reporter, type State } from "@comvi/core/internal";
 
 /** The instance and its published state, read reactively. */
 export interface Cell {
@@ -31,7 +31,7 @@ export const setI18n = (i18n: I18n): void => {
   if (DEV && !BROWSER) {
     if (served.has(i18n))
       throw Error(
-        "[@comvi/svelte] an instance is set in a second server render: create the i18n instance per request",
+        `[${reporter()}] an instance is set in a second server render: create the i18n instance per request`,
       );
     served.add(i18n);
   }
@@ -56,6 +56,6 @@ export const setI18n = (i18n: I18n): void => {
 /** The cell of the nearest `setI18n`. Callable while a component initialises. */
 export const use = (): Cell => {
   const c = getContext<Cell>(K);
-  if (DEV && !c) throw Error("[@comvi/svelte] no setI18n(i18n) above this component");
+  if (DEV && !c) throw Error(`[${reporter()}] no setI18n(i18n) above this component`);
   return c;
 };

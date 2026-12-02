@@ -82,10 +82,10 @@ const REACT_FORMAT_08 = `@comvi${path.sep}react${path.sep}dist${path.sep}comvi-r
 const REACT_DEV_TEXT = "] no <I18nProvider> above this component";
 /** `@comvi/vue`'s `/format` entry, and its dev-only diagnostic (no `app.use(i18n)` above). */
 const VUE_FORMAT_08 = `@comvi${path.sep}vue${path.sep}dist${path.sep}comvi-vue-format`;
-const VUE_DEV_TEXT = "[@comvi/vue] no app.use(i18n)";
+const VUE_DEV_TEXT = "] no app.use(i18n) above this component";
 /** `@comvi/solid`'s `/format` entry, and its dev-only diagnostic (no provider above). */
 const SOLID_FORMAT_08 = `@comvi${path.sep}solid${path.sep}dist${path.sep}comvi-solid-format`;
-const SOLID_DEV_TEXT = "[@comvi/solid] no <I18nProvider>";
+const SOLID_DEV_TEXT = "] no <I18nProvider> above this component";
 /** Every binding's development warning for an `ns` prop on a bound `<T>`: zero production bytes. */
 const BOUND_T_DEV_TEXT = "on the bound <T> of useI18n";
 /** `@comvi/svelte`'s `/format` entry and its `<T>`, published as sources. */

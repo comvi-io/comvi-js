@@ -178,9 +178,11 @@ describe("the build", () => {
         .filter((f) => f.endsWith(".dev.js") === dev)
         .map((f) => fs.readFileSync(f, "utf8"))
         .join("");
-    expect(text(false)).not.toContain("[@comvi/vue]");
-    expect(text(true)).toContain("[@comvi/vue] no app.use(i18n)");
-    expect(text(true)).toContain("[@comvi/vue] an instance is installed into a second app");
+    // The package name is the reporter's (`[@comvi/vue]`, or `[@comvi/nuxt]` in a Nuxt app).
+    expect(text(false)).not.toContain("] no app.use(i18n)");
+    expect(text(false)).not.toContain("] an instance is installed into a second app");
+    expect(text(true)).toContain("] no app.use(i18n) above this component");
+    expect(text(true)).toContain("] an instance is installed into a second app");
   });
 
   it("has no class and no #private in the binding (contract, as core)", () => {
@@ -197,7 +199,7 @@ describe("error messages (0.7 error-stems)", () => {
 
   it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(2));
 
-  it("opens every thrown message with [@comvi/vue], never the anonymous [i18n]", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[@comvi\/vue\] /);
+  it("opens every thrown message with the reporter's name ([@comvi/vue] in a Vue app, [@comvi/nuxt] in Nuxt), never the anonymous [i18n]", () => {
+    for (const m of thrown) expect(m).toMatch(/^\[\$\{reporter\(\)\}\] /);
   });
 });

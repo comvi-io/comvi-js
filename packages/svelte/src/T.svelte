@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-  import { core, N } from "@comvi/core/internal";
+  import { core, N, reporter } from "@comvi/core/internal";
   import { DEV } from "esm-env";
   import { use } from "./context.svelte.js";
 
@@ -34,7 +34,7 @@
           if (DEV && typeof m != "string" && !warned[i18nKey + "\0" + k]) {
             warned[i18nKey + "\0" + k] = 1;
             console.warn(
-              `[@comvi/svelte] <${k}> in "${i18nKey}" holds markup, but its snippet's \`children\` is the text only. Render <${k}> through \`components\` to keep the markup`,
+              `[${reporter()}] <${k}> in "${i18nKey}" holds markup, but its snippet's \`children\` is the text only. Render <${k}> through \`components\` to keep the markup`,
             );
           }
           // A plain {x} is always text, so the tag's text is a string.

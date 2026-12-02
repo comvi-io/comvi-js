@@ -84,7 +84,7 @@ export interface I18nProviderProps {
 export type Ctx = readonly [I18n, Accessor<State>, Accessor<string>, Accessor<"ltr" | "rtl">];
 
 // `null` by default: with no provider, `useContext` returns it and the check below throws the
-// binding's own message (Solid 2's `useContext` throws first on a context without a default).
+// binding's own message.
 const C = createContext<Ctx | null>(null);
 
 /** The context of the nearest provider. */
@@ -314,7 +314,7 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   if (ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[@comvi/solid] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+    `[${reporter()}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
   );
 };
 
