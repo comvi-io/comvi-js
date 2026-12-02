@@ -41,6 +41,11 @@ export const routing = defineRouting({
     "/outside": false,
     "/p/only": { de: false, fr: "/p/seulement" },
     "/p/post/[slug]": { de: "/p/beitrag/[slug]" },
+    // The client's cookie rule (a navigation between two locales of one page is a switch): a
+    // page without a German URL whose slug the page translates, and a page switched off in the
+    // default locale (a visitor-dependent 404 under `redirectOn: "all"`, never publicly cached).
+    "/p/story/[slug]": { de: false },
+    "/p/noen": { en: false },
     // `app/[locale]/[...slug]` (a root catch-all) is deliberately NOT listed: unlisted it serves
     // the paths nothing else answers, and another locale's slug still redirects. And
     // `app/[locale]/p/blog/unlisted` is a page file the map does not know (pinned in 12).

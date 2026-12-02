@@ -55,6 +55,11 @@ export function PathLinks() {
       <NextLink href="/de/p/only" prefetch={false} data-testid="raw-de-only">
         de only
       </NextLink>
+      {/* The client's cookie rule: a plain next/link to another locale's URL of a page that has
+          no German URL. */}
+      <NextLink href="/fr/p/seulement" prefetch={false} data-testid="raw-fr-only">
+        fr only
+      </NextLink>
       <NextLink href="/de/outside" prefetch={false} data-testid="raw-de-outside">
         de outside
       </NextLink>

@@ -23,7 +23,7 @@ const detecting = createMiddleware({
 
 export default function middleware(request: Parameters<typeof main>[0]) {
   if (trust && request.headers.get("x-e2e-trust") === "1") return trusting(request);
-  return /^\/(?:[a-z]{2}\/)?p\/(?:only|seulement)\/?$/.test(request.nextUrl.pathname)
+  return /^\/(?:[a-z]{2}\/)?p\/(?:only|seulement|noen)\/?$/.test(request.nextUrl.pathname)
     ? detecting(request)
     : main(request);
 }

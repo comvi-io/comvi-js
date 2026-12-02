@@ -575,6 +575,49 @@ test("11e: a plain next/link to another locale's prefixed URL records it; back a
   await expect.poll(cookie).toBe("de");
 });
 
+test("11f: the client's cookie rule: a plain link to a page without a German URL keeps de; a switch on that page records", async ({
+  page,
+}) => {
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
+  await page.goto("/de/p/about");
+  await hydrated(page);
+  await expect.poll(cookie).toBe("de");
+  // A soft navigation to /p/only in French, which has no German URL: de stays.
+  await text(page, "raw-fr-only").click();
+  await expect(page).toHaveURL(/\/fr\/p\/seulement$/);
+  await expect(text(page, "nav-locale")).toHaveText("fr");
+  await expect.poll(() => markerOn(page)).toEqual({ page: "/p/only", params: {} });
+  expect(await cookie()).toBe("de");
+  // The switch on that page: the same page in another locale records it.
+  await text(page, "switch-en").click();
+  await expect(text(page, "nav-locale")).toHaveText("en");
+  await expect.poll(() => markerOn(page)).toEqual({ page: "/p/only", params: {} });
+  await expect.poll(cookie).toBe("en");
+});
+
+test("11g: a page with translated slugs and no German URL: its switch to the translated URL records, a de cookie otherwise stays", async ({
+  page,
+}) => {
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
+  await page.goto("/de/p/about");
+  await hydrated(page);
+  await expect.poll(cookie).toBe("de");
+  await page.goto("/p/story/hello");
+  await hydrated(page);
+  await expect
+    .poll(() => markerOn(page))
+    .toEqual({ page: "/p/story/[slug]", params: { slug: "hello" } });
+  expect(await cookie()).toBe("de");
+  // The switcher of <LocaleParams>: /fr/p/story/bonjour is the same story in French.
+  await expect(text(page, "sls-fr")).toHaveAttribute("href", "/fr/p/story/bonjour");
+  await text(page, "sls-fr").click();
+  await expect(page).toHaveURL(/\/fr\/p\/story\/bonjour$/);
+  await expect(text(page, "nav-locale")).toHaveText("fr");
+  await expect.poll(cookie).toBe("fr");
+});
+
 test("11b: the no-reload check of scenario 11 fails on a full reload or a full navigation", async ({
   page,
 }) => {
@@ -1287,6 +1330,36 @@ test("13d: 5.2 translated slugs: <LocaleParams> + useSwitchLocalePath, hreflang 
   await text(page, "sls-en").click();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/p\/post\/hello$/);
   await expect(text(page, "nav-locale")).toHaveText("en");
+});
+
+test("13f: a visitor-dependent routing 404 (redirectOn all, the page switched off in the default locale) is not publicly cacheable", async ({
+  baseURL,
+}) => {
+  const res = await fetch(new URL("/p/noen", baseURL), {
+    redirect: "manual",
+    headers: KINDS.document,
+  });
+  const cache = res.headers.get("cache-control") ?? "";
+  expect({ status: res.status, cache }).toEqual({ status: 404, cache: expect.any(String) });
+  expect(cache).not.toMatch(/public|s-maxage|max-age=[1-9]/);
+  expect(cache).toMatch(/private|no-store/);
+  // Another visitor (Accept-Language de) is redirected from the same URL.
+  const de = await rawGet(baseURL!, "/p/noen", { ...KINDS.document, "accept-language": "de" });
+  expect({ status: de.status, location: de.location }).toEqual({
+    status: 307,
+    location: "/de/p/noen",
+  });
+});
+
+test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
+  baseURL,
+}) => {
+  const res = await rawGet(baseURL!, "/apiary", KINDS.document);
+  expect({
+    status: res.status,
+    lang: /<html lang="(\w+)"/.exec(res.text)?.[1],
+    page: markerIn(res.text)?.page,
+  }).toEqual({ status: 200, lang: "en", page: "/apiary" });
 });
 
 test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a de cookie is skipped, the next source or the default answers, no cookie; the redirect's follow-up keeps the de cookie (the page has no German URL)", async ({
