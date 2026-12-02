@@ -1121,9 +1121,9 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 
 One code is this package's own:
 
-| Code               | The option or `pathnames` entry …                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next…`): the routing would never answer its URLs |
+| Code               | The option or `pathnames` entry …                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next`): the routing would never answer its URLs |
 
 ## Caching and security
 

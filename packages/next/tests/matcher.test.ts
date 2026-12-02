@@ -81,3 +81,31 @@ describe("development: a pathnames entry the documented matcher skips warns", ()
     spy.mockRestore();
   });
 });
+
+describe("one exact-segment rule for _next: the matcher, the middleware and the validator", () => {
+  it("/_nextgen reaches the routing: the middleware rewrites it into the default locale", async () => {
+    const { NextRequest } = await import("next/server");
+    const { createMiddleware } = await import("../src/middleware/createMiddleware");
+    const response = createMiddleware({ locales: ["en", "de"], defaultLocale: "en" })(
+      new NextRequest("https://example.com/_nextgen", {
+        headers: { "sec-fetch-dest": "document" },
+      }),
+    );
+    expect(new URL(response.headers.get("x-middleware-rewrite")!).pathname).toBe("/en/_nextgen");
+  });
+  it("/_next/x is skipped by the middleware", async () => {
+    const { NextRequest } = await import("next/server");
+    const { createMiddleware } = await import("../src/middleware/createMiddleware");
+    const response = createMiddleware({ locales: ["en", "de"], defaultLocale: "en" })(
+      new NextRequest("https://example.com/_next/x"),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+  it("the validator refuses a first segment _next, not _nextgen", async () => {
+    const { checkReserved } = await import("../src/routing/reserved");
+    expect(() =>
+      checkReserved({ pathnames: { "/_nextgen": { de: "/_nextgen-de" } } }),
+    ).not.toThrow();
+    expect(() => checkReserved({ pathnames: { "/_next/x": {} } })).toThrow(/reserved_segment/);
+  });
+});

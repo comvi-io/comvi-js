@@ -487,7 +487,8 @@ function detectFromSource(
  */
 function shouldSkipPath(pathname: string): boolean {
   const isApiPath = pathname === "/api" || pathname.startsWith("/api/");
-  return pathname.startsWith("/_next") || isApiPath;
+  // The documented matcher's own rule: the segment `_next` exactly (`/_nextgen` is a page).
+  return pathname === "/_next" || pathname.startsWith("/_next/") || isApiPath;
 }
 
 /**
