@@ -108,16 +108,13 @@ export function valueOwners(
 ): Alternates {
   const languages = alternates.languages;
   if (!values || !destOf || !languages || routing.localePrefix !== "never") return alternates;
-  const plain = oneLocalePerUrl(
-    collectAlternates(
-      routing.locales,
-      routing.defaultLocale,
-      routing.defaultLocale,
-      true,
-      (l) => pageUrl(c, routing, ref, l, { op: 2, dest: destOf(l, 2) }) || undefined,
-    ),
-    destOf,
-  ).languages!;
+  // Each locale's own URL without values, per locale: no canonical (or default URL) is needed.
+  const own: Record<string, string> = {};
+  for (const l of routing.locales) {
+    const url = pageUrl(c, routing, ref, l, { op: 2, dest: destOf(l, 2) });
+    if (url) own[l] = url;
+  }
+  const plain = oneLocalePerUrl({ languages: own }, destOf).languages!;
   const kept: Record<string, string> = {};
   for (const [l, url] of Object.entries(languages))
     if (l === "x-default" || plain[l] !== undefined) kept[l] = url;
