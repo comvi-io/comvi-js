@@ -225,11 +225,12 @@ export function barrelDiagnostics(bindings = BARREL_BINDINGS, root = ROOT) {
 }
 
 /**
- * The core's user-facing types a framework app names (a wrapper's `t`, a key or params type, a
- * rich part). One package per app: a package that depends on `@comvi/core` hands them over from
- * its root, so an app never imports them from the core.
+ * The core's user-facing types a framework app names (a key or its params type). One package per
+ * app: a package that depends on `@comvi/core` hands them over from its root, so an app never
+ * imports them from the core. A wrapper's `t` is the binding's own `UseI18n<NS>["t"]`, never the
+ * core's `TranslateFn` (whose rich key renders the core's parts).
  */
-export const CORE_USER_TYPES = ["KeysOf", "ParamsFor", "RichParts", "TranslateFn"];
+export const CORE_USER_TYPES = ["KeysOf", "ParamsFor"];
 
 /**
  * One line per published package in `pkgDirs` that depends on `@comvi/core` and whose root

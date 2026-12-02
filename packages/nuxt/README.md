@@ -185,7 +185,7 @@ runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt type
 watcher does not repeat it after a catalog edit. Without `types` there is no check. Catalogs with no
 `default` namespace take `useI18n("<namespace>")` and `useTranslation(event, { ns })`: the bare
 calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `useTranslation<"shop">(event, options)`. A wrapper hook types its namespace with `NsArg`:
-`<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
+`<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns.
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 

@@ -74,9 +74,7 @@ export type {
   // A wrapper hook's namespace parameter: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
   NsArg,
   Tag,
-  // A wrapper's `t` (`TranslateFn<"shop">`), a key or its params, a rich part: the core's own.
+  // A key or its params: the core's own. A wrapper's `t` is `UseI18n<"shop">["t"]`.
   KeysOf,
   ParamsFor,
-  RichParts,
-  TranslateFn,
 } from "@comvi/core";

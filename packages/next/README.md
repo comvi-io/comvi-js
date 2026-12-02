@@ -351,7 +351,7 @@ of the `namespaces` array. A name held in a `string` passes `load()`, `add()`, `
 ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). Catalogs with no
 `default` namespace take `getI18n({ ns: "<namespace>" })` and `useI18n("<namespace>")`: the bare
 calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `getI18n<"shop">(options)`.
-A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
+A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns.
 
 ## Load from Comvi
 

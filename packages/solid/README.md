@@ -124,7 +124,7 @@ A param the message uses is required too. A misspelt namespace literal is an err
 `has()` and `namespaces` unchecked, and so do options typed `I18nOptions` before the call
 ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). Catalogs with no
 `default` namespace take `useI18n("<namespace>")`: a bare `useI18n()` is a type error there. The check is on a direct call: the hook passed itself as a callback typed `() => …` is not checked. A
-wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. Without Vite, see
+wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns. Without Vite, see
 [Type safety](https://comvi.io/docs/i18n/type-safety).
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
