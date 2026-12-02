@@ -106,6 +106,7 @@ const runMiddleware = async (
   pathnames?: ResponseSettings["pathnames"],
   real = false,
   settings: ResponseSettings = {},
+  fromPath?: string,
 ) => {
   resetMocks();
   // The module keys `domains` and `alternateLinks` (lot D1), as the build template selects them:
@@ -190,13 +191,28 @@ const runMiddleware = async (
   );
   setMockRequestHeaders({ host: request.host ?? TEST_HOST, ...request.headers });
 
-  const result = (await middleware({
-    params: {},
-    ...route,
-    path: request.path,
-    fullPath: `${request.path}${search(request.query)}`,
-    query: request.query ?? {},
-  })) as { path: string; redirectCode: number; aborted?: { statusCode: number } } | undefined;
+  // A client navigation's `from`: the page on screen, as the app's router matched it.
+  let fromRoute: Record<string, unknown> | undefined;
+  if (fromPath !== undefined) {
+    const f = router?.resolve(fromPath);
+    fromRoute = {
+      params: {},
+      ...(f ? { name: f.name, params: f.params, matched: f.matched } : {}),
+      path: fromPath,
+      fullPath: fromPath,
+      query: {},
+    };
+  }
+  const result = (await middleware(
+    {
+      params: {},
+      ...route,
+      path: request.path,
+      fullPath: `${request.path}${search(request.query)}`,
+      query: request.query ?? {},
+    },
+    fromRoute as never,
+  )) as { path: string; redirectCode: number; aborted?: { statusCode: number } } | undefined;
   // In the browser the navigation commits (the router's afterEach) when it lands, and what
   // its guard decided to record is written then; a redirect is not a commit.
   if (result === undefined) endNavigation();
@@ -339,7 +355,15 @@ async function respond(
     expect(link.findComponent({ name: "NuxtLink" }).exists()).toBe(false);
     return { ...stay, cookie: null };
   }
-  const run = await runMiddleware(comvi, request, startLocale, settings.pathnames, real, settings);
+  const run = await runMiddleware(
+    comvi,
+    request,
+    startLocale,
+    settings.pathnames,
+    real,
+    settings,
+    kind === "client" ? from : undefined,
+  );
   const { written, result } = run;
   let locale: string | null = run.locale;
   // 5.3: a request that bypasses i18n leaves the instance where it was, whatever locale it
@@ -437,7 +461,10 @@ describe("routing-policy contract (nuxt): 2.4 the response", () => {
   it.each(RESPONSE_CASES.filter((row) => !row.differs?.nuxt))(
     "$kind: $why",
     async ({ settings, request, kind, from, expected, switchTo }) => {
-      expect(await respond(settings, request, kind, from, expected, false, switchTo)).toEqual(
+      // A client navigation's page identity (`from`, under a map) is the route vue-router
+      // matched: such a row needs the module's table in a real router here too.
+      const real = kind === "client" && !!from && !!settings.pathnames;
+      expect(await respond(settings, request, kind, from, expected, real, switchTo)).toEqual(
         expected,
       );
       ran++;

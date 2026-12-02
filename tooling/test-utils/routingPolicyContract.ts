@@ -1458,9 +1458,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "always", pathnames: { "/about": { de: false } } },
     request: { path: "/about", cookies: DE },
     expected: { ...to("/en/about", "en"), then: page("en") },
-    differs: {
-      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
-    },
   },
   {
     why: "reselection cookie (3): redirectOn all, /only with an en cookie (en switched off), Accept-Language uk: 307 /uk/only, nothing written",
@@ -1468,9 +1465,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { ...AS_NEEDED, localeDetection: ALL, pathnames: { "/only": { en: false } } },
     request: { path: "/only", cookies: EN, headers: { "accept-language": "uk" } },
     expected: { ...to("/uk/only", "uk"), then: page("uk") },
-    differs: {
-      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
-    },
   },
   {
     why: "reselection cookie (4): a direct visit to /en/about with a de cookie keeps de (the page has no German URL)",
@@ -1478,9 +1472,6 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     settings: { localePrefix: "always", pathnames: { "/about": { de: false } } },
     request: { path: "/en/about", cookies: DE },
     expected: page("en"),
-    differs: {
-      nuxt: "pending (review R, owner 02.12.2026): the Nuxt executor wires the core's recordsLocale into the module's cookie decision",
-    },
   },
   {
     why: "reselection cookie (6): /en/contact with a de cookie, the page has a German URL: records en as before",
@@ -1491,6 +1482,22 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     },
     request: { path: "/en/contact", cookies: DE },
     expected: page("en", "en"),
+  },
+  {
+    why: "reselection cookie, same-page switch: cookie de, /about off in de, on /en/about a link to /uk/pro-nas (the same page in uk) records uk",
+    kind: "client",
+    from: "/en/about",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false, uk: "/pro-nas" } } },
+    request: { path: "/uk/pro-nas", cookies: DE },
+    expected: page("uk", "uk"),
+  },
+  {
+    why: "reselection cookie, the same link from another page: cookie de, on /en a link to /uk/pro-nas keeps de",
+    kind: "client",
+    from: "/en",
+    settings: { localePrefix: "always", pathnames: { "/about": { de: false, uk: "/pro-nas" } } },
+    request: { path: "/uk/pro-nas", cookies: DE },
+    expected: page("uk"),
   },
   {
     why: "reselection cookie (7): /en/about without a cookie records en",

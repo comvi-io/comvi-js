@@ -253,11 +253,23 @@ function respond(
       defaultLocale,
       localePrefix: localePrefix as Routing["localePrefix"],
       localeCookie,
-    });
+      ...(settings.pathnames ? { pathnames: settings.pathnames } : {}),
+      ...(settings.localePrefixes ? { localePrefixes: settings.localePrefixes } : {}),
+    } as Parameters<typeof defineRouting>[0]);
     const previous = from
       ? (run(settings, { ...req, path: from }).locale ?? undefined)
       : (expected.locale ?? undefined);
-    cookie = cookieAfterNavigation(routing, previous, result.locale!, req.path) ?? null;
+    // The cookie the browser holds, and the page it comes from (the core's one cookie rule).
+    const name = cookieName(settings);
+    cookie =
+      cookieAfterNavigation(
+        routing,
+        previous,
+        result.locale!,
+        req.path,
+        from,
+        name ? req.cookies?.[name] : undefined,
+      ) ?? null;
   }
   const rewrite = result.response.headers.get("x-middleware-rewrite");
   if (expected.status === 404) {

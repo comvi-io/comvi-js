@@ -481,7 +481,7 @@ describe("owner 02.12: a page missing in the cookie's locale keeps the cookie", 
 });
 
 describe("owner 02.12, case 9: never", () => {
-  it("under never a prefixed URL is a switch's transit: the rule keeps nothing (defence; the module refuses such a map)", async () => {
+  it("the rule is the core's one function in every mode: under never the module refuses such a map (below), so no never-only branch exists", async () => {
     const pages = PAGES();
     const { map, tables } = generateRoutes(
       pages,
@@ -495,9 +495,7 @@ describe("owner 02.12, case 9: never", () => {
     expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "as-needed" } as never)).toBe(
       true,
     );
-    expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "never" } as never)).toBe(
-      false,
-    );
+    expect(keepsCookie("uk", "de", page, { ...config, localePrefix: "never" } as never)).toBe(true);
   });
 });
 
