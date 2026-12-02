@@ -383,8 +383,11 @@ export function hasUrl(
  * `cookie` locale? No when the page has NO URL in the cookie's locale ({@link hasUrl}: it is
  * `false` there, or its URL there is another page's): the visitor cannot have chosen this
  * language from their own version of the page, there is none, so one untranslated page does
- * not turn the whole site. A navigation from ANOTHER locale of the SAME page (`previous`: same
- * key and parameters, another locale) is a language switch whoever made the link, and records.
+ * not turn the whole site. A navigation from ANOTHER locale of the SAME page is a language
+ * switch whoever made the link, and records: `previous` is the page being left, its `ref` the
+ * page its own locale switch names for `shown` (`localizedRef(c, ref, values, shown)` with the
+ * translated parameter values that page registered, else its key and parameters as they are),
+ * and the destination is that page: the same key and parameters, a rest element by element.
  * Everything else records as before: no cookie, the cookie's own or an unknown locale, a page
  * off the map. `destOf` (the domains plugin's) decides the cookie locale's destination. A named
  * switch's own client write (`<Link locale>`, the router, Nuxt's `setLocale`) is not asked.
@@ -404,13 +407,19 @@ export function recordsLocale(
   return hasUrl(c, routing, ref, cookie, 0, destOf && destOf(cookie, 0));
 }
 
-/** One page identity: the same key and the same parameters. */
+/** One page identity: the same key and the same parameters, a rest parameter element by element. */
 function samePage(a: PageRef, b: PageRef): boolean {
   if (a.key !== b.key) return false;
   const ka = Object.keys(a.captures);
   return (
     ka.length === Object.keys(b.captures).length &&
-    ka.every((k) => String(a.captures[k]) === String(b.captures[k]))
+    ka.every((k) => {
+      const x = a.captures[k];
+      const y = b.captures[k];
+      return typeof x === "string" || typeof y === "string"
+        ? x === y
+        : !!x && !!y && x.length === y.length && x.every((s, i) => s === y[i]);
+    })
   );
 }
 
