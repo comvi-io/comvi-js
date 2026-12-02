@@ -37,8 +37,10 @@ export function defineRouting<const C extends RoutingConfig>(
   // The client build checks in development only: `./checkRouting` is reached only from dead
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
-  // The two required keys first: `makeRouting` reads `locales` as a list.
-  if (__DEV__) checkRequiredRouting(config, "@comvi/next");
+  // The two required keys first, in production too (a few bytes, the code alone there):
+  // `makeRouting` reads `locales` as a list of codes, and a hole in it would throw an uncoded
+  // `TypeError` later, in a helper.
+  checkRequiredRouting(config, "@comvi/next");
   const routing = makeRouting(config);
   if (__DEV__) checkRouting(routing, config);
   return routing as never;

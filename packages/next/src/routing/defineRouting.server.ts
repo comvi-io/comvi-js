@@ -22,8 +22,8 @@ export function defineRouting<const C extends RoutingConfig>(
   const checks =
     __DEV__ ||
     (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build");
-  // The two required keys first: `makeRouting` reads `locales` as a list.
-  if (checks) checkRequiredRouting(config, "@comvi/next");
+  // The two required keys first, always (cheap): `makeRouting` reads `locales` as a list of codes.
+  checkRequiredRouting(config, "@comvi/next");
   const routing = makeRouting(config);
   // Development, and `next build` (Next sets `NEXT_PHASE` in the process and in every build
   // worker that evaluates the app's modules), so a bad map

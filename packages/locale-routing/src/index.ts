@@ -250,7 +250,12 @@ export function checkRequiredRouting(input: object, pkg: string): void {
   // `null` (or any non-object) has neither key: the same coded errors, never a TypeError
   const record = (input ?? {}) as Record<string, unknown>;
   const locales = record.locales;
-  if (!Array.isArray(locales) || !locales.length || !locales.every((l) => typeof l === "string"))
+  // `Array.from`: a hole (`["en", , "fr"]`) is `undefined`, which `.every()` alone would skip
+  if (
+    !Array.isArray(locales) ||
+    !locales.length ||
+    !Array.from(locales).every((l) => typeof l === "string")
+  )
     throw routingError(pkg, "invalid_type", "`locales`", " a non-empty list of locale codes");
   if (record.defaultLocale === undefined)
     throw routingError(pkg, "invalid_type", "`defaultLocale`", " a locale code");
@@ -329,7 +334,7 @@ export function checkRoutingOptions(
   const locales0 = record.locales;
   if (
     locales0 !== undefined &&
-    !(Array.isArray(locales0) && locales0.length > 0 && locales0.every(isCode))
+    !(Array.isArray(locales0) && locales0.length > 0 && Array.from(locales0).every(isCode))
   )
     throw routingError(
       pkg,
