@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { BASE, HOSTILE_HREFS, unsafe } from "@comvi/test-utils/hostileHrefs";
 import {
+  cleanPath,
   compilePathnames,
   domainRedirectUrl,
   finishUrl,
@@ -128,5 +129,27 @@ describe("D.5 with dot segments: every core generator", () => {
     expect(unsafe("/de/../x", "/de")).toMatch(/leaves the prefix/);
     expect(unsafe("//evil.com")).toMatch(/leaves the origin/);
     expect(unsafe("/x/%2e%2e//evil.com")).toMatch(/does not start with one/);
+  });
+});
+
+describe("a trailing run of spaces and C0 controls is trimmed, as a browser trims an href", () => {
+  it.each([
+    ["/about ", "/about"],
+    ["/about \u0000\u001f", "/about"],
+    ["/.. ", "/"],
+    ["/a/..\u001f", "/"],
+    ["/x/.%2E \u0000", "/"],
+    ["/a b ", "/a b"],
+  ])("cleanPath(%j) is %j", (path, want) => {
+    expect(cleanPath(path)).toBe(want);
+  });
+  it("finishUrl keeps a typo's page and the prefix: /about  → /de/about", () => {
+    expect(
+      finishUrl(
+        { defaultLocale: "en", locales: ["en", "de"], localePrefix: "always" },
+        "/about ",
+        "de",
+      ),
+    ).toBe("/de/about");
   });
 });

@@ -187,9 +187,10 @@ export function incomingOp(
 
 /**
  * THE normalization of a path, in its one order:
- * 1. TAB, CR and LF percent-encoded (a browser drops them, so `/\t/evil.com` would read as
- *    `//evil.com`, and `/.\t./` as `/../`), and so is a trailing run of control characters and spaces
- *    (a URL parser trims it, so `/.. ` would be the dot segment `/..`);
+ * 1. a trailing run of control characters and spaces removed, as a URL parser trims it (so
+ *    `/about ` is `/about`, and `/.. ` is the dot segment `/..`); TAB, CR and LF elsewhere
+ *    percent-encoded (a browser drops them, so `/\t/evil.com` would read as `//evil.com`, and
+ *    `/.\t./` as `/../`);
  * 2. the leading run of `/` and `\` one `/`; a later backslash is `%5C`, text, never a
  *    separator;
  * 3. dot segments resolved as a URL parser resolves them: `.` and `..` in any spelling,
@@ -204,8 +205,8 @@ export function incomingOp(
 export function cleanPath(path: string): string {
   const out: string[] = [];
   const s = ("/" + path)
+    .replace(/[\0-\x20]+$/, "")
     .replace(/[\t\n\r]/g, encodeURIComponent)
-    .replace(/[\0-\x20]+$/, (run) => run.replace(/[^]/g, encodeURIComponent))
     .replace(/^[/\\]+/, "/")
     .replace(/\\/g, "%5C")
     .split("/");
