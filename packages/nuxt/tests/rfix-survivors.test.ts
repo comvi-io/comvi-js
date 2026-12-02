@@ -162,6 +162,8 @@ describe("the URL helpers", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(useLocalePath()("/about", "zz")).toBe("");
     expect(String(warn.mock.calls[0]?.[0])).toContain('"zz"');
+    // The same row as Next's `switchLocalePath(unknown)` (tests/switch-unknown-locale.test.ts).
+    expect(useSwitchLocalePath()("zz")).toBe("");
     warn.mockRestore();
     vi.unstubAllGlobals();
   });

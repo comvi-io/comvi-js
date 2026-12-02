@@ -628,7 +628,8 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
  * The URL of the page on `pathname` (the browser's, with its prefix) in `target`, for a
  * locale switch (`useSwitchLocalePath`, the routing rules): the page the URL is in the
  * current locale, with the translated `values` merged by name; another locale is a named
- * switch (prefixed), the current one its public URL; `""` where the page has none.
+ * switch (prefixed), the current one its public URL; `""` where the page has none, or for a
+ * locale outside `locales`.
  */
 export function switchLocalePath(
   routing: Routing | null,
@@ -639,6 +640,8 @@ export function switchLocalePath(
   destOf?: DestOf,
   unprefixed?: readonly string[],
 ): string {
+  // A locale outside `locales` has no URL (an inert link), as in Nuxt.
+  if (routing && !routing.locales.includes(target)) return "";
   const op = target === current ? 0 : 1;
   const dest = destOf && destOf(target, op);
   if (!routing) {
