@@ -87,7 +87,8 @@ async function run(command: Command, args: string[]): Promise<number> {
 
 beforeEach(async () => {
   vi.stubEnv("COMVI_API_KEY", "test-key");
-  vi.stubEnv("COMVI_API_BASE_URL", "");
+  // The test origin is the developer's own (a key from the environment goes only there).
+  vi.stubEnv("COMVI_API_BASE_URL", "https://api.test.com");
   vi.stubEnv("COMVI_TIMEOUT_MS", undefined);
   exits = stubProcessExit();
   output = captureConsole();

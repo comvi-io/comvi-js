@@ -83,8 +83,11 @@ a flag (`--path`, `--out`, `--from`) is relative to the working directory.
 
 `apiBaseUrl` (a self-hosted platform; `COMVI_API_BASE_URL` overrides it) is where the API key is
 sent: it must be `https:`, or `http:` to `localhost`, `127.0.0.1` or `[::1]`, with no user or
-password in it. When the file names another origin than `https://api.comvi.io`, every command
-that sends the key says so once on stderr.
+password in it. A key from `COMVI_API_KEY` goes to another origin than `https://api.comvi.io` (or
+this machine) only when `COMVI_API_BASE_URL` names it: a committed `.comvirc.json` cannot choose
+where your key goes, so its `apiBaseUrl` alone is a configuration error (exit 4) that says to set
+`COMVI_API_BASE_URL` or remove the field. With the key written in the file itself, the file's
+origin is used and named once on stderr.
 
 ## Commands
 

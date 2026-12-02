@@ -223,8 +223,17 @@ export class ConfigLoader {
       }
 
       this.validateConfig(config, requireApiKey);
-      if (requireApiKey && fromFile !== undefined && config.apiBaseUrl === fromFile)
+      if (requireApiKey && fromFile !== undefined && !process.env.COMVI_API_BASE_URL) {
+        // A key the developer brought (the environment) never goes where only the committed
+        // file says: another origin than the default or this machine needs COMVI_API_BASE_URL.
+        if (process.env.COMVI_API_KEY && !trustedOrigin(fromFile))
+          throw new TypegenError(
+            `Invalid configuration: "apiBaseUrl" in ${filePath} (${new URL(fromFile).origin}) would receive the API key from COMVI_API_KEY. ` +
+              "A committed file cannot choose where your key goes: set COMVI_API_BASE_URL to that URL to confirm it, or remove apiBaseUrl from the file.",
+            ErrorCodes.CONFIG_INVALID,
+          );
         noticeApiOrigin(fromFile);
+      }
 
       const dir = dirname(filePath);
       this.resolvePaths(config, dir);
@@ -570,6 +579,15 @@ export class ConfigLoader {
 }
 
 let noticed = false;
+
+/** The default origin, or this machine (a local server in development). */
+function trustedOrigin(apiBaseUrl: string): boolean {
+  const url = new URL(apiBaseUrl);
+  return (
+    url.origin === "https://api.comvi.io" ||
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
+}
 
 /**
  * The API key goes to `apiBaseUrl`. When the config FILE (committed: anyone who can change the

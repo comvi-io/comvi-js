@@ -77,7 +77,8 @@ describe("paths in .comvirc.json resolve from its directory (C5)", () => {
     // Started from a subdirectory of the project (no package.json of its own).
     vi.spyOn(process, "cwd").mockReturnValue(sub);
     vi.stubEnv("COMVI_API_KEY", "test-key");
-    vi.stubEnv("COMVI_API_BASE_URL", undefined);
+    // The test origin is the developer's own (a key from the environment goes only there).
+    vi.stubEnv("COMVI_API_BASE_URL", "https://api.test.com");
     vi.stubEnv("COMVI_NO_ENV", "1");
     output = captureConsole();
     exits = stubProcessExit();

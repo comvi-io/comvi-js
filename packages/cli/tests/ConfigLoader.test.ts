@@ -709,6 +709,8 @@ describe("ConfigLoader", () => {
   describe("environment variable overrides", () => {
     it("should use apiKey from COMVI_API_KEY when not in config", async () => {
       vi.stubEnv("COMVI_API_KEY", "env-api-key");
+      // The file's custom origin, confirmed by the developer's own variable.
+      vi.stubEnv("COMVI_API_BASE_URL", mockConfig.apiBaseUrl);
 
       mockAccess.mockResolvedValueOnce(undefined);
       mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfigWithoutApiKey));
@@ -720,6 +722,8 @@ describe("ConfigLoader", () => {
 
     it("should override config apiKey with COMVI_API_KEY", async () => {
       vi.stubEnv("COMVI_API_KEY", "env-api-key");
+      // The file's custom origin, confirmed by the developer's own variable.
+      vi.stubEnv("COMVI_API_BASE_URL", mockConfig.apiBaseUrl);
 
       mockAccess.mockResolvedValueOnce(undefined);
       mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfig));

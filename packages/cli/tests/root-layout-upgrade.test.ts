@@ -117,7 +117,8 @@ describe("a tree CLI 0.7 wrote, after the upgrade (A1, A5)", () => {
     await fs.writeFile(join(root, "package.json"), "{}");
     vi.spyOn(process, "cwd").mockReturnValue(root);
     vi.stubEnv("COMVI_API_KEY", "test-key");
-    vi.stubEnv("COMVI_API_BASE_URL", undefined);
+    // The test origin is the developer's own (a key from the environment goes only there).
+    vi.stubEnv("COMVI_API_BASE_URL", "https://api.test.com");
     output = captureConsole();
     exits = stubProcessExit();
     // 0.7's layout for a project whose default namespace is `common`.

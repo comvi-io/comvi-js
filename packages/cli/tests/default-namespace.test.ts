@@ -91,7 +91,8 @@ describe("the default namespace is the one named `default` (C1)", () => {
     );
     vi.spyOn(process, "cwd").mockReturnValue(root);
     vi.stubEnv("COMVI_API_KEY", "test-key");
-    vi.stubEnv("COMVI_API_BASE_URL", undefined);
+    // The test origin is the developer's own (a key from the environment goes only there).
+    vi.stubEnv("COMVI_API_BASE_URL", "https://api.test.com");
     output = captureConsole();
     exits = stubProcessExit();
   });
