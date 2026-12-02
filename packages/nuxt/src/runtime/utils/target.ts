@@ -1,6 +1,6 @@
 /**
- * The app's one router hook for locale switches, registered by the first switch (the route
- * middleware). It ends each navigation's Comvi work:
+ * The app's one router hook for client navigations, registered by the route middleware's first
+ * client run. It ends each navigation's Comvi work:
  *
  * - the cookie a navigation's guard decided on is written once the navigation commits; an
  *   aborted, cancelled or duplicated navigation writes nothing (a later guard may abort);
@@ -31,8 +31,9 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
     const pending = state._comviCookie;
     delete state._comviCookie;
     if (pending && (!failure || failure.type === 16)) pending.ref.value = pending.value;
-    // The locale of the page now on screen: where the next navigation starts from.
-    if (failure?.type !== 8) state._comviShown = state.$i18n.locale;
+    // The navigation ended: the next one reads the locale on screen when it starts (a newer
+    // navigation that cancelled this one, 8, has read it already).
+    if (failure?.type !== 8) delete state._comviShown;
     // No navigation on a server reaches here: this stays out of the server graph.
     if (!import.meta.server && failure?.type === 16 && state._comviNavigating) {
       state._comviNavigation = (state._comviNavigation ?? 0) + 1;

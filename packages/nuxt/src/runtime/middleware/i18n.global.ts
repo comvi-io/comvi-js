@@ -201,8 +201,13 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   }
 
   const state = nuxtApp as unknown as Navigating;
-  // The locale of the page on screen when this navigation started (kept across its own
-  // redirects, which land as one navigation): a client write needs it to have changed.
+  // The router hook that ends each navigation's work (and forgets the locale below) watches
+  // every client navigation, a same-locale one included. A link to the URL on screen runs no
+  // guard: the hook lets it supersede a pending switch.
+  if (!import.meta.server) watchNavigations(nuxtApp, useRouter());
+  // The locale of the page on screen when this navigation started, read from the instance at
+  // its first run (a `setLocale()` outside a navigation changes it too) and kept across the
+  // navigation's own redirects, which land as one: a client write needs it to have changed.
   const shown = (state._comviShown ??= i18n.locale);
   // A switch to another locale, or ANY navigation while a switch is still loading: every
   // newer navigation supersedes pending work. The router cancels the older navigation,
@@ -211,8 +216,6 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   if (detected.locale !== i18n.locale || state._comviNavigating) {
     const id = (state._comviNavigation = (state._comviNavigation ?? 0) + 1);
     state._comviNavigating = (state._comviNavigating ?? 0) + 1;
-    // A link to the URL on screen runs no guard: the router's hooks let it supersede this.
-    if (!import.meta.server) watchNavigations(nuxtApp, useRouter());
     // While a route middleware runs, Nuxt answers `navigateTo()` with the location only. The
     // load is not middleware work: the flag is off while it waits, so the user's
     // `navigateTo()` (a click, a `<select>`) navigates and supersedes this switch, as a link
