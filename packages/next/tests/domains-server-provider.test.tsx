@@ -6,7 +6,7 @@
  * header (no dynamic read for an app that does not use them). The routing it hands over never
  * carries `use` (functions a Client Component cannot receive).
  */
-import { Fragment, type ReactElement } from "react";
+import { Fragment, Suspense, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
@@ -121,13 +121,19 @@ describe("the cookie rule's client reference: only for a routing with a map", ()
     const kids = el.type === Fragment ? ([] as El[]).concat(el.props.children as El[]) : [el];
     return kids.map((k) => k.type);
   };
-  it("a map with pages: the rule beside the boundary", () => {
+  it("a map with pages: the rule, inside its own <Suspense>, beside the boundary", () => {
     const routing = defineRouting({
       locales: ["en", "de"],
       defaultLocale: "en",
       pathnames: { "/about": { de: "/ueber" } },
     });
-    expect(rendered(routing)).toEqual([MapCookieRule, Boundary]);
+    expect(rendered(routing)).toEqual([Suspense, Boundary]);
+    // The rule reads `usePathname()`: under Cache Components a page without
+    // `generateStaticParams` fails `next build` unless that read is inside a `<Suspense>`.
+    const el = I18nProvider({ i18n, routing, children: "x" }) as El;
+    const hole = ([] as El[]).concat(el.props.children as El[])[0]!;
+    expect(hole.props.fallback).toBeUndefined();
+    expect((hole.props.children as El).type).toBe(MapCookieRule);
   });
   it("no map, or an empty one: the boundary alone (the browser loads none of the matcher)", () => {
     expect(rendered(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }))).toEqual([

@@ -1,6 +1,6 @@
 // Bare, as Next documents it (this module is in the `react-server` build only).
 import { headers } from "next/headers";
-import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, Suspense, type ReactElement, type ReactNode } from "react";
 import { handover } from "@comvi/core/ssr";
 import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nProvider";
@@ -71,12 +71,14 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
   const base = { payload: handover(i18n), settings: settings(i18n) };
   if (routing === undefined) return createElement(Boundary, base, children);
   // With a map the browser needs the core's cookie rule (and the matcher): a client reference
-  // of its own, so an app without `pathnames` loads none of it.
+  // of its own, so an app without `pathnames` loads none of it. It reads `usePathname()`, a
+  // dynamic hole under Cache Components on a page without `generateStaticParams`: inside its
+  // own `<Suspense>` (it renders nothing, so no fallback) the prerender of such a page passes.
   if (routing.pathnames && Object.keys(routing.pathnames).length)
     return createElement(
       Fragment,
       null,
-      createElement(MapCookieRule),
+      createElement(Suspense, null, createElement(MapCookieRule)),
       withRouting(base, routing, children),
     );
   return withRouting(base, routing, children);
