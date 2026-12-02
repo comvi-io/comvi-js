@@ -231,11 +231,11 @@ export interface WatchOptions extends Omit<GenerateOptions, "check"> {
   /** Quiet time before a burst of changes is generated. @default 100 */
   debounceMs?: number;
   /**
-   * The watcher has stopped for good: the platform refused the API key (HTTP 401/403, a
-   * `PlatformError`), or the source directory cannot be watched (missing, removed while
-   * watched, out of watches: an `Error`). Also reported through `onMessage` as an error.
+   * The watcher has stopped for good: the platform refused the API key (HTTP 401/403), or the
+   * source directory cannot be watched (missing, removed while watched, out of watches). Its
+   * message says which. Also reported through `onMessage` as an error.
    */
-  onFatal?: (error: PlatformError | Error) => void;
+  onFatal?: (error: Error) => void;
 }
 
 export interface Watcher {
