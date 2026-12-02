@@ -424,13 +424,13 @@
       "entry": ["@comvi/next"],
       "fixture": "framework/next-server-default-loader.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "gzipBudgetBytes": 6232,
+      "gzipBudgetBytes": 6555,
       "baseline": {
-        "minBytes": 12300,
-        "gzipBytes": 5935,
-        "measuredAt": "2026-11-26"
+        "minBytes": 12893,
+        "gzipBytes": 6242,
+        "measuredAt": "2026-12-03"
       },
-      "note": "Gated Next server floor: `createGetI18n` from the `@comvi/next` root's react-server build with a loader, and `handover()` from `@comvi/core/ssr` (lot 6a: the 0.7 composed-host graph replaced). Lot 6a (2026-11-06, Node v24.22.1): 5291 B (5308 B with the review fix, within the budget; baseline kept, budget not raised), budget 8746 → 5556 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5291 → 5623 B, budget 5556 → 5905 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5876 → 5935 B, baseline 5623 → 5935, budget 5905 → 6232 (ceil × 1.05), size-budgets.md 2026-11-26. Lot 0a (2026-11-30): the row resolves `@comvi/next` under `react-server` (its own `conditions`), 5,931 → 5,929 B; size-budgets.md 2026-11-30.",
+      "note": "Gated Next server floor: `createGetI18n` from the `@comvi/next` root's react-server build with a loader, and `handover()` from `@comvi/core/ssr` (lot 6a: the 0.7 composed-host graph replaced). Lot 6a (2026-11-06, Node v24.22.1): 5291 B (5308 B with the review fix, within the budget; baseline kept, budget not raised), budget 8746 → 5556 (ceil × 1.05), size-budgets.md 2026-11-06 lot 6a. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5291 → 5623 B, budget 5556 → 5905 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5876 → 5935 B, baseline 5623 → 5935, budget 5905 → 6232 (ceil × 1.05), size-budgets.md 2026-11-26. Lot 0a (2026-11-30): the row resolves `@comvi/next` under `react-server` (its own `conditions`), 5,931 → 5,929 B; size-budgets.md 2026-11-30. Fix round 3 (2026-12-03, Node v24.22.1): measured 6,242 B (6,106 at cb569030), +136 B: createGetI18n's `now` refusal (a TypeError naming the reason); budget 6,232 → 6,555 = ceil(6,242 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03 fix round 3.",
       "conditions": ["react-server", "production", "import", "module", "browser"]
     },
     {
@@ -463,14 +463,14 @@
       "fixture": "framework/next-client-map.ts",
       "external": ["next", "next/*", "react", "react/*"],
       "presentText": ["\"segment\""],
-      "gzipBudgetBytes": 11709,
-      "ceilingBytes": 11709,
+      "gzipBudgetBytes": 12509,
+      "ceilingBytes": 12509,
       "baseline": {
-        "minBytes": 24997,
-        "gzipBytes": 11151,
-        "measuredAt": "2026-12-02"
+        "minBytes": 26896,
+        "gzipBytes": 11913,
+        "measuredAt": "2026-12-03"
       },
-      "note": "Gated Next client graph with a `pathnames` map and no `<Link>`: `next-client-default` plus the cookie rule's client reference (`client/MapCookieRule`: `recordsLocale` and the pathnames matcher), which the server provider renders beside the boundary for a routing with a map. Review R merge (2026-12-02, Node v24.22.1): measured 11,151 B (+2,082 over the no-map row: the matcher and the rule); `\"segment\"` is its present text (the control of the no-map row's absent text); budget = ceil(11,151 × 1.05) = 11,709, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge."
+      "note": "Gated Next client graph with a `pathnames` map and no `<Link>`: `next-client-default` plus the cookie rule's client reference (`client/MapCookieRule`: `recordsLocale` and the pathnames matcher), which the server provider renders beside the boundary for a routing with a map. Review R merge (2026-12-02, Node v24.22.1): measured 11,151 B (+2,082 over the no-map row: the matcher and the rule); `\"segment\"` is its present text (the control of the no-map row's absent text); budget = ceil(11,151 × 1.05) = 11,709, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge. Fix round 3 (2026-12-03, Node v24.22.1): measured 11,913 B (11,151 at cb569030), +762 B: MapCookieRule tracks the path of every navigation (usePathname, an effect, the provider's two-entry path memory) and names the previous page's switch target with its <LocaleParams> values (the core's localizedRef and parameter encoder now reach this graph); the unreadable-cookie guard; the core's element-wise page identity and cleanPath's trailing-control encoding; budget 11,709 → 12,509 = ceil(11,913 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03 fix round 3."
     },
     {
       "name": "fw-next-plugin-node",
@@ -676,14 +676,14 @@
       },
       "presentText": ["name:\"domains\""],
       "absentText": ["name:\"alternateLinks\""],
-      "gzipBudgetBytes": 19484,
-      "ceilingBytes": 19484,
+      "gzipBudgetBytes": 20502,
+      "ceilingBytes": 20502,
       "baseline": {
-        "minBytes": 44921,
-        "gzipBytes": 18556,
-        "measuredAt": "2026-12-01"
+        "minBytes": 47768,
+        "gzipBytes": 19525,
+        "measuredAt": "2026-12-03"
       },
-      "note": "The fw-nuxt-client-map graph of an app WITH `comvi.domains` and `comvi.alternateLinks: true` (lot D1-Nuxt, 2026-12-01): `#build/comvi.hosts` is the module's template over runtime/routing/use-hosts (the domains plugin; alternateLinks under `import.meta.server` only); the routing plan's second row with the keys on (5.12). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. First measure (2026-12-01, Node v24.22.1): 18,556 B, budget 19,484."
+      "note": "The fw-nuxt-client-map graph of an app WITH `comvi.domains` and `comvi.alternateLinks: true` (lot D1-Nuxt, 2026-12-01): `#build/comvi.hosts` is the module's template over runtime/routing/use-hosts (the domains plugin; alternateLinks under `import.meta.server` only); the routing plan's second row with the keys on (5.12). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. First measure (2026-12-01, Node v24.22.1): 18,556 B, budget 19,484. Fix round 3 (2026-12-03, Node v24.22.1): measured 19,525 B (19,454 at cb569030), +71 B: the middleware reads the locale on screen at a navigation's start (the router hook on every client navigation), passes the previous page's useLocaleParams values (useCurrentParams, localizedRef), switchLocalePath's empty URL for an unknown locale, and the vendored core's element-wise page identity and cleanPath encoding; budget 19,484 → 20,502 = ceil(19,525 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03 fix round 3."
     },
     {
       "name": "fw-nuxt-client-domains-nomap",

@@ -3150,3 +3150,49 @@ What costs the bytes: the merge (+600 to +800, not split further) brings the lib
 the runtime (A1–B2, the `prefix-and-default` rename and its did-you-mean, `recordsLocale`); the
 core's one cookie rule in place of the Nuxt body costs +74 to +102 B on the map rows (the core's
 page identity and `destOf` hand-off); `reporter("@comvi/nuxt")` +4 to +17 B.
+
+## 2026-12-03 — fix round 3 (`release/0.8-r3`), provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Before: `pnpm size` on a build of `cb569030`; after: the round's tip. Every row that moved:
+
+| row                             | before | after  | Δ    | budget before → after |
+| ------------------------------- | ------ | ------ | ---- | --------------------- |
+| fw-next-client-map              | 11,151 | 11,913 | +762 | 11,709 → 12,509       |
+| fw-nuxt-module                  | 34,032 | 34,591 | +559 | 35,048 (kept)         |
+| fw-next-server-default-loader   | 6,106  | 6,242  | +136 | 6,232 → 6,555         |
+| fw-next-proxy-node              | 11,663 | 11,778 | +115 | kept                  |
+| fw-next-client-domains          | 13,692 | 13,806 | +114 | kept                  |
+| fw-next-client-default          | 9,069  | 9,172  | +103 | kept                  |
+| fw-nuxt-server-domains          | 20,930 | 21,010 | +80  | kept                  |
+| fw-nuxt-client-domains          | 19,454 | 19,525 | +71  | 19,484 → 20,502       |
+| fw-next-middleware-edge-plugins | 7,477  | 7,548  | +71  | kept                  |
+| fw-next-middleware-edge         | 6,267  | 6,336  | +69  | kept                  |
+| fw-nuxt-client-map              | 18,614 | 18,676 | +62  | kept                  |
+| fw-nuxt-server-map              | 19,437 | 19,493 | +56  | kept                  |
+| fw-nuxt-client                  | 14,729 | 14,771 | +42  | kept                  |
+| fw-nuxt-server                  | 15,561 | 15,594 | +33  | kept                  |
+| fw-nuxt-client-domains-nomap    | 15,690 | 15,722 | +32  | kept                  |
+| fw-solid-default                | 6,252  | 6,283  | +31  | kept                  |
+| solid-icu-cdn                   | 6,750  | 6,776  | +26  | kept                  |
+| fw-solid-full-composite         | 8,920  | 8,946  | +26  | kept                  |
+| fw-nuxt-server-domains-nomap    | 18,190 | 18,212 | +22  | kept                  |
+| fw-svelte-format                | 6,428  | 6,449  | +21  | kept                  |
+| fw-vue-full-composite           | 8,904  | 8,912  | +8   | kept                  |
+| vue-icu-cdn                     | 6,668  | 6,671  | +3   | kept                  |
+| fw-svelte-default               | 6,865  | 6,867  | +2   | kept                  |
+| fw-vue-default                  | 6,161  | 6,163  | +2   | kept                  |
+| svelte-icu-cdn                  | 7,368  | 7,367  | −1   | kept                  |
+| fw-svelte-full-composite        | 9,487  | 9,482  | −5   | kept                  |
+
+What costs the bytes (by element, not each measured alone): `fw-next-client-map` — MapCookieRule
+tracks the path of every navigation and names the previous page's switch target with its
+`<LocaleParams>` values, which brings the core's `localizedRef` and parameter encoder into this
+graph; `fw-nuxt-module` — `domain_shared_render` judged against the page table (`pageRule`, the
+page paths the module notes); `fw-next-server-default-loader` — `createGetI18n`'s `now` refusal;
+the Next client and middleware rows — the unreadable-cookie guard, the path memory of the routing
+provider, the core's element-wise page identity and `cleanPath`'s trailing-control encoding; the
+Nuxt runtime rows — the locale on screen read at a navigation's start (the router hook on every
+client navigation), the previous page's `useLocaleParams` values in the cookie rule, the vendored
+core changes; Solid — the stable production `no_provider` error; Vue, Svelte — `reporter()` in
+every message. Budgets of the three rows over theirs: ceil(measured × 1.05), ceiling = budget.
