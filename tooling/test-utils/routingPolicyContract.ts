@@ -1447,7 +1447,7 @@ export const RESPONSE_CASES: readonly ResponseCase[] = [
     expected: page("de"),
     differs: {
       next: 'the runner\'s switcher is `<Link href={usePathname()} locale>`, and an href is read with its written prefix: "/de/help" names the page "/help" (README, Limits); `useSwitchLocalePath()` gives "" here (tests/review-r-fix.test.tsx)',
-      nuxt: "pending (review R, 02.12.2026): the Nuxt executor wires the core's op-1 rule into the module's switch path (today /en/de/help)",
+      nuxt: 'the runner also builds the switch from the string href (`useLocalePath("/de/de/help", "en")`), read with its written prefix as in Next; the switch of the route on screen, `useSwitchLocalePath()`, gives "" here (tests/switch-locale-code.test.ts)',
     },
   },
   // Owner 02.12.2026: a page missing in the visitor's language does not change their language
