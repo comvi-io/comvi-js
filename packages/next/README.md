@@ -26,7 +26,7 @@ layout in `<I18nProvider>`.
 
 ```bash
 npm install @comvi/next
-# Peers: next ^15.5.29 || ^16.4.5, react ^19.3.1
+# Peers: next ^15.5.29 || ^16.4.5, react ^19
 ```
 
 `@comvi/next` is the one package the app installs: it brings the React binding and the core at
@@ -38,13 +38,11 @@ Client Component import the same names from it and get the build for their side 
 ## Setup
 
 From a new `create-next-app` project (Next.js 16 or 15, App Router, `src/` directory): the
-scaffold pins an older React than this package's peer, so update React first, and the scaffold's
-root layout and home page move under `src/app/[locale]`:
+scaffold's root layout and home page move under `src/app/[locale]`:
 
 ```bash title="Terminal"
 npx create-next-app@latest my-app --ts --app --src-dir
 cd my-app
-npm install react@^19.3.1 react-dom@^19.3.1
 npm install @comvi/next
 rm src/app/layout.tsx src/app/page.tsx
 ```
