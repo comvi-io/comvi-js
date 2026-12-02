@@ -41,7 +41,7 @@ import {
   type PathnamesMap,
   type Template,
 } from "./runtime/_vendor/locale-routing";
-import { notPage, parseRouteName, routeNameOf } from "./runtime/routing/names";
+import { parseRouteName, routeNameOf } from "./runtime/routing/names";
 import { isExternalTarget } from "./runtime/utils/locale-path";
 
 export { parseRouteName };
@@ -629,92 +629,38 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
     );
 }
 
+/** The first segment of a path as written (`/api/x` → `api`); none without a leading slash. */
+const firstSegment = (path: string) => (path.startsWith("/") ? path.split("/")[1] : undefined);
+
 /**
- * Whether a route rule's path or glob (`/blog/**`, `/sitemap.xml`) can render a page of the app:
- * `paths` are the page records' paths (vue-router syntax, children joined), `prefixes` the
- * locale prefixes a rule may start with, `handlers` the routes of Nitro's server handlers (an
- * API route, a module's `/sitemap.xml`; a GET or any-method handler, not `/**`): a rule that one
- * of those covers whole renders no page. A rule renders a page when it and some page path can
- * name one URL (conservative: a dynamic page segment meets any segment). With pages switched off
- * (`paths` undefined) every rule no handler covers renders `app.vue`.
+ * Whether one render may be shared between visitors on `path` under domains: only on a path whose
+ * first segment, as written, is exactly `api` or starts with `_` (`/api/**`, `/_nuxt/**`: a
+ * server route, Nuxt's internals), and only when no page's path or alias (`pages`, children
+ * joined; vue-router matches a page in any case) begins with that segment. Nothing else is
+ * guessed: no server handler exempts a path, no pattern is matched against the pages.
  */
-export function pageRule(
-  paths: readonly string[] | undefined,
-  prefixes: readonly string[],
-  handlers: readonly string[] = [],
-): (rule: string) => boolean {
-  // Matched segment by segment, case-insensitively as vue-router matches, without building a
-  // RegExp from configuration.
-  const split = (path: string) => path.toLowerCase().split("/").filter(Boolean);
-  /** `*` in a glob segment: any run of characters. */
-  const wild = (pattern: string, text: string): boolean => {
-    const star = pattern.indexOf("*");
-    if (star < 0) return pattern === text;
-    if (!text.startsWith(pattern.slice(0, star))) return false;
-    for (let i = star; i <= text.length; i++)
-      if (wild(pattern.slice(star + 1), text.slice(i))) return true;
-    return false;
-  };
-  type Token = "rest" | "opt" | "one" | { lit: string };
-  const tokens = (path: string): Token[] =>
-    split(path).map((segment) =>
-      segment.startsWith(":") && segment.endsWith(")*")
-        ? "rest"
-        : segment.startsWith(":") && segment.endsWith("?")
-          ? "opt"
-          : segment.includes(":")
-            ? "one"
-            : { lit: segment },
+export function sharedRenderAllowed(pages: readonly string[]): (path: string) => boolean {
+  const taken = new Set(pages.map((p) => firstSegment(p)?.toLowerCase()));
+  return (path) => {
+    const head = firstSegment(path);
+    return (
+      head !== undefined &&
+      (head === "api" || head.startsWith("_")) &&
+      !taken.has(head.toLowerCase())
     );
-  /** One glob segment (`*` any run within it) and one page segment can name the same text. */
-  const meets = (g: string, t: Token) => t === "one" || wild(g, (t as { lit: string }).lit);
-  /**
-   * Can a rule's glob (`**` any segments) and a page's path name one URL? Conservative: a dynamic
-   * page segment meets any segment, so a rule is "no page" only when no page can meet it.
-   */
-  const intersect = (g: readonly string[], t: readonly Token[]): boolean => {
-    if (!g.length) return t.every((x) => x === "opt" || x === "rest");
-    if (g[0] === "**")
-      return intersect(g.slice(1), t) || (t.length > 0 && intersect(g, t.slice(1)));
-    if (!t.length) return false;
-    const [head, ...tail] = t;
-    if (head === "rest") return true;
-    if (head === "opt") return intersect(g, tail) || intersect(g.slice(1), tail);
-    return meets(g[0]!, head!) && intersect(g.slice(1), tail);
-  };
-  /** A handler's route (`:name` one segment, `**` any) covers every URL of the rule's glob. */
-  const covers = (h: readonly string[], g: readonly string[]): boolean => {
-    if (!h.length) return !g.length;
-    if (h[0] === "**") return covers(h.slice(1), g) || (g.length > 0 && covers(h, g.slice(1)));
-    if (!g.length || g[0] === "**") return false;
-    const one = h[0]!.startsWith(":") || h[0] === "*";
-    return (one || (!g[0]!.includes("*") && wild(h[0]!, g[0]!))) && covers(h.slice(1), g.slice(1));
-  };
-  // `/**` is Nuxt's own renderer (and any catch-all handler): it renders pages, so it exempts nothing
-  const handled = handlers.map(split).filter((h) => h.length !== 1 || h[0] !== "**");
-  const pages = (paths ?? []).map(tokens);
-  return (rule) => {
-    const own = split(rule);
-    if (handled.some((h) => covers(h, own))) return false;
-    if (!paths) return true;
-    const heads = [own];
-    for (const prefix of prefixes) if (own[0] === prefix.toLowerCase()) heads.push(own.slice(1));
-    return heads.some((g) => pages.some((t) => intersect(g, t)));
   };
 }
 
 /**
- * Domains beside Nitro: a page is rendered for the host that asked, so with domains no page may
- * be rendered once for every host. Knowable at build: a prerendered route (`nitro.prerender.routes`,
+ * Domains beside Nitro: a page is rendered for the host that asked, so with domains no render may
+ * be shared between visitors. Knowable at build: a prerendered route (`nitro.prerender.routes`,
  * the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`, `isr`, `cache`,
  * `static`): Nitro's cache keys a route by its path, and its prerenderer and cache wrapper send no
- * `Host` of a domain. A rule is judged by the routes it can render (`isPage`, {@link pageRule}):
- * one for a server route or a path no page matches (`/sitemap.xml`, `/feed.xml`, `/_ipx/**`)
- * stays allowed; without `isPage` (the pages not known yet) only the crawler and Nuxt's own
- * internal paths are judged. The module runs this on the config, and again on Nitro's final
- * options before its build (a later module, an inline `defineRouteRules`), once the pages are
- * known; a page a prerender renders all the same answers an error the module turns into a build
- * error (`checkPrerendered`).
+ * `Host` of a domain. Each one stands only where {@link sharedRenderAllowed} says, given `pages`
+ * (the page records' paths; none known yet, or pages switched off: no page guards a segment). The
+ * module runs this on the config, and again on Nitro's final options before its build (a later
+ * module, an inline `defineRouteRules`), once the final pages are known; a page a prerender
+ * renders all the same answers an error the module turns into a build error (`checkPrerendered`).
  */
 export function checkStatic(
   nitro: {
@@ -722,21 +668,24 @@ export function checkStatic(
     routeRules?: Record<string, Record<string, unknown> | undefined>;
   },
   domains: readonly unknown[] | undefined,
-  isPage?: (path: string) => boolean,
+  pages: readonly string[] = [],
 ): void {
   if (!domains?.length) return;
   const fail = (where: string, why: string) => {
-    throw routeError("domain_shared_render", where, `: ${why} Remove the rule, or the domains.`);
+    throw routeError(
+      "domain_shared_render",
+      where,
+      `: ${why} Under domains only a rule whose first segment is exactly "api" or starts with "_" (\`/api/**\`, \`/_nuxt/**\`) may share a render, and only where no page's path begins with that segment. Remove the rule, or the domains.`,
+    );
   };
   if (nitro.prerender?.crawlLinks)
     fail("`nitro.prerender.crawlLinks`", "the crawler prerenders the pages it finds for one host.");
-  if (!isPage) return;
-  const page = (path: string) => !notPage(path) && isPage(path);
+  const allowed = sharedRenderAllowed(pages);
   const prerendered = "a prerendered route is one host's answer.";
-  const first = (nitro.prerender?.routes ?? []).find(page);
+  const first = (nitro.prerender?.routes ?? []).find((path) => !allowed(path));
   if (first) fail(`\`nitro.prerender.routes\` has "${first}"`, prerendered);
   for (const [path, rule] of Object.entries(nitro.routeRules ?? {})) {
-    if (!rule || !page(path)) continue;
+    if (!rule || allowed(path)) continue;
     if (rule.prerender) fail(`\`routeRules["${path}"].prerender\``, prerendered);
     for (const key of ["swr", "isr", "cache", "static"])
       if (rule[key])

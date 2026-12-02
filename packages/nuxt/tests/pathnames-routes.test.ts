@@ -21,7 +21,6 @@ import {
   checkPrefixHeads,
   checkTrust,
   checkStatic,
-  pageRule,
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
@@ -485,7 +484,7 @@ describe("the module's build errors: every code has a fixture", () => {
       checkStatic(
         { routeRules: { "/about": { swr: 60 } } },
         [{ domain: "a.test", defaultLocale: "en", locales: ["en"] }],
-        pageRule(["/about"], ["en"]),
+        ["/about"],
       ),
     no_locales: () => checkRequired({ locales: [], defaultLocale: "en" }),
     no_default_locale: () => checkRequired({ locales: ["en"] }),

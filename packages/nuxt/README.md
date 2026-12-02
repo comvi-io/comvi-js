@@ -779,9 +779,10 @@ Named limits:
   `swr`, `isr`, `cache`, `static`, inline `defineRouteRules` included) (`domain_shared_render`).
   The module reads Nitro's options as they are just before its build, so a rule another module
   adds is caught too. A cache it cannot see (outside Nitro) renders without a `Host`: such a
-  render works as without domains, and the server warns once. A rule is judged by the routes it
-  can render: one for a server route (`/api`, a module's `/sitemap.xml`) or for a path no page
-  matches (`/feed.xml`, `/_ipx/**`) stands; with a catch-all page every other path is a page.
+  render works as without domains, and the server warns once. Under domains a shared render
+  stands only on a path whose first segment, as written, is exactly `api` or starts with `_`
+  (`/api/**`, `/_nuxt/**`, `/_ipx/**`), and only when no page's path or alias begins with that
+  segment; every other rule is a build error, whatever server handler sits on its path.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
   `X-Forwarded-Host` with `trustForwardedHost`.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
