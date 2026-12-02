@@ -11,7 +11,6 @@
  */
 import {
   finishUrl,
-  hasPrefixes,
   splitLocalePrefix,
   splitPathAndSuffix,
   type Dest,
@@ -67,8 +66,9 @@ export function urlIn<R extends { localePrefix: LocalePrefixMode; destOf?: DestO
 ): { routing: R; o: { op: 0 | 1; dest?: Dest } } {
   const op = sw ? 1 : 0;
   return {
-    routing:
-      sw && !hasPrefixes(routing.localePrefix) ? { ...routing, localePrefix: "always" } : routing,
+    // The mode as configured: the core's operation 1 adds the transit prefix itself and judges
+    // the PUBLIC URL (under `never`, unprefixed) by the locale-code rule.
+    routing,
     // the destination first (this host, else the locale's home, absolute), then the prefix
     // by that destination's default.
     o: { op, dest: routing.destOf && routing.destOf(locale, op) },
