@@ -2,8 +2,9 @@
 
 ## Reporting a vulnerability
 
-Report a vulnerability privately to **<!-- OWNER: reporting address -->**. Do not open a public
-issue, discussion or pull request for it.
+Report a vulnerability privately through GitHub: open the repository's **Security** tab
+([comvi-io/comvi-js](https://github.com/comvi-io/comvi-js/security)) and choose **Report a
+vulnerability**. Do not open a public issue, discussion or pull request for it.
 
 Say which package and version are affected, how to reproduce it, and what an attacker gains. You
 will get an answer when the report has been read, and a fix or a decision for every confirmed
