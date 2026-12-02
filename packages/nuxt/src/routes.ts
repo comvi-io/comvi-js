@@ -1116,17 +1116,16 @@ export function generateRoutes(
   // Where several locales share the unprefixed table, a cloned root's children keep no copy of
   // a path already in it (its child of the same path in an earlier locale answers it): no dead
   // record. Only a path an EARLIER root took counts: an index child has its own parent's path.
+  // Leaves first, at any depth: a layout whose path is taken stays while a descendant of it has a
+  // path of its own here (a page renamed in this locale below a layout that is not).
   if (shared.length > 1) {
     const taken = new Set<string>();
     const aliases = new Set<string>();
     const dropped = new Set<string>();
     const prune = (page: NuxtPage, root: boolean, before: ReadonlySet<string>): boolean => {
-      if (!root && before.has(page.path)) {
-        const drop = (p: NuxtPage) => {
-          if (p.name) dropped.add(p.name);
-          (p.children ?? []).forEach(drop);
-        };
-        drop(page);
+      if (page.children) page.children = page.children.filter((c) => prune(c, false, before));
+      if (!root && before.has(page.path) && !page.children?.length) {
+        if (page.name) dropped.add(page.name);
         return false;
       }
       taken.add(page.path);
@@ -1137,7 +1136,6 @@ export function generateRoutes(
         if (own.length) page.alias = Array.isArray(page.alias) || own.length > 1 ? own : own[0];
         else delete page.alias;
       }
-      if (page.children) page.children = page.children.filter((c) => prune(c, false, before));
       return true;
     };
     for (const page of unprefixedClones) prune(page, true, new Set(taken));

@@ -149,3 +149,85 @@ describe("review R2d N5: no dead alias records in the shared unprefixed table", 
     expect(router.resolve("/info").name).toBe("about");
   });
 });
+
+/**
+ * Any depth: an intermediate layout whose path an earlier locale's root already took keeps the
+ * descendants it has a record for in this locale. `pages/shop.vue` > `shop/cart.vue` >
+ * `shop/cart/pay.vue` (three levels) and `…/pay.vue` > `pay/card.vue` (four), renamed in German
+ * only at the leaves; three locales so `never` shares one table among all of them.
+ */
+const DEEP = (): NuxtPage[] => [
+  { name: "index", path: "/" },
+  {
+    path: "/shop",
+    file: "shop.vue",
+    children: [
+      { name: "shop", path: "", file: "shop/index.vue" },
+      {
+        path: "cart",
+        file: "shop/cart.vue",
+        children: [
+          { name: "shop-cart", path: "", file: "shop/cart/index.vue" },
+          {
+            path: "pay",
+            file: "shop/cart/pay.vue",
+            children: [
+              { name: "shop-cart-pay", path: "", file: "shop/cart/pay/index.vue" },
+              { name: "shop-cart-pay-card", path: "card", file: "shop/cart/pay/card.vue" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];
+const DEEP_MAP: PathnamesMap = {
+  "/shop/cart/pay": { de: "/shop/cart/zahlen" },
+  "/shop/cart/pay/card": { de: "/shop/cart/zahlen/karte" },
+};
+const DEEP_DOMAINS: DomainConfig[] = [
+  { domain: "a.test", defaultLocale: "en", locales: ["en", "fr"] },
+  { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+];
+
+describe("a nested layout inside a nested layout keeps its renamed pages (any depth)", () => {
+  it.each([
+    ["never", { localePrefix: "never" as const }],
+    ["domains (as-needed)", { localePrefix: "as-needed" as const, domains: DEEP_DOMAINS }],
+    ["as-needed", { localePrefix: "as-needed" as const }],
+  ])("%s", (mode, o) => {
+    const pages = DEEP();
+    generateRoutes(
+      pages,
+      {
+        pathnames: DEEP_MAP,
+        locales: ["en", "de", "fr"],
+        defaultLocale: "en",
+        ...o,
+      },
+      {},
+    );
+    const router = createRouter({ history: createMemoryHistory(), routes: records(pages) });
+    const leaf = (url: string) =>
+      (router.resolve(url).matched.at(-1)?.components?.default as { name: string } | undefined)
+        ?.name;
+    const german = mode === "as-needed" ? "/de" : "";
+    expect(
+      [
+        "/shop/cart/pay",
+        `${german}/shop/cart/zahlen`,
+        "/shop/cart/pay/card",
+        `${german}/shop/cart/zahlen/karte`,
+        "/shop/cart",
+        "/shop",
+      ].map((url) => [url, leaf(url)]),
+    ).toEqual([
+      ["/shop/cart/pay", "shop/cart/pay/index.vue"],
+      [`${german}/shop/cart/zahlen`, "shop/cart/pay/index.vue"],
+      ["/shop/cart/pay/card", "shop/cart/pay/card.vue"],
+      [`${german}/shop/cart/zahlen/karte`, "shop/cart/pay/card.vue"],
+      ["/shop/cart", "shop/cart/index.vue"],
+      ["/shop", "shop/index.vue"],
+    ]);
+  });
+});
