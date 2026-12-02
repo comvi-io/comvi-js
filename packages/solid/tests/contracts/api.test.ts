@@ -158,6 +158,6 @@ describe("error messages", () => {
   it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(1));
 
   it("opens every thrown message with the reporter's name ([@comvi/solid] in a Solid app)", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[\$\{reporter\(\)\}\] /);
+    for (const m of thrown) expect(m).toMatch(/^\[\$\{named\((?:B|"@comvi\/solid")\)\}\] /);
   });
 });

@@ -32,13 +32,16 @@ import {
   type NsOf,
   type TComponentFor,
   type UntypedT,
+  named,
   reporter,
 } from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";
 
 // Every report (the core's too) names the package the app installed.
-reporter("@comvi/svelte");
+/** This binding: its own errors name it (or the adapter built on it). */
+const B = "@comvi/svelte";
+reporter(B);
 
 declare module "@comvi/core" {
   /**
@@ -353,7 +356,7 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   if (ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[${reporter()}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+    `[${named(B)}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
   );
 };
 

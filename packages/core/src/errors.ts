@@ -55,8 +55,19 @@ const printable = (cause: unknown): string => {
 
 /** The package an app installed, which every report names: a binding or adapter names itself. */
 let R = "@comvi/core";
-/** The reporting package's name; with `name`, sets it (the last package loaded wins). */
-export const reporter = (name?: string): string => (name ? (R = name) : R);
+/** The adapter that wraps a binding (`@comvi/react` → `@comvi/next`), by the binding's name. */
+const over: Record<string, string> = {};
+/**
+ * The reporting package's name; with `name`, sets it (the last package loaded wins) for the
+ * core's own reports. `wraps`: the binding this adapter is built on, whose errors then carry
+ * the adapter's name ({@link named}).
+ */
+export const reporter = (name?: string, wraps?: string): string => {
+  if (wraps) over[wraps] = name!;
+  return name ? (R = name) : R;
+};
+/** The name a binding's OWN errors carry: the adapter that wraps it, else the binding itself. */
+export const named = (binding: string): string => over[binding] || binding;
 
 /**
  * The reporter used when none is configured: development `console.error` for every report it

@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import type { I18n } from "@comvi/core";
-import { canonicalize, core, N, view, reporter } from "@comvi/core/internal";
+import { canonicalize, core, N, view, named } from "@comvi/core/internal";
 import type { CatalogInput } from "@comvi/core";
 import { provide, useCtx, type Ctx } from "./binding";
 
@@ -102,7 +102,7 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
   k,
 }: I18nHandoverProps & { k?: 1 }): ReactElement => {
   if (target !== undefined && !canonicalize(target))
-    throw RangeError(__DEV__ ? `[${reporter()}] invalid locale "${target}"` : target);
+    throw RangeError(__DEV__ ? `[${named("@comvi/react")}] invalid locale "${target}"` : target);
   // `up`: the commit of a handover above on the same instance (none below a provider); `o`:
   // the payloads that chain committed in this commit.
   const [i, base, up, o] = useCtx();

@@ -44,11 +44,14 @@ import {
   type TComponentFor,
   type TFor,
   type UntypedT,
+  named,
   reporter,
 } from "@comvi/core/internal";
 
 // Every report (the core's too) names the package the app installed.
-reporter("@comvi/react");
+/** This binding: its own errors name it (or the adapter built on it). */
+const B = "@comvi/react";
+reporter(B);
 
 declare const __DEV__: boolean;
 
@@ -127,8 +130,8 @@ const none = (): never => {
   throw Error(
     // Read only on the way to the throw: a render that throws keeps no hook state.
     useContext(anyCopy)
-      ? `[${reporter()}] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (\`npm ls @comvi/react\`); in a Next.js app import everything from @comvi/next`
-      : `[${reporter()}] no <I18nProvider> above this component`,
+      ? `[${named(B)}] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (\`npm ls @comvi/react\`); in a Next.js app import everything from @comvi/next`
+      : `[${named(B)}] no <I18nProvider> above this component`,
   );
 };
 
@@ -154,7 +157,7 @@ export const useCtx = (): Ctx => {
   // one stable, searchable error, never React's `TypeError: c is not iterable`.
   if (!c) {
     if (__DEV__) none();
-    throw Error(`[${reporter()}] two copies? (no_provider)`);
+    throw Error(`[${named(B)}] two copies? (no_provider)`);
   }
   return c;
 };
@@ -371,7 +374,7 @@ const boundNs = (n: string, q: { i18nKey?: string; ns?: unknown }) => {
   if (q.ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[${reporter()}] ns="${q.ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${q.ns}", use the exported <T> or useI18n("${q.ns}")`,
+    `[${named(B)}] ns="${q.ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${q.ns}", use the exported <T> or useI18n("${q.ns}")`,
   );
 };
 

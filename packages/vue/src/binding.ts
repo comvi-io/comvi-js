@@ -55,11 +55,14 @@ import {
   type TComponentFor,
   type TFor,
   type UntypedT,
+  named,
   reporter,
 } from "@comvi/core/internal";
 
 // Every report (the core's too) names the package the app installed.
-reporter("@comvi/vue");
+/** This binding: its own errors name it (or the adapter built on it). */
+const B = "@comvi/vue";
+reporter(B);
 
 declare const __DEV__: boolean;
 
@@ -146,7 +149,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     if (__DEV__ && typeof document == "undefined") {
       if (served.has(i))
         throw Error(
-          `[${reporter()}] an instance is installed into a second app on the server: create the i18n instance per request, in the function that creates the app`,
+          `[${named(B)}] an instance is installed into a second app on the server: create the i18n instance per request, in the function that creates the app`,
         );
       served.add(i);
     }
@@ -171,7 +174,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 const zone = (i: I18n) => {
   if (zoneless.has(i) && inject(ssrContextKey, null))
     throw TypeError(
-      `[${reporter()}] a server render needs the timeZone option: the server and the browser must format dates in one zone`,
+      `[${named(B)}] a server render needs the timeZone option: the server and the browser must format dates in one zone`,
     );
 };
 
@@ -179,7 +182,7 @@ const zone = (i: I18n) => {
 export const use = (): I18n => {
   const i = inject(K);
   if (__DEV__) {
-    if (!i) throw Error(`[${reporter()}] no app.use(i18n) above this component`);
+    if (!i) throw Error(`[${named(B)}] no app.use(i18n) above this component`);
     zone(i);
   }
   return i!;
@@ -350,7 +353,7 @@ export const render = (
       if (__DEV__ && typeof c != "string" && !flat.has(q.i18nKey + "\0" + k)) {
         flat.add(q.i18nKey + "\0" + k);
         console.warn(
-          `[${reporter()}] <${k}> in "${q.i18nKey}" holds markup, but its slot's \`children\` is the text only. Render <${k}> through \`components\` (or a handler attribute) to keep the markup`,
+          `[${named(B)}] <${k}> in "${q.i18nKey}" holds markup, but its slot's \`children\` is the text only. Render <${k}> through \`components\` (or a handler attribute) to keep the markup`,
         );
       }
       // The text of the tag's content: a plain {x} is always text, so it is a string.
@@ -387,7 +390,7 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   if (ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[${reporter()}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+    `[${named(B)}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
   );
 };
 

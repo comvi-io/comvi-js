@@ -200,6 +200,6 @@ describe("error messages (0.7 error-stems)", () => {
   it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(2));
 
   it("opens every thrown message with the reporter's name ([@comvi/vue] in a Vue app, [@comvi/nuxt] in Nuxt), never the anonymous [i18n]", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[\$\{reporter\(\)\}\] /);
+    for (const m of thrown) expect(m).toMatch(/^\[\$\{named\((?:B|"@comvi\/vue")\)\}\] /);
   });
 });

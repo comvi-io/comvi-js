@@ -188,11 +188,11 @@ describe("useI18n()", () => {
       },
     });
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    reporter("@comvi/nuxt");
+    reporter("@comvi/nuxt", "@comvi/vue");
     try {
       expect(() => mount(C)).toThrow("[@comvi/nuxt] no app.use(i18n) above this component");
     } finally {
-      reporter("@comvi/vue");
+      reporter("@comvi/vue", "@comvi/vue");
     }
   });
 });

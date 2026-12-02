@@ -32,7 +32,7 @@ export type { Compiled, CompiledRecord, Render, Rendered } from "./compile/cache
 export type { Env, Params } from "./compile/scanner";
 export { formatNumber, pluralRules, intl } from "./compile/fmt";
 export { canonicalize, parents, dir, negotiate } from "./locale";
-export { defaultOnError, reporter } from "./errors";
+export { defaultOnError, named, reporter } from "./errors";
 export type { Chain, Core } from "./instance";
 /** The hooks' namespace argument (bindings, `@comvi/next`, `@comvi/nuxt`): types.ts. */
 export type { BareCall, HookNs, HookUndefined, NotAKey, NotDeclared, U2I } from "./types";

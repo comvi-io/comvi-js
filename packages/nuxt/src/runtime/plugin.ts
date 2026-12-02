@@ -20,7 +20,7 @@ import { useRouting } from "./utils/routing";
 import { routing as baked } from "#build/comvi.routing";
 
 // Reports name the package the app installed (loaded after `@comvi/vue`, so this name wins).
-reporter("@comvi/nuxt");
+reporter("@comvi/nuxt", "@comvi/vue");
 
 /**
  * The instance of the app: one per request on the server, one per page load in the

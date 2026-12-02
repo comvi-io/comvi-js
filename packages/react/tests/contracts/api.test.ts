@@ -233,11 +233,12 @@ describe("error messages (0.7 error-stems)", () => {
           ? leaves(e.whenTrue)
           : [...leaves(e.whenTrue), ...leaves(e.whenFalse)];
       if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
-      // `[${reporter()}] …`: the package the app installed (@comvi/react, or @comvi/next).
+      // `[${named(B)}] …`: this binding's name, or the adapter's built on it (@comvi/next).
       if (ts.isTemplateExpression(e))
         return [
-          e.head.text === "[" && e.templateSpans[0]?.expression.getText(sf) === "reporter()"
-            ? `[\${reporter()}${e.templateSpans[0].literal.text}`
+          e.head.text === "[" &&
+          /^named\((B|"@comvi\/react")\)$/.test(e.templateSpans[0]?.expression.getText(sf) ?? "")
+            ? `[\${named}${e.templateSpans[0].literal.text}`
             : e.head.text,
         ];
       return [null];
@@ -261,7 +262,7 @@ describe("error messages (0.7 error-stems)", () => {
 
   it("opens every thrown message with [@comvi/react] (or the reporter's name), never the anonymous [i18n]", () => {
     const bad = messages.filter(
-      (m) => !m.text?.startsWith("[@comvi/react] ") && !m.text?.startsWith("[${reporter()}] "),
+      (m) => !m.text?.startsWith("[@comvi/react] ") && !m.text?.startsWith("[${named}] "),
     );
     expect(bad).toEqual([]);
   });

@@ -10,7 +10,7 @@ declare const __DEV__: boolean;
 // Every report (the core's too) names the package the app installed: set by the modules a
 // Next.js app runs (the client provider and options, the server helper), never by the root,
 // whose re-exports a middleware bundles.
-reporter("@comvi/next");
+reporter("@comvi/next", "@comvi/react");
 
 export interface I18nClientOptionsProps extends BrowserOptions {
   children?: ReactNode;

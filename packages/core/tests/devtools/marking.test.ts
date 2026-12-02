@@ -215,6 +215,7 @@ describe("no session, no devtools", () => {
         "intl",
         "loading",
         "lookup",
+        "named",
         "negotiate",
         "parents",
         "pluralRules",

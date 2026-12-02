@@ -44,6 +44,7 @@ import {
   type TComponentFor,
   type TFor,
   type UntypedT,
+  named,
   reporter,
 } from "@comvi/core/internal";
 
@@ -55,7 +56,9 @@ import {
 type SolidElement = ReturnType<typeof createComponent>;
 
 // Every report (the core's too) names the package the app installed.
-reporter("@comvi/solid");
+/** This binding: its own errors name it (or the adapter built on it). */
+const B = "@comvi/solid";
+reporter(B);
 
 declare const __DEV__: boolean;
 
@@ -94,7 +97,7 @@ export const useCtx = (): Ctx => {
   // a `TypeError` of the destructuring that follows.
   if (!c)
     throw Error(
-      `[${reporter()}] ${__DEV__ ? "no <I18nProvider> above this component" : "no provider (no_provider)"}`,
+      `[${named(B)}] ${__DEV__ ? "no <I18nProvider> above this component" : "no provider (no_provider)"}`,
     );
   return c;
 };
@@ -314,7 +317,7 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   if (ns === undefined || boundWarned.has(k)) return;
   boundWarned.add(k);
   console.warn(
-    `[${reporter()}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+    `[${named(B)}] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
   );
 };
 
