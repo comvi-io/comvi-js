@@ -5,7 +5,8 @@ import type { RequestHosts } from "../routing/hosts";
 import { routing as baked } from "#build/comvi.routing";
 
 /**
- * The routing every URL helper and the route middleware read: `runtimeConfig.public.comvi`, and
+ * The routing every URL helper and the route middleware read: the options baked into the build
+ * (`#build/comvi.routing`), and
  * with `comvi.domains` the destination of a URL in a locale for the host the page is on;
  * `hosts`, the request's answers (`#build/comvi.hosts`: nothing without the module keys).
  */

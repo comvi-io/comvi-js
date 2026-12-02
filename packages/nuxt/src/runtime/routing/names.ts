@@ -78,7 +78,7 @@ export interface RoutingConfig {
   oneUrl?: (alternates: Alternates) => Alternates;
 }
 
-/** The routing every URL helper reads, from `runtimeConfig.public.comvi`. */
+/** The routing every URL helper reads, from the options baked into the build (`#build/comvi.routing`). */
 export const routingOf = (c: RoutingConfig): RoutingConfig => ({
   locales: c.locales,
   defaultLocale: c.defaultLocale,

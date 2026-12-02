@@ -235,7 +235,7 @@ export type NuxtI18nFileOptions = Pick<I18nOptions, "loader" | "onError" | "miss
 export type I18nOptionsFactory = (event: H3Event | undefined) => NuxtI18nFileOptions;
 
 /**
- * `localeDetection` as the module writes it into runtime config: the shared
+ * `localeDetection` as the module bakes it into the build (`#build/comvi.routing`): the shared
  * normalized shape without `resolveAcceptLanguage`, which travels as source in
  * `#build/comvi.detection` instead.
  */

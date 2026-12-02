@@ -82,8 +82,8 @@ const KEY = "__comviByLocale";
  * One instance per (request, locale), from the same `comvi` config and the same
  * `comvi.i18n.ts` factory, called with this `event`: a second call in the request gets the
  * same instance. The request's end destroys it (the module's Nitro plugin); a load still
- * in flight is aborted then. A failed load is reported through `onError`, and `t()`
- * renders what the fallback chain has.
+ * in flight is aborted then. A failed load is reported through `onError` and throws: the
+ * route fails instead of rendering a partial catalog.
  *
  * @example
  * ```ts

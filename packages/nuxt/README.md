@@ -451,7 +451,8 @@ stops the build when:
 - a page has a parameter named `locale` (`[locale].vue`, a `[locale]/` directory), with or
   without a map (`locale_page`): the module adds each locale's prefix itself;
 - a page's path begins with a locale's prefix or code (`prefix_page`), or a locale's prefix is
-  one the middleware leaves alone, `api` or `_nuxt` (`prefix_reserved`), with or without a map;
+  one the middleware leaves alone, `api`, `_nuxt` or one starting with `__nuxt`
+  (`prefix_reserved`), with or without a map;
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
   `name_suffix`): rename it with `definePageMeta({ name })`;
 - two pages have one route name (`p/[id].vue` and `p/[[id]].vue`, `duplicate_name`): name one of
@@ -825,7 +826,7 @@ proxy buffer is 4 KB): a long path, or many locales (60 locales, about 6 KB), ge
 | `later`                 | `domains[].localePrefix`: a prefix mode per domain is not supported                                                                                                   |
 | `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                                                |
 | `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                                                   |
-| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`), in any app: a locale coded `api` needs a custom prefix                                           |
+| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`, one starting with `__nuxt`), in any app: a locale coded `api` needs a custom prefix               |
 | `locale_page`           | a page with a parameter named `locale` (`[locale].vue`, a `[locale]/` directory): the module adds the prefix itself                                                   |
 | `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
 | `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                                              |
@@ -895,8 +896,9 @@ entries:
   URL under `always`, every URL under `never`) answers per visitor, and the module sends no `Vary`
   header: a shared cache must not store those pages, or must key them on `Cookie` and
   `Accept-Language`.
-- The route middleware leaves `/api`, `/api/…`, `/_nuxt…` and `/__nuxt…` alone: a page under
-  `pages/api/` gets locale routes but is never localized.
+- The route middleware leaves `/api`, `/api/…`, `/_nuxt`, `/_nuxt/…` and `/__nuxt…` alone (a
+  page at `/_nuxtfoo` is localized): a page under `pages/api/` answers `/api/x` unlocalized,
+  while its locale routes (`/de/api/x`) are localized.
 - [An error page renders in the locale of its own URL](https://comvi.io/docs/i18n/limitations#nuxt-error-page-locale).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [after a switch, a component inside a deactivated `<KeepAlive>` loads its namespace when it is activated again](https://comvi.io/docs/i18n/limitations#vue-keepalive).
 
