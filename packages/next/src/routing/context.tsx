@@ -68,7 +68,7 @@ function createParamsStore(): LocaleParamsStore {
   return {
     get: () => entry,
     set: (next) => {
-      entry = next;
+      entry = live = next;
       // One entry per visit: the landing page's values never replace the departing page's,
       // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
       if (next) given = [{ e: next, v: visit }, ...given.filter((g) => g.v !== visit)].slice(0, 2);
@@ -202,6 +202,8 @@ let visit = 0;
  * on (newest first, at most two).
  */
 let given: { e: LocaleParamsEntry; v: number }[] = [];
+/** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
+let live: LocaleParamsEntry | undefined;
 
 /** The provider's own canonical replace (`as-needed` strip): from the path, to the path. */
 let canonical: { from: string; to: string } | undefined;
@@ -218,6 +220,10 @@ export function trackPath(path: string): void {
   else if (path !== seen.cur) {
     seen = { prev: seen.cur, cur: path };
     visit++;
+    // Values still held when a navigation lands were given on this visit too (the same page
+    // under another URL, `/blog/hello` → `/en/blog/hello`, keeps `<LocaleParams>` mounted with
+    // the same values): the page this visit shows gave them, unless it replaces or drops them.
+    if (live) given = [{ e: live, v: visit }, ...given].slice(0, 2);
   }
 }
 
@@ -228,6 +234,7 @@ export function resetCommittedLocale(): void {
   tracked = false;
   visit = 0;
   given = [];
+  live = undefined;
   canonical = undefined;
 }
 
