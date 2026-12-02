@@ -123,14 +123,18 @@ export function createMiddleware(config: MiddlewareConfig) {
     config.domains.length &&
     !(use || []).some((p) => p.name === "domains")
   )
-    throw new Error("[@comvi/next] `domains` (use_missing).");
+    throw Object.assign(new Error("[@comvi/next] `domains` (use_missing)."), {
+      code: "use_missing",
+    });
   // In every build too: `alternateLinks` with no usable origin and no `domains` would send no
   // header at all (it never builds one on a request's host); a misconfiguration, made loud.
   else if (
     !(config.domains && config.domains.length) &&
     (use || []).some((p) => p.name === "alternateLinks" && !(p as { origin?: string }).origin)
   )
-    throw new Error("[@comvi/next] `alternateLinks({ origin })` (link_origin).");
+    throw Object.assign(new Error("[@comvi/next] `alternateLinks({ origin })` (link_origin)."), {
+      code: "link_origin",
+    });
   const plugins = routingPlugins(
     use,
     {
