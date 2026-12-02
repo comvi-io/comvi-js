@@ -127,8 +127,11 @@ describe("the build", () => {
       .join("");
 
   it("keeps diagnostics out of the production files and in the development ones", () => {
-    expect(text(false)).not.toContain("[@comvi/solid]");
-    expect(text(true)).toContain("[@comvi/solid] no <I18nProvider>");
+    // One exception, the stable production error of a missing provider: a code, no sentence.
+    // The package name is the reporter's.
+    expect(text(false)).toContain("no provider (no_provider)");
+    expect(text(false)).not.toContain("no <I18nProvider> above");
+    expect(text(true)).toContain("no <I18nProvider> above this component");
   });
 
   it("imports nothing a server build lacks: no `template`, `insert`, no JSX left", () => {
@@ -154,7 +157,7 @@ describe("error messages", () => {
 
   it("finds the messages it checks", () => expect(thrown.length).toBeGreaterThanOrEqual(1));
 
-  it("opens every thrown message with [@comvi/solid]", () => {
-    for (const m of thrown) expect(m).toMatch(/^\[@comvi\/solid\] /);
+  it("opens every thrown message with the reporter's name ([@comvi/solid] in a Solid app)", () => {
+    for (const m of thrown) expect(m).toMatch(/^\[\$\{reporter\(\)\}\] /);
   });
 });

@@ -1,14 +1,14 @@
 /**
- * The production arms (`__DEV__` false), at source level: `useI18n()` outside a provider still
- * fails, with no diagnostic text shipped, and the same app renders the same markup as in
- * development.
+ * The production arms (`__DEV__` false), at source level: `useI18n()` outside a provider fails
+ * with one stable, searchable error (no development text shipped), and the same app renders the
+ * same markup as in development.
  */
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n, I18nProvider, T, useI18n } from "../../src";
 
 describe("production", () => {
-  it("useI18n() outside a provider throws, without the development message", () => {
+  it("useI18n() outside a provider throws the stable no_provider error, as React's binding", () => {
     const C = () => (useI18n(), null);
     let message = "";
     try {
@@ -16,8 +16,7 @@ describe("production", () => {
     } catch (e) {
       message = String(e);
     }
-    expect(message).toMatch(/TypeError/);
-    expect(message).not.toContain("[@comvi/solid]");
+    expect(message).toBe("Error: [@comvi/solid] no provider (no_provider)");
   });
 
   it("renders the development markup: rich text, plural, a void element, a tag without handler", () => {

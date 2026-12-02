@@ -90,8 +90,13 @@ const C = createContext<Ctx | null>(null);
 /** The context of the nearest provider. */
 export const useCtx = (): Ctx => {
   const c = useContext(C);
-  if (__DEV__ && !c) throw Error("[@comvi/solid] no <I18nProvider> above this component");
-  return c!;
+  // Production fails with one stable, searchable error (no development text shipped), never
+  // a `TypeError` of the destructuring that follows.
+  if (!c)
+    throw Error(
+      `[${reporter()}] ${__DEV__ ? "no <I18nProvider> above this component" : "no provider (no_provider)"}`,
+    );
+  return c;
 };
 
 /** Instances whose subtree has painted: `loading` gates the first paint only. */
