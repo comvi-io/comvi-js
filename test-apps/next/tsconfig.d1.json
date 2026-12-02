@@ -11,11 +11,12 @@
     "**/*.mts",
     "**/*.ts",
     "**/*.tsx",
+    ".next-d1/types/**/*.ts",
     ".next-d1p/types/**/*.ts",
     ".next-d2/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-d1/types/**/*.ts"
+    ".next-d1m/types/**/*.ts"
   ]
 }
