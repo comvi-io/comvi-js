@@ -284,6 +284,8 @@ const OPTION_SCHEMA: Readonly<
     " a host name",
   ],
   localeDetection: [(v) => v === false || isObject(v), " false or an object"],
+  pathnames: [isObject, " an object of pages"],
+  use: [Array.isArray, " a list of the imported plugins"],
   "localeDetection.order": [Array.isArray, " a list of sources"],
   "localeDetection.redirectOn": [oneOf("root", "all"), ' "root", "all"', "invalid_value"],
   "localeDetection.queryParam": [

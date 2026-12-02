@@ -26,7 +26,8 @@ export function checkRouting(config: Routing, raw: object): void {
   // the object as the app wrote it (`makeRouting` spreads `locales`: a string would be letters)
   checkRequiredRouting(raw, "@comvi/next");
   const localePrefixes = (raw as { localePrefixes?: unknown }).localePrefixes;
-  checkRoutingOptions(config, DEFINE_ROUTING_KEYS, "@comvi/next");
+  // The options as written, before `makeRouting`'s defaults: a `null` is refused, not "unset"
+  checkRoutingOptions(raw, DEFINE_ROUTING_KEYS, "@comvi/next");
   // The map as written (the routing drops it under `never`, where it is inert)
   checkLocalePrefixes(localePrefixes, config.locales, "@comvi/next");
   checkReserved({ localePrefixes, pathnames: config.pathnames });
