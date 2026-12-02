@@ -14,6 +14,7 @@
  * NOT_RELEASE_GATES with the reason (scripts/release-gates.test.mjs).
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { floorStands } from "./test-apps-smoke/run.mjs";
@@ -107,6 +108,23 @@ export function plan({ node22, www } = {}) {
   return steps;
 }
 
+/**
+ * The command of a step: `pnpm run <script>`, except on Node 22. pnpm checks the root's
+ * `engines` before it runs a root script (`engine-strict`), and the root's range
+ * (`^22.22.1 || …`, for the development tools) is not the published packages' (`>=22`): the
+ * floor stands prove the packages on an older Node 22, so their script runs with `node` itself.
+ */
+export function commandOf(s) {
+  if (s.node === "22") {
+    const [bin, ...rest] = ROOT_SCRIPTS[s.script].split(" ");
+    if (bin !== "node") throw new Error(`${s.script}: a Node 22 step must be a node script`);
+    return ["node", [...rest, ...s.args]];
+  }
+  return ["pnpm", [...(s.filter ? ["--filter", s.filter] : []), "run", s.script, ...s.args]];
+}
+
+const ROOT_SCRIPTS = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts;
+
 function main(argv) {
   const at = argv.indexOf("--node22");
   const node22 = at >= 0 ? argv[at + 1] : process.env.COMVI_NODE22;
@@ -126,15 +144,12 @@ function main(argv) {
       `[${i + 1}/${steps.length}] pnpm ${s.filter ? `--filter ${s.filter} ` : ""}${s.script} ${s.args.join(" ")}`.trim();
     console.log(`\n=== ${label}${s.node === "22" ? " on Node 22" : ""}`);
     // No `--`: pnpm hands it to the script as an argument of its own.
-    const r = spawnSync(
-      "pnpm",
-      [...(s.filter ? ["--filter", s.filter] : []), "run", s.script, ...s.args],
-      {
-        cwd: ROOT,
-        stdio: "inherit",
-        env: { ...process.env, ...s.env },
-      },
-    );
+    const [cmd, args] = commandOf(s);
+    const r = spawnSync(cmd, args, {
+      cwd: ROOT,
+      stdio: "inherit",
+      env: { ...process.env, ...s.env },
+    });
     if (r.status !== 0) {
       console.error(`\ntest:release: FAILED at ${label} (exit ${r.status})`);
       if (!keepGoing) process.exit(1);

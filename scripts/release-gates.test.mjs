@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GATES, LAST, NOT_RELEASE_GATES, plan } from "./release-gates.mjs";
+import { GATES, LAST, NOT_RELEASE_GATES, commandOf, plan } from "./release-gates.mjs";
 
 const scripts = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -91,4 +91,19 @@ test("what the old shell aggregate ran is still in it: node entries, Vue's brows
   assert.ok(steps.some((s) => s.script === "check:node-entries"));
   assert.ok(steps.some((s) => s.script === "test:e2e" && s.filter === "@comvi/vue"));
   assert.equal(steps.at(-1).script, "examples:e2e:all");
+});
+
+test("the Node 22 stands run their script with node, not through pnpm (pnpm checks the root's engines, which a 22.20 floor does not meet)", () => {
+  const root = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const steps = plan({ node22: "/opt/node22/bin", www: "/w" });
+  const n22 = steps.find((s) => s.node === "22");
+  const [cmd, args] = commandOf(n22);
+  assert.equal(cmd, "node");
+  assert.deepEqual(args, [...scripts["test-apps:smoke"].split(" ").slice(1), ...n22.args]);
+  // the root's engines stay as they are: a floor run never loosens them
+  assert.equal(root.engines.node, "^22.22.1 || ^24.0.0 || >=26.0.0");
+  // every other step is still `pnpm run <script>`
+  const [other, otherArgs] = commandOf(steps.find((s) => s.script === "lint"));
+  assert.equal(other, "pnpm");
+  assert.deepEqual(otherArgs, ["run", "lint"]);
 });
