@@ -69,7 +69,11 @@ function createParamsStore(): LocaleParamsStore {
     get: () => entry,
     set: (next) => {
       entry = next;
-      if (next) given = [next, ...given.filter((e) => e.pathname !== next.pathname)].slice(0, 2);
+      if (next)
+        given = [
+          { e: next, v: visit },
+          ...given.filter((g) => g.e.pathname !== next.pathname),
+        ].slice(0, 2);
       for (const listener of listeners) listener();
     },
     subscribe: (listener) => {
@@ -141,7 +145,18 @@ export function cookieAfterNavigation(
     return undefined;
   return cookie === undefined ||
     !mapRule ||
-    mapRule(routing, locale, pathname, cookie, previous, previousPath, given, dest)
+    mapRule(
+      routing,
+      locale,
+      pathname,
+      cookie,
+      previous,
+      previousPath,
+      // the values the page being left gave on ITS visit (the one before this landing): a page
+      // revisited without `<LocaleParams>` gave none, whatever an earlier visit gave
+      given.filter((g) => g.v === visit - 1).map((g) => g.e),
+      dest,
+    )
     ? locale
     : undefined;
 }
@@ -182,13 +197,21 @@ let committed: string | undefined;
  */
 let seen: { prev?: string; cur?: string } = {};
 let tracked = false;
-/** The latest values `<LocaleParams>` gave, with the path each is for (newest first, at most two). */
-let given: LocaleParamsEntry[] = [];
+/** The visits so far: one more on every landed navigation to another path (`trackPath`). */
+let visit = 0;
+/**
+ * The latest values `<LocaleParams>` gave, with the path each is for and the visit it was given
+ * on (newest first, at most two).
+ */
+let given: { e: LocaleParamsEntry; v: number }[] = [];
 
 /** A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. */
 export function trackPath(path: string): void {
   tracked = true;
-  if (path !== seen.cur) seen = { prev: seen.cur, cur: path };
+  if (path !== seen.cur) {
+    seen = { prev: seen.cur, cur: path };
+    visit++;
+  }
 }
 
 /** Tests only: a new document. */
@@ -196,6 +219,7 @@ export function resetCommittedLocale(): void {
   committed = undefined;
   seen = {};
   tracked = false;
+  visit = 0;
   given = [];
 }
 
