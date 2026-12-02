@@ -3059,3 +3059,19 @@ rebaseline: `fw-next-middleware-edge-plugins`, budget 6,799 → 7,158 = ceil(6,8
 - React (+27 to +31): the production `no_provider` error in place of `c is not iterable`.
 - Nuxt server rows with domains (+174/+181): plus the matched configured domain in the payload
   and the Link header's matched-route rule.
+
+## 2026-12-02 — review R fix round (routing core + Next): provisional, owner 30.11.2026
+
+Node v24.22.1. Measured at commits of the round (`922f2fdc` start, `64c33572` after A1–B2,
+`bf580f3f` after the rename, `8e8f4020` after the reselection cookie rule, `75be6f2d` after the
+never-switch move, `6af54901` after C5). Provisional, owner 30.11.2026 — final ceilings are set by
+the owner at release.
+
+| row                             | before (budget) | start of round | after  | what cost the bytes                                                                                                                                                                                                                                                                                                  |
+| ------------------------------- | --------------- | -------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fw-next-client-default          | 9,315           | 8,392          | 11,014 | +482 A1–B2 (not split further); +19 rename and `domains()`; +2,131 the reselection cookie rule (the routing provider resolves the landed and the previous page: the pathnames matcher and `recordsLocale` reach a client graph without `<Link>`; an app with a switcher already ships the matcher); −10 never-switch |
+| fw-next-middleware-edge         | 6,060           | 5,620          | 6,267  | +457 A1–B2; +58 rename and `domains()`; +133 `recordsLocale`                                                                                                                                                                                                                                                         |
+| fw-next-proxy-node              | 11,426          | 10,915         | 11,663 | +486 A1–B2; +215 rename/did-you-mean and `domains()`; +134 `recordsLocale`; −129 never-switch; +42 `trust_without_domains`                                                                                                                                                                                           |
+| fw-next-middleware-edge-plugins | 7,158           | 6,817          | 7,477  | +454 A1–B2; +45 rename/`domains()`; +133 `recordsLocale`; −5 never-switch; +33 C2/C5                                                                                                                                                                                                                                 |
+
+Budgets: ceil(measured × 1.05) — 11,565 / 6,581 / 12,247 / 7,851; ceiling = budget.
