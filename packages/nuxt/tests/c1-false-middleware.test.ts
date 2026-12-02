@@ -565,3 +565,28 @@ describe("case 9: never with a page false in one locale", () => {
     );
   });
 });
+
+/**
+ * An unreadable cookie value is no cookie. Nuxt's `useCookie` and h3's `getCookie` hand the raw
+ * text back when it is not a readable percent-encoding (`%`, `%E0%A4%A`): it names no locale, and
+ * the middleware answers exactly as without a cookie, on the server and in the browser.
+ */
+describe("an unreadable cookie is no cookie", () => {
+  it.each([
+    ["%", true],
+    ["%E0%A4%A", true],
+    ["%", false],
+    ["%E0%A4%A", false],
+  ] as const)("comvi_locale=%s (server %s): the answer without a cookie", async (raw, server) => {
+    MODE = "always";
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
+    const without = await visit("/about", { server });
+    resetMocks();
+    mockRuntimeConfig.public.comvi.locales = LOCALES;
+    mockRuntimeConfig.public.comvi.localeObjects = {};
+    setMockRequestHeaders({ "sec-fetch-dest": "document", "accept-language": "uk" });
+    const withRaw = await visit("/about", { server, cookie: raw });
+    expect({ ...withRaw, cookie: null }).toEqual({ ...without, cookie: null });
+    expect(withRaw.status).toBe(307);
+  });
+});

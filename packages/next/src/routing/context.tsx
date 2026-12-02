@@ -140,14 +140,22 @@ export function cookieAfterNavigation(
     : undefined;
 }
 
-/** The locale cookie's value in the browser (`undefined` without one or without a cookie). */
+/**
+ * The locale cookie's value in the browser: `undefined` without one, without a cookie, or when
+ * its value is not a readable percent-encoding (`%`, `%E0%A4%A`): an unreadable cookie is no
+ * cookie, as on the server.
+ */
 function cookieValue(routing: Routing): string | undefined {
   const options = normalizeLocaleCookie(routing.localeCookie);
   if (!options || typeof document === "undefined") return undefined;
   for (const part of document.cookie.split(";")) {
     const at = part.indexOf("=");
     if (part.slice(0, at).trim() === options.name)
-      return decodeURIComponent(part.slice(at + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(at + 1).trim());
+      } catch {
+        return undefined;
+      }
   }
   return undefined;
 }
@@ -216,13 +224,15 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     const inBase = base === "" || full === base || full.startsWith(`${base}/`);
     if (!inBase) return;
     const pathname = full.slice(base.length) || "/";
+    // The cookie is read only where the map's rule decides: a landed switch with a map.
+    const decides = mapRule && committed !== undefined && committed !== locale;
     const record = cookieAfterNavigation(
       value,
       committed,
       locale,
       pathname,
       committedPath,
-      cookieValue(value),
+      decides ? cookieValue(value) : undefined,
     );
     committed = locale;
     committedPath = pathname;
