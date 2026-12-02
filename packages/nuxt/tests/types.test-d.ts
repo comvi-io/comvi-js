@@ -139,10 +139,14 @@ describe("review R4 #3/#6: the module root names what an app must name, and noth
 describe("useLocales(): read-only locale objects", () => {
   it("a field of a listed locale cannot be assigned", async () => {
     const { useLocales } = await import("../src/runtime/composables/useLocales");
-    const [first] = useLocales();
-    // @ts-expect-error `name` is readonly: the objects are shared across requests
-    first!.name = "x";
-    // @ts-expect-error `dir` is readonly
-    first!.dir = "rtl";
+    // Type level only (never called: the objects are frozen at run time too).
+    const assign = () => {
+      const [first] = useLocales();
+      // @ts-expect-error `name` is readonly: the objects are shared across requests
+      first!.name = "x";
+      // @ts-expect-error `dir` is readonly
+      first!.dir = "rtl";
+    };
+    expectTypeOf(assign).toBeFunction();
   });
 });
