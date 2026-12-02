@@ -3196,3 +3196,61 @@ Nuxt runtime rows — the locale on screen read at a navigation's start (the rou
 client navigation), the previous page's `useLocaleParams` values in the cookie rule, the vendored
 core changes; Solid — the stable production `no_provider` error; Vue, Svelte — `reporter()` in
 every message. Budgets of the three rows over theirs: ceil(measured × 1.05), ceiling = budget.
+
+## 2026-12-03 — fix round 4 (`release/0.8-r4`), provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Before: `pnpm size` on a build of `29c65720`; after: the round's tip. Every row that moved:
+
+| row                             | before | after  | Δ    | budget before → after            |
+| ------------------------------- | ------ | ------ | ---- | -------------------------------- |
+| fw-next-client-domains          | 13,806 | 14,229 | +423 | 14,156 → 14,941                  |
+| fw-nuxt-module                  | 34,591 | 34,785 | +194 | kept                             |
+| fw-next-client-map              | 11,912 | 12,101 | +189 | kept                             |
+| fw-nuxt-server-domains          | 21,010 | 21,170 | +160 | kept                             |
+| fw-nuxt-client-map              | 18,676 | 18,821 | +145 | kept                             |
+| fw-nuxt-client                  | 14,771 | 14,915 | +144 | 14,794 → 15,661                  |
+| fw-nuxt-server-domains-nomap    | 18,212 | 18,353 | +141 | kept                             |
+| fw-nuxt-client-domains          | 19,525 | 19,663 | +138 | kept                             |
+| fw-nuxt-server-map              | 19,493 | 19,631 | +138 | kept                             |
+| fw-nuxt-server                  | 15,594 | 15,729 | +135 | kept                             |
+| fw-nuxt-client-domains-nomap    | 15,722 | 15,856 | +134 | kept                             |
+| fw-next-proxy-node              | 11,778 | 11,885 | +107 | kept                             |
+| fw-next-client-default          | 9,172  | 9,273  | +101 | kept                             |
+| fw-next-middleware-edge         | 6,336  | 6,398  | +62  | kept                             |
+| fw-next-middleware-edge-plugins | 7,548  | 7,608  | +60  | kept                             |
+| fw-svelte-full-composite        | 9,482  | 9,540  | +58  | kept                             |
+| solid-icu-cdn                   | 6,776  | 6,828  | +52  | 7,088 → 7,170; cap +964 → +1,029 |
+| svelte-icu-cdn                  | 7,367  | 7,418  | +51  | kept                             |
+| react-icu-cdn                   | 6,549  | 6,598  | +49  | kept                             |
+| fw-react-full-composite         | 9,296  | 9,335  | +39  | kept                             |
+| fw-solid-full-composite         | 8,946  | 8,983  | +37  | kept                             |
+| fw-svelte-default               | 6,867  | 6,902  | +35  | kept                             |
+| fw-vue-full-composite           | 8,912  | 8,944  | +32  | kept                             |
+| fw-react-default                | 6,050  | 6,078  | +28  | kept                             |
+| fw-solid-default                | 6,283  | 6,311  | +28  | 6,304 → 6,627 (baseline 6,311)   |
+| vue-icu-cdn                     | 6,671  | 6,698  | +27  | kept                             |
+| core-icu-api                    | 6,405  | 6,424  | +19  | kept                             |
+| core-icu-cdn-store              | 6,006  | 6,023  | +17  | kept                             |
+| fw-next-server-default-loader   | 6,242  | 6,259  | +17  | kept                             |
+| fw-next-plugin-node             | 12,780 | 12,797 | +17  | kept                             |
+| core-icu-cdn                    | 5,832  | 5,848  | +16  | kept                             |
+| fw-vue-default                  | 6,163  | 6,179  | +16  | kept                             |
+| fw-nuxt-i18n                    | 727    | 739    | +12  | 731 → 776                        |
+| fw-svelte-format                | 6,449  | 6,452  | +3   | kept                             |
+| fw-svelte-root-create-only      | 5,360  | 5,359  | −1   | kept                             |
+
+What costs the bytes (by element, not each measured alone): the core rows — `cdn()`'s settlement
+cleanup (`end`, clearing the timer and the listener on every way the load settles) and
+`named()`/the adapter registry beside `reporter()`; every binding row — each binding's errors
+through `named(B)`; the Next client rows — the external object href serialized as Next's
+`formatUrl` does, the visit-scoped `<LocaleParams>` values, the cookie rule's destinations and
+`usableValues`, `switchLocalePath`'s locale check, `SameSite=None` keeping `Secure`;
+`fw-next-client-domains` most of all (it carries the cookie rule with its destinations);
+the Next middleware and proxy rows — the detector's private 404, the exact `_next` segment, the
+coded production errors, the cookie `Secure` rule; the Nuxt runtime rows — the vendored core
+(`usableValues`, `valueOwners` per locale, the cookie option check, `cleanPath`'s trim), frozen
+`useLocales()`, the `origin` check of `useLocaleHead`, the cookie `Secure` rule, `named()`;
+`fw-nuxt-module` — `pageRule`'s pattern intersection and handler coverage, aliases as page paths;
+`fw-nuxt-i18n` — the CDN loader's settlement cleanup (`cdn()`). Budgets of
+the five rows over theirs: ceil(measured × 1.05), ceiling = budget; the Solid cap ceil(980 × 1.05).
