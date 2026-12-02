@@ -70,6 +70,17 @@ describe("the configured locales for a switcher", () => {
     ]);
   });
 
+  it("useLocales() hands out frozen copies: no request can change another's locale objects", () => {
+    mockRuntimeConfig.public.comvi.localeObjects = { en: { code: "en", name: "English" } };
+    const list = useLocales();
+    expect(Object.isFrozen(list)).toBe(true);
+    expect(list.every((l) => Object.isFrozen(l))).toBe(true);
+    expect(() => {
+      (list[0] as { name?: string }).name = "Changed";
+    }).toThrow(TypeError);
+    expect(mockRuntimeConfig.public.comvi.localeObjects.en.name).toBe("English");
+  });
+
   it("the module auto-imports useLocales, and no useRouteConfig", () => {
     const source = readFileSync(join(__dirname, "../src/module.ts"), "utf8");
     expect(source).toMatch(/name: "useLocales"/);

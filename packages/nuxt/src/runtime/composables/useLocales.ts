@@ -3,7 +3,8 @@ import { routing } from "#build/comvi.routing";
 
 /**
  * The configured locales, in `comvi.locales` order, each as its locale object (`code`, and the
- * `name`, `language` and `dir` the config gives it): the list a language switcher renders.
+ * `name`, `language` and `dir` the config gives it): the list a language switcher renders. The
+ * list and its objects are frozen copies.
  *
  * @example
  * ```vue
@@ -16,6 +17,9 @@ import { routing } from "#build/comvi.routing";
  * </template>
  * ```
  */
-export function useLocales(): readonly LocaleObject[] {
-  return routing.locales.map((code) => routing.localeObjects[code] ?? { code });
+export function useLocales(): readonly Readonly<LocaleObject>[] {
+  // Frozen copies: the build's objects are shared by every server request.
+  return Object.freeze(
+    routing.locales.map((code) => Object.freeze({ ...(routing.localeObjects[code] ?? { code }) })),
+  );
 }

@@ -342,7 +342,7 @@ call it once, in `app.vue`). `origin` is your site's origin (`"https://example.c
 the `comvi.alternateLinks.origin`; with neither, no canonical and no hreflang (a development
 warning says so), because the request's own host could be set by any client. With `domains` each
 URL is on its locale's domain. `useLocales()` lists the configured locales (each `{ code, name?,
-language?, dir? }`) for a language switcher
+language?, dir? }`, read-only) for a language switcher
 ([Nuxt guide](https://comvi.io/docs/i18n/nuxt)). A locale object's `language` (`{ code: "en",
 language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
 header, is the locale's code.
