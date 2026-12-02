@@ -3105,3 +3105,21 @@ What costs the bytes, measured by taking each piece out again:
 - `@comvi/next` rows (+28 to +164, under their budgets): the reporter name, the server stubs
   that throw for a hook or `<T>` in a Server Component (server rows), the first-child `Setup` of
   the client provider, and a signal per load in `createGetI18n`.
+
+## 2026-12-02 — review R merge (`release/0.8-r2`): the Next client's cookie rule, provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+The core's cookie rule (`recordsLocale`) and the pathnames matcher it needs moved out of the
+routing provider into a client reference of their own, `client/MapCookieRule`, which the server
+`<I18nProvider>` renders beside the boundary only for a routing whose map has pages. An app
+without `pathnames` loads none of it (`"segment"`, the matcher's template error code, is absent
+text of the no-map row and present text of the new map row).
+
+| row                    | before (budget) | merged tree before | after  | what moved the bytes                                                   |
+| ---------------------- | --------------- | ------------------ | ------ | ---------------------------------------------------------------------- |
+| fw-next-client-default | 11,565          | 11,071             | 9,069  | −2,002: the rule and the matcher leave the no-map client graph         |
+| fw-next-client-map     | (new row)       | —                  | 11,151 | the no-map row + 2,082: `recordsLocale`, `currentPage` and the matcher |
+| fw-next-client-domains | 14,156          | 13,947             | 13,692 | −255: the rule leaves (its `<Link>` already ships the matcher)         |
+
+Budgets: ceil(measured × 1.05), ceiling = budget — 9,523 / 11,709; `fw-next-client-domains`
+keeps its budget.

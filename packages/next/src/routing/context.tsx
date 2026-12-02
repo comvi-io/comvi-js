@@ -5,15 +5,12 @@ import {
   extractLocaleFromPath,
   normalizeLocaleCookie,
   prefixUse,
-  recordsLocale,
   stripLocalePrefix,
-  type CompiledPathnames,
 } from "@comvi/locale-routing";
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { writeLocaleCookie } from "./localeSwitch";
 import { basePath } from "./headers";
-import { currentPage } from "./utils";
 
 const RoutingContext = createContext<Routing | null>(null);
 
@@ -93,12 +90,34 @@ export interface RoutingProviderProps {
 }
 
 /**
+ * The core's cookie rule for an app WITH `pathnames` (`recordsLocale`: a page with no URL in
+ * the cookie's locale keeps it, unless the navigation came from another locale of the same
+ * page). Its module (`client/MapCookieRule`, the pathnames matcher with it) is a client
+ * reference the server provider renders only when the routing has a map, and sets this on
+ * import: an app without `pathnames` ships none of it.
+ */
+export type MapCookieRule = (
+  routing: Routing,
+  locale: string,
+  pathname: string,
+  cookie: string,
+  previous: string,
+  previousPath: string | undefined,
+) => boolean;
+let mapRule: MapCookieRule | undefined;
+/** Set by `client/MapCookieRule` when it is imported. */
+export function setMapCookieRule(rule: MapCookieRule): void {
+  mapRule = rule;
+}
+
+/**
  * The locale the browser records after a client navigation landed (the routing rules,
  * "the client write in Next"): the page's locale changed and the URL names it by its
  * prefix. Next's middleware records document loads only (a client-router fetch may be a
  * prefetch), so a plain link `/about` → `/de/about`, and back or forward to another
  * locale's prefixed URL, is recorded here. An unprefixed URL records nothing, and nor
- * does the first page of a document (`previous` unknown: the server recorded it).
+ * does the first page of a document (`previous` unknown: the server recorded it). With a map
+ * the core's rule decides (above); without one every such navigation records.
  */
 export function cookieAfterNavigation(
   routing: Routing,
@@ -114,19 +133,9 @@ export function cookieAfterNavigation(
     extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) !== locale
   )
     return undefined;
-  // The core's one rule: a page with no URL in the visitor's (cookie's) locale
-  // keeps it, unless the navigation came from another locale of the SAME page (a switch).
-  const page = currentPage(routing, pathname, locale);
-  const from =
-    previousPath === undefined ? undefined : currentPage(routing, previousPath, previous);
-  return recordsLocale(
-    page.compiled as CompiledPathnames | undefined,
-    routing,
-    page.ref,
-    locale,
-    cookie,
-    from && from.ref && { ref: from.ref, locale: previous },
-  )
+  return cookie === undefined ||
+    !mapRule ||
+    mapRule(routing, locale, pathname, cookie, previous, previousPath)
     ? locale
     : undefined;
 }

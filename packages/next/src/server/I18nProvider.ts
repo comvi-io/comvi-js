@@ -1,9 +1,10 @@
 // Bare, as Next documents it (this module is in the `react-server` build only).
 import { headers } from "next/headers";
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
 import { handover } from "@comvi/core/ssr";
 import { core } from "@comvi/core/internal";
 import { I18nProvider as Boundary, type ServerSettings } from "../client/I18nProvider";
+import { MapCookieRule } from "../client/MapCookieRule";
 import type { RoutingConfig } from "../routing/types";
 import type { ServerInstance } from "./getI18n";
 import { destProps, soleDomain } from "./destProps";
@@ -69,6 +70,24 @@ export function I18nProvider(props: ServerI18nProviderProps): ReactElement {
   }
   const base = { payload: handover(i18n), settings: settings(i18n) };
   if (routing === undefined) return createElement(Boundary, base, children);
+  // With a map the browser needs the core's cookie rule (and the matcher): a client reference
+  // of its own, so an app without `pathnames` loads none of it.
+  if (routing.pathnames && Object.keys(routing.pathnames).length)
+    return createElement(
+      Fragment,
+      null,
+      createElement(MapCookieRule),
+      withRouting(base, routing, children),
+    );
+  return withRouting(base, routing, children);
+}
+
+/** The boundary with the routing as data, and with domains the request's destinations. */
+function withRouting(
+  base: { payload: ReturnType<typeof handover>; settings: ServerSettings },
+  routing: RoutingConfig,
+  children?: ReactNode,
+): ReactElement {
   // The routing as data (its `use` holds functions); with domains the links depend on
   // the request's domain, which the middleware hands over in a request header: read it (a
   // dynamic read, so such a page renders per request) and give the browser the table.

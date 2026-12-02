@@ -34,6 +34,7 @@ const isWatchMode = process.argv.includes("--watch");
 const CLIENT_MODULES = [
   "client/I18nProvider",
   "client/I18nClientOptions",
+  "client/MapCookieRule",
   "client/context",
   "routing/Link",
   "routing/hooks",

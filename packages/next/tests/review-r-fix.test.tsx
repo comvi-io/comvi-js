@@ -9,6 +9,8 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { cookieAfterNavigation } from "../src/routing/context";
+// The server provider renders this client reference for a routing with a map: the cookie rule.
+import "../src/client/MapCookieRule";
 import { domains } from "../src/routing/domains";
 import { switchLocalePath, urlOf } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";

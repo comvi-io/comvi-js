@@ -28,6 +28,8 @@ import { alternateLinks, createMiddleware } from "../src/middleware";
 import { domains } from "../src/routing/domains";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
+// The server provider renders this client reference for a routing with a map: the cookie rule.
+import "../src/client/MapCookieRule";
 import { isAppNavigation } from "../src/routing/localeSwitch";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";

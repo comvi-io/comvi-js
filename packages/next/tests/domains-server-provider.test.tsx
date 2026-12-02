@@ -6,7 +6,7 @@
  * header (no dynamic read for an app that does not use them). The routing it hands over never
  * carries `use` (functions a Client Component cannot receive).
  */
-import { type ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
@@ -22,6 +22,7 @@ vi.mock("next/headers", () => ({
 const { I18nProvider } = await import("../src/server/I18nProvider");
 const { I18nProvider: Boundary } = await import("../src/client/I18nProvider");
 const { defineRouting } = await import("../src/routing/defineRouting");
+const { MapCookieRule } = await import("../src/client/MapCookieRule");
 const { domains } = await import("../src/routing/domains");
 
 const i18n = createI18n({ locale: "de", timeZone: "UTC" }) as ServerInstance;
@@ -32,8 +33,13 @@ const DOMAINS = [
 ] as const;
 
 type El = ReactElement<Record<string, unknown>>;
+/** With a map the provider renders the cookie rule's client reference beside the boundary. */
+const bare = (el: El): El =>
+  el.type === Fragment ? ([] as El[]).concat(el.props.children as El[]).at(-1)! : el;
 const unwrap = async (el: El): Promise<El> =>
-  el.type === Boundary ? el : ((await (el.type as (p: unknown) => Promise<El>)(el.props)) as El);
+  bare(el).type === Boundary
+    ? bare(el)
+    : ((await (bare(el).type as (p: unknown) => Promise<El>)(bare(el).props)) as El);
 
 describe("the server provider with domains", () => {
   const routing = defineRouting({
@@ -106,5 +112,29 @@ describe("the server provider without domains", () => {
     expect(el.type).toBe(Boundary);
     expect(el.props.dest).toBeUndefined();
     expect(reads.n).toBe(0);
+  });
+});
+
+describe("the cookie rule's client reference: only for a routing with a map", () => {
+  const rendered = (routing: ReturnType<typeof defineRouting>) => {
+    const el = I18nProvider({ i18n, routing, children: "x" }) as El;
+    const kids = el.type === Fragment ? ([] as El[]).concat(el.props.children as El[]) : [el];
+    return kids.map((k) => k.type);
+  };
+  it("a map with pages: the rule beside the boundary", () => {
+    const routing = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      pathnames: { "/about": { de: "/ueber" } },
+    });
+    expect(rendered(routing)).toEqual([MapCookieRule, Boundary]);
+  });
+  it("no map, or an empty one: the boundary alone (the browser loads none of the matcher)", () => {
+    expect(rendered(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }))).toEqual([
+      Boundary,
+    ]);
+    expect(
+      rendered(defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: {} })),
+    ).toEqual([Boundary]);
   });
 });

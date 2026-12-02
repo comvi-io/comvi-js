@@ -8,7 +8,7 @@
  * provider renders are relative or on a configured domain. And the middleware replaces or removes
  * the header on every response it continues (the skip, the bypass, the 404 rewrite, a page).
  */
-import React from "react";
+import React, { Fragment } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -88,6 +88,8 @@ async function render(value: string | null, locale: string) {
       </Link>
     )),
   }) as El;
+  // With a map the provider renders the cookie rule's client reference beside the boundary.
+  if (el.type === Fragment) el = ([] as El[]).concat(el.props.children as El[]).at(-1)!;
   if (el.type !== Boundary) el = (await (el.type as (p: unknown) => Promise<El>)(el.props)) as El;
   return renderToString(el);
 }
