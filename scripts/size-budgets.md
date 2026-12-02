@@ -3123,3 +3123,30 @@ text of the no-map row and present text of the new map row).
 
 Budgets: ceil(measured × 1.05), ceiling = budget — 9,523 / 11,709; `fw-next-client-domains`
 keeps its budget.
+
+## 2026-12-02 — review R merge (`release/0.8-r2`): Nuxt rows, provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Measured by rebuilding `@comvi/nuxt` with its sources at three points: the merged tree
+(`13453aea`), plus the cookie rule as the core's one call (`460c1072`), plus
+`reporter("@comvi/nuxt")` (`cfa9b9f3`, final). The Nuxt branch's own last numbers (its report,
+`6104f331`) are the first column.
+
+| row                          | Nuxt branch | merged tree | + core rule | final  | budget before → after |
+| ---------------------------- | ----------- | ----------- | ----------- | ------ | --------------------- |
+| fw-nuxt-client               | 14,102      | 14,725      | 14,725      | 14,729 | 14,794 (kept)         |
+| fw-nuxt-client-map           | 17,799      | 18,503      | 18,605      | 18,614 | 18,601 → 19,545       |
+| fw-nuxt-client-domains       | 18,649      | 19,362      | 19,444      | 19,454 | 19,484 (kept)         |
+| fw-nuxt-client-domains-nomap | 15,069      | 15,686      | 15,686      | 15,690 | 15,928 (kept)         |
+| fw-nuxt-server               | 14,929      | 15,555      | 15,555      | 15,561 | 15,504 → 16,340       |
+| fw-nuxt-server-map           | 18,601      | 19,355      | 19,429      | 19,437 | 19,291 → 20,409       |
+| fw-nuxt-server-domains       | 20,022      | 20,828      | 20,913      | 20,930 | 20,553 → 21,977       |
+| fw-nuxt-server-domains-nomap | 17,456      | 18,186      | 18,186      | 18,190 | 18,120 → 19,100       |
+| fw-nuxt-module               | 33,295      | 34,032      | 34,032      | 34,032 | 35,048 (kept)         |
+| fw-nuxt-i18n                 | 713         | 727         | 727         | 727    | 731 (kept)            |
+
+What costs the bytes: the merge (+600 to +800, not split further) brings the library round
+(reports name the package, `cdn()`'s abort listener) and the routing core round vendored into
+the runtime (A1–B2, the `prefix-and-default` rename and its did-you-mean, `recordsLocale`); the
+core's one cookie rule in place of the Nuxt body costs +74 to +102 B on the map rows (the core's
+page identity and `destOf` hand-off); `reporter("@comvi/nuxt")` +4 to +17 B.

@@ -632,14 +632,14 @@
         "import.meta.dev": "false"
       },
       "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
-      "gzipBudgetBytes": 18601,
-      "ceilingBytes": 18601,
+      "gzipBudgetBytes": 19545,
+      "ceilingBytes": 19545,
       "baseline": {
-        "minBytes": 42595,
-        "gzipBytes": 17715,
-        "measuredAt": "2026-12-01"
+        "minBytes": 45131,
+        "gzipBytes": 18614,
+        "measuredAt": "2026-12-02"
       },
-      "note": "The fw-nuxt-client graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-client is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 13,776 B, budget 13,733 → 14,465 = ceil(13,776 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 14,473 B, budget 14,465 → 15,197 = ceil(14,473 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 15,610 B, budget 15,197 → 16,391 = ceil(15,610 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 16,740 B, budget 16,391 → 17,577 = ceil(16,740 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 17,715 B, budget 17,577 → 18,601 = ceil(17,715 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt."
+      "note": "The fw-nuxt-client graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-client is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 13,776 B, budget 13,733 → 14,465 = ceil(13,776 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 14,473 B, budget 14,465 → 15,197 = ceil(14,473 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 15,610 B, budget 15,197 → 16,391 = ceil(15,610 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 16,740 B, budget 16,391 → 17,577 = ceil(16,740 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 17,715 B, budget 17,577 → 18,601 = ceil(17,715 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. Review R merge (2026-12-02, Node v24.22.1): measured on `release/0.8-r2`; the merge of the three fix branches (the library round's reporter names and cdn abort listener, the routing core round vendored into the runtime: A1-B2, the rename, recordsLocale) plus the Nuxt cookie rule as the core's one call (+74 to +102 B on map rows) and `reporter(\"@comvi/nuxt\")` (+4 to +11 B); budget = ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge (Nuxt)."
     },
     {
       "name": "fw-nuxt-client-domains",
@@ -764,14 +764,14 @@
         "import.meta.dev": "false"
       },
       "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
-      "gzipBudgetBytes": 15504,
-      "ceilingBytes": 15504,
+      "gzipBudgetBytes": 16340,
+      "ceilingBytes": 16340,
       "baseline": {
-        "minBytes": 34321,
-        "gzipBytes": 14765,
-        "measuredAt": "2026-12-01"
+        "minBytes": 36615,
+        "gzipBytes": 15561,
+        "measuredAt": "2026-12-02"
       },
-      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 11,404 B, budget 11,400 → 11,975 = ceil(11,404 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 13,430 B, budget 11,975 → 14,102 = ceil(13,430 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,546 B, budget 14,102 → 14,224 = ceil(13,546 × 1.05). Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 12,128 B, budget 14,224 → 12,735 = ceil(12,128 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 12,434 B, budget 12,735 → 13,056 = ceil(12,434 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 13,068 B, budget 13,056 → 13,722 = ceil(13,068 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 13,819 B, budget 13,722 → 14,510 = ceil(13,819 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 14,765 B, budget 14,510 → 15,504 = ceil(14,765 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt."
+      "note": "Nuxt server graph (lot 7), for the record, not a transfer cost: the client graph's modules with import.meta.server, plus the Nitro useTranslation(event) and the request-end Nitro plugin. Owner ceiling 11,022 (2026-11-11); budget = min(ceiling, ceil(10,977 × 1.05)) = 11,022; size-budgets.md 2026-11-11 lot 7. P6 (2026-11-24, owner): measured 11,176; ceiling 11,022 → 11,400 = ceil(11,176 × 1.02), budget = ceiling; size-budgets.md 2026-11-24. Lot B1 pathnames core (2026-12-01, Node v24.22.1): measured 11,404 B, budget 11,400 → 11,975 = ceil(11,404 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B1. Lot B-Nuxt localized pathnames (2026-12-01, Node v24.22.1): measured 13,430 B, budget 11,975 → 14,102 = ceil(13,430 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt. Re-measured after merging routing/integration 4ec3c616 (B1r round 2): 13,546 B, budget 14,102 → 14,224 = ceil(13,546 × 1.05). Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 12,128 B, budget 14,224 → 12,735 = ceil(12,128 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 12,434 B, budget 12,735 → 13,056 = ceil(12,434 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 13,068 B, budget 13,056 → 13,722 = ceil(13,068 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 13,819 B, budget 13,722 → 14,510 = ceil(13,819 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 14,765 B, budget 14,510 → 15,504 = ceil(14,765 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. Review R merge (2026-12-02, Node v24.22.1): measured on `release/0.8-r2`; the merge of the three fix branches (the library round's reporter names and cdn abort listener, the routing core round vendored into the runtime: A1-B2, the rename, recordsLocale) plus the Nuxt cookie rule as the core's one call (+74 to +102 B on map rows) and `reporter(\"@comvi/nuxt\")` (+4 to +11 B); budget = ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge (Nuxt)."
     },
     {
       "name": "fw-nuxt-server-map",
@@ -810,14 +810,14 @@
         "import.meta.dev": "false"
       },
       "absentText": ["name:\"domains\"", "name:\"alternateLinks\""],
-      "gzipBudgetBytes": 19291,
-      "ceilingBytes": 19291,
+      "gzipBudgetBytes": 20409,
+      "ceilingBytes": 20409,
       "baseline": {
-        "minBytes": 44215,
-        "gzipBytes": 18372,
-        "measuredAt": "2026-12-01"
+        "minBytes": 47174,
+        "gzipBytes": 19437,
+        "measuredAt": "2026-12-02"
       },
-      "note": "The fw-nuxt-server graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-server is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 14,189 B, budget 14,224 → 14,899 = ceil(14,189 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 15,019 B, budget 14,899 → 15,770 = ceil(15,019 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 16,145 B, budget 15,770 → 16,953 = ceil(16,145 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 17,319 B, budget 16,953 → 18,185 = ceil(17,319 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 18,372 B, budget 18,185 → 19,291 = ceil(18,372 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt."
+      "note": "The fw-nuxt-server graph of an app WITH comvi.pathnames (fix round D1, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/with-map (the core's matcher, the name table); fw-nuxt-server is the same graph without a map (runtime/routing/no-map, the prefix only). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round (2026-12-01, Node v24.22.1): measured 14,189 B, budget 14,224 → 14,899 = ceil(14,189 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot B-Nuxt fix round. Lot B-Nuxt fix round 2 with routing/integration 6c57c436 merged (2026-12-01, Node v24.22.1): measured 15,019 B, budget 14,899 → 15,770 = ceil(15,019 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot B-Nuxt fix round 2. Lot C1-Nuxt (2026-12-01, Node v24.22.1): measured 16,145 B, budget 15,770 → 16,953 = ceil(16,145 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt. Lot C1-Nuxt fix round (2026-12-01, Node v24.22.1): measured 17,319 B, budget 16,953 → 18,185 = ceil(17,319 × 1.05), ceiling = budget; provisional, owner 30.11.2026; size-budgets.md 2026-12-01 lot C1-Nuxt fix round. Lot D1-Nuxt (2026-12-01, Node v24.22.1): measured 18,372 B, budget 18,185 → 19,291 = ceil(18,372 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. Review R merge (2026-12-02, Node v24.22.1): measured on `release/0.8-r2`; the merge of the three fix branches (the library round's reporter names and cdn abort listener, the routing core round vendored into the runtime: A1-B2, the rename, recordsLocale) plus the Nuxt cookie rule as the core's one call (+74 to +102 B on map rows) and `reporter(\"@comvi/nuxt\")` (+4 to +11 B); budget = ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge (Nuxt)."
     },
     {
       "name": "fw-nuxt-server-domains",
@@ -858,14 +858,14 @@
         "import.meta.dev": "false"
       },
       "presentText": ["name:\"domains\""],
-      "gzipBudgetBytes": 20553,
-      "ceilingBytes": 20553,
+      "gzipBudgetBytes": 21977,
+      "ceilingBytes": 21977,
       "baseline": {
-        "minBytes": 47544,
-        "gzipBytes": 19574,
-        "measuredAt": "2026-12-01"
+        "minBytes": 51264,
+        "gzipBytes": 20930,
+        "measuredAt": "2026-12-02"
       },
-      "note": "The fw-nuxt-server-map graph of an app WITH `comvi.domains` and `comvi.alternateLinks: true` (lot D1-Nuxt, 2026-12-01): `#build/comvi.hosts` is the module's template over runtime/routing/use-hosts (the domains plugin; alternateLinks under `import.meta.server` only); the routing plan's second row with the keys on (5.12). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. First measure (2026-12-01, Node v24.22.1): 19,574 B, budget 20,553."
+      "note": "The fw-nuxt-server-map graph of an app WITH `comvi.domains` and `comvi.alternateLinks: true` (lot D1-Nuxt, 2026-12-01): `#build/comvi.hosts` is the module's template over runtime/routing/use-hosts (the domains plugin; alternateLinks under `import.meta.server` only); the routing plan's second row with the keys on (5.12). Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt. First measure (2026-12-01, Node v24.22.1): 19,574 B, budget 20,553. Review R merge (2026-12-02, Node v24.22.1): measured on `release/0.8-r2`; the merge of the three fix branches (the library round's reporter names and cdn abort listener, the routing core round vendored into the runtime: A1-B2, the rename, recordsLocale) plus the Nuxt cookie rule as the core's one call (+74 to +102 B on map rows) and `reporter(\"@comvi/nuxt\")` (+4 to +11 B); budget = ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge (Nuxt)."
     },
     {
       "name": "fw-nuxt-server-domains-nomap",
@@ -905,14 +905,14 @@
         "import.meta.client": "false",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 18120,
-      "ceilingBytes": 18120,
+      "gzipBudgetBytes": 19100,
+      "ceilingBytes": 19100,
       "baseline": {
-        "minBytes": 41177,
-        "gzipBytes": 17257,
-        "measuredAt": "2026-12-01"
+        "minBytes": 43735,
+        "gzipBytes": 18190,
+        "measuredAt": "2026-12-02"
       },
-      "note": "The fw-nuxt-server-domains graph of an app WITHOUT comvi.pathnames (fix round, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/no-map. Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt fix round. First measure (2026-12-01, Node v24.22.1): 17,257 B, budget 18,120."
+      "note": "The fw-nuxt-server-domains graph of an app WITHOUT comvi.pathnames (fix round, 2026-12-01): `#build/comvi.pathnames` is runtime/routing/no-map. Budget set at the first measure: ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Nuxt fix round. First measure (2026-12-01, Node v24.22.1): 17,257 B, budget 18,120. Review R merge (2026-12-02, Node v24.22.1): measured on `release/0.8-r2`; the merge of the three fix branches (the library round's reporter names and cdn abort listener, the routing core round vendored into the runtime: A1-B2, the rename, recordsLocale) plus the Nuxt cookie rule as the core's one call (+74 to +102 B on map rows) and `reporter(\"@comvi/nuxt\")` (+4 to +11 B); budget = ceil(measured × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge (Nuxt)."
     },
     {
       "name": "fw-nuxt-module",
