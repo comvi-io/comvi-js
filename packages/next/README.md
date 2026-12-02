@@ -1128,10 +1128,11 @@ One code is this package's own:
 ## Caching and security
 
 - **What stays stable (the compatibility promise).** The request and response header
-  `x-comvi-locale`, the request header `x-comvi-domain`, the `data-comvi-disabled` attribute of an
-  inert link, the locale cookie's default name (`comvi_locale`) and the error CODES are public:
-  a minor release keeps them. Error sentences may change; match on `error.code`. The unions are
-  open: a minor release may add an error code, an option value or a `localePrefix` mode.
+  `x-comvi-locale`, the locale cookie's default name (`comvi_locale`) and the error CODES are
+  public: a minor release keeps them. Error sentences may change; match on `error.code`. The
+  unions are open: a minor release may add an error code, an option value or a `localePrefix`
+  mode. The request header `x-comvi-domain` (from the middleware to the server provider) and the
+  inert link's `data-comvi-disabled` attribute are internal and may change in any release.
 
 - **Caching.** A redirect of the middleware and its `Set-Cookie` depend on the locale cookie and
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The

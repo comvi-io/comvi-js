@@ -206,11 +206,11 @@ describe("owner 02.12 + orchestrator: the client's record of a landed navigation
 describe("C4 (R4, CRITIC): README statements a user relies on", () => {
   const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
   const readme = read("README.md");
-  it("names what the compatibility promise covers", () => {
+  it("names what the compatibility promise covers (and what it leaves internal)", () => {
     for (const name of ["x-comvi-locale", "x-comvi-domain", "data-comvi-disabled", "comvi_locale"])
       expect(readme).toMatch(new RegExp(`compatibility promise[\\s\\S]*${name}`));
     expect(readme).toMatch(/match on `error\.code`/);
-    expect(readme).toMatch(/The unions are\s+open/);
+    expect(readme).toMatch(/The\s+unions\s+are\s+open/);
   });
   it("gives the root not-found recipe with its own <html lang> from the locale header", () => {
     expect(readme).toMatch(

@@ -20,9 +20,11 @@ Security fixes go into the latest published release.
   the host from `Host`, and from `X-Forwarded-Host` only with `trustForwardedHost: true`: turn it on
   only behind a proxy that sets that header itself. The `Link` header (`alternateLinks`) is built
   from the configured `origin` or domains, never from a request header.
-- **Headers the middleware sets.** A client's own `x-comvi-domain` request header is removed. A
-  client's own `x-comvi-locale` is removed where the middleware runs; where it does not (a path the
-  matcher skips), `getI18n()` reads it only as one of the configured locales.
+- **Headers the middleware sets.** A client's own `x-comvi-domain` and `x-comvi-locale` request
+  headers are removed where the middleware runs. Where it does not (a path the matcher skips),
+  they reach the server as the client sent them: the server provider takes `x-comvi-domain` only
+  when it equals a configured domain's host (so it can select a configured domain, never supply
+  another origin), and `getI18n()` takes `x-comvi-locale` only as one of the configured locales.
 - **Cookies.** The locale cookie (`comvi_locale`) holds a locale code only; `localeCookie` sets
   its `domain`, `sameSite` and `secure` attributes.
 - **API keys.** `api()` from the core and the CLI send a project API key; keep it on a server or a
