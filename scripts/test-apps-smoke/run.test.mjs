@@ -611,3 +611,17 @@ test("the react peer floor of @comvi/next is a floor stand on both Next majors, 
   assert.ok(floorStands().current.includes("next16-react-floor"));
   assert.equal(floor, "19.0.0");
 });
+
+test("the parity record names the Nuxt 3 version the floor stands really pin", () => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const run = fs.readFileSync(path.join(here, "run.mjs"), "utf8");
+  // The lowest Nuxt 3 any stand pins is the floor.
+  const floor = [...run.matchAll(/\bnuxt: "3\.([0-9]+)\.([0-9]+)"/g)]
+    .map((m) => [Number(m[1]), Number(m[2])])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])[0];
+  assert.ok(floor, "a Nuxt 3 floor pin");
+  const doc = fs.readFileSync(path.join(here, "../../docs/design/next-nuxt-parity.md"), "utf8");
+  const said = /the floor stands now run\s+(3\.[0-9.]+[0-9])/.exec(doc);
+  assert.ok(said, "the parity record states the floor stands' Nuxt 3 version");
+  assert.equal(said[1], `3.${floor[0]}.${floor[1]}`);
+});
