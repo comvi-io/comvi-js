@@ -235,17 +235,23 @@ describe("routes.ts: a record's redirect with dot segments", () => {
         redirect,
       }),
     );
-    const { pages: out } = generateRoutes(
-      [...pages, { name: "about", path: "/about" }],
+    // `generateRoutes` rewrites the list it is given (it returns the map and the tables).
+    const out: NuxtPage[] = [...pages, { name: "about", path: "/about" }];
+    generateRoutes(
+      out,
       { pathnames: MAP, locales: LOCALES, defaultLocale: "en", localePrefix: mode },
       {},
-    ) as unknown as { pages: NuxtPage[] };
-    for (const p of out ?? [])
+    );
+    let inspected = 0;
+    for (const p of out)
       if (typeof p.redirect === "string") {
+        inspected++;
         const locale = /___(\w+)$/.exec(p.name ?? "")?.[1] ?? "en";
         const bad = unsafe(p.redirect, prefixFor({ mode, slash: undefined }, locale, false));
         if (bad) failures.push(`${p.name}: ${bad}`);
       }
+    // Every hostile record's redirect was looked at (at least once per source record).
+    expect(inspected).toBeGreaterThanOrEqual(pages.length);
     expect(failures).toEqual([]);
   });
 });
