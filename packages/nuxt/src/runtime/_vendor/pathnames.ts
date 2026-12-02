@@ -164,7 +164,7 @@ export const localeFreeSegment = (locales: readonly string[]): string =>
   "\\)(?:/|$\\)\\)[^/]+";
 
 /**
- * The sort key of the design: per fixed segment literal 4, `[name]` 3; then the tail,
+ * The sort key of a key: per fixed segment literal 4, `[name]` 3; then the tail,
  * `[[name]]` 2, a catch-all 0; then the end marker 1. Compared left to right, the larger
  * number at the first difference ranks higher.
  */
@@ -253,7 +253,7 @@ interface Compiled {
 
 /**
  * Work counters for the counting tests (work, never time): maps
- * compiled, pattern tests run, fixed points that hit their bound (never, by the design),
+ * compiled, pattern tests run, fixed points that hit their bound (never, by construction),
  * template pairs the validator examined (`pairs`).
  */
 export const routingWork = { compile: 0, tests: 0, capped: 0, pairs: 0 };

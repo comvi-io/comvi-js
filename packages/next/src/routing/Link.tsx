@@ -95,7 +95,7 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
       : localizeUrlObject(href as UrlObject, locale, hrefRouting, op, destOf);
 
   // No URL in this locale (`""`: its URL there is another page's, the core): the inert
-  // link of the design, a plain `<a>` without `href` that does nothing when activated.
+  // link: a plain `<a>` without `href` that does nothing when activated.
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
   // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with

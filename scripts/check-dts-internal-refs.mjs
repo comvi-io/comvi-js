@@ -5,8 +5,8 @@
 //
 // This gate packs every publishable `packages/*` package with `pnpm pack` (the same
 // tarball a user installs), reads each `.d.ts` / `.d.mts` / `.d.cts` inside it and its
-// README.md (the npm page), and fails on any match of DTS_INTERNAL_REF, DOC_INTERNAL_REF or
-// DTS_PROCESS_LABEL, printing package, file:line and the text. Other packed files (JS, maps,
+// README.md (the npm page), and fails on any match of DTS_INTERNAL_REF, DOC_INTERNAL_REF,
+// DTS_REVIEW_FORM, DTS_PLAN_REF or DTS_PROCESS_LABEL, printing package, file:line and the text. Other packed files (JS, maps,
 // the manifest) are not scanned.
 //
 //   node scripts/check-dts-internal-refs.mjs           # every publishable package
@@ -57,9 +57,21 @@ export const DOC_INTERNAL_REF =
  * words (`(5.4 with …)`, not `(5.6 or newer)`), closing one after a comma or a word (`…, 5.3)`,
  * `(the 5.10)`), followed by a word of the plan (`5.3 for a page`, `5.4:`), and an item label in a
  * parenthesis or a list (`(S2)`, `, N7)`, `(M1:`, `// S2: `), and a design-note section (`B.1`, `D.5`).
+ * A version after a product name is not a section (`Nuxt 3.10:`, `Vue 3.5:`, `(TypeScript 5.9,
+ * 6.0)`), and Solid's reactive owner is not the project's owner (`the owner's` is).
  */
 export const DTS_REVIEW_FORM =
-  /\bcritic\b|\bowner's\b|\breview\s+(?:item\s+)?[A-Z]?[0-9]+[a-z]?\b|\brev(?:ision)?\s+[0-9]+\b|\(\s*[2-9]\.[0-9]{1,2}\s+(?:with|and|of|in|for|the|plus|item)\b|(?:,|\bthe)[\s*]+[0-9]\.[0-9]{1,2}\s*\)|(?<![\w.^~=<>v-])[2-9]\.[0-9]{1,2}(?::\s|\s+for\s+a\b)|[(,]\s*[SNMLRX][0-9]{1,2}[a-z]?\s*[):]|(?<![\w.])[A-E]\.[0-9](?![\w.])|(?:\/\/|\*)[ \t]*[SNMLRX][0-9]{1,2}[a-z]?:\s/g;
+  /\bcritic\b|\bthe owner's\b|\breview\s+(?:item\s+)?[A-Z]?[0-9]+[a-z]?\b|\brev(?:ision)?\s+[0-9]+\b|\(\s*[2-9]\.[0-9]{1,2}\s+(?:with|and|of|in|for|the|plus|item)\b|(?<!\b(?:Nuxt|nuxi|Nitro|Vue|vue-router|React|Solid|Svelte|Next|Vite|TypeScript|Node)\s[0-9][0-9.]*)(?:,|\bthe)[\s*]+[0-9]\.[0-9]{1,2}\s*\)|(?<![\w.^~=<>v-])(?<!\b(?:Nuxt|nuxi|Nitro|Vue|vue-router|React|Solid|Svelte|Next|Vite|TypeScript|Node)\s)[2-9]\.[0-9]{1,2}(?::\s|\s+for\s+a\b)|[(,]\s*[SNMLRX][0-9]{1,2}[a-z]?\s*[):]|(?<![\w.])[A-E]\.[0-9](?![\w.])|(?:\/\/|\*)[ \t]*[SNMLRX][0-9]{1,2}[a-z]?:\s/g;
+
+/**
+ * References to internal documents and to the process in the forms a third pass found: a section
+ * of the design or the routing contract (`Stages 0–6 of the design`, `U` of the routing
+ * contract), what the plan says, a probe by its number (`probe F.1 #7`, `probe #4`), a review
+ * by its order (`the first review`), the orchestrator or an executor, a review or fix file
+ * (`REV3`, `FIX-r3`) and a date (`(04.11.2026)`).
+ */
+export const DTS_PLAN_REF =
+  /\b(?:of )?the design\b|\brouting contract\b|\bthe plan says\b|\bprobe\s+[A-Z#0-9]|\bthe (?:first|second|third) review\b|\borchestrator\b|\bexecutor\b|\bREV[0-9]|\bFIX-r[0-9]|\b[0-3][0-9]\.[01][0-9]\.[0-9]{4}\b/g;
 
 /**
  * Packages whose declarations still carry process labels another lot removes, with the reason;
@@ -88,6 +100,7 @@ export function scanDeclarations(files, { labels = true } = {}) {
       ...text.matchAll(DTS_INTERNAL_REF),
       ...text.matchAll(DOC_INTERNAL_REF),
       ...text.matchAll(DTS_REVIEW_FORM),
+      ...text.matchAll(DTS_PLAN_REF),
       ...(labels ? text.matchAll(DTS_PROCESS_LABEL) : []),
     ];
     // One match per stretch of text: two patterns that hit one reference report it once.

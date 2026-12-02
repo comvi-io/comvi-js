@@ -78,7 +78,7 @@ export function domainDestOf(
 }
 
 /**
- * `U` of the design with domains: the locales that share the one unprefixed route table.
+ * With domains, the locales that share the one unprefixed route table.
  * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
  * `defaultLocale` and each domain's default (each once, the top first), when that is more than
  * one locale; else `undefined`. The SAME list goes to `validatePathnames` (`opts.unprefixed`,

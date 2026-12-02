@@ -182,12 +182,12 @@ const malformed = (path: string) =>
     }
   });
 
-/** One trailing slash is no other URL (the routing contract: never a redirect for a slash alone). */
+/** One trailing slash is no other URL (never a redirect for a slash alone). */
 const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 
 /**
  * One URL: a segment outside ASCII (Nuxt 3.7 hands the router and the middleware a DECODED
- * path: probe #4) compared in the encoded form; every other segment as written, so `%6E`, a
+ * path) compared in the encoded form; every other segment as written, so `%6E`, a
  * lower-case escape or a backslash is another spelling the middleware redirects. One trailing
  * slash is ignored.
  */
@@ -260,8 +260,8 @@ const valuesFor = (ref: PageRef, current?: Current): LocaleParams | undefined =>
 };
 
 /**
- * A named target `{ name, params }` of a page of the map, in a locale (the routing contract,
- * Nuxt's template form): its params through the core's `encodeCaptures`, so a missing or bad
+ * A named target `{ name, params }` of a page of the map, in a locale (Nuxt's template
+ * form): its params through the core's `encodeCaptures`, so a missing or bad
  * value throws the core's error; `undefined` for a route off the map (the router resolves it).
  */
 export function namedUrl(

@@ -679,7 +679,7 @@ export type ReadSource = (
 /**
  * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
  * (Next's `detectLocale`). `detected`: a source of `localeDetection.order`, or under
- * `never` the slug of one locale. `implied`: step 4 of the routing rules, an
+ * `never` the slug of one locale. `implied`: an
  * unprefixed non-root path under `as-needed` with `redirectOn: "root"` IS the default
  * locale's URL (such a response writes no cookie). `default`: nothing answered.
  */

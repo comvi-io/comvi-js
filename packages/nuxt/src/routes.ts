@@ -895,9 +895,9 @@ export interface GenerateState {
 }
 
 /**
- * `U` of the routing contract, the core's own list: every locale under `never`; with domains, the
- * top default and each domain's default where they have an unprefixed URL; none otherwise. The
- * module writes it into `#build/comvi.pathnames-data` and builds the table with it.
+ * The locales that share the one unprefixed route table, the core's own list: every locale
+ * under `never`; with domains, the top default and each domain's default where they have an
+ * unprefixed URL; none otherwise. The module writes it into `#build/comvi.pathnames-data` and builds the table with it.
  */
 export const unprefixedOf = (
   o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
@@ -1033,8 +1033,8 @@ export function generateRoutes(
         ? a
         : pathIn(join(s.parent, a), locale, prefix).path,
     );
-    // A literal outside ASCII is registered encoded and, as an alias, readable: probe #4 saw
-    // Nuxt 3.7.0 hand vue-router the DECODED path and Nuxt 4 the encoded one, on the same
+    // A literal outside ASCII is registered encoded and, as an alias, readable: Nuxt 3.7.0
+    // hands vue-router the DECODED path and Nuxt 4 the encoded one, on the same
     // vue-router matcher.
     if (readable && readable !== path) alias.unshift(readable);
     const page = {

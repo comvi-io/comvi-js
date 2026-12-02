@@ -137,7 +137,7 @@ export const devtools = (): Plugin => ({
         state: () => ({ ...s(), ns: Object.keys(c.k) }),
         mark: (f) => d || ((m.o = e), m(typeof f == "function" ? f : null)),
         load: (v = VERSION) =>
-          // Everything runs inside the executor: what throws here — a version that is not
+          // Everything runs inside the Promise callback: what throws here — a version that is not
           // one, no document, a Trusted Types policy refusing the `src` — rejects.
           new Promise((y, n) => {
             // The length check first: the pattern is never run on a long page-supplied string.

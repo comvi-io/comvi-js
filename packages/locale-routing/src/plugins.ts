@@ -63,7 +63,10 @@ export interface ContinuedInfo {
 
 /** What one plugin adds. */
 export interface RoutingHooks {
-  /** `U` of the design (validation and `resolvePath`), when the plugin widens it */
+  /**
+   * The locales that share the one unprefixed route table (validation and `resolvePath`), when
+   * the plugin widens it
+   */
   readonly unprefixed?: readonly string[];
   /** point 1 */
   readonly scope?: (request: RequestInfo) => RequestScope;

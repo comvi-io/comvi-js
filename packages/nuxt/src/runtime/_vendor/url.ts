@@ -90,7 +90,7 @@ export function prefixUse(mode: LocalePrefixMode, isDefault: boolean): PrefixUse
 export const hasPrefixes = (mode: LocalePrefixMode): boolean => prefixUse(mode, false) === 1;
 
 /**
- * Step 4 of the routing rules and `redirectOn` apply: the mode has a public unprefixed
+ * The implied default locale and `redirectOn` apply: the mode has a public unprefixed
  * default beside prefixed locales (`as-needed`, `prefix-and-default`). Read from
  * {@link prefixUse}.
  */
@@ -98,7 +98,7 @@ export const impliesDefault = (mode: LocalePrefixMode): boolean =>
   prefixUse(mode, true) !== 1 && hasPrefixes(mode);
 
 /**
- * `U` of the design: the locales that share the one unprefixed route table, every locale
+ * The locales that share the one unprefixed route table, every locale
  * under `never` (the domains plugin adds their defaults); `undefined` otherwise. The SAME list goes
  * to `validatePathnames` (`opts.unprefixed`) and `resolvePath` (`unprefixed`).
  */
@@ -129,12 +129,12 @@ export interface RoutingShape {
    */
   readonly locales?: readonly string[];
   /**
-   * The routing rules, stage 5: `true` ends every generated URL with one `/` (a prefixed
+   * `true` ends every generated URL with one `/` (a prefixed
    * root is `/de/`; no slash after a last segment with a literal dot), `false` with none;
    * unset keeps the slash as written.
    */
   readonly trailingSlash?: boolean;
-  /** The routing rules: the custom prefix a URL of a locale carries in place of its code. */
+  /** The custom prefix a URL of a locale carries in place of its code. */
   readonly localePrefixes?: LocalePrefixes;
 }
 
@@ -166,8 +166,8 @@ const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): bool
   prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1;
 
 /**
- * The operation a request's OWN URL is judged by (the design, "incoming prefix under use
- * 2"): `1` keeps the prefix the request carries, so it is answered where it stands (200, no
+ * The operation a request's OWN URL is judged by (an incoming prefix where `prefixUse` is
+ * 2): `1` keeps the prefix the request carries, so it is answered where it stands (200, no
  * redirect), when the prefix names the selected locale and that locale has both URLs at the
  * destination (`prefixUse` 2: the default under `prefix-and-default`); else `0`, the public
  * URL. The adapter passes it to {@link finishUrl} for the URL it compares the request with:
@@ -221,14 +221,14 @@ export function cleanPath(path: string): string {
 }
 
 /**
- * Stages 0–6 of the design on a prefix-less wire pathname (from `pathOf`, an unmapped
- * href, or the Nuxt router): 0–1 {@link cleanPath} (dot segments resolved, THEN the leading
- * slash collapse); 4 the prefix, by the operation and {@link prefixUse} (a named switch
- * forces it where the mode has prefixes; a prefixed root is the bare prefix), one encoded
- * segment or none (empty, whitespace, `.`, `..`), joined only after the path is clean, so no
- * `..` can leave it; 5 the trailing slash; 6 the destination's origin. So no relative result
- * leaves the origin or the prefix. Stage 5 is `routing.trailingSlash`: unset, the slash
- * as written.
+ * The URL of a prefix-less wire pathname (from `pathOf`, an unmapped href, or the Nuxt
+ * router), in order: {@link cleanPath} (dot segments resolved, THEN the leading slash
+ * collapse); the prefix, by the operation and {@link prefixUse} (a named switch forces it
+ * where the mode has prefixes; a prefixed root is the bare prefix), one encoded segment or
+ * none (empty, whitespace, `.`, `..`), joined only after the path is clean, so no `..` can
+ * leave it; the trailing slash; the destination's origin. So no relative result leaves the
+ * origin or the prefix. The trailing slash is `routing.trailingSlash`: unset, the slash as
+ * written.
  */
 export function finishUrl(
   routing: RoutingShape,
@@ -274,7 +274,7 @@ export function suffixFor(
 const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 
 /**
- * Stages 2–6 of the design for a page identity: its URL in `locale` ({@link pathIn}),
+ * The URL of a page identity: its URL in `locale` ({@link pathIn}),
  * prefixed by {@link finishUrl}; `""` when it has none there (the page is `false` in the
  * locale, or its URL there is another page's). A page outside i18n (`false`) has
  * one URL, its key path, never prefixed, for navigation (`op` 0); a named switch to it
@@ -428,7 +428,7 @@ function samePage(a: PageRef, b: PageRef): boolean {
 }
 
 /**
- * Stages 0–7 of the design for an href the app wrote: an external, `?`- or `#`-only
+ * The URL of an href the app wrote: an external, `?`- or `#`-only
  * href comes back unchanged; a path the map knows becomes {@link pageUrl} (`""` when the
  * page has no URL in `locale`; `values`: translated parameter values); any other path
  * goes through {@link finishUrl}; then {@link suffixFor}. A string href is concrete: its

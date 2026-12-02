@@ -115,6 +115,19 @@ test("scanTarball: every process reference the release review found is caught, i
     "the locales that share one table (B.1 `U`)",
     "in its one order (D.5):",
     "// S2: an unprefixed URL",
+    "Stages 0–6 of the design on a prefix-less path",
+    "`U` of the routing contract, the core's own list",
+    "the plan says the cookie stays",
+    "deserialized again: probe F.1 #7",
+    "readable: probe #4 saw it",
+    "a plain `{x}` is always text (04.11.2026);",
+    "the first review found it",
+    "the second review asked for it",
+    "the third review said so",
+    "per the orchestrator",
+    "the executor's report",
+    "see REV3 S1",
+    "FIX-r3 item 9",
   ];
   const files = Object.fromEntries(samples.map((s, i) => [`dist/s${i}.d.ts`, `/** ${s} */\n`]));
   const { tgz, cleanup } = await fixtureTarball({
@@ -145,6 +158,10 @@ test("scanTarball: user-facing text a README and a declaration need is not a pro
     "Opens in Next 16 (Turbopack) and Next 15.5 (webpack); TypeScript (5.6 or newer).",
     "`nuxt generate` (checked on Nuxt 3.21 and 4.6): pages outside i18n",
     "`localePrefix` per domain is `later` (0.8 rejects it).",
+    "On Nuxt 3.10: the module reads page meta.",
+    "Vue 3.5: `useId` is stable.",
+    "Checked with (TypeScript 5.9, 6.0) in strict mode.",
+    "It runs in the reactive owner's scope (Solid's `createRoot`).",
   ].join("\n");
   const { tgz, cleanup } = await fixtureTarball({
     "README.md": text,

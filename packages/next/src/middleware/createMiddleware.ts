@@ -244,7 +244,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       ) || selectLocale(config, pathname, read, pathSlugLocale, { scope: scope.scope });
     const custom = selected.via === "custom";
     let { locale } = selected;
-    // The design steps 4 and 6: the rest of the path is READ in the prefix's locale
+    // The rest of the path is READ in the prefix's locale
     // (else the selected one) and ANSWERED in the selected one. The core returns the page's
     // fixed point, whose public URL needs no further redirect, so there is one at most. Under
     // `never` it also reads the other locales' records of the one unprefixed table.

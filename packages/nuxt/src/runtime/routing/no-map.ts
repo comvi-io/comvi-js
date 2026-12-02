@@ -30,7 +30,7 @@ export const namedUrl = (): undefined => undefined;
 export const checkParams = (): void => {};
 export const isMapped = (): boolean => false;
 export const publicPath = (_page: unknown, path: string): string => path;
-/** One trailing slash is no other URL (the routing contract: never a redirect for a slash alone). */
+/** One trailing slash is no other URL (never a redirect for a slash alone). */
 const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 export const settle = (
   _r: unknown,

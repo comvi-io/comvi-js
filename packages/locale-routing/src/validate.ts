@@ -198,8 +198,8 @@ export function intersects(a: Template, b: Template): boolean {
 }
 
 /**
- * Check a `pathnames` map against the grammar of the routing rules and the rules of
- * the design, and throw the first violation, naming the key, the locale and, for a
+ * Check a `pathnames` map against the grammar of its keys and values and the rules between
+ * entries, and throw the first violation, naming the key, the locale and, for a
  * pair, the other entry. Without `opts` (an adapter that does not route `[param]`
  * segments yet) a bracket throws `later`, never read as literal text.
  *

@@ -11,7 +11,7 @@
  *   next lone `'` (or the end of the text; an unterminated quote is not an error).
  *   Any other `'` is literal.
  * - `{name}` prints a parameter as `String(value)`, never through Intl (fmt.ts) — a
- *   function or an object (a framework node) too: a plain `{x}` is always text (04.11.2026);
+ *   function or an object (a framework node) too: a plain `{x}` is always text;
  *   `{name, plural|selectordinal|select, …}` is handled by icu.ts. Every other
  *   argument type (`number`, `date`, `time`, …) is a `syntax` error.
  * - `#` is the plural count only in the immediate sub-message of a plural or

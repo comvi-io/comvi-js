@@ -202,8 +202,8 @@ export function resetCommittedLocale(): void {
 /**
  * The `pathnames` map this document saw last, with its JSON. The core compiles a map once
  * per object, but Next hands this provider a NEW object with the same content after a
- * locale switch (the `[locale]` layout renders again and its props are deserialized again:
- * probe F.1 #7). The first object with that content is kept, so the map compiles once.
+ * locale switch (the `[locale]` layout renders again and its props are deserialized again).
+ * The first object with that content is kept, so the map compiles once.
  */
 let lastMap: { json: string; map: Pathnames } | undefined;
 

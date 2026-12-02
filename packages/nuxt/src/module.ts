@@ -158,7 +158,7 @@ const REMOVED: Record<string, string> = {
   fallbackLanguage: "`fallbackLocale`",
 };
 
-/** `comvi` keys besides the routing ones (the routing contract: unknown keys are errors). */
+/** `comvi` keys besides the routing ones (unknown keys are errors). */
 const MODULE_KEYS: readonly string[] = [
   ...NUXT_ROUTING_KEYS,
   "head",
@@ -313,8 +313,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       return undefined;
     };
     // The directories `comvi.i18n` is looked up in, layer by layer in Nuxt's order (the app
-    // first: its srcDir, then its rootDir; a layer's the same). Routing contract the first
-    // layer that has the file wins; factories are not merged.
+    // first: its srcDir, then its rootDir; a layer's the same). The first layer that has the
+    // file wins; factories are not merged.
     const lookup = [
       [nuxt.options.srcDir, nuxt.options.rootDir],
       ...layers.slice(1).map((layer) => {
@@ -395,9 +395,10 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const domains = options.domains?.length ? options.domains : undefined;
     // an option that does nothing is an error, not a silent no-op
     checkTrust(options.trustForwardedHost, domains);
-    // `U` of the routing contract, the core's own list: every locale under `never`; with
-    // domains, the top default and each domain's default where they have an unprefixed URL;
-    // none otherwise (the default locale under `as-needed` has its own records).
+    // The locales that share the one unprefixed route table, the core's own list: every
+    // locale under `never`; with domains, the top default and each domain's default where they
+    // have an unprefixed URL; none otherwise (the default locale under `as-needed` has its own
+    // records).
     const unprefixed = unprefixedOf({
       locales: localeCodes,
       defaultLocale: options.defaultLocale,
