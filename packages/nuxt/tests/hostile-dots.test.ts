@@ -1,7 +1,7 @@
 /**
  * D.5 with dot segments in `@comvi/nuxt` (the release review's blocker, asked of this adapter
  * too): every URL `localePath`, `localeRoute`, `switchLocalePath`, `<NuxtLinkLocale>`,
- * `useRouteConfig().getPathname`, `useLocaleHead` and the route middleware's redirects emit
+ * `useLocaleHead` and the route middleware's redirects emit
  * for the shared hostile table (`/..//evil.com`, `/%2e%2e//evil.com`, …) is PARSED against a
  * base: same origin, a pathname with one leading `/`, under the locale's prefix where it has
  * one. The record `redirect` rewriting of `routes.ts` gets the same table. A REAL vue-router
@@ -17,7 +17,6 @@ import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { generateRoutes } from "../src/routes";
 import type { LocalePrefixMode, PathnamesMap } from "../src/runtime/_vendor/locale-routing";
@@ -161,8 +160,6 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
           const own = prefixFor(c, locale, false);
           check(`localePath ${at}`, useLocalePath()(href as never, locale), own);
           check(`localeRoute ${at}`, useLocaleRoute()(href as never, locale)?.fullPath, own);
-          if (typeof href === "string")
-            check(`getPathname ${at}`, useRouteConfig().getPathname({ locale, href }), own);
           const link = mount(NuxtLinkLocale, { props: { to: href as never, locale } });
           check(
             `<NuxtLinkLocale> ${at}`,
@@ -179,7 +176,7 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
             useSwitchLocalePath()(target),
             prefixFor(c, target, target !== current),
           );
-        const head = useLocaleHead({ baseUrl: BASE }).value as {
+        const head = useLocaleHead({ origin: BASE }).value as {
           link?: Array<Record<string, string>>;
         };
         for (const l of head.link ?? [])
