@@ -152,11 +152,14 @@ function runWatch(options: GenerateOptions): void {
   // Keep the process alive: a second watcher of the same file holds nothing but an
   // unref'd timer while it waits to take over.
   const keepAlive = setInterval(() => undefined, 2 ** 30);
+  // `watch()` may call `onFatal` before it returns (a directory it cannot open): the watcher is
+  // closed only once it exists; the rest is the command's own.
+  const held: { watcher?: ReturnType<typeof watch> } = {};
   const close = () => {
     clearInterval(keepAlive);
     process.removeListener("SIGINT", stop);
     process.removeListener("SIGTERM", stop);
-    watcher.close();
+    held.watcher?.close();
   };
   // SIGTERM too: Docker, systemd and CI runners stop processes with it.
   const stop = () => {
@@ -164,7 +167,7 @@ function runWatch(options: GenerateOptions): void {
     console.log("\n✓ Stopped watching");
     process.exit(0);
   };
-  const watcher = watch({
+  const watcher = (held.watcher = watch({
     ...options,
     // A refused key or an unwatchable directory cannot recover: stop instead of watching nothing.
     onFatal: (error) => {
@@ -176,7 +179,7 @@ function runWatch(options: GenerateOptions): void {
         error instanceof PlatformError ? exitCodeFor(toCliError(error)) : EXIT_VALIDATION,
       );
     },
-  });
+  }));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   void watcher.ready.then(() => {

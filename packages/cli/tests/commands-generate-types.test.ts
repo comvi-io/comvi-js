@@ -424,8 +424,12 @@ describe("comvi typegen", () => {
         .catch((error) => {
           if (!(error instanceof ExitSignal)) throw error;
         });
-      await vi.waitFor(() => expect(exits.codes).toEqual([4]));
+      // The first code is the one that ships (the stub returns; a real exit does not).
+      await vi.waitFor(() => expect(exits.codes[0]).toBe(4));
       expect(output.stderr).toContain("Cannot watch");
+      // The command's own final diagnostic, not an exit reached through another path.
+      expect(output.stderr).toContain("✗ Watch stopped:");
+      expect(output.stderr).not.toContain("ReferenceError");
       expect(process.listenerCount("SIGINT")).toBe(0);
     });
 
