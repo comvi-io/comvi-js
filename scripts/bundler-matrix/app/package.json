@@ -2,7 +2,7 @@
   "name": "bundler-matrix-app",
   "private": true,
   "type": "module",
-  "description": "Standalone consumer fixture for the pack-based bundler-matrix gate. NOT part of the pnpm workspace: installed with npm at runtime so the packed @comvi tarballs resolve exactly like a published install (run.mjs adds the tarballs with `npm install --no-save`). rolldown is PINNED via overrides: 1.2.7 (2026-09-02) shipped without its native binding packages and breaks every fresh install; drop the override once upstream publishes working bindings.",
+  "description": "Standalone consumer fixture for the pack-based bundler-matrix gate. NOT part of the pnpm workspace: installed with npm at runtime so the packed @comvi tarballs resolve exactly like a published install (run.mjs adds the tarballs with `npm install --no-save`). vite and rolldown are PINNED to the pair the workspace builds with (vite 8.3.5, rolldown 1.2.15): rolldown 1.2.7 shipped without its native binding packages, and vite 8.4 needs rolldown 1.3, so a range drifts into a broken pair on a fresh install.",
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "next": "file:stubs/next",
@@ -10,12 +10,12 @@
     "react-dom": "^19.0.0",
     "solid-js": "^1.9.12",
     "svelte": "^5.55.1",
-    "vite": "^8.0.3",
+    "vite": "8.3.5",
     "vue": "^3.5.13",
     "webpack": "^5.94.0",
     "webpack-cli": "^5.1.4"
   },
   "overrides": {
-    "rolldown": "1.2.6"
+    "rolldown": "1.2.15"
   }
 }
