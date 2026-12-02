@@ -52,6 +52,14 @@ export const HOSTILE_HREFS: readonly string[] = [
   "/de/../..//evil.com",
   "/de/%2e%2e//evil.com",
   "/de/./..//evil.com",
+  // A URL parser trims trailing C0 controls and spaces first, so a dot segment followed by one
+  // is a dot segment to the browser.
+  "/.. ",
+  "/. ",
+  "/.%2e\u0000",
+  "/a/..\u001f",
+  "/..\u0000 \u0007",
+  "/x/.%2E \u0000",
 ];
 
 /** Object hrefs (Next's URL object, Nuxt's route location): a pathname plus a suffix. */
