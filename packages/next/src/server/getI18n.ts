@@ -41,7 +41,7 @@ const node = (r: any): any => (r.map ? createElement(Fragment, null, ...r) : r);
  */
 export interface NextI18nOptions extends Omit<
   I18nOptions,
-  "locale" | "catalogs" | "serverNow" | "plugins" | "timeZone"
+  "locale" | "catalogs" | "serverNow" | "plugins" | "timeZone" | "now"
 > {
   /** The supported locales; any other one is `notFound()`. */
   locales: readonly string[];
@@ -193,6 +193,10 @@ type ServerNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined
 export function createGetI18n<const NS extends readonly string[] = readonly string[]>(
   options: NextI18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
 ): GetI18n {
+  if ("now" in options)
+    throw new TypeError(
+      "[@comvi/next] `now` is not an option of createGetI18n: it runs once per server, so a clock given here would be every request's. A server render formats relative time at the request's time.",
+    );
   const { locales, defaultLocale, loader, ...rest } = options;
   /**
    * One load per (request, locale, namespace), shared by the request's instances. Its own
@@ -206,8 +210,9 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
   const instance = cache((locale: string, nss: string): Promise<I18n> => {
     const i18n = createI18n({
       // The request's clock, taken without `Date.now()`: Next 16 `cacheComponents` stops a
-      // prerender that reads it. Under it, a relative time rendered on the server is the
-      // prerender's time until the browser hydrates. The app's own `now` wins.
+      // prerender that reads `Date()`, `Date.now()` or `new Date()`, so this is the one clock a
+      // render may read. Under it, a relative time rendered on the server is the prerender's
+      // time until the browser hydrates.
       now: Math.round(performance.timeOrigin + performance.now()),
       ...rest,
       locale,

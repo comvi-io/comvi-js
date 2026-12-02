@@ -176,9 +176,16 @@ describe("createGetI18n", () => {
     expect(new Set(signals).size).toBe(signals.length);
   });
 
-  it("the app's own now wins over the request's clock", async () => {
-    const get = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC", now: 5 });
-    expect(handover((await get({ locale: "en" })).i18n).serverNow).toBe(5);
+  it("`now` is not an option: createGetI18n runs once per server, so a clock given there would be every request's", () => {
+    expect(() =>
+      createGetI18n({
+        locales: ["en"],
+        defaultLocale: "en",
+        timeZone: "UTC",
+        // @ts-expect-error -- not an option of the server helper
+        now: 5,
+      }),
+    ).toThrow(/`now` is not an option of createGetI18n[^]*the request's time/);
   });
 
   it("two requests share no instance and no state, in parallel too", async () => {

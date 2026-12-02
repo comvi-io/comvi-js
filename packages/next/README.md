@@ -190,9 +190,11 @@ export function generateStaticParams() {
 }
 ```
 
-The request's instance takes its clock without `Date.now()`, which a prerender may not read, so a
-relative time rendered on the server is the prerender's time until the page hydrates; pass `now`
-to `createGetI18n` to choose it yourself.
+A server-rendered relative time is the request's time. The request's instance takes that clock
+from `performance` (`timeOrigin + now()`), not `Date.now()`, which a prerender under
+`cacheComponents` may not read; under it a relative time rendered on the server is the
+prerender's time until the page hydrates. `createGetI18n` takes no `now`: it runs once per
+server, so a clock given there would be every request's.
 
 ## Use in components
 
