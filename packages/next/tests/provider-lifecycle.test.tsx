@@ -517,6 +517,9 @@ describe("the locale is Next's (rule 13–14)", () => {
     expect(seen.get("q")![0].locale).toBe("en");
     expect(seen.get("q")![0]).not.toBe(seen.get("p")![0]);
     expect(warned(warn, "detect()")).toHaveLength(1);
+    expect(warned(warn, "detect()")[0]![0]).toBe(
+      "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`createMiddleware({ ...routing, localeDetection })`). persist() and devtools() work as usual.",
+    );
   });
 
   it("D20: setLocale() on the owner's instance warns once; a nested provider of the old locale isolates on it", async () => {

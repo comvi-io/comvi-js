@@ -78,7 +78,7 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
         else if (__DEV__ && !warnedDetect) {
           warnedDetect = true;
           console.warn(
-            "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`localeDetection` in defineRouting). persist() and devtools() work as usual.",
+            "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`createMiddleware({ ...routing, localeDetection })`). persist() and devtools() work as usual.",
           );
         }
     } catch (e) {
