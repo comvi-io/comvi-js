@@ -1,7 +1,14 @@
 import type { H3Event } from "h3";
 import { getCookie, getHeader, getQuery } from "h3";
 import { createI18n, type I18n, type NsArg, type RichParts } from "@comvi/core";
-import type { BareCall, NotDeclared, NsOf, TFor, U2I } from "@comvi/core/internal";
+import {
+  reporter,
+  type BareCall,
+  type NotDeclared,
+  type NsOf,
+  type TFor,
+  type U2I,
+} from "@comvi/core/internal";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
 import { hosts } from "#comvi/hosts";
@@ -9,6 +16,9 @@ import { routing } from "#comvi/routing";
 import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
+
+// A Nitro route loads no Nuxt plugin: its reports name the package the app installed too.
+reporter("@comvi/nuxt");
 
 /**
  * The options of `useTranslation(event, options)`. `NS` is the namespace of `t()`: with

@@ -140,6 +140,23 @@ describe("the plugin on the server", () => {
   });
 });
 
+describe("reports name the package the app installed", () => {
+  beforeEach(() => vi.stubGlobal("__COMVI_TEST_SERVER__", true));
+
+  it("a failed load prints [@comvi/nuxt], not the Vue binding's name", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await run({
+      event: { context: {} },
+      url: "/uk",
+      loader: () => Promise.reject(new Error("down")),
+    });
+    const lines = error.mock.calls.map((c) => String(c[0]));
+    error.mockRestore();
+    expect(lines.some((l) => l.startsWith("[@comvi/nuxt] load_failed"))).toBe(true);
+    expect(lines.filter((l) => l.startsWith("[@comvi/vue]"))).toEqual([]);
+  });
+});
+
 describe("the snapshot and the inline comvi.messages", () => {
   beforeEach(() => vi.stubGlobal("__COMVI_TEST_SERVER__", true));
 

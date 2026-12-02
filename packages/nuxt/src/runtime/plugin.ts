@@ -7,6 +7,7 @@ import {
 } from "#app";
 import { createI18n, useI18n, type VueI18n } from "@comvi/vue";
 import { handover, type Handover } from "@comvi/core/ssr";
+import { reporter } from "@comvi/core/internal";
 import { config, options } from "#build/comvi.options";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
@@ -17,6 +18,9 @@ import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
 import { routing as baked } from "#build/comvi.routing";
+
+// Reports name the package the app installed (loaded after `@comvi/vue`, so this name wins).
+reporter("@comvi/nuxt");
 
 /**
  * The instance of the app: one per request on the server, one per page load in the

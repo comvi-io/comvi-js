@@ -4,6 +4,7 @@ import { createApp, eventHandler, toNodeListener } from "h3";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createI18n, type Loader } from "@comvi/core";
+import { reporter } from "@comvi/core/internal";
 import { mockRuntimeConfig, resetMocks } from "./mocks/nuxt-app";
 import { setComviOptions } from "./mocks/comvi-options";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -54,6 +55,12 @@ beforeEach(() => {
   resetMocks();
   Object.assign(mockRuntimeConfig.public.comvi, structuredClone(routing));
   setComviOptions({ fallbackLocale: "en" }, () => ({ loader }));
+});
+
+describe("reports from a Nitro route", () => {
+  it("name the package the app installed: the server utility sets the reporter to @comvi/nuxt", () => {
+    expect(reporter()).toBe("@comvi/nuxt");
+  });
 });
 
 describe("useTranslation(event)", () => {
