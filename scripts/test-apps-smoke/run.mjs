@@ -1401,6 +1401,21 @@ const APPS = {
   },
 };
 
+// The floor of `@comvi/next`'s `react` peer (`^19.0.0`): both Next majors' stands on exactly
+// React 19.0.0, installed outside the workspace from the packed `@comvi/next`, with every
+// build, check and spec of the stand they copy.
+for (const from of ["next", "next16"])
+  APPS[`${from}-react-floor`] = {
+    ...APPS[from],
+    sameSrcAs: "next",
+    floor: {
+      from,
+      pkg: "@comvi/next",
+      pins: { react: "19.0.0", "react-dom": "19.0.0" },
+      overrides: {},
+    },
+  };
+
 /**
  * The stands a default run leaves out (`floor`: installed outside the workspace from packed
  * tarballs), split by the Node major each proves: `node22` must run on Node 22, `current` on
@@ -1826,6 +1841,13 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
       problems.push(`${where} pins ${app.framework}@${pinned} but ${version} is installed`);
     }
   }
+  // A floor stand's other pins (React's floor) are what it proves too: installed exactly.
+  for (const [dep, wanted] of Object.entries(app.floor?.pins ?? {})) {
+    if (dep === app.framework || dep === "@nuxt/schema") continue;
+    const installed = installedVersion(dir, dep);
+    if (installed !== wanted)
+      problems.push(`${where} pins ${dep}@${wanted} but ${installed ?? "none"} is installed`);
+  }
   // An override is part of the configuration a floor stand proves: the one installed must be it.
   for (const [dep, wanted] of Object.entries(app.floor?.overrides ?? {})) {
     const installed = installedVersion(dir, dep);
@@ -2078,7 +2100,8 @@ async function buildFloors(names) {
     for (const [dep, spec] of Object.entries(manifest.dependencies ?? {}))
       if (spec.startsWith("workspace:")) add(dep);
   };
-  add("@comvi/nuxt");
+  const pkgOf = (name) => APPS[name].floor.pkg ?? "@comvi/nuxt";
+  for (const name of names) add(pkgOf(name));
   const tarballs = path.join(FLOORS_ROOT, "tarballs");
   fs.rmSync(tarballs, { recursive: true, force: true });
   fs.mkdirSync(tarballs, { recursive: true });
@@ -2092,8 +2115,9 @@ async function buildFloors(names) {
   try {
     fs.rmSync(path.join(FLOORS_ROOT, "locales"), { recursive: true, force: true });
     copyTree(LOCALES, path.join(FLOORS_ROOT, "locales"));
-    const nuxtVersion = closure.find((p) => p.name === "@comvi/nuxt").version;
     for (const name of names) {
+      const pkg = pkgOf(name);
+      const pkgVersion = closure.find((p) => p.name === pkg).version;
       const { floor } = APPS[name];
       const dir = appDir(name);
       fs.rmSync(dir, { recursive: true, force: true });
@@ -2124,7 +2148,7 @@ async function buildFloors(names) {
         type: "module",
         packageManager: PINNED_PNPM,
         scripts: source.scripts,
-        dependencies: { ...pin(source.dependencies), "@comvi/nuxt": nuxtVersion },
+        dependencies: { ...pin(source.dependencies), [pkg]: pkgVersion },
         devDependencies: pin(source.devDependencies),
         pnpm: { overrides: floor.overrides },
       };
@@ -2133,7 +2157,11 @@ async function buildFloors(names) {
         path.join(dir, ".npmrc"),
         FLOOR_NPMRC + isolatedCache(dir) + scopeRegistryLine(registry.url),
       );
-      const env = tempInstallEnv(process.env, { CI: "1", ...NUXT_ENV, ...floor.env });
+      const env = tempInstallEnv(process.env, {
+        CI: "1",
+        ...(APPS[name].kind === "next" ? NEXT_ENV : NUXT_ENV),
+        ...floor.env,
+      });
       console.log(`test-apps-smoke: installing the ${name} stand in ${dir}`);
       const install = await run("pnpm", ["install", "--no-frozen-lockfile", "--ignore-workspace"], {
         cwd: dir,
@@ -2141,11 +2169,12 @@ async function buildFloors(names) {
         stdio: "inherit",
       });
       if (install.status !== 0) throw new Error(`install of the ${name} stand failed`);
-      assertLocalResolutions(
-        fs.readFileSync(path.join(dir, "pnpm-lock.yaml"), "utf8"),
-        ["@comvi/nuxt"],
-        { installDir: dir, packages: closure },
-      );
+      assertLocalResolutions(fs.readFileSync(path.join(dir, "pnpm-lock.yaml"), "utf8"), [pkg], {
+        installDir: dir,
+        packages: closure,
+      });
+      // A Next stand is built below with its variants, as the workspace's Next stands are.
+      if (APPS[name].kind === "next") continue;
       // Builds that must fail with a code (fix round S1: an array option from two layers), before
       // the good build, which owns `.output`.
       for (const bad of floor.mustFail ?? []) {
@@ -2497,7 +2526,7 @@ async function main() {
     const filters = args.only.flatMap((name) => [
       "--filter",
       APPS[name].floor
-        ? "@comvi/nuxt..."
+        ? `${APPS[name].floor.pkg ?? "@comvi/nuxt"}...`
         : APPS[name].kind === "next"
           ? `@test-apps/${name}^...`
           : `@test-apps/${name}`,
@@ -2523,7 +2552,7 @@ async function main() {
       }
     }
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
-      const dir = path.join(ROOT, "test-apps", name);
+      const dir = appDir(name);
       if (APPS[name].scaffold) {
         // The scaffold-shaped app: one build, as its user runs it.
         fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });

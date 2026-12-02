@@ -584,3 +584,30 @@ test("smokeSlot: two worktrees get different fixed ports and floors directories;
     for (const port of [s.mock, s.domains, s.d1]) assert.ok(port >= 40000 && port < 49152, port);
   }
 });
+
+test("preflight: a floor stand's other pin (React's floor) not installed exactly → a problem; installed → none", () => {
+  const app = {
+    ...FLOOR_APP,
+    floor: { ...FLOOR_APP.floor, pins: { nuxt: "4.0.0", react: "19.0.0" } },
+  };
+  const dir = floorStandWith({ nuxt: "4.0.0", nitropack: "2.12.9" });
+  const react = path.join(dir, "node_modules", "react");
+  fs.mkdirSync(react, { recursive: true });
+  fs.writeFileSync(path.join(react, "package.json"), JSON.stringify({ version: "19.3.1" }));
+  assert.deepEqual(preflight("nuxt4-floor", app, dir, "22.22.3"), [
+    "the nuxt4-floor stand pins react@19.0.0 but 19.3.1 is installed",
+  ]);
+  fs.writeFileSync(path.join(react, "package.json"), JSON.stringify({ version: "19.0.0" }));
+  assert.deepEqual(preflight("nuxt4-floor", app, dir, "22.22.3"), []);
+});
+
+test("the react peer floor of @comvi/next is a floor stand on both Next majors, run on the current Node", async () => {
+  const { floorStands } = await import("./run.mjs");
+  const next = JSON.parse(
+    fs.readFileSync(new URL("../../packages/next/package.json", import.meta.url), "utf8"),
+  );
+  const floor = next.peerDependencies.react.replace(/^\^/, "");
+  assert.ok(floorStands().current.includes("next-react-floor"));
+  assert.ok(floorStands().current.includes("next16-react-floor"));
+  assert.equal(floor, "19.0.0");
+});
