@@ -261,3 +261,24 @@ describe("5.4: the middleware", () => {
     },
   );
 });
+
+describe("5.4: the cookie rule reads the cookie locale at its destination", () => {
+  // The same case as the browser's rule in `domains-cookie-rule.test.tsx`: `de` is b.test's
+  // unprefixed default, so `/[section]/info` with section "en" has no `de` URL (`/en/info`
+  // reads as the `en` prefix). Landing on its `fr` URL keeps the `de` cookie.
+  it("a.test/fr/en/info with cookie de: no write", () => {
+    const config: MiddlewareConfig = {
+      locales: ["en", "fr", "de"],
+      defaultLocale: "en",
+      pathnames: { "/[section]/info": {} },
+      domains: [
+        { domain: "a.test", defaultLocale: "en", locales: ["en", "fr"] },
+        { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+      ],
+      use: [domains()],
+    };
+    const r = hit(config, "/fr/en/info", "a.test", { cookie: "de" });
+    expect(r.location).toBeNull();
+    expect(r.cookie).toBeNull();
+  });
+});

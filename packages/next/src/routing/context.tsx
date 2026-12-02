@@ -95,7 +95,9 @@ export interface RoutingProviderProps {
  * the cookie's locale keeps it, unless the navigation came from another locale of the same
  * page). Its module (`client/MapCookieRule`, the pathnames matcher with it) is a client
  * reference the server provider renders only when the routing has a map, and sets this on
- * import: an app without `pathnames` ships none of it.
+ * import: an app without `pathnames` ships none of it. With domains it reads the cookie locale
+ * at its destination and the page with the shared unprefixed locales (`dest`), as the
+ * middleware does.
  */
 export type MapCookieRule = (
   routing: Routing,
@@ -105,6 +107,7 @@ export type MapCookieRule = (
   previous: string,
   previousPath: string | undefined,
   given: readonly LocaleParamsEntry[],
+  dest: RoutingDest | null | undefined,
 ) => boolean;
 let mapRule: MapCookieRule | undefined;
 /** Set by `client/MapCookieRule` when it is imported. */
@@ -128,6 +131,7 @@ export function cookieAfterNavigation(
   pathname: string,
   previousPath?: string,
   cookie?: string,
+  dest?: RoutingDest | null,
 ): string | undefined {
   if (
     previous === undefined ||
@@ -137,7 +141,7 @@ export function cookieAfterNavigation(
     return undefined;
   return cookie === undefined ||
     !mapRule ||
-    mapRule(routing, locale, pathname, cookie, previous, previousPath, given)
+    mapRule(routing, locale, pathname, cookie, previous, previousPath, given, dest)
     ? locale
     : undefined;
 }
@@ -252,6 +256,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
       pathname,
       seen.prev,
       decides ? cookieValue(value) : undefined,
+      destination,
     );
     committed = locale;
     if (record) writeLocaleCookie(value, record);
