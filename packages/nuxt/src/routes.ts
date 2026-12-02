@@ -632,7 +632,8 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
  * Whether a route rule's path or glob (`/blog/**`, `/sitemap.xml`) can render a page of the app:
  * `paths` are the page records' paths (vue-router syntax, children joined), `prefixes` the
  * locale prefixes a rule may start with, `handlers` the routes of Nitro's server handlers (an
- * API route, a module's `/sitemap.xml`): a rule on one of those renders no page. With pages
+ * API route, a module's `/sitemap.xml`; a GET or any-method handler, not `/**`): a rule on one of
+ * those renders no page. With pages
  * switched off (`paths` undefined) every other path renders `app.vue`.
  */
 export function pageRule(
@@ -680,7 +681,8 @@ export function pageRule(
     );
   const sample = (rule: string) => split(rule).map((segment) => segment.replace(/\*+/g, "x"));
   const literal = (t: readonly Token[]) => t.map((x) => (typeof x === "string" ? "x" : x.lit));
-  const handled = handlers.map(split);
+  // `/**` is Nuxt's own renderer (and any catch-all handler): it renders pages, so it exempts nothing
+  const handled = handlers.map(split).filter((h) => h.length !== 1 || h[0] !== "**");
   const pages = (paths ?? []).map(tokens);
   return (rule) => {
     if (handled.some((h) => glob(h, sample(rule)))) return false;

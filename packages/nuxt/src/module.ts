@@ -494,11 +494,17 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const notePages = (pages: NuxtPage[]) => {
       const paths: string[] = [];
       const walk = (list: NuxtPage[], parent: string) => {
+        const join = (p: string) => (p.startsWith("/") ? p : `${parent.replace(/\/$/, "")}/${p}`);
         for (const page of list) {
-          const path = page.path.startsWith("/")
-            ? page.path
-            : `${parent.replace(/\/$/, "")}/${page.path}`;
-          paths.push(path);
+          const path = join(page.path);
+          // an alias renders the same page
+          paths.push(
+            path,
+            ...([] as unknown[])
+              .concat(page.alias ?? [])
+              .filter((a): a is string => typeof a === "string")
+              .map(join),
+          );
           walk(page.children ?? [], path);
         }
       };
@@ -608,9 +614,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     type NitroLike = {
       options: Parameters<typeof checkStatic>[0] & {
         static?: boolean;
-        handlers?: readonly { route?: string }[];
+        handlers?: readonly { route?: string; method?: string }[];
       };
-      scannedHandlers?: readonly { route?: string }[];
+      scannedHandlers?: readonly { route?: string; method?: string }[];
       hooks: { hook(name: string, fn: (arg: never) => void): void };
     };
     // The page records' paths, once Nuxt has them (the module's own clones included): a route
@@ -626,7 +632,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
               pageRule(
                 pagesOff() ? undefined : (pagePaths ?? []),
                 localeCodes.map((l) => prefixOf(l, localePrefixes)),
+                // a handler for another method (`about.post.ts`) leaves GET to the page
                 [...(nitro.options.handlers ?? []), ...(nitro.scannedHandlers ?? [])]
+                  .filter((h) => !h.method || h.method.toLowerCase() === "get")
                   .map((h) => h.route)
                   .filter((r): r is string => !!r),
               ),

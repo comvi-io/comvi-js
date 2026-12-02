@@ -740,6 +740,56 @@ describe("domain_shared_render judges a rule by the routes it can render", () =>
     nitro.options.routeRules["/de/about"] = { swr: 60 };
     expect(thrown(() => before[0]!())?.code).toBe("domain_shared_render");
   });
+  // Three shapes where a rule on a real page slipped through: a page's alias is a page path; a
+  // handler for another method (`about.post.ts`) leaves GET to the page; Nuxt's own renderer is a
+  // `/**` handler and exempts nothing.
+  it.each([
+    ["a page's alias", [{ name: "new", path: "/new", alias: "/old" }], { "/old": { swr: 60 } }, []],
+    [
+      "a page beside a POST handler on its path",
+      [{ name: "about", path: "/about" }],
+      { "/about": { swr: 60 } },
+      [{ route: "/about", method: "post" }],
+    ],
+    [
+      "any page beside a /** handler",
+      [{ name: "about", path: "/about" }],
+      { "/about": { swr: 60 } },
+      [{ route: "/**" }],
+    ],
+  ])("%s: domain_shared_render", async (_, pages, routeRules, handlers) => {
+    const stub = await setup({ domains: D });
+    extendPagesHandler!(pages as NuxtPage[]);
+    const before: (() => unknown)[] = [];
+    const nitro = {
+      options: { static: false, routeRules, prerender: { routes: [] }, handlers },
+      hooks: {
+        hook: (name: string, fn: () => unknown) => name === "build:before" && before.push(fn),
+      },
+    };
+    stub.hooks.get("nitro:init")!(nitro);
+    expect(thrown(() => before[0]!())?.code).toBe("domain_shared_render");
+  });
+  it("a GET handler, or one for any method, on the rule's path still renders no page", async () => {
+    for (const handler of [{ route: "/about" }, { route: "/about", method: "GET" }]) {
+      const stub = await setup({ domains: D });
+      extendPagesHandler!([{ name: "about", path: "/about" }]);
+      const before: (() => unknown)[] = [];
+      const nitro = {
+        options: {
+          static: false,
+          routeRules: { "/about": { swr: 60 } },
+          prerender: { routes: [] },
+          handlers: [handler],
+        },
+        hooks: {
+          hook: (name: string, fn: () => unknown) => name === "build:before" && before.push(fn),
+        },
+      };
+      stub.hooks.get("nitro:init")!(nitro);
+      expect(thrown(() => before[0]!())).toBeUndefined();
+    }
+  });
   function checkStaticOf(nitro: Record<string, unknown>) {
     return checkStaticSync(nitro, D, isPage);
   }
