@@ -1109,6 +1109,7 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 | `link_origin`           | must be the app's origin (`https://example.com`) without `domains`, and absent with them: the `Link` header is never built from request headers                   |
 | `trust_without_domains` | has no effect without `domains`                                                                                                                                   |
 | `use_missing`           | is set, but `use` does not have the function that implements it: import it from the same entry and add it                                                         |
+| `use_unused`            | is in `use`, but the routing has none of the data it implements: add it, or remove the plugin                                                                     |
 | `no_url`                | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
 
 One code is this package's own:

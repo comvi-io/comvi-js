@@ -8,7 +8,7 @@ import type { RoutingPlugin } from "./plugins";
 // ---------------------------------------------------------------------------
 // The `Link` header: the alternates of the
 // page a continued response renders, as absolute URLs. Its own module: an app that does not
-// use it never imports it (Next: `createMiddleware({ ...routing, use: [...(routing.use ?? []),
+// use it never imports it (Next: `createMiddleware({ ...routing, use: [...routing.use,
 // alternateLinks({ origin })] })`; Nuxt: the module key). Middleware-only.
 // ---------------------------------------------------------------------------
 

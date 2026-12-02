@@ -227,3 +227,31 @@ describe("C4 (R4, CRITIC): README statements a user relies on", () => {
     );
   });
 });
+
+describe("domains() without domains data, and the caller's use list", () => {
+  it("use: [domains()] without `domains` is a configuration error (use_unused)", () => {
+    expect(() =>
+      defineRouting({ locales: ["en"], defaultLocale: "en", use: [domains()] } as RoutingConfig),
+    ).toThrow(expect.objectContaining({ code: "use_unused" }));
+  });
+  it("the hint of use_missing shows the call", () => {
+    expect(() =>
+      defineRouting({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }],
+      } as RoutingConfig),
+    ).toThrow("`use: [domains()]`");
+  });
+  it("the development build freezes a copy, never the caller's own array", () => {
+    const use = [domains()];
+    const routing = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }],
+      use,
+    } as RoutingConfig);
+    expect(Object.isFrozen(use)).toBe(false);
+    expect(routing.use).not.toBe(use);
+  });
+});

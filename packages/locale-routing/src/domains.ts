@@ -6,7 +6,7 @@ import { builtin } from "./brand";
 // ---------------------------------------------------------------------------
 // Domains: data in `routing.domains`,
 // behaviour in this module, which an app without domains never imports (zero bytes for the
-// unused: Next attaches it through `use: [domains]`, Nuxt's build template by the module key).
+// unused: Next attaches it through `use: [domains()]`, Nuxt's build template by the module key).
 // Pure functions: the host is passed in, the adapters read the request.
 // ---------------------------------------------------------------------------
 
@@ -98,7 +98,7 @@ export function domainsUnprefixed(
 }
 
 /**
- * The `domains` behaviour, for `use: [domains]` (Next) and the build template (Nuxt): before
+ * The `domains` behaviour, for `use: [domains()]` (Next) and the build template (Nuxt): before
  * selection, the host's scope and the destination of every URL of the request; the shared
  * unprefixed table of the domain defaults. Without `routing.domains` it does nothing.
  */

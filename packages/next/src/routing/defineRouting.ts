@@ -55,7 +55,8 @@ export function makeRouting(config: RoutingConfig): Routing {
     localeCookie: config.localeCookie ?? DEFAULT_LOCALE_COOKIE,
     pathnames: config.pathnames ?? {},
     // always a list, so `createMiddleware({ ...routing, use: [...routing.use, alternateLinks()] })`
-    use: config.use ?? [],
+    // a copy: the development build freezes the routing's list, never the caller's own array
+    use: Array.isArray(config.use) ? [...config.use] : (config.use ?? []),
     // Inert under `never` (no URL has a prefix), as the shared normalization drops it
     ...(localePrefixes &&
       Object.keys(localePrefixes).length > 0 &&

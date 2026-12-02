@@ -11,6 +11,7 @@ import {
   checkUse,
   checkStaticBuild,
   alternateLinks,
+  domains,
   validateDomains,
   checkRoutingOptions,
   compilePathnames,
@@ -139,7 +140,20 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
           PKG,
         ),
       message:
-        /`domains` is set, but `use` does not have the function that implements it: import it from the same entry and add it: `use: \[domains\]`\.$/,
+        /`domains` is set, but `use` does not have the function that implements it: import it from the same entry and add it: `use: \[domains\(\)\]`\.$/,
+    },
+  ],
+  use_unused: [
+    {
+      why: "the domains plugin in use without domains data",
+      run: () => checkUse({}, [domains], PKG),
+      message:
+        /`use\[0\]` \(domains\(\)\) is in `use`, but the routing has none of the data it implements: add it, or remove the plugin: add `domains`\.$/,
+    },
+    {
+      why: "an empty domains list is none",
+      run: () => checkUse({ domains: [] }, [domains], PKG),
+      message: /\(domains\(\)\) is in `use`/,
     },
   ],
   domain_default_false: [

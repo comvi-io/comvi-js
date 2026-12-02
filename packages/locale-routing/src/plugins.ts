@@ -10,8 +10,8 @@ import type { DomainConfig } from "./domains";
 // zero bytes for the unused): behaviour an app may not use lives in its own
 // module (`domains.ts`, `alternate-links.ts`) and reaches the middleware only as a value the
 // app imports: `use` is a key of the ROUTING object, so every URL producer and the
-// middleware read the same plugins. Next: `defineRouting({ …, domains, use: [domains] })` and
-// `createMiddleware({ ...routing, use: [...(routing.use ?? []), alternateLinks({ origin })] })`
+// middleware read the same plugins. Next: `defineRouting({ …, domains, use: [domains()] })` and
+// `createMiddleware({ ...routing, use: [...routing.use, alternateLinks({ origin })] })`
 // (`alternateLinks` is middleware-only); Nuxt's build template selects them by the module keys.
 // This file holds the types, the composer and the checks, no behaviour.
 // ---------------------------------------------------------------------------
@@ -130,7 +130,8 @@ export const ALTERNATE_LINKS_HINT =
  * each entry one of the built-in plugin values (by the internal brand); in the
  * ROUTING's `use` (`place: "routing"`, what the client sees) no middleware-only plugin
  * (`alternateLinks`: `use_place`); `domains` data without the `domains` plugin is
- * `use_missing` (the data stays in the routing, the behaviour is imported). Then each
+ * `use_missing` (the data stays in the routing, the behaviour is imported), the plugin without
+ * the data `use_unused`. Then each
  * plugin's configuration (`validateDomains`, {@link checkLinkOrigin}), in development and in the
  * build alike: the adapters call it where a build checks (Next: the server `defineRouting`).
  */
@@ -159,8 +160,12 @@ export function checkUse(
       throw routingError(pkg, "use_place", "`use[" + i + "]` (alternateLinks)");
   });
   const d = routing.domains;
-  if (Array.isArray(d) && d.length && !list.some((p) => p.name === "domains"))
-    throw routingError(pkg, "use_missing", "`domains`", ": `use: [domains]`");
+  const withData = Array.isArray(d) && d.length > 0;
+  const at = list.findIndex((p) => p.name === "domains");
+  if (withData && at < 0)
+    throw routingError(pkg, "use_missing", "`domains`", ": `use: [domains()]`");
+  if (!withData && at >= 0)
+    throw routingError(pkg, "use_unused", "`use[" + at + "]` (domains())", ": add `domains`");
   // each plugin's configuration, by its name: one place, not folded by `__DEV__`, so the build
   // phase checks it too; the plugin values (what a bundle ships) carry no check
   for (const p of list)
