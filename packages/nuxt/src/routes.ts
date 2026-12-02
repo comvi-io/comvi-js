@@ -633,9 +633,10 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
  * Whether a route rule's path or glob (`/blog/**`, `/sitemap.xml`) can render a page of the app:
  * `paths` are the page records' paths (vue-router syntax, children joined), `prefixes` the
  * locale prefixes a rule may start with, `handlers` the routes of Nitro's server handlers (an
- * API route, a module's `/sitemap.xml`; a GET or any-method handler, not `/**`): a rule on one of
- * those renders no page. With pages
- * switched off (`paths` undefined) every other path renders `app.vue`.
+ * API route, a module's `/sitemap.xml`; a GET or any-method handler, not `/**`): a rule that one
+ * of those covers whole renders no page. A rule renders a page when it and some page path can
+ * name one URL (conservative: a dynamic page segment meets any segment). With pages switched off
+ * (`paths` undefined) every rule no handler covers renders `app.vue`.
  */
 export function pageRule(
   paths: readonly string[] | undefined,
@@ -654,22 +655,7 @@ export function pageRule(
       if (wild(pattern.slice(star + 1), text.slice(i))) return true;
     return false;
   };
-  /** A glob (`**` any segments, `*` within one) against a concrete path. */
-  const glob = (g: readonly string[], p: readonly string[]): boolean => {
-    if (!g.length) return !p.length;
-    if (g[0] === "**") return glob(g.slice(1), p) || (p.length > 0 && glob(g, p.slice(1)));
-    return p.length > 0 && wild(g[0]!, p[0]!) && glob(g.slice(1), p.slice(1));
-  };
   type Token = "rest" | "opt" | "one" | { lit: string };
-  /** A page path (`/blog/:slug()`, `/:all(.*)*`, `/x/:id?`) against a concrete path. */
-  const page = (t: readonly Token[], p: readonly string[]): boolean => {
-    if (!t.length) return !p.length;
-    const [head, ...tail] = t;
-    if (head === "rest") return true;
-    if (head === "opt") return page(tail, p) || (p.length > 0 && page(tail, p.slice(1)));
-    if (!p.length) return false;
-    return (head === "one" || head!.lit === p[0]) && page(tail, p.slice(1));
-  };
   const tokens = (path: string): Token[] =>
     split(path).map((segment) =>
       segment.startsWith(":") && segment.endsWith(")*")
@@ -680,26 +666,40 @@ export function pageRule(
             ? "one"
             : { lit: segment },
     );
-  const sample = (rule: string) => split(rule).map((segment) => segment.replace(/\*+/g, "x"));
-  const literal = (t: readonly Token[]) => t.map((x) => (typeof x === "string" ? "x" : x.lit));
+  /** One glob segment (`*` any run within it) and one page segment can name the same text. */
+  const meets = (g: string, t: Token) => t === "one" || wild(g, (t as { lit: string }).lit);
+  /**
+   * Can a rule's glob (`**` any segments) and a page's path name one URL? Conservative: a dynamic
+   * page segment meets any segment, so a rule is "no page" only when no page can meet it.
+   */
+  const intersect = (g: readonly string[], t: readonly Token[]): boolean => {
+    if (!g.length) return t.every((x) => x === "opt" || x === "rest");
+    if (g[0] === "**")
+      return intersect(g.slice(1), t) || (t.length > 0 && intersect(g, t.slice(1)));
+    if (!t.length) return false;
+    const [head, ...tail] = t;
+    if (head === "rest") return true;
+    if (head === "opt") return intersect(g, tail) || intersect(g.slice(1), tail);
+    return meets(g[0]!, head!) && intersect(g.slice(1), tail);
+  };
+  /** A handler's route (`:name` one segment, `**` any) covers every URL of the rule's glob. */
+  const covers = (h: readonly string[], g: readonly string[]): boolean => {
+    if (!h.length) return !g.length;
+    if (h[0] === "**") return covers(h.slice(1), g) || (g.length > 0 && covers(h, g.slice(1)));
+    if (!g.length || g[0] === "**") return false;
+    const one = h[0]!.startsWith(":") || h[0] === "*";
+    return (one || (!g[0]!.includes("*") && wild(h[0]!, g[0]!))) && covers(h.slice(1), g.slice(1));
+  };
   // `/**` is Nuxt's own renderer (and any catch-all handler): it renders pages, so it exempts nothing
   const handled = handlers.map(split).filter((h) => h.length !== 1 || h[0] !== "**");
   const pages = (paths ?? []).map(tokens);
   return (rule) => {
-    if (handled.some((h) => glob(h, sample(rule)))) return false;
-    if (!paths) return true;
     const own = split(rule);
+    if (handled.some((h) => covers(h, own))) return false;
+    if (!paths) return true;
     const heads = [own];
     for (const prefix of prefixes) if (own[0] === prefix.toLowerCase()) heads.push(own.slice(1));
-    return heads.some((g) =>
-      pages.some(
-        (t) =>
-          page(
-            t,
-            g.map((x) => x.replace(/\*+/g, "x")),
-          ) || glob(g, literal(t)),
-      ),
-    );
+    return heads.some((g) => pages.some((t) => intersect(g, t)));
   };
 }
 

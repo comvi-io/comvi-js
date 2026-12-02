@@ -710,6 +710,36 @@ describe("domain_shared_render judges a rule by the routes it can render", () =>
       thrown(() => checkStatic({ routeRules: { "/sitemap.xml": { swr: 1 } } }, D, all)),
     ).toBeUndefined();
   });
+  // A wildcard rule is judged by pattern intersection, not by one sample path, and a handler
+  // exempts a rule only when it covers all of it.
+  it.each([
+    ["/**", ["/about"], ["/x"]],
+    ["/news/*/view", ["/news/fixed/:id()"], []],
+    ["/blog/*", ["/blog/:slug()"], ["/blog/feed"]],
+    ["/de/news/**", ["/news/:id()"], ["/news/rss"]],
+    ["/a/*-x", ["/a/:id()-x"], []],
+  ])(
+    "rule %s with pages %j and handlers %j: domain_shared_render",
+    async (rule, pages, handlers) => {
+      const { checkStatic, pageRule } = await import("../src/routes");
+      const judge = pageRule(pages, ["en", "de"], handlers);
+      expect(
+        thrown(() => checkStatic({ routeRules: { [rule]: { swr: 1 } } }, D, judge))?.code,
+      ).toBe("domain_shared_render");
+    },
+  );
+  it.each([
+    ["/api/**", ["/", "/:all(.*)*"], ["/api/**"]],
+    ["/api/users", ["/:all(.*)*"], ["/api/:id"]],
+    ["/feed/*", ["/about"], []],
+    ["/news/*/edit/x", ["/news/fixed/:id()"], []],
+  ])("rule %s with pages %j and handlers %j: no page", async (rule, pages, handlers) => {
+    const { checkStatic, pageRule } = await import("../src/routes");
+    const judge = pageRule(pages, ["en", "de"], handlers);
+    expect(
+      thrown(() => checkStatic({ routeRules: { [rule]: { swr: 1 } } }, D, judge)),
+    ).toBeUndefined();
+  });
   it("with pages switched off every path renders app.vue", async () => {
     const { checkStatic, pageRule } = await import("../src/routes");
     const off = pageRule(undefined, []);
