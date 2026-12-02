@@ -74,6 +74,26 @@ describe("C5 (R1 D1-37): trustForwardedHost without domains is an error in Next 
   });
 });
 
+describe("never with a page false in one locale: one core code and sentence in both adapters", () => {
+  it("Next refuses it with unprefixed_false; Nuxt's module the same sentence after its comvi. place", () => {
+    let error: (Error & { code?: string }) | undefined;
+    try {
+      createMiddleware({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        localePrefix: "never",
+        pathnames: { "/about": { de: false } },
+      } as never);
+    } catch (e) {
+      error = e as Error & { code?: string };
+    }
+    expect(error?.code).toBe("unprefixed_false");
+    expect(error?.message).toBe(
+      '[@comvi/next] `pathnames["/about"]["de"]` cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there.',
+    );
+  });
+});
+
 describe("C7 (R2c mutation survivors)", () => {
   const MAP = {
     locales: ["en", "de"],

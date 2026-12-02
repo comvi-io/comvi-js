@@ -297,6 +297,12 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   (`trust_without_domains`, the core's check): it has no effect there.
 - **`setLocale()` in Nuxt outside a navigation writes the cookie.** An explicit API call is a
   named switch; Next has no such call (the URL is the locale there).
+- **`never` with a page `false` in one locale** is refused in both with the core's one code and
+  sentence, `unprefixed_false` ("cannot be `false` where locales share one unprefixed route
+  table (`localePrefix: "never"`): one URL serves every locale there"). Only the place differs:
+  Next names `pathnames["/about"]["de"]` (`defineRouting`, `createMiddleware`), Nuxt's module
+  `comvi.pathnames["/about"]["de"]` at build. So neither adapter ever answers a request for such
+  a page, and the cookie rule has no never-only branch.
 - **`never` with `localeCookie: false`.** A switch goes through the prefixed transit URL in both,
   and nothing carries the choice past its redirect: the public path shows what detection says.
 - **Where a configuration error is reported.** Next: `defineRouting` on the server in

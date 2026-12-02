@@ -552,10 +552,16 @@ describe("a switch between two locales of the same page writes the cookie", () =
 describe("case 9: never with a page false in one locale", () => {
   it("the module stops the build, naming the key and the locale", async () => {
     const { checkPathnames } = await import("../src/routes");
-    expect(() =>
-      checkPathnames(MAP, LOCALES, "@comvi/nuxt", { emptyRest: true, unprefixed: LOCALES }),
-    ).toThrow(
-      '`comvi.pathnames["/about"]["de"]` cannot be `false` where locales share one unprefixed route table',
+    let error: (Error & { code?: string }) | undefined;
+    try {
+      checkPathnames(MAP, LOCALES, "@comvi/nuxt", { emptyRest: true, unprefixed: LOCALES });
+    } catch (e) {
+      error = e as Error & { code?: string };
+    }
+    // The core's code and sentence, as Next's middleware gives them (its place without `comvi.`).
+    expect(error?.code).toBe("unprefixed_false");
+    expect(error?.message).toBe(
+      '[@comvi/nuxt] `comvi.pathnames["/about"]["de"]` cannot be `false` where locales share one unprefixed route table (`localePrefix: "never"`): one URL serves every locale there.',
     );
   });
 });
