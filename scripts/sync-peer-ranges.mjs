@@ -13,7 +13,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "../tooling/is-main.mjs";
 
 const root = process.cwd();
 const ORDER = { patch: 1, minor: 2, major: 3 };
@@ -86,6 +86,6 @@ export function syncPeerRanges() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   syncPeerRanges();
 }

@@ -35,6 +35,7 @@ import { Parser } from "tar";
 import { Package, checkPackage } from "@arethetypeswrong/core";
 import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
 import { moduleSpecifiers } from "../tooling/dts-specifier-scan.mjs";
+import { isMain } from "../tooling/is-main.mjs";
 
 const rootDir = path.resolve(fileURLToPath(import.meta.url), "..", "..");
 const packagesDir = path.join(rootDir, "packages");
@@ -407,4 +408,4 @@ async function main() {
   console.log(`\nattw type-resolution check passed for ${targets.length} package(s).`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isMain(import.meta.url)) await main();

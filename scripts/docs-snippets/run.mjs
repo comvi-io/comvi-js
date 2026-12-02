@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 /**
  * Runner for the docs snippet gate (lot D2a).
  *
@@ -49,7 +51,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { lintDocument } from "./lint.mjs";
 import { loadRepoSurface } from "./surface.mjs";
 import { createTypecheckContext, typecheckDocument } from "./typecheck.mjs";
@@ -448,7 +449,7 @@ export function formatReport({ files, findings, stats, typeStats = [], sfcStats 
   return lines.join("\n");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainModule()) {
   let options;
   try {
     options = parseArgs(process.argv.slice(2));
@@ -476,4 +477,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
   else console.log(formatReport(result));
   process.exit(result.findings.some((finding) => !finding.advisory) ? 1 : 0);
+}
+
+/** Started as a script, through a symlinked path too (this module is copied to www: no import). */
+function isMainModule() {
+  try {
+    return (
+      !!process.argv[1] &&
+      realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
 }

@@ -21,8 +21,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { nextReleaseVersion } from "./sync-peer-ranges.mjs";
+import { isMain } from "../tooling/is-main.mjs";
 
 const ORDER = { patch: 1, minor: 2, major: 3 };
 
@@ -109,7 +109,7 @@ export function applyRcVersions({ root, rc, dryRun = false, log = console.log })
   return { manifests, versions };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const rcIdx = args.indexOf("--rc");
   const rc = rcIdx === -1 ? undefined : args[rcIdx + 1];

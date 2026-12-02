@@ -19,6 +19,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMain } from "../../../tooling/is-main.mjs";
 
 const packageDir = path.resolve(fileURLToPath(import.meta.url), "..", "..");
 const repoRoot = path.resolve(packageDir, "..", "..");
@@ -75,7 +76,7 @@ export function vendorLocaleRouting() {
   return written;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   for (const written of vendorLocaleRouting()) {
     console.log(`vendor-locale-routing: wrote ${path.relative(repoRoot, written)}`);
   }

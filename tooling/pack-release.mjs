@@ -14,6 +14,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { checkPackedJsReachable } from "./check-package-contracts.mjs";
 import { copyLicense } from "./copy-license.mjs";
+import { isMain } from "./is-main.mjs";
 
 function publishablePackages(root) {
   const packagesDir = path.join(root, "packages");
@@ -58,7 +59,7 @@ export function findUnreachableDistFiles(root, only = () => true) {
     });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const stale = findUnreachableDistFiles(root);
   if (stale.length > 0) {

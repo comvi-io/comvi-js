@@ -146,6 +146,11 @@ test("with no changesets the cut succeeds against the real changeset CLI", (t) =
     path.join(REPO_ROOT, "scripts/sync-peer-ranges.mjs"),
     path.join(root, "scripts/sync-peer-ranges.mjs"),
   );
+  fs.mkdirSync(path.join(root, "tooling"), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, "tooling/is-main.mjs"),
+    path.join(root, "tooling/is-main.mjs"),
+  );
   const run = (command, args) => {
     const result = spawnSync(command, args, { cwd: root, encoding: "utf8" });
     if (result.status !== 0) {
@@ -565,6 +570,11 @@ function realCut(t, bump) {
   fs.copyFileSync(
     path.join(REPO_ROOT, "scripts/sync-peer-ranges.mjs"),
     path.join(root, "scripts/sync-peer-ranges.mjs"),
+  );
+  fs.mkdirSync(path.join(root, "tooling"), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, "tooling/is-main.mjs"),
+    path.join(root, "tooling/is-main.mjs"),
   );
   const synced = [];
   const run = (command, args) => {

@@ -39,7 +39,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const BUILT_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
 const VITE_CONFIG = /^vite\.config.*\.(ts|mts|js|mjs)$/;
@@ -177,7 +177,7 @@ export function checkInlinedVersions({ root, log = console.log } = {}) {
   return { packages: results, problems };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { problems } = checkInlinedVersions({ root: process.cwd() });
   if (problems.length > 0) {
     for (const problem of problems) console.error(`check-inlined-version: ${problem}`);

@@ -44,9 +44,9 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import { moduleSpecifiers } from "./dts-specifier-scan.mjs";
+import { isMain } from "./is-main.mjs";
 
 const DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"];
 
@@ -139,7 +139,7 @@ export function qualifyDeclarationDir(dir) {
   return { rewrites, unresolved };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const dirs = process.argv.slice(2);
   if (dirs.length === 0) {
     console.error("usage: qualify-dts-specifiers.mjs <dist-dir> [more-dirs...]");

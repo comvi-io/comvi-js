@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import {
   collectChangesets,
   coordinatedVersion,
@@ -10,6 +9,7 @@ import {
   updateRootChangelogFile,
 } from "./root-changelog.mjs";
 import { manifests as exampleManifests, retag } from "./examples-use-tag.mjs";
+import { isMain } from "../tooling/is-main.mjs";
 
 /**
  * `error.code` on the one failure the CLI reports without a stack: the fixed
@@ -275,7 +275,7 @@ export function main({
   return { versioned: true, version, changed, hoisted };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     main({ skipRootChangelog: process.argv.includes("--skip-root-changelog") });
   } catch (error) {

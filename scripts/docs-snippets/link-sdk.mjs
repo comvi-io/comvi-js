@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
 /**
  * A real installation of the unpublished workspace, for `--sdk-root` (lot D2b).
  *
@@ -423,7 +424,7 @@ export async function linkSdk({ root = REPO_ROOT, dir = null, build = true, pack
   return { dir: target, packages, proof };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainModule()) {
   const argv = process.argv.slice(2);
   const at = (flag) => {
     const index = argv.indexOf(flag);
@@ -445,5 +446,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) {
     console.error(`link-sdk: ${error.message}`);
     process.exit(1);
+  }
+}
+
+/** Started as a script, through a symlinked path too (this module is copied to www: no import). */
+function isMainModule() {
+  try {
+    return (
+      !!process.argv[1] &&
+      realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
   }
 }

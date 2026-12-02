@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { Parser } from "tar";
 import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
+import { isMain } from "../tooling/is-main.mjs";
 
 export const DTS_INTERNAL_REF =
   /\bR[0-9]+-[0-9]+|\blot [0-9]|\breview [AB]\b|owner (decision|brief)|\bCodex\b|\bCOM-[0-9]+|\bMEDIUM [0-9]|\(H[0-9]+\)|design[\s*]+§|\bsynthesis §|\bowner [0-9]+\.[0-9]+/g;
@@ -194,7 +195,7 @@ async function main() {
   console.error(`check:dts-internal-refs: ${active.length} package(s) clean.`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error);
     process.exit(1);

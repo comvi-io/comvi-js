@@ -56,6 +56,7 @@ import {
   tempInstallEnv,
 } from "../examples-verify.mjs";
 import { startCatalogMock } from "./catalog-mock.mjs";
+import { isMain } from "../../tooling/is-main.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -2702,7 +2703,7 @@ async function main() {
   console.log(`\ntest-apps-smoke: all checks passed for ${args.only.join(", ")}`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(`test-apps-smoke: ${error.stack ?? error}`);
     process.exit(1);
