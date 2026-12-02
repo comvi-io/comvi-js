@@ -81,12 +81,8 @@ export function validateDomains(
     const { domain, defaultLocale, locales: own } = record;
     const problem = hostProblem(domain);
     if (problem !== undefined)
-      throw routingError(
-        pkg,
-        "domain_host",
-        at(i, "domain") + " (" + JSON.stringify(domain) + ")",
-        problem,
-      );
+      // The value is not printed: a full URL in its place may carry a password or a token.
+      throw routingError(pkg, "domain_host", at(i, "domain"), problem);
     const other = hosts.get((domain as string).toLowerCase());
     if (other !== undefined)
       throw routingError(

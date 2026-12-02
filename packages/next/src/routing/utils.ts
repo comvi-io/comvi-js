@@ -132,7 +132,7 @@ export function helperDestOf(routing: Routing, domain: string | undefined): Dest
   if (__DEV__ && domain && !warned.has(`domain\n${domain}`)) {
     warned.add(`domain\n${domain}`);
     console.warn(
-      `[@comvi/next] "${domain}" is not a configured domain: the URL is the locale's home, absolute.`,
+      "[@comvi/next] The `domain` given is not a configured domain: the URL is the locale's home, absolute.",
     );
   }
   return (locale) => destOf(locale, 2);
@@ -626,8 +626,10 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
   )
     return;
   warned.add(`${locale}\n${href}`);
+  // The page is named by its key in the map, never by the href (it may carry a query).
+  const named = page ? `An href to \`pathnames["${page.ref.key}"]\`` : "The href";
   console.warn(
-    `[@comvi/next] "${href}" has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
+    `[@comvi/next] ${named} has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
   );
 }
 

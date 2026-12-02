@@ -106,7 +106,9 @@ describe("the blog page with slug neu has no German URL", () => {
     expect(onClick).not.toHaveBeenCalled();
     expect(document.cookie).toContain("comvi_locale=en");
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toContain('"/blog/neu" has no URL in "de"');
+    // the page is named by its key in the map, never by the href (which may carry a query)
+    expect(warn.mock.calls[0]![0]).toContain('has no URL in "de"');
+    expect(warn.mock.calls[0]![0]).not.toContain("/blog/neu");
   });
 
   it("push, replace and prefetch to de: no router call, no cookie write", () => {

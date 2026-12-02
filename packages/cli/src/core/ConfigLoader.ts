@@ -393,8 +393,10 @@ export class ConfigLoader {
       return;
     }
 
+    // A URL-carrying field is named by its type only: the value may hold a token or a password.
+    const received = key === "apiBaseUrl" ? typeNameOf(value) : describe(value);
     throw new TypegenError(
-      `Invalid configuration: "${key}" must be a non-empty string, received ${describe(value)}`,
+      `Invalid configuration: "${key}" must be a non-empty string, received ${received}`,
       ErrorCodes.CONFIG_INVALID,
     );
   }

@@ -232,3 +232,25 @@ describe("the key's destination, per pair of sources (comvi init)", () => {
     expect(output.stderr).not.toContain("tms.example.com");
   });
 });
+
+describe("a refused apiBaseUrl is never printed", () => {
+  beforeEach(() => {
+    vi.stubEnv("COMVI_API_KEY", undefined);
+    vi.stubEnv("COMVI_API_BASE_URL", undefined);
+  });
+  afterEach(removeTempDirs);
+
+  it("not a string: the type is named, not the value", async () => {
+    const dir = await makeTempDir("comvi-api-url-type");
+    const path = join(dir, ".comvirc.json");
+    await fs.writeFile(
+      path,
+      JSON.stringify({ apiKey: "k", apiBaseUrl: ["https://site.test/?token=SECRET"] }),
+      "utf-8",
+    );
+    const error = await ConfigLoader.load(path).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: "CONFIG_INVALID" });
+    expect((error as Error).message).toContain('"apiBaseUrl" must be a non-empty string');
+    expect((error as Error).message).not.toMatch(/SECRET|site\.test/);
+  });
+});

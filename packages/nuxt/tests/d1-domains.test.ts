@@ -427,7 +427,9 @@ describe("fix round B1/S6: the host on a render no domain asked for", () => {
     useLocalePath()("/about", "de");
     useLocalePath()("/about", "fr");
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]![0])).toContain('"evil.test", which is no domain');
+    // the request's host is not printed
+    expect(String(warn.mock.calls[0]![0])).toContain("a host that is no domain");
+    expect(String(warn.mock.calls[0]![0])).not.toContain("evil.test");
   });
 });
 

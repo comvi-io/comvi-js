@@ -70,13 +70,9 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
       const url = forcePrefix
         ? urlOf(routing, href, locale, 1, undefined, destOf)
         : urlOf(routing, href, locale, 0, undefined, destOf);
-      const written = typeof href === "string" ? href : String(href.pathname);
+      // The href is not printed: a refused one may carry an address or a token.
       return nextRedirect(
-        requireUrl(
-          "@comvi/next",
-          url,
-          "`redirect` href " + JSON.stringify(written) + " in " + JSON.stringify(locale),
-        ),
+        requireUrl("@comvi/next", url, "`redirect` href in " + JSON.stringify(locale)),
         type as Parameters<typeof nextRedirect>[1],
       );
     },

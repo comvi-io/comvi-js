@@ -101,7 +101,7 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   if ((!/^[/\\]/.test(href) && href !== "") || href.startsWith("//")) {
     if (__DEV__)
       console.warn(
-        `[@comvi/next] getAlternates: href "${href}" is not a path of this app; it has no alternates.`,
+        "[@comvi/next] getAlternates: the href is not a path of this app (one that starts with a single `/`); it has no alternates.",
       );
     return {};
   }

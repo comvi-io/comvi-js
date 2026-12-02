@@ -53,7 +53,7 @@ export function appHosts(use: readonly RoutingPlugin[], data: HostsData) {
         );
       } else if (import.meta.dev && read && data.domains?.length && !known)
         console.warn(
-          `[@comvi/nuxt] a page rendered for the host "${read ?? ""}", which is no domain of \`comvi.domains\`: it renders as without domains. A cache that serves one render to every host (\`routeRules\` swr, isr, cache) cannot be used with domains.`,
+          "[@comvi/nuxt] a page rendered for a host that is no domain of `comvi.domains`: it renders as without domains. A cache that serves one render to every host (`routeRules` swr, isr, cache) cannot be used with domains.",
         );
     } else if (!import.meta.server) state.value ??= location.host;
     // `https:`; in development the request's own.

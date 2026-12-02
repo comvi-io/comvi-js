@@ -98,7 +98,7 @@ export const FIXTURES: Record<string, Array<{ why: string; run: () => void; mess
           PKG,
         ),
       message:
-        /`domains\[0\]\.domain` \("https:\/\/a\.test"\) must be a host name with an optional port, without a scheme or a path\.$/,
+        /`domains\[0\]\.domain` must be a host name with an optional port, without a scheme or a path\.$/,
     },
   ],
   domain_duplicate: [

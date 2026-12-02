@@ -333,7 +333,7 @@ describe("ConfigLoader", () => {
         "{namespace}/{namespace}/{languageTag}.json",
         'string "{namespace}/{namespace}/{languageTag}.json"',
       ],
-      ["apiBaseUrl", 5, "number 5"],
+      ["apiBaseUrl", 5, "number"],
     ])("rejects %s = %j as CONFIG_INVALID naming the field", async (field, value, received) => {
       const error = await rejectionOf(loadWith({ [field]: value }));
 

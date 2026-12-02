@@ -272,7 +272,9 @@ describe("5.4: the server helpers", () => {
     );
     getPathname({ locale: "en", href: "/about", domain: "evil.test" });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]![0])).toContain('"evil.test" is not a configured domain');
+    // the rejected host is not printed
+    expect(String(warn.mock.calls[0]![0])).toContain("is not a configured domain");
+    expect(String(warn.mock.calls[0]![0])).not.toContain("evil.test");
   });
 
   it("getAlternates: every locale on its home, absolute; x-default the top default's home", () => {

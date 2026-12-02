@@ -5,7 +5,7 @@
  * after the ONE URL helper (`urlOf`, what `<Link>` and `getPathname` use). `locale` is
  * required (no implicit locale on the Next server); `forcePrefix` is the named-switch rule;
  * the base path is Next's to add. An href with no URL in the locale is a bug, not a redirect
- * to nowhere: `no_url`, naming the href and the locale.
+ * to nowhere: `no_url`, naming the locale (never the href, which may carry a token).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -128,7 +128,7 @@ describe("createRedirect", () => {
     ]);
   });
 
-  it("no URL in the locale throws no_url, naming the href and the locale", () => {
+  it("no URL in the locale throws no_url, naming the locale", () => {
     for (const [href, locale] of [
       ["", "de"],
       ["/only-en", "de"],
@@ -136,7 +136,7 @@ describe("createRedirect", () => {
       expect(() => redirect({ href, locale })).toThrow(
         expect.objectContaining({
           code: "no_url",
-          message: `[@comvi/next] \`redirect\` href ${JSON.stringify(href)} in "${locale}" has no URL in that locale: the page is \`false\` there, or its URL there is another page's, or the href is "".`,
+          message: `[@comvi/next] \`redirect\` href in "${locale}" has no URL in that locale: the page is \`false\` there, or its URL there is another page's, or the href is "".`,
         }),
       );
     expect(() => redirect({ href: "/admin", locale: "de", forcePrefix: true })).toThrow(

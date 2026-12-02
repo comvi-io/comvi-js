@@ -318,6 +318,24 @@ describe("hasUrl judges with the destination (review S2)", () => {
   });
 });
 
+describe("domain_host names the field, never the rejected value", () => {
+  it("a full URL with user info: the message has none of it", () => {
+    let error: Error | undefined;
+    try {
+      validateDomains(
+        [{ domain: "https://user:SECRET@a.test/x", defaultLocale: "en", locales: LOCALES }],
+        LOCALES,
+        "@comvi/next",
+      );
+    } catch (e) {
+      error = e as Error;
+    }
+    expect(error).toMatchObject({ code: "domain_host" });
+    expect(error!.message).toContain("domains[0].domain");
+    expect(error!.message).not.toMatch(/SECRET|user|a\.test/);
+  });
+});
+
 describe("review N2: hosts a browser's Host can never equal are rejected at configuration", () => {
   it.each([
     ["the scheme's default port 443", "a.test:443", /port of its scheme/],
