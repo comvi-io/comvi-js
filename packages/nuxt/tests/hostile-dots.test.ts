@@ -147,6 +147,7 @@ const HREFS: unknown[] = [
 describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, c) => {
   it("localePath, localeRoute, <NuxtLinkLocale>, getPathname, switchLocalePath, useLocaleHead", () => {
     const failures: string[] = [];
+    let headLinks = 0;
     const check = (api: string, url: string | undefined, prefix?: string) => {
       if (!url) return;
       const bad = unsafe(url, prefix);
@@ -180,7 +181,8 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
           link?: Array<Record<string, string>>;
         };
         for (const l of head.link ?? [])
-          if (l.href)
+          if (l.href) {
+            headLinks++;
             check(
               `useLocaleHead ${l.rel} ${l.hreflang ?? ""} ${JSON.stringify(path)}`,
               l.href,
@@ -188,8 +190,11 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
                 ? prefixFor(c, l.hreflang, false)
                 : undefined,
             );
+          }
       }
     }
+    // The head's links were looked at, not an empty list.
+    expect(headLinks).toBeGreaterThan(0);
     expect(failures.slice(0, 15)).toEqual([]);
   });
 
