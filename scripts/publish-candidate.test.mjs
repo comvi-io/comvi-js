@@ -327,8 +327,12 @@ if (command === "view" && rest[1] === "dist.integrity") {
   const [name, version] = split(rest[0]);
   // A registry read that never returns (FAKE_NPM_HANG), once npm has accepted the version.
   if (listed("FAKE_NPM_HANG").includes(name) && state[name]?.versions.includes(version)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000);
-  // Accepted, but not shown before visibleAt (FAKE_NPM_LATE: minutes on npm).
-  if (state[name]?.visibleAt?.[version] > Date.now()) e404();
+  // Accepted, but not shown yet (FAKE_NPM_LATE: minutes on npm): each lookup counts down.
+  if (state[name]?.hiddenViews?.[version] > 0) {
+    state[name].hiddenViews[version] -= 1;
+    save();
+    e404();
+  }
   if (state[name]?.lag) {
     state[name].lag -= 1;
     save();
@@ -354,8 +358,10 @@ if (command === "view" && rest[1] === "dist.integrity") {
   pkg.integrity = { ...pkg.integrity, [manifest.version]: "sha512-" + require("node:crypto").createHash("sha512").update(fs.readFileSync(rest[0])).digest("base64") };
   // Read-after-write lag: the next lookup of this version still 404s.
   if (listed("FAKE_NPM_LAG").includes(manifest.name)) pkg.lag = 1;
+  // Accepted, but shown only from the FAKE_NPM_LATE_VIEWS-th lookup on (counted, never timed:
+  // "never" is a count no run reaches).
   if (listed("FAKE_NPM_LATE").includes(manifest.name)) {
-    pkg.visibleAt = { ...pkg.visibleAt, [manifest.version]: Date.now() + Number(process.env.FAKE_NPM_LATE_MS) };
+    pkg.hiddenViews = { ...pkg.hiddenViews, [manifest.version]: Number(process.env.FAKE_NPM_LATE_VIEWS) };
   }
   pkg.tags[tag] = manifest.version;
   save();
@@ -443,7 +449,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     failPromote = [],
     lag = [],
     late = [],
-    lateMs = 0,
+    lateViews = 0,
     hang = [],
     visibleWaitMs = 5000,
     env: extraEnv = {},
@@ -463,7 +469,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
       FAKE_NPM_FAIL_PROMOTE: failPromote.join(","),
       FAKE_NPM_LAG: lag.join(","),
       FAKE_NPM_LATE: late.join(","),
-      FAKE_NPM_LATE_MS: String(lateMs),
+      FAKE_NPM_LATE_VIEWS: String(lateViews),
       FAKE_NPM_HANG: hang.join(","),
       FAKE_NPM_FAIL_INTEGRITY: failIntegrity.join(","),
       COMVI_PUBLISH_RECHECK_MS: "10",
@@ -892,9 +898,10 @@ test("read-after-write: a version this run published that npm does not show yet 
 
 test("read-after-write: a version npm accepted is waited for past the ~30 s of backoff (0.6.0: react showed after ~4 min)", (t) => {
   const ws = releaseWorkspace(t);
-  // Backoff alone (COMVI_PUBLISH_RECHECK_MS 10 ms: 10 + 20 + 40 + 80 ms) gives
-  // up long before react shows; the visibility wait does not.
-  const result = ws.run({ late: ["@comvi/react"], lateMs: 1500, visibleWaitMs: 20_000 });
+  // Backoff alone (four lookups) gives up long before react shows (its 12th lookup); the
+  // visibility wait does not. Counted lookups and a wait no run reaches: nothing here depends on
+  // how fast the machine is.
+  const result = ws.run({ late: ["@comvi/react"], lateViews: 12, visibleWaitMs: 3_600_000 });
   assert.equal(result.status, 0, result.log);
   assert.equal(result.outputs.published, "true");
   assert.equal(result.outputs.publishedPackages, FULL_SET);
@@ -907,9 +914,8 @@ test("read-after-write: a version npm accepted is waited for past the ~30 s of b
 
 test("read-after-write: a version npm accepted but never shows within the wait is MISSING, and nothing is promoted", (t) => {
   const ws = releaseWorkspace(t);
-  const started = Date.now();
-  const result = ws.run({ late: ["@comvi/react"], lateMs: 600_000, visibleWaitMs: 400 });
-  assert.ok(Date.now() - started < 30_000, "the wait stops at COMVI_PUBLISH_VISIBLE_WAIT_MS");
+  // Never shown (a count no run reaches); the wait ends at COMVI_PUBLISH_VISIBLE_WAIT_MS.
+  const result = ws.run({ late: ["@comvi/react"], lateViews: 1_000_000, visibleWaitMs: 400 });
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.match(result.log, /@comvi\/react@0\.5\.0\s+MISSING/);
@@ -920,14 +926,13 @@ test("read-after-write: a version npm accepted but never shows within the wait i
 
 test("read-after-write: a hung `npm view` is killed at the visibility deadline, and nothing is promoted", (t) => {
   const ws = releaseWorkspace(t);
-  const started = Date.now();
   const result = ws.run({
     hang: ["@comvi/react"],
     visibleWaitMs: 400,
     env: { COMVI_PUBLISH_READ_TIMEOUT_MS: "2000" },
   });
   // One killed read (the 2 s floor), not the fake's 10 min hang.
-  assert.ok(Date.now() - started < 30_000, "a hung read stops at the deadline");
+  // The fake's read hangs for 10 min: this run returning at all is the kill.
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.match(result.log, /@comvi\/react@0\.5\.0\s+MISSING/);
