@@ -510,6 +510,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       walk(pages, "/");
       pagePaths = paths;
     };
+    // The final records: read in `pages:resolved` by a hook registered once every module is
+    // installed, so it runs after the `pages:resolved` hooks of the other modules (Hookable runs a
+    // hook's functions in the order registered). Nuxt below 3.14 has no `pages:resolved`: the
+    // records are those of this module's `pages:extend` (with a map) or none.
+    if (domains)
+      nuxt.hook("modules:done", () => {
+        nuxt.hook("pages:resolved", notePages);
+      });
     let pagesSeen = false;
     let unresolved = () => false;
     const pagesDone = () => {
@@ -595,7 +603,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       }
     ).hook("nitro:config", (nitroConfig) => {
       // No page rendered once for every host under domains (what the config shows)
-      checkStatic(nitroConfig as Parameters<typeof checkStatic>[0], domains);
+      checkStatic(nitroConfig as Parameters<typeof checkStatic>[0], domains, !pagesOff() && []);
       nitroConfig.virtual = {
         ...nitroConfig.virtual,
         "#comvi/detection": detectionContents,
@@ -616,13 +624,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     };
     // The page records' paths, once Nuxt has them (the module's own clones included, and the
     // final records of `pages:resolved` where Nuxt has that hook): a page under `/api` or `/_…`
-    // keeps a shared render off its segment. None with pages switched off.
+    // keeps a shared render off its segment, a page with a dynamic first segment off every
+    // segment. With pages switched off no render is shared.
     if (domains)
       (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: NitroLike) => void): void }).hook(
         "nitro:init",
         (nitro) => {
           nitro.hooks.hook("build:before", () =>
-            checkStatic(nitro.options, domains, pagesOff() ? [] : (pagePaths ?? [])),
+            checkStatic(nitro.options, domains, !pagesOff() && (pagePaths ?? [])),
           );
           nitro.hooks.hook(
             "prerender:done",
@@ -743,11 +752,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         notePages(pages);
         pagesDone();
       });
-      // A later module's `pages:extend` adds pages after the table: the final records decide.
-      if (domains && !resolved) nuxt.hook("pages:resolved", notePages);
     } else {
-      // A later module's `pages:extend` adds pages after this one: the final records decide.
-      if (domains) nuxt.hook("pages:resolved", notePages);
       extendPages((pages) => {
         const localizedPages: NuxtPage[] = [];
 

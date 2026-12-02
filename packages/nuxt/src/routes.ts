@@ -636,11 +636,16 @@ const firstSegment = (path: string) => (path.startsWith("/") ? path.split("/")[1
  * Whether one render may be shared between visitors on `path` under domains: only on a path whose
  * first segment, as written, is exactly `api` or starts with `_` (`/api/**`, `/_nuxt/**`: a
  * server route, Nuxt's internals), and only when no page's path or alias (`pages`, children
- * joined; vue-router matches a page in any case) begins with that segment. Nothing else is
- * guessed: no server handler exempts a path, no pattern is matched against the pages.
+ * joined; vue-router matches a page in any case) begins with that segment. A page whose first
+ * segment is dynamic (`[slug].vue`, `[...slug].vue`, `[[lang]]`, `api[...rest].vue`) can answer
+ * any segment, and with pages switched off (`false`) the app's router is not known: then no
+ * path may share a render. Nothing else is guessed: no server handler exempts a path, no
+ * pattern is matched against the pages.
  */
-export function sharedRenderAllowed(pages: readonly string[]): (path: string) => boolean {
-  const taken = new Set(pages.map((p) => firstSegment(p)?.toLowerCase()));
+export function sharedRenderAllowed(pages: readonly string[] | false): (path: string) => boolean {
+  const heads = pages ? pages.map((p) => firstSegment(p)?.toLowerCase()) : [];
+  if (!pages || heads.some((head) => head?.includes(":"))) return () => false;
+  const taken = new Set(heads);
   return (path) => {
     const head = firstSegment(path);
     return (
@@ -657,7 +662,8 @@ export function sharedRenderAllowed(pages: readonly string[]): (path: string) =>
  * the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`, `isr`, `cache`,
  * `static`): Nitro's cache keys a route by its path, and its prerenderer and cache wrapper send no
  * `Host` of a domain. Each one stands only where {@link sharedRenderAllowed} says, given `pages`
- * (the page records' paths; none known yet, or pages switched off: no page guards a segment). The
+ * (the page records' paths; none known yet: no page guards a segment; `false`, pages switched
+ * off: nothing stands). The
  * module runs this on the config, and again on Nitro's final options before its build (a later
  * module, an inline `defineRouteRules`), once the final pages are known; a page a prerender
  * renders all the same answers an error the module turns into a build error (`checkPrerendered`).
@@ -668,14 +674,14 @@ export function checkStatic(
     routeRules?: Record<string, Record<string, unknown> | undefined>;
   },
   domains: readonly unknown[] | undefined,
-  pages: readonly string[] = [],
+  pages: readonly string[] | false = [],
 ): void {
   if (!domains?.length) return;
   const fail = (where: string, why: string) => {
     throw routeError(
       "domain_shared_render",
       where,
-      `: ${why} Under domains only a rule whose first segment is exactly "api" or starts with "_" (\`/api/**\`, \`/_nuxt/**\`) may share a render, and only where no page's path begins with that segment. Remove the rule, or the domains.`,
+      `: ${why} Under domains only a rule whose first segment is exactly "api" or starts with "_" (\`/api/**\`, \`/_nuxt/**\`) may share a render, only where no page's path begins with that segment, and not at all beside a page whose first segment is dynamic or with pages switched off. Remove the rule, or the domains; to cache a server route, cache inside its handler (\`defineCachedEventHandler\`).`,
     );
   };
   if (nitro.prerender?.crawlLinks)

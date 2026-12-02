@@ -41,11 +41,25 @@ afterAll(() => {
 
 type Hook = (...args: unknown[]) => unknown;
 function nuxtStub(extra: Record<string, unknown> = {}) {
+  // As Hookable: every function registered under a name runs, in the order registered.
   const hooks = new Map<string, Hook>();
+  const lists = new Map<string, Hook[]>();
   return {
     hooks,
     nuxt: {
-      hook: (name: string, fn: Hook) => void hooks.set(name, fn),
+      hook: (name: string, fn: Hook) => {
+        const list = lists.get(name) ?? [];
+        lists.set(name, [...list, fn]);
+        const all = lists.get(name)!;
+        hooks.set(
+          name,
+          all.length === 1
+            ? fn
+            : async (...args: unknown[]) => {
+                for (const f of all) await f(...args);
+              },
+        );
+      },
       options: {
         runtimeConfig: { public: {} },
         srcDir: "/absent-src",
@@ -554,7 +568,7 @@ describe("review R2d S1/S2: every form that renders a page once for every host, 
     const { checkStatic } = await import("../src/routes");
     const error = thrown(() => checkStatic({ routeRules: { "/about": { swr: 60 } } }, D, isPage));
     expect(error?.message).toBe(
-      '[@comvi/nuxt] `routeRules["/about"].swr` renders a route of a page once for every host, so one domain\'s answer would be served on every domain of `comvi.domains`: a cached route is keyed by its path. Under domains only a rule whose first segment is exactly "api" or starts with "_" (`/api/**`, `/_nuxt/**`) may share a render, and only where no page\'s path begins with that segment. Remove the rule, or the domains.',
+      '[@comvi/nuxt] `routeRules["/about"].swr` renders a route of a page once for every host, so one domain\'s answer would be served on every domain of `comvi.domains`: a cached route is keyed by its path. Under domains only a rule whose first segment is exactly "api" or starts with "_" (`/api/**`, `/_nuxt/**`) may share a render, only where no page\'s path begins with that segment, and not at all beside a page whose first segment is dynamic or with pages switched off. Remove the rule, or the domains; to cache a server route, cache inside its handler (`defineCachedEventHandler`).',
     );
   });
 
@@ -683,11 +697,14 @@ describe("domain_shared_render: one rule, no guessing", () => {
     handlers: Handler[] = [],
     options: Record<string, unknown> = {},
     late?: NuxtPage[],
+    nuxtOptions: Record<string, unknown> = {},
   ) => {
-    const stub = await setup({ domains: D, ...options });
+    const stub = await setup({ domains: D, ...options }, nuxtStub(nuxtOptions));
+    await stub.hooks.get("modules:done")?.();
     if (options.pathnames) await stub.hooks.get("pages:extend")!(pages);
     else extendPagesHandler!(pages);
     if (late) await stub.hooks.get("pages:resolved")?.([...pages, ...late]);
+    else await stub.hooks.get("pages:resolved")?.(pages);
     const before: (() => unknown)[] = [];
     stub.hooks.get("nitro:init")!({
       options: { static: false, routeRules, prerender: { routes: [] }, handlers },
@@ -771,6 +788,62 @@ describe("domain_shared_render: one rule, no guessing", () => {
     ["/_x/y", [page("/a", { children: [page("/_x/y")] })]],
   ])("%s beside a page under its first segment: domain_shared_render", async (rule, pages) => {
     expect((await build(pages, { [rule]: { swr: 60 } }))?.code).toBe("domain_shared_render");
+  });
+
+  it.each<[string, NuxtPage[], string]>([
+    ["pages/[slug].vue", [page("/about"), page("/:slug()")], "/_legal"],
+    ["pages/[...slug].vue", [page("/about"), page("/:slug(.*)*")], "/api/**"],
+    ["an optional first segment", [page("/:lang?/api/x")], "/api/**"],
+    ["a mixed first segment", [page("/about"), page("/api:rest(.*)*")], "/_x"],
+    ["a dynamic alias", [page("/about", { alias: "/:any()" })], "/api/x"],
+  ])("%s: a page with a dynamic first segment takes the exemption away", async (_, pages, rule) => {
+    const error = await build(pages, { [rule]: { swr: 60 } });
+    expect(error?.code).toBe("domain_shared_render");
+    expect(error?.message).toContain("defineCachedEventHandler");
+  });
+
+  it("pages switched off: no rule shares a render", async () => {
+    const error = await build([], { "/api/**": { swr: 60 } }, [], {}, undefined, {
+      pages: false,
+    });
+    expect(error?.code).toBe("domain_shared_render");
+  });
+
+  it("static pages only: /api/** and /_nuxt/** stand", async () => {
+    const error = await build([page("/"), page("/about"), page("/blog/:slug()")], {
+      "/api/**": { swr: 60 },
+      "/_nuxt/**": { cache: { maxAge: 1 } },
+    });
+    expect(error).toBeUndefined();
+  });
+
+  it("an alias a later module adds in pages:resolved is read: the build fails", async () => {
+    const stub = await setup({ domains: D });
+    // another module, installed after this one, adds the alias to the final records
+    (stub.nuxt as { hook(name: string, fn: (pages: NuxtPage[]) => void): void }).hook(
+      "pages:resolved",
+      (pages) => {
+        pages.find((p) => p.path === "/about")!.alias = ["/_late"];
+      },
+    );
+    await stub.hooks.get("modules:done")?.();
+    const pages = [page("/"), page("/about")];
+    extendPagesHandler!(pages);
+    await stub.hooks.get("pages:resolved")!(pages);
+    const before: (() => unknown)[] = [];
+    stub.hooks.get("nitro:init")!({
+      options: { static: false, routeRules: { "/_late": { swr: 60 } }, prerender: { routes: [] } },
+      hooks: {
+        hook: (name: string, fn: () => unknown) => name === "build:before" && before.push(fn),
+      },
+    });
+    let error: (Error & { code?: string }) | undefined;
+    try {
+      before[0]!();
+    } catch (e) {
+      error = e as Error & { code?: string };
+    }
+    expect(error?.code).toBe("domain_shared_render");
   });
 
   it("a page a later module adds (the final page records) keeps its segment guarded", async () => {

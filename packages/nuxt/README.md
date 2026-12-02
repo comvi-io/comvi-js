@@ -782,7 +782,12 @@ Named limits:
   render works as without domains, and the server warns once. Under domains a shared render
   stands only on a path whose first segment, as written, is exactly `api` or starts with `_`
   (`/api/**`, `/_nuxt/**`, `/_ipx/**`), and only when no page's path or alias begins with that
-  segment; every other rule is a build error, whatever server handler sits on its path.
+  segment; every other rule is a build error, whatever server handler sits on its path. A page
+  whose first segment is dynamic (`[slug].vue`, `[...slug].vue`, `[[lang]]/…`) or pages switched
+  off take that exemption away (any path could be a page): cache inside the server handler instead
+  (`defineCachedEventHandler`); the module reads the final page records after every module's
+  `pages:resolved`, and on Nuxt below 3.14, which has no such hook, it sees no page another
+  module adds.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
   `X-Forwarded-Host` with `trustForwardedHost`.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
