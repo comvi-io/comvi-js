@@ -21,8 +21,18 @@ const detecting = createMiddleware({
   localeDetection: { redirectOn: "all" },
 });
 
+// An app with its own detector (`detectLocale`), which wins over the prefix: the e2e sends the
+// locale it detects in `x-e2e-detector`.
+const custom = createMiddleware({
+  ...routing,
+  ...status,
+  ...extra,
+  detectLocale: (request) => request.headers.get("x-e2e-detector") || undefined,
+});
+
 export default function middleware(request: Parameters<typeof main>[0]) {
   if (trust && request.headers.get("x-e2e-trust") === "1") return trusting(request);
+  if (request.headers.has("x-e2e-detector")) return custom(request);
   return /^\/(?:[a-z]{2}\/)?p\/(?:only|seulement|noen)\/?$/.test(request.nextUrl.pathname)
     ? detecting(request)
     : main(request);

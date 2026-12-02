@@ -138,3 +138,40 @@ describe("R3 survivors n23/n28: the routing's 404 rewrite", () => {
     );
   });
 });
+
+describe("a routing 404 the app's own detector can change is not publicly cacheable, prefixed or not", () => {
+  const config = {
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    pathnames: { "/about": { de: false } },
+    detectLocale: (request: NextRequest) => request.headers.get("x-test-locale") ?? undefined,
+  };
+  const hit = (path: string, locale?: string) => {
+    const request = new NextRequest(`https://example.com${path}`, {
+      headers: {
+        host: "example.com",
+        "sec-fetch-dest": "document",
+        ...(locale ? { "x-test-locale": locale } : {}),
+      },
+    });
+    const response = createMiddleware(config as never)(request);
+    const rewrite = response.headers.get("x-middleware-rewrite");
+    return {
+      notFound: !!rewrite && new URL(rewrite).pathname === "/_not-found",
+      cache: response.headers.get("cache-control"),
+    };
+  };
+  it("/en/about: a page for one visitor (detector en), a 404 for another (detector de)", () => {
+    expect(hit("/en/about", "en").notFound).toBe(false);
+    expect(hit("/en/about", "de")).toEqual({ notFound: true, cache: "private, no-store" });
+  });
+  it("without a detector a prefixed URL's 404 is the same for everyone: no Cache-Control set", () => {
+    const request = new NextRequest("https://example.com/de/about", {
+      headers: { host: "example.com", "sec-fetch-dest": "document" },
+    });
+    const { detectLocale: _, ...plain } = config;
+    const response = createMiddleware(plain as never)(request);
+    expect(new URL(response.headers.get("x-middleware-rewrite")!).pathname).toBe("/_not-found");
+    expect(response.headers.get("cache-control")).toBeNull();
+  });
+});

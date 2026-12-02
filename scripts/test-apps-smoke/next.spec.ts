@@ -1351,6 +1351,24 @@ test("13f: a visitor-dependent routing 404 (redirectOn all, the page switched of
   });
 });
 
+test("13f2: with the app's own detector a prefixed URL's routing 404 depends on the visitor and is not publicly cacheable", async ({
+  baseURL,
+}) => {
+  // /p/only has no German URL: the detector's de is a 404 at /en/p/only, its en is the page.
+  const get = (locale: string) =>
+    fetch(new URL("/en/p/only", baseURL), {
+      redirect: "manual",
+      headers: { ...KINDS.document, "x-e2e-detector": locale },
+    });
+  const de = await get("de");
+  expect({ status: de.status, cache: de.headers.get("cache-control") ?? "" }).toEqual({
+    status: 404,
+    cache: expect.stringMatching(/private|no-store/),
+  });
+  expect(de.headers.get("cache-control")).not.toMatch(/public|s-maxage|max-age=[1-9]/);
+  expect((await get("en")).status).not.toBe(404);
+});
+
 test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
   baseURL,
 }) => {

@@ -258,8 +258,10 @@ export function createMiddleware(config: MiddlewareConfig) {
     let reselected = false;
     if (resolved && resolved.t) {
       // A locale the URL's prefix or the app's own detector named is not chosen again.
+      // Its answer depends on the visitor wherever the app's own detector runs (it wins over
+      // the prefix) or no prefix names the locale: not publicly cacheable.
       if (pathLocale || (resolved.t === 1 && custom))
-        return notFound(request, locale, !pathLocale, scope.origin);
+        return notFound(request, locale, !pathLocale || !!customDetector, scope.origin);
       const page = resolved;
       if (page.t === 2) {
         // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
