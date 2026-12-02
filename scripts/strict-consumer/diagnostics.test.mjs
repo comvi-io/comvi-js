@@ -35,3 +35,22 @@ test("third-party declaration noise does not gate (Nuxt's and Vue's own .d.ts)",
 test("a clean run gates nothing", () => {
   assert.equal(gatingDiagnostics("", 0), "");
 });
+
+test("a compiler crash gates: an unrecognized line with a non-zero exit", () => {
+  assert.match(gatingDiagnostics("Error: Debug Failure.", 1), /Debug Failure/);
+  const trace = ["Error: Debug Failure. False expression.", "    at Object.assert (tsc.js:1:1)"];
+  assert.notEqual(gatingDiagnostics(trace.join("\n"), 1), "");
+});
+
+test("a run killed by a signal or that never started gates (no exit status)", () => {
+  assert.match(gatingDiagnostics("", null), /no exit status/);
+  assert.match(gatingDiagnostics("partial", null), /no exit status/);
+});
+
+test("a third-party diagnostic's continuation lines stay with it (do not gate)", () => {
+  const out = [
+    "node_modules/@vue/runtime-core/dist/runtime-core.d.ts(9,1): error TS2322: Type 'A' is not assignable to type 'B'.",
+    "  Types of property 'x' are incompatible.",
+  ].join("\n");
+  assert.equal(gatingDiagnostics(out, 2), "");
+});

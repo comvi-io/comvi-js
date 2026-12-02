@@ -2,19 +2,39 @@
  * Which `tsc --pretty false` lines fail a strict-consumer case. The gate runs with
  * `skipLibCheck: false` so that a problem in what Comvi ships surfaces: the app's own files
  * (`index.ts`, the generated `comvi.d.ts`), every `@comvi/*` declaration (as installed, or the
- * workspace `packages/<name>/dist` it links to), a location-less error (a bad tsconfig) and a
- * tsc that fails without printing one all gate. Only other packages' declarations are noise:
+ * workspace `packages/<name>/dist` it links to), a location-less error (a bad tsconfig), any
+ * line that is not a located diagnostic (a crash), a run without an exit status and a tsc that
+ * fails without printing one all gate. Only other packages' declarations are noise:
  * `@comvi/nuxt`'s types pull in the Nuxt and Vue ecosystem, whose `.d.ts` files do not check
  * cleanly outside a real Nuxt project.
  */
 const OWN = /^(?:index\.ts|comvi\.d\.ts)\(/;
 const COMVI = /(?:^|[\\/])(?:@comvi[\\/][^\\/(]+|packages[\\/][a-z-]+[\\/]dist)[\\/][^(]*\(/;
-const LOCATIONLESS = /^error TS\d+:/;
+/** A located diagnostic: `file(line,col): error TSnnnn: …`. */
+const LOCATED = /^(.+?)\(\d+,\d+\): error TS\d+:/;
 
-/** The gating lines of `output` (tsc exited with `status`), or `""`. */
+/**
+ * The gating lines of `output` (tsc exited with `status`; `null` when it was killed by a signal
+ * or never started), or `""`. Only a POSITIVELY identified diagnostic in another package's
+ * declaration (and its indented continuation lines) is dropped; every other line gates, so a
+ * compiler crash (`Error: Debug Failure.`) or a launch error is never read as clean.
+ */
 export function gatingDiagnostics(output, status) {
+  if (status === null || status === undefined)
+    return `tsc ended with no exit status (killed by a signal, or it did not start)${output ? `:\n${output}` : ""}`;
   const lines = String(output).trim().split("\n").filter(Boolean);
-  const gating = lines.filter((l) => OWN.test(l) || COMVI.test(l) || LOCATIONLESS.test(l));
   if (status !== 0 && lines.length === 0) return `tsc exited ${status} with no diagnostic`;
+  const gating = [];
+  let noise = false;
+  for (const line of lines) {
+    // An indented line continues the diagnostic above it (a chained message).
+    if (/^\s/.test(line) && gating.length + (noise ? 1 : 0) > 0) {
+      if (!noise) gating.push(line);
+      continue;
+    }
+    const located = LOCATED.test(line);
+    noise = located && !OWN.test(line) && !COMVI.test(line);
+    if (!noise) gating.push(line);
+  }
   return gating.join("\n");
 }
