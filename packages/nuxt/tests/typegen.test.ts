@@ -87,7 +87,7 @@ describe("comvi.types", () => {
   });
 
   it("refuses a Nuxt older than 3.21.11 (3.x) or 4.6.0 (4.x), naming the version, before any hook", () => {
-    for (const version of ["3.10.0", "3.16.0", "3.21.10", "4.0.0", "4.5.2"]) {
+    for (const version of ["3.12.3", "3.16.0", "3.21.10", "4.0.0", "4.5.2"]) {
       const a = app();
       a.nuxt._version = version;
       expect(() => setupTypes(a.nuxt, { from: "./i18n/locales" }, "en"), version).toThrow(

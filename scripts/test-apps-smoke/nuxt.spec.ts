@@ -919,7 +919,7 @@ const HAS_CATCH_ALL = !fs
  * through on them, and requires it, so the exclusion cannot outlive the defect unnoticed. With
  * the root catch-all a route always matches and no version prints it.
  */
-const NUXT_404_HYDRATION_MESSAGE = ["3.7.0", "4.0.0"];
+const NUXT_404_HYDRATION_MESSAGE = ["3.7.0", "3.12.3", "4.0.0"];
 const NUXT_VERSION: string = JSON.parse(
   fs.readFileSync(path.join(APP_DIR, "node_modules/nuxt/package.json"), "utf8"),
 ).version;
@@ -938,13 +938,16 @@ test("18: a translated error page is unchanged", async ({ page, request, errors 
   await hydrated(page);
   await expect(id(page, "error-title")).toHaveText(EN["home.title"]);
   if (!HAS_CATCH_ALL && NUXT_404_HYDRATION_MESSAGE.includes(NUXT_VERSION)) {
-    const at = errors.findIndex((e) =>
+    // Nuxt's own message, logged once or twice (3.12–3.20): every copy goes, nothing else.
+    const own = (e: string) =>
       /^error: \[nuxt\] error caught during app initialization \S+: Page not found: \/xx\/nope(\n|$)/.test(
         e,
-      ),
-    );
-    expect(at, `Nuxt ${NUXT_VERSION}'s own 404 hydration message`).toBeGreaterThanOrEqual(0);
-    errors.splice(at, 1);
+      );
+    expect(
+      errors.filter(own).length,
+      `Nuxt ${NUXT_VERSION}'s own 404 hydration message`,
+    ).toBeGreaterThan(0);
+    for (let i = errors.length - 1; i >= 0; i--) if (own(errors[i]!)) errors.splice(i, 1);
   }
 });
 

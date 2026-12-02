@@ -68,11 +68,11 @@
   "dependencies": {
     "@comvi/core": "workspace:*",
     "@comvi/vue": "workspace:*",
-    "@nuxt/kit": "^3.10.0 || ^4.0.0",
+    "@nuxt/kit": "^3.12.3 || ^4.0.0",
     "h3": "^1.15.11"
   },
   "peerDependencies": {
-    "nuxt": "^3.10.0 || ^4.0.0"
+    "nuxt": "^3.12.3 || ^4.0.0"
   },
   "devDependencies": {
     "@comvi/locale-routing": "workspace:*",

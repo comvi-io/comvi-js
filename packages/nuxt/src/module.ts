@@ -201,7 +201,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     name: "@comvi/nuxt",
     configKey: "comvi",
     compatibility: {
-      nuxt: "^3.10.0 || ^4.0.0",
+      nuxt: "^3.12.3 || ^4.0.0",
     },
   },
 

@@ -203,7 +203,7 @@ describe("the route table (C.1–C.3)", () => {
     expect(pages.find((p) => p.name === "about___en")!.path).toBe("/en/about");
   });
 
-  // Nuxt 3.10.1, 3.21.11, 4.6.2 and 4.7.1 serialize a page's path, props, name, meta, alias and
+  // Nuxt 3.12.4, 3.21.11, 4.6.2 and 4.7.1 serialize a page's path, props, name, meta, alias and
   // redirect only (`normalizeRoutes`): a page's own `sensitive` never reaches vue-router. The
   // router options file marks every record whose `meta.comvi.key` is set; the pages carry none.
   it("generated pages carry no `sensitive` key: the router options mark them by meta.comvi.key", () => {

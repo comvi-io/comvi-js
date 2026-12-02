@@ -25,7 +25,7 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 ## Install
 
 ```bash
-npm install @comvi/nuxt # peer: nuxt ^3.10.0 || ^4.0.0; Node 22 or newer
+npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Node 22 or newer
 ```
 
 The server side is verified on Nitro's Node presets (`node-server`, and `nuxt generate`); edge
@@ -46,6 +46,8 @@ registers with Nuxt are internal.
 With two copies of the core in one app (two versions, or one version installed twice) nothing fails
 at import: an error that names both versions is thrown when an instance created by one copy
 reaches code of the other.
+
+Nuxt 3 starts at Nuxt 3.12.3. Earlier Nuxt 3 releases render no page with a current Rollup (Rollup 4.22 or newer, which Nitro installs today), and 3.12.0–3.12.2 send a percent-encoded URL written in lower case to a double-encoded one.
 
 On Nuxt 4.0.0, add a `nitropack` override first (`pnpm.overrides`, npm `overrides` or Yarn
 `resolutions`): `"nitropack": "2.12.9"`. That is the configuration the module is tested with on Nuxt

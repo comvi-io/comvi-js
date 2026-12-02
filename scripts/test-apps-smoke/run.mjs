@@ -15,7 +15,7 @@
  *                      set up as the @comvi/next README says: it must build and serve
  *   test-apps/nuxt     Nuxt 3
  *   test-apps/nuxt4    Nuxt 4 (test-apps/nuxt is the same app on Nuxt 3)
- *   nuxt-floor         test-apps/nuxt on exactly Nuxt 3.10.1, Node 22, outside the workspace
+ *   nuxt-floor         test-apps/nuxt on exactly Nuxt 3.12.3, Node 22, outside the workspace
  *   nuxt4-floor        test-apps/nuxt4 on exactly Nuxt 4.0.0 with nitropack 2.12.9, Node 22
  *
  * The two floor stands are the floors of `@comvi/nuxt`'s peer range; `buildFloors` installs them
@@ -1188,7 +1188,7 @@ const APPS = {
     checks: nuxtChecks(),
   },
   nuxt4: { kind: "nuxt", framework: "nuxt", major: 4, checks: nuxtChecks() },
-  // The floors of `@comvi/nuxt`'s peer range `^3.10.0 || ^4.0.0`: the same apps as `nuxt` and
+  // The floors of `@comvi/nuxt`'s peer range `^3.12.3 || ^4.0.0`: the same apps as `nuxt` and
   // `nuxt4`, on exactly the lowest versions, on Node 22, installed OUTSIDE the pnpm workspace
   // from packed tarballs of the workspace packages (`FLOORS_ROOT`, see `buildFloors`). Neither
   // sets `comvi.types`, which needs Nuxt 3.21.11 / 4.6.0. `nuxt4-floor` is "Nuxt 4.0.0 with a
@@ -1202,7 +1202,7 @@ const APPS = {
     sameSrcAs: "nuxt",
     floor: {
       from: "nuxt",
-      pins: { nuxt: "3.10.1", "@nuxt/schema": "3.10.1" },
+      pins: { nuxt: "3.12.3", "@nuxt/schema": "3.12.3" },
       overrides: {},
       // A build error the module raises inside Nuxt's routes template (case 9, the map under
       // never): on the floor it must stop the build with a non-zero exit, not only print.
@@ -1292,7 +1292,7 @@ const APPS = {
   // majors and both floors.
   "nuxt4-d2": d2Stand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
   "nuxt3-d2": d2Stand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
-  "nuxt-floor-d2": d2Stand("nuxt", 3, { nuxt: "3.10.1", "@nuxt/schema": "3.10.1" }, { node: 22 }),
+  "nuxt-floor-d2": d2Stand("nuxt", 3, { nuxt: "3.12.3", "@nuxt/schema": "3.12.3" }, { node: 22 }),
   "nuxt4-floor-d2": d2Stand(
     "nuxt4",
     4,
@@ -1361,7 +1361,7 @@ const APPS = {
   "nuxt-floor-domains": domainStand(
     "nuxt",
     3,
-    { nuxt: "3.10.1", "@nuxt/schema": "3.10.1" },
+    { nuxt: "3.12.3", "@nuxt/schema": "3.12.3" },
     { node: 22 },
   ),
   "nuxt4-floor-domains": domainStand(

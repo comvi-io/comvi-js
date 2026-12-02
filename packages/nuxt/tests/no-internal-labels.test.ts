@@ -24,7 +24,7 @@ const LABEL =
 /** A bare section number: `[2-9].N` with no product name or version in the 24 characters before it. */
 const SECTION = /(?<![\w.^~=<>v@/–-])[2-9]\.[0-9]{1,2}(?![\w.%+×–-])/g;
 const VERSIONED =
-  /(?:Nuxt|nuxi|@nuxt\/\w+|Nitro|vue-router|Vue|TypeScript|Node(?:\.js)?|unhead|h3|Vite|Next(?:\.js)?|\d\.x|before|from|and|to|\d\.\d+[–-]|\d\.\d+,)\s*\S*\s*$/;
+  /(?:Nuxt|nuxi|@nuxt\/\w+|Nitro|Rollup|vue-router|Vue|TypeScript|Node(?:\.js)?|unhead|h3|Vite|Next(?:\.js)?|\d\.x|before|from|and|to|\d\.\d+[–-]|\d\.\d+,)\s*\S*\s*$/;
 export const hasSection = (line: string) =>
   [...line.matchAll(SECTION)].some(
     (m) => !VERSIONED.test(line.slice(Math.max(0, m.index - 24), m.index)),

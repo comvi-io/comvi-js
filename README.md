@@ -191,7 +191,7 @@ From 1.0, a release changes its major version for any break of what this section
   the READMEs do not document.
 - **Supported versions:** Node 22 or newer; React 18 and 19 (`@comvi/next`: Next.js
   `^15.5.29 || ^16.4.5` with React 19.0 or newer, App Router); Vue 3.5 or newer; Nuxt
-  `^3.10.0 || ^4.0.0`; Svelte 5.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
+  `^3.12.3 || ^4.0.0`; Svelte 5.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
   `@comvi/vite-plugin`. The declarations are checked with TypeScript 6.0.
 - **Deprecation after 1.0:** a public name or option to be removed is marked `@deprecated` and
   warned about in development for at least one minor release before the next major removes it.

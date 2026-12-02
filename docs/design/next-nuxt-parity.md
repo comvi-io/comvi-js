@@ -165,12 +165,12 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
 
 ### Named differences and limits
 
-- **Version floors (amended 2026-12-03).** Next `^15.5.29 || ^16.4.5`; Nuxt `^3.10.0 || ^4.0.0`.
-  Nuxt 3.10 is the lowest Nuxt whose generated `tsconfig` resolves types with `bundler` by
-  default; TypeScript's `node10` resolution is supported by neither adapter (nor by any package),
-  so no package ships `typesVersions`. The observations below on Nuxt 3.7.0 are kept as they were
-  made; the floor stands now run 3.10.1 (3.10.0 emits invalid JavaScript for the generated
-  routes when a module sets page metadata, so no stand can build on it).
+- **Version floors (amended 2026-12-03).** Next `^15.5.29 || ^16.4.5`; Nuxt `^3.12.3 || ^4.0.0`:
+  earlier Nuxt 3 releases render no page with a current Rollup (4.22 or newer, which Nitro installs today) (Nuxt 3.10–3.11 mark `tryUseNuxtApp` side-effect free, and Rollup 4.22+ compiles
+  `useNuxtApp` into an unconditional throw), and 3.12.0–3.12.2 send a lower-case percent-encoded
+  URL to a double-encoded one. TypeScript's `node10` resolution is supported by neither adapter
+  (nor by any package), so no package ships `typesVersions`. The observations below on Nuxt 3.7.0
+  are kept as they were made; the floor stands now run 3.12.3.
 - **5.3 and 5.2 (lot C1 and its fix round, 2026-12-01).** The same answers as Next, through the
   same core: a page outside i18n bypasses i18n at its own URL, 404s under a prefix, is one
   unprefixed record of the route table (Next: a file outside `app/[locale]`); a locale switched
