@@ -61,6 +61,39 @@ permissions: {}
 # binding (which names the workflow file) holds for GA and RC alike.
 
 jobs:
+  # Both publishing paths wait for CI of the SAME commit (release review R): the release
+  # gates that run only in CI (size, bundler matrix, strict consumer, export names, the
+  # declarations' references, publint, the tests) must be green on exactly the bytes pack
+  # builds. Read-only: it lists the runs of ci.yml for this commit and passes on a success,
+  # fails on a finished run that did not succeed, and waits while one is running.
+  ci-green:
+    if: github.repository == 'comvi-io/comvi-js'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: CI of this commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          for attempt in $(seq 1 170); do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --limit 20 --json status,conclusion)
+            if echo "$runs" | jq -e 'any(.[]; .status == "completed" and .conclusion == "success")' >/dev/null; then
+              echo "CI passed on $SHA."
+              exit 0
+            fi
+            if echo "$runs" | jq -e 'length > 0 and all(.[]; .status == "completed")' >/dev/null; then
+              echo "::error title=CI not green::No run of ci.yml succeeded on $SHA: $runs"
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error title=CI not finished::ci.yml has no finished run on $SHA after 85 minutes."
+          exit 1
+
   # RC rehearsal. Versions and peer ranges are rewritten in rc-pack's working
   # tree only (scripts/rc-version.mjs); nothing is committed, no changeset is
   # consumed, and no GitHub release is created. `--access public` is passed
@@ -203,7 +236,7 @@ jobs:
           retention-days: 14
 
   rc-publish:
-    needs: [rc-pack, rc-verify]
+    needs: [rc-pack, rc-verify, ci-green]
     if: needs.rc-pack.outputs.pending == 'true'
     runs-on: ubuntu-24.04
     # The publish step waits up to 10 min for npm to show each accepted
@@ -467,7 +500,7 @@ jobs:
   # refused any other ref; the job that holds the npm token names main itself
   # as well, so it does not depend on the `needs` chain alone.
   publish:
-    needs: [pack, verify]
+    needs: [pack, verify, ci-green]
     if: needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # Setup and 10 publishes take ~5 min, the wait for npm to show each

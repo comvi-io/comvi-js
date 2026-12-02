@@ -4,7 +4,8 @@
  * fire, and every other line must compile.
  */
 import type { ReactElement, ReactNode } from "react";
-import type { BoundTFor, RichParts, TComponentFor, TranslateFn } from "@comvi/core";
+import type { RichParts, TranslateFn } from "@comvi/core";
+import type { BoundTFor, TComponentFor } from "@comvi/core/internal";
 import {
   createI18n,
   I18nProvider,
@@ -15,6 +16,8 @@ import {
   type TagComponent,
   type UseI18n,
 } from "./lib";
+// @ts-expect-error -- not a public name: no prop or option takes it (release review R)
+import type { ProviderCatalogs as _ProviderCatalogs } from "../../src";
 
 declare module "@comvi/core" {
   interface Catalogs {

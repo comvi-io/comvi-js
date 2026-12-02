@@ -162,7 +162,11 @@ export type ParamsFor<N extends NsOf, K extends KeysOf[N] | NotAKey> = [NotAKey]
  * The params argument. Per-call options are written INLINE (no alias), so diagnostics show
  * `{ ns?: "shop" | undefined; locale?: string | undefined; markers?: boolean | undefined }`
  * and never an internal name. `markers: false` keeps an in-context editor session from
- * marking the call's output; `ns`, `locale` and `markers` are reserved names.
+ * marking the call's output. `ns`, `locale` and `markers` are options of the call, never
+ * params of the message; `default` is kept for a future option. A message param or tag may not
+ * have one of those names, nor one `<T>` keeps for itself: `i18nKey` (`i18n-key`), `components`,
+ * `key`, `ref` and Vue's `ref_for`, `ref_key` and `onVnode…` hooks. The type generator and
+ * `comvi check` refuse them.
  */
 export type Args<N, P> = [P] extends [never] // no params; tested FIRST: never extends NotAKey too
   ? [params?: { ns?: OneNs<N>; locale?: string; markers?: boolean }]

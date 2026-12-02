@@ -1,5 +1,5 @@
 /**
- * The one Node API of 0.8 typegen (design rev 3 R3-18): `generate()` once, `watch()` for
+ * The one Node API of 0.8 typegen: `generate()` once, `watch()` for
  * development. The CLI (`comvi typegen --from`), the Vite plugin, the Nuxt module and
  * `withComvi({ types })` of `@comvi/next/plugin` are thin wrappers over these two, so
  * every one of them writes the same bytes for the same catalogs.
@@ -231,10 +231,11 @@ export interface WatchOptions extends Omit<GenerateOptions, "check"> {
   /** Quiet time before a burst of changes is generated. @default 100 */
   debounceMs?: number;
   /**
-   * The platform refused the API key (HTTP 401/403): the watcher has stopped for good.
-   * Also reported through `onMessage` as an error.
+   * The watcher has stopped for good: the platform refused the API key (HTTP 401/403, a
+   * `PlatformError`), or the source directory cannot be watched (missing, removed while
+   * watched, out of watches: an `Error`). Also reported through `onMessage` as an error.
    */
-  onFatal?: (error: PlatformError) => void;
+  onFatal?: (error: PlatformError | Error) => void;
 }
 
 export interface Watcher {
@@ -519,18 +520,14 @@ export function watch(options: WatchOptions): Watcher {
         });
       } catch (e) {
         // Terminal: stop for good and hand the file to a waiting watcher.
-        ctx.report({ level: "error", text: `Cannot watch ${dir}: ${(e as Error).message}` });
-        shutdown();
+        unwatchable(dir, e as Error);
         resolveReady();
         return;
       }
       // An error after start (a watched directory removed, inotify out of watches) is as
       // terminal as one at start; unheard, it would be an uncaught exception that kills the
       // host process while the lock file still names it.
-      fsWatcher.on("error", (e) => {
-        ctx.report({ level: "error", text: `Cannot watch ${dir}: ${e.message}` });
-        shutdown();
-      });
+      fsWatcher.on("error", (e) => unwatchable(dir, e));
       stop = () => fsWatcher.close();
       kick();
       void running!.then(() => {
@@ -572,6 +569,14 @@ export function watch(options: WatchOptions): Watcher {
     start();
     return true;
   };
+  /** A directory that cannot be watched: reported, the watcher stops, `onFatal` hears it. */
+  function unwatchable(dir: string, e: Error): void {
+    if (closed) return;
+    const error = new Error(`Cannot watch ${dir}: ${e.message}`, { cause: e });
+    ctx.report({ level: "error", text: error.message });
+    shutdown();
+    options.onFatal?.(error);
+  }
   /** A refused API key: reported once, the watcher stops and `onFatal` hears it once. */
   function die(e: PlatformError): void {
     if (closed) return;

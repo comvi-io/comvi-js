@@ -38,7 +38,6 @@ export type { RelativeTimeOptions } from "@comvi/core/format";
 export type {
   BoundT,
   I18nProviderProps,
-  ProviderCatalogs,
   TagComponent,
   TComponent,
   UntypedParams,

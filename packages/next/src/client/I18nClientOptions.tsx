@@ -1,10 +1,16 @@
 "use client";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
+import { reporter } from "@comvi/core/internal";
 import { useOuterI18n } from "@comvi/react/internal";
 import { BrowserOptionsContext, type BrowserOptions } from "./context";
 
 declare const __DEV__: boolean;
+
+// Every report (the core's too) names the package the app installed: set by the modules a
+// Next.js app runs (the client provider and options, the server helper), never by the root,
+// whose re-exports a middleware bundles.
+reporter("@comvi/next");
 
 export interface I18nClientOptionsProps extends BrowserOptions {
   children?: ReactNode;

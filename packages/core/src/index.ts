@@ -11,22 +11,18 @@ export type { I18n, I18nOptions, Loader, Plugin } from "./instance";
 export type { I18nError, I18nErrorCode, OnError } from "./errors";
 export type { Catalog } from "./compile/cache";
 export type { CatalogInput } from "./flat";
+// What an app names to type a wrapper; the rest of the machinery is `/internal`'s.
 export type {
-  Args,
-  BoundTFor,
   Catalogs,
+  // A dictionary of params built at run time (`const params: CoreUntypedParams = { name }`).
   CoreUntypedParams,
   KeysOf,
   NsArg,
+  // The type of one namespace argument (`namespaces`, `load`, `add`, `has`) in a wrapper.
   NsName,
-  NsOf,
-  OutOf,
   ParamsFor,
   RichParts,
   Tag,
   TagChildren,
-  TComponentFor,
-  TFor,
   TranslateFn,
-  UntypedT,
 } from "./types";

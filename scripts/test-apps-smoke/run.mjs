@@ -11,6 +11,8 @@
  *
  *   test-apps/next     Next 15, middleware.ts
  *   test-apps/next16   Next 16, proxy.ts
+ *   test-apps/next16-cc  Next 16 shaped as create-next-app@16 writes it (`cacheComponents: true`),
+ *                      set up as the @comvi/next README says: it must build and serve
  *   test-apps/nuxt     Nuxt 3
  *   test-apps/nuxt4    Nuxt 4 (test-apps/nuxt is the same app on Nuxt 3)
  *   nuxt-floor         test-apps/nuxt on exactly Nuxt 3.7.0, Node 22, outside the workspace
@@ -26,7 +28,7 @@
  *
  * The Next apps then run `next.spec.ts` in Chromium (the lot 6a scenarios, owner brief
  * 2026-11-06 §8), the Nuxt apps `nuxt.spec.ts` (the lot 7 scenarios, owner brief 2026-11-11
- * §5). All read their catalogs from `catalog-mock.mjs` on a fixed port (`MOCK_PORT`): the
+ * §5). All read their catalogs from `catalog-mock.mjs` on a fixed port (`MOCK_PORT`, per checkout: `smokeSlot`): the
  * browser's loader URL is inlined at `next build`, so the build and the served app must see
  * the same mock; a Nuxt app reads it through its own catalog route (`NUXT_COMVI_SOURCE`).
  * `test-apps/next16/src` must equal `test-apps/next/src` but for `proxy.ts` in place of
@@ -36,6 +38,7 @@
  *   node scripts/test-apps-smoke/run.mjs [--only <app>[,<app>]] [--no-build]
  */
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -57,7 +60,24 @@ import { startCatalogMock } from "./catalog-mock.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const LOCALES = path.join(ROOT, "test-apps/locales");
-const MOCK_PORT = 45811;
+
+/**
+ * The fixed ports and the floors directory of one checkout, derived from its path: runs in two
+ * worktrees at once (each executor has one) must not meet on a port or on the floor stands. A
+ * port stays fixed per checkout because builds inline it (the mock's URL, the domains' hosts).
+ */
+export function smokeSlot(root) {
+  const slot = createHash("sha256").update(root).digest().readUInt32BE(0) % 3000;
+  const base = 40000 + slot * 3;
+  return {
+    mock: base,
+    domains: base + 1,
+    d1: base + 2,
+    floors: path.join(os.tmpdir(), `comvi-test-apps-floors-${slot}`),
+  };
+}
+const SLOT = smokeSlot(ROOT);
+const MOCK_PORT = SLOT.mock;
 const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
 const NEXT_ENV = {
   COMVI_E2E_CATALOGS: MOCK_URL,
@@ -76,7 +96,7 @@ const D2_ENV = { COMVI_E2E_D2: "1", NEXT_PUBLIC_COMVI_E2E_D2: "1" };
  * prefix and the `Link` header; and the `prefix-and-default` variant (`.next-d1p`,
  * `next-d1p.spec.ts`) with `alternateLinks({ origin })`. A busy port is another run: wait.
  */
-export const D1_PORT = 45871;
+export const D1_PORT = SLOT.d1;
 const D1_ENV = { NEXT_PUBLIC_COMVI_E2E_D1: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
 const D1P_ENV = { NEXT_PUBLIC_COMVI_E2E_D1P: "1" };
 const D1M_ENV = { NEXT_PUBLIC_COMVI_E2E_D1M: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
@@ -396,7 +416,7 @@ function noSlashChecks() {
  * a (en, es, uk, ar), b (de, de-AT), c (fr); `alternateLinks: true`. Over plain HTTP with a
  * `Host` header, without a cookie unless named.
  */
-const DOMAINS_PORT = 45831;
+const DOMAINS_PORT = SLOT.domains;
 const DOMAIN = (x) => `${x}.localhost:${DOMAINS_PORT}`;
 const HOMES = ["a", "b", "c"].map((x) => `https://${DOMAIN(x)}`);
 function domainChecks() {
@@ -774,6 +794,30 @@ const APPS = {
     sameSrcAs: "next",
     checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
   },
+  // Release review R: a fresh create-next-app@16 enables Cache Components, under which a
+  // prerender that reads `Date.now()` (or request data outside `<Suspense>`) fails `next build`.
+  // Built once, served, read over HTTP; no browser spec and no variants.
+  "next16-cc": {
+    kind: "next",
+    framework: "next",
+    major: 16,
+    scaffold: true,
+    requireFiles: ["src/proxy.ts", "next.config.ts"],
+    checks: [
+      {
+        name: "Cache Components: the prerendered page, server and client text",
+        path: "/uk",
+        status: 200,
+        has: ['lang="uk"', "Привіт, Server!", "Привіт, Client!"],
+      },
+      {
+        name: "Cache Components: a dynamic segment streamed inside <Suspense>",
+        path: "/uk/blog/hello",
+        status: 200,
+        has: ["Допис hello"],
+      },
+    ],
+  },
   nuxt: {
     kind: "nuxt",
     framework: "nuxt",
@@ -968,8 +1012,21 @@ const APPS = {
   },
 };
 
+/**
+ * The stands a default run leaves out (`floor`: installed outside the workspace from packed
+ * tarballs), split by the Node major each proves: `node22` must run on Node 22, `current` on
+ * the Node of the run. The release gates run both groups (`scripts/release-gates.mjs`).
+ */
+export function floorStands() {
+  const floors = Object.keys(APPS).filter((name) => APPS[name].floor);
+  return {
+    node22: floors.filter((name) => APPS[name].node === 22),
+    current: floors.filter((name) => APPS[name].node !== 22),
+  };
+}
+
 /** Where the floor stands are installed: outside the repo, so nothing resolves from its node_modules. */
-const FLOORS_ROOT = path.join(os.tmpdir(), "comvi-test-apps-floors");
+const FLOORS_ROOT = SLOT.floors;
 
 /**
  * A floor stand's `.npmrc`: pnpm's own peer defaults (auto-installed, not strict), as an app
@@ -1876,6 +1933,7 @@ async function smoke(name) {
       }
       results.push({ name: `${check.name} (${check.path})`, problems });
     }
+    if (app.scaffold) return results;
     results.push({
       name:
         app.kind === "next"
@@ -1891,7 +1949,7 @@ async function smoke(name) {
   } finally {
     await server.stop();
   }
-  if (app.kind === "next") {
+  if (app.kind === "next" && !app.scaffold) {
     // Lot D2: the variant build, its own server and spec.
     let variant;
     try {
@@ -2017,6 +2075,20 @@ async function main() {
     }
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
       const dir = path.join(ROOT, "test-apps", name);
+      if (APPS[name].scaffold) {
+        // The scaffold-shaped app: one build, as its user runs it.
+        fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+        const built = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+          cwd: dir,
+          stdio: "inherit",
+          env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+        });
+        if (built.status !== 0) {
+          console.error(`test-apps-smoke: next build of ${name} failed (exit ${built.status})`);
+          process.exit(1);
+        }
+        continue;
+      }
       // `next build` fails on a bad `pathnames` map (the server `defineRouting` checks during
       // the build only, lot B-Next fix S2): the app's routing adds a `shape` error when
       // `COMVI_E2E_BAD_MAP` is set. Built first, so the good build below owns `.next`.

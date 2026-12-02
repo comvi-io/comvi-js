@@ -1,6 +1,7 @@
 /**
+
  * `@comvi/next`, `react-server` condition: what a Server Component, Route Handler or Server
- * Action resolves. No hook: importing one here fails the build (the export does not exist).
+ * Action resolves. A hook or `<T>` here is a stub that throws what to do (`browserOnly.ts`).
  * `<Link>` and `<I18nClientOptions>` are client components a Server Component renders (client
  * references). The browser plugins throw a clear error when a Server Component calls them.
  * The neutral functions come from `@comvi/core` directly, never through a `"use client"`
@@ -16,7 +17,18 @@ export { getAlternates } from "./routing/alternates";
 export { Link } from "./routing/Link";
 export { LocaleParams } from "./routing/LocaleParams";
 export { domains } from "./routing/domains";
-export { detect, persist, devtools } from "./server/browserOnly";
+export {
+  detect,
+  persist,
+  devtools,
+  T,
+  useI18n,
+  useLocale,
+  useFormat,
+  useLocalizedRouter,
+  usePathname,
+  useSwitchLocalePath,
+} from "./server/browserOnly";
 export { createI18n, negotiate } from "@comvi/core";
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
 export {

@@ -1,0 +1,31 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report a vulnerability privately to **<!-- OWNER: reporting address -->**. Do not open a public
+issue, discussion or pull request for it.
+
+Say which package and version are affected, how to reproduce it, and what an attacker gains. You
+will get an answer when the report has been read, and a fix or a decision for every confirmed
+report.
+
+## Supported versions
+
+Security fixes go into the latest published release.
+
+## Where the packages trust their input
+
+- **Request headers.** The `@comvi/next` middleware and the `@comvi/nuxt` server middleware read
+  the host from `Host`, and from `X-Forwarded-Host` only with `trustForwardedHost: true`: turn it on
+  only behind a proxy that sets that header itself. The `Link` header (`alternateLinks`) is built
+  from the configured `origin` or domains, never from a request header.
+- **Headers the middleware sets.** A client's own `x-comvi-domain` request header is removed. A
+  client's own `x-comvi-locale` is removed where the middleware runs; where it does not (a path the
+  matcher skips), `getI18n()` reads it only as one of the configured locales.
+- **Cookies.** The locale cookie (`comvi_locale`) holds a locale code only; `localeCookie` sets
+  its `domain`, `sameSite` and `secure` attributes.
+- **API keys.** `api()` from the core and the CLI send a project API key; keep it on a server or a
+  developer's machine, never in a browser bundle. The CLI sends it only to an `https:` base URL, or
+  to `http:` on `localhost`, `127.0.0.1` or `[::1]`, and never writes it into `.comvirc.json`.
+- **Catalog text.** A message parameter always renders as text; markup comes only from the tags
+  in a message, through a handler or `components` the app passes.

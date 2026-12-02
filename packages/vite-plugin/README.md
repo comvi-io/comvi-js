@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -27,6 +27,8 @@ byte.
 npm install -D @comvi/vite-plugin
 # Peer: vite ^5 || ^6 || ^7 || ^8. Node 22 or newer.
 ```
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Configure
 

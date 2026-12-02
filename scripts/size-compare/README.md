@@ -6,6 +6,13 @@ another library. Everything here runs on **published npm packages** (Comvi inclu
 other. They are not comparable with figures produced elsewhere with a different bundler, fixture
 or gzip level, and a ratio between two minimal fixtures describes those fixtures, not every app.
 
+**Not ported to 0.8.** Its fixtures import 0.6 names that 0.8 removed (`@comvi/next/client`,
+`@comvi/next/server`, `createNextI18n`, `@comvi/plugin-fetch-loader`, `icuCompiler`), so it cannot
+measure 0.8 as it stands. Before a 0.8 figure is put next to another library's, port the Comvi
+fixtures to the 0.8 roots (one package per framework: `@comvi/next`, `@comvi/react`, …; ICU is
+in the core's base), pin the published 0.8 versions, and run it again; until then every Comvi
+figure here describes 0.6.0 only.
+
 This directory is a standalone package, deliberately outside the pnpm workspace, so the competitor
 packages never enter the monorepo lockfile.
 

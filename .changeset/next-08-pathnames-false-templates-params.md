@@ -11,7 +11,7 @@
 - `<LocaleParams value={{ en: { slug: "hello" }, de: { slug: "hallo" } }} />` in a page and `useSwitchLocalePath()` (`(locale) => string`, `""` without a URL, the current query and hash kept) give a locale switcher the page's translated slugs; `getAlternates(routing, { locale, href, params })` takes the same map. List every locale. The values belong to the page they are given on (one `<LocaleParams>` per page; of two, the last mounted wins). Unusable values throw in development where they are given and leave that locale without a URL in production. The values arrive after hydration, so a switcher's server HTML has the untranslated slug. `<Link href={switchLocalePath(l)} locale={l}>` renders the inert link where the page has no URL in `l` (`href=""` with a `locale`).
 - A page that has no URL in the visitor's language does not change their language: the reselection and the page it lands on keep the locale cookie (a navigation from another locale of the same page is a switch and records it).
 
-Migration notes (from the earlier 0.8 releases):
+Migration notes:
 
 - An object href whose `pathname` is a key with brackets is now a template and needs `params`; it used to throw `later`.
 - `<Link href="/de/artikel/x">`, a path written with a locale's prefix, is now read as that locale's page (`/fr/article/x` in French) instead of going as written.

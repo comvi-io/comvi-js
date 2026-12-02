@@ -19,6 +19,14 @@ each seen failing on the old matcher. Twenty entries of code lot 3 removed are g
 an entry that relied on covering two mutants of one mutator shows its second mutant as a
 survivor on the next run, with the hint to pin it.
 
+## Pruned before 0.8.0 (2026-12-02)
+
+97 entries named a file that is gone or a line no file has any more (nuxt 57, next 25,
+locale-routing 5, core 5, solid 3, react 1, vue 1); they were removed. `staticStale()` in
+`accept.mjs` finds such an entry without a Stryker report, and `accept.test.mjs` (in
+`test:release-tools`, so in the release gates) fails on any. No campaign has run over the
+0.8 routing files: none of them has an entry.
+
 ## packages/core and packages/react, 0.8 (lot 1d, 2026-10-28)
 
 The 0.7 core and React files are gone (lots 1a–1c); their 209 entries were removed with them, and the two entries of the 0.7 `src/format.ts` that matched no live mutant.

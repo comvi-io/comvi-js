@@ -673,7 +673,10 @@ test("examples:e2e:all runs both modes, and closes test:release", () => {
   assert.equal(second.cdn, true);
   // The --cdn pass reuses the first pass's tarballs; run.mjs refuses stale ones.
   assert.equal(second.build || second.pack, false);
-  assert.match(scripts["test:release"], /&& pnpm examples:e2e:all$/);
+  // test:release is scripts/release-gates.mjs, whose last step this is.
+  assert.equal(scripts["test:release"], "node scripts/release-gates.mjs");
+  const gates = fs.readFileSync(path.join(REPO, "scripts/release-gates.mjs"), "utf8");
+  assert.match(gates, /export const LAST = \{ script: "examples:e2e:all" \};/);
 });
 
 // ── provenance of the catalogs ─────────────────────────────────────────────

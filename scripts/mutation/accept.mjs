@@ -16,6 +16,7 @@
 //     has no behaviour a test can see (a command registration, a log line).
 //
 // An entry that matches nothing is stale and is listed, so the list cannot rot.
+import fs from "node:fs";
 import path from "node:path";
 
 const counts = () => ({ killed: 0, survived: 0, accepted: 0, nocov: 0 });
@@ -116,4 +117,33 @@ export function applyAccepted(files, entries, cwd) {
     )
     .filter(Boolean);
   return { rows, totals, survivors, stale };
+}
+
+/**
+ * The entries that can match nothing whatever a campaign finds: the file is gone (`file`), or
+ * no line of it, trimmed, is the entry's `snippet` (`snippet`). `root` is the repository.
+ * Checked without Stryker, so the release gate keeps the registry from rotting between campaigns.
+ */
+export function staticStale(entries, root) {
+  const lines = new Map();
+  const out = [];
+  for (const entry of entries) {
+    const file = path.join(root, entry.package, entry.file);
+    if (!lines.has(file))
+      lines.set(
+        file,
+        fs.existsSync(file)
+          ? new Set(
+              fs
+                .readFileSync(file, "utf8")
+                .split("\n")
+                .map((l) => l.trim()),
+            )
+          : null,
+      );
+    const set = lines.get(file);
+    if (!set) out.push({ reason: "file", entry });
+    else if (!set.has(entry.snippet)) out.push({ reason: "snippet", entry });
+  }
+  return out;
 }

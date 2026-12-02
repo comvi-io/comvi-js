@@ -1,4 +1,5 @@
 /**
+
  * `@comvi/next`, default condition: what a Client Component (and its server-side render)
  * resolves. A Server Component resolves `index.server.ts` (the `react-server` condition);
  * `root.ts` declares both for TypeScript, which reads one `types` target.

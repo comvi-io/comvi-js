@@ -17,6 +17,7 @@
  * history at watch start — costs a read, not a parse). {@link LocalSource.parsedFiles}
  * counts every file parsed: the watch-mode gate counts work, not milliseconds.
  */
+import { unsafePathSegmentReason } from "./segment";
 import fs from "node:fs";
 import path from "node:path";
 import { flat, type CatalogInput } from "./flat";
@@ -124,7 +125,10 @@ export class LocalSource {
     if (rel.startsWith("../")) return undefined;
     const m = rel.match(this.template) ?? (this.rootTemplate && rel.match(this.rootTemplate));
     if (!m?.groups) return undefined;
-    return { ns: m.groups.ns ?? DEFAULT_NAMESPACE, locale: m.groups.locale, file: rel };
+    // The CLI's rule (`segment.ts`): `.backup/en.json` is no catalog of a `.backup` namespace.
+    const ns = m.groups.ns ?? DEFAULT_NAMESPACE;
+    if (unsafePathSegmentReason(ns) || unsafePathSegmentReason(m.groups.locale)) return undefined;
+    return { ns, locale: m.groups.locale, file: rel };
   }
 
   private scan(): void {

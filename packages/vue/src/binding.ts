@@ -41,18 +41,7 @@ import {
   type VNodeArrayChildren,
   type VNodeChild,
 } from "vue";
-import {
-  createI18n as create,
-  type BoundTFor,
-  type I18n,
-  type I18nOptions,
-  type NsArg,
-  type NsName,
-  type NsOf,
-  type TComponentFor,
-  type TFor,
-  type UntypedT,
-} from "@comvi/core";
+import { createI18n as create, type I18n, type I18nOptions, type NsArg } from "@comvi/core";
 import {
   core,
   N,
@@ -60,7 +49,17 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsName,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/vue");
 
 declare const __DEV__: boolean;
 
@@ -366,12 +365,25 @@ export const render = (
     const t = e && (e.component || e);
     if (e) q[k] = (c: Children) => h(t, e.component && e.props, typeof t == "string" ? c : () => c);
   }
-  for (const k in attrs) if (attrs[k] !== undefined) q[camelize(k)] = attrs[k];
+  // Both spellings: a message may name `{first-name}` (as written) or `{firstName}`.
+  for (const k in attrs) if (attrs[k] !== undefined) q[k] = q[camelize(k)] = attrs[k];
   // `ns`, `locale` and `markers` are attributes too: the core reads them off the params as
   // per-call options. The caller's namespace is set last: a bound `<T>`'s wins over an
   // `ns` attribute (one an untyped project can pass).
   q.ns = ns;
   return tr(i, ns as string)(q.i18nKey, q);
+};
+
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, key: unknown, ns: unknown) => {
+  const k = `${key}\0${ns}\0${n}`;
+  if (ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/vue] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+  );
 };
 
 /**
@@ -449,7 +461,13 @@ export const useI18n: {
     // attribute is a prop of it, so every one reaches the params and none falls through —
     // the exported `<T>`'s policy (`inheritAttrs: false`). It reads the namespace this
     // `useI18n(ns)` holds.
-    T: (Ts[n] ||= (p, { slots }) => render(i, n, p, slots)) as unknown as BoundT<NS>,
+    T: (Ts[n] ||= (p, { slots }) => {
+      if (__DEV__) {
+        const a = p as Record<string, unknown>;
+        boundNs(n, a.i18nKey ?? a["i18n-key"], a.ns);
+      }
+      return render(i, n, p, slots);
+    }) as unknown as BoundT<NS>,
     locale,
     dir,
     isReady,

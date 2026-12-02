@@ -8,7 +8,7 @@ import type {
   TranslationDiff,
 } from "../types";
 import { DEFAULT_NAMESPACE, isDefaultFileTemplate, normalizeFileTemplate } from "../defaults";
-import { flat, type CatalogInput } from "@comvi/typegen";
+import { flat, unsafePathSegmentReason, type CatalogInput } from "@comvi/typegen";
 import { TypegenError, ErrorCodes, wrapError } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
@@ -889,23 +889,6 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * A C0 control character or DEL. Written as a scan rather than a regular
- * expression because a control character inside a regex literal is itself
- * unreadable (and `no-control-regex` refuses it); a surrogate pair reports its
- * high surrogate, which is never a control character.
- */
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
  * Why a locale or namespace cannot be used as one path segment, or undefined
  * when it can.
  *
@@ -919,20 +902,6 @@ function hasControlCharacter(value: string): boolean {
 function unusableSegmentReason(value: string): string | undefined {
   if (value === "__proto__") return "it is a reserved JavaScript property name";
   return unsafePathSegmentReason(value);
-}
-
-/**
- * The path-shape half of `unusableSegmentReason`, shared with the read side so
- * a name `pull` writes is a name `push` reads back. Reading does not need the
- * `__proto__` refusal: its maps are null-prototype, so a `__proto__.json`
- * file is just an entry.
- */
-function unsafePathSegmentReason(value: string): string | undefined {
-  if (value === "") return "it is empty";
-  if (value.includes("/") || value.includes("\\")) return "it contains a path separator";
-  if (hasControlCharacter(value)) return "it contains a control character";
-  if (value.startsWith(".")) return "it starts with a dot";
-  return undefined;
 }
 
 /** A file that cannot be read shows no layout; writing it reports the real error. */

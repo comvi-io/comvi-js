@@ -112,14 +112,7 @@ export type {
   NextNavigateOptions,
   NextPrefetchOptions,
 } from "./routing/hooks";
-export type {
-  BoundT,
-  TagComponent,
-  TComponent,
-  UntypedParams,
-  UseI18n,
-  ProviderCatalogs,
-} from "@comvi/react";
+export type { BoundT, TagComponent, TComponent, UntypedParams, UseI18n } from "@comvi/react";
 export type { Formatters } from "@comvi/react/format";
 export type {
   ApiOptions,

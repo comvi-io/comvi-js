@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -36,6 +36,14 @@ versions is thrown when an instance created by one copy reaches code of the othe
 `@comvi/react` itself give a hook of one copy no provider: development says so, production throws
 `[@comvi/react] two copies? (no_provider)`, which also means a hook outside `<I18nProvider>`. Check
 with `npm ls @comvi/react`.
+
+`useLocale()` returns the locale on screen without subscribing to anything else (a component that
+only shows or links by locale). `negotiate(requested, supported, fallback?)` picks the best
+supported locale for a list of requested ones, most preferred first (`navigator.languages`).
+`@comvi/react/internal` is for `@comvi/next` only and outside the compatibility promise: an app
+never imports it.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Setup
 
@@ -111,7 +119,9 @@ wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N)
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 
-`useI18n("account")` binds `t` to the `account` namespace and holds the namespace while the
+`useI18n("account")` binds `t` and its `T` to the `account` namespace (only the exported `<T>` takes
+an `ns` prop: the bound one always reads `account`, and a development build warns when it is
+given one) and holds the namespace while the
 component is mounted: it loads for the locale on screen and for every locale a switch goes to.
 `isReady` is `true` when a catalog of the namespace is usable for the locale on screen. `isLoading`
 is `true` when none is usable yet and one is loading: render the placeholder. It is `false` during a
@@ -124,6 +134,29 @@ indicator next to text that stays on screen, or for waiting before a render. `i1
 something else: a promise that resolves when the loads in flight have settled, the failed ones too.
 After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
 catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`).
+
+## Plurals and selects
+
+Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
+`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
+and `selectordinal` work the same way; `#` is the number in the locale's format.
+
+## Load your own catalogs
+
+```ts title="src/i18n.ts"
+import { createI18n } from "@comvi/react";
+
+export const i18n = createI18n({
+  locale: "en",
+  loader: async (locale, ns) =>
+    (await import(`./locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+});
+```
+
+The loader receives `(locale, ns, signal)` and returns the catalog itself: return
+`module.default`. A JSON module returned whole is a catalog with one key, `default`, so every `t()`
+renders its key. `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
+the others, as the type generator reads them.
 
 ## Load from Comvi
 

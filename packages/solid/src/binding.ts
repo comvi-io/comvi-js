@@ -30,7 +30,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
-import type { BoundTFor, I18n, NsArg, NsOf, TComponentFor, TFor, UntypedT } from "@comvi/core";
+import type { I18n, NsArg } from "@comvi/core";
 import {
   core,
   loading,
@@ -39,14 +39,30 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
+
+/**
+ * Solid's element, named through what `createComponent` returns rather than `JSX.Element`
+ * directly: on Solid 1 it IS `JSX.Element` (tests/types pin the identity), and it follows the
+ * element type of whichever Solid the app installs.
+ */
+type SolidElement = ReturnType<typeof createComponent>;
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/solid");
 
 declare const __DEV__: boolean;
 
 declare module "@comvi/core" {
   /** A tag handler of a generated catalog (`{ link: Tag }`) receives its children as JSX. */
   interface TagChildren {
-    solid: JSX.Element;
+    solid: SolidElement;
   }
 }
 
@@ -60,14 +76,16 @@ export interface I18nProviderProps {
    * keeps the old locale until the new one lands. A lazy namespace that a child's `useI18n(ns)`
    * holds at its mount loads after that paint, so that component shows its own placeholder.
    */
-  loading?: JSX.Element;
-  children?: JSX.Element;
+  loading?: SolidElement;
+  children?: SolidElement;
 }
 
 /** What a provider gives its subtree: the instance, its state, the locale and dir slices. */
 export type Ctx = readonly [I18n, Accessor<State>, Accessor<string>, Accessor<"ltr" | "rtl">];
 
-const C = createContext<Ctx>();
+// `null` by default: with no provider, `useContext` returns it and the check below throws the
+// binding's own message (Solid 2's `useContext` throws first on a context without a default).
+const C = createContext<Ctx | null>(null);
 
 /** The context of the nearest provider. */
 export const useCtx = (): Ctx => {
@@ -80,7 +98,7 @@ export const useCtx = (): Ctx => {
 const painted = new WeakSet<I18n>();
 
 /** Makes `i18n` the instance of its subtree, re-running what reads it on a published change. */
-export const I18nProvider = (p: I18nProviderProps): JSX.Element => {
+export const I18nProvider = (p: I18nProviderProps): SolidElement => {
   const i = p.i18n;
   const x = core(i);
   let s: Accessor<State> = x.s;
@@ -139,7 +157,7 @@ type Text = string | number | bigint | boolean | Date | null | undefined;
  */
 export type UntypedParams<C = never> = Record<
   string,
-  Text | readonly Text[] | ((chunks: JSX.Element) => unknown) | C
+  Text | readonly Text[] | ((chunks: SolidElement) => unknown) | C
 >;
 
 /**
@@ -165,8 +183,8 @@ export type TComponent = [NsOf] extends [never]
         markers?: boolean;
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
-    ) => JSX.Element
-  : TComponentFor<JSX.Element, 2, Readonly<Record<string, TagComponent>>>;
+    ) => SolidElement
+  : TComponentFor<SolidElement, 2, Readonly<Record<string, TagComponent>>>;
 
 /** `<T>` bound to namespace NS (from `useI18n(ns)`): typed by that namespace's keys. */
 export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
@@ -178,8 +196,8 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         ns?: never;
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
-    ) => JSX.Element
-  : BoundTFor<NS, JSX.Element, 2, Readonly<Record<string, TagComponent>>>;
+    ) => SolidElement
+  : BoundTFor<NS, SolidElement, 2, Readonly<Record<string, TagComponent>>>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {
@@ -188,7 +206,9 @@ export interface UseI18n<NS extends string = "default"> {
    * A call whose params are all text returns a `string`; a rich message returns its parts (a
    * JSX child), or a string when its handlers returned text or the key is missing.
    */
-  readonly t: [NsOf] extends [never] ? UntypedT<JSX.Element, UntypedParams> : TFor<NS, JSX.Element>;
+  readonly t: [NsOf] extends [never]
+    ? UntypedT<SolidElement, UntypedParams>
+    : TFor<NS, SolidElement>;
   /** `<T>` bound to this namespace; the same component for every caller. */
   readonly T: BoundT<NS>;
   /** The locale on screen. Re-runs its readers on a locale change only. */
@@ -238,7 +258,7 @@ export interface UseI18n<NS extends string = "default"> {
  * owner and go with the next render. `n`: the namespace of a bound `<T>`, which wins over an
  * `ns` prop.
  */
-export const read = (p: Record<string, any>, n?: string): JSX.Element => {
+export const read = (p: Record<string, any>, n?: string): SolidElement => {
   const [i, s] = useCtx();
   const x = core(i);
   let ns: string;
@@ -280,6 +300,18 @@ export const read = (p: Record<string, any>, n?: string): JSX.Element => {
 
 /** Bound `<T>` per namespace; prototype-free, so a namespace called `constructor` gets its own. */
 const Ts = N<(p: object) => JSX.Element>();
+
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, key: unknown, ns: unknown) => {
+  const k = `${key}\0${ns}\0${n}`;
+  if (ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/solid] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+  );
+};
 
 /**
  * The i18n of the nearest `<I18nProvider>`. `ns` (default `default`) is the namespace of `t` and
@@ -338,7 +370,10 @@ export const useI18n: {
     });
   return {
     t: ((k: string, p?: Record<string, unknown>) => x.tr(s(), k, p, n)) as UseI18n<NS>["t"],
-    T: (Ts[n] ||= (q) => read(q, n)) as BoundT<NS>,
+    T: (Ts[n] ||= (q) => {
+      if (__DEV__) boundNs(n, (q as { i18nKey?: unknown }).i18nKey, (q as { ns?: unknown }).ns);
+      return read(q, n);
+    }) as BoundT<NS>,
     locale,
     dir,
     isReady,

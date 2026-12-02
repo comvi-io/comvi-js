@@ -260,6 +260,6 @@ describe("handover() (R3-21)", () => {
 
   it("throws without a timeZone (development): server and browser must format dates in one zone", () => {
     const i18n = createI18n({ locale: "en", messages: { en: {} } });
-    expect(() => handover(i18n)).toThrow("[@comvi/core] a server render needs the timeZone option");
+    expect(() => handover(i18n)).toThrow("[@comvi/vue] a server render needs the timeZone option");
   });
 });

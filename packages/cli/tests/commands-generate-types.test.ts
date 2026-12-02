@@ -252,7 +252,10 @@ describe("comvi typegen", () => {
 
       expect(await run(["--from", "locales"])).toBe(4);
 
-      expect(output.stderr).toContain("Set sourceLocale");
+      // On the command line the fix is the flag (release review R, B8).
+      expect(output.stderr).toContain(
+        "pass --source-locale <locale> (or set sourceLocale in .comvirc.json)",
+      );
       expect(output.stderr).toContain("de, en");
     });
   });
@@ -407,6 +410,22 @@ describe("comvi typegen", () => {
       expect(output.stderr).toContain(
         "✗ Watch stopped: The schema stream refused the API key (HTTP 401)",
       );
+      expect(process.listenerCount("SIGINT")).toBe(0);
+    });
+
+    it("exits 4 when the --from directory cannot be watched", async () => {
+      await createTypegenCommand()
+        .parseAsync(
+          ["-c", configPath, "--from", join(dir, "nope"), "--source-locale", "en", "--watch"],
+          {
+            from: "user",
+          },
+        )
+        .catch((error) => {
+          if (!(error instanceof ExitSignal)) throw error;
+        });
+      await vi.waitFor(() => expect(exits.codes).toEqual([4]));
+      expect(output.stderr).toContain("Cannot watch");
       expect(process.listenerCount("SIGINT")).toBe(0);
     });
 

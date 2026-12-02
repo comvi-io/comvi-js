@@ -8,7 +8,8 @@
     "noEmit": true,
     "noUnusedLocals": false,
     "paths": {
-      "@comvi/core": ["./src/index.ts"]
+      "@comvi/core": ["./src/index.ts"],
+      "@comvi/core/internal": ["./src/internal.ts"]
     }
   },
   "include": ["src/**/*.ts", "tests/types-typed/**/*.ts"],

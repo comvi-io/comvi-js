@@ -20,7 +20,6 @@ declare module "@comvi/core" {
 const Tc = T as unknown as (props: object) => VNodeChild;
 void Tc;
 
- 
 declare const loose: any;
 
 export function setup() {

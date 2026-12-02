@@ -32,16 +32,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type {
-  BoundTFor,
-  Catalog,
-  I18n,
-  NsArg,
-  NsOf,
-  TComponentFor,
-  TFor,
-  UntypedT,
-} from "@comvi/core";
+import type { I18n, NsArg } from "@comvi/core";
 import {
   core,
   N,
@@ -49,7 +40,16 @@ import {
   type HookUndefined,
   type HookNs,
   type State,
+  type BoundTFor,
+  type NsOf,
+  type TComponentFor,
+  type TFor,
+  type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/react");
 
 declare const __DEV__: boolean;
 
@@ -63,9 +63,6 @@ declare module "@comvi/core" {
     react: ReactNode;
   }
 }
-
-/** Catalogs by namespace, then locale (the shape of `createI18n({ catalogs })`). */
-export type ProviderCatalogs = Readonly<Record<string, Readonly<Record<string, Catalog>>>>;
 
 export interface I18nProviderProps {
   i18n: I18n;
@@ -131,8 +128,8 @@ const none = (): never => {
   throw Error(
     // Read only on the way to the throw: a render that throws keeps no hook state.
     useContext(anyCopy)
-      ? "[@comvi/react] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (`npm ls @comvi/react`); in a Next.js app import everything from @comvi/next"
-      : "[@comvi/react] no <I18nProvider> above this component",
+      ? `[${reporter()}] two copies of @comvi/react are loaded: the <I18nProvider> above comes from one and this component from the other, so it finds no provider. Install one version (\`npm ls @comvi/react\`); in a Next.js app import everything from @comvi/next`
+      : `[${reporter()}] no <I18nProvider> above this component`,
   );
 };
 
@@ -158,7 +155,7 @@ export const useCtx = (): Ctx => {
   // one stable, searchable error, never React's `TypeError: c is not iterable`.
   if (!c) {
     if (__DEV__) none();
-    throw Error("[@comvi/react] two copies? (no_provider)");
+    throw Error(`[${reporter()}] two copies? (no_provider)`);
   }
   return c;
 };
@@ -359,9 +356,24 @@ export const useI18n: {
       // renders nested tags without React's missing-key warning.
       t: ((k: string, p?: Record<string, unknown>) =>
         node(x.tr(s, k, p, n, node))) as UseI18n<NS>["t"],
-      T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)) as BoundT<NS>,
+      T: (Ts[n] ||= (q) => {
+        if (__DEV__) boundNs(n, q as never);
+        return read({ ...q, ns: n } as never);
+      }) as BoundT<NS>,
     };
   }, [c, ns]);
+};
+
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, q: { i18nKey?: string; ns?: unknown }) => {
+  const k = `${q.i18nKey}\0${q.ns}\0${n}`;
+  if (q.ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[${reporter()}] ns="${q.ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${q.ns}", use the exported <T> or useI18n("${q.ns}")`,
+  );
 };
 
 /**

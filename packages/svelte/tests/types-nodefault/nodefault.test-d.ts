@@ -9,7 +9,6 @@
  */
 import { useI18n } from "../../src";
 
- 
 declare const loose: any;
 
 export function setup() {

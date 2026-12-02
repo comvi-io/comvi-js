@@ -149,6 +149,38 @@ describe("createGetI18n", () => {
     expect(asked.filter((p) => p === "uk:admin")).toEqual(["uk:admin"]);
   });
 
+  it("the handover reads no Date.now() (Next 16 cacheComponents refuses it in a prerender); the clock is whole milliseconds", async () => {
+    const { i18n } = await getI18n()({ locale: "uk" });
+    const spy = vi.spyOn(Date, "now");
+    try {
+      const { serverNow } = handover(i18n);
+      expect(spy).toHaveBeenCalledTimes(0);
+      expect(Number.isInteger(serverNow)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("every load gets a signal of its own: no module-level signal collects a listener per load", async () => {
+    const signals: AbortSignal[] = [];
+    const get = createGetI18n({
+      locales: ["en", "uk"],
+      defaultLocale: "en",
+      timeZone: "UTC",
+      loader: async (_l, _n, signal) => (signals.push(signal), {}),
+    });
+    await get({ locale: "en" });
+    newRequest();
+    await get({ locale: "uk", ns: "admin" });
+    expect(signals.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(signals).size).toBe(signals.length);
+  });
+
+  it("the app's own now wins over the request's clock", async () => {
+    const get = createGetI18n({ locales: ["en"], defaultLocale: "en", timeZone: "UTC", now: 5 });
+    expect(handover((await get({ locale: "en" })).i18n).serverNow).toBe(5);
+  });
+
   it("two requests share no instance and no state, in parallel too", async () => {
     const get = getI18n();
     newRequest();

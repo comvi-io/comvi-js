@@ -10,7 +10,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { act, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createI18n, I18nHandover, I18nProvider, useI18n, type ProviderCatalogs } from "../src";
+import { createI18n, I18nHandover, I18nProvider, useI18n, type HandoverCatalogs } from "../src";
 import { handover } from "../../core/src/internal";
 import { make, manualLoader, settle } from "./helpers";
 
@@ -76,7 +76,7 @@ describe("first-paint gate (lot 4b)", () => {
       // gate opens. A hydration is not gated (below). Next's data path is lot 6.
       const l = manualLoader();
       const { i18n } = make({ locale: "en", loader: l.load }); // en:default in flight
-      const catalogs: ProviderCatalogs = { default: { uk: { hi: "Привіт" } } };
+      const catalogs: HandoverCatalogs = { default: { uk: { hi: "Привіт" } } };
       const { container } = render(
         <Suspense fallback="wait">
           <I18nProvider i18n={i18n} loading="wait" suspense={suspense}>
@@ -227,7 +227,7 @@ describe("first-paint gate (lot 4b)", () => {
   });
 
   it("hydrates a server render through `loading` on a client instance still loading, whatever wraps the handover (0 mismatches, 0 requests for the payload)", async () => {
-    const catalogs: ProviderCatalogs = { default: { uk: { hi: "Привіт" } } };
+    const catalogs: HandoverCatalogs = { default: { uk: { hi: "Привіт" } } };
     const Layout = ({ children }: { children: React.ReactNode }) => <main>{children}</main>;
     const shapes: ((x: React.ReactNode) => React.ReactNode)[] = [
       (x) => x,

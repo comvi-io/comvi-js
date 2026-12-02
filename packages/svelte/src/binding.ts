@@ -20,18 +20,7 @@ import {
   type Snippet,
   type SvelteComponent,
 } from "svelte";
-import type {
-  Args,
-  Catalogs,
-  I18n,
-  KeysOf,
-  NsArg,
-  NsOf,
-  ParamsFor,
-  Tag,
-  TComponentFor,
-  UntypedT,
-} from "@comvi/core";
+import type { Catalogs, I18n, KeysOf, NsArg, ParamsFor, Tag } from "@comvi/core";
 import {
   core,
   N,
@@ -39,9 +28,17 @@ import {
   type HookUndefined,
   type HookNs,
   type NotAKey,
+  type Args,
+  type NsOf,
+  type TComponentFor,
+  type UntypedT,
+  reporter,
 } from "@comvi/core/internal";
 import { use } from "./context.svelte.js";
 import TComponentImpl from "./T.svelte";
+
+// Every report (the core's too) names the package the app installed.
+reporter("@comvi/svelte");
 
 declare module "@comvi/core" {
   /**
@@ -348,6 +345,18 @@ export interface UseI18n<NS extends string = "default"> {
 /** `<T>` bound per namespace, prototype-free: a namespace called `constructor` gets its own. */
 const Ts = N<Component<any>>();
 
+/** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
+const boundWarned = /* @__PURE__ */ new Set<string>();
+/** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
+const boundNs = (n: string, key: unknown, ns: unknown) => {
+  const k = `${key}\0${ns}\0${n}`;
+  if (ns === undefined || boundWarned.has(k)) return;
+  boundWarned.add(k);
+  console.warn(
+    `[@comvi/svelte] ns="${ns}" on the bound <T> of useI18n("${n}") is ignored: it reads "${n}". To read "${ns}", use the exported <T> or useI18n("${ns}")`,
+  );
+};
+
 /**
  * The i18n of the nearest `setI18n`. `ns` (default `default`) is the namespace of `t` and `T`,
  * and of the three flags when given: with no `ns` they read `default` and every
@@ -388,11 +397,13 @@ export const useI18n: {
   return {
     t: ((k: string, p?: never) =>
       ([] as unknown[]).concat(x.tr(c.s, k, p, n, text)).join("")) as UseI18n<NS>["t"],
-    T: (Ts[n] ||= ((a: unknown, p: Record<string | symbol, unknown>) =>
+    T: (Ts[n] ||= ((a: unknown, p: Record<string | symbol, unknown>) => {
+      if (DEV) boundNs(n, p.i18nKey, p.ns);
       (TComponentImpl as (a: unknown, p: object) => void)(
         a,
         new Proxy(p, { get: (o, k) => (k == "ns" ? n : o[k]) }),
-      )) as never) as BoundT<NS>,
+      );
+    }) as never) as BoundT<NS>,
     get locale() {
       return c.s.locale;
     },

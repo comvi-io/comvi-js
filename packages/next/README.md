@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -34,6 +34,8 @@ exactly its own version, and every import below is from `@comvi/next`. A Server 
 Client Component import the same names from it and get the build for their side (the
 `react-server` export condition). Only code that runs elsewhere has an entry of its own:
 `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for `next.config`.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Setup
 
@@ -174,6 +176,24 @@ browser instance, not the request's; `loading`, `suspense`, no `routing`). The s
 renders at once, and a namespace still loading shows its own placeholder through
 `useI18n(ns).isLoading`.
 
+### Cache Components (`cacheComponents: true`)
+
+`create-next-app@16` turns on Cache Components. The setup above builds under it with one addition:
+the `[locale]` layout lists its locales, as Next requires of a root parameter:
+
+```ts check=group=next-1
+// src/app/[locale]/layout.tsx, beside its default export
+import { routing } from "@/i18n/routing";
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+```
+
+The request's instance takes its clock without `Date.now()`, which a prerender may not read, so a
+relative time rendered on the server is the prerender's time until the page hydrates; pass `now`
+to `createGetI18n` to choose it yourself.
+
 ## Use in components
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces
@@ -230,7 +250,7 @@ An instance belongs to the provider that created it. The plugins of `<I18nClient
 up on the OUTERMOST provider's instance only: a nested provider that owns an instance (a preview in
 another locale) gets `onError`, `loader` and `missing` but no plugin, so its switches never write
 the locale cookie through `persist()`. Plugins are set up when that provider commits, before the
-effects of the components below it, and torn down when React disconnects its effects (Strict Mode
+effects of the components below it (`useLayoutEffect` and `useEffect` alike), and torn down when React disconnects its effects (Strict Mode
 in development and `<Activity>` set them up again on the same instance); a render React discards
 sets up nothing and loads nothing; plugins never run on the server. The instance itself is created in render, so what
 its creation reports — an invalid server `fallbackLocale` — reaches the browser `onError` from that
@@ -261,6 +281,10 @@ throw an error that says to pass them to `<I18nClientOptions plugins>`; `detect(
 detects the locale in middleware. So does a shared module
 without `"use client"` that calls `detect()` or `persist()` at module level: when the server
 imports it, the import fails.
+
+Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
+`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1
+and 3, on the server and in the browser alike.
 
 ## Report errors with `onError`
 

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -27,11 +27,31 @@ component below it.
 npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
+Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported yet. `npm create vite@latest -- --template
+solid-ts` now scaffolds Solid 2 (`solid-js` ^2, `@solidjs/web`, `@solidjs/vite-plugin`); move the
+new app to Solid 1 before installing:
+
+```bash
+npm uninstall @solidjs/web @solidjs/vite-plugin
+npm install solid-js@^1.9 @comvi/solid
+npm install -D vite-plugin-solid@^2.11
+```
+
+Then import the plugin from `vite-plugin-solid` in `vite.config.ts`
+(`import solid from "vite-plugin-solid"`), set `"jsxImportSource": "solid-js"` in
+`tsconfig.app.json`, and replace the template's `src/index.tsx` (it imports `@solidjs/web`) with
+the one below.
+
 `@comvi/solid` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
 the types), so every import below is from `@comvi/solid`. With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+
+`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
+requested ones, most preferred first (`navigator.languages`).
 
 ## Setup
 
@@ -55,7 +75,7 @@ const Root = () => (
     <App />
   </I18nProvider>
 );
-render(Root, document.getElementById("app")!);
+render(Root, document.getElementById("root")!);
 ```
 
 `t()` fills `{name}` from its second argument. `locale`, `dir`, `isReady`, `isLoading` and
@@ -109,7 +129,9 @@ wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N)
 
 ## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
 
-`useI18n("account")` binds `t` to the `account` namespace and holds the namespace while the
+`useI18n("account")` binds `t` and its `T` to the `account` namespace (only the exported `<T>` takes
+an `ns` prop: the bound one always reads `account`, and a development build warns when it is
+given one) and holds the namespace while the
 component is mounted: it loads for the locale on screen and for every locale a switch goes to.
 `isReady` is `true` when a catalog of the namespace is usable for the locale on screen. `isLoading`
 is `true` when none is usable yet and one is loading: render the placeholder. It is `false` during a
@@ -122,6 +144,29 @@ indicator next to text that stays on screen, or for waiting before a render. `i1
 something else: a promise that resolves when the loads in flight have settled, the failed ones too.
 After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
 catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`).
+
+## Plurals and selects
+
+Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
+`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
+and `selectordinal` work the same way; `#` is the number in the locale's format.
+
+## Load your own catalogs
+
+```ts title="src/i18n.ts"
+import { createI18n } from "@comvi/solid";
+
+export const i18n = createI18n({
+  locale: "en",
+  loader: async (locale, ns) =>
+    (await import(`./locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+});
+```
+
+The loader receives `(locale, ns, signal)` and returns the catalog itself: return
+`module.default`. A JSON module returned whole is a catalog with one key, `default`, so every `t()`
+renders its key. `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
+the others, as the type generator reads them.
 
 ## Load from Comvi
 
@@ -217,7 +262,8 @@ tag renders through a prop of its name (a function that gets the tag's content),
 `components` entry (a tag name, a component, or `{ component, props }`), else as its inner text.
 Every prop but `i18nKey`, `components`, `ns`, `locale` and `markers` is a param, and a param is
 always text: a JSX element there prints as text and hydrates with a mismatch
-([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` takes the same handlers .
+([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` takes the same handlers:
+`t("terms", { link: (c) => <a href="/terms">{c}</a> })`.
 
 ## Server rendering
 

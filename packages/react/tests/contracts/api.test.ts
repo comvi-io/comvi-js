@@ -196,12 +196,14 @@ describe("the build", () => {
         .join("");
     // one exception, the stable production error of a missing provider (two copies): a code,
     // no sentence (release review)
+    // The package name is the reporter's (`[@comvi/react]`, or `[@comvi/next]` in a Next app).
     const prod = text(false);
-    expect(prod).toContain("[@comvi/react] two copies? (no_provider)");
-    expect(prod.split("[@comvi/react] two copies? (no_provider)").join("")).not.toContain(
-      "[@comvi/react]",
-    );
-    expect(text(true)).toContain("[@comvi/react] no <I18nProvider>");
+    expect(prod).toContain("] two copies? (no_provider)");
+    expect(prod).not.toContain("[@comvi/react]");
+    expect(prod).not.toContain("no <I18nProvider> above");
+    expect(prod).not.toContain("on the bound <T>");
+    expect(text(true)).toContain("] no <I18nProvider> above this component");
+    expect(text(true)).toContain("on the bound <T> of useI18n");
   });
 
   it("has no class and no #private in the binding (contract, as core)", () => {
@@ -231,7 +233,13 @@ describe("error messages (0.7 error-stems)", () => {
           ? leaves(e.whenTrue)
           : [...leaves(e.whenTrue), ...leaves(e.whenFalse)];
       if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
-      if (ts.isTemplateExpression(e)) return [e.head.text];
+      // `[${reporter()}] …`: the package the app installed (@comvi/react, or @comvi/next).
+      if (ts.isTemplateExpression(e))
+        return [
+          e.head.text === "[" && e.templateSpans[0]?.expression.getText(sf) === "reporter()"
+            ? `[\${reporter()}${e.templateSpans[0].literal.text}`
+            : e.head.text,
+        ];
       return [null];
     };
     const visit = (n: import("typescript").Node) => {
@@ -251,8 +259,10 @@ describe("error messages (0.7 error-stems)", () => {
 
   it("finds the messages it checks", () => expect(messages.length).toBeGreaterThanOrEqual(3));
 
-  it("opens every thrown message with [@comvi/react], never the anonymous [i18n]", () => {
-    const bad = messages.filter((m) => !m.text?.startsWith("[@comvi/react] "));
+  it("opens every thrown message with [@comvi/react] (or the reporter's name), never the anonymous [i18n]", () => {
+    const bad = messages.filter(
+      (m) => !m.text?.startsWith("[@comvi/react] ") && !m.text?.startsWith("[${reporter()}] "),
+    );
     expect(bad).toEqual([]);
   });
 });

@@ -16,6 +16,7 @@
  * matches) unless its options pass a `now`.
  */
 import { clock } from "./clock";
+import { reporter } from "./errors";
 import { intl } from "./compile/fmt";
 import { core, type I18n, type I18nOptions } from "./instance";
 import { canonicalize } from "./locale";
@@ -37,7 +38,7 @@ const tags = (i18n: I18n, locale?: string): Tags => {
   const core = seam(i18n);
   // An override that is not a tag is the caller's mistake, never the current locale.
   if (locale !== undefined && !canonicalize(locale))
-    throw RangeError(__DEV__ ? `[@comvi/core] invalid locale "${locale}"` : locale);
+    throw RangeError(__DEV__ ? `[${reporter()}] invalid locale "${locale}"` : locale);
   // An override formats in ITS chain, like `t()`'s `{ locale }`: a binding passes the locale
   // its render shows, which may differ from the instance's during a handover or hydration.
   const ch = core.ch(locale ?? i18n.locale);

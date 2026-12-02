@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
   </picture>
 </p>
 
@@ -25,7 +25,7 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 ## Install
 
 ```bash
-npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22.20 or newer
+npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22 or newer
 ```
 
 `@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own

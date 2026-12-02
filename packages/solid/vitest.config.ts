@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import solid from "vite-plugin-solid";
 import { createRequire } from "node:module";
@@ -66,6 +67,8 @@ const MUTATION = process.env.COMVI_MUTATION ? ["tests/contracts/**"] : [];
 
 export default defineConfig({
   test: {
+    // Its own transform cache: one shared by the parallel suites raced (ENOTEMPTY).
+    fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),
     coverage: { provider: "v8", reporter: ["text", "json", "html"], include: ["src/**/*.ts"] },
     projects: [
       {

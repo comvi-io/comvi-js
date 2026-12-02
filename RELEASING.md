@@ -26,13 +26,22 @@ that path today.
 
 ## 1. Before the cut
 
-- [ ] `pnpm test:release` locally. It is not a single CI job: its constituents are split across the
-      `Quality and security`, `Package tests`, `Build, package contracts, size and bundler matrix`
-      and `Examples e2e (…)` jobs of `ci.yml`. It includes `pnpm check:snippets:types`, which
-      compiles every README fence against the `dist` the same run just built, so it fails on a
-      snippet that the published packages would not compile, which is the last moment that is
-      cheap to fix.
-- [ ] `pnpm size`, `pnpm bundler-matrix` and `node scripts/perf.mjs --compare-ref <last release ref>`.
+- [ ] `pnpm test:release --node22 <dir of Node 22's bin> --www <the platform repo's apps/www, built>`
+      locally, in the foreground. It is
+      `scripts/release-gates.mjs`: every gate a release runs, in order, stopping at the first
+      failure — the build first, then lint, typecheck, formatting, every package's unit and type
+      tests, the release tooling's tests (among them the mutation registry, which may hold no
+      stale entry, and the engines floor), export names on the fresh `dist`, the declarations'
+      process references, package contracts, publint, types-exports, the inlined version, the
+      Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the
+      strict consumer, the typegen e2e, the README links and the website guides' snippets (against
+      the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
+      stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
+      Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). The examples in both modes (`examples:e2e:all`) run last.
+      `pnpm test:release --list --node22 <dir>` prints the plan. A root `check:*`, `test:*` or
+      `audit:*` script that is not a gate is listed in `NOT_RELEASE_GATES` with its reason
+      (`scripts/release-gates.test.mjs` fails on one that is neither).
+- [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).
 - [ ] On npmjs.com, every one of the 10 published packages' trusted publisher (this repository,
       `release.yml`) has **Allow npm dist-tag** enabled. It is off by default, and without it the
       promotion step cannot move `latest` or `next`: the run then ends with everything on npm
@@ -127,8 +136,8 @@ skipped. So a candidate dispatched from a release branch with the input forgotte
 - [ ] The release PR needs a green `CI` run on its own commit before it is merged. The PR is
       opened with `GITHUB_TOKEN`, and GitHub starts no workflow for events that token causes, so
       `CI` does not run on it by itself: close the PR and reopen it. The local equivalent is
-      `pnpm test:release`, plus `pnpm size`, `pnpm bundler-matrix`, `pnpm test-apps:smoke` and the
-      extension's `pnpm --filter @comvi/chrome-extension test:pr`, which `test:release` does not run.
+      `pnpm test:release` (section 1). `release.yml`'s `publish` and `rc-publish` also wait for
+      it: their `ci-green` job passes only when a `ci.yml` run on the released commit succeeded.
 - [ ] Merging the release PR publishes through the `pack`, `verify` and `publish` jobs: the same
       three-job chain as a release candidate, with `--tag latest` and git tags pushed for each published
       package. A red `examples:e2e` on the candidate stops the publish before anything reaches npm;

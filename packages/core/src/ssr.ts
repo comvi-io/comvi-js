@@ -6,6 +6,7 @@
  */
 import type { Catalog } from "./compile/cache";
 import { clock } from "./clock";
+import { reporter } from "./errors";
 import { core, type I18n } from "./instance";
 import { N } from "./state";
 
@@ -46,7 +47,7 @@ export const handover = (i18n: I18n): Handover => {
   const s = x.s();
   if (__DEV__ && !x.o.timeZone)
     throw new TypeError(
-      "[@comvi/core] a server render needs the timeZone option: the server and the browser must format dates in one zone",
+      `[${reporter()}] a server render needs the timeZone option: the server and the browser must format dates in one zone`,
     );
   const catalogs = N<Record<string, Catalog | null>>();
   // Every catalog in place, whatever its locale: an inline one a passive read rendered (no

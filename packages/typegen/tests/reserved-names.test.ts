@@ -101,3 +101,33 @@ describe("reserved parameter names (COM-214)", () => {
     expect(problems([], [...RESERVED_PARAMS, "link"])).toHaveLength(RESERVED_PARAMS.length);
   });
 });
+
+describe("the core's own documentation names the same reserved list (release review R, 2.20)", () => {
+  it("the JSDoc of I18n.t and of the params type name every reserved name the generator refuses", async () => {
+    const fs = await import("node:fs");
+    const read = (f: string) =>
+      fs.readFileSync(path.resolve(__dirname, "../../core/src", f), "utf8");
+    // The comment block right above `t:` in the I18n interface, and the one above `Args`.
+    const docOf = (text: string, at: string) => {
+      const end = text.indexOf(at);
+      return text.slice(text.lastIndexOf("/**", end), end);
+    };
+    const docs = [
+      docOf(read("instance.ts"), "  t: TFor<"),
+      docOf(read("types.ts"), "export type Args<"),
+    ];
+    // Vue's `onVnode*` hooks are named once as a family.
+    const names = [...new Set(RESERVED_PARAMS.map((n) => n.replace(/^onVnode.*/, "onVnode")))];
+    for (const doc of docs) expect(names.filter((n) => !doc.includes(`\`${n}`))).toEqual([]);
+  });
+});
+
+describe("names Object.prototype has are ordinary names (mutant t09)", () => {
+  it.each(["constructor", "toString", "hasOwnProperty", "valueOf"])(
+    "%s is not reserved",
+    async (name) => {
+      const { reservedReason } = await import("../src/index");
+      expect(reservedReason(name)).toBeUndefined();
+    },
+  );
+});

@@ -32,10 +32,22 @@ export type { Compiled, CompiledRecord, Render, Rendered } from "./compile/cache
 export type { Env, Params } from "./compile/scanner";
 export { formatNumber, pluralRules, intl } from "./compile/fmt";
 export { canonicalize, parents, dir, negotiate } from "./locale";
-export { defaultOnError } from "./errors";
+export { defaultOnError, reporter } from "./errors";
 export type { Chain, Core } from "./instance";
 /** The hooks' namespace argument (bindings, `@comvi/next`, `@comvi/nuxt`): types.ts. */
 export type { BareCall, HookNs, HookUndefined, NotAKey, NotDeclared, U2I } from "./types";
+// The type machinery the bindings' declarations are built from (not an app's names).
+export type {
+  Args,
+  BoundTFor,
+  CoreUntypedParams,
+  NsName,
+  NsOf,
+  OutOf,
+  TComponentFor,
+  TFor,
+  UntypedT,
+} from "./types";
 export type { Mark, Slot, State, Store } from "./state";
 
 /**

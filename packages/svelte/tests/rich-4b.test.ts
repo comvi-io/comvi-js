@@ -243,3 +243,11 @@ describe("a never-closed tag (B12)", () => {
     expect([w.text(), w.html()]).toEqual([unclosedBr.render, "a&lt;br&gt;b"]);
   });
 });
+
+describe("a hyphenated parameter", () => {
+  it("fills through <T> and t() alike", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { d: "Hi {first-name}!" } } });
+    expect(mountWith(i18n, T, { i18nKey: "d", "first-name": "Ann" }).text()).toBe("Hi Ann!");
+    expect(i18n.t("d", { "first-name": "Ann" })).toBe("Hi Ann!");
+  });
+});

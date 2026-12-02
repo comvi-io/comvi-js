@@ -53,6 +53,11 @@ const printable = (cause: unknown): string => {
   }
 };
 
+/** The package an app installed, which every report names: a binding or adapter names itself. */
+let R = "@comvi/core";
+/** The reporting package's name; with `name`, sets it (the last package loaded wins). */
+export const reporter = (name?: string): string => (name ? (R = name) : R);
+
 /**
  * The reporter used when none is configured: development `console.error` for every report it
  * receives — the instance reports a read diagnostic once and a load failure per event, so
@@ -62,7 +67,7 @@ export const defaultOnError: OnError = !__DEV__
   ? noop
   : (error) =>
       console.error(
-        `[@comvi/core] ${error.code}` +
+        `[${R}] ${error.code}` +
           (error.key === undefined ? "" : ` "${error.key}"`) +
           (error.locale === undefined
             ? ""
@@ -78,7 +83,7 @@ export const defaultOnError: OnError = !__DEV__
 
 /** Development-only warning, printed once per `id`. Folds out of production builds. */
 export const devWarn = (id: string, message: string): void => {
-  if (__DEV__ && once("w\0" + id)) console.warn(`[@comvi/core] ${message}`);
+  if (__DEV__ && once("w\0" + id)) console.warn(`[${R}] ${message}`);
 };
 
 /** Test seam: forget which development warnings (`devWarn`) were already printed. */

@@ -24,7 +24,7 @@ import {
   useLocale,
   type I18n,
   type I18nHandoverProps,
-  type ProviderCatalogs,
+  type HandoverCatalogs,
 } from "../src";
 import { manualLoader, settle } from "./helpers";
 
@@ -57,7 +57,7 @@ const createHost = () => {
   const loader = vi.fn((_l: string, _n: string, _s: AbortSignal) => new Promise<never>(() => {}));
   return { i18n: createI18n({ locale: "en", loader }), loader };
 };
-const handover = (l: string): ProviderCatalogs => ({ default: { [l]: CATALOGS[l] } });
+const handover = (l: string): HandoverCatalogs => ({ default: { [l]: CATALOGS[l] } });
 const requested = (loader: ReturnType<typeof createHost>["loader"]) =>
   loader.mock.calls.map(([l, n]) => `${l}:${n}`);
 
@@ -78,9 +78,9 @@ const scenarios = {
     const Suspends = () => {
       throw never;
     };
-    let navigate!: (s: { catalogs: ProviderCatalogs; suspend: boolean }) => void;
+    let navigate!: (s: { catalogs: HandoverCatalogs; suspend: boolean }) => void;
     const App = () => {
-      const [s, set] = useState<{ catalogs: ProviderCatalogs; suspend: boolean }>({
+      const [s, set] = useState<{ catalogs: HandoverCatalogs; suspend: boolean }>({
         catalogs: A,
         suspend: false,
       });
@@ -575,7 +575,7 @@ describe("the target locale across renders and instances (0.7 target-locale)", (
       locale: "en",
       messages: { en: { greeting: "Hello" }, uk: { greeting: "Привіт" } },
     });
-    const ui = (c: ProviderCatalogs) => (
+    const ui = (c: HandoverCatalogs) => (
       <I18nProvider i18n={i18n}>
         <I18nHandover locale="de" catalogs={c}>
           <Probe log={[]} />
@@ -634,7 +634,7 @@ describe("hydration (0.7 target-locale hydrateRoot)", () => {
   ])(
     "hydrates a handed-over locale with 0 recoverable errors and no fetch of it: %s",
     async (_, gated) => {
-      const catalogs: ProviderCatalogs = { default: { uk: { greeting: "Привіт" } } };
+      const catalogs: HandoverCatalogs = { default: { uk: { greeting: "Привіт" } } };
       const ui = (i: I18n, log: { text: string }[]) => (
         <I18nProvider i18n={i} loading={gated ? "wait" : undefined}>
           <I18nHandover locale="uk" catalogs={catalogs}>

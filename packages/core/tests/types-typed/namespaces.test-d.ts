@@ -113,7 +113,7 @@ export const one: string = i18n.t("only", { ns: "shop" });
 export const parts: string | RichParts = i18n.t("terms", { link: (c) => c.join("") });
 
 // The exported `<T>`'s props (TComponentFor): a union-valued `ns` errs on the key.
-import type { TComponentFor } from "@comvi/core";
+import type { TComponentFor } from "@comvi/core/internal";
 declare const TT: TComponentFor<string>;
 export const one2 = TT({ i18nKey: "only", ns: "shop" });
 // @ts-expect-error a union-valued ns on <T>

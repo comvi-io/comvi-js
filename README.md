@@ -34,7 +34,10 @@
 
 Comvi i18n renders translated text from a catalog in your source or from the
 [Comvi platform](https://comvi.io) over a CDN. Install the package for your framework, create one
-i18n instance and call `t()` in components.
+i18n instance and call `t()` in components. `@comvi/next` and `@comvi/nuxt` also route by
+locale: a locale prefix in the URL (`/de/about`), translated pathnames (`/de/ueber-uns`), detection
+from the cookie and `Accept-Language`, a domain per locale, and canonical and hreflang links; each
+package's README shows how. Coming from 0.7: [MIGRATION.md](MIGRATION.md).
 
 ## Install
 
@@ -74,8 +77,7 @@ npm install @comvi/core
 The packages are ESM-only and released together, so install the same version of every
 `@comvi/*` package. With two copies of `@comvi/core` in one app nothing fails at import: an error
 that names both versions is thrown when an instance created by one copy reaches code of the other
-(a binding, or `@comvi/core/format`). The runtime packages need Node 20 or newer (`@comvi/nuxt`
-22.20), `@comvi/cli` and `@comvi/vite-plugin` Node 22. An example that does not open in StackBlitz
+(a binding, or `@comvi/core/format`). Every package needs Node 22 or newer. An example that does not open in StackBlitz
 runs locally: [examples](examples/README.md).
 
 ## Quick start
@@ -171,6 +173,30 @@ while the CDN answers, a key that only the spare has renders as a key
 | [`@comvi/editor`](packages/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
 | [`@comvi/vite-plugin`](packages/vite-plugin) | Generate the `Catalogs` types from local JSON at dev/build                       | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
 | [`@comvi/cli`](packages/cli)                 | Pull, push, check and generate types from the terminal                           | [Comvi CLI](https://comvi.io/docs/cli)                                    |
+
+## Compatibility promise
+
+From 1.0, a release changes its major version for any break of what this section covers.
+
+- **Covered:** the names each package exports from its root and from the subpaths its README
+  documents, with their types; option names and the values they accept; error codes
+  (`error.code`, the codes the routing errors carry, the CLI's exit codes); the cookie name
+  `comvi_locale`, the query parameter, and the headers the READMEs document.
+- **Open unions:** a union of codes or values (`I18nErrorCode`, routing error codes, detection
+  sources, `localePrefix` modes, redirect statuses) may gain a member in a minor release. Give an
+  exhaustive `switch` over one a `default` branch.
+- **Not covered:** the text of an error or warning (match the code, not the sentence); the
+  `/internal` subpaths, which change in any release; the browser extension's protocol
+  (`window.__COMVI__` and the types of `@comvi/core/devtools` other than `devtools()`); anything
+  the READMEs do not document.
+- **Supported versions:** Node 22 or newer; React 18 and 19 (`@comvi/next`: Next.js
+  `^15.5.29 || ^16.4.5` with React 19.0 or newer, App Router); Vue 3.5 or newer; Nuxt
+  `^3.7.0 || ^4.0.0`; Svelte 5.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
+  `@comvi/vite-plugin`. The declarations are checked with TypeScript 6.0.
+- **Deprecation after 1.0:** a public name or option to be removed is marked `@deprecated` and
+  warned about in development for at least one minor release before the next major removes it.
+
+Security reports: [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

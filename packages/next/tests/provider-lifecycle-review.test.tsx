@@ -14,7 +14,7 @@
  *
  * Work is counted (loader calls, cookie writes, setups), never timed.
  */
-import { StrictMode, Suspense, useEffect } from "react";
+import { StrictMode, Suspense, useEffect, useLayoutEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
@@ -289,6 +289,25 @@ describe("plugins are set up before descendants' passive effects (item 5)", () =
     expect(written(writes)).toEqual(["comvi_locale=de"]);
   });
 
+  it("a child that switches in its LAYOUT effect: persist() writes that switch too", async () => {
+    const writes = cookieWrites();
+    function Switcher() {
+      const { i18n } = useI18n();
+      useLayoutEffect(() => void i18n.setLocale("de"), [i18n]);
+      return null;
+    }
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <I18nClientOptions plugins={[persist()]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" }, de: { hi: "Hallo" } } })}>
+          <Switcher />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(written(writes)).toEqual(["comvi_locale=de"]);
+  });
+
   it("a child's lazy namespace: a plugin listening from setup sees its load start", async () => {
     const { load } = held();
     const starts: string[] = [];
@@ -306,6 +325,29 @@ describe("plugins are set up before descendants' passive effects (item 5)", () =
     await act(async () => {});
     expect(calls(load, "en", "lazy")).toBe(1);
     expect(starts).toContain("en\0lazy");
+  });
+});
+
+describe("plugin teardown order (release review R3, mutant q03)", () => {
+  it("plugins are torn down in the reverse of their setup order", async () => {
+    const log: string[] = [];
+    const plugin = (name: string): Plugin => ({
+      name,
+      setup: () => {
+        log.push(`up ${name}`);
+        return () => void log.push(`down ${name}`);
+      },
+    });
+    const { unmount } = render(
+      <I18nClientOptions plugins={[plugin("a"), plugin("b"), plugin("c")]}>
+        <Boundary payload={payload("en", { default: { en: { hi: "Hi" } } })}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    unmount();
+    expect(log).toEqual(["up a", "up b", "up c", "down c", "down b", "down a"]);
   });
 });
 

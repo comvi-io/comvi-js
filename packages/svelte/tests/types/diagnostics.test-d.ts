@@ -7,7 +7,7 @@ import { useI18n } from "../../src";
 
 declare const dyn: string;
 declare const either: "default" | "shop";
- 
+
 declare const loose: any;
 
 export function Component() {

@@ -32,6 +32,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { importProblem, nextRootProblem } from "./checks.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -102,16 +103,9 @@ try {
       cwd: app,
       encoding: "utf8",
     });
-    if (result.status !== 0) {
-      fail(`plain Node cannot import ${specifier}:\n${result.stderr.trim()}`);
-    }
-    const { keys, probe: actual } = JSON.parse(result.stdout);
-    if (JSON.stringify(keys) !== JSON.stringify(exports)) {
-      fail(`${specifier} exports ${keys.join(", ")}; expected ${exports.join(", ")}`);
-    }
-    if (actual !== expected)
-      fail(`${specifier}: ${probe} returned ${actual}, expected ${expected}`);
-    console.log(`node-entries: ${specifier} loads in plain Node (${keys.length} exports)`);
+    const problem = importProblem({ specifier, exports, probe, expected }, result);
+    if (problem) fail(problem);
+    console.log(`node-entries: ${specifier} loads in plain Node (${exports.length} exports)`);
   }
 
   nextRoot(path.join(app, "node_modules", "@comvi"));
@@ -170,11 +164,8 @@ function nextRoot(comviDir) {
         cwd: app,
         encoding: "utf8",
       });
-      if (result.status !== 0) {
-        fail(
-          `plain Node cannot import the @comvi/next root (${build} build, next@${version}):\n${result.stderr.trim()}`,
-        );
-      }
+      const problem = nextRootProblem(`${build} build, next@${version}`, result);
+      if (problem) fail(problem);
       console.log(
         `node-entries: @comvi/next root, ${build} build, next@${version}: defineRouting() -> ${result.stdout.trim()}`,
       );

@@ -92,14 +92,15 @@ const rootRuntime = [...new Set(rootFiles.flatMap(([, f]) => runtime(f)))].sort(
 const rootTypes = declared(root.types);
 
 /**
- * Each build's contract: every value the root declares, but the ones only the other build
- * has. Client-only: the hooks (`use…`, by rule) and `<T>`, which renders through one. Server-only:
- * `createGetI18n`, which reads the request, and `createRedirect`, Next's server `redirect`.
+ * Each build's contract. Server-only: `createGetI18n`, which reads the request, and
+ * `createRedirect`, Next's server `redirect` — the default build lacks them. Client-only: the
+ * hooks (`use…`, by rule) and `<T>`, which renders through one — the server build has every one
+ * of them too, as a stub that throws what to do (release review R, B8), so it has every value.
  */
 const CLIENT_ONLY = (n: string) => /^use[A-Z]/.test(n) || n === "T";
 const SERVER_ONLY = new Set(["createGetI18n", "createRedirect"]);
 const contract = {
-  "react-server": rootTypes.values.filter((n) => !CLIENT_ONLY(n)),
+  "react-server": rootTypes.values,
   default: rootTypes.values.filter((n) => !SERVER_ONLY.has(n)),
 };
 
@@ -192,8 +193,11 @@ describe("the @comvi/next root", () => {
     },
   );
 
-  it("the condition split is real: each build has names the other lacks", () => {
+  it("the condition split is real: the server build has the server-only names, both the client-only ones", () => {
     expect(contract.default.filter((n) => CLIENT_ONLY(n)).length).toBeGreaterThan(0);
+    expect(contract["react-server"].filter((n) => CLIENT_ONLY(n))).toEqual(
+      contract.default.filter((n) => CLIENT_ONLY(n)),
+    );
     expect(contract["react-server"].filter((n) => SERVER_ONLY.has(n))).toEqual([...SERVER_ONLY]);
   });
 
@@ -211,7 +215,9 @@ describe("the @comvi/next root", () => {
 
   it("exports the pinned public names: the shared ones from both builds, each build its own", () => {
     expect(contract.default).toEqual([...PINNED.both, ...PINNED.client].sort());
-    expect(contract["react-server"]).toEqual([...PINNED.both, ...PINNED.server].sort());
+    expect(contract["react-server"]).toEqual(
+      [...PINNED.both, ...PINNED.client, ...PINNED.server].sort(),
+    );
   });
 
   it("each development build exports what its production build does", () => {

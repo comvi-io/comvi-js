@@ -323,3 +323,39 @@ describe("a bound <T> never re-targets (lot K2 review)", () => {
     expect(mount(i18n, <App />).textContent).toBe("Default|Default|Shop");
   });
 });
+
+describe("a hyphenated parameter", () => {
+  it("fills through <T> and t() alike", () => {
+    const i18n = en({ d: "Hi {first-name}!" });
+    const c = mount(i18n, <T i18nKey="d" {...{ "first-name": "Ann" }} />);
+    expect(c.textContent).toBe("Hi Ann!");
+    expect(i18n.t("d", { "first-name": "Ann" })).toBe("Hi Ann!");
+  });
+});
+
+describe("an ns prop on a bound <T> (development)", () => {
+  it("warns once per (key, ns), naming the fix; the bound namespace still reads", () => {
+    const i18n = createI18n({
+      locale: "en",
+      messages: { en: { hi: "Hi" } },
+      catalogs: { shop: { en: { hi: "Shop" } } },
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    function Probe() {
+      const { T: Bound } = useI18n("shop");
+      const B = Bound as never as (p: Record<string, unknown>) => ReactNode;
+      return (
+        <>
+          <B i18nKey="hi" ns="default" />
+          <B i18nKey="hi" ns="default" />
+        </>
+      );
+    }
+    const c = mount(i18n, <Probe />);
+    expect(c.textContent).toBe("ShopShop");
+    const ours = warn.mock.calls.filter((a) => String(a[0]).includes("bound <T>"));
+    expect(ours).toHaveLength(1);
+    expect(String(ours[0][0])).toContain('use the exported <T> or useI18n("default")');
+    warn.mockRestore();
+  });
+});

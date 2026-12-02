@@ -107,3 +107,39 @@ test("a stale entry with pins and no `mutators` is listed by its pinned mutators
   );
   assert.deepEqual(r.stale, ['src/key.ts [StringLiteral] "return gone;"']);
 });
+
+test("staticStale: an entry whose file is gone, or whose snippet no line of the file has, is stale without a report", async () => {
+  const { staticStale } = await import("./accept.mjs");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const p = await import("node:path");
+  const root = fs.mkdtempSync(p.join(os.tmpdir(), "comvi-mut-"));
+  fs.mkdirSync(p.join(root, "packages/x/src"), { recursive: true });
+  fs.writeFileSync(p.join(root, "packages/x/src/a.ts"), "  const a = 1;\nexport { a };\n");
+  const e = (file, snippet) => ({ package: "packages/x", file, snippet, mutators: ["all"] });
+  try {
+    assert.deepEqual(
+      staticStale(
+        [e("src/a.ts", "const a = 1;"), e("src/a.ts", "const a = 2;"), e("src/gone.ts", "x")],
+        root,
+      ).map((s) => s.reason),
+      ["snippet", "file"],
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the registry has no statically stale entry", async () => {
+  const { staticStale } = await import("./accept.mjs");
+  const fs = await import("node:fs");
+  const p = await import("node:path");
+  const root = p.resolve(import.meta.dirname, "../..");
+  const { entries } = JSON.parse(
+    fs.readFileSync(p.join(import.meta.dirname, "accepted.json"), "utf8"),
+  );
+  assert.deepEqual(
+    staticStale(entries, root).map((s) => `${s.reason}: ${s.entry.package}/${s.entry.file}`),
+    [],
+  );
+});

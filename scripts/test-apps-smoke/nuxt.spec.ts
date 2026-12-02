@@ -805,7 +805,12 @@ test("15: the private source: no session, the route answers 401 and the page ren
   const client = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
   // Positive control: the browser loader's route is in the client graph.
   expect(client).toContain("/api/i18n/");
-  for (const secret of ["comvi-e2e-server-secret-5d1c9f", "comviToken", "comviSource", "45811"])
+  for (const secret of [
+    "comvi-e2e-server-secret-5d1c9f",
+    "comviToken",
+    "comviSource",
+    new URL(MOCK).port,
+  ])
     expect(client.includes(secret), `${secret} in .output/public`).toBe(false);
   // …and in the server, where it belongs.
   const server = fs.readFileSync(

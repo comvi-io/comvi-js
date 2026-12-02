@@ -19,6 +19,8 @@ import type { HrefPathname as _HrefPathname } from "@comvi/next";
 import type { HrefObject as _HrefObject } from "@comvi/next";
 // @ts-expect-error -- not a public name
 import type { ParamsOf as _ParamsOf } from "@comvi/next";
+// @ts-expect-error -- not a public name: no prop or option takes it (release review R)
+import type { ProviderCatalogs as _ProviderCatalogs } from "@comvi/next";
 
 export function MyLink(props: LocalizedLinkProps) {
   return <Link {...props} className="my" />;
