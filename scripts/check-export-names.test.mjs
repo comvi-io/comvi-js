@@ -4,7 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { BARREL_CLASHES, barrelDiagnostics, checkPackages } from "./check-export-names.mjs";
+import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
+import {
+  BARREL_CLASHES,
+  CORE_USER_TYPES,
+  barrelDiagnostics,
+  checkPackages,
+  rootTypeGaps,
+} from "./check-export-names.mjs";
 
 function fixture(js, dts, extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-export-names-"));
@@ -253,4 +260,30 @@ test("a target of the exports map that no combination of conditions reaches fail
     failures[0],
     /\.\/dist\/index\.server\.dev\.js .*no combination of conditions reaches/,
   );
+});
+
+test("a package on @comvi/core exports the core's user-facing types from its root; one without the dependency is not asked", () => {
+  const full = CORE_USER_TYPES.map((n) => `export type ${n} = unknown;`).join("\n");
+  const withCore = (dts) => {
+    const dir = fixture(JS, dts);
+    const file = path.join(dir, "package.json");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...manifest, dependencies: { "@comvi/core": "workspace:*" } }),
+    );
+    return dir;
+  };
+  assert.deepEqual(rootTypeGaps([withCore(`${DTS}${full}\n`)]), []);
+  assert.deepEqual(rootTypeGaps([withCore(DTS)]), [
+    `@fixture/pkg root does not export the core's ${CORE_USER_TYPES.join(", ")}`,
+  ]);
+  assert.deepEqual(rootTypeGaps([fixture(JS, DTS)]), []);
+});
+
+test("every framework package of this repo exports the core's user-facing types from its root (built dist)", (t) => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const dirs = TYPED_PACKAGES.map((d) => path.join(root, "packages", d));
+  if (!dirs.every((d) => fs.existsSync(path.join(d, "dist")))) return t.skip("no dist");
+  assert.deepEqual(rootTypeGaps(dirs), []);
 });

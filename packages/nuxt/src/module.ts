@@ -91,6 +91,8 @@ export type { UseTranslationOptions } from "./runtime/server/utils/useTranslatio
 // the core's `Catalogs` through this named re-export, and imports `Tag` from it (typegen v2).
 // `NsArg` types a wrapper hook's namespace: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
 export type { I18n, Catalogs, NsArg, Tag } from "@comvi/core";
+// A wrapper's `t` (`TranslateFn<"shop">`), a key or its params, a rich part: the core's own.
+export type { KeysOf, ParamsFor, RichParts, TranslateFn } from "@comvi/core";
 
 function normalizeLocales(locales: (string | LocaleObject)[]): {
   codes: string[];

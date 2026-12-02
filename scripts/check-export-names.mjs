@@ -224,6 +224,50 @@ export function barrelDiagnostics(bindings = BARREL_BINDINGS, root = ROOT) {
   );
 }
 
+/**
+ * The core's user-facing types a framework app names (a wrapper's `t`, a key or params type, a
+ * rich part). One package per app: a package that depends on `@comvi/core` hands them over from
+ * its root, so an app never imports them from the core.
+ */
+export const CORE_USER_TYPES = ["KeysOf", "ParamsFor", "RichParts", "TranslateFn"];
+
+/**
+ * One line per published package in `pkgDirs` that depends on `@comvi/core` and whose root
+ * declaration (`.`'s `types`) does not export every name of `names` (types count).
+ */
+export function rootTypeGaps(pkgDirs, names = CORE_USER_TYPES) {
+  const jobs = [];
+  for (const dir of pkgDirs) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    if (manifest.private || !manifest.dependencies?.["@comvi/core"]) continue;
+    const root = entriesOf(dir).find((e) => e.subpath === ".");
+    if (!root) {
+      jobs.push({ name: manifest.name, missing: "no root entry" });
+      continue;
+    }
+    jobs.push({ name: manifest.name, file: path.join(dir, root.types) });
+  }
+  const files = jobs.filter((j) => j.file && fs.existsSync(j.file)).map((j) => j.file);
+  const program = ts.createProgram(files, {
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    types: [],
+  });
+  const checker = program.getTypeChecker();
+  return jobs.flatMap(({ name, file, missing }) => {
+    if (missing) return [`${name}: ${missing}`];
+    const source = fs.existsSync(file) && program.getSourceFile(file);
+    const symbol = source && checker.getSymbolAtLocation(source);
+    if (!symbol) return [`${name}: ${file} did not load`];
+    const have = new Set(checker.getExportsOfModule(symbol).map((s) => s.name));
+    const gone = names.filter((n) => !have.has(n));
+    return gone.length ? [`${name} root does not export the core's ${gone.join(", ")}`] : [];
+  });
+}
+
 /** Checks `pkgDirs`; returns `{ failures, checked, skipped }`. */
 export async function checkPackages(pkgDirs) {
   const failures = [];
@@ -291,6 +335,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     fs.existsSync(path.join(ROOT, "packages", d, "dist/index.d.ts")),
   );
   if (built) failures.push(...barrelDiagnostics());
+  if (skipped.length === 0)
+    failures.push(...rootTypeGaps(TYPED_PACKAGES.map((dir) => path.join(ROOT, "packages", dir))));
   else console.log("check-export-names: no dist for the barrel check");
   if (failures.length > 0) {
     for (const failure of failures) console.error(`check-export-names: FAIL ${failure}`);
