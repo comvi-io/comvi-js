@@ -1,0 +1,95 @@
+/**
+ * Production (`__DEV__` false): the values the cookie rule reads are those the page being left
+ * gave on its visit. The provider's own canonical replace (the `as-needed` strip of `/en/…`) is
+ * the same visit; a landing page that gives values for the same stripped path does not drop the
+ * departing page's values before the decision; a locale the departing page gave an unusable
+ * value for (its switch URL is `""`) is never a switch target.
+ */
+import React from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { render } from "@testing-library/react";
+import { payloadFor } from "../helpers/payload";
+
+vi.mock("next/navigation.js", () => ({ usePathname: () => window.location.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
+
+import { I18nProvider } from "../../src/client/I18nProvider";
+import { MapCookieRule } from "../../src/client/MapCookieRule";
+import { LocaleParams } from "../../src/routing/LocaleParams";
+import { resetCommittedLocale } from "../../src/routing/context";
+import type { LocaleParamsValue, RoutingConfig } from "../../src/routing/types";
+
+const page = (routing: RoutingConfig, locale: string, values?: LocaleParamsValue) => (
+  <>
+    <React.Suspense>
+      <MapCookieRule />
+    </React.Suspense>
+    <I18nProvider payload={payloadFor(locale)} routing={routing}>
+      {values ? <LocaleParams value={values} /> : <p>page</p>}
+    </I18nProvider>
+  </>
+);
+const cookie = () => /(?:^|; )comvi_locale=([^;]*)/.exec(document.cookie)?.[1];
+
+beforeEach(() => {
+  resetCommittedLocale();
+});
+
+it("as-needed: the provider's strip of /en/blog/hello is the same visit; the switch to /de/artikel/hallo records de", () => {
+  document.cookie = "comvi_locale=uk; Path=/";
+  const routing: RoutingConfig = {
+    locales: ["en", "de", "uk"],
+    defaultLocale: "en",
+    localePrefix: "as-needed",
+    pathnames: { "/about": {}, "/blog/[slug]": { de: "/artikel/[slug]", uk: false } },
+  };
+  const V = { de: { slug: "hallo" } };
+  window.history.replaceState(null, "", "/de/about");
+  const view = render(page(routing, "de"));
+  window.history.pushState(null, "", "/en/blog/hello");
+  view.rerender(page(routing, "en", V));
+  expect(window.location.pathname).toBe("/blog/hello");
+  // Next's router renders again after a native history.replaceState
+  view.rerender(page(routing, "en", V));
+  window.history.pushState(null, "", "/de/artikel/hallo");
+  view.rerender(page(routing, "de", V));
+  expect(cookie()).toBe("de");
+  view.unmount();
+});
+
+const NO_DE: RoutingConfig = {
+  locales: ["en", "de", "uk"],
+  defaultLocale: "en",
+  localePrefix: "always",
+  pathnames: { "/blog/[slug]": { de: false } },
+};
+
+it("a landing page with values for the same stripped path keeps the departing page's: /en/blog/hello (uk: pryvit) → /uk/blog/hello keeps de", () => {
+  document.cookie = "comvi_locale=de; Path=/";
+  window.history.replaceState(null, "", "/en/blog/hello");
+  const view = render(page(NO_DE, "en", { uk: { slug: "pryvit" } }));
+  window.history.pushState(null, "", "/uk/blog/hello");
+  view.rerender(page(NO_DE, "uk", { en: { slug: "hi" } }));
+  expect(cookie()).toBe("de");
+  view.unmount();
+});
+
+it("a locale the departing page gave an unusable value is no switch target: /en/blog/hello (uk: '') → /uk/blog/hello keeps de", () => {
+  document.cookie = "comvi_locale=de; Path=/";
+  window.history.replaceState(null, "", "/en/blog/hello");
+  const view = render(page(NO_DE, "en", { uk: { slug: "" } }));
+  window.history.pushState(null, "", "/uk/blog/hello");
+  view.rerender(page(NO_DE, "uk"));
+  expect(cookie()).toBe("de");
+  view.unmount();
+});
+
+it("the switch the departing page names still records: /en/blog/hello (uk: pryvit) → /uk/blog/pryvit records uk", () => {
+  document.cookie = "comvi_locale=de; Path=/";
+  window.history.replaceState(null, "", "/en/blog/hello");
+  const view = render(page(NO_DE, "en", { uk: { slug: "pryvit" } }));
+  window.history.pushState(null, "", "/uk/blog/pryvit");
+  view.rerender(page(NO_DE, "uk", { en: { slug: "hello" } }));
+  expect(cookie()).toBe("uk");
+  view.unmount();
+});

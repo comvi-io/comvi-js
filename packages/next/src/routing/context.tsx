@@ -69,11 +69,9 @@ function createParamsStore(): LocaleParamsStore {
     get: () => entry,
     set: (next) => {
       entry = next;
-      if (next)
-        given = [
-          { e: next, v: visit },
-          ...given.filter((g) => g.e.pathname !== next.pathname),
-        ].slice(0, 2);
+      // One entry per visit: the landing page's values never replace the departing page's,
+      // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
+      if (next) given = [{ e: next, v: visit }, ...given.filter((g) => g.v !== visit)].slice(0, 2);
       for (const listener of listeners) listener();
     },
     subscribe: (listener) => {
@@ -205,10 +203,19 @@ let visit = 0;
  */
 let given: { e: LocaleParamsEntry; v: number }[] = [];
 
-/** A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. */
+/** The provider's own canonical replace (`as-needed` strip): from the path, to the path. */
+let canonical: { from: string; to: string } | undefined;
+
+/**
+ * A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. The
+ * provider's own canonical replace of the page on screen is the same visit.
+ */
 export function trackPath(path: string): void {
   tracked = true;
-  if (path !== seen.cur) {
+  const same = canonical && canonical.from === seen.cur && canonical.to === path;
+  canonical = undefined;
+  if (same) seen = { prev: seen.prev, cur: path };
+  else if (path !== seen.cur) {
     seen = { prev: seen.cur, cur: path };
     visit++;
   }
@@ -221,6 +228,7 @@ export function resetCommittedLocale(): void {
   tracked = false;
   visit = 0;
   given = [];
+  canonical = undefined;
 }
 
 /**
@@ -294,6 +302,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
       pathLocale !== undefined && destination ? destination.destOf(pathLocale, 0).d : defaultLocale;
     if (pathLocale !== undefined && prefixUse(localePrefix, pathLocale === implied) === 0) {
       const stripped = stripLocalePrefix(pathname, locales, prefixes);
+      canonical = { from: pathname, to: stripped };
       window.history.replaceState(
         null,
         "",

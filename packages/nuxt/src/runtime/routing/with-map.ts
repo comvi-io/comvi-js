@@ -144,18 +144,22 @@ export const keepsCookie = (
 ): boolean => {
   const previous = from && identityOf(from.route);
   // The page the previous page's own switch names for `rendered`: with the translated values it
-  // set (those the core can use), else its key and parameters.
-  const values = previous && usableValues(compiled(), previous, from!.values).values;
+  // set (those the core can use), else its key and parameters. A locale whose value is unusable
+  // has no switch URL (`""`) there, so a landing in it is no switch.
+  const usable = previous && usableValues(compiled(), previous, from!.values);
+  const values = usable && usable.values;
   return !recordsLocale(
     compiled(),
     config,
     page,
     rendered,
     stored ?? undefined,
-    previous && {
-      ref: values ? localizedRef(compiled(), previous, values, rendered) : previous,
-      locale: from!.locale,
-    },
+    previous && !usable!.bad.has(rendered)
+      ? {
+          ref: values ? localizedRef(compiled(), previous, values, rendered) : previous,
+          locale: from!.locale,
+        }
+      : undefined,
     config.destOf,
   );
 };

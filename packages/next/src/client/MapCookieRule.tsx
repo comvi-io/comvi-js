@@ -31,23 +31,26 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
       ? undefined
       : currentPage(routing, previousPath, previous, unprefixed);
   const entry = from && given.find((e) => e.pathname === from.rest);
-  // Only the values the core accepts (in production `<LocaleParams>` reports none): a locale
-  // whose value is unusable keeps the page's own parameters, never a throw in this effect.
-  const values =
+  // Only the values the core accepts (in production `<LocaleParams>` reports none), never a
+  // throw in this effect. A locale whose value is unusable has no switch URL (`""`) on the page
+  // being left, so a landing in it is no switch.
+  const usable =
     entry && compiled && from.ref
-      ? usableValues(compiled, from.ref, entry.value as LocaleParams).values
+      ? usableValues(compiled, from.ref, entry.value as LocaleParams)
       : undefined;
+  const values = usable && usable.values;
   return recordsLocale(
     compiled,
     routing,
     page.ref,
     locale,
     cookie,
-    from &&
-      from.ref && {
-        ref: values ? localizedRef(compiled!, from.ref, values, locale) : from.ref,
-        locale: previous,
-      },
+    from && from.ref && !(usable && usable.bad.has(locale))
+      ? {
+          ref: values ? localizedRef(compiled!, from.ref, values, locale) : from.ref,
+          locale: previous,
+        }
+      : undefined,
     dest ? dest.destOf : undefined,
   );
 });

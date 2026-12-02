@@ -637,6 +637,17 @@ describe("a switch between two locales of a page with translated values writes t
       }),
     ).toMatchObject({ locale: "uk", cookie: "uk" });
   });
+  it("values uk: '' (no uk switch URL): /blog/hello → /uk/blog/hello keeps de", async () => {
+    given({ uk: { slug: "" } });
+    expect(
+      await visit("/uk/blog/hello", {
+        server: false,
+        start: "en",
+        cookie: "de",
+        from: "/blog/hello",
+      }),
+    ).toMatchObject({ locale: "uk", cookie: null });
+  });
   it("another post in uk keeps de", async () => {
     given({ uk: { slug: "pryvit" } });
     expect(
