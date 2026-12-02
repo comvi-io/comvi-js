@@ -2188,7 +2188,9 @@ async function buildFloors(names) {
           env: { ...env, ...bad.env },
         });
         const text = failed.stdout + failed.stderr;
-        if (!text.includes(bad.text))
+        // A failed build: the code in the output AND a non-zero exit (a printed message over a
+        // build that exits 0 would ship).
+        if (failed.status === 0 || !text.includes(bad.text))
           throw new Error(
             `${(bad.command ?? ["run", "build"]).join(" ")} of the ${name} stand with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${text.slice(-2000)}`,
           );
