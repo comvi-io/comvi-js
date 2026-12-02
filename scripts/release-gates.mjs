@@ -43,6 +43,8 @@ export const GATES = [
   { script: "bundler-matrix" },
   { script: "check:snippets" },
   { script: "check:snippets:types" },
+  // The Next README's Setup, executed on Next 16 with Cache Components.
+  { script: "check:next-readme-setup" },
   // The www app's build (`--www <dir>`): every comvi.io/docs link of the READMEs is a page.
   { script: "check:readme-links", www: "dist" },
   // The www app's guides (`--www <dir>`): their snippets against these packages.
