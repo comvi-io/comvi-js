@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Under `never` with domains, translated values: the locales that keep an hreflang are those that
- * own their URL without values. Where the page has no untranslated URL in the default locale (no
+ * own their URL without values, and a domain's own default, which reads its URL back in itself. Where the page has no untranslated URL in the default locale (no
  * canonical to start from), ownership is still computed per locale, never a throw.
  */
 import { describe, expect, it } from "vitest";
@@ -22,13 +22,17 @@ const routing = defineRouting({
 });
 
 describe("valueOwners without an untranslated default URL", () => {
-  it("getAlternates with a German value for /[section]/help (section en) does not throw", () => {
-    const run = () =>
+  it("getAlternates with a German value for /[section]/help (section en): German keeps its hreflang", () => {
+    // b.test serves German only: its unprefixed URL is read back in German.
+    expect(
       getAlternates(routing, {
         locale: "de",
         href: { pathname: "/[section]/help", params: { section: "en" } },
         params: { de: { section: "hilfe" } },
-      });
-    expect(run).not.toThrow();
+      }),
+    ).toMatchObject({
+      canonical: "https://b.test/hilfe/help",
+      languages: { de: "https://b.test/hilfe/help" },
+    });
   });
 });

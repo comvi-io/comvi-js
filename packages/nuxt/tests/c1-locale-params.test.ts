@@ -191,3 +191,15 @@ describe("useLocaleParams", () => {
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/other");
   });
 });
+
+/**
+ * The row Next's `getPathname` shares (`next/tests/prefixed-dynamic-href.test.ts`): a path
+ * written with a locale's prefix is read in THAT locale, as the middleware reads it.
+ */
+describe("a prefixed dynamic href is read in its prefix's locale", () => {
+  it("/de/artikel/hello in en is /blog/hello", () => {
+    on("/");
+    expect(useLocalePath()("/de/artikel/hello", "en")).toBe("/blog/hello");
+    expect(useLocalePath()("/de/artikel/hello?x=1#h", "uk")).toBe("/uk/blog/hello?x=1#h");
+  });
+});

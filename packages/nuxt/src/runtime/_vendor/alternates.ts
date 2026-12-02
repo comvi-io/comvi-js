@@ -1,6 +1,12 @@
 // GENERATED from packages/locale-routing/src/alternates.ts — do not edit;
 // run pnpm --filter @comvi/nuxt vendor
-import { outsideI18n, type CompiledPathnames, type LocaleParams, type PageRef } from "./pathnames";
+import {
+  outsideI18n,
+  slugLocale,
+  type CompiledPathnames,
+  type LocaleParams,
+  type PageRef,
+} from "./pathnames";
 import {
   finishUrl,
   impliedLocale,
@@ -116,8 +122,14 @@ export function valueOwners(
   }
   const plain = oneLocalePerUrl({ languages: own }, destOf).languages!;
   const kept: Record<string, string> = {};
-  for (const [l, url] of Object.entries(languages))
-    if (l === "x-default" || plain[l] !== undefined) kept[l] = url;
+  for (const [l, url] of Object.entries(languages)) {
+    // A domain's own default reads its unprefixed URL back in itself, unless a translated
+    // literal slug names another locale there.
+    const home = destOf(l, 2);
+    const slug = home.d === l && slugLocale(c, url.slice((home.o || "").length) || "/");
+    if (l === "x-default" || plain[l] !== undefined || (home.d === l && (!slug || slug === l)))
+      kept[l] = url;
+  }
   return { ...alternates, languages: kept };
 }
 

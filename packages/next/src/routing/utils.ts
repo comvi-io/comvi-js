@@ -344,7 +344,10 @@ function externalUrl(o: UrlObject): string {
  */
 export const isNoUrl = (href: unknown): boolean =>
   href === "" ||
-  (typeof href === "object" && href !== null && (href as { pathname?: unknown }).pathname === "");
+  (typeof href === "object" &&
+    href !== null &&
+    !isExternalObject(href) &&
+    (href as { pathname?: unknown }).pathname === "");
 
 /**
  * Any href a navigation function takes (a string or an object) as the URL string in
@@ -362,8 +365,12 @@ export function urlOf(
   if (isNoUrl(href)) return "";
   if (typeof href !== "string") {
     // An object with an origin is external, for every producer as for `<Link>`:
-    // its URL as Next writes it, never localized.
-    if (isExternalObject(href)) return externalUrl(href as UrlObject);
+    // its URL as Next writes it, never localized; a protocol other than http(s)
+    // (`javascript:`, `data:`) is no URL.
+    if (isExternalObject(href)) {
+      const protocol = (href as UrlObject).protocol;
+      return !protocol || /^https?:?$/i.test(protocol) ? externalUrl(href as UrlObject) : "";
+    }
     const { pathname, suffix } = objectParts(href);
     const key = templateKey(routing, href);
     if (key === undefined) return urlOf(routing, pathname + suffix, locale, op, undefined, destOf);

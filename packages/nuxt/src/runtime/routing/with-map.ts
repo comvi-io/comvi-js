@@ -23,6 +23,7 @@ import {
   routingWork,
   slugLocale,
   splitLocalePrefix,
+  suffixFor,
   type Captures,
   type Alternates,
   type CompiledPathnames,
@@ -404,12 +405,28 @@ export function localizeHref(
   config: RoutingConfig,
   sw = false,
   current?: Current,
+  prefix?: string,
 ): string {
-  const ref = resolveHref(compiled(), splitPathAndSuffix(href).pathname);
+  const split = splitPathAndSuffix(href);
+  let ref: PageRef | undefined = resolveHref(compiled(), split.pathname);
+  // A path written with a locale's prefix that names no page as written is read in THAT
+  // locale, as the middleware reads it (`/de/artikel/hallo` is the blog page in any locale).
+  const found =
+    !ref && prefix !== undefined ? resolvePath(compiled(), split.pathname, prefix) : undefined;
+  if (found && found.t === 0) ref = { key: found.key, captures: found.captures };
   const own = ref
     ? usableValues(compiled(), ref, valuesFor(ref, current))
     : { bad: new Set<string>() };
   if (own.bad.has(locale)) return "";
   const at = urlIn(config, sw, locale);
+  if (found && found.t === 0) {
+    const path = split.pathname;
+    const url = pageUrl(compiled(), at.routing, ref!, locale, {
+      values: own.values,
+      slash: path.length > 1 && path.endsWith("/"),
+      ...at.o,
+    });
+    return url && url + suffixFor(split.suffix, at.o.op, undefined, locale);
+  }
   return formatUrl(compiled(), at.routing, href, locale, { values: own.values, ...at.o });
 }

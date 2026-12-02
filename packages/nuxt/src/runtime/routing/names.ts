@@ -171,12 +171,16 @@ export interface RoutingApi {
   ): string | undefined;
   /** The compiled map (the `Link` header's page identity), `undefined` without one. */
   compiledMap(): CompiledPathnames | undefined;
-  /** An href the app wrote (prefix-less path and suffix) as a URL in a locale. */
+  /**
+   * An href the app wrote (prefix-less path and suffix) as a URL in a locale. `prefix`: the
+   * locale whose prefix the href was written with, where its path is read first.
+   */
   localizeHref(
     href: string,
     locale: string,
     config: RoutingConfig,
     sw?: boolean,
     current?: Current,
+    prefix?: string,
   ): string;
 }

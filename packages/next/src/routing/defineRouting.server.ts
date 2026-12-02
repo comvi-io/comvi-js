@@ -1,6 +1,7 @@
 import type { Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
 import { makeRouting } from "./defineRouting";
 import { checkRouting } from "./checkRouting";
+import { checkRequiredRouting } from "@comvi/locale-routing";
 
 declare const __DEV__: boolean;
 
@@ -18,6 +19,11 @@ export function defineRouting<const C extends RoutingConfig>(
   C["locales"][number],
   C["pathnames"] extends Pathnames<C["locales"][number]> ? C["pathnames"] : {}
 > & { readonly use: readonly RoutingPlugin[] } {
+  const checks =
+    __DEV__ ||
+    (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build");
+  // The two required keys first: `makeRouting` reads `locales` as a list.
+  if (checks) checkRequiredRouting(config, "@comvi/next");
   const routing = makeRouting(config);
   // Development, and `next build` (Next sets `NEXT_PHASE` in the process and in every build
   // worker that evaluates the app's modules), so a bad map
@@ -27,10 +33,6 @@ export function defineRouting<const C extends RoutingConfig>(
   // The middleware/proxy build is never evaluated during `next build` and never checks at
   // runtime: `NEXT_RUNTIME` is inlined there ("edge"), so the bundler drops the check and the
   // validator from that graph.
-  if (
-    __DEV__ ||
-    (process.env.NEXT_RUNTIME !== "edge" && process.env.NEXT_PHASE === "phase-production-build")
-  )
-    checkRouting(routing, config);
+  if (checks) checkRouting(routing, config);
   return routing as never;
 }

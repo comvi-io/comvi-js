@@ -1,4 +1,9 @@
-import { DEFAULT_LOCALE_COOKIE, DEFAULT_LOCALE_PREFIX, hasPrefixes } from "@comvi/locale-routing";
+import {
+  checkRequiredRouting,
+  DEFAULT_LOCALE_COOKIE,
+  DEFAULT_LOCALE_PREFIX,
+  hasPrefixes,
+} from "@comvi/locale-routing";
 import { checkRouting } from "./checkRouting";
 import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
 import { helperDestOf, urlOf } from "./utils";
@@ -32,6 +37,8 @@ export function defineRouting<const C extends RoutingConfig>(
   // The client build checks in development only: `./checkRouting` is reached only from dead
   // code in the production build, so no bundler (Turbopack included) ships the validator to
   // the browser. The server build (`./defineRouting.server`) also checks during `next build`.
+  // The two required keys first: `makeRouting` reads `locales` as a list.
+  if (__DEV__) checkRequiredRouting(config, "@comvi/next");
   const routing = makeRouting(config);
   if (__DEV__) checkRouting(routing, config);
   return routing as never;

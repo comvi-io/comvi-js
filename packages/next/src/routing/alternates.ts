@@ -96,9 +96,9 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     // One trailing slash, as written (what `getPathname` keeps).
     return key !== pathname ? withSlash(found) : found;
   }
-  // Not a path of this app (an external URL, a `?`/`#`-only or relative href): no page, so
-  // no alternates.
-  if (!/^[/\\]/.test(href) && href !== "") {
+  // Not a path of this app (an external URL, a protocol-relative `//host/…`, a `?`/`#`-only or
+  // relative href): no page, so no alternates.
+  if ((!/^[/\\]/.test(href) && href !== "") || href.startsWith("//")) {
     if (__DEV__)
       console.warn(
         `[@comvi/next] getAlternates: href "${href}" is not a path of this app; it has no alternates.`,

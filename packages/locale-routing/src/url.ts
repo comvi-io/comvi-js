@@ -184,10 +184,17 @@ export function incomingOp(
 }
 
 /**
+ * An href's end as a URL parser takes it: the trailing run of control characters and spaces of
+ * the WHOLE input removed (`/about ?x=1 ` is `/about%20?x=1`). The leading run stays text, so an
+ * href the app wrote that does not start with `//` or a scheme stays on the origin.
+ */
+export const trimHref = (href: string): string => href.replace(/[\0-\x20]+$/, "");
+
+/**
  * THE normalization of a path, in its one order:
- * 1. a trailing run of control characters and spaces removed, as a URL parser trims it (so
- *    `/about ` is `/about`, and `/.. ` is the dot segment `/..`); TAB, CR and LF elsewhere
- *    percent-encoded (a browser drops them, so `/\t/evil.com` would read as `//evil.com`, and
+ * 1. a trailing run of control characters and spaces removed, as a URL parser trims the end
+ *    of a whole input (so `/about ` is `/about`, and `/.. ` is the dot segment `/..`); TAB, CR
+ *    and LF elsewhere percent-encoded (a browser drops them, so `/\t/evil.com` would read as `//evil.com`, and
  *    `/.\t./` as `/../`);
  * 2. the leading run of `/` and `\` one `/`; a later backslash is `%5C`, text, never a
  *    separator;
@@ -338,8 +345,12 @@ function urlPath(
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
   // A named switch (`op` 1) too, where the locale's PUBLIC URL has no prefix: the middleware
-  // drops the prefix and reads the next segment.
-  const publicPrefix = o.op === 1 ? { ...o, op: 0 as const } : o;
+  // drops the prefix and reads the next segment. So does a URL to another domain under `never`:
+  // the destination drops the transit prefix, then reads the path.
+  const publicPrefix: FinishOptions = {
+    op: o.op === 1 ? 0 : o.op,
+    dest: o.dest && { d: o.dest.d },
+  };
   if (rule && routing.locales && !prefixed(r, locale, publicPrefix))
     if (localeOf(path.split("/")[1]!, routing.locales, routing.localePrefixes)) return;
   return [path, r];
@@ -440,6 +451,7 @@ export function formatUrl(
   locale: string,
   o: FinishOptions & { queryParam?: string; values?: LocaleParams } = {},
 ): string {
+  href = trimHref(href);
   if (isExternal(href) || href[0] === "?" || href[0] === "#") return href;
   const split = splitPathAndSuffix(href);
   const pathname = cleanPath(split.pathname);
@@ -461,14 +473,22 @@ export function formatUrl(
 
 /**
  * Split a full path into pathname and query/hash suffix (split at the first
- * `?` or `#`).
+ * `?` or `#`), after {@link trimHref}; a space run just before the `?` or `#` is percent-encoded.
  */
 export function splitPathAndSuffix(path: string): { pathname: string; suffix: string } {
+  path = trimHref(path);
   const match = path.match(/[?#]/);
   if (!match || match.index === undefined) {
     return { pathname: path, suffix: "" };
   }
-  return { pathname: path.slice(0, match.index), suffix: path.slice(match.index) };
+  // Spaces before the `?` or `#` are inside the URL, not at its edge: a URL parser keeps them,
+  // percent-encoded (`/a/.. ?x=1` is `/a/..%20`, an ordinary segment, never a parent step).
+  return {
+    pathname: path
+      .slice(0, match.index)
+      .replace(/[\0-\x20]+$/, (run) => run.replace(/[^]/g, encodeURIComponent)),
+    suffix: path.slice(match.index),
+  };
 }
 
 /**

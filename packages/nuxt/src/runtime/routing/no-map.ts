@@ -7,6 +7,7 @@ import {
   finishUrl,
   prefixUse,
   splitLocalePrefix,
+  splitPathAndSuffix,
   type Alternates,
 } from "../_vendor/locale-routing";
 import { urlIn } from "../utils/locale-path";
@@ -81,10 +82,8 @@ export const alternates = (
 ): Alternates => pathOnly(c, rest(pathname, c), locale, langs);
 
 export function localizeHref(href: string, locale: string, c: RoutingConfig, sw = false): string {
-  const q = href.search(/[?#]/);
+  // the core's split: the href's end trimmed, a space before `?`/`#` kept in the path
+  const { pathname, suffix } = splitPathAndSuffix(href);
   const at = urlIn(c, sw, locale);
-  return (
-    finishUrl(at.routing, q < 0 ? href : href.slice(0, q), locale, at.o) +
-    (q < 0 ? "" : href.slice(q))
-  );
+  return finishUrl(at.routing, pathname, locale, at.o) + suffix;
 }

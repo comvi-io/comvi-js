@@ -3,7 +3,12 @@ import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
-import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../utils/locale-path";
+import {
+  extractLocaleFromPath,
+  stripLocalePrefix,
+  isExternalTarget,
+  isQueryOrFragmentOnly,
+} from "../utils/locale-path";
 import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
 import { useRouting } from "../utils/routing";
@@ -245,17 +250,16 @@ export function useLocaleUrl() {
     // stay as the caller wrote them, as in next's `localizePathname`.
     const q = fullPath.search(/[?#]/);
     const pathname = q < 0 ? fullPath : fullPath.slice(0, q);
-    const cleanPath = stripLocalePrefix(
-      pathname.startsWith("/") ? pathname : `/${pathname}`,
-      locales,
-      localePrefixes,
-    ).replace(/^[/\\]+/, "/");
+    const absolute = pathname.startsWith("/") ? pathname : `/${pathname}`;
+    const cleanPath = stripLocalePrefix(absolute, locales, localePrefixes).replace(/^[/\\]+/, "/");
     return localizeHref(
       cleanPath + (q < 0 ? "" : fullPath.slice(q)),
       targetLocale,
       settings,
       sw,
       now,
+      // the locale whose prefix the path was written with: its page is read there first
+      extractLocaleFromPath(absolute, locales, localePrefixes),
     );
   }
 

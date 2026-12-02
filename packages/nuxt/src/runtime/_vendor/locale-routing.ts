@@ -249,7 +249,8 @@ const isCode = (l: unknown) => typeof l === "string" || (isObject(l) && typeof l
  * its required keys itself.
  */
 export function checkRequiredRouting(input: object, pkg: string): void {
-  const record = input as Record<string, unknown>;
+  // `null` (or any non-object) has neither key: the same coded errors, never a TypeError
+  const record = (input ?? {}) as Record<string, unknown>;
   const locales = record.locales;
   if (!Array.isArray(locales) || !locales.length || !locales.every((l) => typeof l === "string"))
     throw routingError(pkg, "invalid_type", "`locales`", " a non-empty list of locale codes");
