@@ -69,6 +69,7 @@ function createParamsStore(): LocaleParamsStore {
     get: () => entry,
     set: (next) => {
       entry = next;
+      if (next) given = [next, ...given.filter((e) => e.pathname !== next.pathname)].slice(0, 2);
       for (const listener of listeners) listener();
     },
     subscribe: (listener) => {
@@ -103,6 +104,7 @@ export type MapCookieRule = (
   cookie: string,
   previous: string,
   previousPath: string | undefined,
+  given: readonly LocaleParamsEntry[],
 ) => boolean;
 let mapRule: MapCookieRule | undefined;
 /** Set by `client/MapCookieRule` when it is imported. */
@@ -135,7 +137,7 @@ export function cookieAfterNavigation(
     return undefined;
   return cookie === undefined ||
     !mapRule ||
-    mapRule(routing, locale, pathname, cookie, previous, previousPath)
+    mapRule(routing, locale, pathname, cookie, previous, previousPath, given)
     ? locale
     : undefined;
 }
@@ -168,13 +170,29 @@ const prefixesOf = (routing: Routing) => routing.localePrefixes;
  * the `[locale]` segment, and this provider with it, when the locale changes.
  */
 let committed: string | undefined;
-/** The path (base path off) of the page this document showed last: the previous page of a navigation. */
-let committedPath: string | undefined;
+/**
+ * The path (base path off) of the page on screen and of the one before it. `MapCookieRule`
+ * tracks every navigation (`trackPath`), a same-locale one included, so the page a switch
+ * leaves is the page actually on screen; without it the provider notes the path it saw when the
+ * locale changed.
+ */
+let seen: { prev?: string; cur?: string } = {};
+let tracked = false;
+/** The latest values `<LocaleParams>` gave, with the path each is for (newest first, at most two). */
+let given: LocaleParamsEntry[] = [];
+
+/** A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. */
+export function trackPath(path: string): void {
+  tracked = true;
+  if (path !== seen.cur) seen = { prev: seen.cur, cur: path };
+}
 
 /** Tests only: a new document. */
 export function resetCommittedLocale(): void {
   committed = undefined;
-  committedPath = undefined;
+  seen = {};
+  tracked = false;
+  given = [];
 }
 
 /**
@@ -226,16 +244,16 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     const pathname = full.slice(base.length) || "/";
     // The cookie is read only where the map's rule decides: a landed switch with a map.
     const decides = mapRule && committed !== undefined && committed !== locale;
+    if (!tracked && pathname !== seen.cur) seen = { prev: seen.cur, cur: pathname };
     const record = cookieAfterNavigation(
       value,
       committed,
       locale,
       pathname,
-      committedPath,
+      seen.prev,
       decides ? cookieValue(value) : undefined,
     );
     committed = locale;
-    committedPath = pathname;
     if (record) writeLocaleCookie(value, record);
     const { locales, defaultLocale, localePrefix } = value;
     const prefixes = prefixesOf(value);

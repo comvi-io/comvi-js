@@ -9,6 +9,7 @@ import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
 vi.mock("next/navigation.js", () => ({ usePathname: () => window.location.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
 import { I18nProvider } from "../src/client/I18nProvider";
 import { MapCookieRule } from "../src/client/MapCookieRule";
