@@ -1367,8 +1367,16 @@ test("13f2: with the app's own detector a prefixed URL's routing 404 depends on 
   expect(cache).toMatch(/\bprivate\b/);
   expect(cache).toMatch(/\bno-store\b/);
   expect(cache).not.toMatch(/public|s-maxage|max-age=[1-9]/);
-  // The other visitor (detector en) gets the English page itself.
-  expect((await get("en")).status).toBe(200);
+  // The other visitor (detector en) is sent to the English page's public URL (as-needed drops
+  // the prefix): a temporary, private redirect too.
+  const en = await get("en");
+  expect({
+    status: en.status,
+    location: new URL(en.headers.get("location") ?? "", baseURL).pathname,
+  }).toEqual({ status: 307, location: "/p/only" });
+  expect(en.headers.get("cache-control") ?? "").toMatch(
+    /\bprivate\b.*\bno-store\b|\bno-store\b.*\bprivate\b/,
+  );
 });
 
 test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
