@@ -26,6 +26,7 @@ import {
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
 import { watchNavigations } from "../utils/target";
+import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
 import { notPage, type RouteLike } from "../routing/names";
@@ -318,7 +319,11 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
         cookie.value,
         page,
         settings,
-        from && { route: from as unknown as RouteLike, locale: shown },
+        from && {
+          route: from as unknown as RouteLike,
+          locale: shown,
+          values: useCurrentParams()(from as unknown as RouteLike),
+        },
       )
     ) {
       state._comviCookie = { ref: cookie, value: rendered };

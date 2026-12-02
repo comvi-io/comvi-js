@@ -10,6 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import { shallowRef } from "vue";
 import middleware from "../src/runtime/middleware/i18n.global";
 import { generateRoutes } from "../src/routes";
 import type { LocalePrefixMode, PathnamesMap } from "../src/runtime/_vendor/locale-routing";
@@ -37,12 +38,14 @@ const PAGES = (): NuxtPage[] => [
   { name: "admin-users", path: "/admin/users" },
   { name: "x-id", path: "/x/:id()" },
   { name: "x-admin", path: "/x/admin" },
+  { name: "blog-slug", path: "/blog/:slug()" },
 ];
 const MAP: PathnamesMap = {
   "/admin": false,
   "/x/admin": false,
   "/x/[id]": { en: "/y/[id]" },
   "/about": { de: false, uk: "/pro-nas" },
+  "/blog/[slug]": { de: false },
 };
 
 const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
@@ -588,5 +591,53 @@ describe("an unreadable cookie is no cookie", () => {
     const withRaw = await visit("/about", { server, cookie: raw });
     expect({ ...withRaw, cookie: null }).toEqual({ ...without, cookie: null });
     expect(withRaw.status).toBe(307);
+  });
+});
+
+/**
+ * The same page with translated parameter values (`useLocaleParams` on the page being left): the
+ * destination is what that page's own switch gives for the locale, so `/blog/hello` →
+ * `/uk/blog/pryvit` is a switch and writes; another post is not.
+ */
+describe("a switch between two locales of a page with translated values writes the cookie", () => {
+  const given = (value: Record<string, Record<string, string>>) => {
+    (useNuxtApp() as { _comviLocaleParams?: unknown })._comviLocaleParams = shallowRef({
+      path: "/blog/hello",
+      value,
+      live: false,
+      page: true,
+    });
+  };
+  it("the same slug: /blog/hello → /uk/blog/hello writes uk", async () => {
+    expect(
+      await visit("/uk/blog/hello", {
+        server: false,
+        start: "en",
+        cookie: "de",
+        from: "/blog/hello",
+      }),
+    ).toMatchObject({ locale: "uk", cookie: "uk" });
+  });
+  it("values uk: pryvit: /blog/hello → /uk/blog/pryvit writes uk", async () => {
+    given({ uk: { slug: "pryvit" } });
+    expect(
+      await visit("/uk/blog/pryvit", {
+        server: false,
+        start: "en",
+        cookie: "de",
+        from: "/blog/hello",
+      }),
+    ).toMatchObject({ locale: "uk", cookie: "uk" });
+  });
+  it("another post in uk keeps de", async () => {
+    given({ uk: { slug: "pryvit" } });
+    expect(
+      await visit("/uk/blog/inshe", {
+        server: false,
+        start: "en",
+        cookie: "de",
+        from: "/blog/hello",
+      }),
+    ).toMatchObject({ locale: "uk", cookie: null });
   });
 });

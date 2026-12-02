@@ -117,7 +117,7 @@ export interface RoutingApi {
     stored: string | null | undefined,
     page: PageRef | undefined,
     config: RoutingConfig,
-    from?: { route: RouteLike; locale: string },
+    from?: { route: RouteLike; locale: string; values?: LocaleParams },
   ): boolean;
   /** The prefix-less public path of the request in `render` (trailing slash kept). */
   publicPath(page: PageRef | undefined, rest: string, render: string): string | undefined;

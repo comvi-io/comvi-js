@@ -13,6 +13,7 @@ import {
   finishUrl,
   formatUrl,
   hasUrl as coreHasUrl,
+  localizedRef,
   pageUrl,
   recordsLocale,
   resolveHref,
@@ -130,7 +131,7 @@ export const hasUrl = (page: PageRef, locale: string, config: RoutingConfig): bo
  * The core's one cookie rule (`recordsLocale`), in the polarity the middleware reads: `true`
  * keeps the stored cookie. A page that has no URL in the stored cookie's locale keeps it when a
  * request or navigation lands on its prefixed URL; a client navigation from another locale of
- * the same page (`from`) is a switch and writes; a hard document load has no `from` and keeps
+ * the same page (`from`, with the values `useLocaleParams` set on it) is a switch and writes; a hard document load has no `from` and keeps
  * it (named limit).
  */
 export const keepsCookie = (
@@ -138,16 +139,22 @@ export const keepsCookie = (
   stored: string | null | undefined,
   page: PageRef | undefined,
   config: RoutingConfig,
-  from?: { route: RouteLike; locale: string },
+  from?: { route: RouteLike; locale: string; values?: LocaleParams },
 ): boolean => {
   const previous = from && identityOf(from.route);
+  // The page the previous page's own switch names for `rendered`: with the translated values it
+  // set (those the core can use), else its key and parameters.
+  const values = previous && usable(previous, from!.values, config).values;
   return !recordsLocale(
     compiled(),
     config,
     page,
     rendered,
     stored ?? undefined,
-    previous && { ref: previous, locale: from!.locale },
+    previous && {
+      ref: values ? localizedRef(compiled(), previous, values, rendered) : previous,
+      locale: from!.locale,
+    },
     config.destOf,
   );
 };
