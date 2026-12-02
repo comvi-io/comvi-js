@@ -128,6 +128,9 @@ test("scanTarball: every process reference the release review found is caught, i
     "the executor's report",
     "see REV3 S1",
     "FIX-r3 item 9",
+    "as the second pass found",
+    "kept, as the owner decided",
+    "per decision 14",
   ];
   const files = Object.fromEntries(samples.map((s, i) => [`dist/s${i}.d.ts`, `/** ${s} */\n`]));
   const { tgz, cleanup } = await fixtureTarball({
@@ -162,6 +165,7 @@ test("scanTarball: user-facing text a README and a declaration need is not a pro
     "Vue 3.5: `useId` is stable.",
     "Checked with (TypeScript 5.9, 6.0) in strict mode.",
     "It runs in the reactive owner's scope (Solid's `createRoot`).",
+    "Matches the design system of the app; resolves in a Promise executor.",
   ].join("\n");
   const { tgz, cleanup } = await fixtureTarball({
     "README.md": text,

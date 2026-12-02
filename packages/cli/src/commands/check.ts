@@ -145,7 +145,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
           {
             // 2: 0.8 reads messages with core's own scanner; `unbalancedTags` (a warning)
             // became `syntax` (an error: core renders the key of a message it refuses).
-            // `unclosedTag` (a warning, B12) was added to version 2: core renders a
+            // `unclosedTag` (a warning: a tag opened and never closed) was added to version 2: core renders a
             // never-closed opening tag as text; and `source.reserved` (an error):
             // a param or tag name t() or <T> keeps for itself; `reserved` and `tagParam` (a
             // name both a param and a tag) in the source and every locale report too.

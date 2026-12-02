@@ -9,6 +9,7 @@ import {
   validateDomains,
   checkRoutingOptions,
   MIDDLEWARE_KEYS,
+  DEFINE_ROUTING_KEYS,
   NUXT_ROUTING_KEYS,
   alternatesOf,
   linkHeaderValue,
@@ -138,6 +139,18 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
     );
     expect(codeOf({ ...BASE, localeCookie: { sameSite: "none" } })).toBe("accepted");
     expect(codeOf({ ...BASE, localeCookie: { sameSite: "lax", secure: false } })).toBe("accepted");
+  });
+
+  it('the sameSite: "none" message reads as one sentence after "must be one of"', () => {
+    expect(() =>
+      checkRoutingOptions(
+        { ...BASE, localeCookie: { sameSite: "none", secure: false } },
+        DEFINE_ROUTING_KEYS,
+        "@comvi/next",
+      ),
+    ).toThrow(
+      '[@comvi/next] `localeCookie.secure` must be one of true when `sameSite` is "none" (a browser drops such a cookie without `Secure`).',
+    );
   });
 
   it("accepts the documented shapes", () => {

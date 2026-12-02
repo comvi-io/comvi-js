@@ -4,12 +4,14 @@
  * (`index.ts`, the generated `comvi.d.ts`), every `@comvi/*` declaration (as installed, or the
  * workspace `packages/<name>/dist` it links to), a location-less error (a bad tsconfig), any
  * line that is not a located diagnostic (a crash), a run without an exit status and a tsc that
- * fails without printing one all gate. Only other packages' declarations are noise:
+ * fails without printing one all gate. Only other packages' declarations (a `.d.ts` file under
+ * `node_modules`, not `@comvi/*`) are noise:
  * `@comvi/nuxt`'s types pull in the Nuxt and Vue ecosystem, whose `.d.ts` files do not check
  * cleanly outside a real Nuxt project.
  */
-const OWN = /^(?:index\.ts|comvi\.d\.ts)\(/;
 const COMVI = /(?:^|[\\/])(?:@comvi[\\/][^\\/(]+|packages[\\/][a-z-]+[\\/]dist)[\\/][^(]*\(/;
+/** Positively another package's declaration: a `.d.ts` file under `node_modules`. */
+const THIRD_PARTY = /^(?:[^(]*[\\/])?node_modules[\\/][^(]*\.d\.[cm]?ts\(/;
 /** A located diagnostic: `file(line,col): error TSnnnn: …`. */
 const LOCATED = /^(.+?)\(\d+,\d+\): error TS\d+:/;
 
@@ -33,7 +35,7 @@ export function gatingDiagnostics(output, status) {
       continue;
     }
     const located = LOCATED.test(line);
-    noise = located && !OWN.test(line) && !COMVI.test(line);
+    noise = located && THIRD_PARTY.test(line) && !COMVI.test(line);
     if (!noise) gating.push(line);
   }
   return gating.join("\n");

@@ -14,7 +14,7 @@
  * - a select's options are its selectors other than `other`, in message order, merged
  *   across uses; `other` is true only when every use has it;
  * - `<tag>…</tag>` and `<tag/>` are tags, ordered by the opening of each name's first
- *   CLOSED occurrence; an opening tag never closed is text, not a tag (B12): it is listed
+ *   CLOSED occurrence; an opening tag never closed is text, not a tag: it is listed
  *   in `unclosed` instead, for `comvi check` to warn about;
  * - a repeated selector's sub-message never renders (core keeps the first): its params,
  *   tags and options are not recorded;
@@ -62,7 +62,7 @@ export interface ReadMessage {
   diagnostics: string[];
   /**
    * Each opening tag that is never closed, by name, once per occurrence, in message order:
-   * core renders it as text (B12), so it is no tag of the schema; likely a typo for a
+   * core renders it as text, so it is no tag of the schema; likely a typo for a
    * closed one (`<br>` for `<br/>`). Empty when the message does not compile.
    */
   unclosed: string[];

@@ -172,7 +172,7 @@ export interface FinishOptions {
 }
 
 /**
- * Stage 4's decision: does the URL carry the locale's prefix? A named switch (`op` 1) always
+ * The prefix decision: does the URL carry the locale's prefix? A named switch (`op` 1) always
  * carries it, under `never` too: the middleware reads the switch's locale from the URL, records
  * it and drops the prefix (one rule for both adapters); under `never` a navigation or a switch to ANOTHER domain (`dest.o`) carries
  * it too, as {@link domainRedirectUrl} does: the destination has no cookie for the locale, so the
@@ -264,7 +264,7 @@ export function finishUrl(
   o: FinishOptions = {},
 ): string {
   let url = cleanPath(path);
-  // Stage 5 on the page's path, before the prefix (which never counts for the dot
+  // The trailing slash on the page's path, before the prefix (which never counts for the dot
   // rule): the root first (`/`, then `/de/` below), then no slash after a last segment with
   // a literal dot (`%2E` is not one). Unset: as written.
   // Anything but a boolean is unset: production runs no configuration check.
@@ -287,7 +287,7 @@ export function finishUrl(
   return ((o.dest && o.dest.o) || "") + url;
 }
 
-/** Stage 7: the query and hash by operation: kept; on a switch the locale parameter (if present) set; dropped for SEO. */
+/** The query and hash by operation: kept; on a switch the locale parameter (if present) set; dropped for SEO. */
 export function suffixFor(
   suffix: string,
   op: UrlOp,
@@ -478,7 +478,7 @@ export function formatUrl(
   const pathname = cleanPath(split.pathname);
   const ref = c && resolveHref(c, pathname);
   // A concrete href is read as written (the named leading-locale limit); translated
-  // values are parameters the core knows, and follow S2.
+  // values are parameters the core knows, and take the same path through `urlOf`.
   const url = ref
     ? urlOf(
         c!,

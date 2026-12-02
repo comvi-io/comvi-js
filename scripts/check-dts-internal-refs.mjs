@@ -67,11 +67,12 @@ export const DTS_REVIEW_FORM =
  * References to internal documents and to the process in the forms a third pass found: a section
  * of the design or the routing contract (`Stages 0–6 of the design`, `U` of the routing
  * contract), what the plan says, a probe by its number (`probe F.1 #7`, `probe #4`), a review
- * by its order (`the first review`), the orchestrator or an executor, a review or fix file
- * (`REV3`, `FIX-r3`) and a date (`(04.11.2026)`).
+ * or a pass by its order (`the first review`, `the second pass`), an owner's decision (`as the
+ * owner decided`, `decision 14`), the orchestrator or an executor, a review or fix file (`REV3`,
+ * `FIX-r3`) and a date (`(04.11.2026)`). Not the app's design system, nor a Promise executor.
  */
 export const DTS_PLAN_REF =
-  /\b(?:of )?the design\b|\brouting contract\b|\bthe plan says\b|\bprobe\s+[A-Z#0-9]|\bthe (?:first|second|third) review\b|\borchestrator\b|\bexecutor\b|\bREV[0-9]|\bFIX-r[0-9]|\b[0-3][0-9]\.[01][0-9]\.[0-9]{4}\b/g;
+  /\b(?:of )?the design\b(?! system)|\brouting contract\b|\bthe plan says\b|\bprobe\s+[A-Z#0-9]|\bthe (?:first|second|third) (?:review|pass)\b|\bas the owner decided\b|\bdecision\s+[0-9]+\b|\borchestrator\b|(?<!\bPromise )\bexecutor\b|\bREV[0-9]|\bFIX-r[0-9]|\b[0-3][0-9]\.[01][0-9]\.[0-9]{4}\b/g;
 
 /**
  * Packages whose declarations still carry process labels another lot removes, with the reason;

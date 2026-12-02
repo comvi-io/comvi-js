@@ -61,7 +61,7 @@ export const compile = (template: string, key?: string): Compiled => {
       return fallback;
     };
   }
-  // Development: one warning per never-closed tag (B12), in message order, when the message
+  // Development: one warning per never-closed tag, in message order, when the message
   // compiles. Nothing else remembers it: the compiled entry is cached with its catalog
   // (`lookup`), so a repeat `t()` does not compile, and does not warn, again. The message is
   // named by at most 60 characters of its key (or of the template, without one), so the

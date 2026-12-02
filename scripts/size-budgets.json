@@ -312,12 +312,13 @@
       "fixture": "framework/solid-default.ts",
       "external": ["solid-js", "solid-js/*"],
       "gzipBudgetBytes": 6627,
+      "ceilingBytes": 6627,
       "baseline": {
         "minBytes": 12965,
         "gzipBytes": 6311,
         "measuredAt": "2026-12-03"
       },
-      "note": "Gated Solid floor: one `@comvi/solid` specifier, bundled catalogs, the provider + useI18n() + t({name}). Re-baselined in lot 5 on the 0.8 binding (0.7: 7,036 B); size-budgets.md 2026-10-31 lot 5 and 2026-11-06. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5342 → 5659 B, budget 5610 → 5942 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5936 → 6003 B, baseline 5659 → 6003, budget 5942 → 6304 (ceil × 1.05), size-budgets.md 2026-11-26."
+      "note": "Gated Solid floor: one `@comvi/solid` specifier, bundled catalogs, the provider + useI18n() + t({name}). Re-baselined in lot 5 on the 0.8 binding (0.7: 7,036 B); size-budgets.md 2026-10-31 lot 5 and 2026-11-06. Lot 6a D1 + audit fixes (owner decision 2026-11-10): baseline 5342 → 5659 B, budget 5610 → 5942 (ceil × 1.05), size-budgets.md 2026-11-10. Handled rejection with onError (owner decision 2026-11-26): 5936 → 6003 B, baseline 5659 → 6003, budget 5942 → 6304 (ceil × 1.05), size-budgets.md 2026-11-26. Fix round 4 (2026-12-03, Node v24.22.1): baseline 6,311 B, budget 6,304 → 6,627 = ceil(6,311 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03."
     },
     {
       "name": "fw-solid-full-composite",
@@ -365,6 +366,7 @@
       "fixture": "framework/svelte-full-composite.ts",
       "external": ["svelte", "svelte/*"],
       "gzipBudgetBytes": 9962,
+      "ceilingBytes": 9962,
       "baseline": {
         "minBytes": 20762,
         "gzipBytes": 9487,
@@ -425,6 +427,7 @@
       "fixture": "framework/next-server-default-loader.ts",
       "external": ["next", "next/*", "react", "react/*"],
       "gzipBudgetBytes": 6555,
+      "ceilingBytes": 6555,
       "baseline": {
         "minBytes": 12893,
         "gzipBytes": 6242,

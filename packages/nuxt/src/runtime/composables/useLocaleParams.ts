@@ -176,7 +176,7 @@ export function offMapPath(
   }
   try {
     const r = router.resolve({ name: nameIn(String(route.name), locale), params: params as never });
-    // The router's URL with the slash policy: stage 5 only, its prefix as it is.
+    // The router's URL with the slash policy only, its prefix as it is.
     return r.matched.length ? finishUrl({ ...routing, localePrefix: "never" }, r.path, locale) : "";
   } catch {
     return "";

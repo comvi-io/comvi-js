@@ -180,6 +180,12 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
         const head = useLocaleHead({ origin: BASE }).value as {
           link?: Array<Record<string, string>>;
         };
+        // Per page: the canonical, and outside `never` an hreflang per locale and x-default.
+        const shown = (head.link ?? []).filter((l) => l.href);
+        const want = c.mode === "never" ? ["canonical"] : ["canonical", ...LOCALES, "x-default"];
+        const got = shown.map((l) => (l.rel === "canonical" ? "canonical" : l.hreflang));
+        if (got.join() !== want.join())
+          failures.push(`useLocaleHead ${JSON.stringify(path)}: links ${got.join()}`);
         for (const l of head.link ?? [])
           if (l.href) {
             headLinks++;
@@ -193,8 +199,8 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
           }
       }
     }
-    // The head's links were looked at, not an empty list.
-    expect(headLinks).toBeGreaterThan(0);
+    // Every page's head links were looked at.
+    expect(headLinks).toBeGreaterThanOrEqual(HOSTILE_HREFS.length * LOCALES.length);
     expect(failures.slice(0, 15)).toEqual([]);
   });
 
@@ -223,8 +229,12 @@ describe.each(CASES.map((c) => [name(c), c] as const))("hostile hrefs, %s", (_, 
         })) as { path?: string } | string | undefined;
         if (result === undefined) endNavigation();
         const target = typeof result === "string" ? result : result?.path;
-        const bad = target && unsafe(target);
+        // A redirect's target is safe; an answer in place leaves the URL as requested, so that
+        // URL itself must be safe. Under `always` an unprefixed URL is always redirected.
+        const bad = target ? unsafe(target) : unsafe(url) && `answered in place: ${unsafe(url)}`;
         if (bad) failures.push(`middleware ${JSON.stringify(url)} raw=${raw}: ${bad}`);
+        if (c.mode === "always" && !target)
+          failures.push(`middleware ${JSON.stringify(url)} raw=${raw}: no redirect under always`);
       }
     expect(failures.slice(0, 15)).toEqual([]);
   });
@@ -247,16 +257,26 @@ describe("routes.ts: a record's redirect with dot segments", () => {
       { pathnames: MAP, locales: LOCALES, defaultLocale: "en", localePrefix: mode },
       {},
     );
-    let inspected = 0;
     for (const p of out)
       if (typeof p.redirect === "string") {
-        inspected++;
         const locale = /___(\w+)$/.exec(p.name ?? "")?.[1] ?? "en";
         const bad = unsafe(p.redirect, prefixFor({ mode, slash: undefined }, locale, false));
         if (bad) failures.push(`${p.name}: ${bad}`);
       }
-    // Every hostile record's redirect was looked at (at least once per source record).
-    expect(inspected).toBeGreaterThanOrEqual(pages.length);
+    // Per source record, the records the mode makes of it, each with its redirect.
+    const suffixes = {
+      always: ["___de", "___en"],
+      "as-needed": ["", "___de"],
+      never: [""],
+      "prefix-and-default": ["", "___de", "___en"],
+    }[mode];
+    for (const source of pages) {
+      const made = out
+        .filter((p) => p.name === source.name || p.name?.startsWith(`${source.name}___`))
+        .map((p) => [p.name!.slice(source.name!.length), typeof p.redirect] as const)
+        .sort();
+      expect(made, source.name).toEqual(suffixes.map((x) => [x, "string"]));
+    }
     expect(failures).toEqual([]);
   });
 });

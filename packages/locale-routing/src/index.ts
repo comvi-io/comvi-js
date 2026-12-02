@@ -71,7 +71,7 @@ export * from "./plugin-checks";
  *    frameworks differ (next's middleware falls back to `defaultLocale`).
  *
  * Known limitation, shared by every caller by construction: because only the
- * first parameter is read (rule 1), a header that puts another parameter before
+ * first parameter is read (as the weight), a header that puts another parameter before
  * `q` — `en;level=1;q=0.5` — is treated as q = 1. Real browsers do not send
  * that shape. It is one implementation's limitation now rather than two.
  *
@@ -356,7 +356,7 @@ export function checkRoutingOptions(
       pkg,
       "invalid_value",
       "`" + prefix + "localeCookie.secure`",
-      ': `sameSite: "none"` needs `secure: true` (a browser drops such a cookie without it)',
+      ' true when `sameSite` is "none" (a browser drops such a cookie without `Secure`)',
     );
   // `X-Forwarded-Host` picks a configured domain: without domains it would do nothing.
   if (
@@ -713,20 +713,20 @@ export interface SelectOptions {
 }
 
 /**
- * The routing rules, steps 2–5, the same in both adapters (step 1, Next's own
- * `detectLocale`, is the caller's):
+ * The shared part of the routing rules, the same in both adapters (the app's own detector,
+ * Next's `detectLocale`, runs before it and is the caller's), in this order:
  *
- * 2. a locale prefix in `pathname`;
- * 3. the sources of `localeDetection.order`, read in one pass in the written order, a
+ * - a locale prefix in `pathname`;
+ * - the sources of `localeDetection.order`, read in one pass in the written order, a
  *    source that names nothing skipped; under `never` the `slug` locale stands just
  *    before `accept-language` and acts even with detection off;
- * 4. under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
+ * - under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
  *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
  *    default locale (`implied`);
- * 5. `defaultLocale`.
+ * - `defaultLocale`.
  *
- * `pathname` is `undefined` for a request that is not a page (no prefix, no step 4).
+ * `pathname` is `undefined` for a request that is not a page (no prefix, no implied default).
  * An answer outside `locales` (a custom `Accept-Language` matcher's) falls back to
  * `defaultLocale`.
  */
@@ -782,7 +782,7 @@ export function selectLocale(
 }
 
 /**
- * Step 1 of the routing rules, the app's own detector (Next's `detectLocale`), the same rule
+ * The first of the routing rules, the app's own detector (Next's `detectLocale`), the same rule
  * with and without domains: `undefined` when it answered nothing (the shared steps
  * follow); an answer the host serves (`scope`'s locales, else every configured one) is the
  * locale; any other answer, an invalid one or a valid one the host does not serve, is the HOST's

@@ -8,8 +8,8 @@ import type { CompiledPathnames, PageRef } from "./pathnames";
 import type { DomainConfig } from "./domains";
 
 // ---------------------------------------------------------------------------
-// The two plugin points of the middleware (steps 1 and 9 of the middleware;
-// zero bytes for the unused): behaviour an app may not use lives in its own
+// The two plugin hooks of the middleware (where it scopes the request, before it selects a
+// locale, and where it adds headers to a continued response; zero bytes for the unused): behaviour an app may not use lives in its own
 // module (`domains.ts`, `alternate-links.ts`) and reaches the middleware only as a value the
 // app imports: `use` is a key of the ROUTING object, so every URL producer and the
 // middleware read the same plugins. Next: `defineRouting({ …, domains, use: [domains()] })` and
@@ -39,7 +39,7 @@ export interface RequestInfo {
   readonly basePath?: string;
 }
 
-/** Point 1's answer, before selection. */
+/** The request-scope hook's answer, before selection. */
 export interface RequestScope {
   /** `selectLocale`'s `scope`: the host's locales and default; absent: the configured ones */
   readonly scope?: { defaultLocale: string; locales: readonly string[] };
@@ -53,7 +53,7 @@ export interface RequestScope {
   readonly origin?: string;
 }
 
-/** Point 2's input: a continued response (`next()` or a rewrite, never a redirect). */
+/** The continued-response hook's input: a continued response (`next()` or a rewrite, never a redirect). */
 export interface ContinuedInfo {
   /** the locale the response renders in */
   readonly locale: string;
@@ -70,9 +70,9 @@ export interface RoutingHooks {
    * the plugin widens it
    */
   readonly unprefixed?: readonly string[];
-  /** point 1 */
+  /** the request-scope hook, before selection */
   readonly scope?: (request: RequestInfo) => RequestScope;
-  /** point 2: response headers to set */
+  /** the continued-response hook: response headers to set */
   readonly continued?: (
     request: RequestInfo,
     scope: RequestScope,
@@ -109,10 +109,10 @@ export interface RoutingPlugin {
 export interface RoutingPlugins {
   /** `U`: the domains plugin's, else {@link unprefixedLocales} */
   readonly unprefixed: readonly string[] | undefined;
-  /** point 1, before `selectLocale`: pass `scope` to it, `destOf(locale, op)` to `finishUrl` */
+  /** the request-scope hook, before `selectLocale`: pass `scope` to it, `destOf(locale, op)` to `finishUrl` */
   scope(request: RequestInfo): RequestScope;
   /**
-   * point 2: the headers of a CONTINUED response, the one rule for both adapters: call
+   * the continued-response hook: the headers of a CONTINUED response, the one rule for both adapters: call
    * it for every response the middleware continues (`next()` or a rewrite) of a page that is
    * enabled (`t: 0`, a reselected one included) or a path off the map; never for a redirect,
    * the routing's own 404 (a page `false` in the locale, a page outside i18n with a prefix) or

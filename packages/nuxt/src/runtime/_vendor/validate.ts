@@ -337,7 +337,7 @@ export function validatePathnames(
       if (typeof value !== "string" || value === "")
         throw routingError(pkg, "locale_value", at(key, locale));
       tpl.set(value, parse(value, at(key, locale)));
-      // R1 (shape): a translation renames literal segments only. A key without a
+      // The shape rule: a translation renames literal segments only. A key without a
       // parameter may have any literal value.
       if (keyT.f.some((s) => typeof s !== "string") || keyT.t || /[[\]]/.test(value)) {
         const k = key.split("/");

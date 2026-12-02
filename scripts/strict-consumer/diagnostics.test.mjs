@@ -54,3 +54,12 @@ test("a third-party diagnostic's continuation lines stay with it (do not gate)",
   ].join("\n");
   assert.equal(gatingDiagnostics(out, 2), "");
 });
+
+test("a first-party file outside the two names gates: only a third-party declaration is noise", () => {
+  for (const out of [
+    "src/helper.ts(1,1): error TS2304: Cannot find name X.",
+    "types/env.d.ts(2,3): error TS2304: Cannot find name Y.",
+    "node_modules/some-lib/index.ts(1,1): error TS2304: Cannot find name Z.",
+  ])
+    assert.equal(gatingDiagnostics(out, 2), out, out);
+});

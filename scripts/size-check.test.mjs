@@ -341,3 +341,13 @@ test("zero bytes (routing 5.12): `absentText` fails a row whose bundle has the t
   assert.match(by.blind.reason, /the bundle lacks `name:"domains"`/);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a row whose note records ceiling = budget declares that ceiling", async () => {
+  const { readFileSync } = await import("node:fs");
+  const budgets = JSON.parse(readFileSync(new URL("./size-budgets.json", import.meta.url), "utf8"));
+  const missing = budgets.fixtures
+    .filter((r) => /ceiling = budget|budget = (?:the )?ceiling/.test(r.note ?? ""))
+    .filter((r) => r.ceilingBytes !== r.gzipBudgetBytes)
+    .map((r) => `${r.name}: budget ${r.gzipBudgetBytes}, ceiling ${r.ceilingBytes}`);
+  assert.deepEqual(missing, []);
+});

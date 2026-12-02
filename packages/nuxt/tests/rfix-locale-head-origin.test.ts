@@ -73,6 +73,9 @@ describe("the configured locales for a switcher", () => {
   it("useLocales() hands out frozen copies: no request can change another's locale objects", () => {
     mockRuntimeConfig.public.comvi.localeObjects = { en: { code: "en", name: "English" } };
     const list = useLocales();
+    // the configured locales and the entry mutated below, before any freeze check
+    expect(list.map((l) => l.code)).toEqual(["en", "de"]);
+    expect(list[0]).toEqual({ code: "en", name: "English" });
     expect(Object.isFrozen(list)).toBe(true);
     expect(list.every((l) => Object.isFrozen(l))).toBe(true);
     expect(() => {

@@ -48,3 +48,17 @@ describe("@comvi/cli as a library", () => {
     expect(Object.keys(library).sort()).toEqual(["generate", "watch"]);
   });
 });
+
+describe("MIGRATION.md's export table names only what the library exports", () => {
+  it("every backticked name of 'The library exports …' is in the entry", async () => {
+    const { readFileSync } = await import("node:fs");
+    const migration = readFileSync(resolve(__dirname, "../../../MIGRATION.md"), "utf8");
+    const cell = /The library exports ([^|]+)\|/.exec(migration);
+    expect(cell, "the export row").not.toBeNull();
+    const names = [...cell![1].matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]!);
+    expect(names).toContain("generate");
+    // `onFatal` and `Error` are named in the cell's prose, not as exports
+    for (const name of names.filter((n) => n !== "onFatal" && n !== "Error"))
+      expect(ALLOWED, name).toContain(name);
+  });
+});

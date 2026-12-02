@@ -107,7 +107,7 @@ export function parseTemplate(
 // ---------------------------------------------------------------------------
 
 /**
- * Nuxt rule 1: is this `pathnames` template a catch-all at the root (`/[...x]`)? Its route
+ * For Nuxt's route table: is this `pathnames` template a catch-all at the root (`/[...x]`)? Its route
  * must then match at least one non-empty segment (`:x([^/]+)+`, see {@link catchAllPattern}): the logical pathname of a map
  * page is never empty (the root is not in the map), and `/de/:x(.*)*` would take `/de` from
  * the index page. (A root `[[x]]` is rejected by `validatePathnames`.)
@@ -143,7 +143,7 @@ export const catchAllPattern = (template: string, heads?: readonly string[]): st
       : "([^/]+)+";
 
 /**
- * Nuxt rule 2: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
+ * For Nuxt's route table: the vue-router pattern (inside `:name(…)`, `)` escaped as its path parser
  * wants) for a parameter that is the FIRST segment of an UNPREFIXED record: one segment
  * that is not a locale prefix, in any case. Else `/[section]/help` of the default locale answers
  * `/de/help` with `section = de`, where the matcher reads the prefix `de`.
