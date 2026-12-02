@@ -9,9 +9,11 @@
  * `@comvi/nuxt`'s types pull in the Nuxt and Vue ecosystem, whose `.d.ts` files do not check
  * cleanly outside a real Nuxt project.
  */
-const COMVI = /(?:^|[\\/])(?:@comvi[\\/][^\\/(]+|packages[\\/][a-z-]+[\\/]dist)[\\/][^(]*\(/;
+// Both read the diagnostic's FILE (the part before `(line,col)`), which may itself hold
+// parentheses (a checkout at `../sdk (release)/`).
+const COMVI = /(?:^|[\\/])(?:@comvi[\\/][^\\/]+|packages[\\/][a-z-]+[\\/]dist)[\\/]/;
 /** Positively another package's declaration: a `.d.ts` file under `node_modules`. */
-const THIRD_PARTY = /^(?:[^(]*[\\/])?node_modules[\\/][^(]*\.d\.[cm]?ts\(/;
+const THIRD_PARTY = /(?:^|[\\/])node_modules[\\/].*\.d\.[cm]?ts$/;
 /** A located diagnostic: `file(line,col): error TSnnnn: …`. */
 const LOCATED = /^(.+?)\(\d+,\d+\): error TS\d+:/;
 
@@ -34,8 +36,8 @@ export function gatingDiagnostics(output, status) {
       if (!noise) gating.push(line);
       continue;
     }
-    const located = LOCATED.test(line);
-    noise = located && THIRD_PARTY.test(line) && !COMVI.test(line);
+    const file = LOCATED.exec(line)?.[1];
+    noise = file !== undefined && THIRD_PARTY.test(file) && !COMVI.test(file);
     if (!noise) gating.push(line);
   }
   return gating.join("\n");

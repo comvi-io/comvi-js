@@ -63,3 +63,15 @@ test("a first-party file outside the two names gates: only a third-party declara
   ])
     assert.equal(gatingDiagnostics(out, 2), out, out);
 });
+
+test("a checkout path with parentheses: a third-party diagnostic stays noise, a Comvi one gates", () => {
+  const noise = [
+    "../sdk (release)/node_modules/nuxt/dist/app/index.d.ts(1,1): error TS2307: Cannot find module 'webpack'.",
+    "  Continued.",
+  ].join("\n");
+  assert.equal(gatingDiagnostics(noise, 2), "");
+  const own = "../sdk (release)/node_modules/@comvi/nuxt/dist/module.d.ts(1,1): error TS2304: X.";
+  assert.equal(gatingDiagnostics(own, 2), own);
+  const app = "../sdk (release)/app/index.ts(1,1): error TS2304: Cannot find name X.";
+  assert.equal(gatingDiagnostics(app, 2), app);
+});
