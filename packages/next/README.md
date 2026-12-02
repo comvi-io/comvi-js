@@ -97,7 +97,7 @@ import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 
-// Every locale's pages are prerendered (required under `cacheComponents`, the Next.js 16 default).
+// Every locale's pages are prerendered (required under `cacheComponents`, which create-next-app 16 turns on).
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
@@ -157,7 +157,7 @@ export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"]
 
 On Next.js 15 the same file is `src/middleware.ts`, importing from `@comvi/next/middleware`.
 
-With `cacheComponents` (the Next.js 16 default), a Client Component that reads the URL
+With `cacheComponents` (on in a create-next-app 16 project), a Client Component that reads the URL
 (`usePathname()`, `useSwitchLocalePath()`, and `<Link>` with a `locale`) on a page that is
 rendered per request goes inside `<Suspense>`; Next.js names the component when it is missing.
 
@@ -887,6 +887,11 @@ hold an inner dot (`/v1.2`) and must not be another locale's code or prefix, in 
 (`prefix_taken`). The documented matcher skips a path with a dot, so a dotted prefix needs its own
 entry (`"/v1.2/:path*"`); its home is `/v1.2` without a slash under `trailingSlash: true`, as for
 any last segment with a dot (Next.js itself redirects `/v1.2/` to `/v1.2`). Under `localePrefix: "never"` the map is checked and does nothing.
+
+Limit: under `as-needed`, a default locale with a custom prefix and a page whose own path starts
+with that locale's code (`/en/…` for `en` with `{ en: "/english" }`) is a corner `usePathname()`
+gets wrong: it reads that first segment as the locale. Give such a page another path, or the
+default locale no custom prefix.
 
 ## Domains
 
