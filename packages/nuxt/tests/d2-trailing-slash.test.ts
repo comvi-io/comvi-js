@@ -90,7 +90,7 @@ function app(map: PathnamesMap | undefined, slash: Slash, r: typeof router5 = ro
       path: p.path,
       name: p.name,
       component: {},
-      ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+      ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
     })) as router5.RouteRecordRaw[],
   });
   setRouterOverride(router as never);

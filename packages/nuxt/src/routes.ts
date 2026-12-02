@@ -11,7 +11,8 @@
  *   template is a key of the map (or a page the module lists) is cloned at the absolute
  *   path of its record in the locale, every other record at the absolute source path. Deeper
  *   paths inherit nothing.
- * - Map records are registered case-sensitive (`sensitive: true`, aliases included).
+ * - Map records carry `meta.comvi.key`; the module's router options mark those records
+ *   case-sensitive (aliases included): Nuxt does not hand a page's own `sensitive` to vue-router.
  */
 import { readFileSync } from "node:fs";
 import type { NuxtPage } from "@nuxt/schema";
@@ -1047,7 +1048,6 @@ export function generateRoutes(
         ? { alias: Array.isArray(s.page.alias) || alias.length > 1 ? alias : alias[0] }
         : {}),
       meta: { ...s.page.meta, comvi: { src: s.path, locale, ...(key ? { key } : {}) } },
-      ...(key ? { sensitive: true } : {}),
       children: s.children.flatMap((child) => {
         const page = clone(child, locale, prefix);
         return page ? [page] : [];
@@ -1067,7 +1067,6 @@ export function generateRoutes(
       ...s.page,
       path: keyToRoutePath(key, true, heads, false),
       meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
-      sensitive: true,
       // A section outside i18n: its child pages, absolute, are outside it too.
       ...(s.children.length ? { children: s.children.map(outside) } : {}),
     } as NuxtPage;

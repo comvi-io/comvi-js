@@ -33,7 +33,7 @@ it('the switch to en of /de/de/help is "" (and so is its plain URL in en); de ke
           path: p.path,
           name: p.name,
           component: {},
-          ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+          ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
         }) as RouteRecordRaw,
     ),
   });

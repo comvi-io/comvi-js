@@ -171,7 +171,7 @@ const runMiddleware = async (
         name: p.name,
         component: {},
         ...(p.alias ? { alias: p.alias } : {}),
-        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+        ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
       })) as RouteRecordRaw[],
     });
     const r = router.resolve(request.path);

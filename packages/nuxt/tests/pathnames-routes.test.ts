@@ -92,7 +92,7 @@ const generate = (o?: Partial<RouteOptions>, pages = scan(), state: GenerateStat
   return { pages, ...result, state };
 };
 
-/** The table as Nuxt hands it to vue-router: the page key `sensitive` included (3.7–3.9). */
+/** The table as Nuxt hands it to vue-router, marked as the module's router options mark it. */
 const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
   pages.map(
     (p) =>
@@ -103,7 +103,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
         meta: p.meta,
         ...(p.alias === undefined ? {} : { alias: p.alias }),
         ...(p.redirect === undefined ? {} : { redirect: p.redirect }),
-        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+        ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
         ...(p.children ? { children: records(p.children) } : {}),
       }) as RouteRecordRaw,
   );
@@ -203,10 +203,20 @@ describe("the route table (C.1–C.3)", () => {
     expect(pages.find((p) => p.name === "about___en")!.path).toBe("/en/about");
   });
 
+  // Nuxt 3.10.1, 3.21.11, 4.6.2 and 4.7.1 serialize a page's path, props, name, meta, alias and
+  // redirect only (`normalizeRoutes`): a page's own `sensitive` never reaches vue-router. The
+  // router options file marks every record whose `meta.comvi.key` is set; the pages carry none.
+  it("generated pages carry no `sensitive` key: the router options mark them by meta.comvi.key", () => {
+    const { pages } = generate();
+    const all = (list: NuxtPage[]): NuxtPage[] =>
+      list.flatMap((p) => [p, ...all(p.children ?? [])]);
+    expect(all(pages).filter((p) => "sensitive" in p)).toEqual([]);
+  });
+
   it("registers the map's records and the pages it lists case-sensitive, and only those", () => {
     const { pages } = generate();
     const sensitive = (name: string) =>
-      !!(pages.find((p) => p.name === name) as { sensitive?: boolean }).sensitive;
+      !!(pages.find((p) => p.name === name)!.meta?.comvi as { key?: string } | undefined)?.key;
     expect(sensitive("blog-new___de")).toBe(true);
     expect(sensitive("shop-cart___de")).toBe(true); // listed: overlaps /shop/[...path]
     expect(sensitive("slug___de")).toBe(true); // listed: the root catch-all overlaps all

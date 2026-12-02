@@ -49,7 +49,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
         path: p.path,
         name: p.name,
         component: { name: p.file ?? p.path },
-        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+        ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
         ...(p.alias ? { alias: p.alias } : {}),
         ...(p.children?.length ? { children: records(p.children) } : {}),
       }) as RouteRecordRaw,

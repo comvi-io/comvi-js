@@ -49,7 +49,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
         path: p.path,
         name: p.name,
         component: {},
-        ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+        ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
         ...(p.children ? { children: records(p.children) } : {}),
       }) as RouteRecordRaw,
   );
@@ -75,7 +75,7 @@ describe("5.3: a page outside i18n is ONE route at its key path", () => {
     const { pages, tables } = generate({ localePrefix: mode });
     const admin = pages.filter((p) => p.file === "/app/pages/admin.vue");
     expect(admin.map((p) => [p.name, p.path])).toEqual([["admin", "/admin"]]);
-    expect((admin[0] as { sensitive?: boolean }).sensitive).toBe(true);
+    expect((admin[0]!.meta!.comvi as { key?: string }).key).toBe("/admin");
     expect(admin[0]!.meta!.comvi).toMatchObject({ src: "/admin", key: "/admin" });
     // Its route name names the page in the name table.
     expect(tables.names.filter(([, [source]]) => source === "admin")).toEqual([
@@ -202,7 +202,7 @@ describe("fix S6/S7: a section out of i18n with a nested layout", () => {
       const pages = run({ "/admin": false, "/admin/users": false });
       expect(pages.map((p) => p.path)).toEqual(["/admin", "/", "/de", "/uk"]);
       const admin = pages[0]!;
-      expect((admin as { sensitive?: boolean }).sensitive).toBe(true);
+      expect((admin.meta!.comvi as { key?: string }).key).toBe("/admin");
       expect(admin.children!.map((c) => [c.name, c.path])).toEqual([
         ["admin", "/admin"],
         ["admin-users", "/admin/users"],

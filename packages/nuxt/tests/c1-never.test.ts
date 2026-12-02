@@ -65,7 +65,7 @@ function app() {
       path: p.path,
       name: p.name,
       component: {},
-      ...((p as { sensitive?: boolean }).sensitive ? { sensitive: true } : {}),
+      ...((p.meta?.comvi as { key?: string } | undefined)?.key ? { sensitive: true } : {}),
     })) as RouteRecordRaw[],
   });
   setRouterOverride(router);
@@ -100,7 +100,9 @@ describe("the route table under never (C.1, C.2)", () => {
       "/blog/[slug]",
       "de",
     ]);
-    expect(pages.filter((p) => (p as { sensitive?: boolean }).sensitive).length).toBe(8);
+    expect(pages.filter((p) => (p.meta?.comvi as { key?: string } | undefined)?.key).length).toBe(
+      8,
+    );
   });
 
   it("vue-router: each record answers its own path; a prefixed path matches nothing", () => {
