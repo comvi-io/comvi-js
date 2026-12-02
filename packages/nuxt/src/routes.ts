@@ -1036,9 +1036,9 @@ export function generateRoutes(
         ? a
         : pathIn(join(s.parent, a), locale, prefix).path,
     );
-    // A literal outside ASCII is registered encoded and, as an alias, readable: Nuxt 3.7.0
-    // hands vue-router the DECODED path and Nuxt 4 the encoded one, on the same
-    // vue-router matcher.
+    // A literal outside ASCII is registered encoded and, as an alias, readable: Nuxt 3 (the
+    // 3.12.3 floor included: without the alias its direct entry of `/uk/про-нас` is no page)
+    // hands vue-router the DECODED path and Nuxt 4 the encoded one, on the same matcher.
     if (readable && readable !== path) alias.unshift(readable);
     const page = {
       ...s.page,

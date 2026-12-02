@@ -186,7 +186,7 @@ const malformed = (path: string) =>
 const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 
 /**
- * One URL: a segment outside ASCII (Nuxt 3.7 hands the router and the middleware a DECODED
+ * One URL: a segment outside ASCII (Nuxt 3 hands the router and the middleware a DECODED
  * path) compared in the encoded form; every other segment as written, so `%6E`, a
  * lower-case escape or a backslash is another spelling the middleware redirects. One trailing
  * slash is ignored.
