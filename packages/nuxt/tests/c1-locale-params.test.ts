@@ -92,7 +92,7 @@ describe("useLocaleParams", () => {
   it("hreflang and canonical name each locale's own slug", () => {
     on("/blog/hello");
     useLocaleParams({ de: { slug: "hallo" } });
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link.filter((l) => l.hreflang).map((l) => [l.hreflang, l.href])).toEqual([
@@ -164,7 +164,7 @@ describe("useLocaleParams", () => {
     useLocaleParams({ de: { slug: ".." }, uk: { slug: "pryvit" } });
     expect(useSwitchLocalePath()("de")).toBe("");
     expect(useSwitchLocalePath()("uk")).toBe("/uk/blog/pryvit");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link.filter((l) => l.hreflang).map((l) => l.hreflang)).toEqual([

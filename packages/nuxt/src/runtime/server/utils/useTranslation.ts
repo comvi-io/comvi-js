@@ -2,11 +2,10 @@ import type { H3Event } from "h3";
 import { getCookie, getHeader, getQuery } from "h3";
 import { createI18n, type I18n, type NsArg, type RichParts } from "@comvi/core";
 import type { BareCall, NotDeclared, NsOf, TFor, U2I } from "@comvi/core/internal";
-import { useRuntimeConfig } from "#imports";
 import { config, options } from "#comvi/options";
 import { resolveAcceptLanguage } from "#comvi/detection";
 import { hosts } from "#comvi/hosts";
-import type { NuxtI18nRuntimeConfig } from "../../../types";
+import { routing } from "#comvi/routing";
 import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
@@ -56,6 +55,9 @@ export interface UseTranslationResult<NS extends string = "default"> {
 
 /** The namespace `t()` reads: `default` for no `ns` or `ns: undefined`, else the name. */
 type RouteNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined | NotDeclared>;
+
+/** The `load(ns)` each server instance made, by namespace. */
+const LOADS = new WeakMap<I18n, Map<string, Promise<Error | undefined>>>();
 
 const KEY = "__comviByLocale";
 
@@ -110,7 +112,6 @@ export async function useTranslation<NS extends string = "default">(
   event: H3Event,
   { ns, locale }: { ns?: string; locale?: string } = {},
 ): Promise<UseTranslationResult<NS>> {
-  const routing = (useRuntimeConfig(event) as { public: NuxtI18nRuntimeConfig }).public.comvi;
   const { locales, localeCookie } = routing;
   if (locale !== undefined && !locales.includes(locale)) {
     throw new RangeError(
@@ -127,7 +128,7 @@ export async function useTranslation<NS extends string = "default">(
         query: getQuery(event),
         cookie: localeCookie ? getCookie(event, localeCookie.name) : undefined,
         header: (name) => getHeader(event, name),
-        // 5.4: the locales of the request's host (`#comvi/hosts`: none without `comvi.domains`).
+        // the locales of the request's host (`#comvi/hosts`: none without `comvi.domains`).
         scope: hosts?.request(
           routing,
           hosts.host((name) => getHeader(event, name)),
@@ -146,8 +147,24 @@ export async function useTranslation<NS extends string = "default">(
     byLocale.set(target, i18n);
   }
   const n = (ns || "default") as NS;
-  // A failure is reported through `onError`; `t()` renders the fallback chain's text or the key.
-  await i18n.load(n);
+  // A failure is reported through `onError`, and fails the route too: a
+  // server route's answer is not a page that can show a fallback, so a loader that does not work
+  // in Nitro must not answer keys without a word.
+  // Once per instance (a request and locale): a second call reads the first one's answer, a
+  // failure included, as the core's own rule for a failed pair (asked for again only by an
+  // explicit `i18n.load(ns)`).
+  let loads = LOADS.get(i18n);
+  if (!loads) LOADS.set(i18n, (loads = new Map()));
+  let pending = loads.get(n);
+  if (!pending) loads.set(n, (pending = i18n.load(n)));
+  const failed = await pending;
+  if (failed)
+    throw Object.assign(
+      new Error(
+        `[@comvi/nuxt] useTranslation: the namespace "${n}" of "${i18n.locale}" failed to load: ${failed.message}`,
+      ),
+      { cause: failed },
+    );
   return {
     t: i18n.ns(n as never) as UseTranslationResult<NS>["t"],
     locale: i18n.locale,

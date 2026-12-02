@@ -1,8 +1,8 @@
 import { selectLocale, type LocaleVia } from "../_vendor/locale-routing";
 import { resolveAcceptLanguage as builtInAcceptLanguage } from "./resolve-locale";
-import type { NuxtI18nRuntimeConfig, ResolveAcceptLanguage } from "../../types";
+import type { RoutingData, ResolveAcceptLanguage } from "../../types";
 
-type Config = NuxtI18nRuntimeConfig["comvi"];
+type Config = RoutingData;
 
 export interface DetectInput {
   /** The target's pathname; `undefined` for a request that is not a page (a Nitro route). */
@@ -17,9 +17,9 @@ export interface DetectInput {
    * (the core's `slugLocale`), a candidate just before Accept-Language.
    */
   slug?: string;
-  /** A candidate that fails is skipped: the ONE reselection for a page switched off (5.3). */
+  /** A candidate that fails is skipped: the ONE reselection for a page switched off. */
   ok?: (locale: string) => boolean;
-  /** 5.4: the locales the host serves and its default (`comvi.domains`); absent: all. */
+  /** the locales the host serves and its default (`comvi.domains`); absent: all. */
   scope?: { defaultLocale: string; locales: readonly string[] };
 }
 
@@ -31,7 +31,7 @@ export interface Detected {
    * `redirectOn: "root"`: such a response writes no cookie.
    */
   implied: boolean;
-  /** How it was chosen: only a `detected`, `implied` or `default` locale is reselected (5.3). */
+  /** How it was chosen: only a `detected`, `implied` or `default` locale is reselected. */
   via: LocaleVia;
 }
 
@@ -58,7 +58,7 @@ export function detectLocale(
   const { locale, via } = selectLocale(
     config,
     pathname,
-    // `candidates`: the locales a reselection (5.3) may still choose (X1, the core's
+    // `candidates`: the locales a reselection may still choose (the core's
     // `selectLocale`); a source is read against them, so a disabled locale is skipped and the
     // header's next one is taken.
     (source, candidates = locales) => {
@@ -67,7 +67,8 @@ export function detectLocale(
         return accept(Array.isArray(raw) ? raw[0] : raw);
       }
       if (source === "cookie") return accept(cookie);
-      if (!header) return undefined;
+      // The browser has no request header: the matcher stays out of its bundle.
+      if (import.meta.client || !header) return undefined;
       if (source === "header")
         return headerName ? accept(header(headerName.toLowerCase())) : undefined;
       if (source !== "accept-language") return undefined;

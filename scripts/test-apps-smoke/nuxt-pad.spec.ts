@@ -30,3 +30,17 @@ test("P2 (5.12): alternateLinks without domains: the Link writer on the server o
   expect(client).not.toMatch(D1_TEXT.hosts);
   expect(builtText(dir, "server")).toMatch(D1_TEXT.links);
 });
+
+test("P3: a direct entry at the default's prefixed URL stays there in the browser; its links and canonical are unprefixed", async ({
+  page,
+}) => {
+  await page.goto("/en/about");
+  await hydrated(page);
+  await expect(page).toHaveURL(/\/en\/about$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+  await expect(page.getByTestId("nav-home")).toHaveAttribute("href", "/");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://example.com/about",
+  );
+});

@@ -6,6 +6,7 @@
  * middleware on what that router matched (the identity and direct-entry rules with two records of
  * one page); the helpers.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
@@ -45,7 +46,7 @@ const OPTIONS = {
   pathnames: MAP,
   locales: LOCALES,
   defaultLocale: "en",
-  localePrefix: "prefix-and-default" as const,
+  localePrefix: PREFIX_AND_DEFAULT,
 };
 
 const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
@@ -62,7 +63,7 @@ const records = (pages: NuxtPage[]): RouteRecordRaw[] =>
 beforeEach(() => {
   resetMocks();
   mockRuntimeConfig.public.comvi.locales = LOCALES;
-  mockRuntimeConfig.public.comvi.localePrefix = "prefix-and-default";
+  mockRuntimeConfig.public.comvi.localePrefix = PREFIX_AND_DEFAULT;
 });
 
 describe("5.11 route table with a map (C.1: every locale cloned, the default's records kept)", () => {
@@ -192,7 +193,7 @@ describe("5.11 helpers: links, canonical, hreflang and x-default unprefixed; the
 
   it("useLocaleHead on /en/about: canonical and x-default are /about", () => {
     onPage("en", "about___en", "/en/about");
-    const head = useLocaleHead({ baseUrl: "https://a.test" }).value as {
+    const head = useLocaleHead({ origin: "https://a.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([

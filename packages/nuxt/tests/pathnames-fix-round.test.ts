@@ -479,9 +479,15 @@ describe("B3: a locale outside `locales` is never a raw prefix", () => {
     for (const href of [useLocalePath()("/about", locale)]) {
       expect(new URL(href, "https://app.test").origin).toBe("https://app.test");
     }
+    // An unknown locale is no URL (review R3 k05): the link is inert, else same-origin.
     const wrapper = mount(NuxtLinkLocale, { props: { to: "/about", locale } });
-    const to = wrapper.findComponent({ name: "NuxtLink" }).props("to") as string;
-    expect(new URL(to, "https://app.test").origin).toBe("https://app.test");
+    if (locale) {
+      expect(wrapper.find("a").attributes("href")).toBeUndefined();
+      expect(wrapper.find("a").attributes("aria-disabled")).toBe("true");
+    } else {
+      const to = wrapper.findComponent({ name: "NuxtLink" }).props("to") as string;
+      expect(new URL(to, "https://app.test").origin).toBe("https://app.test");
+    }
   });
 });
 
@@ -518,7 +524,7 @@ describe("B5: alternates never name another page", () => {
       params: { slug: "neu" },
     });
     useState("i18n-locale", () => "en").value = "en";
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link.map((l) => l.hreflang ?? l.rel)).toEqual(["canonical", "en", "x-default"]);
@@ -657,6 +663,37 @@ describe("fix round 2, B-1: a direct entry is judged on the request as the brows
   ])("%s → 307 %s", async (raw, decoded, location) => {
     const { router } = app(structuredClone(BLOG), BLOG_MAP);
     expect(await serverVisit(router, raw, decoded)).toBe(location);
+  });
+
+  it("review R2d S3: under app.baseURL the redirect keeps the base path", async () => {
+    mockRuntimeConfig.app.baseURL = "/shop/";
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    expect(await serverVisit(router, "/shop/de/artikel/%6Eeu?x=1", "/de/artikel/neu?x=1")).toBe(
+      "/shop/de/artikel/neu?x=1",
+    );
+    expect(await serverVisit(router, "/shop/de/artikel/neu", "/de/artikel/neu")).toBeNull();
+  });
+
+  it("review R3 x29: a request line that names ANOTHER page (a record redirect on the server) is no spelling of the route", async () => {
+    const { router } = app(structuredClone(BLOG), BLOG_MAP);
+    // the router redirected /de/artikel/neu to /de/artikel/hello inside the request: the page
+    // renders (no redirect, no 404)
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    setMockI18n(fakeInstance("de"));
+    (useNuxtApp() as { ssrContext?: unknown }).ssrContext = {
+      event: { node: { req: { url: "/de/artikel/neu" } } },
+    };
+    const r = router.resolve("/de/artikel/hello");
+    expect(
+      await middleware({
+        name: r.name,
+        path: r.path,
+        fullPath: "/de/artikel/hello",
+        params: r.params as Record<string, string>,
+        matched: r.matched,
+        query: {},
+      }),
+    ).toBeUndefined();
   });
 
   it("the request as written is the page's URL: no redirect", async () => {

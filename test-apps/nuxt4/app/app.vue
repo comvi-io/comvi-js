@@ -4,7 +4,7 @@
 const { t, locale, setLocale } = useI18n();
 const switchLocalePath = useSwitchLocalePath();
 const localePath = useLocalePath();
-useLocaleHead({ baseUrl: "https://example.com" });
+useLocaleHead({ origin: "https://example.com" });
 // Layout state the e2e expects to survive navigations and locale switches (no remount).
 const count = ref(0);
 const SWITCHES = ["en", "uk", "de", "fr", "de-AT"];

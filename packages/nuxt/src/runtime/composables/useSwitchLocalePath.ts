@@ -1,9 +1,10 @@
-import { useRuntimeConfig, useRoute, useRouter } from "#app";
+import { useRoute, useRouter } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
 import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { useRouting } from "../utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * Returns the current route path with a different locale. When query-parameter
@@ -32,8 +33,7 @@ import { useRouting } from "../utils/routing";
  * ```
  */
 export function useSwitchLocalePath() {
-  const config = useRuntimeConfig();
-  const { locales, defaultLocale, localeDetection } = config.public.comvi;
+  const { locales, defaultLocale, localeDetection } = baked;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
   const { routing } = useRouting();
@@ -62,11 +62,11 @@ export function useSwitchLocalePath() {
     // and params), else the path without its prefix; a switch to another locale names it by its
     // prefix. A leading run of `/` and `\` left by prefix stripping (`/en//evil.com`) becomes
     // one `/` in the core's `finishUrl`. No URL there (switched off, another page's URL, or a
-    // page outside i18n): "" (5.3).
+    // page outside i18n): "".
     const settings = routing;
     const sw = locale !== current.value;
     const values = currentParams(route);
-    // A page off the map: its values merged over its params, through the router (fix S2).
+    // A page off the map: its values merged over its params, through the router.
     const off = isMapped(route)
       ? undefined
       : offMapPath(router, route, locale, values, settings, (n, l) => routeNameIn(n, l, settings));

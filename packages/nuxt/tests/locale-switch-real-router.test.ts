@@ -44,16 +44,35 @@ const ROUTES: RouteRecordRaw[] = [
     ["home", "admin", "plurals"].map((page) => ({ path: `/${l}/${page}`, component: Stub })),
   ),
 ];
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * A point a test controls, with no clock: `wait()` (the code under test) records that it was
+ * reached and holds until the test calls `open()`; the test awaits `reached` to order events.
+ */
+interface Gate {
+  wait(): Promise<void>;
+  open(): void;
+  reached: Promise<void>;
+}
+function gate(): Gate {
+  let open!: () => void;
+  let reach!: () => void;
+  const held = new Promise<void>((r) => (open = r));
+  const reached = new Promise<void>((r) => (reach = r));
+  return { wait: () => (reach(), held), open: () => open(), reached };
+}
+/** Every pending promise reaction runs (vue-router and the middleware chain on promises only). */
+const settle = async () => {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+};
 
-/** An instance whose switches take `ms[locale]` to load; the last `setLocale()` wins. */
-function slowInstance(locale: string, ms: Record<string, number> = {}) {
+/** An instance whose switch to a locale with a gate loads until the test opens it; the last `setLocale()` wins. */
+function slowInstance(locale: string, gates: Record<string, Gate> = {}) {
   let token = 0;
   const instance = {
     locale,
     async setLocale(next: string): Promise<Error | undefined> {
       const mine = ++token;
-      if (next !== instance.locale) await sleep(ms[next] ?? 0);
+      if (next !== instance.locale && gates[next]) await gates[next].wait();
       if (mine === token) instance.locale = next;
       return undefined;
     },
@@ -67,16 +86,16 @@ async function standOn(
   {
     before,
     after,
-    ms,
+    gates,
   }: {
     before?: NavigationGuardWithThis<undefined>;
     after?: NavigationGuardWithThis<undefined>;
-    ms?: Record<string, number>;
+    gates?: Record<string, Gate>;
   } = {},
 ) {
   const router = createRouter({ history: createMemoryHistory(), routes: ROUTES });
   await router.push(path);
-  const i18n = slowInstance("en", ms);
+  const i18n = slowInstance("en", gates);
   setMockI18n(i18n);
   setMockCookie("comvi_locale", "en");
   if (before) router.beforeEach(before);
@@ -127,17 +146,45 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
 
-  it("two quick locale clicks to the same path: the last one wins, whatever ends first", async () => {
+  it.each([
+    "the first load ends first",
+    "the second load ends first",
+    "the second click waits in an earlier guard",
+  ])("two quick locale clicks to the same path: the last one wins (%s)", async (order) => {
+    const uk = gate();
+    const de = gate();
+    const guard = gate();
     let n = 0;
     const { router, i18n } = await standOn("/home", {
-      before: async () => void (++n === 2 && (await sleep(60))),
-      ms: { uk: 20, de: 20 },
+      before: async () => {
+        if (++n === 2 && order === "the second click waits in an earlier guard") await guard.wait();
+      },
+      gates: { uk, de },
     });
     const first = click(router, "/admin", "uk");
-    await sleep(5);
+    await uk.reached;
     const second = click(router, "/admin", "de");
+    if (order === "the second click waits in an earlier guard") {
+      await guard.reached;
+      uk.open();
+      await settle();
+      guard.open();
+      await de.reached;
+      de.open();
+    } else {
+      await de.reached;
+      if (order === "the first load ends first") {
+        uk.open();
+        await settle();
+        de.open();
+      } else {
+        de.open();
+        await settle();
+        uk.open();
+      }
+    }
     await Promise.all([first, second]);
-    await sleep(50);
+    await settle();
 
     expect([i18n.locale, cookie()]).toEqual(["de", "de"]);
   });
@@ -162,12 +209,15 @@ describe("<NuxtLinkLocale locale> under `never`, against a real vue-router", () 
     // vue-router does not cancel a pending navigation for a duplicate of the route on screen,
     // and the switch has not reached the i18n middleware yet: nothing of Comvi's runs, so
     // the router's own answer stands (as for any navigation of the app).
-    const { router, i18n } = await standOn("/home", { before: async () => void (await sleep(20)) });
+    const guard = gate();
+    const { router, i18n } = await standOn("/home", { before: () => guard.wait() });
     const pending = click(router, "/admin", "uk");
-    await sleep(5);
+    await guard.reached;
+    // the duplicate runs no guard; the pending switch is still in the earlier one
     await click(router, "/home");
+    guard.open();
     await pending;
-    await sleep(30);
+    await settle();
 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual(["/admin", "uk", "uk"]);
   });
@@ -219,12 +269,14 @@ describe("a link to the URL on screen while a switch loads (`always`), against a
   });
 
   it("an ordinary link to the page on screen supersedes the pending switch: URL, locale and cookie stay together", async () => {
-    const { router, i18n } = await standOn("/en/home", { ms: { uk: 20 } });
+    const uk = gate();
+    const { router, i18n } = await standOn("/en/home", { gates: { uk } });
     const pending = click(router, "/uk/home");
-    await sleep(5);
+    await uk.reached;
     await click(router, "/en/home");
+    uk.open();
     await pending;
-    await sleep(30);
+    await settle();
 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual([
       "/en/home",
@@ -234,12 +286,14 @@ describe("a link to the URL on screen while a switch loads (`always`), against a
   });
 
   it("a link to the page on screen while a switch to another page loads: the user stays on the page on screen", async () => {
-    const { router, i18n } = await standOn("/en/plurals", { ms: { uk: 20 } });
+    const uk = gate();
+    const { router, i18n } = await standOn("/en/plurals", { gates: { uk } });
     const pending = click(router, "/uk/admin");
-    await sleep(5);
+    await uk.reached;
     await click(router, "/en/plurals");
+    uk.open();
     await pending;
-    await sleep(30);
+    await settle();
 
     expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual([
       "/en/plurals",
@@ -258,7 +312,7 @@ describe("a link to the URL on screen while a switch loads (`always`), against a
     host.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     app.unmount();
     await router.push("/uk/home").catch(() => {});
-    await sleep(0);
+    await settle();
 
     expect([router.currentRoute.value.path, i18n.locale]).toEqual(["/uk/home", "uk"]);
   });
@@ -268,12 +322,16 @@ describe("Nuxt's processing-middleware flag around the wait, against a real vue-
   // Nuxt's own client hooks: the flag is set before the middleware, deleted when a navigation
   // ends; `navigateTo()` follows Nuxt's rule (the location only while the flag is set).
   const app = () => useNuxtApp() as { _processingMiddleware?: boolean };
-  async function standWithNuxt(path: string, after?: NavigationGuardWithThis<undefined>) {
+  async function standWithNuxt(
+    path: string,
+    after?: NavigationGuardWithThis<undefined>,
+    gates: Record<string, Gate> = {},
+  ) {
     mockRuntimeConfig.public.comvi.localePrefix = "as-needed";
     const stand = await standOn(path, {
       before: () => void (app()._processingMiddleware = true),
       after,
-      ms: { uk: 20 },
+      gates,
     });
     stand.router.afterEach(() => delete app()._processingMiddleware);
     stand.router.onError(() => delete app()._processingMiddleware);
@@ -283,15 +341,23 @@ describe("Nuxt's processing-middleware flag around the wait, against a real vue-
 
   it("a superseded switch's load that ends after the newer navigation landed leaves the user's navigateTo() working", async () => {
     // An async page middleware on the switch's target, after the i18n middleware.
-    const { router } = await standWithNuxt("/admin", async (to) => {
-      if (to.path === "/uk/admin") await sleep(30);
-    });
+    const uk = gate();
+    const page = gate();
+    const { router } = await standWithNuxt(
+      "/admin",
+      async (to) => {
+        if (to.path === "/uk/admin") await page.wait();
+      },
+      { uk },
+    );
     const superseded = router.push("/uk/admin").catch(() => {});
-    await sleep(5);
+    await uk.reached;
     await router.push("/home");
-    // The uk load ends (20 ms); the superseded navigation is in its page middleware now.
-    await sleep(20);
+    // The uk load ends; the superseded navigation goes on into its page middleware.
+    uk.open();
+    await page.reached;
     await navigateTo("/about");
+    page.open();
     await superseded;
 
     expect([router.currentRoute.value.path, navigations]).toEqual(["/about", ["/about"]]);

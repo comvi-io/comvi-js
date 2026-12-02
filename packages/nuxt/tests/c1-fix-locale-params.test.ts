@@ -59,7 +59,7 @@ describe("S2: an app without comvi.pathnames", () => {
         .find("a")
         .attributes("href"),
     ).toBe("/de/post/hallo");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link.filter((l) => l.hreflang).map((l) => [l.hreflang, l.href])).toEqual([

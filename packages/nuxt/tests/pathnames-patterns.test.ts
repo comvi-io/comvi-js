@@ -9,6 +9,7 @@
  * on real vue-router 4 and 5 (counted, paths up to 4,000 segments), and the module writes the
  * root catch-all with the core's own `catchAllPattern`, the function the property gate checks.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { describe, expect, it } from "vitest";
 import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -95,7 +96,7 @@ describe("generated route patterns (B-3)", () => {
 });
 
 describe("linear matching of every generated record (R2b B1)", () => {
-  const MODES: LocalePrefixMode[] = ["as-needed", "prefix-and-default", "never", "always"];
+  const MODES: LocalePrefixMode[] = ["as-needed", PREFIX_AND_DEFAULT, "never", "always"];
   // The root catch-all twice: outside the map (the fixture's `slug`) and as a key of the map.
   // (a configuration the module rejects, e.g. the page outside the map under `never`, has no table)
   const tables = (map: object, scan: () => NuxtPage[]) =>
@@ -129,7 +130,7 @@ describe("linear matching of every generated record (R2b B1)", () => {
     }));
 
   it("the unprefixed root catch-all is the core's pattern, in every mode with an unprefixed table", () => {
-    for (const mode of ["as-needed", "prefix-and-default", "never"])
+    for (const mode of ["as-needed", PREFIX_AND_DEFAULT, "never"])
       expect(
         all.some(([m, pages]) => m === mode && pages.some((p) => p.path.startsWith("/:slug((?!"))),
         mode,

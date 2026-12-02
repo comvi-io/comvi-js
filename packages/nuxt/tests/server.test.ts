@@ -4,7 +4,7 @@ import { createApp, eventHandler, toNodeListener } from "h3";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createI18n, type Loader } from "@comvi/core";
-import { setNitroRuntimeConfig } from "./mocks/nitro-imports";
+import { mockRuntimeConfig, resetMocks } from "./mocks/nuxt-app";
 import { setComviOptions } from "./mocks/comvi-options";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
 import comviRequestEnd from "../src/runtime/server/plugins/comvi";
@@ -50,7 +50,9 @@ async function serve(handler: Parameters<typeof eventHandler>[0]) {
 }
 
 beforeEach(() => {
-  setNitroRuntimeConfig({ public: { comvi: routing } });
+  // The routing the module bakes (`#comvi/routing`), as the test sets it.
+  resetMocks();
+  Object.assign(mockRuntimeConfig.public.comvi, structuredClone(routing));
   setComviOptions({ fallbackLocale: "en" }, () => ({ loader }));
 });
 
@@ -85,6 +87,33 @@ describe("useTranslation(event)", () => {
   it("a locale prefix on the path wins; an explicit locale outside comvi.locales throws", async () => {
     expect((await useTranslation(event({}, "/uk/api/x"))).locale).toBe("uk");
     await expect(useTranslation(event(), { locale: "fr" })).rejects.toThrow(RangeError);
+  });
+
+  it("review R5 F-NUXT-1: a namespace that fails to load is an error, not the key (production too)", async () => {
+    const failing: Loader = async () => {
+      throw new Error("Cannot find module './locales/default/en.json'");
+    };
+    setComviOptions({}, () => ({ loader: failing }));
+    await expect(useTranslation(event())).rejects.toThrow(
+      `[@comvi/nuxt] useTranslation: the namespace "default" of "en" failed to load: Cannot find module './locales/default/en.json'`,
+    );
+  });
+
+  it("review R2a: a failed namespace is asked for once per request and locale, not on every call", async () => {
+    let calls = 0;
+    const failing: Loader = async () => {
+      calls++;
+      throw new Error("down");
+    };
+    setComviOptions({}, () => ({ loader: failing }));
+    const e = event();
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    await expect(useTranslation(e)).rejects.toThrow("failed to load: down");
+    expect(calls).toBe(1);
+    // another request asks again
+    await expect(useTranslation(event())).rejects.toThrow("failed to load: down");
+    expect(calls).toBe(2);
   });
 
   it("calls the options factory with the request's event", async () => {

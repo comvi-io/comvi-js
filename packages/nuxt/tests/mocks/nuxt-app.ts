@@ -1,9 +1,5 @@
 import { ref, reactive, computed, customRef } from "vue";
-import type {
-  LocaleCookieConfig,
-  LocaleDetectionConfig,
-  NuxtI18nRuntimeConfig,
-} from "../../src/types";
+import type { LocaleCookieConfig, LocaleDetectionConfig, RoutingData } from "../../src/types";
 import { runtimeLocaleKeys } from "./locale-options";
 import { setPathnames } from "./comvi-pathnames";
 import { setHosts } from "./comvi-hosts";
@@ -16,7 +12,7 @@ const stateStore = new Map<string, any>();
  * their full unions, which a literal-inferred type would pin to these defaults.
  */
 const defaultRuntimeConfig: {
-  public: { comvi: NuxtI18nRuntimeConfig["comvi"] };
+  public: { comvi: RoutingData };
   app: { baseURL: string };
 } = {
   public: {

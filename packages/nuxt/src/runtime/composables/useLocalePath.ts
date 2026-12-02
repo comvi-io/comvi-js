@@ -1,4 +1,4 @@
-import { useRoute, useRuntimeConfig, useRouter } from "#app";
+import { useRoute, useRouter } from "#app";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
@@ -7,6 +7,7 @@ import { stripLocalePrefix, isExternalTarget, isQueryOrFragmentOnly } from "../u
 import { isMapped, routeNameIn, localizeHref, namedUrl, routeUrl } from "#build/comvi.pathnames";
 import type { RouteLike } from "../routing/names";
 import { useRouting } from "../utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 type QueryValue = string | number | boolean | null | undefined;
 type QueryRecord = Record<string, QueryValue | QueryValue[]>;
@@ -126,8 +127,7 @@ export function useLocalePath() {
  * outside i18n has none, 5.3).
  */
 export function useLocaleUrl() {
-  const config = useRuntimeConfig();
-  const { locales, defaultLocale, localePrefixes } = config.public.comvi;
+  const { locales, defaultLocale, localePrefixes } = baked;
   const current = useLocale();
   const router = useRouter();
   const route = useRoute();
@@ -138,19 +138,20 @@ export function useLocaleUrl() {
   /** @param locale - defaults to the current locale; one outside `locales` is the default. */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
     // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
-    // root is written "/" (lot D2, as in `@comvi/next`).
+    // root is written "/" (as in `@comvi/next`).
     if (
       path === "" ||
       (typeof path === "object" && path !== null && "path" in path && path.path === "")
     )
       return "";
-    let targetLocale = locale || current.value || defaultLocale;
+    const targetLocale = locale || current.value || defaultLocale;
+    // A locale outside `comvi.locales` has no URL (a link built from it is inert).
     if (!locales.includes(targetLocale)) {
       if (import.meta.dev)
         console.warn(
           `[@comvi/nuxt] localePath called with invalid locale "${targetLocale}". Available locales: ${locales.join(", ")}`,
         );
-      targetLocale = defaultLocale;
+      return "";
     }
 
     // Only an app-internal path is localized, and the check runs BEFORE the
@@ -171,7 +172,7 @@ export function useLocaleUrl() {
     let resolvedPath = path;
 
     // A switch link to the page on screen when it is off the map and set values: its values
-    // merged over its params through the router (fix S2), as `useSwitchLocalePath()`.
+    // merged over its params through the router, as `useSwitchLocalePath()`.
     if (now?.values && !isMapped(route)) {
       const nameOf = (n: unknown) => routeNameIn(String(n), targetLocale, settings);
       const same =
@@ -193,10 +194,10 @@ export function useLocaleUrl() {
 
     // A named route: the route of the same page in the target locale (the module's name
     // table, a name read from its end), and its URL from the page's identity, never by
-    // reading the router's localized path back through the map (fix round B1).
+    // reading the router's localized path back through the map.
     if (typeof path === "object" && path !== null && "name" in path && path.name) {
       // A page of `comvi.pathnames`: the template form `{ name, params }` through the core's
-      // encoder (5.5), its errors the core's; the URL from the page's identity.
+      // encoder, its errors the core's; the URL from the page's identity.
       const named = namedUrl(
         String(path.name),
         ("params" in path && path.params ? path.params : {}) as Record<string, string>,
@@ -214,10 +215,16 @@ export function useLocaleUrl() {
         const route = router.resolve(resolvedPath);
         const q = route.fullPath.search(/[?#]/);
         const url = routeUrl(route as unknown as RouteLike, route.path, targetLocale, settings, sw);
-        // No URL in that locale (5.3): "" as `formatUrl` answers.
+        // No URL in that locale: "" as `formatUrl` answers.
         return url && url + (q < 0 ? "" : route.fullPath.slice(q));
-      } catch {
-        // A partially mocked router in tests: below.
+      } catch (error) {
+        // No route of that name, or a required parameter missing: no URL, as for a page of
+        // the map (a link built from it is inert, not a working-looking 404).
+        if (import.meta.dev)
+          console.error(
+            `[@comvi/nuxt] localePath: the route ${JSON.stringify(String(path.name))} has no URL in "${targetLocale}" (${(error as Error).message}).`,
+          );
+        return "";
       }
     }
 
@@ -228,21 +235,10 @@ export function useLocaleUrl() {
           ? resolvedPath
           : router.resolve(resolvedPath).fullPath || "/";
     } catch {
-      if (typeof path === "object" && "path" in path && path.path) {
-        fullPath = path.path;
-      } else if (typeof resolvedPath === "object" && "name" in resolvedPath) {
-        // Unresolvable named route (a partially mocked router in tests):
-        // synthesize a path from the name of the page.
-        const nameParams = resolvedPath.name
-          ? `/${String(path && typeof path === "object" && "name" in path ? path.name : "")}`
-          : "";
-        const queryStr = toQueryString(resolvedPath.query as QueryRecord | undefined);
-        const hashStr = resolvedPath.hash ? String(resolvedPath.hash) : "";
-        fullPath = `${nameParams}${queryStr}${hashStr}`;
-      }
+      if (typeof path === "object" && "path" in path && path.path) fullPath = path.path;
     }
 
-    // The path without a locale prefix, then the core's URL stages (design note A.3): a page
+    // The path without a locale prefix, then the core's URL stages: a page
     // of `comvi.pathnames` (the canonical form or any locale's literal) becomes its path in
     // the target locale; the prefix by mode. A leading run of `/` and `\` left by prefix
     // stripping (`/en//evil.com`) becomes one `/` in `finishUrl`; interior doubled slashes

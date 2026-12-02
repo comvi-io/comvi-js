@@ -286,7 +286,43 @@ function neverChecks() {
     },
     { name: "a page outside i18n is served", path: "/internal", status: 200 },
     { name: "a page outside i18n with a prefix is a 404", path: "/de/internal", status: 404 },
+    ...nestedIndexChecks(),
     ...hostileChecks(),
+  ];
+}
+
+/**
+ * Review R2d B1: a nested layout keeps its index page where locales share one unprefixed table
+ * (`never`, domains): `/ops` (`ops.vue` + `ops/index.vue`) and its German path `/betrieb`.
+ */
+function nestedIndexChecks({ en = {}, de = {} } = {}) {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d B1 a nested layout's index page in the default locale",
+      path: "/ops",
+      ...en,
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
+    },
+    {
+      name: "R2d B1 the same index page at its translated path",
+      path: "/betrieb",
+      ...de,
+      headers: { ...DOC, "accept-language": "de" },
+      status: 200,
+      lang: "de-DE",
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
+    },
+    {
+      name: "R2d B1 the layout's other child at its translated path",
+      path: "/betrieb/protokolle",
+      ...de,
+      headers: { ...DOC, "accept-language": "de" },
+      status: 200,
+      has: ['data-page="/ops/logs"'],
+    },
   ];
 }
 
@@ -330,7 +366,7 @@ function d2Checks() {
       lang: "de-DE",
       has: [
         'rel="canonical" href="https://example.com/de/ueber-uns/"',
-        'hreflang="en-US" href="https://example.com/about/"',
+        'hreflang="en" href="https://example.com/about/"',
       ],
     },
     {
@@ -340,7 +376,7 @@ function d2Checks() {
       status: 200,
       has: [
         'rel="canonical" href="https://example.com/de/artikel/node.js"',
-        'hreflang="en-US" href="https://example.com/blog/node.js"',
+        'hreflang="en" href="https://example.com/blog/node.js"',
       ],
     },
     {
@@ -388,7 +424,7 @@ function noSlashChecks() {
       has: [
         'href="/de"',
         'rel="canonical" href="https://example.com/de/ueber-uns"',
-        'hreflang="en-US" href="https://example.com/about"',
+        'hreflang="en" href="https://example.com/about"',
       ],
       hasNot: ['href="/de/"', 'href="https://example.com/de/ueber-uns/"'],
     },
@@ -468,7 +504,7 @@ function domainChecks() {
       lang: "fr-FR",
       has: [
         `rel="canonical" href="${c}/a-propos"`,
-        `hreflang="de-DE" href="${b}/ueber-uns"`,
+        `hreflang="de" href="${b}/ueber-uns"`,
         `hreflang="x-default" href="${a}/about"`,
       ],
       linkHas: [
@@ -500,10 +536,7 @@ function domainChecks() {
       headers: DOC,
       status: 200,
       lang: "de-DE",
-      has: [
-        `rel="canonical" href="${b}/shop/hammer-de"`,
-        `hreflang="en-US" href="${a}/shop/hammer"`,
-      ],
+      has: [`rel="canonical" href="${b}/shop/hammer-de"`, `hreflang="en" href="${a}/shop/hammer"`],
       origins: HOMES,
     },
     {
@@ -547,7 +580,81 @@ function domainChecks() {
         bodyHasNot: ["evil.test"],
       })),
     ),
+    ...nestedIndexChecks({ en: { host: DOMAIN("a") }, de: { host: DOMAIN("b") } }),
     ...hostileChecks({ host: DOMAIN("a") }),
+  ];
+}
+
+/** Review R2d stands: `prefix-and-default` beside the domains (the `nuxt4-domains-pad` stand). */
+function domainPadChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "pad × 5.4: a's default with its prefix is answered where it stands",
+      host: DOMAIN("a"),
+      path: "/en/about",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+    },
+    {
+      name: "pad × 5.4: a's public URL of its default is unprefixed",
+      host: DOMAIN("a"),
+      path: "/about",
+      headers: DOC,
+      status: 200,
+      lang: "en-US",
+      noSetCookie: true,
+    },
+    {
+      name: "pad × 5.4: b's default with its prefix on its own host",
+      host: DOMAIN("b"),
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+    },
+    {
+      name: "pad × 5.4: another host's locale goes to its home, prefixed",
+      host: DOMAIN("a"),
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${HOMES[1]}/de/ueber-uns`,
+      origins: HOMES,
+    },
+  ];
+}
+
+/** Review R2d stands: custom prefixes beside the domains (the `nuxt4-domains-prefixes` stand). */
+function domainPrefixesChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "prefixes × 5.4: /at on b is de-AT",
+      host: DOMAIN("b"),
+      path: "/at/about",
+      headers: DOC,
+      status: 200,
+      lang: "de-AT",
+    },
+    {
+      name: "prefixes × 5.4: /v1.ua on a is uk",
+      host: DOMAIN("a"),
+      path: "/v1.ua",
+      headers: DOC,
+      status: 200,
+      lang: "uk-UA",
+    },
+    {
+      name: "prefixes × 5.4: de-AT on a goes to b's home under its prefix",
+      host: DOMAIN("a"),
+      path: "/at/about",
+      headers: DOC,
+      status: 307,
+      redirectTo: `${HOMES[1]}/at/about`,
+      origins: HOMES,
+    },
   ];
 }
 
@@ -587,13 +694,21 @@ const domainStand = (
   from,
   major,
   pins,
-  { overrides = {}, trust = false, never = false, forms = false, ...extra } = {},
+  {
+    overrides = {},
+    trust = false,
+    never = false,
+    forms = false,
+    env: more = {},
+    checks,
+    ...extra
+  } = {},
 ) => ({
   kind: "nuxt",
   framework: "nuxt",
   major,
   sameSrcAs: from,
-  spec: trust || never ? "nuxt-domains-control.spec.ts" : "nuxt-domains.spec.ts",
+  spec: trust || never || checks ? "nuxt-domains-control.spec.ts" : "nuxt-domains.spec.ts",
   port: DOMAINS_PORT,
   https: true,
   ...extra,
@@ -605,24 +720,36 @@ const domainStand = (
       COMVI_E2E_DOMAINS: String(DOMAINS_PORT),
       ...(trust ? { COMVI_E2E_TRUST: "1" } : {}),
       ...(never ? { COMVI_E2E_NEVER: "1" } : {}),
+      ...more,
     },
     // A page rendered once for every host is a static build to the domains (`domain_static`):
     // `nuxt generate`, and each prerender and cache form on both majors. The text without
     // backticks: Nitro's logger drops them.
     mustFail:
-      trust || never
+      trust || never || checks
         ? []
         : [
             { command: ["exec", "nuxi", "generate"], env: {}, text: STATIC_TEXT },
             ...(forms
-              ? ["routes", "rule", "crawl", "swr", "hook"].map((form) => ({
+              ? [
+                  "routes",
+                  "rule",
+                  "crawl",
+                  "swr",
+                  "hook",
+                  "inline",
+                  "late",
+                  "init",
+                  "underscore",
+                  "static",
+                ].map((form) => ({
                   env: { COMVI_E2E_STATIC: form },
-                  text: STATIC_TEXT,
+                  text: SHARED_TEXT,
                 }))
               : []),
           ],
   },
-  checks: trust ? trustChecks() : never ? neverDomainChecks() : domainChecks(),
+  checks: checks ?? (trust ? trustChecks() : never ? neverDomainChecks() : domainChecks()),
 });
 
 /** `never` with domains (fix round S4c): one URL serves every locale of a domain. */
@@ -645,8 +772,8 @@ function neverDomainChecks() {
       ],
       // es, uk and ar share a's URL with its default en
       linkHasNot: ['hreflang="es"', 'hreflang="uk"', 'hreflang="ar"'],
-      has: [`hreflang="fr-FR" href="${c}/a-propos"`],
-      hasNot: ['hreflang="es-ES"'],
+      has: [`hreflang="fr" href="${c}/a-propos"`],
+      hasNot: ['hreflang="es"'],
       origins: HOMES,
     },
     {
@@ -658,10 +785,13 @@ function neverDomainChecks() {
       redirectTo: `${b}/de/ueber-uns`,
       origins: HOMES,
     },
+    ...nestedIndexChecks({ en: { host: DOMAIN("a") }, de: { host: DOMAIN("b") } }),
     ...hostileChecks({ host: DOMAIN("a") }),
   ];
 }
 const STATIC_TEXT = "cannot be used with a static build";
+/** Every other form (review R2d S1/S2): the rule named, the reason given. */
+const SHARED_TEXT = "renders a page once for every host";
 
 /** `prefix-and-default` with `alternateLinks: { origin }` (the `nuxt4-pad` stand). */
 function padChecks() {
@@ -696,6 +826,13 @@ function padChecks() {
       origins: ["https://example.com"],
     },
     {
+      name: "R2d B1 a nested layout's index page (a section outside i18n) under prefix-and-default",
+      path: "/ops",
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="ops-layout"', 'data-page="/ops"'],
+    },
+    {
       name: "5.9 no Link header on a redirect",
       path: "/",
       headers: { ...DOC, cookie: "comvi_locale=de" },
@@ -713,6 +850,225 @@ function padChecks() {
   ];
 }
 
+/**
+ * Review R2d S3 (the `*-base` stands): `app.baseURL: "/shop/"`, `localePrefix: "always"`,
+ * `redirectStatusCode: 301`. Every redirect class keeps the base; links and the head carry it.
+ */
+function baseChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d S3 a re-spelled request: one redirect under the base (the configured 301)",
+      path: "/shop/de/%75eber-uns",
+      headers: DOC,
+      status: 301,
+      redirect: "/shop/de/ueber-uns",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d S3 a path-locale redirect: under the base",
+      path: "/shop/de/about",
+      headers: DOC,
+      status: 301,
+      redirect: "/shop/de/ueber-uns",
+    },
+    {
+      name: "R2d S3 always: a path without a prefix gets the detected one, under the base",
+      path: "/shop/about",
+      headers: DOC,
+      status: 307,
+      redirect: "/shop/en/about",
+    },
+    {
+      name: "R2d S3 the locale from the cookie at the root, under the base",
+      path: "/shop/",
+      headers: { ...DOC, cookie: "comvi_locale=de" },
+      status: 307,
+      redirect: "/shop/de",
+    },
+    {
+      name: "R2d S3 a client-style case redirect: under the base",
+      path: "/shop/DE/ueber-uns",
+      headers: DOC,
+      redirectTo: "/shop/de/ueber-uns",
+    },
+    {
+      name: "R2d S3 the page: links, canonical and hreflang carry the base",
+      path: "/shop/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: [
+        'href="/shop/de"',
+        'href="/shop/en/about"',
+        'rel="canonical" href="https://example.com/shop/de/ueber-uns"',
+        'hreflang="en" href="https://example.com/shop/en/about"',
+      ],
+    },
+  ];
+}
+
+/**
+ * Review R5 F-NUXT-1 (the `*-readme` stands): the README's Setup loader (a static import per
+ * catalog, `readme-layer`) in a Nitro route through `useTranslation(event)`, and on a page.
+ */
+const readmeStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-readme.spec.ts",
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_README: "1" },
+    dropFiles: ["app/comvi.i18n.ts"],
+  },
+  checks: [
+    {
+      name: "R5 F-NUXT-1 useTranslation in a Nitro route with the README's loader: translated",
+      path: "/api/translate",
+      headers: { cookie: "comvi_locale=de" },
+      status: 200,
+      json: { locale: "de", home: "Startseite", adminTitle: "Admin-Dashboard", hasHome: true },
+    },
+    {
+      name: "R5 F-NUXT-1 a page with the README's loader",
+      path: "/uk",
+      status: 200,
+      lang: "uk-UA",
+      has: [UK_HOME],
+    },
+  ],
+});
+
+/**
+ * Review R2d stands (the `*-opts` stands, `COMVI_E2E_OPTS=1`): `localeCookie: false`, detection
+ * by `?lang`, the `x-locale` header and the app's own Accept-Language matcher; `definePageMeta`
+ * route fields (`path`, `alias`, `name`) and a record redirect; `ssr: false` on `/plurals`.
+ */
+function optsChecks() {
+  const DOC = { "sec-fetch-dest": "document" };
+  return [
+    {
+      name: "R2d opts: localeCookie false, a prefixed document load writes no cookie",
+      path: "/de/ueber-uns",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d opts: ?lang on / selects the locale",
+      path: "/?lang=de",
+      headers: DOC,
+      status: 307,
+      redirect: "/de",
+      noSetCookie: true,
+    },
+    {
+      name: "R2d opts: the configured header selects the locale",
+      path: "/",
+      headers: { ...DOC, "x-locale": "fr" },
+      status: 307,
+      redirect: "/fr",
+    },
+    {
+      name: "R2d opts: the app's own Accept-Language matcher (uk-UA-x is uk)",
+      path: "/",
+      headers: { ...DOC, "accept-language": "uk-UA-x" },
+      status: 307,
+      redirect: "/uk",
+    },
+    {
+      name: "R2d opts: a page with definePageMeta({ path }) answers at that path, prefixed per locale",
+      path: "/de/meta-page",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ['data-page="/meta-page"'],
+    },
+    {
+      name: "R2d opts: its definePageMeta alias, prefixed per locale",
+      path: "/de/meta-old",
+      headers: DOC,
+      status: 200,
+      has: ['data-page="/meta-page"'],
+    },
+    {
+      name: "R2d opts: a record redirect goes to the target in the request's locale",
+      path: "/de/legacy",
+      headers: DOC,
+      redirectTo: "/de/ueber-uns",
+    },
+    {
+      name: "R3: useLocaleRoute in a real app resolves the German route of /about",
+      path: "/route-demo",
+      headers: DOC,
+      status: 200,
+      has: ['data-testid="locale-route">/de/ueber-uns<'],
+    },
+    {
+      name: "R3: cdn() is the loader: the German page renders its catalog's text on the server",
+      path: "/de",
+      headers: DOC,
+      status: 200,
+      lang: "de-DE",
+      has: ["Startseite"],
+    },
+    {
+      name: "R2d opts: ssr false on a route: the shell, no server-rendered text",
+      path: "/de/plurals",
+      headers: DOC,
+      status: 200,
+      hasNot: ['data-testid="plural-1"'],
+    },
+  ];
+}
+
+/** An opts stand: the `COMVI_E2E_OPTS` variant of `from`, installed like a floor. */
+const optsStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-opts.spec.ts",
+  ...extra,
+  floor: {
+    from,
+    pins,
+    overrides,
+    env: { COMVI_E2E_OPTS: "1" },
+    // the layer's factory reads the catalogs with cdn()
+    dropFiles: ["app/comvi.i18n.ts"],
+    // a served `nuxt generate` output (no domains): every locale's pages are files; a redirect
+    // is a meta refresh to the default locale's URL
+    generate: [
+      { path: "/", status: 200, has: ['lang="en-US"'] },
+      { path: "/de/ueber-uns", status: 200, has: ['lang="de-DE"', 'data-page="/about"'] },
+      { path: "/uk", status: 200, has: ['lang="uk-UA"'] },
+      { path: "/de/about", status: 200, has: ['http-equiv="refresh"', "/de/ueber-uns"] },
+      { path: "/de/meta-page", status: 200, has: ['data-page="/meta-page"'] },
+      { path: "/xx/nope", status: 404 },
+    ],
+  },
+  checks: optsChecks(),
+});
+
+/** A base-path stand: the `COMVI_E2E_BASE` variant of `from`, installed like a floor. */
+const baseStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
+  kind: "nuxt",
+  framework: "nuxt",
+  major,
+  sameSrcAs: from,
+  spec: "nuxt-base.spec.ts",
+  ...extra,
+  floor: { from, pins, overrides, env: { COMVI_E2E_BASE: "1" } },
+  checks: baseChecks(),
+});
+
 /** `localePrefixes` (the `nuxt4-prefixes` stand): de-AT → /at, uk → /v1.ua. */
 function prefixesChecks() {
   const DOC = { "sec-fetch-dest": "document" };
@@ -725,7 +1081,7 @@ function prefixesChecks() {
       lang: "de-AT",
       has: [
         'hreflang="de-AT" href="https://example.com/at/about"',
-        'hreflang="uk-UA" href="https://example.com/v1.ua/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81"',
+        'hreflang="uk" href="https://example.com/v1.ua/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81"',
       ],
     },
     {
@@ -874,6 +1230,13 @@ const APPS = {
       pins: { nuxt: "4.6.2" },
       overrides: { vite: "8.3.5" },
       env: { COMVI_E2E_NEVER: "1" },
+      // case 9 (orchestrator 02.12): a page false in one locale under never stops the build
+      mustFail: [
+        {
+          env: { COMVI_E2E_NEVER_FALSE: "1" },
+          text: "where locales share one unprefixed route table",
+        },
+      ],
     },
     checks: neverChecks(),
   },
@@ -955,6 +1318,22 @@ const APPS = {
     { nuxt: "4.6.2" },
     { overrides: { vite: "8.3.5" }, never: true },
   ),
+  "nuxt4-domains-pad": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    { overrides: { vite: "8.3.5" }, env: { COMVI_E2E_PAD: "1" }, checks: domainPadChecks() },
+  ),
+  "nuxt4-domains-prefixes": domainStand(
+    "nuxt4",
+    4,
+    { nuxt: "4.6.2" },
+    {
+      overrides: { vite: "8.3.5" },
+      env: { COMVI_E2E_PREFIXES: "1" },
+      checks: domainPrefixesChecks(),
+    },
+  ),
   "nuxt3-domains": domainStand(
     "nuxt",
     3,
@@ -973,6 +1352,16 @@ const APPS = {
     { nuxt: "4.0.0" },
     { node: 22, overrides: { nitropack: "2.12.9" } },
   ),
+  "nuxt4-readme": readmeStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-readme": readmeStand(
+    "nuxt",
+    3,
+    { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" },
+    { node: 22 },
+  ),
+  "nuxt4-opts": optsStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt4-base": baseStand("nuxt4", 4, { nuxt: "4.6.2" }, { overrides: { vite: "8.3.5" } }),
+  "nuxt3-base": baseStand("nuxt", 3, { nuxt: "3.21.11", "@nuxt/schema": "3.21.11" }, { node: 22 }),
   "nuxt4-pad": {
     kind: "nuxt",
     framework: "nuxt",
@@ -1775,12 +2164,72 @@ async function buildFloors(names) {
         fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
         fs.rmSync(path.join(dir, "dist"), { recursive: true, force: true });
       }
+      // A served static build (`nuxt generate`, no domains): its files answered by a plain static
+      // server, as a static host would (`floor.generate`, a list of checks).
+      if (floor.generate) {
+        // the checks' pages are prerendered besides the crawl (the app's `COMVI_E2E_PRERENDER`)
+        const routes = floor.generate.filter((c) => c.status === 200).map((c) => c.path);
+        const gen = await run("pnpm", ["exec", "nuxi", "generate"], {
+          cwd: dir,
+          env: { ...env, COMVI_E2E_PRERENDER: routes.join(","), COMVI_E2E_NOCRAWL: "1" },
+        });
+        if (gen.status !== 0)
+          throw new Error(
+            `nuxi generate of the ${name} stand failed\n${(gen.stdout + gen.stderr).slice(-2000)}`,
+          );
+        const problems = await checkStaticOutput(path.join(dir, ".output/public"), floor.generate);
+        if (problems.length)
+          throw new Error(`the static output of ${name}:\n${problems.join("\n")}`);
+        console.log(
+          `test-apps-smoke: the static output of ${name} answers its ${floor.generate.length} checks`,
+        );
+        fs.rmSync(path.join(dir, ".output"), { recursive: true, force: true });
+      }
       const build = await run("pnpm", ["run", "build"], { cwd: dir, env, stdio: "inherit" });
       if (build.status !== 0) throw new Error(`nuxi build of the ${name} stand failed`);
     }
   } finally {
     await registry.close();
   }
+}
+
+/**
+ * A static host over `root`: `/x` answers `x`, `x.html` or `x/index.html`, else 404. Each check:
+ * `{ path, status, has?, hasNot? }`; the problems found.
+ */
+export async function checkStaticOutput(root, checks) {
+  const server = http.createServer((req, res) => {
+    const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const file = [p, `${p}.html`, path.join(p, "index.html")]
+      .map((c) => path.join(root, c))
+      .find((c) => c.startsWith(root) && fs.existsSync(c) && fs.statSync(c).isFile());
+    if (!file) {
+      res.writeHead(404);
+      return res.end("not found");
+    }
+    res.writeHead(200, {
+      "content-type": file.endsWith(".html") ? "text/html" : "application/octet-stream",
+    });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const problems = [];
+  try {
+    for (const check of checks) {
+      const r = await fetch(base + check.path, { redirect: "manual" });
+      const body = await r.text();
+      if (r.status !== check.status)
+        problems.push(`${check.path}: status ${r.status}, expected ${check.status}`);
+      for (const t of check.has ?? [])
+        if (!body.includes(t)) problems.push(`${check.path}: missing ${JSON.stringify(t)}`);
+      for (const t of check.hasNot ?? [])
+        if (body.includes(t)) problems.push(`${check.path}: has ${JSON.stringify(t)}`);
+    }
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  return problems;
 }
 
 /** Files of `a/<sub>` and `b/<sub>` that differ, but for the middleware/proxy file convention. */

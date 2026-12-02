@@ -227,7 +227,7 @@ describe("links under never", () => {
 
   it("no hreflang: the canonical only", () => {
     on("/info", "de");
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as { link: unknown[] };
+    const head = useLocaleHead({ origin: "https://x.test" }).value as { link: unknown[] };
     expect(head.link).toEqual([{ rel: "canonical", href: "https://x.test/info" }]);
   });
 });

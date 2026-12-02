@@ -16,6 +16,7 @@ import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * The instance of the app: one per request on the server, one per page load in the
@@ -35,8 +36,8 @@ export default defineNuxtPlugin({
 
   async setup(nuxtApp) {
     const runtime = useRuntimeConfig();
-    const routing = runtime.public.comvi;
-    // Development only (fix N7): the build checks `router.options.strict` in nuxt.config; one set
+    const routing = baked;
+    // Development only: the build checks `router.options.strict` in nuxt.config; one set
     // in `app/router.options.ts` is seen here. A strict router matches no URL with a slash to a
     // page without one, so every URL `trailingSlash: true` makes would 404.
     if (import.meta.dev && routing.trailingSlash === true && useRouter().options?.strict)
@@ -80,13 +81,13 @@ export default defineNuxtPlugin({
           header: import.meta.server ? (name) => useRequestHeaders([name])[name] : undefined,
           // Under `never` with `comvi.pathnames`: the slug's locale, as the middleware reads it.
           slug: slugOf(path, routing),
-          // 5.4: the host's locales, as the middleware reads them.
+          // the host's locales, as the middleware reads them.
           scope: useRouting().hosts.scope,
         },
         resolveAcceptLanguage,
       );
-      // The cookie is the route middleware's to write, after it has resolved the page (fix
-      // round C2: an effect only after resolution; the middleware runs for every page render).
+      // The cookie is the route middleware's to write, after it has resolved the page (an
+      // effect only after resolution; the middleware runs for every page render).
       locale = detected.locale;
     }
 

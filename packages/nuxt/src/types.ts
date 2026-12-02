@@ -2,10 +2,11 @@ import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
 
 /**
- * The shared schema's modes. `prefix-and-default`: the default locale
+ * The shared schema's modes (the core's one list). `prefix-and-default`: the default locale
  * answers with and without its prefix; its unprefixed URL is the public one.
  */
-export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix-and-default";
+export type { LocalePrefixMode } from "./runtime/_vendor/locale-routing";
+import type { LocalePrefixMode } from "./runtime/_vendor/locale-routing";
 
 export interface LocaleObject {
   /** Locale code (e.g., "en", "de") */
@@ -240,37 +241,37 @@ export type I18nOptionsFactory = (event: H3Event | undefined) => NuxtI18nFileOpt
  */
 export type ResolvedLocaleDetection = Omit<SharedResolvedLocaleDetection, "resolveAcceptLanguage">;
 
-/** `runtimeConfig.public.comvi`: the routing contract, read by the module's runtime. */
-export interface NuxtI18nRuntimeConfig {
-  comvi: {
-    locales: string[];
-    localeObjects: Record<string, LocaleObject>;
-    defaultLocale: string;
-    localePrefix: LocalePrefixMode;
-    /** `comvi.localePrefixes` where the mode has prefixes; absent: the codes. */
-    localePrefixes?: Record<string, string>;
-    head?: boolean;
-    localeCookie: ResolvedLocaleCookie | false;
-    localeDetection: ResolvedLocaleDetection | false;
-    /** `comvi.trailingSlash`; absent: as written. */
-    trailingSlash?: boolean;
-    /** `comvi.redirectStatusCode`; absent: 307. */
-    redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
-  };
+/**
+ * `#build/comvi.routing` (`#comvi/routing` in Nitro): the routing options as the module bakes them
+ * at build, read by the module's runtime. Internal: not exported from the module root.
+ */
+export interface RoutingData {
+  locales: string[];
+  localeObjects: Record<string, LocaleObject>;
+  defaultLocale: string;
+  localePrefix: LocalePrefixMode;
+  /** `comvi.localePrefixes` where the mode has prefixes; absent: the codes. */
+  localePrefixes?: Record<string, string>;
+  head?: boolean;
+  localeCookie: ResolvedLocaleCookie | false;
+  localeDetection: ResolvedLocaleDetection | false;
+  /** `comvi.trailingSlash`; absent: as written. */
+  trailingSlash?: boolean;
+  /** `comvi.redirectStatusCode`; absent: 307. */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+  /** `comvi.alternateLinks.origin`, normalized; absent without it. */
+  origin?: string;
 }
 
 declare module "@nuxt/schema" {
   interface NuxtConfig {
     /**
-     * Partial: a layer sets part of the options and Nuxt merges the layers (routing contract
+     * Partial: a layer sets part of the options and Nuxt merges the layers (the
      * 5.10); the module's build checks what the merged options must have (`timeZone`).
      */
     comvi?: Partial<NuxtI18nOptions>;
   }
   interface NuxtOptions {
     comvi?: NuxtI18nOptions;
-  }
-  interface PublicRuntimeConfig {
-    comvi: NuxtI18nRuntimeConfig["comvi"];
   }
 }

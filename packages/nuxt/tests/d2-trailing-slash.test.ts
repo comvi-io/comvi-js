@@ -1,7 +1,7 @@
 /**
  * Routing contract 5.7 in `@comvi/nuxt` (lot D2): `comvi.trailingSlash` reaches every URL the
  * adapter produces (`localePath`, `switchLocalePath`, `localeRoute`, `<NuxtLinkLocale>`,
- * `useLocaleHead`, `useRouteConfig`, every middleware redirect: the pathname redirect, the root,
+ * `useLocaleHead`, every middleware redirect: the pathname redirect, the root,
  * the reselection, the page outside i18n, the direct-entry spelling redirect), and the
  * middleware never redirects for a slash alone. The module's table in a REAL vue-router (5 and
  * 4): both spellings match one record (`strict` is off), so the identity rule ignores one slash.
@@ -17,7 +17,6 @@ import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocaleP
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { generateRoutes } from "../src/routes";
 import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
@@ -192,9 +191,6 @@ describe.each([
     const link = mount(NuxtLinkLocale, { props: { to: { path: "" }, locale: "de" } });
     expect(link.find("a").attributes("href")).toBeUndefined();
     expect(link.find("a").attributes("aria-disabled")).toBe("true");
-    // fix N6: useRouteConfig too.
-    expect(useRouteConfig().getPathname({ locale: "de", href: "" })).toBe("");
-    expect(useRouteConfig().getPathname({ locale: "en", href: "/" })).toBe("/");
   });
 
   it.each([
@@ -222,25 +218,16 @@ describe.each([
     [false, "https://x.test/about", "https://x.test/de", "https://x.test/uk/about"],
   ] as const)("trailingSlash %s: canonical and hreflang", (slash, canonical, deRoot, uk) => {
     on("/about", "en", slash, map);
-    const head = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const head = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link[0]).toEqual({ rel: "canonical", href: canonical });
     expect(head.link).toContainEqual({ rel: "alternate", hreflang: "uk", href: uk });
     on("/", "en", slash, map);
-    const root = useLocaleHead({ baseUrl: "https://x.test" }).value as {
+    const root = useLocaleHead({ origin: "https://x.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(root.link).toContainEqual({ rel: "alternate", hreflang: "de", href: deRoot });
-  });
-
-  it.each([
-    [true, "/de/about/"],
-    [false, "/de/about"],
-  ] as const)("trailingSlash %s: useRouteConfig().getPathname", (slash, de) => {
-    on("/", "en", slash, map);
-    // `useRouteConfig` is prefix-only (lot A): no map lookup.
-    expect(useRouteConfig().getPathname({ locale: "de", href: "/about" })).toBe(de);
   });
 
   it.each([

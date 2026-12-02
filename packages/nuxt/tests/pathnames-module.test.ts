@@ -99,7 +99,7 @@ describe("build-time validation of comvi.pathnames", () => {
       setup({ pathnames: { "/p/[[tab]]": { de: "/q/[[tab]]" } } }),
     ).resolves.toBeUndefined();
     await expect(setup({ pathnames: { "/p/[[...rest]]": {} } })).rejects.toThrow(
-      '[@comvi/nuxt] `pathnames["/p/[[...rest]]"]` has a segment outside the grammar ("[[...rest]]")',
+      '[@comvi/nuxt] `comvi.pathnames["/p/[[...rest]]"]` has a segment outside the grammar ("[[...rest]]")',
     );
   });
 

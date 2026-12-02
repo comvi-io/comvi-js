@@ -81,7 +81,7 @@ describe("the Nitro graph of src/runtime/server", () => {
       "#comvi/detection",
       "#comvi/hosts",
       "#comvi/options",
-      "#imports",
+      "#comvi/routing",
     ]);
   });
 });

@@ -69,7 +69,7 @@ export function urlIn<R extends { localePrefix: LocalePrefixMode; destOf?: DestO
   return {
     routing:
       sw && !hasPrefixes(routing.localePrefix) ? { ...routing, localePrefix: "always" } : routing,
-    // 5.4: the destination first (this host, else the locale's home, absolute), then the prefix
+    // the destination first (this host, else the locale's home, absolute), then the prefix
     // by that destination's default.
     o: { op, dest: routing.destOf && routing.destOf(locale, op) },
   };
@@ -94,7 +94,7 @@ export function switchPath(
   const { pathname, suffix } = splitPathAndSuffix(path);
   const rest = splitLocalePrefix(pathname, routing.locales, routing.localePrefixes).rest;
   const at = urlIn(routing, true, locale);
-  // The core's prefix stage: the locale is one encoded segment (fix round B3); the slash policy
-  // (5.7) makes the prefixed root `/en/` under `true`.
+  // The core's prefix stage: the locale is one encoded segment; the slash policy
+  //  makes the prefixed root `/en/` under `true`.
   return finishUrl(at.routing, rest, locale, at.o) + suffix;
 }

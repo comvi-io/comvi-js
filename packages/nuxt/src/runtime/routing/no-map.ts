@@ -19,6 +19,8 @@ const rest = (pathname: string, config: RoutingConfig) =>
 export const pageOf = (): undefined => undefined;
 export const compiledMap = (): undefined => undefined;
 export const hasUrl = (): boolean => true;
+/** Without a map every page has a URL in every locale: the cookie rule never keeps one. */
+export const keepsCookie = (): boolean => false;
 export const slugOf = (): undefined => undefined;
 /** Never called without a map (`pageOf` answers nothing). */
 export const offPage = (): never => {

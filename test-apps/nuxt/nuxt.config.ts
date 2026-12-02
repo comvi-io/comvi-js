@@ -28,6 +28,21 @@ const D2 = process.env.COMVI_E2E_D2 === "1";
  * - `COMVI_E2E_PREFIXES=1`: `localePrefixes` (a dotted one included).
  */
 const DOMAINS = process.env.COMVI_E2E_DOMAINS;
+/**
+ * comvi-e2e (review R2d S3, the `*-base` stands, `COMVI_E2E_BASE=1`): `app.baseURL: "/shop/"`
+ * with `localePrefix: "always"` and `redirectStatusCode: 301`: every redirect class, the links
+ * and the head under a base path.
+ */
+const BASE = process.env.COMVI_E2E_BASE === "1";
+/** comvi-e2e (review R5 F-NUXT-1, the `*-readme` stands): the README's loader, from `./readme-layer`. */
+const README = process.env.COMVI_E2E_README === "1";
+/**
+ * comvi-e2e (review R2d stands, the `*-opts` stands, `COMVI_E2E_OPTS=1`): `localeCookie: false`;
+ * detection by `?lang`, the `x-locale` header and a custom Accept-Language matcher; a page with
+ * `definePageMeta` route fields (`./opts-layer`); an alias and a record redirect; `ssr: false` on
+ * one route.
+ */
+const OPTS = process.env.COMVI_E2E_OPTS === "1";
 const D1 = DOMAINS
   ? {
       domains: [
@@ -41,6 +56,11 @@ const D1 = DOMAINS
       ],
       alternateLinks: true,
       ...(process.env.COMVI_E2E_TRUST === "1" ? { trustForwardedHost: true } : {}),
+      // review R2d stands: prefix-and-default and custom prefixes beside the domains
+      ...(process.env.COMVI_E2E_PAD === "1" ? { localePrefix: "prefix-and-default" as never } : {}),
+      ...(process.env.COMVI_E2E_PREFIXES === "1"
+        ? { localePrefixes: { "de-AT": "/at", uk: "/v1.ua" } }
+        : {}),
     }
   : process.env.COMVI_E2E_PAD === "1"
     ? {
@@ -58,9 +78,30 @@ const STATIC = process.env.COMVI_E2E_STATIC;
 /** The small map of the `never` and the domains variants. */
 const SMALL = !!(NEVER || DOMAINS);
 
+type Hooks = { hook: (name: string, fn: (arg: never) => void) => void };
+const lateRule = (_options: unknown, nuxt: Hooks) =>
+  nuxt.hook("nitro:config", (config: { routeRules?: Record<string, unknown> }) => {
+    config.routeRules = { ...config.routeRules, "/about": { swr: 60 } };
+  });
+const initRule = (_options: unknown, nuxt: Hooks) =>
+  nuxt.hook("nitro:init", (nitro: { options: { routeRules: Record<string, unknown> } }) => {
+    nitro.options.routeRules["/about"] = { swr: 60 };
+  });
+
 export default defineNuxtConfig({
-  extends: D2 ? ["./layer"] : [],
-  modules: ["@comvi/nuxt"],
+  extends: [
+    ...(D2 ? ["./layer"] : []),
+    ...(STATIC === "inline" ? ["./static-layer"] : []),
+    ...(README ? ["./readme-layer"] : []),
+    ...(OPTS ? ["./opts-layer"] : []),
+  ],
+  modules: [
+    "@comvi/nuxt",
+    // comvi-e2e (review R2d S1): a later module that adds a cache rule in its own `nitro:config`,
+    // and one that sets it on Nitro's options in `nitro:init` (domains builds that must fail).
+    ...(STATIC === "late" ? [lateRule as never] : []),
+    ...(STATIC === "init" ? [initRule as never] : []),
+  ],
   srcDir: "app/",
   // Nuxt 3 looks for `server/` in `srcDir`; the source is shared with the Nuxt 4 app.
   serverDir: "server",
@@ -73,8 +114,16 @@ export default defineNuxtConfig({
     ? {
         ...(STATIC === "rule" ? { "/about": { prerender: true } } : {}),
         ...(STATIC === "swr" ? { "/about": { swr: 60 } } : {}),
+        // review R2d S1: a page whose path starts with "_", and Nitro's `static` rule
+        ...(STATIC === "underscore" ? { "/_legal": { swr: 60 } } : {}),
+        ...(STATIC === "static" ? { "/about": { static: true } } : {}),
       }
-    : { "/cached": { swr: 60 }, "/uk/cached": { isr: 60 } },
+    : {
+        "/cached": { swr: 60 },
+        "/uk/cached": { isr: 60 },
+        // comvi-e2e (the `*-opts` stands): one route rendered in the browser only
+        ...(OPTS ? { "/plurals": { ssr: false }, "/de/plurals": { ssr: false } } : {}),
+      },
   vite: {
     plugins: [tailwindVitePlugin],
   },
@@ -101,9 +150,26 @@ export default defineNuxtConfig({
     ...(process.env.COMVI_E2E_LAYER_CONFLICT === "1"
       ? { localeDetection: { order: ["cookie" as const] } }
       : {}),
-    localePrefix: NEVER ? "never" : "as-needed",
+    localePrefix: NEVER ? "never" : BASE ? "always" : "as-needed",
+    ...(BASE ? { redirectStatusCode: 301 as const } : {}),
     // comvi-e2e: lot D1 (above)
     ...D1,
+    ...(OPTS
+      ? {
+          localeCookie: false as const,
+          localeDetection: {
+            order: ["query" as const, "header" as const, "accept-language" as const],
+            queryParam: "lang",
+            headerName: "x-locale",
+            // a matcher of the app's own: every `uk-*` tag is `uk`
+            resolveAcceptLanguage: (
+              header: string,
+              locales: readonly string[],
+              fallback: string,
+            ) => (/(^|,)\s*uk/i.test(header) && locales.includes("uk") ? "uk" : fallback),
+          },
+        }
+      : {}),
     fallbackLocale: "en",
     // The server's zone; the e2e's browser runs in UTC.
     timeZone: "Pacific/Kiritimati",
@@ -116,6 +182,11 @@ export default defineNuxtConfig({
           "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
           "/internal": false,
           "/post/[slug]": { de: "/beitrag/[slug]" },
+          // A nested layout with its index page, translated (review R2d B1).
+          "/ops": { de: "/betrieb" },
+          "/ops/logs": { de: "/betrieb/protokolle" },
+          // case 9 (a build that must fail): a page switched off in one locale under never
+          ...(process.env.COMVI_E2E_NEVER_FALSE === "1" ? { "/plurals": { uk: false } } : {}),
         }
       : {
           "/about": { de: "/ueber-uns", uk: "/про-нас" },
@@ -140,7 +211,7 @@ export default defineNuxtConfig({
     // Explicit on purpose: the Nuxt 4 test app relies on the `./comvi.i18n.*` convention,
     // so this app keeps the `i18nModule` path exercised by a real build.
     // Under D2 the layer's factory is the one: looked up through the layers (5.10).
-    i18nModule: D2 ? undefined : "./comvi.i18n.ts",
+    i18nModule: D2 || README || OPTS ? undefined : "./comvi.i18n.ts",
   },
 
   // comvi-e2e: no root catch-all. This app (Nuxt 3, and the 3.7.0 floor) keeps a path that no
@@ -169,6 +240,8 @@ export default defineNuxtConfig({
         ...(STATIC === "routes" ? ["/about"] : []),
       ],
       ...(STATIC === "crawl" ? { crawlLinks: true } : {}),
+      // comvi-e2e (the served static output of the `*-opts` stands): only the listed routes
+      ...(process.env.COMVI_E2E_NOCRAWL === "1" ? { crawlLinks: false } : {}),
     },
   },
 
@@ -192,6 +265,8 @@ export default defineNuxtConfig({
       },
     },
   },
+
+  ...(BASE ? { app: { baseURL: "/shop/" } } : {}),
 
   compatibilityDate: "2024-11-01",
 });

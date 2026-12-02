@@ -20,6 +20,7 @@ import {
   checkLayerOptions,
   checkPrefixHeads,
   checkTrust,
+  checkStatic,
   checkPageMeta,
   checkRequired,
   checkRouterSlash,
@@ -464,6 +465,15 @@ describe("the module's build errors: every code has a fixture", () => {
       ]),
     prefix_reserved: () => checkPrefixHeads([], ["en", "api"]),
     trust_without_domains: () => checkTrust(true, undefined),
+    locale_page: () =>
+      generate(undefined, [
+        ...scan(),
+        { name: "x", path: "/x/:locale()", file: "/app/pages/x/[locale].vue" },
+      ]),
+    domain_shared_render: () =>
+      checkStatic({ routeRules: { "/about": { swr: 60 } } }, [
+        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+      ]),
     no_locales: () => checkRequired({ locales: [], defaultLocale: "en" }),
     no_default_locale: () => checkRequired({ locales: ["en"] }),
     layer_merge: () =>
@@ -505,7 +515,7 @@ describe("the module's build errors: every code has a fixture", () => {
     );
     expect(fixtures.page_meta).toThrow("(`redirect`) sets a route field in `definePageMeta`");
     expect(fixtures.listed_page).toThrow(
-      /^\[@comvi\/nuxt\] `pages\/blog\/\[other\]\.vue` \("\/blog\/\[other\]"\) is outside `comvi\.pathnames` and overlaps the map, so the module lists it, and the map then fails: `pathnames\["\/blog\/\[other\]"\]` matches the same URLs as another page with the same rank/,
+      /^\[@comvi\/nuxt\] `pages\/blog\/\[other\]\.vue` \("\/blog\/\[other\]"\) is outside `comvi\.pathnames` and overlaps the map, so the module lists it, and the map then fails: `comvi\.pathnames\["\/blog\/\[other\]"\]` matches the same URLs as another page with the same rank/,
     );
   });
 

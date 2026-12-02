@@ -32,7 +32,7 @@ declare global {
   const useLocaleParams: typeof import("comvi-nuxt-runtime/composables/useLocaleParams.js").useLocaleParams;
   const useLocalePath: typeof import("comvi-nuxt-runtime/composables/useLocalePath.js").useLocalePath;
   const useLocaleRoute: typeof import("comvi-nuxt-runtime/composables/useLocaleRoute.js").useLocaleRoute;
-  const useRouteConfig: typeof import("comvi-nuxt-runtime/composables/useRouteConfig.js").useRouteConfig;
+  const useLocales: typeof import("comvi-nuxt-runtime/composables/useLocales.js").useLocales;
   const useSwitchLocalePath: typeof import("comvi-nuxt-runtime/composables/useSwitchLocalePath.js").useSwitchLocalePath;
 
   /**

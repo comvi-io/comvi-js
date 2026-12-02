@@ -1,5 +1,6 @@
-import { useCookie, useNuxtApp, useRequestHeaders, useRuntimeConfig } from "#app";
+import { useCookie, useNuxtApp, useRequestHeaders } from "#app";
 import type { Ref } from "vue";
+import { routing as baked } from "#build/comvi.routing";
 
 const KEY = "_comviLocaleCookie";
 
@@ -13,7 +14,7 @@ const KEY = "_comviLocaleCookie";
 export function useLocaleCookie(): Ref<string | null | undefined> | null {
   const nuxtApp = useNuxtApp() as unknown as Record<string, Ref<string | null | undefined> | null>;
   if (KEY in nuxtApp) return nuxtApp[KEY]!;
-  const config = useRuntimeConfig().public.comvi.localeCookie;
+  const config = baked.localeCookie;
   return (nuxtApp[KEY] = config
     ? useCookie<string>(config.name, {
         maxAge: config.maxAge,

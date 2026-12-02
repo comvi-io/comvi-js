@@ -1,6 +1,6 @@
 /**
- * Build time: the route table of `comvi.pathnames` (design note C.1–C.3) and the route name
- * table the runtime reads (C.2). Never imported by the runtime.
+ * Build time: the route table of `comvi.pathnames` and the route name
+ * table the runtime reads. Never imported by the runtime.
  *
  * - Input is the SOURCE records only: the records it generates are remembered (a WeakSet,
  *   unforgeable by a page's own meta), and a pass that receives them drops them and starts
@@ -8,7 +8,7 @@
  *   parent included (an `extendPages` rerun is idempotent; the probes saw a fresh scan on every
  *   rerun on Nuxt 3.7.0 and 4.6.2, so this is a guard).
  * - Each record's FULL source template is resolved through its parent chain; a record whose
- *   template is a key of the map (or a page the module lists, B.2) is cloned at the absolute
+ *   template is a key of the map (or a page the module lists) is cloned at the absolute
  *   path of its record in the locale, every other record at the absolute source path. Deeper
  *   paths inherit nothing.
  * - Map records are registered case-sensitive (`sensitive: true`, aliases included).
@@ -40,7 +40,8 @@ import {
   type PathnamesMap,
   type Template,
 } from "./runtime/_vendor/locale-routing";
-import { parseRouteName, routeNameOf } from "./runtime/routing/names";
+import { notPage, parseRouteName, routeNameOf } from "./runtime/routing/names";
+import { isExternalTarget } from "./runtime/utils/locale-path";
 
 export { parseRouteName };
 
@@ -66,8 +67,11 @@ export const NUXT_ROUTE_ERRORS = {
     "is set in more than one layer, and Nuxt would merge the values into one neither layer wrote",
   no_locales: "is missing or empty",
   no_default_locale: "is missing",
+  locale_page: "has a parameter named `locale`, which the module reserves",
   slash_strict:
     "ends every URL with a slash, and `router.options.strict` matches no such URL to a page whose path has none",
+  domain_shared_render:
+    "renders a page once for every host, so one domain's page would be served on every domain of `comvi.domains`",
 } as const;
 export type NuxtRouteErrorCode = keyof typeof NUXT_ROUTE_ERRORS;
 
@@ -78,6 +82,20 @@ export function routeError(code: NuxtRouteErrorCode, where: string, fix: string)
   };
   error.code = code;
   return error;
+}
+
+/**
+ * The core's grammar check of the map, its errors in the module's one form (`comvi.pathnames[…]`,
+ * as every other option of the module is named).
+ */
+export function checkPathnames(...args: Parameters<typeof validatePathnames>): void {
+  try {
+    validatePathnames(...args);
+  } catch (error) {
+    if (error instanceof Error)
+      error.message = error.message.replace(/`pathnames(?=[`[])/g, "`comvi.pathnames");
+    throw error;
+  }
 }
 
 /** The route name table: `[route name, [source name, key ("" off the map), locale]]`. */
@@ -97,7 +115,7 @@ export interface RouteOptions {
 }
 
 /**
- * The first segments that name a locale (5.6: its custom prefix, else its code): no unprefixed
+ * The first segments that name a locale (its custom prefix, else its code): no unprefixed
  * record's first parameter matches one (the core's `localeFreeSegment`).
  */
 export const prefixHeads = (o: Pick<RouteOptions, "locales" | "localePrefixes">): string[] =>
@@ -164,7 +182,7 @@ function loose(path: string): Template | undefined {
   const out: string[] = [];
   for (const [i, s] of segments.entries()) {
     const variable = /^:\w+\?$/.test(s) || (/[*+?]$/.test(s) && s.includes(":"));
-    // A variable-length segment that is not the last (fix round 2, B-2): from here on the
+    // A variable-length segment that is not the last: from here on the
     // path is read as a catch-all, an over-approximation of what it matches.
     if (variable && i < segments.length - 1) {
       out.push(`[...p${i}]`);
@@ -201,7 +219,6 @@ function looseTemplate(template: string): Template | undefined {
   return Array.isArray(t) ? undefined : t;
 }
 
-const isExternal = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 const join = (parent: string, child: string) =>
   child.startsWith("/") ? child : child ? (parent === "/" ? "" : parent) + "/" + child : parent;
 const toArray = <T>(v: T | T[] | undefined): T[] =>
@@ -219,10 +236,25 @@ interface Source {
   children: Source[];
 }
 
-const isLocaleRoute = (page: NuxtPage) =>
-  /(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || !!page.file?.includes("[locale]");
+/**
+ * The module adds each locale's prefix itself, so a page with a parameter named
+ * `locale` (`[locale]` in its file path, or `:locale` in its route path) is a build error naming
+ * it, in every mode (it was removed without a word). `:localeId` is another name.
+ */
+export function checkLocalePages(pages: readonly NuxtPage[], parent = "/"): void {
+  for (const page of pages) {
+    const path = join(parent, page.path);
+    if (/(?:^|\/):locale(?:$|[/?+*()])/u.test(page.path) || page.file?.includes("[locale]"))
+      throw routeError(
+        "locale_page",
+        page.file ? `The page ${relPath(page.file)}` : `The page ${JSON.stringify(path)}`,
+        ": rename the parameter, or move the page out of the `[locale]` directory; the module adds each locale's prefix itself.",
+      );
+    checkLocalePages(page.children ?? [], path);
+  }
+}
 
-/** A template the core reads (a non-final variable segment is not one: B-2). */
+/** A template the core reads (a non-final variable segment is not one). */
 const readable = (t: string | undefined): t is string =>
   t !== undefined && !Array.isArray(parseTemplate(t, true));
 
@@ -314,7 +346,7 @@ export function checkPages(
     }
   }
   // After listing: a page the module cannot read beside a listed one (a root catch-all) is
-  // judged too (fix round 2, B-2).
+  // judged too.
   for (const s of all) {
     if (!readable(s.template) && s.path !== "/" && overlaps(loose(s.path))) {
       const entry = keys.find((k) => {
@@ -340,10 +372,10 @@ export function checkPages(
       );
     }
   }
-  // 5.3 (lot C1): a page outside i18n is one top-level record, and a locale switched off
+  // a page outside i18n is one top-level record, and a locale switched off
   // takes the page's record out of that locale; a nested record shares its parent's, so
   // neither can carry children, and a child cannot leave i18n alone.
-  // A section leaves i18n whole (fix S7): every page of a top-level subtree `false`, or none.
+  // A section leaves i18n whole: every page of a top-level subtree `false`, or none.
   const isOut = (s: Source) => s.template !== undefined && pathnames[s.template] === false;
   for (const root of roots) {
     const nodes: Source[] = [];
@@ -378,7 +410,7 @@ export function checkPages(
   }
   if (Object.keys(listed).length) {
     try {
-      validatePathnames(effective, locales, "@comvi/nuxt", {
+      checkPathnames(effective, locales, "@comvi/nuxt", {
         emptyRest: true,
         unprefixed,
         prefixes: o.localePrefixes,
@@ -395,7 +427,7 @@ export function checkPages(
       );
     }
   }
-  // Every alias of every page, against every record and key (fix rounds A5, 2 S-2). A
+  // Every alias of every page, against every record and key. A
   // LITERAL alias that overlaps the map is accepted only where it cannot take another page's
   // URL: in every locale the core reads it as no page, or as a page whose URL there is the
   // alias itself and whose record is not all-literal (vue-router ranks the static alias above
@@ -403,7 +435,7 @@ export function checkPages(
   const c = compilePathnames(effective, true);
   for (const s of all) {
     for (const alias of toArray(s.page.alias)) {
-      if (typeof alias !== "string" || isExternal(alias)) continue;
+      if (typeof alias !== "string" || isExternalTarget(alias)) continue;
       const absolute = join(s.parent, alias);
       if (splitLocalePrefix(absolute, locales, o.localePrefixes).locale !== undefined) {
         throw routeError(
@@ -535,7 +567,7 @@ export function checkExperimental(experimental: Record<string, unknown> | undefi
 /**
  * the plan: "`nuxt generate` with domains is a build error": a static site
  * answers without a request, so there is no host to choose a domain by. `nuxi generate` sets
- * `_generate` and `nitro.static` (the same flags fix N8 reads).
+ * `_generate` and `nitro.static` (the same flags the module reads).
  */
 export function checkGenerate(
   options: { _generate?: boolean; nitro?: { static?: boolean } },
@@ -546,7 +578,7 @@ export function checkGenerate(
 }
 
 /**
- * Fix round S2: the first segment of a URL names a locale when it is the locale's prefix (its
+ * the first segment of a URL names a locale when it is the locale's prefix (its
  * code, or its custom prefix), in any case. So no page's path, nor an alias, may begin with one
  * (its URLs would be read as that locale's), and no prefix may be a path the route middleware
  * leaves alone (`/api…`, `/_nuxt…`): its pages would never be routed. `pages` are the source
@@ -554,7 +586,7 @@ export function checkGenerate(
  */
 export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly string[]): void {
   for (const h of heads)
-    if (/^(api$|_nuxt)/i.test(h))
+    if (/^(api|_nuxt)$|^__nuxt/i.test(h))
       throw routeError(
         "prefix_reserved",
         `The locale prefix "/${h}"`,
@@ -563,7 +595,6 @@ export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly str
   const byHead = new Map(heads.map((h) => [h.toLowerCase(), h]));
   const visit = (list: readonly NuxtPage[], parent: string) => {
     for (const page of list) {
-      if (isLocaleRoute(page)) continue;
       const path = join(parent, page.path);
       // (an alias that begins with a locale's prefix has its own rules: `alias_locale` with a
       // map, re-prefixed for each locale without one)
@@ -597,17 +628,15 @@ export function checkTrust(trust: unknown, domains: readonly unknown[] | undefin
     );
 }
 
-/** A route that renders no page of the app (a server route, Nuxt's and Nitro's internals). */
-const notPage = (path: string) => /^\/(api(\/|$)|_|__)/.test(path);
-
 /**
- * Domains beside Nitro: a page is rendered for the host that asked,
- * so with domains no page may be rendered once for every host. Knowable at build: a prerendered
- * page (`nitro.prerender.routes` with a page path, the crawler, a `routeRules` entry with
- * `prerender`), and a cached one (`swr`, `isr`, `cache`): Nitro's cache keys a page by its path,
- * and its prerenderer and cache wrapper send no `Host` of a domain. A server route stays allowed.
- * The rest is caught at runtime: a page a prerender renders answers an error the module turns
- * into this one (`checkPrerendered`).
+ * Domains beside Nitro: a page is rendered for the host that asked, so with domains no page may
+ * be rendered once for every host. Knowable at build: a prerendered page (`nitro.prerender.routes`
+ * with a page path, the crawler, a `routeRules` entry with `prerender`), and a cached one (`swr`,
+ * `isr`, `cache`, `static`): Nitro's cache keys a page by its path, and its prerenderer and cache
+ * wrapper send no `Host` of a domain. A path that renders no page (`notPage`) stays allowed. The
+ * module runs this on the config, and again on Nitro's final options before its build (a later
+ * module, an inline `defineRouteRules`); a page a prerender renders all the same answers an error
+ * the module turns into a build error (`checkPrerendered`).
  */
 export function checkStatic(
   nitro: {
@@ -617,46 +646,41 @@ export function checkStatic(
   domains: readonly unknown[] | undefined,
 ): void {
   if (!domains?.length) return;
-  // the core's one static-build code, the setting named (`why` documents each case here)
-  const fail = (where: string, _why: string) =>
-    checkStaticBuild(domains, "@comvi/nuxt", "comvi.", where);
+  const fail = (where: string, why: string) => {
+    throw routeError("domain_shared_render", where, `: ${why} Remove the rule, or the domains.`);
+  };
+  const prerendered = "a prerendered page is one host's answer.";
   const page = (nitro.prerender?.routes ?? []).find((r) => !notPage(r));
-  if (page)
-    fail(
-      `\`nitro.prerender.routes\` has "${page}"`,
-      "a prerendered page would serve one host's answer to every domain.",
-    );
+  if (page) fail(`\`nitro.prerender.routes\` has "${page}"`, prerendered);
   if (nitro.prerender?.crawlLinks)
     fail("`nitro.prerender.crawlLinks`", "the crawler prerenders the pages it finds for one host.");
   for (const [path, rule] of Object.entries(nitro.routeRules ?? {})) {
     if (!rule || notPage(path)) continue;
-    if (rule.prerender)
-      fail(
-        `\`routeRules["${path}"].prerender\``,
-        "a prerendered page would serve one host's answer to every domain.",
-      );
-    for (const key of ["swr", "isr", "cache"])
+    if (rule.prerender) fail(`\`routeRules["${path}"].prerender\``, prerendered);
+    for (const key of ["swr", "isr", "cache", "static"])
       if (rule[key])
-        fail(
-          `\`routeRules["${path}"].${key}\``,
-          "a cached page is keyed by its path, so one domain's render would be served to every domain.",
-        );
+        fail(`\`routeRules["${path}"].${key}\``, "a cached page is keyed by its path.");
   }
 }
 
-/** The pages a prerender refused under domains (their status text, `use-hosts`'s), as the build error. */
+/**
+ * The pages a prerender refused under domains (their status text, `use-hosts`'s), as the build
+ * error: `domain_static` in a static build, else the prerender named.
+ */
 export function checkPrerendered(
   failed: readonly { route: string; error?: { statusMessage?: string } }[],
   refused: string,
+  isStatic: boolean,
 ): void {
   const bad = failed.filter((r) => r.error?.statusMessage?.includes(refused)).map((r) => r.route);
-  if (bad.length)
-    checkStaticBuild(
-      ["prerender"],
-      "@comvi/nuxt",
-      "comvi.",
-      `\`nitro.prerender\` of ${bad.join(", ")}`,
-    );
+  if (!bad.length) return;
+  const where = `\`nitro.prerender\` of ${bad.join(", ")}`;
+  if (isStatic) checkStaticBuild(["prerender"], "@comvi/nuxt", "comvi.", where);
+  throw routeError(
+    "domain_shared_render",
+    where,
+    ": a prerendered page is one host's answer. Remove the page from the prerender, or the domains.",
+  );
 }
 
 /**
@@ -679,7 +703,7 @@ export function checkRouterSlash(
 }
 
 /**
- * Fix round N2: `locales` (non-empty) and `defaultLocale` are required in the options Nuxt has
+ * `locales` (non-empty) and `defaultLocale` are required in the options Nuxt has
  * merged from the app and its layers (`nuxt.config`'s `comvi` is `Partial`, so the type cannot
  * say so); a missing one is a build error, never a warning or a silent `"en"`.
  */
@@ -757,7 +781,7 @@ export function checkLayerOptions(layers: readonly NuxtLayer[]): void {
 }
 
 /**
- * The locales with unprefixed records in the route table (design note C.1), the first one's
+ * The locales with unprefixed records in the route table, the first one's
  * records first: every locale under `never` (the default first); otherwise the default where
  * its URL may go without its prefix (`prefixUse` 0 or 2: `as-needed`, `prefix-and-default`).
  */
@@ -767,7 +791,7 @@ export function sharedLocales(
   if (!hasPrefixes(o.localePrefix))
     return [o.defaultLocale, ...o.locales.filter((l) => l !== o.defaultLocale)];
   if (prefixUse(o.localePrefix, true) === 1) return [];
-  // 5.4: the top default, then each domain's default (the core's `U`): "Nuxt: the route table
+  // the top default, then each domain's default (the core's `U`): "Nuxt: the route table
   // does not depend on the host, so every locale that is a default on one domain needs both
   // routes" (the plan, revision 10).
   return (
@@ -778,7 +802,7 @@ export function sharedLocales(
 }
 
 /**
- * A prefixed clone of the locale's records (C.1): its URL may carry its prefix (1 or 2); with
+ * A prefixed clone of the locale's records: its URL may carry its prefix (1 or 2); with
  * domains every locale's may (a default on one domain is prefixed on another).
  */
 const prefixedClone = (o: RouteOptions, locale: string): boolean =>
@@ -791,6 +815,18 @@ export interface GenerateState {
   sources?: NuxtPage[];
   generated?: WeakSet<NuxtPage>;
 }
+
+/**
+ * `U` of the routing contract, the core's own list: every locale under `never`; with domains, the
+ * top default and each domain's default where they have an unprefixed URL; none otherwise. The
+ * module writes it into `#build/comvi.pathnames-data` and builds the table with it.
+ */
+export const unprefixedOf = (
+  o: Pick<RouteOptions, "locales" | "defaultLocale" | "localePrefix" | "domains">,
+): readonly string[] =>
+  (o.domains && domainsUnprefixed(o.localePrefix, o.locales, o.defaultLocale, o.domains)) ??
+  unprefixedLocales(o.localePrefix, o.locales) ??
+  [];
 
 /** The source set of a pass. */
 function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
@@ -816,7 +852,8 @@ function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
   const attach = (list: NuxtPage[], parent: string): NuxtPage[] =>
     list.map((p) => {
       const path = join(parent, p.path);
-      const extra = (added.get(path) ?? []).filter(
+      // An index child has its parent's path: the parent takes what was added there.
+      const extra = (p.path === "" ? [] : (added.get(path) ?? [])).filter(
         (c) => !(p.children ?? []).some((own) => own.path === c.path && own.name === c.name),
       );
       const children = p.children ? attach(p.children, path) : undefined;
@@ -828,7 +865,7 @@ function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
 }
 
 /**
- * The route table for `always` and `as-needed` with a map (C.1–C.3), in place of `pages`'
+ * The route table for `always` and `as-needed` with a map, in place of `pages`'
  * contents; returns the effective map and the name table.
  */
 export function generateRoutes(
@@ -837,13 +874,11 @@ export function generateRoutes(
   state: GenerateState,
 ): { map: PathnamesMap; tables: RouteTables } {
   const { locales, defaultLocale, localePrefix } = o;
-  const input = sourceSet(pages, state).filter((p) => !isLocaleRoute(p));
+  const input = sourceSet(pages, state);
+  checkLocalePages(input);
   state.sources = input;
   checkPrefixHeads(input, prefixHeads(o));
-  const unprefixed =
-    (o.domains && domainsUnprefixed(localePrefix, locales, defaultLocale, o.domains)) ??
-    unprefixedLocales(localePrefix, locales) ??
-    [];
+  const unprefixed = unprefixedOf(o);
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
   const c = compilePathnames(map, true)!;
@@ -884,7 +919,7 @@ export function generateRoutes(
     // A relative target is read against the source record; the suffix is split off before
     // the prefix; a leading run of slashes left by the split is one slash (A6).
     const local = (href: string) => {
-      if (isExternal(href)) return href;
+      if (isExternalTarget(href)) return href;
       const url = new URL(href, "http://x" + from);
       const rest = splitLocalePrefix(url.pathname, locales, o.localePrefixes).rest.replace(
         /^[/\\]+/,
@@ -902,7 +937,7 @@ export function generateRoutes(
     return redirect;
   };
   const clone = (s: Source, locale: string, prefix: string): NuxtPage | undefined => {
-    // A locale `false` gets no route of the page (5.3).
+    // A locale `false` gets no route of the page.
     const entry = s.template === undefined || s.template === "/" ? undefined : map[s.template];
     if (entry && entry[locale] === false) return;
     const { path, key, readable } = pathIn(s.path, locale, prefix);
@@ -916,7 +951,9 @@ export function generateRoutes(
       tables.names.push([name, [source, key ?? "", locale]]);
     }
     const alias = toArray(s.page.alias).map((a) =>
-      typeof a !== "string" || isExternal(a) ? a : pathIn(join(s.parent, a), locale, prefix).path,
+      typeof a !== "string" || isExternalTarget(a)
+        ? a
+        : pathIn(join(s.parent, a), locale, prefix).path,
     );
     // A literal outside ASCII is registered encoded and, as an alias, readable: probe #4 saw
     // Nuxt 3.7.0 hand vue-router the DECODED path and Nuxt 4 the encoded one, on the same
@@ -939,7 +976,7 @@ export function generateRoutes(
     state.generated!.add(page);
     return page;
   };
-  // A page `false` (5.3) is ONE record at its key path in every mode, never cloned: an
+  // A page `false` is ONE record at its key path in every mode, never cloned: an
   // unprefixed record of the map (case-sensitive, the core's first-segment and tail rules),
   // named by its source name, its alias and redirect as written.
   const outside = (s: Source): NuxtPage => {
@@ -951,7 +988,7 @@ export function generateRoutes(
       path: keyToRoutePath(key, true, heads, false),
       meta: { ...s.page.meta, comvi: { src: s.path, locale: defaultLocale, key } },
       sensitive: true,
-      // A section outside i18n (fix S7): its child pages, absolute, are outside it too.
+      // A section outside i18n: its child pages, absolute, are outside it too.
       ...(s.children.length ? { children: s.children.map(outside) } : {}),
     } as NuxtPage;
     state.generated!.add(page);
@@ -960,7 +997,7 @@ export function generateRoutes(
   const clones: [Source, NuxtPage][] = [];
   const out: NuxtPage[] = [];
   for (const s of roots) if (s.template && map[s.template] === false) out.push(outside(s));
-  // Design note C.1, host-independent, by the core's policy (`prefixUse`): a prefixed clone for
+  // host-independent, by the core's policy (`prefixUse`): a prefixed clone for
   // every locale whose URL may carry its prefix (the default under `prefix-and-default` too);
   // unprefixed records for the locales that may go without one (`shared`: the default, every
   // locale under `never`), the first one's records, then each other locale's where its paths
@@ -1000,12 +1037,13 @@ export function generateRoutes(
   }
   // Where several locales share the unprefixed table, a cloned root's children keep no copy of
   // a path already in it (its child of the same path in an earlier locale answers it): no dead
-  // record (fix N6).
+  // record. Only a path an EARLIER root took counts: an index child has its own parent's path.
   if (shared.length > 1) {
     const taken = new Set<string>();
+    const aliases = new Set<string>();
     const dropped = new Set<string>();
-    const prune = (page: NuxtPage, root: boolean): boolean => {
-      if (!root && taken.has(page.path)) {
+    const prune = (page: NuxtPage, root: boolean, before: ReadonlySet<string>): boolean => {
+      if (!root && before.has(page.path)) {
         const drop = (p: NuxtPage) => {
           if (p.name) dropped.add(p.name);
           (p.children ?? []).forEach(drop);
@@ -1014,10 +1052,17 @@ export function generateRoutes(
         return false;
       }
       taken.add(page.path);
-      if (page.children) page.children = page.children.filter((c) => prune(c, false));
+      // An alias an earlier record has is dead here (the first record answers it).
+      if (page.alias !== undefined) {
+        const own = [page.alias].flat().filter((a) => typeof a !== "string" || !aliases.has(a));
+        for (const a of own) if (typeof a === "string") aliases.add(a);
+        if (own.length) page.alias = Array.isArray(page.alias) || own.length > 1 ? own : own[0];
+        else delete page.alias;
+      }
+      if (page.children) page.children = page.children.filter((c) => prune(c, false, before));
       return true;
     };
-    for (const page of unprefixedClones) prune(page, true);
+    for (const page of unprefixedClones) prune(page, true, new Set(taken));
     tables.names = tables.names.filter(([name]) => !dropped.has(name));
   }
   // Redirects last: a `{ name }` target needs every clone's name. A child switched off in

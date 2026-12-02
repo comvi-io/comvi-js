@@ -4,6 +4,7 @@
  * checked by the shared grammar (and throws `later` with `localePrefix: "never"` until
  * lot C1). Layers (5.10): `layers.test.ts`.
  */
+import { PREFIX_AND_DEFAULT } from "./modes";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,17 @@ vi.mock("../src/runtime/_vendor/locale-routing", async (importOriginal) => {
   const core = await importOriginal<typeof import("../src/runtime/_vendor/locale-routing")>();
   return { ...core, checkRoutingOptions: vi.fn(core.checkRoutingOptions) };
 });
+
+/** The routing options the module baked into `#build/comvi.routing` (its last setup). */
+async function baked(): Promise<Record<string, unknown>> {
+  const { addTemplate } = await import("@nuxt/kit");
+  const call = vi
+    .mocked(addTemplate)
+    .mock.calls.filter(([t]) => (t as { filename: string }).filename === "comvi.routing.mjs")
+    .at(-1)!;
+  const text = String((call[0] as { getContents: () => string }).getContents());
+  return JSON.parse(text.slice(text.indexOf("=") + 1).replace(/;\s*$/, ""));
+}
 
 const nuxtStub = (layers: unknown[] = []) =>
   ({
@@ -79,10 +91,16 @@ describe("comvi keys (2.1)", () => {
     );
   });
 
+  it("owner 02.12: the old spelling prefix_and_default is rejected, naming the new one", async () => {
+    await expect(setup({ localePrefix: "prefix_and_default" })).rejects.toThrow(
+      '"prefix-and-default"',
+    );
+  });
+
   it("prefix-and-default builds (lot D1, 5.11)", async () => {
-    await expect(setup({ localePrefix: "prefix-and-default" })).resolves.toBeUndefined();
+    await expect(setup({ localePrefix: PREFIX_AND_DEFAULT })).resolves.toBeUndefined();
     await expect(
-      setup({ localePrefix: "prefix-and-default", pathnames: { "/about": { de: "/ueber-uns" } } }),
+      setup({ localePrefix: PREFIX_AND_DEFAULT, pathnames: { "/about": { de: "/ueber-uns" } } }),
     ).resolves.toBeUndefined();
   });
 
@@ -102,7 +120,7 @@ describe("comvi keys (2.1)", () => {
 
   it("pathnames is checked by the shared grammar first", async () => {
     await expect(setup({ pathnames: { "/about/": { de: "/ueber-uns" } } })).rejects.toThrow(
-      '[@comvi/nuxt] `pathnames["/about/"]` must not end with "/".',
+      '[@comvi/nuxt] `comvi.pathnames["/about/"]` must not end with "/".',
     );
   });
 
@@ -155,7 +173,7 @@ describe("comvi.trailingSlash (5.7, lot D2)", () => {
       { locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC", trailingSlash: value },
       nuxt,
     );
-    expect(nuxt.options.runtimeConfig.public.comvi.trailingSlash).toBe(value);
+    expect((await baked()).trailingSlash).toBe(value);
   });
 
   it("unset: absent from the runtime config (as written)", async () => {
@@ -166,7 +184,7 @@ describe("comvi.trailingSlash (5.7, lot D2)", () => {
       setup(options: unknown, nuxt: unknown): Promise<void>;
     };
     await definition.setup({ locales: ["en"], defaultLocale: "en", timeZone: "UTC" }, nuxt);
-    expect("trailingSlash" in nuxt.options.runtimeConfig.public.comvi).toBe(false);
+    expect("trailingSlash" in (await baked())).toBe(false);
   });
 
   it("anything but a boolean is invalid_value", async () => {
@@ -229,7 +247,7 @@ describe("comvi.redirectStatusCode (5.9, lot D2)", () => {
       { locales: ["en"], defaultLocale: "en", timeZone: "UTC", redirectStatusCode: code },
       nuxt,
     );
-    expect(nuxt.options.runtimeConfig.public.comvi.redirectStatusCode).toBe(code);
+    expect((await baked()).redirectStatusCode).toBe(code);
   });
 
   it.each([300, 200, "308"])("%j is invalid_value", async (code) => {
@@ -277,7 +295,7 @@ describe("locales repeated after layers merge (2.1)", () => {
       },
       nuxt,
     );
-    const { locales, localeObjects } = nuxt.options.runtimeConfig.public.comvi;
+    const { locales, localeObjects } = await baked();
     expect(locales).toEqual(["en", "de"]);
     expect(localeObjects).toEqual({ en: { code: "en", name: "English" }, de: { code: "de" } });
   });
@@ -310,7 +328,7 @@ describe("explicitly off is not a later key (review item 11)", () => {
   });
 });
 
-describe("runtimeConfig.public.comvi overrides are checked too (review item 12)", () => {
+describe("review R2d S4: runtime config is not read; every option is baked at build", () => {
   const withRuntime = async (comvi: Record<string, unknown>) => {
     const definition = (await import("../src/module")).default as unknown as {
       setup(options: unknown, nuxt: unknown): Promise<void>;
@@ -320,39 +338,25 @@ describe("runtimeConfig.public.comvi overrides are checked too (review item 12)"
     return definition.setup({ locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC" }, nuxt);
   };
 
-  it("a redirectOn typo in the runtime override is an error, not root", async () => {
-    await expect(withRuntime({ localeDetection: { redirectOn: "typo" } })).rejects.toThrow(
-      '[@comvi/nuxt] `runtimeConfig.public.comvi.localeDetection.redirectOn` must be one of "root", "all".',
-    );
-  });
+  it.each([{ localePrefix: "always" }, { defaultLocale: "de" }, {}])(
+    "runtimeConfig.public.comvi %j is a build error naming the place to set it",
+    async (comvi) => {
+      await expect(withRuntime(comvi)).rejects.toThrow(
+        "[@comvi/nuxt] `runtimeConfig.public.comvi` is not read: the module's options are fixed at build time. Set them under `comvi` in nuxt.config.",
+      );
+    },
+  );
 
-  it("an unknown top-level field of the override is an error", async () => {
-    await expect(withRuntime({ extraPublicField: 1 })).rejects.toThrow(
-      "[@comvi/nuxt] `runtimeConfig.public.comvi.extraPublicField` is not an option.",
-    );
-  });
-
-  it("a valid override builds", async () => {
-    await expect(
-      withRuntime({ localeDetection: { redirectOn: "all" }, localeCookie: { name: "x" } }),
-    ).resolves.toBeUndefined();
-  });
-});
-
-describe("the runtime-config override accepts prefix-and-default (D1 integration)", () => {
-  // The check passes it (it threw `later` before the integration); the mode the module writes is
-  // `comvi.localePrefix`, as for every mode: the route table is built from it at build time.
-  it("builds; the module's own mode is the one written", async () => {
+  it("the module writes no runtime config; the routing is a generated module", async () => {
     const definition = (await import("../src/module")).default as unknown as {
       setup(options: unknown, nuxt: unknown): Promise<void>;
     };
-    const nuxt = nuxtStub() as unknown as {
-      options: { runtimeConfig: { public: { comvi?: Record<string, unknown> } } };
-    };
-    nuxt.options.runtimeConfig.public = { comvi: { localePrefix: "prefix-and-default" } };
-    await expect(
-      definition.setup({ locales: ["en", "de"], defaultLocale: "en", timeZone: "UTC" }, nuxt),
-    ).resolves.toBeUndefined();
-    expect(nuxt.options.runtimeConfig.public.comvi!.localePrefix).toBe("as-needed");
+    const nuxt = nuxtStub() as unknown as { options: { runtimeConfig: { public: object } } };
+    await definition.setup(
+      { locales: ["en", "de"], defaultLocale: "de", timeZone: "UTC", localePrefix: "always" },
+      nuxt,
+    );
+    expect(nuxt.options.runtimeConfig.public).toEqual({});
+    expect(await baked()).toMatchObject({ defaultLocale: "de", localePrefix: "always" });
   });
 });

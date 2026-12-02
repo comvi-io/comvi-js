@@ -698,8 +698,8 @@ test("11: SEO: canonical, hreflang alternates and og:locale on the server render
   const html = await (await get(request, "/uk/admin")).text();
   expect(html).toMatch(/<link rel="canonical" href="https:\/\/example.com\/uk\/admin">/);
   for (const [lang, href] of [
-    ["en-US", "/admin"],
-    ["uk-UA", "/uk/admin"],
+    ["en", "/admin"],
+    ["uk", "/uk/admin"],
     ["de-AT", "/de-AT/admin"],
     ["x-default", "/admin"],
   ])
@@ -925,13 +925,13 @@ const NUXT_VERSION: string = JSON.parse(
 ).version;
 
 test("18: a translated error page is unchanged", async ({ page, request, errors }) => {
-  for (const [url, locale] of [
-    ["/boom", "en"],
-    ["/uk/boom", "uk"],
-    ["/xx/nope", "en"],
+  for (const [url, locale, status] of [
+    ["/boom", "en", 500],
+    ["/uk/boom", "uk", 500],
+    ["/xx/nope", "en", 404],
   ] as const) {
     const r = await get(request, url, { accept: "text/html" });
-    if (url === "/xx/nope") expect(r.status(), url).toBe(404);
+    expect(r.status(), url).toBe(status);
     expect(testText(await r.text(), "error-title"), url).toBe(catalog(locale)["home.title"]);
   }
   await page.goto("/xx/nope");
@@ -1164,9 +1164,9 @@ test("19b: pathnames, canonical and hreflang name each locale's own path of the 
   const html = await (await get(request, "/de/artikel/hello")).text();
   expect(html).toMatch(/<link rel="canonical" href="https:\/\/example.com\/de\/artikel\/hello">/);
   for (const [lang, href] of [
-    ["en-US", "/blog/hello"],
-    ["de-DE", "/de/artikel/hello"],
-    ["uk-UA", "/uk/blog/hello"],
+    ["en", "/blog/hello"],
+    ["de", "/de/artikel/hello"],
+    ["uk", "/uk/blog/hello"],
     ["x-default", "/blog/hello"],
   ])
     expect(html).toContain(
@@ -1175,7 +1175,7 @@ test("19b: pathnames, canonical and hreflang name each locale's own path of the 
   const about = await (await get(request, UK_ABOUT)).text();
   expect(about).toContain(`<link rel="canonical" href="https://example.com${UK_ABOUT}">`);
   expect(about).toContain(
-    '<link rel="alternate" hreflang="de-DE" href="https://example.com/de/ueber-uns">',
+    '<link rel="alternate" hreflang="de" href="https://example.com/de/ueber-uns">',
   );
 });
 
@@ -1353,16 +1353,16 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
     `<link rel="alternate" hreflang="${lang}" href="https://example.com${href}">`;
   const post = (await enter(request, "/post/hello")).html;
   expect(post).toContain('<link rel="canonical" href="https://example.com/post/hello">');
-  expect(post).toContain(link("de-DE", "/de/beitrag/hallo"));
-  expect(post).toContain(link("uk-UA", "/uk/post/pryvit"));
+  expect(post).toContain(link("de", "/de/beitrag/hallo"));
+  expect(post).toContain(link("uk", "/uk/post/pryvit"));
   // The page's own links come after its values; the layout's switch renders before them on
   // the server (the named limit): the untranslated slug until hydration.
   expect(testAttr(post, "page-switch-de", "href")).toBe("/de/beitrag/hallo");
   expect(testAttr(post, "page-link-uk", "href")).toBe("/uk/post/pryvit");
   expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hello");
   const promo = (await enter(request, "/promo")).html;
-  expect(promo).not.toContain('hreflang="de-DE"');
-  expect(promo).toContain(link("uk-UA", "/uk/akciya"));
+  expect(promo).not.toContain('hreflang="de"');
+  expect(promo).toContain(link("uk", "/uk/akciya"));
   const inert = /<a\b[^>]*data-testid="promo-de"[^>]*>/.exec(promo)?.[0] ?? "";
   expect(inert).toContain('role="link"');
   expect(inert).toContain('aria-disabled="true"');
@@ -1380,7 +1380,7 @@ test("21b2: useLocaleParams is per request: concurrent renders with an await bef
   const urls = Array.from({ length: 20 }, (_, i) => (i % 2 ? "/post/hello" : "/post/world"));
   const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
   pages.forEach((html, i) => {
-    const de = /<link rel="alternate" hreflang="de-DE" href="([^"]*)">/.exec(html)?.[1];
+    const de = /<link rel="alternate" hreflang="de" href="([^"]*)">/.exec(html)?.[1];
     expect([urls[i], de]).toEqual([
       urls[i],
       `https://example.com/de/beitrag/${urls[i] === "/post/hello" ? "hallo" : "welt"}`,

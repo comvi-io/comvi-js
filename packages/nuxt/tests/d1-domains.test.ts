@@ -20,7 +20,6 @@ import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
 import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -172,13 +171,6 @@ describe("5.4 helpers: the destination first, then the prefix by its default", (
     expect(useLocaleRoute()("/about", "de")?.path).toBe("/de/ueber");
   });
 
-  it("useRouteConfig().getPathname", () => {
-    onPage("a.test", "en", "about", "/about");
-    expect(useRouteConfig().getPathname({ locale: "fr", href: "/x" })).toBe(
-      "https://c.test:8080/x",
-    );
-  });
-
   it("<NuxtLinkLocale> to a locale on another domain: an external absolute link", () => {
     onPage("a.test", "en", "about", "/about");
     const away = mount(NuxtLinkLocale, { props: { to: "/about", locale: "fr" } });
@@ -195,7 +187,7 @@ describe("5.4 helpers: the destination first, then the prefix by its default", (
 
   it("useLocaleHead: canonical and hreflang on each locale's home, absolute (x-default the top default's)", () => {
     onPage("b.test", "de", "about___de___default", "/ueber");
-    const head = useLocaleHead({ baseUrl: "https://ignored.test" }).value as {
+    const head = useLocaleHead({ origin: "https://ignored.test" }).value as {
       link: Array<Record<string, string>>;
     };
     expect(head.link).toEqual([
@@ -413,6 +405,15 @@ describe("fix round B1/S6: the host on a render no domain asked for", () => {
     expect(useState("comvi:host").value).toBe("");
   });
 
+  it("no Host at all under domains: a warning in production too (a cache wrapper rendered the page)", () => {
+    onPage("a.test", "en", "about", "/about");
+    setMockRequestHeaders({});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    useLocalePath()("/about", "de");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("no `Host` header");
+  });
+
   it("development warns once a page renders for a host that is no domain", () => {
     onPage("evil.test", "en", "about", "/about");
     vi.stubGlobal("__COMVI_TEST_DEV__", true);
@@ -448,9 +449,8 @@ describe("fix round S1: useLocaleHead with domains, a page off the map with useL
     });
     useLocaleParams({ de: { item: "x-de" }, en: { item: "x-en" }, fr: { item: "x-fr" } });
   };
-  const links = (baseUrl?: string) =>
-    (useLocaleHead(baseUrl ? { baseUrl } : {}).value as { link: Array<Record<string, string>> })
-      .link;
+  const links = (origin?: string) =>
+    (useLocaleHead(origin ? { origin } : {}).value as { link: Array<Record<string, string>> }).link;
 
   it("canonical and every hreflang on each locale's home, prefixed by that home's default", () => {
     shop("b.test");
@@ -464,12 +464,12 @@ describe("fix round S1: useLocaleHead with domains, a page off the map with useL
   });
 
   it.each(["evil.test", "b.test@evil.test", "", "a.test"])(
-    "no head URL takes its origin from the request (Host %j), with or without baseUrl",
+    "no head URL takes its origin from the request (Host %j), with or without origin",
     (host) => {
-      for (const baseUrl of [undefined, "https://example.com"]) {
+      for (const given of [undefined, "https://example.com"]) {
         shop(host);
         const configured = new Set(DOMAINS.map((d) => "https://" + d.domain));
-        const all = links(baseUrl).map((l) => new URL(l.href).origin);
+        const all = links(given).map((l) => new URL(l.href).origin);
         expect(all.length).toBeGreaterThan(0);
         for (const origin of all) expect(configured).toContain(origin);
       }
@@ -521,14 +521,9 @@ describe("fix round S4: mutants the matrix let live", () => {
 
   it("(d) useTranslation reads the request path's custom prefix", async () => {
     setComviOptions({}, () => ({ loader: async () => ({}) }));
-    setNitroRuntimeConfig({
-      public: {
-        comvi: {
-          ...mockRuntimeConfig.public.comvi,
-          locales: LOCALES,
-          localePrefixes: { fr: "/francais" },
-        },
-      },
+    Object.assign(mockRuntimeConfig.public.comvi, {
+      locales: LOCALES,
+      localePrefixes: { fr: "/francais" },
     });
     const event = { path: "/francais/x", headers: { host: "x.test" }, context: {} };
     expect((await useTranslation(event as never)).locale).toBe("fr");
@@ -547,5 +542,30 @@ describe("the payload carries the matched configured domain, never the request's
     useLocalePath()("/about", "de");
     expect(useState("comvi:host").value).toBe(stored);
     expect(JSON.stringify(useState("comvi:host").value)).not.toContain("evil");
+  });
+});
+
+describe("owner 02.12, case 8: the cookie rule with domains", () => {
+  it("the cookie's locale served by another host: hasUrl asks at that locale's home; the page has a URL there, so this host's prefixed URL writes as before, on this host only", async () => {
+    setMockCookie("comvi_locale", "fr");
+    expect(
+      await visit("a.test", "/de/ueber", { headers: { "sec-fetch-dest": "document" } }),
+    ).toMatchObject({ location: null, cookie: "de", external: false });
+  });
+
+  it("the page with no URL in the cookie's locale on any host keeps it (a map where fr is off is refused for a domain default, so the rule meets it through `keepsCookie` alone)", async () => {
+    const { keepsCookie } = await import("./mocks/comvi-pathnames");
+    const pages = PAGES();
+    const { map, tables } = generateRoutes(pages, OPTIONS, {});
+    setPathnames(structuredClone(map), { unprefixed: U, names: tables.names });
+    setHosts({ domains: DOMAINS }, true);
+    const config = {
+      locales: LOCALES,
+      defaultLocale: "en",
+      localePrefix: "as-needed" as const,
+      destOf: (l: string) => (l === "fr" ? "https://c.test:8080" : undefined),
+    };
+    const page = { key: "/about", captures: {} } as never;
+    expect(keepsCookie("de", "fr", page, config as never)).toBe(false);
   });
 });

@@ -28,6 +28,9 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22 or newer
 ```
 
+The server side is verified on Nitro's Node presets (`node-server`, and `nuxt generate`); edge
+presets are not verified.
+
 `@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
 version. It has two entry points:
 
@@ -64,14 +67,24 @@ export default defineNuxtConfig({
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
 fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
 
-The functions go to `comvi.i18n.ts` next to it. A dynamic import returns a module, so the loader
-returns its `default`, the catalog. Catalogs are nested or flat JSON, `locales/<ns>/<locale>.json`:
+The functions go to `comvi.i18n.ts` next to it. Catalogs are nested or flat JSON,
+`locales/<ns>/<locale>.json`. Name each one in a static import: the same file is bundled for the
+browser, the server render and Nitro routes, and Nitro does not bundle an import whose path is
+built at runtime (``import(`./locales/${ns}/${locale}.json`)`` works in pages only). A dynamic
+import returns a module, so the loader returns its `default`, the catalog; a pair with no entry
+rejects:
 
 ```ts title="comvi.i18n.ts" check=group=nuxt-app
 import { defineI18nOptions } from "@comvi/nuxt/i18n";
 
+const catalogs = {
+  "default/en": () => import("./locales/default/en.json"),
+  "default/uk": () => import("./locales/default/uk.json"),
+};
+
 export default defineI18nOptions(() => ({
-  loader: async (locale, ns) => (await import(`./locales/${ns}/${locale}.json`)).default,
+  loader: async (locale, ns) =>
+    (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
 }));
 ```
 
@@ -87,13 +100,39 @@ const switchLocalePath = useSwitchLocalePath();
 </template>
 ```
 
+A catalog is `locales/<ns>/<locale>.json`, `default` included (`locales/default/en.json`). Other
+Comvi READMEs keep the `default` catalog at `<locale>.json`: both layouts are valid, and the CLI
+reads either, but keep one per app (`en.json` beside `default/en.json` is the same catalog twice,
+which the CLI refuses). A plural is an ICU message:
+
+```json title="locales/default/en.json"
+{ "cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}" }
+```
+
+`t("cart", { count: 0 })` is `Your cart is empty`, `t("cart", { count: 1 })` is `1 item` and
+`t("cart", { count: 5 })` is `5 items`. A language switcher lists `useLocales()`:
+
+```vue title="app/components/LocaleSwitcher.vue" check=group=nuxt-app
+<script setup lang="ts">
+const locales = useLocales();
+const switchLocalePath = useSwitchLocalePath();
+</script>
+
+<template>
+  <NuxtLink v-for="l in locales" :key="l.code" :to="switchLocalePath(l.code)">
+    {{ l.name ?? l.code }}
+  </NuxtLink>
+</template>
+```
+
 `<T i18n-key="terms" :components="{ b: 'strong' }">` renders a message with markup: a tag renders
 through its `components` entry, else through a slot of its name (`<template #link="{ children }">`),
 else as its inner text, and a param is always text
 ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). Switching the language is a
 navigation: the URL, the text, the cookie and `<html lang dir>` move together, and the old text
 stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
-translates with the same options.
+translates with the same options; a namespace that fails to load there throws (the route answers
+500 with the loader's error), in production too.
 
 ## Typed keys
 
@@ -298,8 +337,20 @@ mode, the default locale's included (`/en/about`; `/de/about` under `never`), wh
 choice and redirects to the public path; the locale on screen gets its public path. An
 unknown `comvi` key is a build error. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
-`useLocaleHead()` adds canonical, hreflang and `og:locale`
-([Nuxt guide](https://comvi.io/docs/i18n/nuxt)).
+`useLocaleHead({ origin })` adds canonical, hreflang and `og:locale` (it calls `useHead()` itself;
+call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`); without it,
+the `comvi.alternateLinks.origin`; with neither, no canonical and no hreflang (a development
+warning says so), because the request's own host could be set by any client. With `domains` each
+URL is on its locale's domain. `useLocales()` lists the configured locales (each `{ code, name?,
+language?, dir? }`) for a language switcher
+([Nuxt guide](https://comvi.io/docs/i18n/nuxt)). A locale object's `language` (`{ code: "en",
+language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
+header, is the locale's code.
+
+Every `comvi` option is fixed at build time: the route table is built from them, and the module
+bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
+variable does not change them; set `comvi.*` in `nuxt.config.ts` and build again. Setting
+`runtimeConfig.public.comvi` is a build error.
 
 ### Trailing slash and redirect status
 
@@ -334,7 +385,7 @@ writes no cookie; every other routing redirect is 307. One rule decides it:
 | `/ueber-uns` → `/about` under `as-needed`                                                                                                                   | the default an unprefixed path names | `redirectStatusCode` |
 | `/en/about` → `/about`, any prefix under `never` (a named switch lands there)                                                                               | the prefix, dropped                  | 307                  |
 | `/` → `/de`, `/about` → `/de/about` under `always` or `redirectOn: "all"`                                                                                   | the cookie, a header or the query    | 307                  |
-| a page switched off in the cookie's locale → another locale (5.3)                                                                                           | the sources again                    | 307                  |
+| a page switched off in the cookie's locale → another locale                                                                                                 | the sources again                    | 307                  |
 | `/nachrichten/sale` → `/news/sale`: a page outside i18n reached by another unprefixed spelling of its own URL (with a prefix, `/de/news/sale`, it is a 404) | as the request's locale was chosen   | by that locale       |
 
 A redirect whose locale the path names and whose target keeps that prefix writes no cookie: the
@@ -351,8 +402,9 @@ default, `python -m http.server`) first redirects to `/about/` (one more request
 
 ## Localized pathnames
 
-`pathnames` gives a page its own path in a locale. The key is the page's path as its file names it
-(`pages/blog/[slug].vue` is `/blog/[slug]`); a locale without a value keeps the key's path:
+`pathnames` gives a page its own path in a locale. The key is the page's route path as a template
+(`pages/blog/[slug].vue` is `/blog/[slug]`; a page with `definePageMeta({ path })` is keyed by that
+path, and its file's path is no key); a locale without a value keeps the key's path:
 
 ```ts title="nuxt.config.ts"
 export default defineNuxtConfig({
@@ -392,20 +444,28 @@ so its params carry over; canonical and hreflang name each locale's own path, an
 that path is another page's gets no alternate. Under `localePrefix: "never"` one URL serves every
 locale: `useLocaleHead()` writes the canonical and no hreflang.
 
-The module checks the map against your pages at build time, and stops the build when:
+The module checks your pages and options at build time (the map's checks only with a map), and
+stops the build when:
 
-- a key names no page;
-- a route name ends in `___<locale>` or `___default` (the names the module gives its routes):
-  rename it with `definePageMeta({ name })`;
-- two pages have one route name (`p/[id].vue` and `p/[[id]].vue`): name one of them;
-- an `alias` of any page matches the map's paths, or starts with a locale code;
+- a key names no page (`missing_page`);
+- a page has a parameter named `locale` (`[locale].vue`, a `[locale]/` directory), with or
+  without a map (`locale_page`): the module adds each locale's prefix itself;
+- a page's path begins with a locale's prefix or code (`prefix_page`), or a locale's prefix is
+  one the middleware leaves alone, `api` or `_nuxt` (`prefix_reserved`), with or without a map;
+- a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
+  `name_suffix`): rename it with `definePageMeta({ name })`;
+- two pages have one route name (`p/[id].vue` and `p/[[id]].vue`, `duplicate_name`): name one of
+  them;
+- an `alias` of any page matches the map's paths (`alias_overlap`), or starts with a locale code
+  (`alias_locale`);
 - a page outside the map overlaps it and, listed, breaks one of the rules above (`listed_page`);
 - a page the module cannot read as a template (`post-[id].vue`, a `path` with a custom pattern)
   could match the map's URLs (`unsupported_page`): give it whole-segment parameters;
-- a root optional page (`[[x]].vue`) sits beside the map: write `[x].vue`;
+- a root optional page (`[[x]].vue`) sits beside the map (`root_optional`): write `[x].vue`;
 - Nuxt does not scan page meta (3.7–3.9, or `experimental.scanPageMeta: false`) and a page sets
-  `name`, `path`, `alias` or `redirect` in `definePageMeta`;
-- `experimental.early404` is on: Nitro would answer `/de/about` with a 404 before the redirect;
+  `name`, `path`, `alias` or `redirect` in `definePageMeta` (`page_meta`);
+- `experimental.early404` is on (`early404`): Nitro would answer `/de/about` with a 404 before the
+  redirect;
 - a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
   page with child pages is `false` in one locale (`false_nested`): nested pages share their
   parent's route, so a section leaves i18n whole or not at all;
@@ -462,9 +522,12 @@ A locale `false` for a page:
 "all"` reads the same sources again, skipping `de` (here the default `en`), and writes no
   cookie (nor does the run of its redirect inside the same request or navigation); with no locale
   left the answer is 404 (in the locale first chosen). Accept-Language is read among the locales
-  where the page has a URL (`de,uk;q=0.5` with `de` off gives `uk`). Named limit: when the
-  reselection on a direct entry redirects to a prefixed URL (`/uk/…`), the browser's next request
-  is a new document load, which records `uk` in the cookie as any prefixed URL does;
+  where the page has a URL (`de,uk;q=0.5` with `de` off gives `uk`). A page that has no URL in the
+  visitor's language never changes their language cookie: opening `/uk/…` of it, after that
+  redirect or from any link, keeps `de`, and the next page is German again. A switch from
+  another locale of the same page (`/about` → `/uk/pro-nas` in the browser) writes it, whoever
+  made the link. Named limit: a switch link opened as a new document load (no JavaScript, a new
+  tab) has no page it comes from and keeps the cookie;
 - gives `""` from `useLocalePath()`, `useSwitchLocalePath()` and a named route, with no warning,
   and `undefined` from `useLocaleRoute()`: write `v-if="switchLocalePath('de')"`, or let
   `<NuxtLinkLocale :to="switchLocalePath(l)" :locale="l">` render the inert link (a `to` of `""`
@@ -522,14 +585,15 @@ params by name and the router builds the URL.
 
 ```vue title="pages/blog/[slug].vue"
 <script setup lang="ts">
-// The post's slug in the other locales, as your CMS returns it (a value, a ref or a getter).
-const slugs = { de: "hallo", uk: "pryvit" };
-useLocaleParams({ de: { slug: slugs.de }, uk: { slug: slugs.uk } });
+// The post's slug in every locale, as your CMS returns it (a value, a ref or a getter).
+const slugs = { en: "hello", de: "hallo", uk: "pryvit" };
+useLocaleParams({ en: { slug: slugs.en }, de: { slug: slugs.de }, uk: { slug: slugs.uk } });
 </script>
 ```
 
-The values are decoded; `undefined`, like a param a locale does not give, keeps the value on
-screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
+List every locale, the default included: a locale the values do not give keeps the value on
+screen, so on the German page an English link without `en` would carry the German slug. The values
+are decoded; `undefined`, like a param a locale does not give, keeps the value on screen. In development a value the page cannot use (a name its path does not have, `""`, `.`,
 `..`, a list for a single param) throws where you give it (`param_unknown`, `param_missing`,
 `param_value`, `param_kind`); in production that locale simply has no URL (the switch gives `""`,
 hreflang leaves it out).
@@ -569,7 +633,10 @@ that one locale alone has names that locale, before `Accept-Language` and also w
 off; a cookie wins over it (`/ueber-uns` with an `en` cookie redirects to `/about`). A switch
 carries the locale's prefix once (`/de/about`), which records the choice and redirects to the
 public path (`/ueber-uns`). Two pages may share a path across locales only as the same page: the
-build checks it. There is no hreflang.
+build checks it. There is no hreflang. A root `[slug].vue` or `[...slug].vue` beside any page
+the map renames is a build error under `never` (`listed_page` or `unprefixed_overlap`): it would
+answer the other locale's paths too. An app whose root is a catch-all (a CMS, city landing pages)
+keeps it under a prefix mode.
 
 Named limit: a path two locales share (`/artikel/[slug]` for `de` and `fr`) is one route, named
 after the first of them (`blog-slug___de___default`), so `useLocaleRoute()(…, "fr")` answers that
@@ -604,6 +671,9 @@ Each of these is a `comvi` key. The module adds the code of `domains` and `alter
 build only when the key is set; an app without them ships none of it.
 
 ### `prefix-and-default`
+
+Moving from @nuxtjs/i18n: it spells this mode with underscores (`prefix_and_default`); here it is
+kebab-case like `as-needed`, and the old spelling stops the build with a message naming this one.
 
 ```ts title="nuxt.config.ts"
 export default defineNuxtConfig({
@@ -696,9 +766,13 @@ Named limits:
 - The domain defaults share one table of URLs without a prefix, so a root `[slug].vue` or
   `[...slug].vue` beside a translated page is a build error, as under `never`.
 - A page is rendered for the host that asked. A page rendered once for every host stops the
-  build (`domain_static`): `nuxt generate`, a prerendered page (`nitro.prerender.routes`, the
-  crawler, `routeRules` `prerender`) and a cached one (`routeRules` `swr`, `isr`, `cache`). Server
-  routes may be prerendered and cached.
+  build: `nuxt generate` and a static preset (`domain_static`), a prerendered page
+  (`nitro.prerender.routes`, the crawler, `routeRules` `prerender`) or a cached one (`routeRules`
+  `swr`, `isr`, `cache`, `static`, inline `defineRouteRules` included) (`domain_shared_render`).
+  The module reads Nitro's options as they are just before its build, so a rule another module
+  adds is caught too. A cache it cannot see (outside Nitro) renders without a `Host`: such a
+  render works as without domains, and the server warns once. Server routes (`/api`) may be
+  prerendered and cached.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
   `X-Forwarded-Host` with `trustForwardedHost`.
 - With `domains`, a page may be `false` for a locale that is no domain's default; for the top
@@ -734,27 +808,29 @@ proxy buffer is 4 KB): a long path, or many locales (60 locales, about 6 KB), ge
 
 ### Build errors of these keys
 
-| Code                    | When                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prefix_value`          | a `localePrefixes` value is not one segment after `/`                                                                                      |
-| `prefix_taken`          | a prefix is another locale's code or prefix (without case)                                                                                 |
-| `page_not_object`       | `localePrefixes` is not an object of locales                                                                                               |
-| `domain_entry`          | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                       |
-| `domain_host`           | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                        |
-| `domain_duplicate`      | two entries have one host (without case)                                                                                                   |
-| `domain_missing`        | a locale is in no domain                                                                                                                   |
-| `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                |
-| `domain_static`         | a page rendered once for every host with `domains`: `nuxt generate`, a prerendered or cached page                                          |
-| `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                        |
-| `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                     |
-| `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                           |
-| `later`                 | `domains[].localePrefix`: a prefix mode per domain is not available yet                                                                    |
-| `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                     |
-| `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                        |
-| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`)                                                                        |
-| `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port |
-| `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                   |
-| `layer_merge`           | `domains`, or one `localePrefixes` key, set in two layers                                                                                  |
+| Code                    | When                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prefix_value`          | a `localePrefixes` value is not one segment after `/`                                                                                                                 |
+| `prefix_taken`          | a prefix is another locale's code or prefix (without case)                                                                                                            |
+| `page_not_object`       | `localePrefixes` is not an object of locales                                                                                                                          |
+| `domain_entry`          | a `domains` entry is not `{ domain, defaultLocale, locales }`, or `locales` is empty                                                                                  |
+| `domain_host`           | a `domain` is not a host with an optional port (no scheme, path, `@`, the scheme's own port; non-ASCII in punycode)                                                   |
+| `domain_duplicate`      | two entries have one host (without case)                                                                                                                              |
+| `domain_missing`        | a locale is in no domain                                                                                                                                              |
+| `domain_default_false`  | a page is `false` for the top default or a domain's default                                                                                                           |
+| `domain_static`         | `domains` in a static build: `nuxt generate`, a static preset                                                                                                         |
+| `domain_shared_render`  | `domains` with a prerendered or cached page (`routeRules` `prerender`, `swr`, `isr`, `cache`, `static`; `nitro.prerender`)                                            |
+| `unknown_locale`        | a `domains` entry or a `localePrefixes` key names a locale that is not in `locales`                                                                                   |
+| `default_locale`        | a domain's `defaultLocale` is not one of its `locales`                                                                                                                |
+| `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                                                      |
+| `later`                 | `domains[].localePrefix`: a prefix mode per domain is not supported                                                                                                   |
+| `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                                                |
+| `prefix_page`           | a page's path begins with a locale's prefix or code                                                                                                                   |
+| `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`), in any app: a locale coded `api` needs a custom prefix                                           |
+| `locale_page`           | a page with a parameter named `locale` (`[locale].vue`, a `[locale]/` directory): the module adds the prefix itself                                                   |
+| `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
+| `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                                              |
+| `layer_merge`           | an array option (`locales`, `namespaces`, `localeDetection.order`, `domains`, …) or one `pathnames` or `localePrefixes` key set in two layers, even to the same value |
 
 ## Caching and security
 
@@ -789,9 +865,19 @@ value (`defaultLocale`, `trailingSlash`, `localeDetection.redirectOn`), and obje
 by field. Nuxt concatenates arrays, so an array from two layers would become a value neither
 layer wrote (`localeDetection.order: ["cookie"]` in the app plus a layer's order would detect by
 `Accept-Language` too): every array option (`locales`, `namespaces`, `fallbackLocale` as a list,
-`localeDetection.order`, `domains`) set in two layers stops the build (`layer_merge`, naming the layers);
-set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
+`localeDetection.order`, `domains`) set in two layers stops the build (`layer_merge`, naming the layers),
+even when both write the same list; set it in one layer. `comvi.pathnames` and `comvi.localePrefixes` keys merge across layers, each key from one layer. A layer's pages are pages of the app: `comvi.pathnames` can name them, and
 every build check above sees them.
+
+## What is public
+
+Public, and kept compatible: the `comvi` options, `comvi.i18n.ts` with `@comvi/nuxt/i18n`, the
+auto-imports (`useI18n`, `useFormat`, `useLocalePath`, `useSwitchLocalePath`, `useLocaleRoute`,
+`useLocaleHead`, `useLocaleParams`, `useLocales`, `useTranslation` in Nitro routes), `<T>`,
+`<NuxtLinkLocale>`, `$t`, `nuxtApp.$i18n` (the instance), the types exported from `@comvi/nuxt`,
+the build error codes, the `comvi_locale` cookie and the `x-comvi-catalog` header. Not public:
+`nuxtApp.payload.comvi` (the server's handover), the `#build/comvi.*` and `#comvi/*` modules the
+module generates, and its route middleware (global, registered as `comvi`; an app never names it).
 
 ## Limits
 
@@ -799,8 +885,19 @@ every build check above sees them.
 entries:
 
 - [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` and pass the result as a plain param.
-- [`routeRules` with `swr` are not supported for pages Comvi renders](https://comvi.io/docs/i18n/limitations#nuxt-swr).
-- [`isr`, `ssrStreaming`, non-Node Nitro presets and `nuxt generate` are not verified](https://comvi.io/docs/i18n/limitations#nuxt-unverified).
+- `routeRules` `swr` or `cache` on a page: Nitro renders it once, without the visitor's cookie,
+  `Accept-Language` or host, and serves that render to everyone until it expires; use them only
+  on a page whose URL names its locale (with `domains` they are a build error). The re-render a
+  stale page triggers is [not verified](https://comvi.io/docs/i18n/limitations#nuxt-swr).
+- [`isr` on a platform that honours it, `ssrStreaming` and non-Node Nitro presets (Cloudflare,
+  Vercel Edge, Netlify Edge) are not verified](https://comvi.io/docs/i18n/limitations#nuxt-unverified);
+  `nuxt generate` is (above).
+- A page whose locale comes from the cookie or `Accept-Language` (the root `/`, any unprefixed
+  URL under `always`, every URL under `never`) answers per visitor, and the module sends no `Vary`
+  header: a shared cache must not store those pages, or must key them on `Cookie` and
+  `Accept-Language`.
+- The route middleware leaves `/api`, `/api/…`, `/_nuxt…` and `/__nuxt…` alone: a page under
+  `pages/api/` gets locale routes but is never localized.
 - [An error page renders in the locale of its own URL](https://comvi.io/docs/i18n/limitations#nuxt-error-page-locale).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [after a switch, a component inside a deactivated `<KeepAlive>` loads its namespace when it is activated again](https://comvi.io/docs/i18n/limitations#vue-keepalive).
 
