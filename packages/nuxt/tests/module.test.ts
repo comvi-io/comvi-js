@@ -984,7 +984,7 @@ describe("nuxt module setup", () => {
     it("on a Nuxt too old for it, fails the setup with it and changes nothing without it", async () => {
       const moduleDefinition = await importModule();
       const nuxt = createNuxtStub();
-      (nuxt as { _version?: string })._version = "3.7.0";
+      (nuxt as { _version?: string })._version = "3.10.0";
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual(["nitro:config"]);
 

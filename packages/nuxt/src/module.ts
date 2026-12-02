@@ -198,7 +198,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     name: "@comvi/nuxt",
     configKey: "comvi",
     compatibility: {
-      nuxt: "^3.7.0 || ^4.0.0",
+      nuxt: "^3.10.0 || ^4.0.0",
     },
   },
 
@@ -467,7 +467,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         `export * from ${JSON.stringify(resolve(pathnames ? "./runtime/routing/with-map" : "./runtime/routing/no-map"))};\n`,
     });
     // With a map: the effective map (the app's, plus the pages the module lists) and the
-    // route name table, once the pages are known. Nuxt 3.7 resolves the pages inside its own
+    // route name table, once the pages are known. Nuxt resolves the pages inside its own
     // `routes.mjs` template, generated beside this one: this one waits for them. Pages that
     // are switched off never come: then it is written at once. A later pass
     // with another table (a page added in development) regenerates it.
@@ -685,10 +685,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     const localePrefix = routing.localePrefix;
     const defaultLocale = options.defaultLocale;
 
-    // Map records case-sensitive (probes of Nuxt 3.7 and 4): the page key
-    // `sensitive` reaches vue-router on Nuxt 3.7–3.9, which serialize every key of a page;
-    // from 3.10 the key is dropped and the router option `routes` (through
-    // `pages:routerOptions`) sets it, chaining a `routes` an earlier options file defines.
+    // Map records case-sensitive: Nuxt drops a page's own `sensitive` key, so the router option
+    // `routes` (through `pages:routerOptions`) sets it, chaining a `routes` an earlier options
+    // file defines.
     if (pathnames) {
       (
         nuxt as unknown as { hook(name: string, fn: (ctx: RouterOptionsContext) => void): void }
@@ -707,19 +706,18 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       // (the rule @nuxtjs/i18n 10.2.1 follows, `dist/module.mjs`): after Nuxt
       // has applied the page meta (`pages:resolved`, under `scanPageMeta: "after-resolve"`, the
       // default of Nuxt 4), else in `pages:extend`, which Nuxt calls after the meta it scans
-      // (`scanPageMeta: true`). Without scanning (Nuxt 3.7–3.9, or switched off) a page's
+      // (`scanPageMeta: true`). With scanning switched off a page's
       // `name`, `path`, `alias` or `redirect` from `definePageMeta` is applied at runtime over
       // every clone: a build error (`page_meta`).
       const experimental = (nuxt.options as unknown as { experimental?: Record<string, unknown> })
         .experimental;
       checkExperimental(experimental);
-      // By capability, not by the option alone: Nuxt
-      // scans page meta from 3.10 and has `pages:resolved` (with "after-resolve") from 3.14.
+      // By capability, not by the option alone: Nuxt has `pages:resolved` (with
+      // "after-resolve") from 3.14.
       const version = (nuxt as unknown as { _version?: string })._version ?? "4.0.0";
       const [major = 4, minor = 0] = version.split(".").map(Number);
-      const atLeast = (m: number, n: number) => major > m || (major === m && minor >= n);
-      const scan = atLeast(3, 10) ? experimental?.scanPageMeta : false;
-      const resolved = scan === "after-resolve" && atLeast(3, 14);
+      const scan = experimental?.scanPageMeta;
+      const resolved = scan === "after-resolve" && (major > 3 || minor >= 14);
       // Nuxt resolves the pages (and runs `pages:resolved`) before it generates any template:
       // if they are not known when the data template is generated, that hook did not run, and
       // the build fails instead of waiting forever. Pages switched off resolve it themselves.
@@ -741,8 +739,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             state,
           ));
         } catch (error) {
-          // Nuxt 3.7 runs this inside its own `routes.mjs` template and reports only "Could
-          // not compile template" (exit 0, no output): the message is printed here first.
+          // Nuxt may run this inside its own `routes.mjs` template and report only "Could not
+          // compile template": the message is printed here first.
           console.error((error as Error).message);
           throw error;
         }

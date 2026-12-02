@@ -145,7 +145,7 @@ function link(target, linkPath) {
  * An app that declares `declares` and has exactly those packages linked into
  * its `node_modules` — nothing else is reachable from the app root.
  */
-function makeApp({ declares, node10 = false, locales = { "en.json": CATALOG } }) {
+function makeApp({ declares, locales = { "en.json": CATALOG } }) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-strict-consumer-"));
   appRoots.push(app);
 
@@ -187,13 +187,9 @@ function makeApp({ declares, node10 = false, locales = { "en.json": CATALOG } })
       {
         compilerOptions: {
           target: "ES2022",
-          ...(node10
-            ? // What Nuxt 3.7–3.9 write into `.nuxt/tsconfig.json` by default; TypeScript 6
-              // reports node10 as deprecated (TS5107) unless told to ignore it.
-              { module: "ESNext", moduleResolution: "node", ignoreDeprecations: "6.0" }
-            : next
-              ? { module: "ESNext", moduleResolution: "bundler" }
-              : { module: "NodeNext", moduleResolution: "nodenext" }),
+          ...(next
+            ? { module: "ESNext", moduleResolution: "bundler" }
+            : { module: "NodeNext", moduleResolution: "nodenext" }),
           strict: true,
           noEmit: true,
           skipLibCheck: false,
@@ -264,8 +260,8 @@ function report(text) {
  * An app declaring exactly `specifier` gets declarations that augment it, and
  * those declarations close the key union.
  */
-async function declaredPackageCase(specifier, { node10 = false } = {}) {
-  const app = makeApp({ declares: [specifier], node10 });
+async function declaredPackageCase(specifier) {
+  const app = makeApp({ declares: [specifier] });
   await generate(app);
 
   const generated = fs.readFileSync(path.join(app, "comvi.d.ts"), "utf8");
@@ -511,13 +507,6 @@ const cases = [
   {
     name: "B. an app declaring only @comvi/nuxt, whose Catalogs is a named re-export",
     run: () => declaredPackageCase("@comvi/nuxt"),
-  },
-  {
-    // Nuxt 3.7–3.9 resolve with node10 unless `typescriptBundlerResolution` is set, and
-    // node10 reads no `exports`: without a top-level `types` the package does not resolve,
-    // the declaration attaches to nothing and every key compiles.
-    name: "B2. the same @comvi/nuxt app under node10 resolution (Nuxt 3.7–3.9's default)",
-    run: () => declaredPackageCase("@comvi/nuxt", { node10: true }),
   },
   {
     name: "C. an app declaring @comvi/core directly",

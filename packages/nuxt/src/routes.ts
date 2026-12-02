@@ -524,7 +524,7 @@ export function metaKeys(code: string): string[] {
 }
 
 /**
- * Nuxt without page-meta scanning (3.7–3.9, or `experimental.scanPageMeta: false`) applies a
+ * Nuxt without page-meta scanning (`experimental.scanPageMeta: false`) applies a
  * page's `definePageMeta` `name`, `path`, `alias` or `redirect` at runtime, over every route
  * the module generated from it: a build error.
  */
@@ -542,7 +542,7 @@ export function checkPageMeta(pages: NuxtPage[]): void {
         throw routeError(
           "page_meta",
           `${relPath(page.file)} (\`${key === "..." ? "a spread" : key}\`)`,
-          `: set \`experimental.scanPageMeta\` to true (Nuxt 3.10 or later), or move the ${key === "..." ? "fields" : key} out of \`definePageMeta\` (a page's own file name, or \`comvi.pathnames\`).`,
+          `: set \`experimental.scanPageMeta\` to true, or move the ${key === "..." ? "fields" : key} out of \`definePageMeta\` (a page's own file name, or \`comvi.pathnames\`).`,
         );
       }
     }

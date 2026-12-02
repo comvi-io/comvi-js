@@ -25,7 +25,7 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 ## Install
 
 ```bash
-npm install @comvi/nuxt # peer: nuxt ^3.7.0 || ^4.0.0; Node 22 or newer
+npm install @comvi/nuxt # peer: nuxt ^3.10.0 || ^4.0.0; Node 22 or newer
 ```
 
 The server side is verified on Nitro's Node presets (`node-server`, and `nuxt generate`); edge
@@ -462,7 +462,7 @@ stops the build when:
 - a page the module cannot read as a template (`post-[id].vue`, a `path` with a custom pattern)
   could match the map's URLs (`unsupported_page`): give it whole-segment parameters;
 - a root optional page (`[[x]].vue`) sits beside the map (`root_optional`): write `[x].vue`;
-- Nuxt does not scan page meta (3.7–3.9, or `experimental.scanPageMeta: false`) and a page sets
+- Nuxt does not scan page meta (`experimental.scanPageMeta: false`) and a page sets
   `name`, `path`, `alias` or `redirect` in `definePageMeta` (`page_meta`);
 - `experimental.early404` is on (`early404`): Nitro would answer `/de/about` with a 404 before the
   redirect;
@@ -650,8 +650,6 @@ Limits:
 
 - A route another module adds in a later `pages:extend`, or a `routes` function in
   `router.options`, is unknown to the map: on a URL of the map it answers 404.
-- On Nuxt 3.7 a build error of the module exits 0 without `.output` (Nuxt's own handling of a
-  failing routes template): a CI should check that `.output` exists.
 - A `definePageMeta` route field whose value is computed (not a literal) is not detected.
 - `nuxt generate` (checked on Nuxt 3.21 and 4.6): pages outside i18n and every locale's pages
   are written; a URL that answers 404 (a prefix on a page outside i18n, a locale switched off) is

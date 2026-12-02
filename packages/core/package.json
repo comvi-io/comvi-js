@@ -37,28 +37,6 @@
   ],
   "module": "./dist/comvi-core.js",
   "types": "./dist/index.d.ts",
-  "typesVersions": {
-    "*": {
-      "cdn": [
-        "./dist/cdn.d.ts"
-      ],
-      "plugins": [
-        "./dist/plugins.d.ts"
-      ],
-      "format": [
-        "./dist/format.d.ts"
-      ],
-      "devtools": [
-        "./dist/devtools.d.ts"
-      ],
-      "ssr": [
-        "./dist/ssr.d.ts"
-      ],
-      "internal": [
-        "./dist/internal.d.ts"
-      ]
-    }
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

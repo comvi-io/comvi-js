@@ -525,8 +525,8 @@ jobs:
       - name: Build and smoke-test the apps
         run: pnpm test-apps:smoke
 
-  # The floors of @comvi/nuxt's peer range `^3.7.0 || ^4.0.0`: test-apps/nuxt on exactly Nuxt
-  # 3.7.0, and test-apps/nuxt4 on exactly Nuxt 4.0.0 with a pinned Nitro override (nitropack
+  # The floors of @comvi/nuxt's peer range `^3.10.0 || ^4.0.0`: test-apps/nuxt on exactly Nuxt
+  # 3.10.1, and test-apps/nuxt4 on exactly Nuxt 4.0.0 with a pinned Nitro override (nitropack
   # 2.12.9; Nuxt 4.0.0 as installed resolves 2.12.0, whose `/_nuxt/` assets answer 500). Each
   # stand is installed outside the workspace from packed tarballs, on Node 22, without
   # `comvi.types`; run.mjs fails it unless the installed Nuxt, the override and the Node major
@@ -543,7 +543,7 @@ jobs:
       matrix:
         include:
           - app: nuxt-floor
-            label: Nuxt 3.7.0, Node 22
+            label: Nuxt 3.10.1, Node 22
           - app: nuxt4-floor
             label: Nuxt 4.0.0 with nitropack 2.12.9, Node 22
 
