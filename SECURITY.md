@@ -29,9 +29,12 @@ Security fixes go into the latest published release.
   its `domain`, `sameSite` and `secure` attributes.
 - **API keys.** `api()` from the core and the CLI send a project API key; keep it on a server or a
   developer's machine, never in a browser bundle. The CLI sends it only to an `https:` base URL, or
-  to `http:` on `localhost`, `127.0.0.1` or `[::1]`, and never writes it into `.comvirc.json`. A key
-  from `COMVI_API_KEY` goes to an origin other than `https://api.comvi.io` or this machine only
-  when `COMVI_API_BASE_URL` names it too: an `apiBaseUrl` from the committed `.comvirc.json` alone
-  is refused, so a change to the repository cannot redirect a developer's key.
+  to `http:` on `localhost`, `127.0.0.1` or `[::1]`, and never writes it into `.comvirc.json`. The
+  `.env` the CLI loads is treated as checkout content, like `.comvirc.json`. A key from the shell
+  (or `comvi init --api-key`) goes to an origin other than `https://api.comvi.io` only when that
+  origin comes from the shell (`COMVI_API_BASE_URL`) or `--api-url` too; an origin from a checkout
+  file is accepted only for a key from that same file, and is named on stderr. Every other pair is
+  refused, so a change to the repository cannot redirect a developer's key. The exception is this
+  machine: `localhost`, `127.0.0.1` and `[::1]` take a key from any source.
 - **Catalog text.** A message parameter always renders as text; markup comes only from the tags
   in a message, through a handler or `components` the app passes.

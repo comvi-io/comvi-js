@@ -9,7 +9,17 @@ import {
 import type { ComviConfig } from "../types";
 import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
-import { API_URL_RULE, isApiUrl, NOT_A_URL, shownUrl } from "./apiBaseUrl";
+import {
+  API_URL_RULE,
+  envSource,
+  isApiUrl,
+  KEY_DESTINATION_FIX,
+  keyMayGo,
+  NOT_A_URL,
+  shownUrl,
+  type ApiSource,
+} from "./apiBaseUrl";
+import { dotenvSourceOf } from "./EnvLoader";
 import { isModuleSpecifier } from "@comvi/typegen";
 
 async function fileExists(path: string): Promise<boolean> {
@@ -183,6 +193,7 @@ export class ConfigLoader {
           this.applyEnvironmentOverrides(defaults);
         }
         this.validateConfig(defaults, requireApiKey);
+        if (requireApiKey) this.checkKeyDestination(defaults, "");
         return defaults;
       }
       if (!filePath) {
@@ -217,23 +228,12 @@ export class ConfigLoader {
 
       // A command that never talks to the TMS does not read the API
       // variables, so a stale or malformed one cannot fail it.
-      const fromFile = config.apiBaseUrl;
       if (requireApiKey) {
         this.applyEnvironmentOverrides(config);
       }
 
       this.validateConfig(config, requireApiKey);
-      if (requireApiKey && fromFile !== undefined && !process.env.COMVI_API_BASE_URL) {
-        // A key the developer brought (the environment) never goes where only the committed
-        // file says: another origin than the default or this machine needs COMVI_API_BASE_URL.
-        if (process.env.COMVI_API_KEY && !trustedOrigin(fromFile))
-          throw new TypegenError(
-            `Invalid configuration: "apiBaseUrl" in ${filePath} (${new URL(fromFile).origin}) would receive the API key from COMVI_API_KEY. ` +
-              "A committed file cannot choose where your key goes: set COMVI_API_BASE_URL to that URL to confirm it, or remove apiBaseUrl from the file.",
-            ErrorCodes.CONFIG_INVALID,
-          );
-        noticeApiOrigin(fromFile);
-      }
+      if (requireApiKey) this.checkKeyDestination(config, filePath);
 
       const dir = dirname(filePath);
       this.resolvePaths(config, dir);
@@ -251,6 +251,34 @@ export class ConfigLoader {
       }
       throw error;
     }
+  }
+
+  /**
+   * The key goes to `apiBaseUrl` only when `keyMayGo` says its source may send it there. The
+   * config file's own values are what is left when the environment set neither variable.
+   */
+  private static checkKeyDestination(config: ComviConfig, filePath: string): void {
+    const url = config.apiBaseUrl;
+    if (url === undefined) return;
+    const key: ApiSource = process.env.COMVI_API_KEY ? envSource("COMVI_API_KEY") : "file";
+    const origin: ApiSource = process.env.COMVI_API_BASE_URL
+      ? envSource("COMVI_API_BASE_URL")
+      : "file";
+    if (origin === "shell") return;
+    const named = (name: string, field: string, source: ApiSource) =>
+      source === "shell"
+        ? name
+        : source === "dotenv"
+          ? `${name} in ${dotenvSourceOf(name)}`
+          : `"${field}" in ${filePath}`;
+    const originNamed = named("COMVI_API_BASE_URL", "apiBaseUrl", origin);
+    if (!keyMayGo(key, origin, url))
+      throw new TypegenError(
+        `Invalid configuration: ${originNamed} would receive the API key from ${named("COMVI_API_KEY", "apiKey", key)}. ` +
+          `${KEY_DESTINATION_FIX}, or remove ${origin === "dotenv" ? "COMVI_API_BASE_URL from that .env" : "apiBaseUrl from the file"}.`,
+        ErrorCodes.CONFIG_INVALID,
+      );
+    noticeApiOrigin(url, origin === "dotenv" ? originNamed : "apiBaseUrl in .comvirc.json");
   }
 
   /** Lets sensitive values such as the API key stay out of version control. */
@@ -580,25 +608,17 @@ export class ConfigLoader {
 
 let noticed = false;
 
-/** The default origin, or this machine (a local server in development). */
-function trustedOrigin(apiBaseUrl: string): boolean {
-  const url = new URL(apiBaseUrl);
-  return (
-    url.origin === "https://api.comvi.io" ||
-    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-  );
-}
-
 /**
- * The API key goes to `apiBaseUrl`. When the config FILE (committed: anyone who can change the
- * repository can change it) points it at another origin than the default, say where, on stderr,
- * once per run. COMVI_API_BASE_URL is the developer's own and prints nothing.
+ * The API key goes to `apiBaseUrl`. When a checkout file (`.comvirc.json` or a `.env`: anyone who
+ * can change the repository can change it) points it at another origin than the default, say
+ * where, on stderr, once per run. COMVI_API_BASE_URL from the shell is the developer's own and
+ * prints nothing.
  */
-function noticeApiOrigin(apiBaseUrl: string): void {
+function noticeApiOrigin(apiBaseUrl: string, where: string): void {
   const origin = new URL(apiBaseUrl).origin;
   if (noticed || origin === "https://api.comvi.io") return;
   noticed = true;
-  console.error(`ℹ  The API key is sent to ${origin} (apiBaseUrl in .comvirc.json)`);
+  console.error(`ℹ  The API key is sent to ${origin} (${where})`);
 }
 
 /** Tests: a new run. */

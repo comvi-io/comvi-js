@@ -1,4 +1,12 @@
-import { API_URL_RULE, isApiUrl, shownUrl } from "../core/apiBaseUrl";
+import {
+  API_URL_RULE,
+  envSource,
+  isApiUrl,
+  KEY_DESTINATION_FIX,
+  keyMayGo,
+  shownUrl,
+  type ApiSource,
+} from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
 import { promises as fs } from "fs";
 import { ConfigLoader } from "../core/ConfigLoader";
@@ -85,6 +93,21 @@ export function createInitCommand(): Command {
           }
 
           const apiKey = options.apiKey || process.env.COMVI_API_KEY;
+          // The same rule as every other command: an origin from a `.env` in the checkout
+          // confirms only a key from that `.env`.
+          const urlSource: ApiSource = options.apiUrl
+            ? "flag"
+            : process.env.COMVI_API_BASE_URL
+              ? envSource("COMVI_API_BASE_URL")
+              : "shell";
+          const keySource: ApiSource = options.apiKey ? "flag" : envSource("COMVI_API_KEY");
+          if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {
+            console.error(
+              `✗ COMVI_API_BASE_URL from a .env would receive the API key from ${options.apiKey ? "--api-key" : "COMVI_API_KEY"}. ` +
+                `${KEY_DESTINATION_FIX}, pass --api-url, or remove COMVI_API_BASE_URL from that .env.`,
+            );
+            process.exit(EXIT_VALIDATION);
+          }
 
           const config: Partial<ComviConfig> = {
             // Never the API key: .comvirc.json is committed. The commands read COMVI_API_KEY.

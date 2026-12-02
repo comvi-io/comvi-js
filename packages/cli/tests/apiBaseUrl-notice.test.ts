@@ -11,7 +11,8 @@ import { captureConsole, makeTempDir, removeTempDirs, type ConsoleCapture } from
  * write access to the repository can change) cannot send it elsewhere: a configuration error
  * naming the fix. The default origin and this machine (`localhost`, `127.0.0.1`, `[::1]`) are
  * unchanged. A key written in the file itself goes where the file says (named on stderr once).
- * `http:` to another machine and a URL with credentials are refused.
+ * `http:` to another machine and a URL with credentials are refused. Every pair of sources,
+ * `.env` included: `key-destination.test.ts`.
  */
 describe("apiBaseUrl from .comvirc.json and the key's source", () => {
   let output: ConsoleCapture;
@@ -71,10 +72,15 @@ describe("apiBaseUrl from .comvirc.json and the key's source", () => {
     ]);
   });
 
+  // The key and the URL from the same file, so the destination is confirmed and only the URL
+  // rule can refuse it.
   it.each(["http://tms.example.com", "https://u:p@tms.example.com"])(
-    "%s is refused before any request",
+    "%s is refused by the URL rule before any request",
     async (url) => {
-      await expect(load({ apiBaseUrl: url })).rejects.toThrow(/apiBaseUrl/);
+      vi.stubEnv("COMVI_API_KEY", undefined);
+      await expect(load({ apiKey: "file-key", apiBaseUrl: url })).rejects.toThrow(
+        '"apiBaseUrl" must be an https URL (http only for localhost), without user:password',
+      );
     },
   );
 });
