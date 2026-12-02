@@ -347,6 +347,16 @@ describe("one cookie policy for the browser and the middleware", () => {
     vi.stubEnv("NODE_ENV", "development");
     writeLocaleCookie(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }), "de");
     expect(set.mock.calls.at(-1)![0]).not.toMatch(/Secure/);
+    // SameSite=None keeps Secure in development too: a browser drops it otherwise.
+    writeLocaleCookie(
+      defineRouting({
+        locales: ["en", "de"],
+        defaultLocale: "en",
+        localeCookie: { sameSite: "none" },
+      }),
+      "de",
+    );
+    expect(set.mock.calls.at(-1)![0]).toMatch(/; SameSite=None.*; Secure$/);
   });
 });
 

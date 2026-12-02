@@ -48,10 +48,11 @@ export function writeLocaleCookie(routing: Routing | null, locale: string): void
   if (typeof document === "undefined" || (routing && !routing.locales.includes(locale))) return;
   const cookie = normalizeLocaleCookie(routing?.localeCookie);
   if (!cookie) return;
-  // The middleware's policy: `secure` as configured, off in development only.
+  // The middleware's policy: `secure` as configured, off in development only, and never off
+  // for `SameSite=None` (a browser drops it without `Secure`).
   document.cookie = serializeLocaleCookie(
     cookie,
     locale,
-    cookie.secure && process.env.NODE_ENV !== "development",
+    cookie.secure && (process.env.NODE_ENV !== "development" || cookie.sameSite === "none"),
   );
 }

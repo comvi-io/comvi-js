@@ -132,6 +132,14 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
     expect(required(BASE)).toBe("accepted");
   });
 
+  it('sameSite: "none" without secure is refused: a browser drops such a cookie', () => {
+    expect(codeOf({ ...BASE, localeCookie: { sameSite: "none", secure: false } })).toBe(
+      "invalid_value",
+    );
+    expect(codeOf({ ...BASE, localeCookie: { sameSite: "none" } })).toBe("accepted");
+    expect(codeOf({ ...BASE, localeCookie: { sameSite: "lax", secure: false } })).toBe("accepted");
+  });
+
   it("accepts the documented shapes", () => {
     expect(codeOf({ ...BASE, localeCookie: false, localeDetection: false })).toBe("accepted");
     expect(codeOf({ ...BASE, localeCookie: "MY_LOCALE" })).toBe("accepted");
@@ -141,7 +149,7 @@ describe("B2 (R2b S3): every option's type and value domain is checked, with a c
         localeCookie: {
           name: "lang",
           maxAge: 0,
-          secure: false,
+          secure: true,
           sameSite: "none",
           domain: ".example.com",
         },

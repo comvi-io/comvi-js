@@ -543,6 +543,18 @@ describe("i18n middleware", () => {
       expect(getMockCookieOptions("comvi_locale")).toMatchObject({ secure: false });
     });
 
+    it("keeps Secure for SameSite=None in a dev build too: a browser drops it otherwise", async () => {
+      vi.stubGlobal("__COMVI_TEST_DEV__", true);
+      setLocaleOptions({ localeCookie: { sameSite: "none" } });
+
+      await runMiddleware({ path: "/", fullPath: "/" });
+
+      expect(getMockCookieOptions("comvi_locale")).toMatchObject({
+        sameSite: "none",
+        secure: true,
+      });
+    });
+
     it("creates no cookie at all when browser detection is disabled", async () => {
       setLocaleOptions({ localeCookie: false, localeDetection: false });
       setMockCookie("comvi_locale", "uk");

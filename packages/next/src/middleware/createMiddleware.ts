@@ -418,8 +418,9 @@ export function createMiddleware(config: MiddlewareConfig) {
         path: "/",
         maxAge: cookie.maxAge,
         sameSite: cookie.sameSite,
-        // Secure in production, disabled in dev so localhost HTTP works
-        secure: isDev ? false : cookie.secure,
+        // Secure in production, disabled in dev so localhost HTTP works, except for
+        // SameSite=None, which a browser drops without Secure
+        secure: cookie.secure && (!isDev || cookie.sameSite === "none"),
         ...(cookie.domain === undefined ? {} : { domain: cookie.domain }),
       });
     }

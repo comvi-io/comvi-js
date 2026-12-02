@@ -335,6 +335,20 @@ describe("middleware locale cookie persistence", () => {
     expect(response.cookies.get("comvi_locale")?.secure).toBe(true);
   });
 
+  it("SameSite=None keeps Secure in development too", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const none = onEveryPath({
+      locales: ["en", "fr"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+      localeCookie: { sameSite: "none" },
+    });
+    const response = none(
+      new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
+    );
+    expect(response.cookies.get("comvi_locale")).toMatchObject({ sameSite: "none", secure: true });
+  });
+
   it("honours an explicit localeCookie secure: false", () => {
     const insecureCookie = onEveryPath({
       locales: ["en", "fr"],

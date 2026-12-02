@@ -21,8 +21,9 @@ export function useLocaleCookie(): Ref<string | null | undefined> | null {
         path: "/",
         sameSite: config.sameSite,
         domain: config.domain,
-        // Secure in production, off in development so localhost HTTP works.
-        secure: import.meta.dev ? false : config.secure,
+        // Secure in production, off in development so localhost HTTP works, except for
+        // SameSite=None, which a browser drops without Secure.
+        secure: config.secure && (!import.meta.dev || config.sameSite === "none"),
       })
     : null);
 }

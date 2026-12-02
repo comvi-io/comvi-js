@@ -346,6 +346,15 @@ export function checkRoutingOptions(
         OPTION_SCHEMA[key]![1],
       );
   }
+  // A browser drops a `SameSite=None` cookie without `Secure`: the locale choice would be lost.
+  const cookie = record.localeCookie;
+  if (isObject(cookie) && cookie.sameSite === "none" && cookie.secure === false)
+    throw routingError(
+      pkg,
+      "invalid_value",
+      "`" + prefix + "localeCookie.secure`",
+      ': `sameSite: "none"` needs `secure: true` (a browser drops such a cookie without it)',
+    );
   // `X-Forwarded-Host` picks a configured domain: without domains it would do nothing.
   if (
     record.trustForwardedHost === true &&
