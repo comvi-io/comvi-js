@@ -201,17 +201,20 @@ const mk = (
      * reaches it (the instance stops waiting by itself: its flight settles on the signal).
      */
     const load = (x: Record<string, string>, s?: AbortSignal) =>
-      new Promise<Fetched>((y, no) => {
+      new Promise<Fetched>((ok, ko) => {
+        // Every way the load settles (the body, the timeout, the caller's abort) clears the
+        // timer and the caller's listener at once, even when the transport never settles.
+        const end = () => (clearTimeout(tm), s?.removeEventListener("abort", k));
+        const y = (v: Fetched) => (end(), ok(v));
+        const no = (e: unknown) => (end(), ko(e));
         const c = new AbortController();
         // Aborts the request and settles the load with the reason, even when the body never
         // settles. Called by the timeout and the caller's abort themselves, never through a
         // listener on `c.signal`: the transport holds that signal and may set its `onabort`.
-        // A caller's abort leaves the timer armed while a transport that never settles hangs
-        // (bytes): it fires once, on an aborted controller and a settled load, and does nothing.
         const a = (e?: unknown) => (c.abort(e), no(c.signal.reason));
         const tm = setTimeout(() => a(Error(P + `timeout ${timeout} ms: ${u}`)), timeout);
         // The caller's abort rejects with an AbortError (as `fetch` does). Removed when the
-        // load settles: a long-lived signal (a server's, passed to every load) keeps none.
+        // load settles (`end`): a long-lived signal (a server's, passed to every load) keeps none.
         const k = () => a();
         s?.addEventListener("abort", k);
         // An async IIFE that settles the load itself, not `fetch().then()`: one microtask
@@ -228,9 +231,7 @@ const mk = (
           if (!d || typeof d != "object" || Array.isArray(d))
             throw Error(P + `not a catalog: ${u}`);
           y([d, r]);
-        })()
-          .catch(no)
-          .finally(() => (clearTimeout(tm), s?.removeEventListener("abort", k)));
+        })().catch(no);
       });
     try {
       return store ? await (store as unknown as Store).g(u, load) : (await load({}, signal))[0];

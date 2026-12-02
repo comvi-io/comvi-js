@@ -50,9 +50,24 @@ describe("cdn() and a long-lived signal", () => {
     const load = cdn("https://cdn.example", { fallback: { en: async () => ({ a: "F" }) } });
     for (let i = 0; i < 1000; i++) await load("en", "default", signal);
     expect(n).toBe(1000);
-    // The last load's cleanup runs right after it settles.
-    await new Promise((r) => setTimeout(r));
+    // Removed as the load settles: nothing to wait for after the last await.
     expect(getEventListeners(signal, "abort")).toHaveLength(0);
+  });
+
+  it("a transport that never settles: the load's timeout removes the listener too", async () => {
+    vi.useFakeTimers();
+    try {
+      const signal = new AbortController().signal;
+      const stalled = () => new Promise<Response>(() => {});
+      const load = cdn("https://cdn.example", { timeout: 100, fetch: stalled as never });
+      const result = load("en", "default", signal).catch((e: Error) => e.message);
+      expect(getEventListeners(signal, "abort")).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await result).toContain("timeout 100 ms");
+      expect(getEventListeners(signal, "abort")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -143,7 +143,7 @@ describe.each([
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("the caller's abort before the timeout rejects with an AbortError; the timer then fires once and changes nothing", async () => {
+  it("the caller's abort before the timeout rejects with an AbortError and clears the timer", async () => {
     const { f, signals } = transport(how);
     const a = new AbortController();
     const p = track(
@@ -153,10 +153,9 @@ describe.each([
     a.abort();
     await expect(p).rejects.toMatchObject({ name: "AbortError" });
     expect(signals[0].reason).toMatchObject({ name: "AbortError" });
-    // Armed until the timeout (documented in cdn.ts), then gone; the abort stands.
-    expect(vi.getTimerCount()).toBe(1);
-    await vi.advanceTimersByTimeAsync(40);
+    // Cleared as the load settles, even though the transport never does; the abort stands.
     expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(40);
     expect(signals[0].reason).toMatchObject({ name: "AbortError" });
   });
 
