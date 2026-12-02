@@ -119,6 +119,36 @@ describe("the key's destination, per pair of sources (commands)", () => {
     expect((error as Error).message).not.toContain("tms.example.com");
   });
 
+  // Windows: variable names are case-insensitive, so `comvi_api_base_url` in `.env` is the
+  // `COMVI_API_BASE_URL` the config loader reads. It is still checkout content.
+  it("key from the shell, origin from .env in another case (Windows): refused", async () => {
+    const real = process.env;
+    const env: Record<string, string | undefined> = {};
+    for (const [name, value] of Object.entries(real)) env[name.toUpperCase()] = value;
+    const upper = (name: string | symbol) => (typeof name === "string" ? name.toUpperCase() : name);
+    process.env = new Proxy(env, {
+      get: (target, name) => Reflect.get(target, upper(name)),
+      set: (target, name, value) => Reflect.set(target, upper(name), String(value)),
+      has: (target, name) => Reflect.has(target, upper(name)),
+      deleteProperty: (target, name) => Reflect.deleteProperty(target, upper(name)),
+    }) as NodeJS.ProcessEnv;
+    try {
+      process.env.COMVI_API_KEY = "shell-key";
+      delete process.env.COMVI_API_BASE_URL;
+      await fs.writeFile(join(dir, ".env"), `comvi_api_base_url=${ORIGIN}`, "utf-8");
+      expect(loadEnv({ cwd: dir })).toMatchObject({ added: 1 });
+      expect(process.env.COMVI_API_BASE_URL).toBe(ORIGIN);
+      const path = join(dir, ".comvirc.json");
+      await fs.writeFile(path, "{}", "utf-8");
+      await expect(ConfigLoader.load(path)).rejects.toMatchObject({
+        code: "CONFIG_INVALID",
+        message: expect.stringMatching(/cannot choose where your key goes/),
+      });
+    } finally {
+      process.env = real;
+    }
+  });
+
   // A refused URL fails on the URL rule itself, with a destination the key's own source confirms,
   // so the destination guard cannot be what throws.
   it.each(["http://tms.example.com", "https://u:p@tms.example.com"])(

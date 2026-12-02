@@ -125,7 +125,8 @@ export function loadEnv(options: LoadEnvOptions = {}): LoadEnvResult | null {
       continue;
     }
     process.env[key] = value;
-    loaded.set(key, value);
+    // Keyed in one case: on Windows `process.env` finds `comvi_api_base_url` as `COMVI_API_BASE_URL`.
+    loaded.set(key.toUpperCase(), value);
     added++;
   }
 
@@ -143,7 +144,7 @@ let loadedFrom = "";
 
 /** The `.env` file `name` came from, if `loadEnv` added it and it still holds that value. */
 export function dotenvSourceOf(name: string): string | undefined {
-  const value = loaded.get(name);
+  const value = loaded.get(name.toUpperCase());
   return value !== undefined && process.env[name] === value ? loadedFrom : undefined;
 }
 
