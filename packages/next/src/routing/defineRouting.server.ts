@@ -31,8 +31,11 @@ export function defineRouting<const C extends RoutingConfig>(
   // (200 pages × 20 locales: about 3 s under `never`), and production runs what the build
   // accepted.
   // The middleware/proxy build is never evaluated during `next build` and never checks at
-  // runtime: `NEXT_RUNTIME` is inlined there ("edge"), so the bundler drops the check and the
-  // validator from that graph.
+  // runtime. On the Edge runtime (Next 15 `middleware.ts`) `NEXT_RUNTIME` is inlined as "edge",
+  // so the bundler drops the check and the validator from that graph. On the Node runtime
+  // (Next 16 `proxy.ts`, its default) it is inlined as "nodejs" and `NEXT_PHASE` is read at
+  // runtime, so the validator stays in the bundle but never runs (`NEXT_PHASE` is unset there);
+  // see the fw-next-proxy-node row of scripts/size-budgets.json.
   if (checks) checkRouting(routing, config);
   return routing as never;
 }
