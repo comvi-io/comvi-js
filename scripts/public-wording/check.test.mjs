@@ -45,6 +45,21 @@ test("findPhrases: a phrase wrapped over a line break is found, on the line it s
   ]);
 });
 
+test("findPhrases: Markdown emphasis inside or around a phrase does not hide it", () => {
+  const text = [
+    "The header is kept **compatible**.",
+    "It is outside the *compatibility* _promise_.",
+    "A member may come in __a minor__\n~~release~~.",
+    "**Kept compatible**, always.",
+  ].join("\n");
+  assert.deepEqual(findPhrases(text), [
+    { line: 1, phrase: "kept compatible" },
+    { line: 2, phrase: "compatibility promise" },
+    { line: 3, phrase: "a minor release" },
+    { line: 5, phrase: "kept compatible" },
+  ]);
+});
+
 test("findPhrases: present-tense statements pass", () => {
   assert.deepEqual(
     findPhrases(CLEAN + "Compatible with Vite 5 to 8. A promise that rejects.\n"),

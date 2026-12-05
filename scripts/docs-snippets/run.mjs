@@ -52,7 +52,7 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { lintDocument } from "./lint.mjs";
-import { loadRepoSurface } from "./surface.mjs";
+import { loadCliSurface, loadRepoSurface } from "./surface.mjs";
 import { createTypecheckContext, typecheckDocument } from "./typecheck.mjs";
 import { sfcCheckDocuments } from "./sfc-check.mjs";
 
@@ -216,6 +216,9 @@ export function runGate(options) {
   // `packages/*`. `null` here — no `packages/` tree under `--root`, which is
   // the www case — leaves `banned/unresolved-comvi-import` inert.
   const surface = loadRepoSurface(options.root);
+  // The `comvi` commands and their flags, read from the CLI's source; `null` (no CLI
+  // sources under `--root`) leaves `cli/unknown-flag` inert, as above.
+  const cli = loadCliSurface(options.root) ?? undefined;
   // One read for the whole run, like the surface: the baseline file does not
   // change between two documents of the same run, and `null` becomes `undefined`
   // at the call site so the rule's own "inert without it" contract is the only
@@ -233,6 +236,7 @@ export function runGate(options) {
       sdkVersion: options.sdkVersion,
       surface,
       sizeBaselines,
+      cli,
     });
     findings.push(...result.findings);
     stats.push(result.stats);

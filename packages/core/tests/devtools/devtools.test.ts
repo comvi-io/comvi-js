@@ -153,6 +153,83 @@ describe("the queue entry (H1)", () => {
   });
 });
 
+describe("no request until the extension asks", () => {
+  /**
+   * Every way a page can start a request is replaced by a recorder: the fetch and beacon
+   * calls, the request constructors, and the elements that load a URL (created through
+   * `createElement`, `createElementNS` or `new Image()`). `requests()` lists what was
+   * attempted, plus any element in the document that carries a URL.
+   */
+  const watchRequests = () => {
+    const seen: string[] = [];
+    const record =
+      (what: string) =>
+      (...args: unknown[]) => {
+        seen.push(`${what} ${String(args[0])}`);
+      };
+    const ctor = (what: string) =>
+      vi.fn(function (this: object, ...args: unknown[]) {
+        record(what)(...args);
+      });
+    vi.stubGlobal("fetch", vi.fn(record("fetch")));
+    vi.stubGlobal("XMLHttpRequest", ctor("XMLHttpRequest"));
+    vi.stubGlobal("WebSocket", ctor("WebSocket"));
+    vi.stubGlobal("EventSource", ctor("EventSource"));
+    vi.stubGlobal("Image", ctor("Image"));
+    vi.spyOn(navigator, "sendBeacon").mockImplementation((url) => {
+      record("sendBeacon")(url);
+      return true;
+    });
+    const loaders = /^(script|link|img|iframe|frame|object|embed|audio|video|source)$/i;
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      if (loaders.test(tag)) record("createElement")(tag);
+      return create(tag);
+    }) as typeof document.createElement);
+    const createNS = document.createElementNS.bind(document);
+    vi.spyOn(document, "createElementNS").mockImplementation(((ns: string, tag: string) => {
+      if (loaders.test(tag)) record("createElementNS")(tag);
+      return createNS(ns, tag);
+    }) as typeof document.createElementNS);
+    return () => [
+      ...seen,
+      ...Array.from(
+        document.querySelectorAll("[src],[href]"),
+        (el) => `in the document ${el.outerHTML}`,
+      ),
+    ];
+  };
+
+  it("setup, read, state, mark and destroy start no request of any kind", async () => {
+    const requests = watchRequests();
+    const i18n = make();
+    const x = handle(i18n);
+    x.read("default", "en");
+    x.state();
+    x.mark((out) => out);
+    i18n.t("hi");
+    x.mark(null);
+    await new Promise((r) => setTimeout(r, 0));
+    i18n.destroy();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(requests()).toEqual([]);
+  });
+
+  it("x.load() is the first request, and the recorder sees it", () => {
+    const requests = watchRequests();
+    const x = handle(make());
+    expect(requests()).toEqual([]);
+    void x.load("1.2.3").catch(() => {});
+    // (happy-dom's createElement goes through createElementNS, so both recorders fire.)
+    expect(requests()).toEqual(
+      expect.arrayContaining([
+        "createElement script",
+        expect.stringContaining('src="https://cdn.jsdelivr.net/npm/@comvi/editor@1.2.3/'),
+      ]),
+    );
+  });
+});
+
 describe("x.read and x.state", () => {
   it("read(ns, locale) gives the pair's messages as written, the added ones included", () => {
     const i18n = make();

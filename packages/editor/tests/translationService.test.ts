@@ -267,6 +267,21 @@ describe("translationService", () => {
     });
   });
 
+  it("saves a key of another namespace into that namespace", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(mockOkResponse(makeKeyResponse({ key: "save" })));
+
+    await saveTranslation("save", "common", { en: { other: "Save" } }, false);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.example.com/v1/keys");
+    expect(sentBody(fetchMock)).toEqual({
+      key: "save",
+      namespace: "common",
+      isPlural: false,
+      translations: { en: { value: "Save", status: "not_reviewed" } },
+    });
+  });
+
   it("should send singular values as plain text", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(mockOkResponse(makeKeyResponse({ key: "home.title" })));

@@ -923,3 +923,75 @@ test("classify: the Nuxt README is a binding's (one package: it never names @com
   assert.ok(classify("packages/nuxt/README.md").has("binding"));
   assert.ok(classify("node_modules/@comvi/nuxt/README.md").has("binding"));
 });
+
+// ---------------------------------------------------------------------------
+// cli/unknown-flag — a `comvi` command in a bash fence uses only flags the CLI has.
+// ---------------------------------------------------------------------------
+
+/** A CLI surface in the shape `loadCliSurface()` returns; `sketch`'s flags are unreadable. */
+const CLI = {
+  global: new Set(["-h", "--help", "--dotenv", "--no-dotenv", "-V", "--version"]),
+  commands: new Map([
+    ["check", new Set(["-h", "--help", "-s", "--source", "-l", "--locale", "--strict"])],
+    ["typegen", new Set(["-h", "--help", "--from", "-o", "--out", "-w", "--watch"])],
+    ["sketch", null],
+  ]),
+};
+
+/** `line:col message` of every cli/unknown-flag finding in a README with `body`. */
+function cliFindings(body, cli = CLI) {
+  const { file, source } = page(body, { file: "packages/cli/README.md" });
+  return lintDocument({ file, source, cli })
+    .findings.filter((finding) => finding.rule === "cli/unknown-flag")
+    .map((finding) => `${finding.line}:${finding.col} ${finding.message}`);
+}
+
+test("cli/unknown-flag: a misspelt flag → flagged at its line and column, naming the command", () => {
+  assert.deepEqual(cliFindings("```bash\nnpx comvi check --sorce en\n```"), [
+    "6:17 --sorce — not an option of `comvi check` (see `comvi check --help`).",
+  ]);
+});
+
+test("cli/unknown-flag: flags the CLI has, in every spelling a README writes → clean", () => {
+  const body = [
+    "```bash",
+    "npx comvi check --source en --strict",
+    "pnpm exec comvi typegen --from=./src/locales -w",
+    "comvi --dotenv .env.local typegen --watch",
+    "npx @comvi/cli@0.8.0 check -sl de",
+    "comvi check --help",
+    "```",
+  ].join("\n");
+  assert.deepEqual(cliFindings(body), []);
+});
+
+test("cli/unknown-flag: a continued line is the same command; each short flag is judged", () => {
+  assert.deepEqual(cliFindings("```sh\nnpx comvi typegen \\\n  --form ./src/locales -wx\n```"), [
+    "7:3 --form — not an option of `comvi typegen` (see `comvi typegen --help`).",
+    "7:24 -x — not an option of `comvi typegen` (see `comvi typegen --help`).",
+  ]);
+});
+
+test("cli/unknown-flag: a flag before the command is judged against the program's own", () => {
+  assert.deepEqual(cliFindings("```bash\ncomvi --env-file .env typegen\n```"), [
+    "6:7 --env-file — not an option of `comvi` (see `comvi --help`).",
+  ]);
+});
+
+test("cli/unknown-flag: a comment, the next command, `--` and a pipe end the flags", () => {
+  const body = [
+    "```bash",
+    "comvi check --strict # --nope",
+    "comvi typegen --watch && rm --force x",
+    "comvi typegen -- --anything",
+    "comvi check | grep --count missing",
+    "```",
+  ].join("\n");
+  assert.deepEqual(cliFindings(body), []);
+});
+
+test("cli/unknown-flag: an unknown or unreadable command, another language, no surface → silent", () => {
+  assert.deepEqual(cliFindings("```bash\ncomvi pul --sorce\ncomvi sketch --anything\n```"), []);
+  assert.deepEqual(cliFindings('```ts\nexec("npx comvi check --sorce en");\n```'), []);
+  assert.deepEqual(cliFindings("```bash\nnpx comvi check --sorce en\n```", null), []);
+});

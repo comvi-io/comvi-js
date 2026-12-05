@@ -1,3 +1,3 @@
 # Parity marker for scripts/docs-snippets — see module-sha.mjs.
 # Regenerate with: node scripts/docs-snippets/module-sha.mjs --write
-SNIPPETS_MODULE_SHA=dee51a9e45f53a5f641f187735225136155565d5274fd9665ef5f2838527e6ae
+SNIPPETS_MODULE_SHA=5b14b727c26aa90a9e68d8d93943dcbe43dbd8da3cc4b93e5d99cf830b9bea69

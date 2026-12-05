@@ -145,6 +145,33 @@ describe("an incompatible page (owner D1): a typed failure, nothing done", () =>
     expect(activate({ refreshMessages: false })).toMatchObject({ ok: false, code: "old-protocol" });
   });
 
+  // The user is asked to update the extension, not the site: a newer handle on the page means
+  // this editor is the one behind, whatever older entries share the queue.
+  it.each([
+    [
+      "the old entry first",
+      [
+        { v: "0.7.1", i: {} },
+        { v: "0.9.0", i: {}, x: { p: 3, kind: "comvi" } },
+      ],
+    ],
+    [
+      "the unknown entry first",
+      [
+        { v: "0.9.0", i: {}, x: { p: 3, kind: "comvi" } },
+        { v: "0.7.1", i: {} },
+      ],
+    ],
+  ])("an old entry next to an unknown handle (%s) → unknown-protocol", (_name, entries) => {
+    win.__COMVI__ = entries;
+
+    expect(activate({ refreshMessages: false })).toEqual({
+      ok: false,
+      code: "unknown-protocol",
+      message: expect.stringContaining("Update the Comvi browser extension"),
+    });
+  });
+
   it("an old entry next to a compatible one → activates on the compatible one only", () => {
     const i18n = make();
     (win.__COMVI__ as unknown[]).unshift({ v: "0.7.1", i: { t: () => "" } });

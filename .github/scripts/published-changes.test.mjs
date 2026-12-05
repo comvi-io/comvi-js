@@ -498,3 +498,135 @@ test("CLI: a version bump without consuming a changeset → fails", () => {
 
   assert.equal(result.status, 1);
 });
+
+/**
+ * Packages whose `src/` the next tests change: cli and vite-plugin inline the private
+ * typegen, next (with a src/ of its own) inlines typegen and the private locale-routing (they list them in
+ * devDependencies, as the real manifests do); `@comvi/sketch` is private and inlined
+ * by nobody.
+ */
+function withInliners({ write }) {
+  const inlines = (deps) => Object.fromEntries(deps.map((name) => [name, "workspace:*"]));
+  write(
+    "packages/cli/package.json",
+    json({ ...CLI, devDependencies: inlines(["@comvi/typegen"]) }),
+  );
+  write(
+    "packages/vite-plugin/package.json",
+    json({
+      name: "@comvi/vite-plugin",
+      version: "0.7.0",
+      files: ["dist"],
+      devDependencies: inlines(["@comvi/typegen"]),
+    }),
+  );
+  write(
+    "packages/next/package.json",
+    json({
+      name: "@comvi/next",
+      version: "0.7.0",
+      files: ["dist"],
+      devDependencies: inlines(["@comvi/locale-routing", "@comvi/typegen"]),
+    }),
+  );
+  write("packages/next/src/index.ts", "export {};\n");
+  write("packages/typegen/src/index.ts", "export {};\n");
+  write(
+    "packages/locale-routing/package.json",
+    json({ name: "@comvi/locale-routing", private: true }),
+  );
+  write("packages/locale-routing/src/index.ts", "export {};\n");
+  write("packages/sketch/package.json", json({ name: "@comvi/sketch", private: true }));
+  write("packages/sketch/src/index.ts", "export {};\n");
+}
+
+const changesetFor = (...names) =>
+  `---\n${names.map((name) => `"${name}": patch\n`).join("")}---\n\nNew.\n`;
+
+for (const [name, file, names, needs] of [
+  [
+    "a published package's src with a changeset naming another package",
+    "packages/cli/src/index.ts",
+    ["@comvi/react"],
+    "packages/cli/src changed, but no changeset names @comvi/cli.",
+  ],
+  [
+    "the private typegen's src with a changeset naming no package that inlines it",
+    "packages/typegen/src/index.ts",
+    ["@comvi/core"],
+    "packages/typegen/src changed, but no changeset names @comvi/cli or @comvi/next or @comvi/vite-plugin.",
+  ],
+  [
+    "the private locale-routing's src with a changeset naming only a typegen inliner",
+    "packages/locale-routing/src/index.ts",
+    ["@comvi/cli", "@comvi/vite-plugin"],
+    "packages/locale-routing/src changed, but no changeset names @comvi/next.",
+  ],
+]) {
+  test(`CLI: ${name} → fails, naming what it needs`, () => {
+    const result = guardAfter(
+      ({ write }) => {
+        write(file, "export const changed = 1;\n");
+        write(".changeset/new-entry.md", changesetFor(...names));
+      },
+      "main",
+      withInliners,
+    );
+
+    assert.equal(result.status, 1, result.output);
+    assert.ok(result.output.includes(needs), result.output);
+  });
+}
+
+for (const [name, change] of [
+  [
+    "a published package's src with a changeset naming it among others",
+    ({ write }) => {
+      write("packages/cli/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/react", "@comvi/cli"));
+    },
+  ],
+  [
+    "the private typegen's src with a changeset naming one package that inlines it",
+    ({ write }) => {
+      write("packages/typegen/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/vite-plugin"));
+    },
+  ],
+  [
+    "a src change whose package is named by an edited existing changeset",
+    ({ write }) => {
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/old-entry.md", '---\n"@comvi/core": patch\n---\n\nOld, reworded.\n');
+    },
+  ],
+  [
+    "a private package nobody inlines, with any changeset",
+    ({ write }) => {
+      write("packages/sketch/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+  [
+    "a published package removed with its src, with a changeset naming another package",
+    ({ git, write }) => {
+      git("rm", "-rq", "packages/next");
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+  [
+    "a src test file with a changeset naming another package",
+    ({ write }) => {
+      write("packages/cli/src/index.test.ts", "// test\n");
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+]) {
+  test(`CLI: ${name} → passes`, () => {
+    const result = guardAfter(change, "main", withInliners);
+
+    assert.equal(result.status, 0, result.output);
+  });
+}

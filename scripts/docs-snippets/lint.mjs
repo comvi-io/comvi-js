@@ -1039,6 +1039,58 @@ export function staleSizeFigures(text, baselines) {
   return findings;
 }
 
+const CLI_CALL = /(?:^|[\s;&|(])(?:@comvi\/cli(?:@[\w.-]+)?|comvi)(?=\s)/g;
+const STATEMENT_END = /^(?:;|&&?|\|\|?|>|<|\))/;
+
+/**
+ * The flags of `comvi …` commands in a shell fence's lines that the CLI does not
+ * have, as `{ index, flag, command }` (`index` into the lines joined by `\n`;
+ * `command` as typed: `comvi check`, or `comvi` for a flag before any command). A
+ * line ending in `\` continues the command; a `#` comment, `;`, `&&`, `||`, `|` or a
+ * redirect ends it, and `--` ends its flags. A command the CLI does not name, or one
+ * whose flags `loadCliSurface` could not read, is not judged.
+ */
+export function unknownCliFlags(lines, cli) {
+  // Same length as the source, so an index still points into it.
+  const text = lines
+    .map((line) => line.text)
+    .join("\n")
+    .replace(/\\\n/g, "  ")
+    .replace(/(^|\s)#[^\n]*/g, (comment) => " ".repeat(comment.length));
+  const hits = [];
+  for (const call of text.matchAll(CLI_CALL)) {
+    const line = text.slice(call.index + call[0].length).split("\n")[0];
+    const offset = call.index + call[0].length;
+    let command = null;
+    let allowed = cli.global;
+    for (const token of line.matchAll(/"[^"]*"|'[^']*'|\S+/g)) {
+      const word = token[0];
+      if (STATEMENT_END.test(word) || word === "--") break;
+      if (!word.startsWith("-") || /^-\d/.test(word)) {
+        if (command !== null) continue;
+        if (!cli.commands.has(word)) break;
+        command = word;
+        allowed = cli.commands.get(word);
+        if (allowed === null) break;
+        continue;
+      }
+      const name = word.split("=")[0];
+      const flags = /^-[A-Za-z]{2,}$/.test(name)
+        ? [...name.slice(1)].map((letter) => `-${letter}`)
+        : [name];
+      for (const flag of flags) {
+        if (allowed.has(flag) || cli.global.has(flag)) continue;
+        hits.push({
+          index: offset + token.index,
+          flag,
+          command: `comvi${command ? ` ${command}` : ""}`,
+        });
+      }
+    }
+  }
+  return hits;
+}
+
 /** Turn a match offset inside a fence's code into a source `{ line, col }`. */
 function locate(lines, offset) {
   let consumed = 0;
@@ -1069,10 +1121,14 @@ function locate(lines, offset) {
  * Without the map the rule answers nothing — never everything — so the www copy
  * keeps reporting exactly the findings it can prove.
  *
- * @param {{ file: string, source: string, sdkVersion?: string, surface?: object, sizeBaselines?: Map<string, object> }} input
+ * `cli` (from `loadCliSurface()`) is optional on the same terms: `cli/unknown-flag`
+ * judges the `comvi` commands of bash fences against the CLI's own option list, and
+ * answers nothing without it.
+ *
+ * @param {{ file: string, source: string, sdkVersion?: string, surface?: object, sizeBaselines?: Map<string, object>, cli?: object }} input
  * @returns {{ findings: Array<object>, stats: object }}
  */
-export function lintDocument({ file, source, sdkVersion, surface, sizeBaselines }) {
+export function lintDocument({ file, source, sdkVersion, surface, sizeBaselines, cli }) {
   const findings = [];
   const { fences, errors } = extractFences(source, file);
   const frontmatter = parseFrontmatter(source);
@@ -1106,6 +1162,20 @@ export function lintDocument({ file, source, sdkVersion, surface, sizeBaselines 
         });
       }
       return;
+    }
+
+    if (fence.lang === "bash" && cli) {
+      for (const hit of unknownCliFlags(fence.lines, cli)) {
+        const at = locate(fence.lines, hit.index);
+        findings.push({
+          file,
+          line: at.line,
+          col: at.col,
+          rule: "cli/unknown-flag",
+          message: `${hit.flag} — not an option of \`${hit.command}\` (see \`${hit.command} --help\`).`,
+          migration: null,
+        });
+      }
     }
 
     if (!CODE_LANGS.has(fence.lang)) return;

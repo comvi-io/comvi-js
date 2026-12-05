@@ -734,6 +734,7 @@ describe("comvi pull", () => {
   it.each([
     ["a locale catalog that is null", { locales: ["en"], namespaces: { default: { en: null } } }],
     ["a namespace that is not an object", { locales: ["en"], namespaces: { default: [] } }],
+    ["a namespace that is null", { locales: ["en"], namespaces: { default: null } }],
     [
       "a value that is not a string",
       { locales: ["en"], namespaces: { default: { en: { a: 1 } } } },
