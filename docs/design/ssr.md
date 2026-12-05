@@ -18,14 +18,14 @@ to render exactly what the server rendered, without fetching those catalogs agai
 
 ### One instance per request, everywhere
 
-| Framework | Who creates the request's instance                                                | How the browser starts                                                        |
-| --------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Next.js   | `getI18n({ locale, ns })` of `createGetI18n()`, one per request (React `cache()`) | the server `<I18nProvider i18n>` hands its snapshot to a client instance      |
-| Nuxt      | the module, per request; destroyed when the request ends                          | the module writes the snapshot into the Nuxt payload and starts from it       |
-| Vue       | the app's server entry                                                            | `createI18n({ ...options, ...payload })`                                      |
-| Solid     | the app's server entry, under a `<Suspense>` boundary                             | `createI18n({ ...options, ...payload })`                                      |
-| Svelte    | the route's server `load`                                                         | `setI18n(createI18n({ ...options, ...data }))`                                |
-| React     | the app's server entry                                                            | `createI18n({ ...options, ...payload })`, or `<I18nHandover>` for a later one |
+| Framework | Who creates the request's instance                                                | How the browser starts                                                                                    |
+| --------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Next.js   | `getI18n({ locale, ns })` of `createGetI18n()`, one per request (React `cache()`) | the server `<I18nProvider i18n>` hands its snapshot to a client instance                                  |
+| Nuxt      | the module, per request; destroyed when the request ends                          | the module writes the snapshot into the Nuxt payload and starts from it                                   |
+| Vue       | the app's server entry                                                            | `createI18n({ ...options, ...payload })`                                                                  |
+| Solid     | the app's server entry, under a `<Suspense>` boundary                             | `createI18n({ ...options, ...payload })`                                                                  |
+| Svelte    | the route's server `load`                                                         | `setI18n(createI18n({ ...options, ...data }))`, then `applyHandover(i18n, data.catalogs)` for a later one |
+| React     | the app's server entry                                                            | `createI18n({ ...options, ...payload })`, or `<I18nHandover>` for a later one                             |
 
 - **Match the locale first.** A locale from a route, cookie or header is checked against the
   supported locales before `createI18n()`: an invalid tag is a `RangeError` there.
@@ -76,7 +76,7 @@ and asks for that pair again only on `load(ns)` or a switch to its locale.
 ### A slot handed over owns the client's slot
 
 One rule for the first snapshot and every later one (`<I18nHandover catalogs>` in React,
-`router.refresh()` and nested providers in Next):
+`applyHandover()` in Svelte, `router.refresh()` and nested providers in Next):
 
 - a slot in the snapshot replaces the client's slot of the same namespace and locale whole: a key
   it lacks is gone, `{}` is empty, `null` is a failed server result;
