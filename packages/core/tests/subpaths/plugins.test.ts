@@ -229,35 +229,83 @@ describe("persist()", () => {
   });
 });
 
-describe("the 0.7 option names are rejected (0.8 renamed them, no aliases)", () => {
+describe("option names that are not detect()'s are rejected", () => {
   it.each([
-    ["supported", "locales"],
-    ["query", "queryParam"],
-  ])("detect({ %s }) throws in development, naming `%s`", (old, renamed) => {
-    const o = { locales: ["en"], [old]: old == "query" ? "hl" : ["en"] } as DetectOptions;
+    ["supportedLocales", "locales"],
+    ["lookupQuerystring", "queryParam"],
+  ])("detect({ %s }) (its 0.7 name) throws in development, naming `%s`", (old, renamed) => {
+    const o = {
+      locales: ["en"],
+      [old]: old == "lookupQuerystring" ? "hl" : ["en"],
+    } as DetectOptions;
     expect(() => detect(o)).toThrow(
       new TypeError(`[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``),
     );
   });
 
+  it("detect({ supportedLocales }) alone, its 0.7 call, throws the rename, not a failure to iterate", () => {
+    const o = { supportedLocales: ["en", "uk"] } as unknown as DetectOptions;
+    expect(() => detect(o)).toThrow(
+      new TypeError("[@comvi/core/plugins] detect(): `supportedLocales` is now `locales`"),
+    );
+  });
+
+  it.each([
+    ["supported", "locales"],
+    ["query", "queryParam"],
+  ])("detect({ %s }) throws in development, naming `%s` and no version", (old, renamed) => {
+    const o = { locales: ["en"], [old]: old == "query" ? "hl" : ["en"] } as DetectOptions;
+    expect(() => detect(o)).toThrow(
+      new TypeError(
+        `[@comvi/core/plugins] detect() has no option \`${old}\`: did you mean \`${renamed}\`?`,
+      ),
+    );
+  });
+
   it("are type errors", () => {
-    // Each call is complete but for the old key: the error is the old key alone.
-    // @ts-expect-error `supported` is now `locales`
+    // Each call is complete but for the extra key: the error is that key alone.
+    // @ts-expect-error `supportedLocales` is not an option
+    expect(() => detect({ locales: ["en"], supportedLocales: ["en"] })).toThrow(TypeError);
+    // @ts-expect-error `lookupQuerystring` is not an option
+    expect(() => detect({ locales: ["en"], lookupQuerystring: "hl" })).toThrow(TypeError);
+    // @ts-expect-error `supported` is not an option
     expect(() => detect({ locales: ["en"], supported: ["en"] })).toThrow(TypeError);
-    // @ts-expect-error `query` is now `queryParam`
+    // @ts-expect-error `query` is not an option
     expect(() => detect({ locales: ["en"], query: "hl" })).toThrow(TypeError);
   });
 
-  it("are not keys of DetectOptions (Pick<DetectOptions, 'supported'> is an error)", () => {
-    const retired: [Extract<keyof DetectOptions, "supported" | "query">] extends [never]
+  it("are not keys of DetectOptions", () => {
+    const none: [
+      Extract<
+        keyof DetectOptions,
+        "supportedLocales" | "lookupQuerystring" | "supported" | "query"
+      >,
+    ] extends [never]
       ? true
       : false = true;
-    expect(retired).toBe(true);
+    expect(none).toBe(true);
   });
 
-  it("an undefined value under an old name (a spread) is not a rename", () => {
-    const rest = { supported: undefined, query: undefined };
+  it("an undefined value under one of them (a spread) is no error", () => {
+    const rest = {
+      supportedLocales: undefined,
+      lookupQuerystring: undefined,
+      supported: undefined,
+      query: undefined,
+    };
     expect(detect({ locales: ["en"], ...rest }).name).toBe("detect");
+  });
+});
+
+describe("detect() without `locales`", () => {
+  it.each([
+    ["{}", {}],
+    ["no options", undefined],
+    ["a list that is not an array", { locales: "en" }],
+  ])("throws a TypeError that names the option (%s)", (_, o) => {
+    expect(() => detect(o as unknown as DetectOptions)).toThrow(
+      new TypeError("[@comvi/core/plugins] detect(): `locales` is required, an array of locales"),
+    );
   });
 });
 

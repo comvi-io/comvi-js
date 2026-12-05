@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import icu4c from "../golden/icu4c.json";
 import { defaultOnError, devWarn } from "../../src/errors";
 import { createI18n } from "../../src/instance";
+import { detect, type DetectOptions } from "../../src/plugins";
 import { BAD, fmt, revive, sink } from "../helpers";
 
 describe("production", () => {
@@ -114,5 +115,12 @@ describe("production: a never-closed <br> (B12)", () => {
     expect(i18n.t("k")).toBe("a<br>b");
     expect(onError).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("detect() without `locales` (a 0.7 call with `supportedLocales`) throws the same TypeError as development", () => {
+    const o = { supportedLocales: ["en", "uk"] } as unknown as DetectOptions;
+    expect(() => detect(o)).toThrow(
+      new TypeError("[@comvi/core/plugins] detect(): `locales` is required, an array of locales"),
+    );
   });
 });
