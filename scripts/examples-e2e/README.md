@@ -286,7 +286,7 @@ Each example is built four times from the same copy:
 | build      | what it is                                                                                           | steps |
 | ---------- | ---------------------------------------------------------------------------------------------------- | ----- |
 | `recipe`   | the example as committed, served by `node build` or `node .output/server/index.mjs`                  | a–d   |
-| `failed`   | the loader fails `uk` on the server only and records the browser's calls; undone before `pressure`   | g–h5  |
+| `failed`   | the loader fails `uk` on the server only and records the browser's calls; undone before `pressure`   | g–h6  |
 | `pressure` | 10 ms where a deployed app waits on the network: catalog loading, and data between switch and render | a2, e |
 | `shared`   | `pressure` with one module-level instance rendering every request                                    | e2    |
 
@@ -305,6 +305,7 @@ Each example is built four times from the same copy:
 | h3   | on `failed`, `/` → `/uk` with the browser's `uk` load failing stays English; `/uk/about` asks for nothing, `/about` → `/uk/about` retries once     |
 | h4   | SvelteKit, on `failed`: after a failed `/` → `/uk`, the `uk` link again reruns the layout's load, which retries `uk` once; SolidStart skips        |
 | h5   | on `failed`, `/` → `/uk` with the browser's `uk` load failing shows the error in English; its Try again button retries `uk` once, which renders    |
+| h6   | SvelteKit, on `failed`: `/de` → `/` → `/de` after the server's `de` catalog lost a key; the later payload replaces it, the en fallback renders     |
 | dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): the first server render of `/uk` answers 200 in Ukrainian    |
 | f    | the example's own `typecheck`                                                                                                                      |
 

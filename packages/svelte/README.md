@@ -24,7 +24,7 @@ and read translations in any component below it.
 ## Install
 
 ```bash
-npm install @comvi/svelte # peer: svelte ^5.3.0
+npm install @comvi/svelte # peer: svelte ^5.14.3
 ```
 
 `@comvi/svelte` is the one package the app installs: it brings the core at its own version and

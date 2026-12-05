@@ -9,7 +9,7 @@ import { test as base, expect, type APIRequestContext, type Page } from "@playwr
  * English, `/uk` Ukrainian).
  *
  * Run by `run.mjs` only, against a production build: `recipe` runs a–d on the
- * example as committed, `failed` runs g–h4, `pressure` runs e and `shared`
+ * example as committed, `failed` runs g–h6, `pressure` runs e and `shared`
  * runs e2 against the `RECIPE_VARIANTS` builds of it (lib.mjs). As in `scenario.spec.ts`, the
  * critical texts are literals here, and every test fails on its own on a
  * `console.error`, an uncaught error or a hydration warning.
@@ -535,6 +535,25 @@ test("h5: a switch that failed in the browser shows the error, and its retry but
   await expect(page.getByTestId("load-error")).toHaveCount(0);
   expect(await sameDocument(page), "the retry reloaded the page").toBe(true);
   expect(await requested(page), "one new request for uk").toEqual(["uk:default", "uk:default"]);
+});
+
+test("h6: a later payload without a key the server dropped renders without it", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.E2E_KIND === "solidstart",
+    "SolidStart hands the server's catalogs over with the first document only",
+  );
+  await openFailed(page, "/de");
+  await expect(page.getByTestId("only-en")).toHaveText(ONLY_EN.de);
+  await follow(page, "locale-en", "/");
+  await expectPage(page, "en");
+  // The server's de catalog has lost `fallback.only_en` since the first request: the payload of
+  // this navigation replaces the de catalog the browser holds, so the sentence falls back to en.
+  await follow(page, "locale-de", "/de");
+  await expectPage(page, "de");
+  await expect(page.getByTestId("only-en")).toHaveText(ONLY_EN.en);
+  expect(await requested(page), "the browser's loader calls").toEqual([]);
 });
 
 async function render(request: APIRequestContext, locale: Locale) {
