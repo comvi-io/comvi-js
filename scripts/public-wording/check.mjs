@@ -7,7 +7,8 @@
  * Pages: every tracked `README.md`, `MIGRATION.md`, every `.changeset/*.md` (they become the
  * changelog) and the newest file of `.github/release-notes/` (older notes are published history).
  *
- * A page fails when it contains one of `PHRASES`, in any case and across a line break: each is
+ * A page fails when it contains one of `PHRASES`, in any case, across a line break and through
+ * Markdown emphasis between its words (`kept **compatible**`): each is
  * the wording of a statement about a future version. Say what is public and what is internal
  * today instead.
  *
@@ -23,13 +24,24 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 
 export const PHRASES = ["compatibility promise", "kept compatible", "a minor release"];
 
-const PATTERN = new RegExp(PHRASES.map((phrase) => phrase.replace(/ /g, "\\s+")).join("|"), "gi");
+// Between two words: white space (a line break included), with Markdown emphasis markers
+// (`*`, `_`, `~`) on either side of it: "kept **compatible**" is the phrase too.
+const PATTERN = new RegExp(
+  PHRASES.map((phrase) => phrase.replace(/ /g, "[*_~]*\\s+[*_~]*")).join("|"),
+  "gi",
+);
 
-/** `{ line, phrase }` for every banned phrase in a text; a phrase may wrap over a line break. */
+/**
+ * `{ line, phrase }` for every banned phrase in a text; a phrase may wrap over a line break
+ * and carry emphasis markers between its words.
+ */
 export function findPhrases(text) {
   return [...text.matchAll(PATTERN)].map((match) => ({
     line: text.slice(0, match.index).split("\n").length,
-    phrase: match[0].replace(/\s+/g, " ").toLowerCase(),
+    phrase: match[0]
+      .replace(/[*_~]+/g, "")
+      .replace(/\s+/g, " ")
+      .toLowerCase(),
   }));
 }
 
