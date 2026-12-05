@@ -237,9 +237,12 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     const key = [...new Set(list)].sort().join("\0");
     // The request's locale for the server useI18n() / <T>, recorded before the call awaits:
     // the first call's; another locale later in the request is an error of the hooks.
-    const r = record(locale, instance);
+    const r = record(locale, instance, rest.namespaces || ["default"]);
     const i18n = await instance(locale, key);
-    if (r.l === locale && r.g === instance) r.d.set(key, i18n);
+    if (r.l === locale && r.g === instance) {
+      r.k ??= i18n.locale;
+      r.d.set(key, i18n);
+    }
     const n = list[0] || "default";
     const x = core(i18n);
     return {

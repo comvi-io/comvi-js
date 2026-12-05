@@ -36,40 +36,47 @@ const two = (r: RequestI18n): string =>
     ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${r.x}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. A request that uses them calls getI18n() for one locale (a layout's and generateMetadata's calls too). To render text in another locale as well, render it in a Client Component, or in a "use cache" function that calls its own getI18n({ locale }), or read all of the request's text with the t of getI18n() instead of the server hooks`
     : `[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call`;
 
-/** The request's cell, read by a server hook: filled, and by one locale. */
+/** The request's cell, read by a server hook: filled, by one locale, and not switched since. */
 const cell = (name: string): RequestI18n => {
   const r = request();
   if (r.l === undefined) none(name);
   if (r.x !== undefined) throw Error(two(r));
+  for (const v of r.d.values())
+    if (v.locale !== r.k)
+      throw Error(
+        `[@comvi/next] the i18n instance of this request was switched to "${v.locale}" with setLocale(), and the server useI18n(), useLocale() and <T> read the locale of the request's getI18n() call, "${r.l}": the locale is the URL's. Navigate to switch it, or read another locale with the t of getI18n({ locale })`,
+      );
   // A later getI18n() of another locale or helper throws this from now on.
   r.u = two;
   return r;
 };
 
-/** The request's instance that holds namespace `ns` (none: the default set). */
-const instance = (name: string, ns: string | undefined): I18n => {
-  const r = cell(name);
-  const key = ns && ns !== "default" ? ns : "";
-  let i = r.d.get(key);
-  // Else any instance of the request for the default set (each holds it), or one whose
-  // namespaces (a list, the `namespaces` option) name it.
-  if (!i)
-    for (const v of r.d.values())
-      if (!key || core(v).o.namespaces?.includes(key)) {
-        i = v;
-        break;
-      }
-  if (!i) {
-    const c =
-      name == "<T>" ? (ns ? `<T ns="${ns}">` : name) : `${name}(${ns ? JSON.stringify(ns) : ""})`;
-    throw Error(
-      ns
-        ? `[@comvi/next] \`${c}\` in a Server Component: no getI18n() call of this request has loaded the namespace "${ns}" before this component: load it in the page or layout that renders it, \`await getI18n({ locale, ns: "${ns}" })\` (a list for several namespaces)`
-        : `[@comvi/next] \`${c}\` in a Server Component: no getI18n() call of this request has loaded its catalogs before this component: call \`await getI18n({ locale })\` in the page or layout that renders it`,
-    );
-  }
-  return i;
+/** The instance of the request whose getI18n() call loaded namespace `m`, if any. */
+const find = (r: RequestI18n, m: string): I18n | undefined => {
+  for (const v of r.d.values()) if (core(v).o.namespaces?.includes(m)) return v;
 };
+
+/**
+ * The instance that holds namespace `m`, for the read `call` (`useI18n("shop")`, `<T ns="shop">`):
+ * only what a getI18n() call of the request loaded; any other namespace throws.
+ */
+const holder = (r: RequestI18n, call: string, m: string): I18n => {
+  const i = find(r, m);
+  if (i) return i;
+  throw Error(
+    r.d.size
+      ? `[@comvi/next] \`${call}\` in a Server Component: no getI18n() call of this request has loaded the namespace "${m}" before this component: load it in the page or layout that renders it, \`await getI18n({ locale, ns: "${m}" })\` (a list for several namespaces)`
+      : `[@comvi/next] \`${call}\` in a Server Component: no getI18n() call of this request has loaded its catalogs before this component: call \`await getI18n({ locale })\` in the page or layout that renders it`,
+  );
+};
+
+/** `t` against the instance that holds the namespace the call reads (a per-call `ns` too). */
+const tr =
+  (r: RequestI18n, call: string, n: string) =>
+  (k: string, p?: Record<string, unknown>): any => {
+    const x = core(holder(r, call, (p?.ns as string | undefined) || n));
+    return node(x.tr(x.s(), k, p as never, n, node));
+  };
 
 const setLocale = (): never => {
   throw Error(
@@ -85,8 +92,7 @@ const read = (
   >,
 ) => {
   const p = components(q, createElement);
-  const x = core(instance("<T>", p.ns));
-  return node(x.tr(x.s(), p.i18nKey, p as never, p.ns, node));
+  return tr(cell("<T>"), p.ns ? `<T ns="${p.ns}">` : "<T>", p.ns || "default")(p.i18nKey, p);
 };
 
 export const T = ((p: never) => read(p)) as typeof ClientT;
@@ -95,23 +101,28 @@ export const T = ((p: never) => read(p)) as typeof ClientT;
 const Ts = N<(props: object) => ReactNode>();
 
 export const useI18n = ((ns?: string) => {
-  const i = instance("useI18n", ns);
-  const x = core(i);
-  const s = x.s();
+  const r = cell("useI18n");
+  const call = `useI18n(${ns ? JSON.stringify(ns) : ""})`;
   const n = ns || "default";
+  const i = holder(r, call, n);
+  const s = core(i).s();
   // The flags read what the browser's would after the handover: nothing loads after a server
-  // render, so `isFetching` and `isLoading` are `false` and `isReady` tells whether a catalog of
-  // the namespace is usable (false: it failed and the fallback, or the key, renders).
-  const a = [n, ...((ns === undefined && x.o.namespaces) || [])];
+  // render, so `isFetching` and `isLoading` are `false`, and `isReady` tells whether a catalog of
+  // each namespace is usable (false: it failed and no fallback catalog is in). With no `ns`:
+  // `default` and the helper's `namespaces`, as in the browser.
+  const a = [n, ...((ns === undefined && r.n) || [])];
   return {
     locale: s.locale,
     dir: s.dir,
-    isReady: a.every((m) => x.r(s, m)),
+    isReady: a.every((m) => {
+      const x = core(holder(r, call, m));
+      return x.r(x.s(), m);
+    }),
     isLoading: false,
     isFetching: false,
     setLocale,
     i18n: i,
-    t: (k: string, p?: Record<string, unknown>) => node(x.tr(s, k, p as never, n, node)),
+    t: tr(r, call, n),
     T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)),
   };
 }) as unknown as typeof ClientUseI18n;

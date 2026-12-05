@@ -16,6 +16,10 @@ export interface RequestI18n {
   g?: (locale: string, nss: string) => Promise<I18n>;
   /** Instances that have resolved, by namespace key: what the server hooks read. */
   d: Map<string, I18n>;
+  /** The locale those instances had when they resolved: a later `setLocale()` on one is an error. */
+  k?: string;
+  /** The helper's own namespaces (its `namespaces` option, else `default`): a bare read's. */
+  n?: readonly string[];
   /**
    * A later `getI18n()` named another locale (that locale) or another `createGetI18n()` helper
    * (`""`): every server hook read throws from then on (the hooks read one locale per request).
@@ -35,11 +39,16 @@ export const request = cache((): RequestI18n => ({ d: new Map() }));
  * the request asked for two: a request that renders two locales reads each with its own
  * `getI18n()`'s `t`.
  */
-export const record = (locale: string, g: NonNullable<RequestI18n["g"]>): RequestI18n => {
+export const record = (
+  locale: string,
+  g: NonNullable<RequestI18n["g"]>,
+  n: readonly string[],
+): RequestI18n => {
   const r = request();
   if (r.l === undefined) {
     r.l = locale;
     r.g = g;
+    r.n = n;
   } else if (r.l !== locale || r.g !== g) {
     r.x = r.l !== locale ? locale : "";
     if (r.u) throw Error(r.u(r));
