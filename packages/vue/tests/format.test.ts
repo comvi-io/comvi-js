@@ -204,19 +204,46 @@ describe("useFormat()", () => {
     }
   });
 
-  it("a template's formatted output changes on a locale switch", async () => {
-    const i18n = createI18n({ locale: "en", messages: { en: {}, de: {} } });
+  it.each<[string, (f: Formatters) => string | undefined, string, string]>([
+    ["number", (f) => f.number(1234.5), "1,234.5", "1.234,5"],
+    ["currency", (f) => f.currency(9.5, "EUR"), "€9.50", "9,50 €"],
+    [
+      "date",
+      (f) => f.date(Date.UTC(2026, 0, 2), { dateStyle: "medium" }),
+      "Jan 2, 2026",
+      "02.01.2026",
+    ],
+    [
+      "dateRange",
+      (f) =>
+        f.dateRange(Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 5), {
+          day: "numeric",
+          month: "numeric",
+        }),
+      "1/2\u2009–\u20091/5",
+      "02.–05.01.",
+    ],
+    ["relative", (f) => f.relative(Date.UTC(2026, 0, 9)), "yesterday", "gestern"],
+    ["list", (f) => f.list(["a", "b"]), "a and b", "a und b"],
+    ["displayName", (f) => f.displayName("en"), "English", "Englisch"],
+  ])("a template's %s output changes on a locale switch", async (_n, call, en, de) => {
+    const i18n = createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      now: Date.UTC(2026, 0, 10),
+      messages: { en: {}, de: {} },
+    });
     const C = defineComponent({
       setup() {
         const fmt = useFormat();
-        return () => h("p", fmt.number(1234.5));
+        return () => h("p", sp(call(fmt)));
       },
     });
     const w = mountWith(i18n, C);
-    expect(w.text()).toBe("1,234.5");
+    expect(w.text()).toBe(en);
     await i18n.setLocale("de");
     await nextTick();
-    expect(w.text()).toBe("1.234,5");
+    expect(w.text()).toBe(de);
   });
 
   it("re-renders a formatting component on a locale switch only: a namespace load does not (counted)", async () => {
