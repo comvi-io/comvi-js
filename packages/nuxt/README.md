@@ -143,8 +143,8 @@ const switchLocalePath = useSwitchLocalePath();
 through its `components` entry, else through a slot of its name (`<template #link="{ children }">`),
 else as its inner text, and a param is always text
 ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). Switching the language is a
-navigation: the URL, the text, the cookie and `<html lang dir>` move together, and the old text
-stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
+navigation: when it ends the URL, the text, the cookie and `<html lang dir>` are all the new
+locale's, and the old text stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
 translates with the same options; a namespace that fails to load there throws (the route answers
 500 with the loader's error), in production too.
 
@@ -248,10 +248,13 @@ else: when a catalog fails, the page still renders, with the `fallbackLocale`'s 
 catalog at all, the key or your "not available" branch.
 
 ```ts title="comvi.i18n.ts" check=group=nuxt-cdn
-import { cdn, defineI18nOptions } from "@comvi/nuxt/i18n";
+import { cdn, createCatalogStore, defineI18nOptions } from "@comvi/nuxt/i18n";
+
+const store = createCatalogStore();
 
 export default defineI18nOptions(() => ({
   loader: cdn("https://cdn.comvi.io/<project-token>", {
+    store,
     // keys: "<locale>", or "<locale>:<namespace>"
     fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
   }),
@@ -736,7 +739,7 @@ Limits:
   `pathnames` a page's path of another locale (`/de/about` → `/de/ueber-uns`, `/ueber-uns` →
   `/about`).
   The redirect is the same; vue-router's development build logs "No match found" for such a
-  URL (on a server too, when `NODE_ENV` is not `production`), and on Nuxt 3 a navigation to
+  URL (on a server too, when `NODE_ENV` is not `production`, which a production deployment normally sets), and on Nuxt 3 a navigation to
   one that a newer navigation overtakes before the redirect shows Nuxt's 404 page until the
   next navigation ends. Build links with `useLocalePath()` or `<NuxtLinkLocale>`.
 
