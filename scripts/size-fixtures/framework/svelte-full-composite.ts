@@ -1,6 +1,6 @@
 // Framework size fixture: the UPPER BOUND of a Svelte app: every export of `@comvi/svelte` and
 // `@comvi/svelte/format` with the CDN loader, both plugins and devtools on one instance.
-import { createI18n, handover, setI18n, T, useI18n } from "@comvi/svelte";
+import { applyHandover, createI18n, handover, setI18n, T, useI18n } from "@comvi/svelte";
 import { useFormat } from "@comvi/svelte/format";
 import { cdn } from "@comvi/core/cdn";
 import { detect, persist } from "@comvi/core/plugins";
@@ -20,3 +20,5 @@ export const setup = () => {
   return [t("items", { count: 2 }), isFetching, locale, ShopT, T, fmt.currency(9.5, "EUR")];
 };
 export const payload = () => handover(i18n);
+export const later = (catalogs: Parameters<typeof applyHandover>[1]) =>
+  applyHandover(i18n, catalogs);
