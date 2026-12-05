@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { test as base, expect, request as http, type Page } from "@playwright/test";
 import { expectNoD1Code } from "./nuxt-variant.helpers";
 
@@ -32,6 +34,10 @@ const test = base.extend<{ errors: string[] }>({
     { auto: true },
   ],
 });
+
+const UK = JSON.parse(
+  fs.readFileSync(path.join(process.env.E2E_LOCALES_DIR!, "uk.json"), "utf8"),
+) as Record<string, string>;
 
 const hydrated = (page: Page) => expect(page.locator("html[data-hydrated]")).toHaveCount(1);
 const markOf = (html: string) =>
@@ -143,6 +149,20 @@ test("N3: in a browser: the switch carries the prefix to the translated slug and
   });
   await expect(page).toHaveURL(/\/ueber-uns$/);
   await expect(page.getByTestId("page-mark")).toHaveAttribute("data-page", "/about");
+});
+
+test("N4: under never a direct setLocale() changes the text, <html lang> and the cookie; the URL stays", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await hydrated(page);
+  await expect(page.getByTestId("nav-locale")).toHaveText("en");
+  await page.getByTestId("direct-uk").click();
+  await expect(page.getByTestId("nav-locale")).toHaveText("uk");
+  await expect(page.getByTestId("title")).toHaveText(UK["home.title"]);
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk-UA");
+  await expect.poll(() => cookieOf(page)).toBe("uk");
+  expect(page.url()).toBe(`${BASE}/`);
 });
 
 test("D1 (5.12): no code of comvi.domains or comvi.alternateLinks in the client or server build", () => {

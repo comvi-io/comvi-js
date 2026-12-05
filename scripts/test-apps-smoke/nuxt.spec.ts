@@ -645,20 +645,26 @@ test("8: a switch that fails (no catalog of the target): the locale on screen st
   expect(await cookieOf(page)).toBeUndefined();
 });
 
-test("9: a direct setLocale() in a prefix mode changes the text and the cookie, not the URL; the next navigation applies the URL's locale", async ({
+test("9: a direct setLocale() in a prefix mode is a switch: it navigates to the page's URL in the new locale; URL, text, cookie and <html lang> follow", async ({
   page,
 }) => {
   await page.goto("/");
   await hydrated(page);
   await id(page, "direct-uk").click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/uk$`));
   await expect(id(page, "title")).toHaveText(UK["home.title"]);
+  await expect(id(page, "nav-locale")).toHaveText("uk");
   await expect(page.locator("html")).toHaveAttribute("lang", "uk-UA");
-  expect(page.url()).toBe(`${BASE}/`);
   await expect.poll(() => cookieOf(page)).toBe("uk");
-  // `/admin` is the default locale's URL under as-needed.
-  await page.goto(`${BASE}/admin`);
+  // A page other than the root: its own URL in uk.
+  await page.goto("/admin");
   await hydrated(page);
   await expect(id(page, "nav-locale")).toHaveText("en");
+  await id(page, "direct-uk").click();
+  await expect(page).toHaveURL(/\/uk\/admin$/);
+  await expect(id(page, "admin-title")).toHaveText(UK_ADMIN.welcome_admin);
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk-UA");
+  expect(await cookieOf(page)).toBe("uk");
 });
 
 test("10: the cookie: one writer, one Set-Cookie; detection on the root, a stored preference kept on a path-implied default", async ({
