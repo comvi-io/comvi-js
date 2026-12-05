@@ -1517,3 +1517,16 @@ test("14d: an async Server Component that reads, before its first await, a names
   // the body ends: React's own suspend error left the response open on Next 16
   await response.body();
 });
+
+test("14e: a not-found boundary is a scope of its own: with its own getI18n() the server hooks render its locale", async ({
+  page,
+  errors,
+}) => {
+  const response = await page.goto("/uk/sc-missing/sub");
+  expect(response?.status()).toBe(404);
+  await expect(text(page, "sc-not-found")).toHaveText(`[uk] ${UK["nav.home"]}`);
+  // the 404 document's own console line
+  const others = errors.filter((e) => !/status of 404/.test(e));
+  errors.length = 0;
+  expect(others).toEqual([]);
+});

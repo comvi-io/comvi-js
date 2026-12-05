@@ -269,8 +269,12 @@ export default async function About(props: { params: Promise<{ locale: string }>
 
 A page that is not async calls `use(getI18n({ locale: use(props.params).locale }))`.
 
-- **Every page calls it**, even when its layout does: Next.js renders a page and its layout
-  independently, and a client navigation renders the page without its layout. A page that leaves
+- **Every page calls it**, even when its layout does, and so does every layout that renders
+  such components: Next.js renders a page and its layout independently, and a client navigation
+  renders the page without its layout. A `not-found.tsx` that uses the server hooks calls
+  `await getI18n()` itself (no `locale`: it gets no `params`, so the call reads the middleware's
+  header): Next.js renders it in a scope of its own, which the page's and the layout's calls do not
+  reach. A page that leaves
   the call to its layout may render on a full load and fails on a client navigation. With no call
   before the component, the server hooks throw
   ``[@comvi/next] `useI18n` in a Server Component reads the locale of this request's getI18n() call, and none has run before this component: …``,
