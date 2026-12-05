@@ -27,7 +27,7 @@ component below it.
 npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
-Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported yet. `npm create vite@latest -- --template
+Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported. `npm create vite@latest -- --template
 solid-ts` now scaffolds Solid 2 (`solid-js` ^2, `@solidjs/web`, `@solidjs/vite-plugin`); move the
 new app to Solid 1 before installing:
 
@@ -44,7 +44,9 @@ the one below.
 
 `@comvi/solid` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/solid`. With two copies of the core in one app (two
+the types), so every import below is from `@comvi/solid`. `detect`, `persist` and `devtools`
+are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other.
 
@@ -143,7 +145,9 @@ load of the namespace is in flight or about to start, beside usable text too: it
 indicator next to text that stays on screen, or for waiting before a render. `i18n.ready` is
 something else: a promise that resolves when the loads in flight have settled, the failed ones too.
 After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
-catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`).
+catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`). With
+no argument, `useI18n()` reads `default`, and its three flags cover `default` and every namespace of
+the `namespaces` option.
 
 ## Plurals and selects
 
@@ -153,19 +157,27 @@ and `selectordinal` work the same way; `#` is the number in the locale's format.
 
 ## Load your own catalogs
 
+From here on the instance is in its own module: delete `createI18n(…)` from `src/index.tsx` and
+import the instance there, `import { i18n } from "./i18n";`.
+
 ```ts title="src/i18n.ts"
 import { createI18n } from "@comvi/solid";
 
 export const i18n = createI18n({
   locale: "en",
   loader: async (locale, ns) =>
-    (await import(`./locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+    (ns === "default"
+      ? await import(`./locales/${locale}.json`)
+      : await import(`./locales/${ns}/${locale}.json`)
+    ).default,
 });
 ```
 
 The loader receives `(locale, ns, signal)` and returns the catalog itself: return
-`module.default`. A JSON module returned whole is a catalog with one key, `default`, so every `t()`
-renders its key. `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
+`module.default`. A JSON module returned whole is not the catalog: its messages are under
+`default`, so `t()` renders the key. In Vite a top-level key that is a legal identifier, such as
+`greeting`, still renders, because Vite also exports it by name; `"sign-in"` does not.
+`src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
 the others, as the type generator reads them.
 
 ## Load from Comvi
@@ -215,7 +227,8 @@ With a `loader`, `setLocale()` loads the catalogs of the new locale and its pare
 them has a catalog of the new locale or its parents in place, a cached one included. The `Error` is
 the loader's own when the loader rejected with an `Error`, else one whose `cause` is the rejection;
 an `Error` from another realm or with a `then` property is wrapped too. Calling `setLocale()` again
-calls the loader again.
+calls the loader again. A code that is not a locale tag (`""`, `"!!"`) keeps the locale too and
+resolves with a `RangeError`.
 
 `setLocale()` and `i18n.load()` do not reject for a failed load: they resolve with the failure or
 with `undefined`. A call that a newer `setLocale()` overtook resolves `undefined` too, and
@@ -262,7 +275,8 @@ tag renders through a prop of its name (a function that gets the tag's content),
 `components` entry (a tag name, a component, or `{ component, props }`), else as its inner text.
 Every prop but `i18nKey`, `components`, `ns`, `locale` and `markers` is a param, and a param is
 always text: a JSX element there prints as text and hydrates with a mismatch
-([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()` takes the same handlers:
+([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). A param or a tag
+cannot be named `default`, `key` or `ref` either: the type generator refuses them. `t()` takes the same handlers:
 `t("terms", { link: (c) => <a href="/terms">{c}</a> })`.
 
 ## Server rendering
@@ -280,12 +294,17 @@ loader is asked for nothing the server sent. A SolidStart app is in
 [`examples/solidstart`](https://github.com/comvi-io/comvi-js/tree/main/examples/solidstart)
 ([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
 
+`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
 entries:
 
-- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/solid/format` and pass the result as a plain param.
+- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/solid/format` (`const f = useFormat()`, then `t("total", { amount: f.currency(9.5, "EUR") })`) and pass the result as a plain param.
+- [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot).
 - [A server payload carries every catalog the server instance holds, inline catalogs included](https://comvi.io/docs/i18n/limitations#handover-size).
 
 Read next: the [Solid guide](https://comvi.io/docs/i18n/solid) and

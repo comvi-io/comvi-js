@@ -30,7 +30,9 @@ npm install @comvi/react # peer: react 18 or 19
 
 `@comvi/react` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/react`. With two copies of the core in one app (two
+the types), so every import below is from `@comvi/react`. `detect`, `persist` and `devtools`
+are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other. Two copies of
 `@comvi/react` itself give a hook of one copy no provider: development says so, production throws
@@ -40,8 +42,7 @@ with `npm ls @comvi/react`.
 `useLocale()` returns the locale on screen without subscribing to anything else (a component that
 only shows or links by locale). `negotiate(requested, supported, fallback?)` picks the best
 supported locale for a list of requested ones, most preferred first (`navigator.languages`).
-`@comvi/react/internal` is for `@comvi/next` only and outside the compatibility promise: an app
-never imports it.
+`@comvi/react/internal` is for `@comvi/next` only: an app never imports it.
 
 Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
@@ -133,7 +134,9 @@ load of the namespace is in flight or about to start, beside usable text too: it
 indicator next to text that stays on screen, or for waiting before a render. `i18n.ready` is
 something else: a promise that resolves when the loads in flight have settled, the failed ones too.
 After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
-catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`).
+catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`). With
+no argument, `useI18n()` reads `default`, and its three flags cover `default` and every namespace of
+the `namespaces` option.
 
 ## Plurals and selects
 
@@ -143,19 +146,27 @@ and `selectordinal` work the same way; `#` is the number in the locale's format.
 
 ## Load your own catalogs
 
+From here on the instance is in its own module: delete `createI18n(…)` from `src/main.tsx` and
+import the instance there, `import { i18n } from "./i18n";`.
+
 ```ts title="src/i18n.ts"
 import { createI18n } from "@comvi/react";
 
 export const i18n = createI18n({
   locale: "en",
   loader: async (locale, ns) =>
-    (await import(`./locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+    (ns === "default"
+      ? await import(`./locales/${locale}.json`)
+      : await import(`./locales/${ns}/${locale}.json`)
+    ).default,
 });
 ```
 
 The loader receives `(locale, ns, signal)` and returns the catalog itself: return
-`module.default`. A JSON module returned whole is a catalog with one key, `default`, so every `t()`
-renders its key. `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
+`module.default`. A JSON module returned whole is not the catalog: its messages are under
+`default`, so `t()` renders the key. In Vite a top-level key that is a legal identifier, such as
+`greeting`, still renders, because Vite also exports it by name; `"sign-in"` does not.
+`src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
 the others, as the type generator reads them.
 
 ## Load from Comvi
@@ -206,7 +217,8 @@ With a `loader`, `setLocale()` loads the catalogs of the new locale and its pare
 them has a catalog of the new locale or its parents in place, a cached one included. The `Error` is
 the loader's own when the loader rejected with an `Error`, else one whose `cause` is the rejection;
 an `Error` from another realm or with a `then` property is wrapped too. Calling `setLocale()` again
-calls the loader again.
+calls the loader again. A code that is not a locale tag (`""`, `"!!"`) keeps the locale too and
+resolves with a `RangeError`.
 
 `setLocale()` and `i18n.load()` do not reject for a failed load: they resolve with the failure or
 with `undefined`. A call that a newer `setLocale()` overtook resolves `undefined` too, and `locale`
@@ -251,10 +263,11 @@ write `<T i18nKey="terms" link={(c) => <a href="/terms">{c}</a>} components={{ b
 tag renders through a prop of its name (a function that gets the tag's content), else through its
 `components` entry (a tag name, a component, or `{ component, props }`), else as its inner text.
 Every prop but `i18nKey`, `components`, `ns`, `locale` and `markers` is a param, and a param is
-always text, an element too ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). `t()`
+always text, an element too ([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). A param or a tag
+cannot be named `default`, `key` or `ref` either: the type generator refuses them. `t()`
 takes the same handlers: `t("terms", { link: (c) => <a href="/terms">{c}</a> })`.
 
-## Server payload
+## Server rendering
 
 On a server, create an i18n instance per request (`timeZone` is required), `await i18n.ready`, load
 each namespace the route reads, `default` included (a server render starts no load from
@@ -268,7 +281,7 @@ asks the loader for nothing the server sent. `<I18nHandover catalogs locale>` ha
 to a running instance. On a client render, an `<I18nHandover>` under a shut `loading` or `suspense`
 gate hands nothing over until the gate opens, so the order is data, then gate, then content. With
 two `<I18nHandover>` on one instance, the last payload applied wins for each pair of locale and
-namespace; NESTED ones whose payloads arrive in one commit apply the outer one first, so the inner
+namespace; nested ones whose payloads arrive in one commit apply the outer one first, so the inner
 one wins, and a nested `null` slot leaves a catalog the instance already has in place. An
 `<I18nProvider>` of the same instance between two handovers keeps that order; one of another
 instance starts a chain of its own
@@ -277,13 +290,18 @@ rendering: every module of `@comvi/react` starts with `"use client"`, so in a Re
 Components framework `handover` imported from it is a client reference, not a function a Server
 Component can call. In Next.js, `@comvi/next` does the handover.
 
+`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
 ## Limits
 
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
 entries:
 
-- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/react/format` and pass the result as a plain param.
+- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/react/format` (`const f = useFormat()`, then `t("total", { amount: f.currency(9.5, "EUR") })`) and pass the result as a plain param.
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot).
+- [A server payload carries every catalog the server instance holds, inline catalogs included](https://comvi.io/docs/i18n/limitations#handover-size).
 - [After a switch, a namespace inside a hidden `<Activity>` loads when the subtree is shown](https://comvi.io/docs/i18n/limitations#react-activity).
 
 Read next: the [React guide](https://comvi.io/docs/i18n/react),
