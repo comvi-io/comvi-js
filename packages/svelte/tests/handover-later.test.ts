@@ -258,4 +258,24 @@ describe("applied once per payload object", () => {
     l.next(first);
     expect(l.text()).toEqual(["en|A", "en|b"]);
   });
+
+  it("is per instance: one payload object given to two instances applies to both", () => {
+    const payload = { default: { en: { a: "A" } } };
+    const one = make({ locale: "en" }).i18n;
+    const two = make({ locale: "en" }).i18n;
+    applyHandover(one, payload);
+    applyHandover(two, payload);
+    expect([one.t("a"), two.t("a")]).toEqual(["A", "A"]);
+  });
+});
+
+describe("a payload that is missing", () => {
+  it("is a silent no-op, before and after a payload was applied", () => {
+    const { i18n } = make({ locale: "en" });
+    const missing = undefined as unknown as Catalogs;
+    expect(() => applyHandover(i18n, missing)).not.toThrow();
+    applyHandover(i18n, { default: { en: { a: "A" } } });
+    expect(() => applyHandover(i18n, missing)).not.toThrow();
+    expect(i18n.t("a")).toBe("A");
+  });
 });

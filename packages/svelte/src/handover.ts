@@ -13,10 +13,11 @@ const last = new WeakMap<I18n, object>();
  * on the server (the fallback renders, and the pair is asked for again only on `i18n.load(ns)` or
  * a switch to its locale). A slot the payload omits is not changed; `add()` stays a patch. A load
  * of a pair in flight is aborted. Applied once per payload object: calling it again with the object
- * applied last changes nothing. It does not switch the locale: the app calls `setLocale()`.
+ * applied last changes nothing, even if the object was changed in place since (pass a new object).
+ * A missing payload changes nothing. It does not switch the locale: the app calls `setLocale()`.
  */
 export const applyHandover = (i18n: I18n, catalogs: Handover["catalogs"]): void => {
-  if (last.get(i18n) === catalogs) return;
+  if (!catalogs || last.get(i18n) === catalogs) return;
   // Own keys only: an inherited catalog is never applied.
   for (const n of Object.keys(catalogs))
     for (const l of Object.keys(catalogs[n]!)) core(i18n).f(l, n, catalogs[n]![l]);
