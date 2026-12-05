@@ -37,10 +37,11 @@ A framework app imports both names from the package it installed, in one line:
 `@comvi/svelte`). `@comvi/next` exports `devtools` for the `plugins` of `<I18nClientOptions>`, and
 a Nuxt app imports it from `@comvi/nuxt/i18n` for the `plugins` of `defineI18nOptions`.
 
-To keep the extension from reaching the instance in a production build, add the plugin in
-development only. In Vite: `plugins: import.meta.env.DEV ? [devtools()] : []`; in Next.js the
-condition is `process.env.NODE_ENV === "development"`, in Nuxt `import.meta.dev`. The production
-bundle then holds no code of the plugin.
+`devtools()` loads the editor only when the browser extension asks, so it can stay in the deployed
+app. An app that does not want the extension to reach the instance in production adds the plugin
+under a development condition. In Vite: `plugins: import.meta.env.DEV ? [devtools()] : []`; in
+Next.js `process.env.NODE_ENV === "development"`, in Nuxt `import.meta.dev`. The production bundle
+then holds no code of the plugin.
 
 No API key goes into the app: the key stays in the extension.
 
