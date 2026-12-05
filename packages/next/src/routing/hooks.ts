@@ -194,8 +194,11 @@ export function useLocalizedRouter(): LocalizedRouter {
       const { locale: target, ...rest } = options("prefetch", value);
       if (isNoUrl(href)) return; // "no URL"
       const localizedHref = urlOf(routing, href, target ?? locale, 0, undefined, destOf);
-      if (localizedHref === "")
-        warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
+      if (localizedHref === "") {
+        // An object with an origin has no URL only for its protocol, never another page's.
+        if (typeof href !== "string" && isExternalObject(href)) warnNoUrlProtocol();
+        else warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
+      }
       // Another domain's page is not prefetched
       else if (!crossDomain(localizedHref, href))
         router.prefetch(localizedHref, rest as NextPrefetchOptions);
