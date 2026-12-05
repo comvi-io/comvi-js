@@ -753,34 +753,95 @@ describe("the page-meta check reads the real definePageMeta, not a commented-out
     "/*\n * definePageMeta({\n *   alias: ['/old'],\n * })\n */",
     "// definePageMeta({ path: '/old' })\ndefinePageMeta({ layout: 'x' })",
     "/* definePageMeta({ name: 'old' }) */\ndefinePageMeta({ layout: 'x' })",
-    "/* a note */ // definePageMeta({ redirect: '/' })\ndefinePageMeta({ layout: 'x' })",
-  ])("no error: %s", (code) => expect(() => checkPageMeta(script(code))).not.toThrow());
+    "  // definePageMeta({ path: '/old' })\r\ndefinePageMeta({ layout: 'x' })",
+    "\t/* definePageMeta({\r * name: 'old' }) */\rdefinePageMeta({ layout: 'x' })",
+  ])("no error, a commented-out call at the start of a line: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).not.toThrow(),
+  );
 
   it.each([
     "// definePageMeta({ layout: 'x' })\ndefinePageMeta({ path: '/x' })",
     "/* definePageMeta({ layout: 'x' }) */ definePageMeta({ name: 'x' })",
+    "definePageMeta({ path: '/x' })\n// definePageMeta({ layout: 'x' })",
     "const docs = import.meta.glob('./*.md')\ndefinePageMeta({ path: '/x' })",
     'const home = "https://example.com/"; definePageMeta({ alias: ["/y"] })',
     "const quote = /'/\ndefinePageMeta({ path: '/x' })",
     "const s = `a ${`//`} b`; definePageMeta({ redirect: '/' })",
     'const s = `${"`"} /*`; definePageMeta({ name: "x" })',
     'const s = `${ {}[0] ?? "`" }`; definePageMeta({ path: "/x" })',
+    // A regular expression or JSX text before the call: neither opens a comment or a template.
+    'const clean = (p) => p.replace(/\\/*$/, "")\ndefinePageMeta({ path: "/x" })',
+    'const clean = (p) => p.replace(/^\\/*/, "")\ndefinePageMeta({ path: "/x" })',
+    "const r = /[/*]/\ndefinePageMeta({ path: '/x' })",
+    "const r = /a\\/*b/\ndefinePageMeta({ path: '/x' })",
+    'const clean = (p) => p.replace(/\\/*$/, "")\ndefinePageMeta({ path: "/x" })\n/* a note */',
+    "const tick = /`/\ndefinePageMeta({ path: '/x' })",
+    "const fence = /```/\ndefinePageMeta({ path: '/x' })",
+    "const s = `${a.replace(/{/g, '')}`\ndefinePageMeta({ path: '/x' })",
+    "/^https?:\\/\\//.test(x); definePageMeta({ path: '/x' })",
+    "/'/; definePageMeta({ path: '/x' })",
+    "// a note\rdefinePageMeta({ path: '/x' })",
+    "/* an unclosed note\ndefinePageMeta({ path: '/x' })",
+    "const s = 'unclosed; definePageMeta({ path: '/x' })",
+    "const s = `unclosed\ndefinePageMeta({ path: '/x' })",
   ])("page_meta: %s", (code) =>
     expect(() => checkPageMeta(script(code))).toThrow(
       expect.objectContaining({ code: "page_meta" }),
     ),
   );
 
-  it("a template before the script is not code: its text and comments neither hide nor make a call", () => {
+  it.each([
+    "const A = () => <p>a /* b</p>\ndefinePageMeta({ path: '/x' })",
+    "const A = () => <p>a ` b</p>\ndefinePageMeta({ path: '/x' })",
+    "const A = () => <a>http://x</a>; definePageMeta({ path: '/x' })",
+  ])('page_meta, JSX text before the call (`lang="tsx"`): %s', (code) =>
+    expect(() => checkPageMeta(file(`<script setup lang="tsx">\n${code}\n</script>\n`))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it("page_meta: a `generic` with `>` on the script tag, the call on the tag's line", () => {
+    expect(() =>
+      checkPageMeta(
+        file(
+          `<script setup lang="ts" generic="T extends A<B>">definePageMeta({ path: '/x' })\n</script>\n`,
+        ),
+      ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+  });
+
+  it.each([
+    "/* a note */ // definePageMeta({ redirect: '/' })\ndefinePageMeta({ layout: 'x' })",
+    "foo() // definePageMeta({ path: '/old' })\ndefinePageMeta({ layout: 'x' })",
+    "foo() /* definePageMeta({ path: '/old' }) */\ndefinePageMeta({ layout: 'x' })",
+  ])("page_meta, a comment that starts after code on its line is read (loud): %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it("page_meta, a call inside a string is read (loud)", () => {
+    expect(() =>
+      checkPageMeta(
+        script(`const s = "definePageMeta({ path: '/old' })"\ndefinePageMeta({ layout: 'x' })`),
+      ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+  });
+
+  it("a .vue file is read whole: a call in the template's text or an HTML comment is read (loud), and the template hides no call", () => {
     const template =
       "<template>\n  <!-- definePageMeta({ path: '/old' }) -->\n  <p>Don't /* go</p>\n</template>\n";
     expect(() =>
       checkPageMeta(
         file(`${template}<script setup>\ndefinePageMeta({ layout: 'x' })\n</script>\n`),
       ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+    const text = "<template>\n  <p>Don't /* go ` here</p>\n</template>\n";
+    expect(() =>
+      checkPageMeta(file(`${text}<script setup>\ndefinePageMeta({ layout: 'x' })\n</script>\n`)),
     ).not.toThrow();
     expect(() =>
-      checkPageMeta(file(`${template}<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`)),
+      checkPageMeta(file(`${text}<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`)),
     ).toThrow(expect.objectContaining({ code: "page_meta" }));
   });
 
@@ -791,6 +852,14 @@ describe("the page-meta check reads the real definePageMeta, not a commented-out
       ),
     ).toThrow(expect.objectContaining({ code: "page_meta" }));
     expect(() => checkPageMeta(file("// definePageMeta({ path: '/old' })\n", "tsx"))).not.toThrow();
+    expect(() =>
+      checkPageMeta(
+        file(
+          "const clean = (p) => p.replace(/\\/*$/, '')\ndefinePageMeta({ path: '/x' })\n",
+          "tsx",
+        ),
+      ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
   });
 });
 

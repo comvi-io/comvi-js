@@ -210,6 +210,8 @@ export function setRouterOverride(router: object | null) {
 export function useRouter() {
   if (routerOverride) return routerOverride;
   return {
+    // A history that is at no navigation's URL: every navigation is a push.
+    options: { history: { location: "" } },
     onError: () => () => {},
     afterEach: (hook: () => void) => {
       afterEachHooks.push(hook);
@@ -366,6 +368,7 @@ export function resetMocks() {
     "_comviShown",
     "_comviLocaleParams",
     "_comviTargetEnds",
+    "_comviEnded",
     "_processingMiddleware",
     "isHydrating",
     "payload",
