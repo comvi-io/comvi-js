@@ -264,10 +264,9 @@ export function Account() {
     if (failure !== undefined) setFailed(true);
   };
   const retry = () => void i18n.load("account"); // isReady and isLoading follow the retry
-  const gone = <button onClick={retry}>Not available. Retry</button>;
   return (
     <Show when={!isLoading()} fallback={<p class="spinner" />}>
-      <Show when={isReady()} fallback={gone}>
+      <Show when={isReady()} fallback={<button onClick={retry}>Not available. Retry</button>}>
         <h2>{t("title")}</h2>
         <button onClick={toggle}>{failed() ? "Could not switch. Try again" : locale()}</button>
       </Show>
