@@ -7,7 +7,7 @@ import {
 } from "#app";
 import { createI18n, useI18n, type VueI18n } from "@comvi/vue";
 import { handover, type Handover } from "@comvi/core/ssr";
-import { reporter } from "@comvi/core/internal";
+import { core, reporter } from "@comvi/core/internal";
 import { config, options } from "#build/comvi.options";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
@@ -122,6 +122,12 @@ export default defineNuxtPlugin({
     // Registered before the first `await`, while the plugin still runs inside the Nuxt
     // app context `useHead` needs.
     if (routing.head !== false) useHtmlAttrs(current, routing.localeObjects);
+
+    // The core's seam of the instance, for the route middleware: it reads the latest
+    // `setLocale()` call there (`z`), to wait for a call of the app that overtakes a
+    // navigation's switch.
+    if (!import.meta.server)
+      (nuxtApp as unknown as { _comviCore?: object })._comviCore = core(i18n);
 
     if (!import.meta.server && cookie) {
       // A locale change outside a navigation (`setLocale()`, a `v-model` on `locale`) is

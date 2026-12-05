@@ -366,6 +366,7 @@ export function resetMocks() {
     "_comviLocaleCookie",
     "_comviNavigating",
     "_comviLatest",
+    "_comviCore",
     "_comviTarget",
     "_comviCookie",
     "_comviShown",

@@ -38,6 +38,11 @@ type Navigating = {
   _comviNavigating?: number;
   /** The route of the navigation the router began last (`start.global.ts`, the router hook). */
   _comviLatest?: unknown;
+  /**
+   * The core's seam of the instance (the plugin sets it in the browser): `z` is the promise of
+   * its latest `setLocale()` call.
+   */
+  _comviCore?: { z: unknown };
   _processingMiddleware?: unknown;
 };
 
@@ -248,12 +253,40 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     try {
       // A failure is reported through `onError`; the locale on screen stays, and the URL
       // follows it below.
-      await i18n.setLocale(detected.locale);
+      const failed = await i18n.setLocale(detected.locale);
+      // Neither failed nor switched: a `setLocale()` of the app overtook this call (a newer
+      // navigation's own is `over()`). The last call wins in the core, so the navigation waits
+      // for it as for its own, a call made meanwhile too, and the URL follows the locale it
+      // leaves on screen. The core's own promise of that call: its loads' end comes before it
+      // publishes. (The `await` in a block: Nuxt rewrites an `await` of a route middleware into
+      // several statements, which a loop without braces would leave outside its body.)
+      let last: unknown;
+      while (
+        !import.meta.server &&
+        !failed &&
+        !over() &&
+        i18n.locale !== detected.locale &&
+        last !== (last = state._comviCore && state._comviCore.z)
+      ) {
+        await last;
+      }
     } finally {
       state._comviNavigating!--;
       if (!import.meta.server && !over()) state._processingMiddleware = processing;
     }
     if (over()) return end();
+    // The app's `setLocale()` landed during the wait: the locale on screen is neither this
+    // navigation's nor the one it started from. The plugin, which records a change outside a
+    // navigation, took it for the navigation's own: it is recorded here, at once, whatever
+    // becomes of the navigation (under `never` its redirect reads it).
+    if (
+      !import.meta.server &&
+      cookie &&
+      i18n.locale !== detected.locale &&
+      i18n.locale !== shown &&
+      cookie.value !== i18n.locale
+    )
+      cookie.value = i18n.locale;
   }
 
   const rendered = i18n.locale;
