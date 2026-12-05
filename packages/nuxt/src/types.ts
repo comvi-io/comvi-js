@@ -16,8 +16,8 @@ export interface LocaleObject {
   /** Language direction; default: the direction of the locale on screen */
   dir?: "ltr" | "rtl";
   /**
-   * The BCP 47 language tag for `<html lang>`, `og:locale` and `hreflang` (e.g. "en-US");
-   * default: the code
+   * The BCP 47 language tag for `<html lang>` and `og:locale` (e.g. "en-US"); default: the
+   * code. `hreflang` is always the code.
    */
   language?: string;
 }

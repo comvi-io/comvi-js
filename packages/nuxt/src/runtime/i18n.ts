@@ -30,8 +30,14 @@ export type { I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
  *
  * @example
  * ```ts
+ * // A static import per catalog: Nitro does not bundle a path built at runtime.
+ * const catalogs = {
+ *   "default/en": () => import("./locales/en.json"),
+ *   "default/uk": () => import("./locales/uk.json"),
+ * };
  * export default defineI18nOptions(() => ({
- *   loader: async (locale, ns) => (await import(`./locales/${ns}/${locale}.json`)).default,
+ *   loader: async (locale, ns) =>
+ *     (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
  * }));
  * ```
  */

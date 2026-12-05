@@ -14,7 +14,7 @@ import { routing as baked } from "#build/comvi.routing";
 export interface LocaleHeadOptions {
   /**
    * The site's origin (`https://example.com`) for the canonical and hreflang URLs; the app's
-   * `app.baseURL` is appended (an origin that already ends with it gets it once). Unset: the
+   * `app.baseURL` is appended (the origin has no path: one with a path throws). Unset: the
    * `comvi.alternateLinks.origin`; neither: no canonical and no hreflang. Never the request's
    * host (a reflected `Host` behind a shared cache would set the URLs others get). Not read with
    * `comvi.domains`: each URL is on its locale's domain.

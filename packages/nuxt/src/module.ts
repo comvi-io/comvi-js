@@ -513,7 +513,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // The final records: read in `pages:resolved` by a hook registered once every module is
     // installed, so it runs after the `pages:resolved` hooks of the other modules (Hookable runs a
     // hook's functions in the order registered). Nuxt below 3.14 has no `pages:resolved`: the
-    // records are those of this module's `pages:extend` (with a map) or none.
+    // records are those present when this module's `pages:extend` runs, with or without a map.
     if (domains)
       nuxt.hook("modules:done", () => {
         nuxt.hook("pages:resolved", notePages);
