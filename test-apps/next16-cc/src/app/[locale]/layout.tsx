@@ -21,7 +21,10 @@ export default async function Layout(props: {
       <body>
         <ClientOptions>
           <I18nProvider i18n={i18n} routing={routing}>
-            <Link href="/">Home</Link>
+            <Link href="/">Home</Link> <Link href="/sc">SC</Link>{" "}
+            <Link href="/sc" locale="uk">
+              uk SC
+            </Link>
             <Suspense>
               <Switcher />
             </Suspense>

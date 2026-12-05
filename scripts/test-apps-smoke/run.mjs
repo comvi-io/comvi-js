@@ -103,6 +103,16 @@ const D1P_ENV = { NEXT_PUBLIC_COMVI_E2E_D1P: "1" };
 const D1M_ENV = { NEXT_PUBLIC_COMVI_E2E_D1M: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT: String(D1_PORT) };
 
 /**
+ * The messages of the server `useI18n()` / `<T>` failures (`@comvi/next`'s `server/hooks.ts`),
+ * as the server's log and `next build` print them.
+ */
+const NO_CALL_MESSAGE =
+  "in a Server Component reads the locale of this request's getI18n() call, and none has run before this component";
+const ASYNC_NS_MESSAGE =
+  '`useI18n`("account") in an async Server Component: this namespace is not loaded yet';
+const USE_CACHE_MESSAGE = 'In a "use cache" function, call it in that function';
+
+/**
  * Lot D1 fix round 5: the prerendered routes of a build (`prerender-manifest.json`). The domains
  * variant whose every locale has one domain prerenders what the main build does: its provider
  * reads no request header.
@@ -172,6 +182,16 @@ function nextChecks() {
       status: 307,
       redirect: "/de/p/ueber-uns",
       noSetCookie: true,
+    },
+    // The server useI18n() (app/[locale]/sc-async): an async Server Component that asks for a
+    // namespace nobody loaded gets the Comvi message, not React's own error. The message is
+    // chosen by the text of the error React's use() throws there: this row turns red on a React
+    // whose text changed.
+    {
+      name: "the server useI18n() in an async component, for a namespace nobody loaded: the Comvi message",
+      path: "/uk/sc-async",
+      status: 500,
+      logHas: [ASYNC_NS_MESSAGE],
     },
   ];
 }
@@ -1144,12 +1164,20 @@ const APPS = {
     kind: "next",
     framework: "next",
     major: 15,
+    // The server hooks' pages (app/[locale]/sc) stay static.
+    prerendered: ["/en/sc", "/uk/sc"],
+    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with this.
+    specLogHas: [NO_CALL_MESSAGE],
     checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
   },
   next16: {
     kind: "next",
     framework: "next",
     major: 16,
+    // The server hooks' pages (app/[locale]/sc) stay static.
+    prerendered: ["/en/sc", "/uk/sc"],
+    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with this.
+    specLogHas: [NO_CALL_MESSAGE],
     // Next 16 runs `src/proxy.ts`; the redirects above come from it.
     requireFiles: ["src/proxy.ts"],
     forbidFiles: ["src/middleware.ts"],
@@ -1178,6 +1206,39 @@ const APPS = {
         status: 200,
         has: ["Допис hello"],
       },
+      {
+        name: 'Cache Components: the server useI18n(), useLocale() and <T>, a namespace on demand, a "use cache" function with its own getI18n(), one file on both sides',
+        path: "/uk/sc",
+        status: 200,
+        has: [
+          '<h1 data-testid="sync">Привіт, Server!</h1>',
+          '<p data-testid="flags">ltr false false uk</p>',
+          '<p data-testid="bound">3 товари</p>',
+          '<p data-testid="rich">Прочитайте <a href="/terms">умови</a>.</p>',
+          '<h2 data-testid="account">Обліковий запис true</h2>',
+          '<p data-testid="async">Привіт, Async!</p>',
+          '<p data-testid="cached">Привіт, Cached!</p>',
+          '<p data-testid="plain-t">Прочитайте <a href="/x"><strong>умови</strong></a>.</p>',
+          '<p data-testid="t-ns">Обліковий запис</p>',
+        ],
+        // the same markup from the Server and the Client Component
+        same: ["shared-server", "shared-client"],
+      },
+      {
+        name: "Cache Components: the server useI18n() and <T> in a page that is not async",
+        path: "/uk/sc-sync",
+        status: 200,
+        has: ['<h1 data-testid="sync-page">Привіт, Sync page!</h1>', "Кошик порожній"],
+      },
+    ],
+    // The server hooks' pages stay static under Cache Components.
+    prerendered: ["/en/sc", "/uk/sc", "/en/sc-sync", "/uk/sc-sync"],
+    // The server hooks' failures (app/[locale]/sc-failures): each fails `next build` with the
+    // Comvi message. "async" is detected by the text of React's own error in an async component.
+    mustFail: [
+      { env: { COMVI_E2E_SC_FAIL: "none" }, text: NO_CALL_MESSAGE },
+      { env: { COMVI_E2E_SC_FAIL: "cache" }, text: USE_CACHE_MESSAGE },
+      { env: { COMVI_E2E_SC_FAIL: "async" }, text: ASYNC_NS_MESSAGE },
     ],
   },
   // The README's `cdn()` under Cache Components: test-apps/next16-cc with its loader on `cdn()`
@@ -1863,6 +1924,18 @@ export function evaluate(check, response) {
     if (!markup.includes(text)) problems.push(`missing text ${JSON.stringify(text)}`);
   for (const text of check.hasNot ?? [])
     if (markup.includes(text)) problems.push(`unexpected text ${JSON.stringify(text)}`);
+  // `same`: elements (by data-testid) whose inner markup must be identical
+  if (check.same) {
+    const inner = (id) =>
+      new RegExp(`data-testid="${id}"[^>]*>([\\s\\S]*?)</p>`).exec(markup)?.[1] ?? null;
+    const [first, ...rest] = check.same.map(inner);
+    if (first === null) problems.push(`no element ${check.same[0]}`);
+    for (const [i, other] of rest.entries())
+      if (other !== first)
+        problems.push(
+          `${check.same[i + 1]} is ${JSON.stringify(other)}, ${check.same[0]} ${JSON.stringify(first)}`,
+        );
+  }
   // the whole body, scripts and the payload included
   for (const text of check.bodyHasNot ?? [])
     if (body.includes(text)) problems.push(`the body holds ${JSON.stringify(text)}`);
@@ -2392,6 +2465,14 @@ async function browserScenarios(name, app, dir, base, spec = app.spec ?? `${app.
     : [`playwright exited ${run_.status}`, ...run_.stderr.split("\n").slice(-20)];
 }
 
+/** The texts the server's log lacks, after waiting up to 5 s for them (a log line is async). */
+async function logProblems(server, texts) {
+  const missing = () => texts.filter((t) => !server.log.join("").includes(t));
+  for (let i = 0; i < 50 && missing().length > 0; i += 1)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  return missing().map((t) => `the server's log lacks ${JSON.stringify(t)}`);
+}
+
 /** Starts the app's server on a free port; one retry if the port was taken in between. */
 async function startReady(app, dir, extraEnv = {}) {
   for (let attempt = 1; ; attempt += 1) {
@@ -2426,6 +2507,13 @@ async function smoke(name) {
       name: "the browser bundle has no pathnames validator",
       problems: clientChunkProblems(path.join(dir, app.distDir ?? ".next")),
     });
+  if (app.prerendered) {
+    const routes = prerenderedRoutes(path.join(dir, app.distDir ?? ".next")) ?? [];
+    results.push({
+      name: `prerendered at build: ${app.prerendered.join(", ")}`,
+      problems: app.prerendered.filter((r) => !routes.includes(r)).map((r) => `${r} is not`),
+    });
+  }
 
   let server;
   try {
@@ -2471,6 +2559,7 @@ async function smoke(name) {
             check.alongside === undefined ? undefined : send(check.alongside),
           ]);
           problems = evaluate(check, response);
+          if (check.logHas) problems.push(...(await logProblems(server, check.logHas)));
           if (other && other.status !== 200)
             problems.push(`${check.alongside} sent alongside is ${other.status}, expected 200`);
         } catch (error) {
@@ -2493,6 +2582,11 @@ async function smoke(name) {
         `${app.https ? "https" : "http"}://${app.kind === "next" ? "localhost" : "127.0.0.1"}:${server.port}`,
       ),
     });
+    if (app.specLogHas)
+      results.push({
+        name: "the server's log after the browser scenarios holds what they must provoke",
+        problems: await logProblems(server, app.specLogHas),
+      });
   } finally {
     await server.stop();
   }

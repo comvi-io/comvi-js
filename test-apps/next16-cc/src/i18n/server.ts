@@ -15,5 +15,9 @@ export const getI18n = createGetI18n({
         root: false,
         ...(process.env.COMVI_E2E_CDN_BARE === "1" ? {} : { next: { revalidate: 60 } }),
       })
-    : async (locale) => (await import(`../locales/${locale}.json`)).default,
+    : async (locale, ns) =>
+        (ns === "default"
+          ? await import(`../locales/${locale}.json`)
+          : await import(`../locales/${ns}/${locale}.json`)
+        ).default,
 });

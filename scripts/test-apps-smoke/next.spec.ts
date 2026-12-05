@@ -1434,3 +1434,83 @@ test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a 
   }).toEqual({ status: 200, cookies: [], lang: "en" });
   expect(markerIn(en.text)).toEqual({ page: "/p/only", params: {} });
 });
+
+// useI18n(), useLocale() and <T> in Server Components (app/[locale]/sc), under the page's
+// getI18n({ locale }).
+const UK_ACCOUNT = catalog("uk", "account");
+const intro = (name: string) => UK["home.intro"].replace("{name}", name);
+
+test("14: the server useI18n(), <T> and useLocale(): the text in the server HTML, a namespace loaded on demand, a shared component the same on both sides", async ({
+  page,
+  request,
+}) => {
+  const html = await (await request.get("/uk/sc")).text();
+  expect(testText(html, "sc-sync")).toBe(intro("Server"));
+  expect(testText(html, "sc-flags")).toBe("ltr false false uk");
+  expect(testText(html, "sc-bound")).toBe("3 товара у кошику");
+  expect(testText(html, "sc-async")).toBe(intro("Async"));
+  expect(testText(html, "sc-account")).toBe(`${UK_ACCOUNT.title} true`);
+  expect(testText(html, "sc-t-ns")).toBe(UK_ACCOUNT.title);
+  expect(markup(html)).toContain(
+    'data-testid="sc-rich">Будь ласка, <a href="https://comvi.io/docs">натисніть тут</a> для деталей.',
+  );
+  expect(markup(html)).toContain(
+    'data-testid="sc-components">Натисніть <a href="https://comvi.io/x"><strong>це посилання</strong></a> для допомоги.',
+  );
+  // One file with no "use client", rendered by a Server and by a Client Component.
+  const shared = (id: string) =>
+    new RegExp(`data-testid="${id}">([\\s\\S]*?)</p>`).exec(markup(html))?.[1];
+  expect(shared("shared-server")).toContain(intro("Shared"));
+  expect(shared("shared-server")).toBe(shared("shared-client"));
+  // The hydration warns of nothing (the fixture fails on any console error).
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await expect(text(page, "shared-client")).toHaveText(
+    (await text(page, "shared-server").textContent())!,
+  );
+});
+
+test("14b: the server hooks on a client navigation to their page and on a locale switch: the right text, no full reload", async ({
+  page,
+}) => {
+  await page.goto("/uk/sc-late");
+  await hydrated(page);
+  const documentState = await watchDocument(page);
+  await text(page, "to-sc").click();
+  await expect(page).toHaveURL(/\/uk\/sc$/);
+  await expect(text(page, "sc-sync")).toHaveText(intro("Server"));
+  await expect(text(page, "sc-account")).toHaveText(`${UK_ACCOUNT.title} true`);
+  await text(page, "switch-en").click();
+  await expect(page).toHaveURL(/\/sc$/);
+  await expect(text(page, "sc-sync")).toHaveText(
+    catalog("en")["home.intro"].replace("{name}", "Server"),
+  );
+  await expect(text(page, "sc-flags")).toHaveText("ltr false false en");
+  expect(await documentState(), "client navigations, no full reload").toEqual(SAME_DOCUMENT);
+});
+
+test("14c: a page that forgot getI18n(): a full load reads the layout's call, a client navigation fails, never another locale's text", async ({
+  page,
+  request,
+  errors,
+}) => {
+  // Dynamic and late: on a full load the layout's getI18n() has run.
+  const html = await (await request.get("/uk/sc-late")).text();
+  expect(testText(html, "sc-late")).toBe(intro("Late"));
+  // A client navigation renders the page alone: the server hooks throw (the runner reads the
+  // Comvi message in the server's log), and nothing of the page renders.
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await text(page, "to-sc-late").click();
+  // Next 15 and 16 word their error page differently.
+  await expect(page.getByText(/server-side exception|server error occurred/)).toBeVisible();
+  await expect(text(page, "sc-late")).toHaveCount(0);
+  // The failed navigation's own console errors are this test's subject.
+  errors.length = 0;
+});
+
+test("14d: an async Server Component that asks for a namespace nobody loaded: 500 (the runner reads the Comvi message in the server's log)", async ({
+  request,
+}) => {
+  expect((await request.get("/uk/sc-async")).status()).toBe(500);
+});

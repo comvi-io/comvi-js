@@ -657,3 +657,20 @@ test("the Nuxt versions excused Nuxt's own 404 hydration message are within the 
     );
   }
 });
+
+test("evaluate: same names an element whose markup differs from the first one's, or a missing first", () => {
+  const body = (a, b) =>
+    `<html><body><p data-testid="s">${a}</p><p data-testid="c">${b}</p></body></html>`;
+  const base = { status: 200, location: null, setCookie: [] };
+  assert.deepEqual(
+    evaluate({ same: ["s", "c"] }, { ...base, body: body("Hi <b>x</b>", "Hi <b>x</b>") }),
+    [],
+  );
+  assert.deepEqual(evaluate({ same: ["s", "c"] }, { ...base, body: body("Hi", "Hey") }), [
+    'c is "Hey", s "Hi"',
+  ]);
+  assert.deepEqual(evaluate({ same: ["none", "c"] }, { ...base, body: body("Hi", "Hi") }), [
+    "no element none",
+    'c is "Hi", none null',
+  ]);
+});
