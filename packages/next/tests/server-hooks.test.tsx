@@ -214,7 +214,7 @@ describe("while the request's getI18n() is still loading", () => {
 
 describe("one locale per request", () => {
   const TWO =
-    '[@comvi/next] this request called getI18n() for "uk" and for "en", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. In a request that renders two locales, read each with the t of its own getI18n() call, or render the hooks in a "use client" component under its provider';
+    '[@comvi/next] this request called getI18n() for "uk" and for "en", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. A request that uses them calls getI18n() for one locale (a layout\'s and generateMetadata\'s calls too). To render text in another locale as well, render it in a Client Component, or in a "use cache" function that calls its own getI18n({ locale }), or read all of the request\'s text with the t of getI18n() instead of the server hooks';
 
   it("the same locale again, with other namespaces, changes nothing", async () => {
     await getI18n({ locale: "uk" });

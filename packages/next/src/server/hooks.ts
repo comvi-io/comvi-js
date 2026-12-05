@@ -33,7 +33,7 @@ const none = (name: string): never => {
 /** The error of a request whose `getI18n()` calls named two locales, or two helpers. */
 const two = (r: RequestI18n): string =>
   r.x
-    ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${r.x}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. In a request that renders two locales, read each with the t of its own getI18n() call, or render the hooks in a "use client" component under its provider`
+    ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${r.x}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. A request that uses them calls getI18n() for one locale (a layout's and generateMetadata's calls too). To render text in another locale as well, render it in a Client Component, or in a "use cache" function that calls its own getI18n({ locale }), or read all of the request's text with the t of getI18n() instead of the server hooks`
     : `[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call`;
 
 /** The request's cell, read by a server hook: filled, and by one locale. */

@@ -284,9 +284,16 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   `await getI18n({ locale, ns: ["default", "account"] })`. Any other namespace throws, in an async
   component and in one that is not:
   ``[@comvi/next] `useI18n("account")` in a Server Component: no getI18n() call of this request has loaded the namespace "account" before this component: …``.
-- **One locale per request.** When the `getI18n()` calls of one request name two locales (a preview
-  in another locale) or come from two `createGetI18n()` helpers, the server hooks throw rather than
-  guess which one a component shows. Such a request reads with the `t` of each `getI18n()` call.
+- **One locale per request.** In a request that uses the server hooks, a `getI18n()` call for a
+  second locale throws, whichever call comes second: the page's, the layout's or
+  `generateMetadata`'s. If a hook has read already, that `getI18n()` call rejects; otherwise every
+  later hook read throws. Two `createGetI18n()` helpers in one request count the same. A language
+  switcher that calls `getI18n({ locale: other })` for each locale's name, in the layout, turns the
+  server hooks off on every page under it. Take each name from
+  `displayName(i18n, l, "language", l)` or a map instead, or put the switcher in a Client Component. To render text in another locale, render it in a
+  Client Component, or in a `"use cache"` function that calls its own `getI18n({ locale })` (it
+  keeps its own locale), or read all of that request's text with `getI18n()`'s `t`. A request
+  that uses no server hook calls `getI18n()` for as many locales as it needs.
 - **`getI18n()` stays the form** for an async component (its `t` waits for the catalogs),
   `generateMetadata`, Route Handlers and Server Actions. A `"use cache"` function has a scope of its
   own: it calls `getI18n({ locale })` itself before the server hooks read.
