@@ -306,7 +306,7 @@ navigation lands. The page is mounted again, as after a link, so its component s
 call resolves when the navigation has ended: with an `Error` when the switch was
 refused (the loader's, or the one that ended the navigation), and with `undefined` otherwise (also when a newer navigation or call overtook it: read
 `locale`). A locale another domain serves is a document load of that domain's URL. It changes the
-i18n instance only (the text and the cookie, not the URL) on the server, during hydration (in an
+i18n instance only (the text and the cookie, not the URL) during hydration (in an
 `ssr: false` app a call at startup changes the cookie only: the first navigation applies the URL's
 locale), for a page with no URL in `code` (a page outside i18n or switched off there in
 `comvi.pathnames`), inside a route middleware, and while a navigation is still under way after its
@@ -315,10 +315,9 @@ the navigation's locale while the text follows the call (and the cookie too, unl
 is itself a switch, whose locale the cookie then records), so call `setLocale()` after the
 navigation ends, or switch with a link. In an app's global route middleware during a client
 navigation the call changes the cookie, but the module's middleware runs after it and applies the
-URL's locale again, so the text ends in the URL's locale. In a page's own middleware, and on the
-server for the first page, the text and the cookie follow the call and the URL keeps its locale. To
+URL's locale again, so the text ends in the URL's locale. In a page's own middleware the text and the cookie follow the call and the URL keeps its locale. To
 show another locale from a middleware, redirect to its URL instead of calling `setLocale()`.
-Under `localePrefix: "never"` `setLocale()` changes the text and the cookie, and a link switches too.
+Under `localePrefix: "never"` `setLocale()` changes the text and the cookie, and a link switches too. On the server `setLocale()` switches the instance only, for what renders after the call: it writes no cookie, and parts of the page already rendered keep the earlier locale, so the HTML can mix locales and fail to hydrate. Do not call it during a server render: the request's locale comes from the URL (or the cookie and `Accept-Language` on an unprefixed entry), and a page that needs another locale redirects to that locale's URL.
 `setLocale()`
 keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
@@ -834,7 +833,7 @@ Limits:
 - `useLocaleRoute()(to, locale)` is `undefined` for a locale on another domain: its URL is no
   route of this app.
 - In the browser, `setLocale()` to a locale this host does not serve is a document load of that
-  locale's URL on its own host; on the server, during hydration, inside a route middleware and for a
+  locale's URL on its own host; on the server (where it writes no cookie), during hydration, inside a route middleware and for a
   page with no URL in that locale, and while a navigation is under way after its middleware ran, it
   changes the language on this host only.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
