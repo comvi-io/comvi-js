@@ -660,6 +660,18 @@ describe("fix round S2: a locale's prefix is no page's first segment, nor a path
     await setup({ localePrefixes: { de: "/deutsch" } });
     expect(await code(() => extendPagesHandler!(PAGES()))).toBeUndefined();
   });
+
+  it("under never without a map: a page whose first segment is a locale code (its URL redirects away, so it could never open)", async () => {
+    await setup({ localePrefix: "never" });
+    const pages = [...PAGES(), { name: "de-x", path: "/de/x", file: "/app/pages/de/x.vue" }];
+    expect(await code(() => extendPagesHandler!(pages))).toBe("prefix_page");
+  });
+
+  it("under never without a map: a page whose first segment is not a locale code builds", async () => {
+    await setup({ localePrefix: "never" });
+    const pages = [...PAGES(), { name: "dex-x", path: "/dex/x", file: "/app/pages/dex/x.vue" }];
+    expect(await code(() => extendPagesHandler!(pages))).toBeUndefined();
+  });
 });
 
 describe("fix round N4, N5", () => {

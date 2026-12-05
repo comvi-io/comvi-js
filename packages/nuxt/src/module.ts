@@ -878,10 +878,11 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         };
 
         checkLocalePages(pages);
-        if (localePrefix === "never") return notePages(pages);
         const rootPages = pages.slice();
-        // No page begins with a locale's prefix (the map's branch checks in generateRoutes)
+        // No page begins with a locale's prefix (the map's branch checks in generateRoutes),
+        // under `never` too: the middleware redirects such a URL away, so the page never opens
         checkPrefixHeads(rootPages, heads);
+        if (localePrefix === "never") return notePages(pages);
         const clonedNames = collectNames(rootPages, new Set<string>());
 
         // The table, by the core's policy (`prefixUse`): a prefixed clone for
