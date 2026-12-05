@@ -86,7 +86,7 @@ export const RECIPE_STEPS = [
   "h3",
   "h4",
   "h5",
-  "i",
+  "dev",
   "f",
 ];
 
@@ -104,7 +104,7 @@ export const RECIPE_LEGEND = {
   h3: "on the FAILED build: / → /uk with the browser's uk load failing stays English; /uk/about asks for nothing, then /about → /uk/about retries uk once and renders Ukrainian",
   h4: "on the FAILED build, SvelteKit: / → /uk with the browser's uk load failing stays English; the uk link again reruns the layout's load, which retries uk once and renders Ukrainian (SolidStart skips: no route param changes)",
   h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
-  i: "dev server, SvelteKit: under `vite dev` (the binding processed by Vite, the core left external) the first server render of /uk answers 200 with Ukrainian text (SolidStart skips)",
+  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) the first server render of /uk answers 200 with Ukrainian text",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
 
@@ -549,13 +549,13 @@ export function serverCommand(kind, { dir, port, host = "127.0.0.1", env = {} })
 }
 
 /**
- * How a reader starts the example's DEV server (`npm run dev`), per kind. SvelteKit only:
- * vite-plugin-svelte processes `@comvi/svelte` (its `svelte` export, resolved with the
- * `development` condition) while `@comvi/core` stays external (resolved without it), a pairing
- * no built app has.
+ * How a reader starts the example's DEV server (`npm run dev`), per kind. SvelteKit and
+ * SolidStart: Vite processes the binding (resolved with the `development` condition) while
+ * `@comvi/core` stays external (resolved without it), a pairing no built app has.
  */
 export function devCommand(kind, { dir, port, host = "127.0.0.1" }) {
-  if (kind !== "sveltekit") throw new Error(`no dev command for kind "${kind}"`);
+  if (kind !== "sveltekit" && kind !== "solidstart")
+    throw new Error(`no dev command for kind "${kind}"`);
   return {
     command: path.join(dir, "node_modules", ".bin", "vite"),
     args: ["dev", "--host", host, "--port", String(port), "--strictPort"],
@@ -870,12 +870,11 @@ export function allPassed(results) {
  *   - with --cdn: s is not run (the F-15 variant runs in the bundled mode).
  *   - sveltekit, solidstart: they read bundled catalogs only, and a `--cdn`
  *     run leaves them out instead of skipping them. solidstart skips h4: a link
- *     to the URL on screen changes no route param, so its layout does not run;
- *     and i: the dev-server step runs for SvelteKit only.
+ *     to the URL on screen changes no route param, so its layout does not run.
  */
 export function allowedSkips({ kind, cdn }) {
   const allowed = new Set();
-  if (kind === "solidstart") for (const step of ["h4", "i"]) allowed.add(step);
+  if (kind === "solidstart") allowed.add("h4");
   if (isRecipe(kind)) return allowed;
   if (kind === "vite") for (const step of ["f", "i", "o", "s", "t", "t2", "y"]) allowed.add(step);
   // next: the browser loads no catalog, the server renders them; nuxt: a switch is a

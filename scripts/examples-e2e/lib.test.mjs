@@ -387,11 +387,14 @@ test("cdnEnv: one variable per kind, and an unknown kind is an error", () => {
 
 // ── servers ────────────────────────────────────────────────────────────────
 
-test("devCommand: the SvelteKit reader's `vite dev`, on the chosen port; no other kind", () => {
+test("devCommand: the reader's `vite dev` for SvelteKit and SolidStart, on the chosen port; no other kind", () => {
   const kit = devCommand("sveltekit", { dir: "/x", port: 4010 });
   assert.equal(kit.command, path.join("/x", "node_modules", ".bin", "vite"));
   assert.deepEqual(kit.args, ["dev", "--host", "127.0.0.1", "--port", "4010", "--strictPort"]);
-  assert.throws(() => devCommand("solidstart", { dir: "/x", port: 4011 }), /no dev command/);
+  const solid = devCommand("solidstart", { dir: "/x", port: 4011 });
+  assert.equal(solid.command, path.join("/x", "node_modules", ".bin", "vite"));
+  assert.deepEqual(solid.args, ["dev", "--host", "127.0.0.1", "--port", "4011", "--strictPort"]);
+  assert.throws(() => devCommand("vite", { dir: "/x", port: 4012 }), /no dev command/);
 });
 
 test("devSsrVerdict: 200 with the Ukrainian sentence passes; a 500 or a page without it fails", () => {
@@ -635,7 +638,7 @@ test("allPassed: an SSR recipe is judged on its own steps", () => {
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, e2: undefined } }]), false);
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, f: { status: "fail" } } }]), false);
   assert.equal(allowedSkips({ kind: "sveltekit", cdn: false }).size, 0);
-  assert.deepEqual([...allowedSkips({ kind: "solidstart", cdn: false })], ["h4", "i"]);
+  assert.deepEqual([...allowedSkips({ kind: "solidstart", cdn: false })], ["h4"]);
 });
 
 test("allPassed: skips are fine, failures and unreached steps are not", () => {

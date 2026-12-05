@@ -70,7 +70,7 @@
  * and CI's `examples-e2e` job runs one `--only <framework> [--cdn]` shard per
  * runner whenever packages/, examples/ or this runner change.
  *
- * Production builds only, but for step i: the SvelteKit recipe's first server render under
+ * Production builds only, but for step dev: a recipe's first server render under
  * `vite dev`, the one place a binding in development meets a core in production (`devCommand`
  * in lib.mjs). A development build's console warnings (an unknown
  * key under `strict: "dev"`, which no example enables) are not observed here;
@@ -693,10 +693,7 @@ async function recipePhases(ctx, result) {
       : { status: "fail", message: firstLine(tail(typecheck.output, 20)) };
   if (typecheck.status !== 0) console.error(`\n${example.name}: ${tail(typecheck.output, 40)}\n`);
 
-  result.steps.i =
-    kind === "sveltekit"
-      ? await devSsr(ctx)
-      : { status: "skip", message: "the dev-server step runs for SvelteKit only" };
+  result.steps.dev = await devSsr(ctx);
 
   try {
     Object.assign(result.steps, await buildServeRun(ctx, "recipe", null));
@@ -737,7 +734,7 @@ async function recipePhases(ctx, result) {
 }
 
 /**
- * Step i: the copy as installed, under its dev server, answers its first server render. A
+ * Step dev: the copy as installed, under its dev server, answers its first server render. A
  * dev server pairs builds no built app pairs (see `devCommand`).
  */
 async function devSsr({ kind, target, log, example }) {
