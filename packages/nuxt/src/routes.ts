@@ -628,7 +628,11 @@ export function checkGenerate(
  * leaves alone (`/api…`, `/_nuxt…`): its pages would never be routed. `pages` are the source
  * records (children by their absolute paths). Aliases keep their own rules.
  */
-export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly string[]): void {
+export function checkPrefixHeads(
+  pages: readonly NuxtPage[],
+  heads: readonly string[],
+  never = false,
+): void {
   for (const h of heads)
     if (/^(api|_nuxt)$|^__nuxt/i.test(h))
       throw routeError(
@@ -654,7 +658,8 @@ export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly str
         throw routeError(
           "prefix_page",
           `The path "${path}" of ${relPath(page.file)}`,
-          ` ("/${head}" names a locale): move the page, or give the locale another prefix in \`comvi.localePrefixes\`.`,
+          // under `never` a custom prefix is inert: only moving the page helps
+          ` ("/${head}" names a locale): move the page${never ? "" : ", or give the locale another prefix in `comvi.localePrefixes`"}.`,
         );
       visit(page.children ?? [], path);
     }
@@ -956,7 +961,7 @@ export function generateRoutes(
   const input = sourceSet(pages, state);
   checkLocalePages(input);
   state.sources = input;
-  checkPrefixHeads(input, prefixHeads(o));
+  checkPrefixHeads(input, prefixHeads(o), localePrefix === "never");
   const unprefixed = unprefixedOf(o);
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);
