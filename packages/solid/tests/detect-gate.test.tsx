@@ -86,4 +86,22 @@ describe("<I18nProvider loading> with detect() and a loader", () => {
     expect(painted).toEqual(["en:Hello"]);
     expect(l.requested).toEqual(["uk:default", "en:default"]);
   });
+
+  it("renders the children for an instance destroyed before the plugin's switch settled", async () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["uk"]);
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "en",
+      loader: manualLoader(TABLE).load,
+      plugins: [detect({ locales: ["en", "uk"], order: ["navigator"] })],
+    });
+    i18n.destroy();
+    await tick();
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading="wait">
+        <p>{`${i18n.locale}:${useI18n().t("hi") as string}`}</p>
+      </I18nProvider>
+    ));
+    expect(container.textContent).toBe("en:hi");
+  });
 });

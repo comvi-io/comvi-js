@@ -67,6 +67,19 @@ describe("useI18n()", () => {
     expect(u.t("hi")).toBe("Hallo");
   });
 
+  it("the locale ref and useI18n().setLocale call the instance's setLocale as it is at the call, so a replacement after createI18n is used", async () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" }, de: { hi: "Hallo" } } });
+    const own = i18n.setLocale;
+    const replaced = vi.fn((l: string) => own(l));
+    i18n.setLocale = replaced;
+    const u = capture(i18n).get();
+    expect(u.setLocale).toBe(replaced);
+    u.locale.value = "de";
+    expect(replaced).toHaveBeenCalledWith("de");
+    await settle();
+    expect(u.t("hi")).toBe("Hallo");
+  });
+
   it("a switch through the locale ref that fails keeps the old locale and rejects nothing", async () => {
     const l = manualLoader();
     const { i18n, errors } = make({ locale: "en", messages: { en: {} }, loader: l.load });

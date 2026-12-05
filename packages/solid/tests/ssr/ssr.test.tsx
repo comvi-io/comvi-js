@@ -237,6 +237,9 @@ describe("hydration", () => {
     ));
     expect(h.errors).toEqual([]);
     expect(h.container.textContent).toBe("loading");
+    // The children hydrated: their `useI18n("account")` holds the namespace and asks for it.
+    await tick();
+    expect(l.requested).toContain("en:account");
     h.dispose();
   });
 

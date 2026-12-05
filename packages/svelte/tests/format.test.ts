@@ -36,13 +36,42 @@ describe("useFormat()", () => {
     expect(() => show(i18n, (f) => f.number(1))).not.toThrow();
   });
 
-  it("re-renders on setLocale()", async () => {
+  // Intl spaces are narrow / no-break spaces.
+  const sp = (s: string | undefined) => s!.replace(/[\u00a0\u202f]/g, " ");
+  it.each<[string, (f: F) => string | undefined, string, string]>([
+    ["number", (f) => f.number(1234.5), "1,234.5", "1.234,5"],
+    ["currency", (f) => f.currency(9.5, "EUR"), "€9.50", "9,50 €"],
+    [
+      "date",
+      (f) => f.date(Date.UTC(2026, 0, 2), { dateStyle: "medium" }),
+      "Jan 2, 2026",
+      "02.01.2026",
+    ],
+    [
+      "dateRange",
+      (f) =>
+        f.dateRange(Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 5), {
+          day: "numeric",
+          month: "numeric",
+        }),
+      "1/2\u2009–\u20091/5",
+      "02.–05.01.",
+    ],
+    [
+      "relative",
+      (f) => f.relative(Date.UTC(2026, 0, 9), { now: Date.UTC(2026, 0, 10) }),
+      "yesterday",
+      "gestern",
+    ],
+    ["list", (f) => f.list(["a", "b"]), "a and b", "a und b"],
+    ["displayName", (f) => f.displayName("en"), "English", "Englisch"],
+  ])("%s re-renders on setLocale()", async (_n, call, before, after) => {
     const { i18n } = make(de);
-    const w = show(i18n, (f) => f.number(1234.5));
-    expect(w.text()).toBe("1,234.5");
+    const w = show(i18n, (f) => sp(call(f)));
+    expect(w.text()).toBe(before);
     await i18n.setLocale("de");
     await settle();
-    expect(w.text()).toBe("1.234,5");
+    expect(w.text()).toBe(after);
   });
 
   it("a handed-over serverNow holds until the mount, then the clock is the browser's", async () => {

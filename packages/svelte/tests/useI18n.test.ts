@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as api from "../src";
 import { useI18n } from "../src";
 import Derived from "./fixtures/Derived.svelte";
+import Probe from "./fixtures/Probe.svelte";
 import { make, manualLoader, mountWith, settle } from "./helpers";
 
 /** Runs `f` while a component initialises, under `setI18n(i18n)`; returns what it returned. */
@@ -63,6 +64,35 @@ describe("the package", () => {
     expect([r.locale, r.t("hi" as never)]).toEqual(["en", "Hi"]);
     await i18n.setLocale("de");
     expect([r.locale, r.t("hi" as never)]).toEqual(["de", "Hallo"]);
+  });
+
+  it("useI18n().setLocale switches the text on screen", async () => {
+    const l = manualLoader({ "de:default": { hi: "Hallo" } });
+    const { i18n } = make({ locale: "en", messages: { en: { hi: "Hi" } }, loader: l.load });
+    const out: { u?: api.UseI18n } = {};
+    const w = mountWith(i18n, Probe, { k: "hi", out });
+    expect(w.text()).toBe("Hi");
+    const sw = out.u!.setLocale("de");
+    expect(l.requested).toEqual(["de:default"]);
+    await l.answer("de:default");
+    await expect(sw).resolves.toBeUndefined();
+    await settle();
+    expect(out.u!.locale).toBe("de");
+    expect(w.text()).toBe("Hallo");
+  });
+
+  it("useI18n().setLocale resolves with an Error when the loader rejects, and the locale stays", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: { hi: "Hi" } }, loader: l.load });
+    const out: { u?: api.UseI18n } = {};
+    const w = mountWith(i18n, Probe, { k: "hi", out });
+    const sw = out.u!.setLocale("de");
+    expect(l.requested).toEqual(["de:default"]);
+    await l.fail("de:default");
+    await expect(sw).resolves.toBeInstanceOf(Error);
+    await settle();
+    expect(out.u!.locale).toBe("en");
+    expect(w.text()).toBe("Hi");
   });
 
   it("the same bound <T> for every caller of a namespace; a namespace called constructor gets its own", () => {

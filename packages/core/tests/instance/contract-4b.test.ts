@@ -121,6 +121,17 @@ describe("setLocale() contract (lot 4b)", () => {
     await expect(i18n.setLocale("!!")).resolves.toBeInstanceOf(RangeError);
     expect(l.requested).toEqual([]);
   });
+
+  it("6 · an invalid tag does not overtake a pending switch", async () => {
+    const l = manualLoader({ "de:default": { hi: "Hallo" } });
+    const { i18n } = make({ locale: "en", messages: { en: { hi: "Hi" } }, loader: l.load });
+    const de = i18n.setLocale("de");
+    await expect(i18n.setLocale("!!")).resolves.toBeInstanceOf(RangeError);
+    await l.answer("de:default");
+    await expect(de).resolves.toBeUndefined();
+    expect(i18n.locale).toBe("de");
+    expect(i18n.t("hi")).toBe("Hallo");
+  });
 });
 
 describe("load(ns) contract (lot 4b)", () => {

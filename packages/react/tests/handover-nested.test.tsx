@@ -10,6 +10,7 @@ import { hydrateRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n, I18nHandover, I18nProvider, useI18n, type I18nError } from "../src";
 import type { HandoverCatalogs } from "../src/handover";
+import { make, manualLoader, settle } from "./helpers";
 
 function Probe({ id }: { id: string }) {
   const { t } = useI18n();
@@ -193,5 +194,33 @@ describe("nested handovers", () => {
     );
     await act(async () => {});
     expect([text("top"), i.t("hi")]).toEqual(["hi", "hi"]);
+  });
+
+  it("the outer handover's switch does not ask again for a pair a nested payload of the same commit carries as null", async () => {
+    const l = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "en",
+      namespaces: ["shop"],
+      messages: { en: { hi: "Hi" } },
+      catalogs: { shop: { en: { x: "Shop" } } },
+      loader: l.load,
+    });
+    const Shop = () => <p data-testid="shop">{useI18n("shop").t("x")}</p>;
+    render(
+      <I18nProvider i18n={i18n}>
+        <I18nHandover locale="de" catalogs={{ default: { de: { hi: "Hallo" } } }}>
+          <Probe id="hi" />
+          <I18nHandover catalogs={{ shop: { de: null } }}>
+            <Shop />
+          </I18nHandover>
+        </I18nHandover>
+      </I18nProvider>,
+    );
+    await settle();
+    expect(l.requested).not.toContain("de:shop");
+    expect(i18n.locale).toBe("de");
+    // The shop renders the fallback the server rendered for its failed pair.
+    expect([text("hi"), text("shop")]).toEqual(["Hallo", "Shop"]);
   });
 });

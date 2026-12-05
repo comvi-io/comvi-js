@@ -31,6 +31,17 @@ describe("plural", () => {
     expect(fmt("{n, plural, =2.5 {two and a half} other {#}}", { n: 2.5 })).toBe("two and a half");
   });
 
+  // The selector check is one regular-expression call, so there is no step to count: a regex
+  // that backtracks quadratically on `=` + 200,000 digits + a letter takes minutes, the
+  // linear one milliseconds. The pin is that this test ends within the runner's default
+  // timeout (Vitest fails a synchronous test that returns after it).
+  it("refuses a 200,000-digit exact selector with a trailing letter in linear time", () => {
+    const env = sink();
+    const t = "{n, plural, =" + "1".repeat(200_000) + "x {a} other {b}}";
+    expect(fmt(t, { n: 1 }, "en", env)).toBe("k");
+    expect(env.errors.map((e) => e.code)).toEqual(["syntax"]);
+  });
+
   it("honours exact selectors on selectordinal", () => {
     expect(fmt("{n, selectordinal, =1 {first} one {#st} other {#th}}", { n: 1 })).toBe("first");
     expect(fmt("{n, selectordinal, =1 {first} one {#st} other {#th}}", { n: 21 })).toBe("21st");

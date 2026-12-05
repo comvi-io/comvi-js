@@ -66,6 +66,25 @@ describe("the plugin-switch mark of the binding seam", () => {
     expect(seen).toEqual(["en:1", "en:1", "en:0"]);
   });
 
+  it("is cleared once the plugin's loads settle when the app's setLocale() overtakes the switch, not after the app's own loads", async () => {
+    const l = manualLoader({ "en:default": { hi: "Hello" }, "de:default": { hi: "Hallo" } });
+    const { i18n, seen, g } = watched({ loader: l.load, plugins: [switchTo("uk")] });
+    const de = i18n.setLocale("de");
+    expect(l.signals.get("uk:default")!.aborted).toBe(true);
+    await l.answer("en:default");
+    expect(g()).toBe(0);
+    expect(i18n.locale).toBe("en");
+    expect(l.pending.has("de:default")).toBe(true);
+    // Publishes while marked, then the one that clears the mark, before the app's loads end.
+    expect(seen).toEqual(["en:1", "en:1", "en:1", "en:0"]);
+    await l.answer("de:default");
+    await expect(de).resolves.toBeUndefined();
+    expect(i18n.locale).toBe("de");
+    expect(g()).toBe(0);
+    // The app's landing and switch: the mark stays cleared.
+    expect(seen.slice(4)).toEqual(["en:0", "de:0"]);
+  });
+
   it.each([
     ["no plugin", []],
     ["a plugin that does not switch", [{ name: "noop", setup: () => {} }]],

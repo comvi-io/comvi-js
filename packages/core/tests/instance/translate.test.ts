@@ -281,6 +281,16 @@ describe("has()", () => {
     expect(i18n.has("a", { locale: "fr", fallback: false })).toBe(false);
   });
 
+  it("with fallback: false does not look in the locale's parents either", () => {
+    const { i18n } = make({
+      locale: "pt-BR",
+      messages: { "pt-BR": { own: "x" }, pt: { a: "A" } },
+    });
+    expect(i18n.has("a")).toBe(true);
+    expect(i18n.has("a", { fallback: false })).toBe(false);
+    expect(i18n.has("own", { fallback: false })).toBe(true);
+  });
+
   it("never reports a key inherited from Object.prototype", () => {
     expect(i18n.has("toString")).toBe(false);
     expect(i18n.t("constructor")).toBe("constructor");

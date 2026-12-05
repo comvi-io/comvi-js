@@ -620,6 +620,31 @@ describe("the target locale across renders and instances (0.7 target-locale)", (
     expect(view.container.textContent).toBe("de:Hallo");
     expect(errors).toEqual([]);
   });
+
+  it("a target set back to the published locale while its switch is in flight cancels that switch", async () => {
+    const l = manualLoader({ "de:default": { greeting: "Hallo" } });
+    const i18n = createI18n({
+      locale: "en",
+      messages: { en: { greeting: "Hello" } },
+      loader: l.load,
+    });
+    const ui = (to: string) => (
+      <I18nProvider i18n={i18n}>
+        <I18nHandover locale={to}>
+          <Probe log={[]} />
+        </I18nHandover>
+      </I18nProvider>
+    );
+    const view = render(ui("de"));
+    await settle();
+    expect(l.requested).toEqual(["de:default"]);
+    view.rerender(ui("en"));
+    await settle();
+    await l.answer("de:default");
+    await settle();
+    expect(i18n.locale).toBe("en");
+    expect(view.container.textContent).toBe("en:Hello");
+  });
 });
 
 describe("hydration (0.7 target-locale hydrateRoot)", () => {

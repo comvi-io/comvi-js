@@ -84,6 +84,26 @@ describe("first-paint gate on the core's isReady", () => {
     expect(container.textContent).toBe("Konto");
     expect(mounts).toBe(2);
   });
+
+  it("gates the first paint only: a later load of a namespace with no catalog neither shows `loading` nor remounts", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: { title: "Account" } }, loader: l.load });
+    let mounts = 0;
+    const Title = () => {
+      mounts++;
+      return <p>{useI18n().t("title") as string}</p>;
+    };
+    const { container } = app(i18n, () => <Title />, "loading");
+    expect(container.textContent).toBe("Account");
+    const load = i18n.load("account");
+    await tick();
+    expect(l.requested).toContain("en:account");
+    expect(container.textContent).toBe("Account");
+    await l.answer("en:account", { profile: "Profile" });
+    await load;
+    expect(container.textContent).toBe("Account");
+    expect(mounts).toBe(1);
+  });
 });
 
 describe("isReady / isFetching from the state", () => {

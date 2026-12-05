@@ -93,6 +93,26 @@ describe("handover()", () => {
     expect(loader).not.toHaveBeenCalled();
   });
 
+  it("a catalog add()ed to a slot whose load failed is handed over, not null: the browser renders it", async () => {
+    const server = createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      onError: () => {},
+      loader: async (): Promise<Record<string, string>> => {
+        throw new Error("404");
+      },
+    });
+    await server.ready;
+    server.add("en", { hi: "Hi" });
+    const payload = JSON.parse(JSON.stringify(handover(server)));
+    expect(payload.catalogs).toEqual({ default: { en: { hi: "Hi" } } });
+    const loader = vi.fn(async () => ({}));
+    const client = createI18n({ ...payload, loader });
+    await client.ready;
+    expect(client.t("hi")).toBe("Hi");
+    expect(loader).not.toHaveBeenCalled();
+  });
+
   /** A server in `uk` whose `uk:account` is a 404: it renders `account` from `en`. */
   const failedOnServer = async () => {
     const server = createI18n({

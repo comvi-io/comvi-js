@@ -324,6 +324,12 @@ describe("detect() sources in detail", () => {
     expect(detected({ locales, order: ["cookie"] })).toBe("de");
   });
 
+  it("reads the cookie of its exact name, not one whose name starts with it", () => {
+    document.cookie = `${LOCALE_KEY}_old=uk; path=/`;
+    document.cookie = `${LOCALE_KEY}=de; path=/`;
+    expect(detected({ locales, order: ["cookie"] })).toBe("de");
+  });
+
   it("falls back to navigator.language when navigator.languages is empty", () => {
     navigatorLanguages([]);
     vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
