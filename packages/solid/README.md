@@ -46,6 +46,11 @@ the one below.
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
 the types), so every import below is from `@comvi/solid`. `detect`, `persist` and `devtools`
 are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+With `detect()` and a `loader`, render after `i18n.ready`
+(`i18n.ready.then(() => render(Root, el))`): on the line after `createI18n()`
+`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
+catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+with that value cancels the detection.
 With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other.
