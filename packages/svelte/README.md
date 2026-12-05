@@ -284,17 +284,28 @@ keys or a component's own not-available branch, and `onError` has the report. Re
 `setI18n(createI18n({ ...options, ...payload }))` starts from the server's state: hydration matches,
 and the loader is asked for nothing the server sent.
 
-In SvelteKit the root layout stays mounted, and a client navigation brings a new payload in `data`.
+In SvelteKit the options live in one module that the server `load` and the layout share:
+
+```ts title="src/lib/i18n.ts" check=group=svelte-kit
+import { cdn } from "@comvi/svelte";
+
+export const options = {
+  fallbackLocale: "en",
+  timeZone: "UTC",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+};
+```
+
+The root layout stays mounted, and a client navigation brings a new payload in `data`.
 Give its catalogs to the same instance with `applyHandover(i18n, data.catalogs)`, in `$effect.pre`:
 
-```svelte title="src/routes/+layout.svelte"
+```svelte title="src/routes/+layout.svelte" check=group=svelte-kit
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import { applyHandover, createI18n, setI18n } from "@comvi/svelte";
+  import { applyHandover, createI18n, setI18n, type Handover } from "@comvi/svelte";
   import { options } from "../lib/i18n";
-  import type { LayoutData } from "./$types";
 
-  let { data, children }: { data: LayoutData; children: Snippet } = $props();
+  let { data, children }: { data: Handover; children: Snippet } = $props();
 
   // The first payload: the instance is built once.
   const i18n = untrack(() => createI18n({ ...options, ...data }));

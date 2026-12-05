@@ -94,6 +94,10 @@ export function ClientOptions({ children }: { children: React.ReactNode }) {
 }
 ```
 
+`devtools()` is the hook of the in-context editor: it loads the editor only when the browser
+extension asks, so it can stay in the deployed app. An app that does not want it in production adds
+it under `process.env.NODE_ENV === "development"`.
+
 The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`:
 
 ```tsx title="src/app/[locale]/layout.tsx" check=group=next-1
@@ -200,7 +204,8 @@ server, so a clock given there would be every request's.
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces
 it needs; a tag handler goes to `t()` as a param,
-`t("terms", { link: (text) => <a href="/terms">{text}</a> })`. A page that needs more namespaces
+`t("terms", { link: (chunks) => <a href="/terms">{chunks}</a> })`. The handler receives the
+tag's content as a React node, not a string. A page that needs more namespaces
 than its layout wraps its content in its own `<I18nProvider i18n={i18n}>`. A Client Component reads
 with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and reads the catalogs the server
 handed over without loading them again. A namespace no server provider handed over loads in the
@@ -1105,7 +1110,7 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 | `unknown_key`           | is not an option                                                                                                                                                  |
 | `invalid_value`         | must be one of                                                                                                                                                    |
 | `invalid_type`          | must be                                                                                                                                                           |
-| `locale_chars`          | must be letters and digits, joined by single "-" or "_"                                                                                                           |
+| `locale_chars`          | must be letters and digits, joined by single "-" or "\_"                                                                                                          |
 | `locale_case`           | differs from another locale only in case                                                                                                                          |
 | `default_locale`        | must be one of `locales`                                                                                                                                          |
 | `later`                 | is not supported                                                                                                                                                  |
@@ -1115,9 +1120,9 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 | `query_or_hash`         | must not contain "?" or "#"                                                                                                                                       |
 | `encoded`               | must be readable text, not percent-encoded: it contains "%"                                                                                                       |
 | `empty_segment`         | must not contain "//"                                                                                                                                             |
-| `reserved_char`         | must not contain "(", ")", ":", "*" or a backslash                                                                                                                |
+| `reserved_char`         | must not contain "(", ")", ":", "\*" or a backslash                                                                                                               |
 | `unsafe_char`           | must not contain whitespace, a control character, U+FFFD or a lone surrogate: a URL does not carry it unchanged                                                   |
-| `key_chars`             | may use only A–Z, a–z, 0–9 and ".", "_", "~", "-" in a literal segment                                                                                            |
+| `key_chars`             | may use only A–Z, a–z, 0–9 and ".", "\_", "~", "-" in a literal segment                                                                                           |
 | `page_not_object`       | must be an object of locales                                                                                                                                      |
 | `locale_value`          | must be a non-empty string                                                                                                                                        |
 | `unknown_locale`        | names a locale that is not in `locales`                                                                                                                           |
@@ -1142,7 +1147,7 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 | `param_kind`            | gives a list to a single parameter, a string to a catch-all, or a value that is not a string                                                                      |
 | `param_unknown`         | translates a parameter its key does not have                                                                                                                      |
 | `slash_mismatch`        | differs from the framework's own trailing-slash setting, which redirects every URL that disagrees                                                                 |
-| `prefix_value`          | must be one segment after "/": letters and digits, joined by single "-", "_" or "."                                                                               |
+| `prefix_value`          | must be one segment after "/": letters and digits, joined by single "-", "\_" or "."                                                                              |
 | `prefix_taken`          | is the code or the prefix of another locale (compared without case)                                                                                               |
 | `domain_entry`          | must be an object with `domain`, `defaultLocale` and a non-empty `locales`                                                                                        |
 | `domain_host`           | must be a host name with an optional port, without a scheme or a path                                                                                             |
