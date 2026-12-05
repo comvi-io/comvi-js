@@ -3,7 +3,7 @@
  * first paint too, so it shows the detected locale, never the `locale` option's text that the
  * fallback catalog would make usable first. A failed detected locale opens the gate as a failed
  * first load does; a `setLocale()` of the app before the first paint overtakes the plugin's
- * switch and the gate follows the app's locale.
+ * switch and ends that wait: the gate then opens by its ordinary rule.
  */
 import { createEffect } from "solid-js";
 import { render } from "@solidjs/testing-library";
@@ -75,7 +75,7 @@ describe("<I18nProvider loading> with detect() and a loader", () => {
     expect(errors.map((e) => e.code)).toContain("load_failed");
   });
 
-  it("follows the app's setLocale() made before the first paint: it overtakes the plugin's switch", async () => {
+  it("ends the wait on the app's setLocale() made before the first paint (here the locale on screen)", async () => {
     const { l, i18n, painted, container } = setup();
     await l.answer("en:default");
     expect(container.textContent).toBe("wait");

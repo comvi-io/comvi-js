@@ -3,7 +3,7 @@
  * holds the first paint too, so it shows the detected locale, never the `locale` option's text
  * that the fallback catalog would make usable first. A failed detected locale opens the gate as
  * a failed first load does; a `setLocale()` of the app before the first paint overtakes the
- * plugin's switch and the gate follows the app's locale.
+ * plugin's switch and ends that wait: the gate then opens by its ordinary rule.
  */
 import { Suspense, useEffect, type ReactNode } from "react";
 import { act, render } from "@testing-library/react";
@@ -102,7 +102,7 @@ describe.each([
     expect(errors.map((e) => e.code)).toContain("load_failed");
   });
 
-  it("follows the app's setLocale() made before the first paint: it overtakes the plugin's switch", async () => {
+  it("ends the wait on the app's setLocale() made before the first paint (here the locale on screen)", async () => {
     const { l, i18n } = setup();
     const { painted, Show } = painter();
     const { container, rerender } = render(gated(i18n, <Show />, suspense));
