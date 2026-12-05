@@ -135,7 +135,9 @@ export const i18n = createI18n({
   fallbackLocale: "en",
   namespaces: ["default", "account"],
   loader: async (locale, ns) => {
-    const module = await import(`./locales/${locale}/${ns}.json`);
+    const module = await (ns === "default"
+      ? import(`./locales/${locale}.json`)
+      : import(`./locales/${ns}/${locale}.json`));
     return module.default;
   },
   onError: (error) => console.warn(error.code, error.locale, error.ns, error.key),
@@ -145,9 +147,11 @@ await i18n.ready;
 i18n.ns("account")("title");
 ```
 
-The loader receives `(locale, ns, signal)` and returns the catalog itself. Return `module.default`:
-a JSON module returned whole is a catalog with one key, `default`, so every `t()` renders its key
-and the only report is `missing_key`. `i18n.ns("account")` is `t()` bound to that namespace.
+`<locale>.json` is the `default` namespace and `<ns>/<locale>.json` the others: the layout
+`comvi pull` writes and the type generators read. The loader receives `(locale, ns, signal)` and
+returns the catalog itself, so return `module.default`. A JSON module returned whole is not the
+catalog: its messages are under `default`, so `t("title")` renders its key and the only report is
+`missing_key`. `i18n.ns("account")` is `t()` bound to that namespace.
 
 The first loads start inside `createI18n()`. `ready` resolves when the loads in flight have settled,
 failed or not, and never rejects: when a locale's own load failed, `t()` renders fallback text or
@@ -227,12 +231,11 @@ match, else the nearest parent, else one of the same language and script; `fallb
 matches. `LOCALE_KEY` (`@comvi/core/plugins`) is `"comvi_locale"`, the default cookie and storage
 key of `detect()` and `persist()`.
 
-`@comvi/core/internal` is the seam the framework packages read the instance through. It is outside
-the compatibility promise: it can change in any release, a patch included, so an app never imports
-it; the framework packages pin the exact core version they were built with. The handle
+`@comvi/core/internal` is the seam the framework packages read the instance through. It is
+internal: an app never imports it; the framework packages pin the exact core version they were built with. The handle
 `devtools()` puts on `window.__COMVI__` and the types of `@comvi/core/devtools` other than
-`devtools()` itself are the browser extension's protocol, versioned by its own number, and outside
-the compatibility promise too.
+`devtools()` itself are the browser extension's protocol, versioned by its own number, and internal
+too.
 
 Plugins go in the `plugins` option: `plugins: [detect({ locales: ["en", "uk"] }), persist()]`.
 `detect()` takes the first of its `locales` it finds in the `?lang=` query (`queryParam` names

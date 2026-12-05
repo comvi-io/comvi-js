@@ -48,7 +48,8 @@ of them the CLI loads the nearest `.env` file, walking up from the working direc
 at the first `package.json`, so `COMVI_API_KEY=...` in `.env` works with no wrapper; a variable
 already in the environment wins over the file. `comvi check` and `comvi typegen --from` work
 offline and read no key. The key is never written to `.comvirc.json`, which you commit:
-`comvi init --api-key` checks the key and prints how to set `COMVI_API_KEY`; keep `.env` out of git.
+`comvi init --api-key` checks the key and prints how to set `COMVI_API_KEY`; keep `.env` out of git. A key you put in `.comvirc.json`
+yourself as `apiKey` is still read (`COMVI_API_KEY` wins); do not commit that file then.
 
 ## Config file
 
@@ -73,8 +74,10 @@ A filled-in `.comvirc.json`:
 }
 ```
 
-`comvi init` writes the file in the current directory with the defaults and without `locales` or
-`namespaces`, which means all of them; add a filter by hand. The file is looked up by walking up
+`comvi init` writes the file in the current directory with the defaults. It leaves out
+`sourceLocale` (add it: `typegen --from` needs it when there are several locales, and `check`
+assumes `en` without it) and `locales` and `namespaces`, which means all of them; add a filter by
+hand. The file is looked up by walking up
 from the working directory and stopping at the first `package.json`, so in a monorepo a command
 run in `apps/web` does not inherit a config at the workspace root; point at it with
 `--config ../../.comvirc.json`. Paths in the file (`translationsPath`, `outputPath`) are relative
@@ -150,7 +153,7 @@ either way, and `--format json` prints the report as JSON.
 
 Reserved names are a portability rule: a message works the same through `t()` and `<T>`, so
 `check` reports and `typegen` refuses a param or tag named like an option of `t()` (`ns`,
-`locale`, `markers`, which never reach a message, and `default`, kept for a future option), a
+`locale`, `markers`, which never reach a message, and `default`, which is reserved), a
 prop of `<T>` (`i18nKey`, `i18n-key` as Vue spells it, `components`) or what React and Vue take
 from `<T>` for themselves (`key`, `ref`, `ref_for`, `ref_key`, `onVnode…` hooks). An app that
 only calls `t()` is affected too: `t("k", { key: "K" })` renders `{key}`, but `<T>` could not.

@@ -12,8 +12,8 @@
 ---
 
 > **Private to this repository.** `"private": true` in `package.json`, and in the `ignore`
-> list of `.changeset/config.json`. There is no npm package, no version to
-> install, and no compatibility promise: this directory exists so the routing
+> list of `.changeset/config.json`. There is no npm package and no version to
+> install: this directory exists so the routing
 > rules live in ONE place instead of two.
 
 ## Who uses it, and how

@@ -14,6 +14,8 @@
 > **Workspace-private.** `"private": true`, and in the `ignore` list of
 > `.changeset/config.json`. Each wrapper inlines this package at build time
 > (`bundledPackages: ["@comvi/typegen"]` for its declarations), so nothing published names it.
+> Outside this workspace, `generate()` and `watch()` are exports of `@comvi/cli`:
+> `import { generate, watch } from "@comvi/cli"`.
 
 ## Who calls it
 
