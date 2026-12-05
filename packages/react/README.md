@@ -85,8 +85,12 @@ Typed keys come from JSON catalogs: `src/locales/<locale>.json` is the `default`
 `src/locales/<namespace>/<locale>.json` the others. Install `@comvi/vite-plugin` as a dev dependency
 and add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` to the `plugins` of
 `vite.config.ts`. `vite dev` and `vite build` then write `src/types/i18n.d.ts`; keep it inside the
-`include` of your `tsconfig.json`. For `{ "greeting": "Hello, {name}!" }` in `src/locales/en.json`
-the file reads, after a header comment:
+`include` of your `tsconfig.json`. Commit the file: a type check that runs before Vite
+(`tsc -b` in the scaffold's `tsc -b && vite build`, or CI on a fresh clone) finds none,
+and without the file `t()` accepts any key. To keep it out of git, write it before the check
+with `@comvi/cli`: `npx comvi typegen --from ./src/locales --source-locale en`. For
+`{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file reads, after a header
+comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=react-typed
