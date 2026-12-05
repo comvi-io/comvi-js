@@ -498,6 +498,20 @@ describe.each(LIBS)(
         );
         return { map: structuredClone(map), names: tables.names, routes };
       };
+      it("a navigation in progress to a page with no URL in the call's locale: the call goes to the page on screen", async () => {
+        const fr = gate();
+        const s = await stand(lib, mode, { pages: pages(), gates: { fr } });
+        const nav = s.router.push("/fr/promo").catch((e) => e);
+        await fr.reached;
+        const call = s.i18n.setLocale("de");
+        await settle();
+        fr.open();
+        expect(await call).toBeUndefined();
+        await nav;
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "de", "home"));
+      });
+
       it.each(["/promo", "/internal"])(
         "on %s (outside i18n, or switched off in de): the text and the cookie change, the URL stays, no throw",
         async (page) => {

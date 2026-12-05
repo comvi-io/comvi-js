@@ -152,13 +152,14 @@ export default defineNuxtPlugin({
         // middleware again): the instance's own switch, the text and the cookie.
         if (app.isHydrating || (app._processingMiddleware && !app._comviNavigating))
           return own(code);
-        // The page of a navigation whose switch still loads, else the router's (`useRoute()`
-        // moves only once the new page has rendered); `""` where it has no URL in `code` (not
-        // a locale, a page switched off or outside i18n).
+        // The page of a navigation whose switch still loads (where it has a URL in `code`),
+        // else the router's (`useRoute()` moves only once the new page has rendered); `""`
+        // where it has no URL in `code` (not a locale, a page switched off or outside i18n).
         const pending = app._comviNavigating ? app._comviLatest : undefined;
         const url =
           routing.locales.includes(code) && (pending || code !== i18n.locale)
-            ? switchPath(code, (pending || router.currentRoute.value) as never)
+            ? (pending ? switchPath(code, pending as never) : "") ||
+              switchPath(code, router.currentRoute.value as never)
             : "";
         // Nothing to go to: the instance's own switch (the locale on screen: nothing at all).
         if (!url) return own(code);
