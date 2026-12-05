@@ -40,7 +40,8 @@ const ROUTES: RouteRecordRaw[] = [
   { path: "/old", redirect: "/admin" },
   { path: "/about", component: Stub },
   { path: "/uk/about", component: Stub },
-  ...["en", "uk"].flatMap((l) =>
+  { path: "/login", component: Stub },
+  ...["en", "uk", "de"].flatMap((l) =>
     ["home", "admin", "plurals"].map((page) => ({ path: `/${l}/${page}`, component: Stub })),
   ),
 ];
@@ -339,28 +340,84 @@ describe("Nuxt's processing-middleware flag around the wait, against a real vue-
     return stand;
   }
 
-  it("a superseded switch's load that ends after the newer navigation landed leaves the user's navigateTo() working", async () => {
+  it("a user's navigateTo() while a switch loads navigates and supersedes the switch", async () => {
+    const uk = gate();
+    const { router, i18n } = await standWithNuxt("/admin", undefined, { uk });
+    const pending = router.push("/uk/admin").catch(() => {});
+    await uk.reached;
+    // A click handler, a `<select>`: user code outside the middleware.
+    await navigateTo("/home");
+    uk.open();
+    await pending;
+    await settle();
+
+    expect([router.currentRoute.value.path, i18n.locale, navigations]).toEqual([
+      "/home",
+      "en",
+      ["/home"],
+    ]);
+  });
+
+  it("a superseded switch's load that ends after the newer navigation landed ends its navigation and leaves the user's navigateTo() working", async () => {
     // An async page middleware on the switch's target, after the i18n middleware.
     const uk = gate();
-    const page = gate();
+    const reachedPage: string[] = [];
     const { router } = await standWithNuxt(
       "/admin",
-      async (to) => {
-        if (to.path === "/uk/admin") await page.wait();
+      (to) => {
+        if (to.path === "/uk/admin") reachedPage.push(to.path);
       },
       { uk },
     );
     const superseded = router.push("/uk/admin").catch(() => {});
     await uk.reached;
     await router.push("/home");
-    // The uk load ends; the superseded navigation goes on into its page middleware.
+    // The uk load ends; the superseded navigation ends at the i18n middleware.
     uk.open();
-    await page.reached;
-    await navigateTo("/about");
-    page.open();
     await superseded;
+    await settle();
+    // Nothing the superseded run did keeps `navigateTo()` answering with a location.
+    await navigateTo("/about");
 
-    expect([router.currentRoute.value.path, navigations]).toEqual(["/about", ["/about"]]);
+    expect([router.currentRoute.value.path, navigations, reachedPage]).toEqual([
+      "/about",
+      ["/about"],
+      [],
+    ]);
+  });
+
+  it("a superseded switch's page middleware cannot navigate: the newer navigation lands", async () => {
+    // On `/admin` (en) the user clicks `/uk/admin`, whose auth middleware sends to `/login`;
+    // while `uk` loads, the user clicks `/de/home`.
+    const uk = gate();
+    const de = gate();
+    const reachedPage: string[] = [];
+    const { router, i18n } = await standWithNuxt(
+      "/admin",
+      (to) => {
+        if (to.path !== "/uk/admin") return;
+        reachedPage.push(to.path);
+        return navigateTo("/login") as never;
+      },
+      { uk, de },
+    );
+    const superseded = router.push("/uk/admin").catch(() => {});
+    await uk.reached;
+    const newer = router.push("/de/home").catch(() => {});
+    await de.reached;
+    // The core ends the superseded load first; its navigation would go on to its page middleware.
+    uk.open();
+    await settle();
+    de.open();
+    await Promise.all([superseded, newer]);
+    await settle();
+
+    expect([router.currentRoute.value.path, i18n.locale, navigations, reachedPage]).toEqual([
+      "/de/home",
+      "de",
+      [],
+      [],
+    ]);
   });
 
   it("the middleware's own redirect after a failed load is still a location, not a navigation", async () => {
