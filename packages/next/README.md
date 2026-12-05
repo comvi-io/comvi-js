@@ -274,11 +274,17 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   renders the page without its layout. A `not-found.tsx` that uses the server hooks calls
   `await getI18n()` itself (no `locale`: it gets no `params`, so the call reads the middleware's
   header): Next.js renders it in a scope of its own, which the page's and the layout's calls do not
-  reach. A page that leaves
-  the call to its layout may render on a full load and fails on a client navigation. With no call
-  before the component, the server hooks throw
+  reach. A page that leaves the call to its layout never shows another locale's text, but:
+  - static, it builds and serves the right locale when the layout's call happens to run first (as
+    when the page awaits its `params` before it renders), which is an order, not a rule; a page
+    whose component renders before that call fails `next build` with the message below;
+  - dynamic, it renders on a full load and fails on a client navigation, which renders the page
+    without its layout: Next.js shows its error page, and the server's log has the Comvi message.
+
+  With no call before the component, the server hooks throw
   ``[@comvi/next] `useI18n` in a Server Component reads the locale of this request's getI18n() call, and none has run before this component: …``,
-  which names the fix (a static page fails `next build` with it).
+  which names the fix.
+
 - **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the request's; `isLoading` and
   `isFetching` are `false` (nothing loads after a server render) and `isReady` is `false` only for a
   namespace whose load failed. `setLocale()` throws: navigate to switch the locale.
