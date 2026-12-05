@@ -475,17 +475,18 @@ export function checkPages(
 /**
  * The top-level keys of the object literals `definePageMeta({ … })` passes, comments and strings
  * skipped: plain, quoted and shorthand keys and methods; a spread is `...`
- * (it cannot be read). Every textual `definePageMeta(` in the whole file is read except clearly
- * commented-out code: one on a line whose first non-blank characters are `//`, or one inside a
+ * (it cannot be read). A match is `definePageMeta(` not preceded by a name character or a dot,
+ * outside clearly commented-out code: a line whose first non-blank characters are `//`, or a
  * block comment whose `/*` is the first non-blank of its line, to the first `*\/` after it (an
- * unclosed one is no comment). Lines end at `\n`, `\r\n` or `\r`. Anything else is read as a
- * call: a comment that starts after code on its line, a string, a template literal, a `.vue`
- * template, JSX text. A call whose argument is not an object literal written in place is `(`,
- * one with a comment before its `{` is `/*` (neither can be read). In doubt a build error, never
- * a missed key.
+ * unclosed one is no comment). Lines end at `\n`, `\r\n` or `\r`. Whitespace and comments
+ * between `(` and the argument are skipped; an argument that is not an object literal (a
+ * variable, a call, a cast, or a mention in prose) gives no keys and no error. Read are the
+ * first match whose argument is an object literal, wherever it stands (a comment after code, a
+ * string, a template or JSX text included), and every later match that starts its line, so an
+ * earlier mention hides no real call and a later mention inside a line is not taken for one.
  */
 export function metaKeys(code: string): string[] {
-  const call = /definePageMeta\s*\(\s*/g;
+  const call = /(?<![\w$.])definePageMeta\s*\(/g;
   /** Block comments that open a line: `[their /*, their first *\/]`. */
   const comments: [number, number][] = [];
   for (const m of code.matchAll(/(?:^|[\n\r])[^\S\n\r]*\/\*/g)) {
@@ -494,15 +495,29 @@ export function metaKeys(code: string): string[] {
     if (close >= 0) comments.push([open, close]);
   }
   const keys: string[] = [];
+  let read = false;
   for (let m: RegExpExecArray | null; (m = call.exec(code));) {
     const t = m.index;
     const lineStart = Math.max(code.lastIndexOf("\n", t), code.lastIndexOf("\r", t)) + 1;
-    if (/^\s*\/\//.test(code.slice(lineStart, t))) continue;
+    const before = code.slice(lineStart, t);
+    if (/^\s*\/\//.test(before)) continue;
     if (comments.some(([open, close]) => open < t && t < close)) continue;
-    const arg = t + m[0].length;
-    if (code[arg] === "{") keys.push(...objectKeys(code, arg + 1));
-    else if (code.startsWith("/*", arg) || code.startsWith("//", arg)) keys.push("/*");
-    else if (arg < code.length && code[arg] !== ")") keys.push("(");
+    if (read && /\S/.test(before)) continue;
+    let i = t + m[0].length;
+    for (;;) {
+      while (/\s/.test(code[i] ?? "")) i++;
+      if (code.startsWith("/*", i)) {
+        const close = code.indexOf("*/", i + 2);
+        if (close < 0) break;
+        i = close + 2;
+      } else if (code.startsWith("//", i)) {
+        const end = code.slice(i).search(/[\n\r]/);
+        i = end < 0 ? code.length : i + end;
+      } else break;
+    }
+    if (code[i] !== "{") continue;
+    keys.push(...objectKeys(code, i + 1));
+    read = true;
   }
   return keys;
 }
@@ -566,16 +581,7 @@ export function checkPageMeta(pages: NuxtPage[]): void {
       } catch {
         // A page without a readable file has no macro.
       }
-      const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.|\(|\/\*)$/.test(k));
-      if (key === "(" || key === "/*") {
-        throw routeError(
-          "page_meta",
-          key === "("
-            ? `${relPath(page.file)} (\`definePageMeta\` is passed a variable or a call, so the module cannot tell whether it)`
-            : `${relPath(page.file)} (a comment between \`definePageMeta(\` and its object, so the module cannot tell whether it)`,
-          `: ${key === "(" ? "pass" : "remove the comment and pass"} \`definePageMeta\` an object literal written in the call, so the module can read its fields, or set \`experimental.scanPageMeta\` to true.`,
-        );
-      }
+      const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
       if (key) {
         throw routeError(
           "page_meta",
