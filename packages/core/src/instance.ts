@@ -278,6 +278,14 @@ export interface Core {
   /** `isReady` of namespace `ns` in `state` (see `usable` in createI18n). */
   r(state: State, ns: string): boolean;
   /**
+   * `1` while a switch a plugin's `setup` started (`detect()`) has loads in flight from the
+   * creation: a binding's first-paint gate (`loading`, `suspense`) stays closed meanwhile, so the
+   * catalog of the locale on screen (often the target's fallback, landing first) does not open
+   * it. `0` from the publish that follows the settling of those loads, landed, failed or aborted
+   * by a newer `setLocale()`: the switch has decided by then. In both builds.
+   */
+  g: 0 | 1;
+  /**
    * A slot a server payload hands over after creation (a binding's handover):
    * it fully replaces the instance's slot, every time. A catalog BECOMES the slot (a key the
    * server no longer has is gone, `{}` is empty) and a failure of the pair is forgotten; `null`
@@ -1004,6 +1012,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     },
     w: coming,
     r: usable,
+    g: 0,
     f: (l, n, m, k = l + K + n) => {
       if (dead || !valid(l)) return;
       // A load of the pair in flight: the server's state wins, its late answer is aborted.
@@ -1050,5 +1059,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   // A plugin may have switched the locale already, which loaded what that needs; without a
   // loader nothing can start.
   if (!seq && load) ensure(S.locale, act());
+  else if (fl.size) {
+    // That switch still loading holds the first paint (`Core.g`) until its loads settle (it
+    // decides before `ready` resolves): one more publish then tells the gate. A destroyed
+    // instance only clears it, so a provider given it later renders its children.
+    c.g = 1;
+    void i18n.ready.then(() => ((c.g = 0), dead || pub()));
+  }
   return i18n;
 };

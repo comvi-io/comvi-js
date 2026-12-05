@@ -74,7 +74,8 @@ export interface I18nProviderProps {
   i18n: I18n;
   /**
    * Rendered instead of the children for the instance's first paint while a namespace is
-   * loading with no catalog usable for the locale on screen (`isReady`). After that the children
+   * loading with no catalog usable for the locale on screen (`isReady`), and while a switch a
+   * plugin started at creation (`detect()`) is pending. After that the children
    * stay mounted: a lazy namespace shows through `useI18n(ns).isReady` / `isFetching`, a switch
    * keeps the old locale until the new one lands. A lazy namespace that a child's `useI18n(ns)`
    * holds at its mount loads after that paint, so that component shows its own placeholder.
@@ -118,7 +119,9 @@ export const I18nProvider = (p: I18nProviderProps): SolidElement => {
     s = state;
     slice = createMemo;
   }
-  // Never gated in a hydration: it renders what the server rendered, the children.
+  // Never gated in a hydration: it renders what the server rendered, the children. Gated
+  // while a namespace loads with no catalog usable for the locale on screen, and while a switch
+  // a plugin started at creation (`detect()`) is pending (`x.g`).
   const open = isServer || sharedConfig.context;
   const busy = slice(() => {
     const v = s();
@@ -126,7 +129,7 @@ export const I18nProvider = (p: I18nProviderProps): SolidElement => {
       !open &&
       !painted.has(i) &&
       p.loading !== undefined &&
-      v.ld.some((k) => !x.r(v, k.split("\0")[1]!));
+      (x.g || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
     if (!b) painted.add(i);
     return b;
   });
