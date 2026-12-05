@@ -16,8 +16,20 @@ type State = {
   _comviNavigating?: number;
   /** The route of the navigation the router began last. */
   _comviLatest?: unknown;
+  /** The instance's own `setLocale()` where the plugin gave the app one that navigates. */
+  _comviSet?: (locale: string) => Promise<Error | undefined>;
   $i18n: { locale: string; setLocale(locale: string): Promise<Error | undefined> };
 };
+
+/**
+ * The switch itself: the instance's own `setLocale()`. In a mode with prefixes the plugin hands
+ * the app a `setLocale()` that navigates (the browser's `$i18n` and `useI18n()`); the route
+ * middleware and the router hook, which are that navigation's switch, call this one.
+ */
+export const switchTo = (nuxtApp: object, locale: string): Promise<Error | undefined> =>
+  (nuxtApp as State)._comviSet
+    ? (nuxtApp as State)._comviSet!(locale)
+    : (nuxtApp as State).$i18n.setLocale(locale);
 interface RouterLike {
   afterEach(hook: (to: unknown, from: unknown, failure?: { type: number } | void) => void): unknown;
 }
@@ -48,7 +60,7 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
       // Only where the first middleware keeps the note: without it (not registered) nothing
       // would move the note on, and every later navigation would read as superseded.
       if (state._comviLatest) state._comviLatest = to;
-      void state.$i18n.setLocale(state.$i18n.locale);
+      void switchTo(state, state.$i18n.locale);
     }
   });
 }

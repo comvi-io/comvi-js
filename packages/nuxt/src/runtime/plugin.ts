@@ -7,7 +7,7 @@ import {
 } from "#app";
 import { createI18n, useI18n, type VueI18n } from "@comvi/vue";
 import { handover, type Handover } from "@comvi/core/ssr";
-import { core, reporter } from "@comvi/core/internal";
+import { reporter } from "@comvi/core/internal";
 import { config, options } from "#build/comvi.options";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
@@ -17,6 +17,9 @@ import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
+import { hasPrefixes } from "./_vendor/locale-routing";
+import { isExternalTarget } from "./utils/locale-path";
+import { useSwitchPath } from "./composables/useSwitchLocalePath";
 import { routing as baked } from "#build/comvi.routing";
 
 // Reports name the package the app installed (loaded after `@comvi/vue`, so this name wins).
@@ -123,11 +126,51 @@ export default defineNuxtPlugin({
     // app context `useHead` needs.
     if (routing.head !== false) useHtmlAttrs(current, routing.localeObjects);
 
-    // The core's seam of the instance, for the route middleware: it reads the latest
-    // `setLocale()` call there (`z`), to wait for a call of the app that overtakes a
-    // navigation's switch.
-    if (!import.meta.server)
-      (nuxtApp as unknown as { _comviCore?: object })._comviCore = core(i18n);
+    // With prefixes the locale is the URL's: the app's `setLocale(code)` (`$i18n`, `useI18n()`,
+    // a `v-model` on `locale`: the binding reads the method from the instance) navigates to
+    // the page's URL in that locale, and the route middleware switches, as after a click on a
+    // switch link. The instance's own method stays the middleware's (`_comviSet`). Under
+    // `never`, and on the server, `setLocale()` is the instance's.
+    if (!import.meta.server && hasPrefixes(routing.localePrefix)) {
+      const app = nuxtApp as unknown as {
+        _comviSet?: typeof i18n.setLocale;
+        _comviNavigating?: number;
+        _comviLatest?: unknown;
+        _comviFailed?: Error;
+        isHydrating?: boolean;
+        hooks: { hookOnce(name: string, fn: () => void): void };
+      };
+      const own = (app._comviSet = i18n.setLocale);
+      const switchPath = nuxtApp.vueApp.runWithContext(() => useSwitchPath());
+      const router = useRouter() as unknown as { push(url: string): Promise<unknown> };
+      (i18n as { setLocale: typeof own }).setLocale = async (code) => {
+        // The first render's navigation is not the middleware's (the server resolved it).
+        if (app.isHydrating) {
+          await new Promise<void>((done) => app.hooks.hookOnce("app:suspense:resolve", done));
+        }
+        // The page of a navigation whose switch still loads, else the one on screen; `""`
+        // where it has no URL in `code` (not a locale, a page switched off or outside i18n).
+        const pending = app._comviNavigating ? app._comviLatest : undefined;
+        const url =
+          routing.locales.includes(code) && (pending || code !== i18n.locale)
+            ? switchPath(code, pending as never)
+            : "";
+        // Nothing to go to: the instance's own switch (the locale on screen: nothing at all).
+        if (!url) return own(code);
+        delete app._comviFailed;
+        // Another domain's URL is a document load.
+        if (isExternalTarget(url)) {
+          location.assign(url);
+          return;
+        }
+        // As the instance's: resolves, also with what ended the navigation as an error.
+        const ended = await router.push(url).catch((error: unknown) => error);
+        return i18n.locale === code
+          ? undefined
+          : (app._comviFailed ??
+              (ended instanceof Error && !("type" in ended) ? ended : undefined));
+      };
+    }
 
     if (!import.meta.server && cookie) {
       // A locale change outside a navigation (`setLocale()`, a `v-model` on `locale`) is

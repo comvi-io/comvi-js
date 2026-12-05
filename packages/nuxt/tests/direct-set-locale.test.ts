@@ -1,12 +1,13 @@
 /**
  * A `setLocale()` of the app while the route middleware waits for a navigation's own switch.
- * The last call wins in the core: the navigation waits for it as for its own switch, lands on its
- * page in the locale that call leaves on screen (at that locale's URL), and the cookie is that
- * locale's, in every mode and whether the call's catalogs were loaded or not.
+ * With prefixes (`always`, `as-needed`) the app's `setLocale()` is a navigation to the page's URL
+ * in that locale (the page of a navigation in progress, when its switch still loads), and the
+ * route middleware switches. Under `never` it is the instance's own switch, and the last call
+ * wins. Either way the page ends in the call's locale, at that locale's URL, with its cookie.
  *
  * REAL here: the route middleware and the module's first middleware, the router hook
- * (`utils/target.ts`), the plugin (it creates the instance, records a change outside a
- * navigation and hands the middleware the core's latest call), `@comvi/vue` + `@comvi/core`, and
+ * (`utils/target.ts`), the plugin (it creates the instance, gives it the `setLocale()` that
+ * navigates and records a change outside a navigation), `@comvi/vue` + `@comvi/core`, and
  * vue-router 4 and 5. A stand-in: `#app` (tests/mocks/nuxt-app.ts) and Nuxt's
  * `_processingMiddleware` flag. No clocks: gates only.
  */
@@ -16,7 +17,7 @@ import * as router5 from "vue-router";
 import * as router4 from "vue-router-4";
 import type { NavigationGuardWithThis, RouteRecordRaw } from "vue-router";
 import type { Loader } from "@comvi/core";
-import type { VueI18n } from "@comvi/vue";
+import { useI18n, type VueI18n } from "@comvi/vue";
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
 import * as nuxtAppMocks from "./mocks/nuxt-app";
@@ -81,6 +82,8 @@ const settle = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 };
 const cookie = () => useCookie("comvi_locale").value;
+/** What waits for the end of hydration (`app:suspense:resolve`). */
+const hydrated: (() => void)[] = [];
 
 /** The real plugin and core on a real router at en's home page; `loaded` are switched to and back first. */
 async function stand(
@@ -94,6 +97,8 @@ async function stand(
     /** A guard after the route middleware (a page middleware). */
     after?: NavigationGuardWithThis<undefined>;
     noCookie?: boolean;
+    /** The app is still hydrating when the stand is handed over. */
+    hydrating?: boolean;
   } = {},
 ) {
   mockRuntimeConfig.public.comvi.locales = LOCALES;
@@ -110,7 +115,16 @@ async function stand(
     vueApp: createApp({ render: () => null }),
     payload: {},
     hook: () => {},
-  }) as unknown as Record<string, unknown>;
+    hooks: { hookOnce: (_name: string, fn: () => void) => hydrated.push(fn) },
+    runWithContext: <T>(fn: () => T) => fn(),
+  }) as unknown as Record<string, unknown> & {
+    vueApp: ReturnType<typeof createApp>;
+    isHydrating?: boolean;
+  };
+  if (o.hydrating) nuxtApp.isHydrating = true;
+  const router = lib.createRouter({ history: lib.createMemoryHistory(), routes: routesOf(mode) });
+  setRouterOverride(router);
+  setNavigateToRouter(router);
   const path = landOf(mode, "en", "home");
   window.history.replaceState({}, "", path);
   const plugin = (await import("../src/runtime/plugin")).default;
@@ -124,7 +138,6 @@ async function stand(
   await settle();
   if (!o.noCookie) setMockCookie("comvi_locale", "en");
 
-  const router = lib.createRouter({ history: lib.createMemoryHistory(), routes: routesOf(mode) });
   await router.push(path);
   // Nuxt's own client hooks around route middleware, the module's first middleware first.
   router.beforeEach(() => {
@@ -140,13 +153,12 @@ async function stand(
     if (!failure) setMockRoute({ path: to.path, fullPath: to.fullPath });
   });
   router.onError(() => delete nuxtApp._processingMiddleware);
-  setRouterOverride(router);
-  setNavigateToRouter(router);
   setMockRoute({ path, fullPath: path });
   const from = o.noCookie ? 0 : getMockCookieWrites("comvi_locale").length;
   return {
     router,
     i18n,
+    nuxtApp,
     ends,
     look: () => ({
       url: router.currentRoute.value.fullPath,
@@ -157,6 +169,8 @@ async function stand(
     writes: () => (o.noCookie ? [] : getMockCookieWrites("comvi_locale").slice(from)),
   };
 }
+/** The page on screen while a call of the app loads during a navigation to the account page. */
+const waiting = (mode: Mode) => (mode === "never" ? "account" : "home");
 /** What the page shows; `cookieIs` `null`: the app has no locale cookie. */
 const shown = (mode: Mode, locale: string, page: string, cookieIs: string | null = locale) => ({
   url: landOf(mode, locale, page),
@@ -167,6 +181,7 @@ const shown = (mode: Mode, locale: string, page: string, cookieIs: string | null
 
 beforeEach(() => {
   resetMocks();
+  hydrated.length = 0;
   window.history.replaceState({}, "", "/");
   vi.spyOn(nuxtAppMocks, "useHead").mockImplementation((input: unknown) => input as never);
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -185,8 +200,9 @@ describe.each(LIBS)(
         const direct = s.i18n.setLocale("de");
         await de.reached;
         await settle();
-        // Nothing has moved while the app's call loads: the old page, the old locale, no cookie.
-        expect([s.look(), s.writes()]).toEqual([shown(mode, "en", "home"), []]);
+        // While the app's call loads: with prefixes it is a navigation that waits (the old page,
+        // the old locale); under `never` the navigation has landed and the text follows the load.
+        expect([s.look(), s.writes()]).toEqual([shown(mode, "en", waiting(mode)), []]);
         de.open();
         expect(await direct).toBeUndefined();
         await nav;
@@ -218,7 +234,7 @@ describe.each(LIBS)(
         void s.i18n.setLocale("uk");
         await uk.reached;
         await settle();
-        expect(s.look()).toEqual(shown(mode, "en", "home"));
+        expect(s.look()).toEqual(shown(mode, "en", waiting(mode)));
         uk.open();
         await nav;
         await settle();
@@ -279,10 +295,30 @@ describe.each(LIBS)(
         await nav;
         await settle();
         expect(s.look()).toEqual(shown(mode, "uk", "home"));
-        expect(s.ends).toContain(`${urlOf(mode, "fr", "account")}:8`);
+        // (under `never` the first navigation had landed before the newer one began)
+        if (mode !== "never") expect(s.ends).toContain(`${urlOf(mode, "fr", "account")}:8`);
       });
 
-      it("the navigation is aborted after the call landed: the call's locale and cookie stay", async () => {
+      it("an ordinary link in the locale on screen after the call: with prefixes the newer navigation wins; under `never` the call still lands", async () => {
+        const fr = gate();
+        const de = gate();
+        const s = await stand(lib, mode, { gates: { fr, de } });
+        const nav = s.router.push(urlOf(mode, "fr", "account")).catch((e) => e);
+        await fr.reached;
+        const direct = s.i18n.setLocale("de");
+        await de.reached;
+        await s.router.push(landOf(mode, "en", "account")).catch((e) => e);
+        de.open();
+        fr.open();
+        expect(await direct).toBeUndefined();
+        await nav;
+        await settle();
+        // With prefixes the call was a navigation, and the link is the newer one: its URL names
+        // its locale. Under `never` no URL names a locale: the last `setLocale()` call is the app's.
+        expect(s.look()).toEqual(shown(mode, mode === "never" ? "de" : "en", "account"));
+      });
+
+      it("a page middleware aborts the navigation after the call: as it does after a link's switch", async () => {
         const fr = gate();
         const s = await stand(lib, mode, {
           gates: { fr },
@@ -294,18 +330,76 @@ describe.each(LIBS)(
         await s.i18n.setLocale("de");
         await nav;
         await settle();
-        // As a `setLocale()` outside a navigation: the text and the cookie, not the URL.
-        expect(s.look()).toEqual({ ...shown(mode, "de", "home"), url: landOf(mode, "en", "home") });
+        // The page stays. With prefixes the call was a navigation, which commits its cookie
+        // only when it lands; under `never` the call is recorded at once, as outside a navigation.
+        expect(s.look()).toEqual({
+          ...shown(mode, "de", "home", mode === "never" ? "de" : "en"),
+          url: landOf(mode, "en", "home"),
+        });
       });
 
-      it("control: the call with no navigation in progress changes the text and the cookie, not the URL", async () => {
+      it("no navigation in progress: with prefixes the call navigates to the page's URL in the locale; under `never` the text and the cookie change", async () => {
         const s = await stand(lib, mode);
-        await s.i18n.setLocale("de");
+        expect(await s.i18n.setLocale("de")).toBeUndefined();
         await settle();
-        expect([s.look(), s.writes()]).toEqual([
-          { ...shown(mode, "de", "home"), url: landOf(mode, "en", "home") },
-          ["de"],
-        ]);
+        expect([s.look(), s.writes()]).toEqual([shown(mode, "de", "home"), ["de"]]);
+        // and back to the default locale, whose public path has no prefix under `as-needed`
+        expect(await s.i18n.setLocale("en")).toBeUndefined();
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "en", "home"));
+      });
+
+      it("its catalogs fail: resolves with the loader's Error once the navigation ended, the page and its URL stay", async () => {
+        const s = await stand(lib, mode, { failing: ["de"] });
+        const failure = await s.i18n.setLocale("de");
+        await settle();
+        expect(failure).toBeInstanceOf(Error);
+        expect((failure as Error).message).toBe("no catalog for de");
+        expect([s.look(), s.writes()]).toEqual([shown(mode, "en", "home"), []]);
+      });
+
+      it("two calls in a row: the last one's locale and URL, the first resolves with nothing", async () => {
+        const de = gate();
+        const s = await stand(lib, mode, { gates: { de } });
+        const first = s.i18n.setLocale("de");
+        await de.reached;
+        const second = s.i18n.setLocale("uk");
+        de.open();
+        expect(await Promise.all([first, second])).toEqual([undefined, undefined]);
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "uk", "home"));
+      });
+
+      it("the locale on screen, and a code that is no locale: no navigation", async () => {
+        const s = await stand(lib, mode);
+        expect(await s.i18n.setLocale("en")).toBeUndefined();
+        expect(await s.i18n.setLocale("not a tag")).toBeInstanceOf(RangeError);
+        await settle();
+        expect([s.look(), s.writes(), s.ends]).toEqual([shown(mode, "en", "home"), [], []]);
+      });
+
+      it("a `v-model` on `locale` switches the same way", async () => {
+        const s = await stand(lib, mode);
+        const { locale } = s.nuxtApp.vueApp.runWithContext(() => useI18n());
+        locale.value = "de";
+        await settle();
+        await new Promise((r) => setTimeout(r, 0));
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "de", "home"));
+      });
+
+      it("a call during hydration waits for its end, then switches", async () => {
+        const s = await stand(lib, mode, { hydrating: true });
+        const call = s.i18n.setLocale("de");
+        await settle();
+        if (mode !== "never") {
+          expect(s.look()).toEqual(shown(mode, "en", "home"));
+          delete s.nuxtApp.isHydrating;
+          for (const done of hydrated) done();
+        }
+        expect(await call).toBeUndefined();
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "de", "home"));
       });
 
       it("control: no call, the navigation's own switch lands", async () => {

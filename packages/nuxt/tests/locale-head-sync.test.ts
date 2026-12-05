@@ -82,6 +82,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   beforeEach(() => {
     resetMocks();
     nuxtAppMocks.mockRuntimeConfig.public.comvi.locales = ["en", "uk", "ar"];
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     setMockRoute({ path: "/", fullPath: "/" });
     document.documentElement.removeAttribute("lang");
     document.documentElement.removeAttribute("dir");

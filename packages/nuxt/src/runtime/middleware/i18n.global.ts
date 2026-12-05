@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { watchNavigations } from "../utils/target";
+import { switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -38,11 +38,8 @@ type Navigating = {
   _comviNavigating?: number;
   /** The route of the navigation the router began last (`start.global.ts`, the router hook). */
   _comviLatest?: unknown;
-  /**
-   * The core's seam of the instance (the plugin sets it in the browser): `z` is the promise of
-   * its latest `setLocale()` call.
-   */
-  _comviCore?: { z: unknown };
+  /** What this navigation's switch resolved with, for the `setLocale()` that began it. */
+  _comviFailed?: Error;
   _processingMiddleware?: unknown;
 };
 
@@ -184,7 +181,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // Inside the navigation count: the plugin records a change outside a navigation.
     state._comviNavigating = (state._comviNavigating ?? 0) + 1;
     try {
-      if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
+      if (detected.locale !== i18n.locale) await switchTo(nuxtApp, detected.locale);
     } finally {
       state._comviNavigating--;
     }
@@ -253,32 +250,19 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     try {
       // A failure is reported through `onError`; the locale on screen stays, and the URL
       // follows it below.
-      const failed = await i18n.setLocale(detected.locale);
-      // Neither failed nor switched: a `setLocale()` of the app overtook this call (a newer
-      // navigation's own is `over()`). The last call wins in the core, so the navigation waits
-      // for it as for its own, a call made meanwhile too, and the URL follows the locale it
-      // leaves on screen. The core's own promise of that call: its loads' end comes before it
-      // publishes. (The `await` in a block: Nuxt rewrites an `await` of a route middleware into
-      // several statements, which a loop without braces would leave outside its body.)
-      let last: unknown;
-      while (
-        !import.meta.server &&
-        !failed &&
-        !over() &&
-        i18n.locale !== detected.locale &&
-        last !== (last = state._comviCore && state._comviCore.z)
-      ) {
-        await last;
-      }
+      // The instance's own switch, never the app's `setLocale()`, which navigates here.
+      const failed = await switchTo(nuxtApp, detected.locale);
+      // For the `setLocale()` that began this navigation: what it resolves with.
+      if (!import.meta.server) state._comviFailed = failed;
     } finally {
       state._comviNavigating!--;
       if (!import.meta.server && !over()) state._processingMiddleware = processing;
     }
     if (over()) return end();
-    // The app's `setLocale()` landed during the wait: the locale on screen is neither this
-    // navigation's nor the one it started from. The plugin, which records a change outside a
-    // navigation, took it for the navigation's own: it is recorded here, at once, whatever
-    // becomes of the navigation (under `never` its redirect reads it).
+    // Under `never` the app's `setLocale()` is the switch itself, and one landed during the
+    // wait: the locale on screen is neither this navigation's nor the one it started from. The
+    // plugin, which records a change outside a navigation, took it for the navigation's own:
+    // it is recorded here, at once, whatever becomes of the navigation (its redirect reads it).
     if (
       !import.meta.server &&
       cookie &&
