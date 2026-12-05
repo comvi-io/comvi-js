@@ -96,7 +96,8 @@ export default defineI18nOptions(() => ({
 { "home": { "title": "Hello, {name}!" } }
 ```
 
-`locales/uk.json` holds the same keys in Ukrainian. File paths here are Nuxt 4's (`app/pages/…`);
+`locales/uk.json` holds the same keys in Ukrainian: a key it lacks renders as the key itself, and
+with `fallbackLocale: "en"` in `comvi` it renders the `en` message. File paths here are Nuxt 4's (`app/pages/…`);
 on Nuxt 3 the same files are `pages/…` and `components/…`.
 
 ```vue title="app/pages/index.vue" check=group=nuxt-app
@@ -265,7 +266,9 @@ export default defineI18nOptions(() => ({
 
 A custom loader that requests catalogs from the app's own server (a Nitro route, through `$fetch` or
 `event.$fetch`) must send the header `x-comvi-catalog: 1`. Nuxt renders a URL with no server route
-as a page, and without the header the module cannot tell a catalog request from a page view. With
+as a page, and without the header the module cannot tell a catalog request from a page view: that
+page render calls the loader, which requests the URL again, and the server render nests without
+end. With
 it, the module answers a request that no server route answers with a 404, and the load fails with
 `load_failed`. A loader that reads an outside URL, such as the CDN, does not send it. The header is
 reserved: a request that carries it to a server-rendered page URL gets a 404

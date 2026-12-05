@@ -30,8 +30,14 @@ npm install @comvi/react # peer: react 18 or 19
 
 `@comvi/react` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/react`. `detect`, `persist` and `devtools`
+the types), so every import below is from `@comvi/react`, except `useFormat()`, which is in
+`@comvi/react/format`. `detect`, `persist` and `devtools`
 are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+With `detect()` and a `loader`, render after `i18n.ready`
+(`i18n.ready.then(() => createRoot(el).render(…))`): on the line after `createI18n()`
+`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
+catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+with that value cancels the detection.
 With two copies of the core in one app (two
 versions, or one version installed twice) nothing fails at import: an error that names both
 versions is thrown when an instance created by one copy reaches code of the other. Two copies of
@@ -73,6 +79,8 @@ createRoot(document.getElementById("root")!).render(
 `t()` fills `{name}` from its second argument. Both catalogs are inline, so the switch loads
 nothing; with a `loader`, `setLocale()` can fail: see
 [A failed `setLocale()`](#a-failed-setlocale).
+A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
+it renders the `en` message.
 
 ## Typed keys
 
@@ -80,8 +88,12 @@ Typed keys come from JSON catalogs: `src/locales/<locale>.json` is the `default`
 `src/locales/<namespace>/<locale>.json` the others. Install `@comvi/vite-plugin` as a dev dependency
 and add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` to the `plugins` of
 `vite.config.ts`. `vite dev` and `vite build` then write `src/types/i18n.d.ts`; keep it inside the
-`include` of your `tsconfig.json`. For `{ "greeting": "Hello, {name}!" }` in `src/locales/en.json`
-the file reads, after a header comment:
+`include` of your `tsconfig.json`. Commit the file: a type check that runs before Vite
+(`tsc -b` in the scaffold's `tsc -b && vite build`, or CI on a fresh clone) finds none,
+and without the file `t()` accepts any key. To keep it out of git, write it before the check
+with `@comvi/cli`: `npx comvi typegen --from ./src/locales --source-locale en`. For
+`{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file reads, after a header
+comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=react-typed
