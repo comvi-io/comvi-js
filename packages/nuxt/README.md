@@ -298,15 +298,22 @@ fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. W
 (`always`, `as-needed`, `prefix-and-default`) `setLocale(code)` in the browser, from `$i18n`,
 `useI18n()` or a `v-model` on `locale`, is that same switch: it navigates to the URL of the page
 in `code` (the page a navigation in progress goes to while its switch still loads, if that page
-has a URL in `code`), and the route middleware switches the text and writes the cookie when the
+has a URL in `code`; if it has none, the page on screen), and the route middleware switches the text and writes the cookie when the
 navigation lands. The page is mounted again, as after a link, so its component state is lost. The
 call resolves when the navigation has ended: with the loader's `Error` when the switch was
 refused, and with `undefined` otherwise (also when a newer navigation or call overtook it: read
 `locale`). A locale another domain serves is a document load of that domain's URL. It changes the
-i18n instance only (the text and the cookie, not the URL) during hydration, inside a route
-middleware, for a page with no URL in `code` (a page outside i18n or switched off there in
-`comvi.pathnames`), and on the server. Under `localePrefix: "never"` `setLocale()` changes the
-text and the cookie, and a link switches too. `setLocale()`
+i18n instance only (the text and the cookie, not the URL) on the server, during hydration (in an
+`ssr: false` app a call at startup changes the cookie only: the first navigation applies the URL's
+locale), for a page with no URL in `code` (a page outside i18n or switched off there in
+`comvi.pathnames`), inside a route middleware, and while a navigation is still under way after its
+middleware ran (its page's code loading, or an app's own router guard running); then the URL keeps
+the navigation's locale while the text and the cookie follow the call, so call `setLocale()` after
+the navigation ends, or switch with a link. In an app's own route middleware the call changes the
+cookie, but the module's middleware then applies the URL's locale again, so the text ends in the
+URL's locale: a middleware that wants another locale should redirect to that locale's URL instead.
+Under `localePrefix: "never"` `setLocale()` changes the text and the cookie, and a link switches too.
+`setLocale()`
 keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
@@ -821,8 +828,8 @@ Limits:
 - `useLocaleRoute()(to, locale)` is `undefined` for a locale on another domain: its URL is no
   route of this app.
 - In the browser, `setLocale()` to a locale this host does not serve is a document load of that
-  locale's URL on its own host; on the server, during hydration and inside a route middleware it
-  changes the language on this host only.
+  locale's URL on its own host; on the server, during hydration, inside a route middleware and for a
+  page with no URL in that locale it changes the language on this host only.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
   domain overwrite the choice made on another.
 - `domains` are compiled into the build, not runtime config: one build serves one set of hosts.
@@ -899,7 +906,7 @@ answer 200, set the canonical with `useLocaleHead()`.
 | `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                                                      |
 | `later`                 | `domains[].localePrefix`: a prefix mode per domain is not supported                                                                                                   |
 | `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                                                |
-| `prefix_page`           | a page's path begins with a locale's prefix (its custom prefix, else its code); under `never`, with a locale's code                                                  |
+| `prefix_page`           | a page's path begins with a locale's prefix (its custom prefix, else its code); under `never`, with a locale's code                                                   |
 | `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`, one starting with `__nuxt`), in any app: a locale coded `api` needs a custom prefix               |
 | `locale_page`           | a page with a parameter named `locale` (`[locale].vue`, a `[locale]/` directory): the module adds the prefix itself                                                   |
 | `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
