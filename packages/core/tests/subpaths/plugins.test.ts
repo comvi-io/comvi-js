@@ -151,7 +151,25 @@ describe("detect() acts on the switch's outcome", () => {
     expect(l.requested).toEqual(["de:default", "fr:default"]);
   });
 
-  it("the recovery is a switch to the `locale` option: it asks again for a pair handed over as null", async () => {
+  it("a switch the app starts after the detected locale failed is not cancelled", async () => {
+    navigatorLanguages(["de"]);
+    const l = manualLoader();
+    const i18n = createI18n({
+      locale: "en",
+      plugins: [detect({ locales })],
+      loader: l.load,
+      onError: () => {},
+    });
+    // The app waits for the first loads, then switches to its stored preference.
+    void i18n.ready.then(() => i18n.setLocale("fr"));
+    await l.fail("de:default");
+    await l.answer("fr:default");
+    await flush();
+    expect(i18n.locale).toBe("fr");
+    expect(l.requested).toEqual(["de:default", "en:default", "fr:default"]);
+  });
+
+  it("a failed detected locale starts no second request for a pair handed over as null", async () => {
     navigatorLanguages(["de"]);
     const l = manualLoader();
     createI18n({
@@ -162,27 +180,26 @@ describe("detect() acts on the switch's outcome", () => {
       onError: () => {},
     });
     await l.fail("de:default");
-    // The core keeps `en` on screen and leaves its handed-over failure alone; the recovery's
-    // setLocale("en") asks for it again, as any switch to a locale does.
-    expect(l.requested).toEqual(["de:default", "en:default"]);
+    await flush();
+    expect(l.requested).toEqual(["de:default"]);
   });
 
-  it("a recovery that fails too keeps the `locale` option and rejects nothing", async () => {
-    navigatorLanguages(["de"]);
+  it("a detected en-GB and its parent en both failing: en is asked once and stays failed", async () => {
+    navigatorLanguages(["en-GB"]);
     const l = manualLoader();
     const errors: string[] = [];
     const i18n = createI18n({
       locale: "en",
-      plugins: [detect({ locales })],
+      plugins: [detect({ locales: ["en", "en-GB"] })],
       loader: l.load,
       onError: (e) => void errors.push(`${e.code}:${e.locale}`),
     });
-    await l.fail("de:default");
-    expect(l.requested).toEqual(["de:default", "en:default"]);
+    await l.fail("en-GB:default");
     await l.fail("en:default");
-    await new Promise((y) => setTimeout(y, 0));
+    await flush();
+    expect(l.requested).toEqual(["en-GB:default", "en:default"]);
     expect(i18n.locale).toBe("en");
-    expect(errors).toEqual(["load_failed:de", "load_failed:en"]);
+    expect(errors.filter((e) => e == "load_failed:en")).toHaveLength(1);
   });
 });
 
