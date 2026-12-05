@@ -477,9 +477,11 @@ stops the build when:
 - a page has a parameter named `locale` (`[locale].vue`, a `[locale]/` directory), with or
   without a map (`locale_page`): the module adds each locale's prefix itself;
 - a page's path begins with a locale's prefix, its custom prefix or else its code (`prefix_page`,
-  with or without a map; without a map it is not checked under `never`), or a locale's prefix is
-  one the middleware leaves alone, `api`, `_nuxt` or one starting with `__nuxt`
-  (`prefix_reserved`), with or without a map;
+  with or without a map, in every prefix mode): move the page, or give the locale another prefix
+  in `localePrefixes`. Under `never` there are no prefixes, so the check is by code and the only
+  fix is to move the page;
+- a locale's prefix is one the middleware leaves alone, `api`, `_nuxt` or one starting with
+  `__nuxt` (`prefix_reserved`), with or without a map;
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
   `name_suffix`): rename it with `definePageMeta({ name })`;
 - two pages have one route name (`p/[id].vue` and `p/[[id]].vue`, `duplicate_name`): name one of
@@ -492,7 +494,11 @@ stops the build when:
 - a root optional page (`[[x]].vue`) sits beside the map (`root_optional`): write `[x].vue`;
 - Nuxt does not scan page meta (`experimental.scanPageMeta: false`) and a page sets
   `name`, `path`, `alias` or `redirect` in `definePageMeta`, or spreads an object there
-  (`page_meta`);
+  (`page_meta`). The check reads the keys of an object literal written in the call,
+  `definePageMeta({ … })`; in a `.vue` page it reads the `<script>` blocks only. It does not see
+  a variable or an imported constant passed as the argument, a computed key, a call with a type
+  argument, the macro under another name, a `<script src>` file, or a later call that does not
+  start its line;
 - `experimental.early404` is on (`early404`): Nitro would answer `/de/about` with a 404 before the
   redirect;
 - a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
@@ -870,7 +876,7 @@ answer 200, set the canonical with `useLocaleHead()`.
 | `unknown_key`           | a `domains` entry or `alternateLinks` has a key it does not take                                                                                                      |
 | `later`                 | `domains[].localePrefix`: a prefix mode per domain is not supported                                                                                                   |
 | `trust_without_domains` | `trustForwardedHost` without `domains`                                                                                                                                |
-| `prefix_page`           | a page's path begins with a locale's prefix (its custom prefix, else its code); without a map, not checked under `never`                                              |
+| `prefix_page`           | a page's path begins with a locale's prefix (its custom prefix, else its code); under `never`, with a locale's code                                                  |
 | `prefix_reserved`       | a prefix or code the route middleware leaves alone (`api`, `_nuxt`, one starting with `__nuxt`), in any app: a locale coded `api` needs a custom prefix               |
 | `locale_page`           | a page with a parameter named `locale` (`[locale].vue`, a `[locale]/` directory): the module adds the prefix itself                                                   |
 | `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
@@ -925,7 +931,10 @@ auto-imports (`useI18n`, `useFormat`, `useLocalePath`, `useSwitchLocalePath`, `u
 `<NuxtLinkLocale>`, `$t`, `nuxtApp.$i18n` (the instance), the types exported from `@comvi/nuxt`,
 the build error codes, the `comvi_locale` cookie and the `x-comvi-catalog` header. Not public:
 `nuxtApp.payload.comvi` (the server's handover), the `#build/comvi.*` and `#comvi/*` modules the
-module generates, and its route middleware (global, registered as `comvi`; an app never names it).
+module generates, and its two global route middleware, `comvi-start` and `comvi`. An app never
+names them, and gives neither name to a middleware of its own. The module puts `comvi-start`
+first, before Nuxt's `validate` and the app's own global middleware: a middleware of the app
+cannot run before it.
 
 ## Limits
 

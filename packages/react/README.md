@@ -186,7 +186,10 @@ the others, as the type generator reads them.
 `cdn()` from `@comvi/react` is a `loader` that reads the catalogs your Comvi project published to
 its CDN. Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
 initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>`), or `suspense`
-to suspend to the nearest `<Suspense>` instead.
+to suspend to the nearest `<Suspense>` instead. With `detect()`, or any plugin that switches the
+locale at creation, both also wait until the detected locale's catalogs are in or have failed: the
+first paint is in the detected locale, or, when its load failed, in the `locale` option's. A custom `loader`
+that never settles keeps the placeholder up.
 
 ### `messages` beside `loader`
 

@@ -282,9 +282,43 @@ alone does not say which load failed). Without the check, the render goes on wit
 keys or a component's own not-available branch, and `onError` has the report. Return
 `handover(i18n)` (an export of `@comvi/svelte`) to the page as data. In the browser,
 `setI18n(createI18n({ ...options, ...payload }))` starts from the server's state: hydration matches,
-and the loader is asked for nothing the server sent. A SvelteKit app is in
-[`examples/sveltekit`](https://github.com/comvi-io/comvi-js/tree/main/examples/sveltekit)
-([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
+and the loader is asked for nothing the server sent.
+
+In SvelteKit the root layout stays mounted, and a client navigation brings a new payload in `data`.
+Give its catalogs to the same instance with `applyHandover(i18n, data.catalogs)`, in `$effect.pre`:
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import { untrack, type Snippet } from "svelte";
+  import { applyHandover, createI18n, setI18n } from "@comvi/svelte";
+  import { options } from "../lib/i18n";
+  import type { LayoutData } from "./$types";
+
+  let { data, children }: { data: LayoutData; children: Snippet } = $props();
+
+  // The first payload: the instance is built once.
+  const i18n = untrack(() => createI18n({ ...options, ...data }));
+  setI18n(i18n);
+
+  // Every later payload: its catalogs, then its locale.
+  let routeLocale = i18n.locale;
+  $effect.pre(() => {
+    applyHandover(i18n, data.catalogs);
+    if (data.locale != routeLocale) i18n.setLocale((routeLocale = data.locale));
+  });
+</script>
+
+{@render children()}
+```
+
+Each slot of the payload (one namespace in one locale) replaces the instance's slot whole: a key
+the server no longer has is gone, and `null` is a load that failed on the server. A slot the
+payload omits is kept. `i18n.add()` would only patch on top. The object applied last is
+not applied again, even if it was changed in place since: pass a new object. `applyHandover()` does not
+switch the locale: the app calls `setLocale(data.locale)`, which can fail as any switch can
+([A failed `setLocale()`](#a-failed-setlocale)). The layout of
+[`examples/sveltekit`](https://github.com/comvi-io/comvi-js/tree/main/examples/sveltekit) handles
+that failure too ([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
 
 `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
