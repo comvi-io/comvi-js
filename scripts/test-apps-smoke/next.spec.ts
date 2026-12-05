@@ -160,6 +160,18 @@ test("3: a failed catalog renders the fallback on both sides, stays failed, and 
   expect(log.filter((e) => e.from === "browser")).toEqual([]);
 });
 
+test("3d: one server render asks the source once per pair, however many getI18n() calls (the layout's and the page's) share it", async ({
+  request,
+}) => {
+  await mock.reset();
+  const r = await request.get("/uk/admin");
+  expect(r.status()).toBe(200);
+  const asked = (await mock.log()).filter((e) => e.from === "server").map((e) => e.pair);
+  // the layout and the page both need uk's default namespace
+  expect(asked).toContain("uk:default");
+  expect(asked.filter((p, i) => asked.indexOf(p) !== i)).toEqual([]);
+});
+
 test("3b: a catalog that loaded fails on router.refresh(): a joined provider's null keeps the client's catalog, its state kept", async ({
   page,
 }) => {

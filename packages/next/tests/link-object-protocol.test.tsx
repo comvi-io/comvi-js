@@ -55,6 +55,9 @@ const REJECTED: HrefObject[] = [
   { protocol: "data", pathname: "text/html,SECRET" },
   { protocol: "mailto:", pathname: "team@example.org" },
   { protocol: "mailto", pathname: "team@example.org" },
+  // a scheme that only begins with "http" or "https" is another scheme
+  { protocol: "https-evil:", pathname: "x" },
+  { protocol: "httpx", pathname: "x" },
 ];
 
 describe("<Link> renders urlOf's decision for an object href with an origin", () => {

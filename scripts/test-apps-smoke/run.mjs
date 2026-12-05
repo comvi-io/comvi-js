@@ -1180,6 +1180,39 @@ const APPS = {
       },
     ],
   },
+  // The README's `cdn()` under Cache Components: test-apps/next16-cc with its loader on `cdn()`
+  // (`COMVI_E2E_CDN`, the app's own catalogs served by a second `catalog-mock.mjs`) and
+  // `next: { revalidate: 60 }` builds and serves; without `next` the build must fail.
+  "next16-cc-cdn": {
+    kind: "next",
+    framework: "next",
+    major: 16,
+    scaffold: true,
+    dir: "next16-cc",
+    distDir: ".next-cdn",
+    cdnLocales: "test-apps/next16-cc/src/locales",
+    requireFiles: ["src/proxy.ts", "next.config.ts"],
+    mustFail: [
+      {
+        env: { COMVI_E2E_CDN_BARE: "1" },
+        text: "uncached or runtime data during prerendering",
+      },
+    ],
+    checks: [
+      {
+        name: "Cache Components with cdn() and next.revalidate: the prerendered page, server and client text",
+        path: "/uk",
+        status: 200,
+        has: ['lang="uk"', "Привіт, Server!", "Привіт, Client!"],
+      },
+      {
+        name: "Cache Components with cdn(): a dynamic segment streamed inside <Suspense>",
+        path: "/uk/blog/hello",
+        status: 200,
+        has: ["Допис hello"],
+      },
+    ],
+  },
   nuxt: {
     kind: "nuxt",
     framework: "nuxt",
@@ -1467,7 +1500,15 @@ const FLOOR_NPMRC = ["ignore-workspace=true", "node-linker=hoisted", ""].join("\
 
 /** The directory an app is built and served from. */
 const appDir = (name) =>
-  APPS[name].floor ? path.join(FLOORS_ROOT, name) : path.join(ROOT, "test-apps", name);
+  APPS[name].floor
+    ? path.join(FLOORS_ROOT, name)
+    : path.join(ROOT, "test-apps", APPS[name].dir ?? name);
+/**
+ * A stand with `cdnLocales` reads its catalogs through `cdn()` from a second catalog mock over
+ * that directory (`COMVI_E2E_CDN`), started by `main` for the build and the server alike.
+ */
+let cdnMock;
+const standEnv = (app) => (app.cdnLocales ? { COMVI_E2E_CDN: cdnMock.url } : {});
 
 function parseArgs(argv) {
   // The floor stands run only when named: they need Node 22 (their own CI job).
@@ -1879,7 +1920,8 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
     if (installed !== wanted)
       problems.push(`${where} overrides ${dep}@${wanted} but ${installed ?? "none"} is installed`);
   }
-  const output = app.kind === "next" ? ".next/BUILD_ID" : ".output/server/index.mjs";
+  const output =
+    app.kind === "next" ? `${app.distDir ?? ".next"}/BUILD_ID` : ".output/server/index.mjs";
   if (!fs.existsSync(path.join(dir, output)))
     problems.push(`no production build (${output}); run without --no-build`);
   for (const file of app.requireFiles ?? [])
@@ -2377,17 +2419,17 @@ async function smoke(name) {
   if (app.kind === "next")
     results.push({
       name: "the middleware chunk has no core instance code and no next/headers",
-      problems: middlewareChunkProblems(path.join(dir, ".next")),
+      problems: middlewareChunkProblems(path.join(dir, app.distDir ?? ".next")),
     });
   if (app.kind === "next")
     results.push({
       name: "the browser bundle has no pathnames validator",
-      problems: clientChunkProblems(path.join(dir, ".next")),
+      problems: clientChunkProblems(path.join(dir, app.distDir ?? ".next")),
     });
 
   let server;
   try {
-    server = await startReady(app, dir);
+    server = await startReady(app, dir, standEnv(app));
   } catch (error) {
     return [{ name: "server start", problems: [error.message, ...(error.log ?? []).slice(-20)] }];
   }
@@ -2547,6 +2589,8 @@ async function main() {
   } catch (error) {
     throw new Error(`the catalog mock cannot listen on ${MOCK_URL}: ${error.message}`);
   }
+  const cdnLocales = args.only.map((n) => APPS[n].cdnLocales).find(Boolean);
+  if (cdnLocales) cdnMock = await startCatalogMock(path.join(ROOT, cdnLocales));
   if (args.build) {
     // The Next apps are built below, with the mock's address; turbo builds what they need.
     // A floor stand is built outside the workspace from the packed `@comvi/nuxt`.
@@ -2555,7 +2599,7 @@ async function main() {
       APPS[name].floor
         ? `${APPS[name].floor.pkg ?? "@comvi/nuxt"}...`
         : APPS[name].kind === "next"
-          ? `@test-apps/${name}^...`
+          ? `@test-apps/${APPS[name].dir ?? name}^...`
           : `@test-apps/${name}`,
     ]);
     console.log(
@@ -2581,12 +2625,31 @@ async function main() {
     for (const name of args.only.filter((n) => APPS[n].kind === "next")) {
       const dir = appDir(name);
       if (APPS[name].scaffold) {
+        const out = path.join(dir, APPS[name].distDir ?? ".next");
+        const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", ...standEnv(APPS[name]) };
+        // Builds that must fail with a text (a non-zero exit AND the text), before the good one.
+        for (const bad of APPS[name].mustFail ?? []) {
+          fs.rmSync(out, { recursive: true, force: true });
+          const failed = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+            cwd: dir,
+            env: { ...env, ...bad.env },
+          });
+          if (failed.status === 0 || !(failed.stdout + failed.stderr).includes(bad.text)) {
+            console.error(
+              `test-apps-smoke: next build of ${name} with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${(failed.stdout + failed.stderr).slice(-2000)}`,
+            );
+            process.exit(1);
+          }
+          console.log(
+            `test-apps-smoke: next build of ${name} with ${JSON.stringify(bad.env)} fails with ${bad.text}, as it must`,
+          );
+        }
         // The scaffold-shaped app: one build, as its user runs it.
-        fs.rmSync(path.join(dir, ".next"), { recursive: true, force: true });
+        fs.rmSync(out, { recursive: true, force: true });
         const built = await run(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
           cwd: dir,
           stdio: "inherit",
-          env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+          env,
         });
         if (built.status !== 0) {
           console.error(`test-apps-smoke: next build of ${name} failed (exit ${built.status})`);
@@ -2715,6 +2778,7 @@ async function main() {
     }
   }
   await mock.close();
+  await cdnMock?.close();
   if (failed > 0) {
     console.error(`\ntest-apps-smoke: ${failed} check(s) failed`);
     process.exit(1);
