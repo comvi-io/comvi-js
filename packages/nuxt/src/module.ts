@@ -673,6 +673,21 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // hooks: after the response, when its handler threw, or when the connection closed.
     addServerPlugin(resolve("./runtime/server/plugins/comvi"));
 
+    // The first route middleware of every navigation: it notes the navigation the router began
+    // last, which the i18n middleware (after the app's own) reads. Before the app's own global
+    // middleware and before Nuxt's `validate` (a page's `validate` may await), which Nuxt puts
+    // first in the same hook: so this hook is registered once every module is installed, Nuxt's
+    // own included, and runs after theirs (Hookable runs a hook's functions in the order
+    // registered).
+    nuxt.hook("modules:done", () => {
+      nuxt.hook("app:resolve", (app) => {
+        app.middleware.unshift({
+          name: "comvi-start",
+          path: resolve("./runtime/middleware/start.global"),
+          global: true,
+        });
+      });
+    });
     addRouteMiddleware({
       name: "comvi",
       path: resolve("./runtime/middleware/i18n.global"),

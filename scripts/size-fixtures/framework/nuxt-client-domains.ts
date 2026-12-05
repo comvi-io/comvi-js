@@ -6,6 +6,7 @@
 // them (the row lists them in `files`).
 import plugin from "@comvi/nuxt/dist/runtime/plugin.js";
 import middleware from "@comvi/nuxt/dist/runtime/middleware/i18n.global.js";
+import start from "@comvi/nuxt/dist/runtime/middleware/start.global.js";
 import { useI18n, useFormat } from "@comvi/nuxt/dist/runtime/composables/useI18n.js";
 import { useLocalePath } from "@comvi/nuxt/dist/runtime/composables/useLocalePath.js";
 import { useSwitchLocalePath } from "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js";
@@ -25,6 +26,7 @@ const hosts = appHosts([domains, ...(import.meta.server ? [alternateLinks({})] :
 console.log(
   plugin,
   middleware,
+  start,
   useI18n,
   useFormat,
   useLocalePath,

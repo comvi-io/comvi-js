@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 import middleware from "../src/runtime/middleware/i18n.global";
+import start from "../src/runtime/middleware/start.global";
 import {
   resetMocks,
   setMockCookie,
@@ -36,13 +37,19 @@ interface RouteStub {
 
 // `params` is what makes the stub a real route shape; the middleware never
 // reads it.
-/** The middleware, then the navigation's commit (the router's afterEach, in the browser). */
+/**
+ * A navigation as Nuxt runs it: the module's first middleware, the i18n middleware, then the
+ * navigation's end (the router's afterEach, in the browser).
+ */
 const runMiddleware = async (route: RouteStub) => {
-  const result = await middleware({ params: {}, ...route });
+  const to = { params: {}, ...route };
+  start(to);
+  const result = await middleware(to);
   // A redirect is not a commit: vue-router runs afterEach for the navigation that lands, and
-  // for one a guard ended with `false` (aborted, failure type 4).
-  if (result === undefined) endNavigation();
-  else if (result === false) endNavigation({ type: 4 });
+  // for one a guard ended with a failure (4 aborted, 8 cancelled).
+  if (result === undefined) endNavigation(undefined, to);
+  else if (result === false) endNavigation({ type: 4 }, to);
+  else if (result instanceof Error) endNavigation(result as never, to);
   return result;
 };
 
@@ -980,7 +987,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     i18n.resolve(0);
     i18n.land(1);
 
-    expect(await first).toBe(false);
+    expect(await first).toMatchObject({ type: 8 });
     expect(await second).toBeUndefined();
     expect(i18n.locale).toBe("en");
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
@@ -1011,7 +1018,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await tick();
     // uk's switch fails after the newer navigation: the stale run must not redirect.
     i18n.fail(0);
-    expect(await first).toBe(false);
+    expect(await first).toMatchObject({ type: 8 });
     i18n.land(1);
     expect(await second).toBeUndefined();
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
@@ -1024,16 +1031,21 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
       () => Object.assign(useNuxtApp(), { isHydrating: true, payload: { serverRendered: false } }),
     ],
   ])(
-    "%s a superseded run returns nothing (Nuxt answers `false` there with a 404 page)",
+    "%s a superseded run returns nothing (Nuxt answers an Error there with the error page)",
     async (_, where) => {
       where();
       const i18n = deferredInstance("en");
       setMockI18n(i18n);
       setMockCookie("comvi_locale", "en");
 
-      const first = middleware({ params: {}, path: "/uk/admin", fullPath: "/uk/admin" });
+      const navigate = (path: string) => {
+        const to = { params: {}, path, fullPath: path };
+        start(to);
+        return middleware(to);
+      };
+      const first = navigate("/uk/admin");
       await tick();
-      const second = middleware({ params: {}, path: "/plurals", fullPath: "/plurals" });
+      const second = navigate("/plurals");
       await tick();
       i18n.resolve(0);
       i18n.land(1);

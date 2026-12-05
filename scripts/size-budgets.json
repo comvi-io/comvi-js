@@ -568,6 +568,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -609,6 +610,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -650,6 +652,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -694,6 +697,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -739,6 +743,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -785,6 +790,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -831,6 +837,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",
@@ -879,6 +886,7 @@
       "files": [
         "@comvi/nuxt/dist/runtime/plugin.js",
         "@comvi/nuxt/dist/runtime/middleware/i18n.global.js",
+        "@comvi/nuxt/dist/runtime/middleware/start.global.js",
         "@comvi/nuxt/dist/runtime/composables/useI18n.js",
         "@comvi/nuxt/dist/runtime/composables/useLocalePath.js",
         "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js",

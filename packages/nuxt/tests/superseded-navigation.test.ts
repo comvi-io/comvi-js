@@ -1,0 +1,940 @@
+/**
+ * Navigations that overlap, as Nuxt runs them: a real vue-router (4 and 5) with ONE `beforeEach`
+ * that runs the route middleware the way Nuxt's router plugin does in a production client
+ * (`nuxt/dist/pages/runtime/plugins/router.js`, 3.21 and 4.6): the processing flag set at the
+ * guard's start, every middleware in one loop (`true` → the next one, `false` → aborted, any
+ * other answer → the guard's own, a throw → an Error), the flag deleted in `afterEach` and
+ * `onError`; and `navigateTo()` by Nuxt's rule (the location while the flag is set, a real
+ * navigation otherwise). The module's first middleware runs first, then the app's own global
+ * middleware, the i18n middleware, the page's middleware. The instance is the real core with a
+ * loader the test gates, and the harness's stand-in (an overtaken load ends at its gate).
+ *
+ * The router cancels a superseded navigation only when its guard ends, and follows a redirect a
+ * cancelled navigation's guard answers with: what a superseded run still does is done over the
+ * newer navigation.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { h } from "vue";
+import * as router5 from "vue-router";
+import * as router4 from "vue-router-4";
+import type { RouteLocationNormalized, RouteRecordRaw, RouterHistory } from "vue-router";
+import { createI18n } from "@comvi/core";
+import middleware from "../src/runtime/middleware/i18n.global";
+import start from "../src/runtime/middleware/start.global";
+import {
+  mockRuntimeConfig,
+  resetMocks,
+  setLocaleOptions,
+  setMockCookie,
+  setMockI18n,
+  setMockRoute,
+  navigations,
+  navigateTo,
+  setNavigateToRouter,
+  setRouterOverride,
+} from "./mocks/nuxt-app";
+import { useCookie, useNuxtApp } from "#app";
+
+type Mw = (to: RouteLocationNormalized, from: RouteLocationNormalized) => unknown;
+const Stub = { render: () => h("div") };
+const LOCALES = ["en", "uk", "de", "fr"];
+const PAGES = ["home", "admin", "plurals", "about", "x"];
+const ROUTES: RouteRecordRaw[] = [
+  { path: "/", component: Stub },
+  { path: "/login", component: Stub },
+  ...PAGES.map((p) => ({ path: `/${p}`, component: Stub })),
+  ...LOCALES.flatMap((l) => [
+    { path: `/${l}`, component: Stub },
+    { path: `/${l}/login`, component: Stub },
+    ...PAGES.map((page) => ({ path: `/${l}/${page}`, component: Stub })),
+  ]),
+];
+interface Gate {
+  wait(): Promise<void>;
+  open(): void;
+  reached: Promise<void>;
+  hit: boolean;
+}
+function gate(): Gate {
+  let open!: () => void;
+  let reach!: () => void;
+  const held = new Promise<void>((r) => (open = r));
+  const g: Gate = {
+    hit: false,
+    wait: () => ((g.hit = true), reach(), held),
+    open: () => open(),
+    reached: new Promise<void>((r) => (reach = r)),
+  };
+  return g;
+}
+const settle = async () => {
+  for (let i = 0; i < 80; i++) await Promise.resolve();
+};
+const idle = async () => {
+  await settle();
+  await new Promise((r) => setTimeout(r, 0));
+  await settle();
+};
+
+/** The real core: a loader the test gates per locale (an ungated locale loads at once). */
+function realInstance(gates: Record<string, Gate>) {
+  return createI18n({
+    locale: "en",
+    messages: { en: { hi: "en" } },
+    loader: async (locale) => {
+      if (gates[locale]) await gates[locale].wait();
+      return { hi: locale };
+    },
+    onError: () => {},
+  });
+}
+/** The harness's instance of `locale-switch-real-router.test.ts` (an overtaken load ends at its gate). */
+function mockInstance(gates: Record<string, Gate>) {
+  let token = 0;
+  const instance = {
+    locale: "en",
+    async setLocale(next: string): Promise<Error | undefined> {
+      const mine = ++token;
+      if (next !== instance.locale && gates[next]) await gates[next].wait();
+      if (mine === token) instance.locale = next;
+      return undefined;
+    },
+  };
+  return instance;
+}
+
+const app = () => useNuxtApp() as Record<string, unknown>;
+interface Stand {
+  router: router5.Router;
+  i18n: { locale: string; setLocale(l: string): Promise<Error | undefined> };
+  history: RouterHistory;
+  ends: string[];
+  errors: unknown[];
+  ran: string[];
+}
+async function stand(
+  path: string,
+  o: {
+    /** The app's own global middleware, before Comvi's. */
+    before?: Mw[];
+    /** The page middleware of a route, after Comvi's. */
+    page?: (to: RouteLocationNormalized) => Mw[];
+    gates?: Record<string, Gate>;
+    trail?: string[];
+    lib?: typeof router5;
+    kind?: "memory" | "web" | "hash";
+    mock?: boolean;
+    prefix?: "always" | "as-needed";
+  } = {},
+): Promise<Stand> {
+  const lib = o.lib ?? router5;
+  const history =
+    o.kind === "web"
+      ? lib.createWebHistory("/app/")
+      : o.kind === "hash"
+        ? lib.createWebHashHistory()
+        : lib.createMemoryHistory();
+  mockRuntimeConfig.public.comvi.localePrefix = o.prefix ?? "always";
+  const router = lib.createRouter({ history, routes: ROUTES });
+  for (const entry of [...(o.trail ?? []), path]) await router.push(entry);
+  const i18n = o.mock ? mockInstance(o.gates ?? {}) : realInstance(o.gates ?? {});
+  setMockI18n(i18n);
+  setMockCookie("comvi_locale", "en");
+  const ends: string[] = [];
+  const errors: unknown[] = [];
+  const ran: string[] = [];
+  const comvi: Mw = (to, from) => (middleware as unknown as Mw)(to, from);
+  router.beforeEach(async (to, from) => {
+    app()._processingMiddleware = true;
+    const list = [start as unknown as Mw, ...(o.before ?? []), comvi, ...(o.page?.(to) ?? [])];
+    for (const mw of list) {
+      let result: unknown;
+      try {
+        result = await mw(to, from);
+      } catch (err) {
+        return err as Error;
+      }
+      if (result === true) continue;
+      if (result === false) return false;
+      if (result) return result as never;
+    }
+    ran.push(`all:${to.fullPath}`);
+  });
+  router.afterEach((to, _from, failure) => {
+    delete app()._processingMiddleware;
+    ends.push(`${to.fullPath}:${failure ? failure.type : "ok"}`);
+    if (!failure) setMockRoute({ path: to.path, fullPath: to.fullPath });
+  });
+  router.onError((e) => {
+    delete app()._processingMiddleware;
+    errors.push(e);
+  });
+  setRouterOverride(router);
+  setNavigateToRouter(router);
+  setMockRoute({ path, fullPath: path });
+  return { router: router as never, i18n, history, ends, errors, ran };
+}
+const cookie = () => useCookie("comvi_locale").value;
+const at = (s: Stand) => [s.router.currentRoute.value.fullPath, s.history.location, s.i18n.locale];
+const LIBS = [
+  ["5", router5],
+  ["4", router4 as unknown as typeof router5],
+] as const;
+const KINDS = ["memory", "web", "hash"] as const;
+
+beforeEach(() => {
+  resetMocks();
+  mockRuntimeConfig.public.comvi.locales = LOCALES;
+  window.history.replaceState({}, "", "/app/");
+});
+
+describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
+  describe.each([
+    ["the real core", false],
+    ["the stand-in instance", true],
+  ] as const)("%s", (_name, mock) => {
+    it.each(["push", "replace"] as const)(
+      "a superseded switch's page middleware never runs: the newer navigation lands (%s)",
+      async (method) => {
+        const uk = gate();
+        const de = gate();
+        const reached: string[] = [];
+        const s = await stand("/en/admin", {
+          lib,
+          mock,
+          gates: { uk, de },
+          page: (to) =>
+            to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+        });
+        const a = s.router[method]("/uk/admin").catch((e) => e);
+        await uk.reached;
+        const b = s.router.push("/de/home").catch((e) => e);
+        await de.reached;
+        uk.open();
+        await settle();
+        de.open();
+        const [fa] = await Promise.all([a, b]);
+        await idle();
+        expect([...at(s), cookie(), navigations, reached, s.errors.length]).toEqual([
+          "/de/home",
+          "/de/home",
+          "de",
+          "de",
+          [],
+          [],
+          0,
+        ]);
+        // the superseded push resolves, with a failure a caller can test
+        expect(lib.isNavigationFailure(fa)).toBe(true);
+      },
+    );
+
+    it.each(KINDS)("the same when the superseded navigation is a Back (%s)", async (kind) => {
+      const uk = gate();
+      const de = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/admin", {
+        lib,
+        mock,
+        kind,
+        trail: ["/uk/admin"],
+        gates: { uk, de },
+        page: (to) =>
+          to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+      });
+      try {
+        s.router.back();
+        await uk.reached;
+        const b = s.router.push("/de/home").catch((e) => e);
+        await de.reached;
+        uk.open();
+        await settle();
+        de.open();
+        await b;
+        await idle();
+        expect([...at(s), navigations, reached, s.errors.length]).toEqual([
+          "/de/home",
+          "/de/home",
+          "de",
+          [],
+          [],
+          0,
+        ]);
+      } finally {
+        s.history.destroy();
+      }
+    });
+
+    it.each(
+      KINDS.flatMap(
+        (k) =>
+          [
+            [k, false],
+            [k, true],
+          ] as const,
+      ),
+    )(
+      "Back, Back while the first target loads: the URL and the page agree (%s, the first Back waits in the app's middleware: %s)",
+      async (kind, earlier) => {
+        const de = gate();
+        const first = gate();
+        let n = 0;
+        const s = await stand("/en/home", {
+          lib,
+          mock,
+          kind,
+          trail: ["/uk/home", "/de/home"],
+          gates: { de },
+          before: earlier ? [async () => void (++n === 1 && (await first.wait()))] : [],
+        });
+        try {
+          s.router.back();
+          await (earlier ? first.reached : de.reached);
+          s.router.back();
+          await idle();
+          if (earlier) {
+            first.open();
+            await idle();
+          }
+          de.open();
+          await idle();
+          expect([...at(s), cookie(), s.errors.length]).toEqual([
+            "/uk/home",
+            "/uk/home",
+            "uk",
+            "uk",
+            0,
+          ]);
+        } finally {
+          s.history.destroy();
+        }
+      },
+    );
+
+    it.each(["web", "hash"] as const)(
+      "Back, a link while it loads, then Back and Forward: each lands (%s)",
+      async (kind) => {
+        const de = gate();
+        const s = await stand("/en/home", { lib, mock, kind, trail: ["/de/home"], gates: { de } });
+        try {
+          const seen: string[][] = [];
+          const look = () => seen.push([s.router.currentRoute.value.fullPath, s.history.location]);
+          s.router.back();
+          await de.reached;
+          await s.router.push("/en/plurals").catch(() => {});
+          de.open();
+          await idle();
+          look();
+          s.router.back();
+          await idle();
+          look();
+          s.router.forward();
+          await idle();
+          look();
+          expect(seen).toEqual([
+            ["/en/plurals", "/en/plurals"],
+            ["/de/home", "/de/home"],
+            ["/en/plurals", "/en/plurals"],
+          ]);
+        } finally {
+          s.history.destroy();
+        }
+      },
+    );
+
+    it.each(KINDS)(
+      "`router.go(-3)`, then `router.go(1)` while the first target loads (%s)",
+      async (kind) => {
+        const fr = gate();
+        const s = await stand("/en/home", {
+          lib,
+          mock,
+          kind,
+          trail: ["/fr/home", "/uk/home", "/de/home"],
+          gates: { fr },
+        });
+        try {
+          s.router.go(-3);
+          await fr.reached;
+          s.router.go(1);
+          await idle();
+          fr.open();
+          await idle();
+          expect([...at(s), s.errors.length]).toEqual(["/uk/home", "/uk/home", "uk", 0]);
+        } finally {
+          s.history.destroy();
+        }
+      },
+    );
+
+    it("a traversal the app's middleware redirects, superseded while the redirect's catalogs load", async () => {
+      const de = gate();
+      let armed = false;
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { de },
+        before: [
+          (to) => (armed && to.fullPath === "/en/home" ? ((armed = false), "/de/home") : undefined),
+        ],
+      });
+      armed = true;
+      s.router.go(0);
+      await de.reached;
+      await s.router.push("/uk/home").catch(() => {});
+      de.open();
+      await idle();
+      expect([...at(s), s.errors.length]).toEqual(["/uk/home", "/uk/home", "uk", 0]);
+    });
+
+    it("the user's navigateTo() during the wait navigates, and a later one too", async () => {
+      const uk = gate();
+      const s = await stand("/en/admin", { lib, mock, gates: { uk } });
+      const pending = s.router.push("/uk/admin").catch(() => {});
+      await uk.reached;
+      await navigateTo("/en/home");
+      uk.open();
+      await pending;
+      await idle();
+      expect([...at(s), navigations]).toEqual(["/en/home", "/en/home", "en", ["/en/home"]]);
+      await navigateTo("/en/about");
+      await idle();
+      expect([...at(s), navigations]).toEqual([
+        "/en/about",
+        "/en/about",
+        "en",
+        ["/en/home", "/en/about"],
+      ]);
+    });
+
+    it("the newer navigation's locale is named by a query parameter: its redirect records it", async () => {
+      setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+      const uk = gate();
+      const de = gate();
+      const s = await stand("/about", { lib, mock, prefix: "as-needed", gates: { uk, de } });
+      const a = s.router.push("/uk/about").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/home?lang=de").catch(() => {});
+      await de.reached;
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([s.router.currentRoute.value.path, s.i18n.locale, cookie()]).toEqual([
+        "/de/home",
+        "de",
+        "de",
+      ]);
+    });
+
+    it("the older navigation's end leaves the cookie the newer one decided: /uk/home loads, then /de/home whose catalog is in", async () => {
+      const uk = gate();
+      const s = await stand("/en/home", { lib, mock, gates: { uk } });
+      // de is in the instance already
+      await s.i18n.setLocale("de");
+      await s.i18n.setLocale("en");
+      const a = s.router.push("/uk/home").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/de/home").catch(() => {});
+      uk.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie()]).toEqual(["/de/home", "/de/home", "de", "de"]);
+    });
+
+    it("a navigation whose redirect decided the cookie and whose page middleware then aborts: no later navigation writes it", async () => {
+      setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+      const s = await stand("/about", {
+        lib,
+        mock,
+        prefix: "as-needed",
+        page: (to) => (to.path === "/de/home" ? [() => false] : []),
+      });
+      // `/home?lang=de` is redirected to `/de/home`, whose run decides the cookie; then aborted.
+      await s.router.push("/home?lang=de").catch(() => {});
+      await idle();
+      expect([s.router.currentRoute.value.path, cookie()]).toEqual(["/about", "en"]);
+      await s.router.push("/x");
+      await idle();
+      expect([s.router.currentRoute.value.path, s.i18n.locale, cookie()]).toEqual([
+        "/x",
+        "en",
+        "en",
+      ]);
+    });
+
+    it("three navigations, two superseded in one burst, the third's locale named by the query", async () => {
+      setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+      const uk = gate();
+      const de = gate();
+      const fr = gate();
+      const s = await stand("/about", { lib, mock, prefix: "as-needed", gates: { uk, de, fr } });
+      const a = s.router.push("/uk/about").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/de/about").catch(() => {});
+      if (mock) await de.reached;
+      else await settle();
+      const c = s.router.push("/home?lang=fr").catch(() => {});
+      await fr.reached;
+      uk.open();
+      de.open();
+      await settle();
+      fr.open();
+      await Promise.all([a, b, c]);
+      await idle();
+      expect([s.router.currentRoute.value.path, s.i18n.locale, cookie()]).toEqual([
+        "/fr/home",
+        "fr",
+        "fr",
+      ]);
+    });
+
+    it("the OLDER navigation reaches the i18n middleware LAST (the app's middleware held it): the newer one lands", async () => {
+      const slow = gate();
+      const uk = gate();
+      const de = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { uk, de },
+        before: [async (to) => void (to.path === "/uk/admin" && (await slow.wait()))],
+        page: (to) =>
+          to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await slow.reached;
+      const b = s.router.push("/de/home").catch((e) => e);
+      await de.reached;
+      slow.open(); // the older navigation's Comvi run starts now
+      await settle();
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length]).toEqual([
+        "/de/home",
+        "/de/home",
+        "de",
+        "de",
+        [],
+        [],
+        0,
+      ]);
+    });
+
+    it.each(KINDS)(
+      "the same with an older Back and a newer Back: the newer one lands, the URL and the page agree (%s)",
+      async (kind) => {
+        const slow = gate();
+        const de = gate();
+        const uk = gate();
+        const s = await stand("/en/home", {
+          lib,
+          mock,
+          kind,
+          trail: ["/uk/home", "/de/home"],
+          gates: { de, uk },
+          before: [async (to) => void (to.path === "/de/home" && (await slow.wait()))],
+        });
+        try {
+          s.router.back(); // to /de/home, slow in the app's middleware
+          await slow.reached;
+          s.router.back(); // to /uk/home, straight to Comvi's
+          await uk.reached;
+          slow.open();
+          await idle();
+          de.open();
+          await idle();
+          uk.open();
+          await idle();
+          expect([...at(s), cookie(), s.errors.length]).toEqual([
+            "/uk/home",
+            "/uk/home",
+            "uk",
+            "uk",
+            0,
+          ]);
+        } finally {
+          s.history.destroy();
+        }
+      },
+    );
+
+    it("an older navigation reaches the i18n middleware after the newer one landed: it switches nothing", async () => {
+      const slow = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        before: [async (to) => void (to.path === "/uk/admin" && (await slow.wait()))],
+        page: (to) =>
+          to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await slow.reached;
+      await s.router.push("/en/about");
+      slow.open();
+      await a;
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length]).toEqual([
+        "/en/about",
+        "/en/about",
+        "en",
+        "en",
+        [],
+        [],
+        0,
+      ]);
+    });
+
+    it("three in a row, a link, Back, a link, each while the one before loads", async () => {
+      const uk = gate();
+      const de = gate();
+      const fr = gate();
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        kind: "web",
+        trail: ["/de/home"],
+        gates: { uk, de, fr },
+      });
+      try {
+        const a = s.router.push("/uk/home").catch(() => {});
+        await uk.reached;
+        s.router.back();
+        await de.reached;
+        const c = s.router.push("/fr/home").catch(() => {});
+        await fr.reached;
+        uk.open();
+        de.open();
+        await idle();
+        fr.open();
+        await Promise.all([a, c]);
+        await idle();
+        expect([...at(s), cookie(), s.errors.length]).toEqual([
+          "/fr/home",
+          "/fr/home",
+          "fr",
+          "fr",
+          0,
+        ]);
+        // and the history is whole: Back goes to the entry the push left
+        s.router.back();
+        await idle();
+        expect(at(s).slice(0, 2)).toEqual(["/de/home", "/de/home"]);
+      } finally {
+        s.history.destroy();
+      }
+    });
+
+    it("the newer navigation's page middleware awaits and then redirects with navigateTo(): it lands there", async () => {
+      const uk = gate();
+      const de = gate();
+      const auth = gate();
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { uk, de },
+        page: (to) =>
+          to.path === "/de/admin" ? [async () => (await auth.wait(), navigateTo("/de/login"))] : [],
+      });
+      const a = s.router.push("/uk/home").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/de/admin").catch(() => {});
+      await de.reached;
+      uk.open();
+      await settle();
+      de.open();
+      await auth.reached;
+      await idle();
+      auth.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), s.errors.length]).toEqual([
+        "/de/login",
+        "/de/login",
+        "de",
+        "de",
+        0,
+      ]);
+    });
+
+    it("the newer navigation fails in its own page middleware: the older one is still over, and the next navigation works", async () => {
+      const uk = gate();
+      const de = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { uk, de },
+        page: (to) =>
+          to.path === "/de/admin"
+            ? [
+                () => {
+                  throw new Error("boom");
+                },
+              ]
+            : to.path === "/uk/admin"
+              ? [() => (reached.push(to.path), navigateTo("/en/login"))]
+              : [],
+      });
+      const a = s.router.push("/uk/admin").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/de/admin").catch(() => {});
+      await de.reached;
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([s.router.currentRoute.value.fullPath, navigations, reached, s.errors.length]).toEqual(
+        ["/en/home", [], [], 1],
+      );
+      await s.router.push("/fr/home");
+      await idle();
+      expect([...at(s), cookie()]).toEqual(["/fr/home", "/fr/home", "fr", "fr"]);
+    });
+
+    it("the same without a page redirect: the newer navigation lands, in its locale", async () => {
+      const slow = gate();
+      const uk = gate();
+      const de = gate();
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { uk, de },
+        before: [async (to) => void (to.path === "/uk/admin" && (await slow.wait()))],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await slow.reached;
+      const b = s.router.push("/de/home").catch((e) => e);
+      await de.reached;
+      slow.open();
+      await settle();
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), s.errors.length]).toEqual([
+        "/de/home",
+        "/de/home",
+        "de",
+        "de",
+        0,
+      ]);
+    });
+
+    it.each(KINDS)(
+      "Back, Back, both waiting in the app's middleware, the first one released first (%s)",
+      async (kind) => {
+        const de = gate();
+        const waits = [gate(), gate()];
+        let n = 0;
+        const s = await stand("/en/home", {
+          lib,
+          mock,
+          kind,
+          trail: ["/uk/home", "/de/home"],
+          gates: { de },
+          before: [async () => void (await waits[n++]!.wait())],
+        });
+        try {
+          s.router.back();
+          await waits[0]!.reached;
+          s.router.back();
+          await waits[1]!.reached;
+          waits[0]!.open(); // the first one's Comvi run (de would load)
+          await idle();
+          waits[1]!.open(); // the second one's Comvi run
+          await idle();
+          de.open();
+          await idle();
+          expect([...at(s), cookie(), s.errors.length]).toEqual([
+            "/uk/home",
+            "/uk/home",
+            "uk",
+            "uk",
+            0,
+          ]);
+        } finally {
+          s.history.destroy();
+        }
+      },
+    );
+
+    it("a link, a link, then Back, each while the one before loads: the Back lands", async () => {
+      const uk = gate();
+      const de = gate();
+      const fr = gate();
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        kind: "web",
+        trail: ["/fr/home"],
+        gates: { uk, de, fr },
+      });
+      try {
+        const a = s.router.push("/uk/home").catch(() => {});
+        await uk.reached;
+        const b = s.router.push("/de/home").catch(() => {});
+        await de.reached;
+        s.router.back();
+        await fr.reached;
+        uk.open();
+        de.open();
+        await idle();
+        fr.open();
+        await Promise.all([a, b]);
+        await idle();
+        expect([...at(s), cookie(), s.errors.length]).toEqual([
+          "/fr/home",
+          "/fr/home",
+          "fr",
+          "fr",
+          0,
+        ]);
+        s.router.forward();
+        await idle();
+        expect(at(s)).toEqual(["/en/home", "/en/home", "en"]);
+      } finally {
+        s.history.destroy();
+      }
+    });
+
+    it("the app's middleware redirects the newer navigation to another locale: it lands there", async () => {
+      const uk = gate();
+      const de = gate();
+      const s = await stand("/en/home", {
+        lib,
+        mock,
+        gates: { uk, de },
+        before: [(to) => (to.path === "/en/x" ? navigateTo("/de/home") : undefined)],
+      });
+      const a = s.router.push("/uk/home").catch(() => {});
+      await uk.reached;
+      const b = s.router.push("/en/x").catch(() => {});
+      await de.reached;
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), s.errors.length]).toEqual([
+        "/de/home",
+        "/de/home",
+        "de",
+        "de",
+        0,
+      ]);
+    });
+  });
+});
+
+describe("Nuxt's router without pages (`pages: false`)", () => {
+  /** `nuxt/dist/app/plugins/router.js`: `options: {}`, a counter, one middleware loop per navigation. */
+  function universalRouter(path: string, list: (to: RouteLocationNormalized) => Mw[]) {
+    const route = { fullPath: path, path } as RouteLocationNormalized;
+    const after: Array<(to: unknown, from: unknown) => void> = [];
+    let counter = 0;
+    const navigate = async (url: string): Promise<void> => {
+      const id = ++counter;
+      try {
+        const to = {
+          path: url,
+          fullPath: url,
+          query: {},
+          hash: "",
+          params: {},
+          matched: [],
+          redirectedFrom: undefined,
+          meta: {},
+        } as unknown as RouteLocationNormalized;
+        app()._processingMiddleware = true;
+        let result: unknown;
+        for (const mw of list(to)) {
+          result = await mw(to, route);
+          if (result !== true && (result || result === false)) break;
+          result = undefined;
+        }
+        if (id !== counter) return;
+        if (result === false || result instanceof Error) return;
+        if (result) return await navigate((result as { path: string }).path);
+        Object.assign(route, to);
+        for (const hook of after) hook(to, route);
+      } finally {
+        if (id === counter) delete app()._processingMiddleware;
+      }
+    };
+    return {
+      options: {},
+      route,
+      push: navigate,
+      afterEach: (hook: (to: unknown, from: unknown) => void) => void after.push(hook),
+    };
+  }
+
+  it("a superseded run that ends after the newer navigation landed leaves the flag off: the user's navigateTo() navigates", async () => {
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    const uk = gate();
+    // The stand-in instance: an overtaken load ends only at its gate.
+    const i18n = mockInstance({ uk });
+    setMockI18n(i18n);
+    setMockCookie("comvi_locale", "en");
+    const router = universalRouter("/en/admin", () => [
+      start as unknown as Mw,
+      (t, f) => (middleware as unknown as Mw)(t, f),
+    ]);
+    setRouterOverride(router);
+    setNavigateToRouter(router as never);
+    const a = router.push("/uk/admin");
+    await uk.reached;
+    await router.push("/en/home");
+    uk.open();
+    await a;
+    await idle();
+    expect(app()._processingMiddleware).toBeUndefined();
+    await navigateTo("/en/x");
+
+    expect([router.route.fullPath, i18n.locale, navigations]).toEqual(["/en/x", "en", ["/en/x"]]);
+  });
+
+  it("a superseded switch ends there too: the later middleware never runs, the newer navigation lands", async () => {
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    const uk = gate();
+    const de = gate();
+    const reached: string[] = [];
+    const i18n = realInstance({ uk, de });
+    setMockI18n(i18n);
+    setMockCookie("comvi_locale", "en");
+    const router = universalRouter("/en/admin", (to) => [
+      start as unknown as Mw,
+      (t, f) => (middleware as unknown as Mw)(t, f),
+      // An auth middleware a plugin added (after the module's).
+      () =>
+        to.path === "/uk/admin" ? (reached.push(to.path), navigateTo("/en/login")) : undefined,
+    ]);
+    setRouterOverride(router);
+    setNavigateToRouter(router as never);
+    const a = router.push("/uk/admin");
+    await uk.reached;
+    const b = router.push("/de/home");
+    await de.reached;
+    uk.open();
+    await settle();
+    de.open();
+    await Promise.all([a, b]);
+    await idle();
+
+    expect([router.route.fullPath, i18n.locale, cookie(), navigations, reached]).toEqual([
+      "/de/home",
+      "de",
+      "de",
+      [],
+      [],
+    ]);
+  });
+});

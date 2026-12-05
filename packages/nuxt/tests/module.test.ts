@@ -809,7 +809,8 @@ describe("nuxt module setup", () => {
 
     it("registers the plugin, @comvi/vue's composables, the routing composables, <T>, the Nitro utility and its request-end plugin", async () => {
       const moduleDefinition = await importModule();
-      await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, createNuxtStub());
+      const mockNuxt = createNuxtStub();
+      await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, mockNuxt);
 
       expect(nuxtKitMocks.addPlugin).toHaveBeenCalledWith({
         src: "/resolved/./runtime/plugin",
@@ -841,6 +842,26 @@ describe("nuxt module setup", () => {
       expect(nuxtKitMocks.addRouteMiddleware).toHaveBeenCalledWith({
         name: "comvi",
         path: "/resolved/./runtime/middleware/i18n.global",
+        global: true,
+      });
+      // The module's first middleware goes before the app's own global middleware and before
+      // the one Nuxt puts first itself (`validate`, in an `app:resolve` hook of a module Nuxt
+      // installs after the app's modules): its hook is registered at `modules:done`.
+      const app = {
+        middleware: [{ name: "auth", path: "/app/middleware/auth.global.ts", global: true }],
+      };
+      expect(mockNuxt.hook.mock.calls.some(([name]: [string]) => name === "app:resolve")).toBe(
+        false,
+      );
+      mockNuxt.hook("app:resolve", (a: typeof app) => {
+        a.middleware.unshift({ name: "validate", path: "/nuxt/validate", global: true });
+      });
+      for (const [name, fn] of [...mockNuxt.hook.mock.calls]) if (name === "modules:done") fn();
+      for (const [name, fn] of [...mockNuxt.hook.mock.calls]) if (name === "app:resolve") fn(app);
+      expect(app.middleware.map((m) => m.name)).toEqual(["comvi-start", "validate", "auth"]);
+      expect(app.middleware[0]).toEqual({
+        name: "comvi-start",
+        path: "/resolved/./runtime/middleware/start.global",
         global: true,
       });
     });
@@ -978,7 +999,10 @@ describe("nuxt module setup", () => {
       const nuxt = createNuxtStub();
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
 
-      expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual(["nitro:config"]);
+      expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
+        "nitro:config",
+        "modules:done",
+      ]);
     });
 
     it("on a Nuxt too old for it, fails the setup with it and changes nothing without it", async () => {
@@ -986,7 +1010,10 @@ describe("nuxt module setup", () => {
       const nuxt = createNuxtStub();
       (nuxt as { _version?: string })._version = "3.12.3";
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
-      expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual(["nitro:config"]);
+      expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
+        "nitro:config",
+        "modules:done",
+      ]);
 
       const old = createNuxtStub();
       (old as { _version?: string })._version = "4.0.0";
@@ -1142,7 +1169,7 @@ describe("nuxt module setup", () => {
       const types = { from: "./i18n/locales" };
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en", types }, nuxt);
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name).sort()).toEqual(
-        ["close", "nitro:config", "nitro:prepare:types", "prepare:types"].sort(),
+        ["close", "modules:done", "nitro:config", "nitro:prepare:types", "prepare:types"].sort(),
       );
 
       await expect(

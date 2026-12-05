@@ -47,7 +47,9 @@ function nuxtStub(buildDir = "/absent-build") {
     hooks,
     nuxt: {
       hook: (name: string, fn: (...args: unknown[]) => unknown) => {
-        hooks.set(name, fn);
+        // Every function of a hook, in the order registered (as Hookable runs them).
+        const earlier = hooks.get(name);
+        hooks.set(name, earlier ? (...args) => (earlier(...args), fn(...args)) : fn);
         if (name === "pages:extend" || name === "pages:resolved")
           pagesHook = fn as (pages: NuxtPage[]) => void;
       },
