@@ -29,7 +29,8 @@ npm install @comvi/svelte # peer: svelte ^5.3.0
 
 `@comvi/svelte` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/svelte`. `detect`, `persist` and `devtools`
+the types), so every import below is from `@comvi/svelte`, except `useFormat()`, which is in
+`@comvi/svelte/format`. `detect`, `persist` and `devtools`
 are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
 With `detect()` and a `loader`, render after `i18n.ready`
 (`i18n.ready.then(() => mount(App, { target: document.body }))`): on the line after `createI18n()`

@@ -30,7 +30,8 @@ npm install @comvi/react # peer: react 18 or 19
 
 `@comvi/react` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/react`. `detect`, `persist` and `devtools`
+the types), so every import below is from `@comvi/react`, except `useFormat()`, which is in
+`@comvi/react/format`. `detect`, `persist` and `devtools`
 are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
 With `detect()` and a `loader`, render after `i18n.ready`
 (`i18n.ready.then(() => createRoot(el).render(…))`): on the line after `createI18n()`
