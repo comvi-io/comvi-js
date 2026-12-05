@@ -1,3 +1,4 @@
+import { reservedReason } from "@comvi/typegen";
 import { Command } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { TranslationSync, type LocalTranslations } from "../core/TranslationSync";
@@ -252,7 +253,7 @@ function nameLines(
   return [
     ...report.reserved.map(
       (f) =>
-        `reserved name  ${locale}:${f.key}  ${f.names.join(", ")}: kept for t() options and <T> props, so a message works with both — rename it`,
+        `reserved name  ${locale}:${f.key}  ${f.names.map((name) => `${name}: ${reservedReason(name)}`).join("; ")} — rename it`,
     ),
     ...report.tagParam.map(
       (f) =>

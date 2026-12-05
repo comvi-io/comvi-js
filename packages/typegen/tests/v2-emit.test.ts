@@ -116,9 +116,9 @@ export {};
     }
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).problems).toEqual([
-      '"default" "a": the parameter {ns} has a reserved name: `ns` is an option of t(), which never passes it to the message — rename the parameter',
-      '"default" "b": the parameter {locale} has a reserved name: `locale` is an option of t(), which never passes it to the message — rename the parameter',
-      '"default" "c": the tag <markers> has a reserved name: `markers` is an option of t(), which never passes it to the message — rename the tag',
+      '"default" "a": the parameter {ns} has a reserved name: `ns` is an option of t(): a value given for the message is read as the option too — rename the parameter',
+      '"default" "b": the parameter {locale} has a reserved name: `locale` is an option of t(): a value given for the message is read as the option too — rename the parameter',
+      '"default" "c": the tag <markers> has a reserved name: `markers` is an option of t(): a value given for the message is read as the option too — rename the tag',
     ]);
   });
 
