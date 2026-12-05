@@ -165,6 +165,7 @@ describe("readiness and requests", () => {
     const { i18n } = make({ locale: "en", catalogs: first });
     const l = layout(i18n, first, ["a", "b"]);
     l.next({ default: { en: { a: "A2" } } });
+    expect(l.frames.at(-1)).toBe("true/false|en:A2,en:b");
     l.next({ default: { en: { a: "A3", b: "B3" } } });
     expect(new Set(l.frames.map((f) => f.split("|")[0]))).toEqual(new Set(["true/false"]));
     expect(l.frames.at(-1)).toBe("true/false|en:A3,en:B3");
@@ -172,14 +173,14 @@ describe("readiness and requests", () => {
 
   it("asks the loader for nothing the payload brought, the first payload applied again included", async () => {
     const m = manualLoader();
-    const first = { default: { en: { a: "A" } }, admin: { en: { title: "Admin" } } };
+    const first = { default: { en: { a: "A" } }, admin: { en: { title: "Admin", sub: "Sub" } } };
     const { i18n } = make({ locale: "en", loader: m.load, catalogs: first });
-    const l = layout(i18n, first, ["title"], "admin");
+    const l = layout(i18n, first, ["title", "sub"], "admin");
     await settle();
     l.next({ default: { en: { a: "A" } }, admin: { en: { title: "Admin 2" } } });
     await settle();
     expect(m.requested).toEqual([]);
-    expect(l.text()).toEqual(["en|Admin 2"]);
+    expect(l.text()).toEqual(["en|Admin 2", "en|sub"]);
   });
 
   it("a payload taken from a server instance's handover() is accepted as it is", () => {
@@ -195,13 +196,31 @@ describe("readiness and requests", () => {
     expect(l.text()).toEqual(["en|A2", "en|b"]);
   });
 
-  it("a slot under a locale that is not a tag is reported through onError and changes nothing", () => {
-    const first = { default: { en: { a: "A" } } };
+  it("a slot under a locale that is not a tag is reported through onError and changes nothing; the other slots apply", () => {
+    const first = { default: { en: { a: "A", b: "B" } } };
     const { i18n, errors } = make({ locale: "en", catalogs: first });
+    const l = layout(i18n, first, ["a", "b"]);
+    l.next({ default: { "!!": { a: "x" }, en: { b: "B2" } } });
+    expect(l.text()).toEqual(["en|a", "en|B2"]);
+    expect(errors.map((e) => e.code).filter((c) => c !== "missing_key")).toEqual([
+      "invalid_locale",
+    ]);
+  });
+
+  it("own __proto__ and constructor keys of a payload are plain data", () => {
+    const first = { default: { en: { a: "A" } } };
+    const { i18n } = make({ locale: "en", catalogs: first });
     const l = layout(i18n, first, ["a"]);
-    l.next({ default: { "!!": { a: "x" } } });
-    expect(l.text()).toEqual(["en|A"]);
-    expect(errors.map((e) => e.code)).toEqual(["invalid_locale"]);
+    l.next(
+      JSON.parse(
+        '{"__proto__":{"en":{"p":"P"}},"constructor":{"en":{"c":"C"}},"default":{"en":{"a":"A2","__proto__":"x"}}}',
+      ),
+    );
+    expect(l.text()).toEqual(["en|A2"]);
+    expect(i18n.t("p", { ns: "__proto__" } as never)).toBe("P");
+    expect(i18n.t("c", { ns: "constructor" } as never)).toBe("C");
+    expect(i18n.t("__proto__" as never)).toBe("x");
+    expect(({} as Record<string, unknown>).en).toBeUndefined();
   });
 });
 
@@ -231,11 +250,12 @@ describe("applied once per payload object", () => {
 
   it("the same object after another one applies again", () => {
     const first = { default: { en: { a: "A" } } };
-    const second = { default: { en: { a: "A2" } } };
+    const second = { default: { en: { a: "A2", b: "B2" } } };
     const { i18n } = make({ locale: "en", catalogs: first });
-    const l = layout(i18n, first, ["a"]);
+    const l = layout(i18n, first, ["a", "b"]);
     l.next(second);
+    expect(l.text()).toEqual(["en|A2", "en|B2"]);
     l.next(first);
-    expect(l.text()).toEqual(["en|A"]);
+    expect(l.text()).toEqual(["en|A", "en|b"]);
   });
 });

@@ -15,7 +15,7 @@ applyHandover(i18n, payload);
 applyHandover(i18n, { default: { en: 1 } });
 // @ts-expect-error a slot under a namespace and a locale
 applyHandover(i18n, { default: { a: "A" } });
-// @ts-expect-error the instance first
-applyHandover(payload.catalogs);
+// @ts-expect-error the instance first, then the catalogs
+applyHandover(payload.catalogs, i18n);
 
 export { none };
