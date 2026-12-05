@@ -163,6 +163,19 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(run.stderr).toContain(`[@comvi/cli] loaded env from ${dotenvFile} (1 added, 0 skipped`);
   });
 
+  it("loads nothing when COMVI_NO_ENV=1 is set, even with a .env next to it", async () => {
+    const dir = await makeTempDir("comvi-entry");
+    await fs.writeFile(join(dir, ".env"), "COMVI_API_KEY=from-dot-env\n");
+
+    const run = runCli(["typegen", "-c", join(dir, "none.json")], {
+      cwd: dir,
+      env: { COMVI_DEBUG: "1", COMVI_NO_ENV: "1" },
+    });
+
+    expect(run.stderr).not.toContain("loaded env from");
+    expect(run.stderr).toContain("✗ Error: Config file not found");
+  });
+
   it("loads nothing when --no-dotenv is given, even with a .env next to it", async () => {
     const dir = await makeTempDir("comvi-entry");
     await fs.writeFile(join(dir, ".env"), "COMVI_API_KEY=from-dot-env\n");
