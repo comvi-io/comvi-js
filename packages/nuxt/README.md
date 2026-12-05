@@ -96,7 +96,8 @@ export default defineI18nOptions(() => ({
 { "home": { "title": "Hello, {name}!" } }
 ```
 
-`locales/uk.json` holds the same keys in Ukrainian. File paths here are Nuxt 4's (`app/pages/…`);
+`locales/uk.json` holds the same keys in Ukrainian: a key it lacks renders as the key itself, and
+with `fallbackLocale: "en"` in `comvi` it renders the `en` message. File paths here are Nuxt 4's (`app/pages/…`);
 on Nuxt 3 the same files are `pages/…` and `components/…`.
 
 ```vue title="app/pages/index.vue" check=group=nuxt-app

@@ -78,6 +78,8 @@ createRoot(document.getElementById("root")!).render(
 `t()` fills `{name}` from its second argument. Both catalogs are inline, so the switch loads
 nothing; with a `loader`, `setLocale()` can fail: see
 [A failed `setLocale()`](#a-failed-setlocale).
+A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
+it renders the `en` message.
 
 ## Typed keys
 

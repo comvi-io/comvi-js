@@ -75,6 +75,8 @@ export const i18n = createI18n({
 `isFetching` are getters: read them through the object (`r.locale`), because a destructured one is
 read once. Both catalogs are inline, so the switch loads nothing; with a `loader`, `setLocale()` can
 fail: see [A failed `setLocale()`](#a-failed-setlocale).
+A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
+it renders the `en` message.
 
 ## Typed keys
 
