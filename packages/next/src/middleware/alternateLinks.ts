@@ -1,10 +1,7 @@
-import { alternateLinks as plugin } from "@comvi/locale-routing";
+import { alternateLinks as plugin, isSiteOrigin } from "@comvi/locale-routing";
 import type { RoutingPlugin } from "../routing/types";
 
 declare const __DEV__: boolean;
-
-/** An origin the header may be built on: `http(s)://host[:port]`, no path, no default port. */
-const ORIGIN = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i;
 
 /** The options of {@link alternateLinks}. */
 export interface AlternateLinksOptions {
@@ -34,13 +31,9 @@ export interface AlternateLinksOptions {
  */
 export function alternateLinks(options?: AlternateLinksOptions): RoutingPlugin {
   const origin = options && options.origin;
-  // development checks it (`link_origin`); production, which checks nothing, fails safe: a
-  // malformed origin sends no header rather than a broken or foreign URL
-  const ok =
-    __DEV__ ||
-    origin === undefined ||
-    (ORIGIN.test(origin) &&
-      !/:(80|443)$/.test(origin) &&
-      Number(ORIGIN.exec(origin)![1] || 1) <= 65535);
+  // development checks it (`link_origin`); production reads it by the same rule
+  // (`isSiteOrigin`): an origin that is not one is dropped, so the middleware throws
+  // `link_origin` as without one, never a broken or foreign URL
+  const ok = __DEV__ || origin === undefined || isSiteOrigin(origin);
   return plugin(ok ? options : {}) as unknown as RoutingPlugin;
 }
