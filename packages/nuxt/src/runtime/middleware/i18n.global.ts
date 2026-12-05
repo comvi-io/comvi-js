@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { watchNavigations } from "../utils/target";
+import { switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -38,6 +38,8 @@ type Navigating = {
   _comviNavigating?: number;
   /** The route of the navigation the router began last (`start.global.ts`, the router hook). */
   _comviLatest?: unknown;
+  /** What this navigation's switch resolved with, for the `setLocale()` that began it. */
+  _comviFailed?: Error;
   _processingMiddleware?: unknown;
 };
 
@@ -179,7 +181,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // Inside the navigation count: the plugin records a change outside a navigation.
     state._comviNavigating = (state._comviNavigating ?? 0) + 1;
     try {
-      if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
+      if (detected.locale !== i18n.locale) await switchTo(nuxtApp, detected.locale);
     } finally {
       state._comviNavigating--;
     }
@@ -248,12 +250,27 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     try {
       // A failure is reported through `onError`; the locale on screen stays, and the URL
       // follows it below.
-      await i18n.setLocale(detected.locale);
+      // The instance's own switch, never the app's `setLocale()`, which navigates here.
+      const failed = await switchTo(nuxtApp, detected.locale);
+      // For the `setLocale()` that began this navigation: what it resolves with.
+      if (!import.meta.server) state._comviFailed = failed;
     } finally {
       state._comviNavigating!--;
       if (!import.meta.server && !over()) state._processingMiddleware = processing;
     }
     if (over()) return end();
+    // Under `never` the app's `setLocale()` is the switch itself, and one landed during the
+    // wait: the locale on screen is neither this navigation's nor the one it started from. The
+    // plugin, which records a change outside a navigation, took it for the navigation's own:
+    // it is recorded here, at once, whatever becomes of the navigation (its redirect reads it).
+    if (
+      !import.meta.server &&
+      cookie &&
+      i18n.locale !== detected.locale &&
+      i18n.locale !== shown &&
+      cookie.value !== i18n.locale
+    )
+      cookie.value = i18n.locale;
   }
 
   const rendered = i18n.locale;

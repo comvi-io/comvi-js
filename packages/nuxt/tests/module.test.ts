@@ -1002,6 +1002,8 @@ describe("nuxt module setup", () => {
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
         "nitro:config",
         "modules:done",
+        // the transit record of the default locale's prefix (`as-needed`)
+        "pages:routerOptions",
       ]);
     });
 
@@ -1013,6 +1015,8 @@ describe("nuxt module setup", () => {
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
         "nitro:config",
         "modules:done",
+        // the transit record of the default locale's prefix (`as-needed`)
+        "pages:routerOptions",
       ]);
 
       const old = createNuxtStub();
@@ -1169,7 +1173,14 @@ describe("nuxt module setup", () => {
       const types = { from: "./i18n/locales" };
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en", types }, nuxt);
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name).sort()).toEqual(
-        ["close", "modules:done", "nitro:config", "nitro:prepare:types", "prepare:types"].sort(),
+        [
+          "close",
+          "modules:done",
+          "nitro:config",
+          "nitro:prepare:types",
+          "pages:routerOptions",
+          "prepare:types",
+        ].sort(),
       );
 
       await expect(

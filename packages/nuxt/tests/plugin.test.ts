@@ -222,6 +222,8 @@ describe("the plugin in the browser", () => {
   });
 
   it("records a locale change outside a navigation in the cookie; a navigation's own change is the middleware's", async () => {
+    // Under `never`: with prefixes the app's `setLocale()` is a navigation (`direct-set-locale.test.ts`).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     const { i18n, nuxtApp } = await run({
       payload: {
         comvi: {

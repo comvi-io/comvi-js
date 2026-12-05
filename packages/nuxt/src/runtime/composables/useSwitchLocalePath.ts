@@ -32,7 +32,16 @@ import { routing as baked } from "#build/comvi.routing";
  * </template>
  * ```
  */
-export function useSwitchLocalePath() {
+export function useSwitchLocalePath(): (locale: string) => string {
+  const switchPath = useSwitchPath();
+  return (locale) => switchPath(locale);
+}
+
+/**
+ * `useSwitchLocalePath()` for a route that need not be the one on screen: `at`, the target of
+ * a navigation in progress (the plugin's `setLocale()` goes to THAT page in the new locale).
+ */
+export function useSwitchPath() {
   const { locales, localeDetection } = baked;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
   const route = useRoute();
@@ -45,7 +54,7 @@ export function useSwitchLocalePath() {
    * @param locale - one of the configured locales; another has no URL (`""`, an inert link, as
    *   `localePath` gives), with a warning in development.
    */
-  function switchLocalePath(locale: string): string {
+  function switchLocalePath(locale: string, at: typeof route = route): string {
     if (!locales.includes(locale)) {
       if (import.meta.dev) {
         console.warn(
@@ -56,7 +65,7 @@ export function useSwitchLocalePath() {
       return "";
     }
 
-    const { pathname, suffix } = splitPathAndSuffix(route.fullPath || route.path);
+    const { pathname, suffix } = splitPathAndSuffix(at.fullPath || at.path);
 
     // The page on screen in the target locale (a page of `comvi.pathnames` by its route name
     // and params), else the path without its prefix; a switch to another locale names it by its
@@ -65,14 +74,14 @@ export function useSwitchLocalePath() {
     // page outside i18n): "".
     const settings = routing;
     const sw = locale !== current.value;
-    const values = currentParams(route);
+    const values = currentParams(at);
     // A page off the map: its values merged over its params, through the router.
-    const off = isMapped(route)
+    const off = isMapped(at)
       ? undefined
-      : offMapPath(router, route, locale, values, settings, (n, l) => routeNameIn(n, l, settings));
+      : offMapPath(router, at, locale, values, settings, (n, l) => routeNameIn(n, l, settings));
     const localizedPath =
       off === undefined
-        ? routeUrl(route, pathname, locale, settings, sw, values)
+        ? routeUrl(at, pathname, locale, settings, sw, values)
         : off && (sw ? switchPath(off, locale, settings) : off);
     if (localizedPath === "") return "";
     // A locale query parameter the URL already carries names the target locale; one it

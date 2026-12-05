@@ -55,6 +55,8 @@ import {
   unprefixedOf,
   checkPathnames,
   prefixHeads,
+  transitHeads,
+  transitPath,
   generateRoutes,
   type GenerateState,
   type NuxtLayer,
@@ -123,16 +125,31 @@ interface RouterOptionsContext {
 }
 
 /**
- * The router options file that marks the map's records `sensitive` (their `meta.comvi.key`).
- * Spread last by Nuxt, so its `routes` wins: it runs the `routes` of the last earlier file
- * that has one first, as Nuxt would have (`await routes(r) ?? r`).
+ * The module's router options file. Spread last by Nuxt, so its `routes` wins: it runs the
+ * `routes` of the last earlier file that has one first, as Nuxt would have
+ * (`await routes(r) ?? r`). Then:
+ * - with a map (`mark`), it marks the map's records `sensitive` (their `meta.comvi.key`);
+ * - it adds one record for each transit prefix (`transit`, the record paths; `routes.ts`), after
+ *   every page's, with the page `page`. The records are the router's only: no page of the app,
+ *   so no hook, check or module that reads the pages sees them.
  */
-function routerOptionsSource(files: readonly string[]): string {
+function routerOptionsSource(
+  files: readonly string[],
+  mark: boolean,
+  transit: readonly string[],
+  page: string,
+): string {
   return (
     files.map((f, i) => `import o${i} from ${JSON.stringify(f)};\n`).join("") +
+    (transit.length ? `import page from ${JSON.stringify(page)};\n` : "") +
     `const prev = [${files.map((_, i) => `o${i}`).join(", ")}].reverse().find((o) => o && o.routes);\n` +
-    `const mark = (rs) => { for (const r of rs) { if (r.meta && r.meta.comvi && r.meta.comvi.key) r.sensitive = true; if (r.children) mark(r.children); } return rs; };\n` +
-    `export default { routes: (routes) => { const out = prev ? prev.routes(routes) : routes; return out && typeof out.then === "function" ? out.then((x) => mark(x || routes)) : mark(out || routes); } };\n`
+    (mark
+      ? `const mark = (rs) => { for (const r of rs) { if (r.meta && r.meta.comvi && r.meta.comvi.key) r.sensitive = true; if (r.children) mark(r.children); } return rs; };\n`
+      : `const mark = (rs) => rs;\n`) +
+    (transit.length
+      ? `const all = (rs) => mark(rs).concat(${JSON.stringify(transit)}.map((path) => ({ path, component: page })));\n`
+      : `const all = mark;\n`) +
+    `export default { routes: (routes) => { const out = prev ? prev.routes(routes) : routes; return out && typeof out.then === "function" ? out.then((x) => all(x || routes)) : all(out || routes); } };\n`
   );
 }
 
@@ -707,8 +724,15 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 
     // Map records case-sensitive: Nuxt drops a page's own `sensitive` key, so the router option
     // `routes` (through `pages:routerOptions`) sets it, chaining a `routes` an earlier options
-    // file defines.
-    if (pathnames) {
+    // file defines. The same option gives the router a record for each transit prefix.
+    const transit = transitHeads({
+      locales: localeCodes,
+      defaultLocale,
+      localePrefix,
+      localePrefixes,
+      domains,
+    }).map(transitPath);
+    if (pathnames || transit.length) {
       (
         nuxt as unknown as { hook(name: string, fn: (ctx: RouterOptionsContext) => void): void }
       ).hook("pages:routerOptions", (ctx) => {
@@ -716,7 +740,10 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         const dir = join(nuxt.options.buildDir, "comvi");
         const file = join(dir, "router.options.mjs");
         mkdirSync(dir, { recursive: true });
-        writeFileSync(file, routerOptionsSource(files));
+        writeFileSync(
+          file,
+          routerOptionsSource(files, !!pathnames, transit, resolve("./runtime/transit")),
+        );
         ctx.files.push({ path: file, optional: true });
       });
     }

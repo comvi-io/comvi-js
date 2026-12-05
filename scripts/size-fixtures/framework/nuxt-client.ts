@@ -7,6 +7,8 @@
 import plugin from "@comvi/nuxt/dist/runtime/plugin.js";
 import middleware from "@comvi/nuxt/dist/runtime/middleware/i18n.global.js";
 import start from "@comvi/nuxt/dist/runtime/middleware/start.global.js";
+// The page of the transit records (`as-needed` without domains, `never`).
+import transit from "@comvi/nuxt/dist/runtime/transit.js";
 import { useI18n, useFormat } from "@comvi/nuxt/dist/runtime/composables/useI18n.js";
 import { useLocalePath } from "@comvi/nuxt/dist/runtime/composables/useLocalePath.js";
 import { useSwitchLocalePath } from "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js";
@@ -24,6 +26,7 @@ console.log(
   plugin,
   middleware,
   start,
+  transit,
   useI18n,
   useFormat,
   useLocalePath,
