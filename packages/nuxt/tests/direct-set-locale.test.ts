@@ -385,6 +385,9 @@ describe.each(LIBS)(
         expect(failure).toBeInstanceOf(Error);
         expect((failure as Error).message).toBe("no catalog for de");
         expect([s.look(), s.writes()]).toEqual([shown(mode, "en", "home"), []]);
+        // With prefixes the call was a navigation: to de's URL, redirected back to the page on
+        // screen, which the router ends as a duplicate (16).
+        expect(s.ends).toEqual(mode === "never" ? [] : [`${landOf(mode, "en", "home")}:16`]);
       });
 
       it("two calls in a row: the last one's locale and URL, the first resolves with nothing", async () => {

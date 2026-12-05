@@ -82,8 +82,6 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   beforeEach(() => {
     resetMocks();
     nuxtAppMocks.mockRuntimeConfig.public.comvi.locales = ["en", "uk", "ar"];
-    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
-    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     setMockRoute({ path: "/", fullPath: "/" });
     document.documentElement.removeAttribute("lang");
     document.documentElement.removeAttribute("dir");
@@ -100,6 +98,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   });
 
   it("patches lang in the commit that switches the text on setLocale()", async () => {
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     const { i18n, text } = await mountPage();
     expect(text()).toBe("Hello");
     expect(document.documentElement.lang).toBe("en");
@@ -114,6 +114,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   });
 
   it("patches dir=rtl in the same commit when switching to an rtl locale", async () => {
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     const { i18n, text } = await mountPage();
     expect(document.documentElement.dir).toBe("ltr");
 
@@ -147,6 +149,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   });
 
   it("adds no DOM write on the server, so the SSR head stays the head renderer's alone", async () => {
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     vi.stubGlobal("__COMVI_TEST_SERVER__", true);
     vi.spyOn(nuxtAppMocks, "useHead").mockImplementation((input: any) => input);
     const i18n = createVueI18n({ locale: "en", messages: catalog, timeZone: "UTC" });
@@ -168,6 +172,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   });
 
   it("leaves an attribute alone that a higher-priority head entry owns", async () => {
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     // The app pinned `lang` itself (`useHead({ htmlAttrs: { lang } })` at a
     // higher priority), so the DOM holds that value, not the one this
     // composable produced. The head renderer keeps it; so must the same-commit write.
@@ -182,6 +188,8 @@ describe("useLocaleHead: <html lang/dir> follow the rendered text in the same co
   });
 
   it("does not write an attribute its option turned off", async () => {
+    // The instance's own switch (with prefixes the app's `setLocale()` is a navigation).
+    nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
     // The plugin's own `comvi.head` entry would write both; this case is about
     // the composable's options alone.
     nuxtAppMocks.mockRuntimeConfig.public.comvi.head = false;
