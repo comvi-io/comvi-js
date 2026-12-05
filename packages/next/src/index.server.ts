@@ -1,7 +1,8 @@
 /**
 
  * `@comvi/next`, `react-server` condition: what a Server Component, Route Handler or Server
- * Action resolves. A hook or `<T>` here is a stub that throws what to do (`browserOnly.ts`).
+ * Action resolves. `useI18n()`, `useLocale()` and `<T>` read the request's `getI18n()` call
+ * (`server/hooks.ts`); the other hooks are stubs that throw what to do (`browserOnly.ts`).
  * `<Link>` and `<I18nClientOptions>` are client components a Server Component renders (client
  * references). The browser plugins throw a clear error when a Server Component calls them.
  * The neutral functions come from `@comvi/core` directly, never through a `"use client"`
@@ -21,14 +22,12 @@ export {
   detect,
   persist,
   devtools,
-  T,
-  useI18n,
-  useLocale,
   useFormat,
   useLocalizedRouter,
   usePathname,
   useSwitchLocalePath,
 } from "./server/browserOnly";
+export { T, useI18n, useLocale } from "./server/hooks";
 export { createI18n, negotiate } from "@comvi/core";
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
 export {

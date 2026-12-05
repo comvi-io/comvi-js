@@ -173,5 +173,29 @@ export const available = (i18n: I18n, state: State, ns: string): boolean => core
 export const loading = (state: State, ns?: string): boolean =>
   state.ld.some((k) => ns === undefined || k.endsWith("\0" + ns));
 
+/**
+ * The `components` prop of the React bindings' `<T>` (`@comvi/react`, and `@comvi/next`'s
+ * server build, where no `"use client"` module is callable): each entry of `m`, a tag name, a
+ * component, or `{ component, props }`, becomes the handler of its tag in `p` unless `p` has an
+ * own handler of that name. An entry that is `undefined` leaves the tag to be rendered as text.
+ * `h` is React's `createElement`; the handler receives the joined Fragment `c` and renders its
+ * children, none for an empty tag (a void element refuses even that). An own prop only: `p` is
+ * a plain object, so a tag named `toString` must not find Object's.
+ */
+export const components = (
+  m: Readonly<Record<string, unknown>> | undefined,
+  p: Record<string, unknown>,
+  h: (type: any, props: any, children?: any) => unknown,
+): void => {
+  for (const k in m) {
+    // A component (a function, a class, a memo/forwardRef/lazy object) has no `props` of its
+    // own to misread.
+    const e = m[k] as { component?: unknown; props?: object };
+    if ((p[k] === undefined || !Object.prototype.hasOwnProperty.call(p, k)) && e)
+      p[k] = (c: { props: { children?: unknown } }) =>
+        h(e.component || e, e.props, c.props.children && c);
+  }
+};
+
 /** What a server render hands the browser, public as `@comvi/core/ssr`. */
 export { handover, type Handover } from "./ssr";

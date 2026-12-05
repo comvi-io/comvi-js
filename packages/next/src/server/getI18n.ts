@@ -22,6 +22,7 @@ import {
   type NsOf,
 } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
+import { record } from "./request";
 
 // Every report (the core's too) names the package the app installed: set by the modules a
 // Next.js app runs (the client provider and options, the server helper), never by the root,
@@ -233,7 +234,12 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     // Before any instance exists: an unsupported locale renders nothing.
     if (!locales.includes(locale)) notFound();
     const list: string[] = o.ns === undefined ? [] : typeof o.ns == "string" ? [o.ns] : [...o.ns];
-    const i18n = await instance(locale, [...new Set(list)].sort().join("\0"));
+    const key = [...new Set(list)].sort().join("\0");
+    // The request's locale for the server useI18n() / <T>, recorded before the call awaits:
+    // the first call's; another locale later in the request is an error of the hooks.
+    const r = record(locale, instance);
+    const i18n = await instance(locale, key);
+    if (r.l === locale && r.g === instance) r.d.set(key, i18n);
     const n = list[0] || "default";
     const x = core(i18n);
     return {
