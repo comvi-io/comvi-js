@@ -233,7 +233,13 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       if (!import.meta.server && id === state._comviNavigation)
         state._processingMiddleware = processing;
     }
-    if (id !== state._comviNavigation) return;
+    // Superseded: the router has cancelled this navigation, and its remaining middleware would
+    // run with the flag off, where a `navigateTo()` (a page's auth redirect) starts a real
+    // navigation over the newer one. `false` ends it here. On the server and in an SPA's
+    // hydration Nuxt answers `false` with a 404 page: there it returns nothing (a client run
+    // that is hydrating here is an SPA's: a server-rendered one returned at the top).
+    if (id !== state._comviNavigation)
+      return import.meta.server || nuxtApp.isHydrating ? undefined : false;
   }
 
   const rendered = i18n.locale;

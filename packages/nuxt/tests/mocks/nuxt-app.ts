@@ -367,6 +367,7 @@ export function resetMocks() {
     "_comviLocaleParams",
     "_comviTargetEnds",
     "_processingMiddleware",
+    "isHydrating",
     "payload",
     "ssrContext",
   ])

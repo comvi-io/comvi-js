@@ -39,8 +39,10 @@ interface RouteStub {
 /** The middleware, then the navigation's commit (the router's afterEach, in the browser). */
 const runMiddleware = async (route: RouteStub) => {
   const result = await middleware({ params: {}, ...route });
-  // A redirect is not a commit: vue-router runs afterEach for the navigation that lands.
+  // A redirect is not a commit: vue-router runs afterEach for the navigation that lands, and
+  // for one a guard ended with `false` (aborted, failure type 4).
   if (result === undefined) endNavigation();
+  else if (result === false) endNavigation({ type: 4 });
   return result;
 };
 
@@ -963,7 +965,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
   });
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  it("a navigation in the locale on screen supersedes a pending switch: it asks for that locale, the stale run records nothing", async () => {
+  it("a navigation in the locale on screen supersedes a pending switch: it asks for that locale, the stale run ends its navigation and records nothing", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
     setMockCookie("comvi_locale", "en");
@@ -978,7 +980,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     i18n.resolve(0);
     i18n.land(1);
 
-    expect(await first).toBeUndefined();
+    expect(await first).toBe(false);
     expect(await second).toBeUndefined();
     expect(i18n.locale).toBe("en");
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
@@ -998,7 +1000,7 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
 
-  it("a superseded switch that FAILS after a navigation in the locale on screen redirects and records nothing", async () => {
+  it("a superseded switch that FAILS after a navigation in the locale on screen ends its navigation and records nothing", async () => {
     const i18n = deferredInstance("en");
     setMockI18n(i18n);
     setMockCookie("comvi_locale", "en");
@@ -1009,11 +1011,37 @@ describe("i18n middleware: a pending switch and the navigations after it", () =>
     await tick();
     // uk's switch fails after the newer navigation: the stale run must not redirect.
     i18n.fail(0);
-    expect(await first).toBeUndefined();
+    expect(await first).toBe(false);
     i18n.land(1);
     expect(await second).toBeUndefined();
     expect(getMockCookieWrites("comvi_locale")).toEqual(["en"]);
   });
+
+  it.each([
+    ["on the server", () => setServerMode(true)],
+    [
+      "in an SPA's hydration",
+      () => Object.assign(useNuxtApp(), { isHydrating: true, payload: { serverRendered: false } }),
+    ],
+  ])(
+    "%s a superseded run returns nothing (Nuxt answers `false` there with a 404 page)",
+    async (_, where) => {
+      where();
+      const i18n = deferredInstance("en");
+      setMockI18n(i18n);
+      setMockCookie("comvi_locale", "en");
+
+      const first = middleware({ params: {}, path: "/uk/admin", fullPath: "/uk/admin" });
+      await tick();
+      const second = middleware({ params: {}, path: "/plurals", fullPath: "/plurals" });
+      await tick();
+      i18n.resolve(0);
+      i18n.land(1);
+
+      expect(await first).toBeUndefined();
+      await second;
+    },
+  );
 
   it("a <NuxtLinkLocale locale> switch superseded by a navigation in the locale on screen records that locale", async () => {
     const i18n = deferredInstance("en");
