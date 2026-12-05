@@ -74,7 +74,7 @@ const RESERVED: Record<string, string> = {
 
 /**
  * The names no message param or tag may have, one list for `t()` and `<T>`: the
- * options of `t()` (and `default`, kept for a future one), the props of `<T>` and the
+ * options of `t()` (and the reserved `default`), the props of `<T>` and the
  * attributes React and Vue keep for themselves, which `<T>` cannot pass to a message.
  * `comvi check` reports the same names.
  */
