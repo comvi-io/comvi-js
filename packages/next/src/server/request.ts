@@ -16,13 +16,13 @@ export interface RequestI18n {
   g?: (locale: string, nss: string) => Promise<I18n>;
   /** Instances that have resolved, by namespace key: read without `use()`. */
   d: Map<string, I18n>;
-  /** A server hook has read the cell. */
-  u?: boolean;
   /**
-   * A later `getI18n()` named another locale, or another `createGetI18n()` helper: the error
-   * every server hook read throws from then on (the hooks read one locale per request).
+   * A later `getI18n()` named another locale (that locale) or another `createGetI18n()` helper
+   * (`""`): every server hook read throws from then on (the hooks read one locale per request).
    */
   x?: string;
+  /** Set by the first server hook read: the message of that error (`hooks.ts`). */
+  u?: (r: RequestI18n) => string;
 }
 
 export const request = cache((): RequestI18n => ({ d: new Map() }));
@@ -41,11 +41,8 @@ export const record = (locale: string, g: NonNullable<RequestI18n["g"]>): Reques
     r.l = locale;
     r.g = g;
   } else if (r.l !== locale || r.g !== g) {
-    r.x =
-      r.l !== locale
-        ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${locale}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. In a request that renders two locales, read each with the t of its own getI18n() call, or render the hooks in a "use client" component under its provider`
-        : `[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call`;
-    if (r.u) throw Error(r.x);
+    r.x = r.l !== locale ? locale : "";
+    if (r.u) throw Error(r.u(r));
   }
   return r;
 };

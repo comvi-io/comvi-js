@@ -31,12 +31,19 @@ const none = (name: string): never => {
   );
 };
 
+/** The error of a request whose `getI18n()` calls named two locales, or two helpers. */
+const two = (r: RequestI18n): string =>
+  r.x
+    ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${r.x}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. In a request that renders two locales, read each with the t of its own getI18n() call, or render the hooks in a "use client" component under its provider`
+    : `[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call`;
+
 /** The request's cell, read by a server hook: filled, and by one locale. */
 const cell = (name: string): RequestI18n => {
   const r = request();
   if (r.l === undefined) none(name);
-  if (r.x) throw Error(r.x);
-  r.u = true;
+  if (r.x !== undefined) throw Error(two(r));
+  // A later getI18n() of another locale or helper throws this from now on.
+  r.u = two;
   return r;
 };
 
@@ -80,14 +87,13 @@ const setLocale = (): never => {
 };
 
 /** `<T>` on the server: reads the request's instance of its `ns`, loading it if needed. */
-const read = ({
-  components: m,
-  ...p
-}: { i18nKey: string; ns?: string; components?: Record<string, TagComponent> } & Record<
-  string,
-  unknown
->) => {
-  components(m, p, createElement);
+const read = (
+  q: { i18nKey: string; ns?: string; components?: Record<string, TagComponent> } & Record<
+    string,
+    unknown
+  >,
+) => {
+  const p = components(q, createElement);
   const x = core(instance("<T>", p.ns));
   return node(x.tr(x.s(), p.i18nKey, p as never, p.ns, node));
 };

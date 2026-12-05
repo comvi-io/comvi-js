@@ -424,17 +424,16 @@ export type TComponent = [NsOf] extends [never]
     TComponentFor<ReactNode, 2, Readonly<Record<string, TagComponent>>>;
 
 /** `<T>`'s render: reads the message, never loads. */
-const read = ({
-  components: m,
-  ...p
-}: {
-  i18nKey: string;
-  ns?: string;
-  components?: Record<string, TagComponent>;
-} & Record<string, unknown>) => {
+const read = (
+  q: {
+    i18nKey: string;
+    ns?: string;
+    components?: Record<string, TagComponent>;
+  } & Record<string, unknown>,
+) => {
   // A tag name, a component, or `{ component, props }` (the core seam shared with the server
   // `<T>` of `@comvi/next`).
-  components(m, p, createElement);
+  const p = components(q, createElement);
   const [i, s] = useCtx();
   const x = core(i);
   // The props are the params: `ns`, `locale` and `markers` are per-call options the core
