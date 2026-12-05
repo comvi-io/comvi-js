@@ -70,7 +70,9 @@
  * and CI's `examples-e2e` job runs one `--only <framework> [--cdn]` shard per
  * runner whenever packages/, examples/ or this runner change.
  *
- * Production builds only. A development build's console warnings (an unknown
+ * Production builds only, but for step i: the SvelteKit recipe's first server render under
+ * `vite dev`, the one place a binding in development meets a core in production (`devCommand`
+ * in lib.mjs). A development build's console warnings (an unknown
  * key under `strict: "dev"`, which no example enables) are not observed here;
  * `packages/core/tests/dist/missing-key-warning.dist.test.ts` covers them
  * against the built dev and prod entries, with step `l`'s key. A `--dev` mode
@@ -111,6 +113,7 @@ import {
 import {
   CDN_CONTROL_STEPS,
   CDN_MARK,
+  DEV_SSR,
   F15_VARIANT,
   RECIPE_VARIANTS,
   STEPS,
@@ -121,6 +124,8 @@ import {
   cdnEnv,
   cdnVerdict,
   collectFindings,
+  devCommand,
+  devSsrVerdict,
   enforceSkipMatrix,
   fileDigest,
   freePort,
@@ -251,13 +256,18 @@ function waitForServer(
   });
 }
 
-/** Start the built app; the returned `stop()` kills its whole process group. */
-async function startServer(kind, dir, extraEnv, logFile) {
+/**
+ * Start the built app (or, with `dev`, the dev server); the returned `stop()` kills its whole
+ * process group.
+ */
+async function startServer(kind, dir, extraEnv, logFile, dev = false) {
   const port = await freePort();
-  const spec = serverCommand(kind, { dir, port, env: extraEnv });
+  const spec = dev
+    ? devCommand(kind, { dir, port })
+    : serverCommand(kind, { dir, port, env: extraEnv });
   const child = spawn(spec.command, spec.args, {
     cwd: dir,
-    env: childEnv(kind, { NODE_ENV: "production", ...spec.env }),
+    env: childEnv(kind, { NODE_ENV: dev ? "development" : "production", ...spec.env }),
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -683,6 +693,11 @@ async function recipePhases(ctx, result) {
       : { status: "fail", message: firstLine(tail(typecheck.output, 20)) };
   if (typecheck.status !== 0) console.error(`\n${example.name}: ${tail(typecheck.output, 40)}\n`);
 
+  result.steps.i =
+    kind === "sveltekit"
+      ? await devSsr(ctx)
+      : { status: "skip", message: "the dev-server step runs for SvelteKit only" };
+
   try {
     Object.assign(result.steps, await buildServeRun(ctx, "recipe", null));
     result.build = { status: "pass" };
@@ -718,6 +733,36 @@ async function recipePhases(ctx, result) {
     } catch (error) {
       failSteps(result, example, steps, error);
     }
+  }
+}
+
+/**
+ * Step i: the copy as installed, under its dev server, answers its first server render. A
+ * dev server pairs builds no built app pairs (see `devCommand`).
+ */
+async function devSsr({ kind, target, log, example }) {
+  log("dev server…");
+  let server;
+  try {
+    server = await startServer(kind, target, {}, path.join(target, "e2e-server-dev.log"), true);
+    const { status, body } = await new Promise((resolve, reject) => {
+      const request = http.get(`${server.baseUrl}${DEV_SSR.path}`, (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, body: text }));
+      });
+      request.on("error", reject);
+      request.setTimeout(60_000, () => request.destroy(new Error("no answer within 60s")));
+    });
+    const verdict = devSsrVerdict(status, body);
+    if (verdict.status === "fail") console.error(`\n${example.name} (dev): ${verdict.message}\n`);
+    return verdict;
+  } catch (error) {
+    console.error(`\n${example.name} (dev): ${tail(error.message, 40)}\n`);
+    return { status: "fail", message: firstLine(error.message) };
+  } finally {
+    await server?.stop();
   }
 }
 

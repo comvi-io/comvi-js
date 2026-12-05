@@ -447,7 +447,9 @@ export const useI18n: {
   if (g) {
     // Development: until the mount (an async sibling in `Suspense` may delay it), reads of
     // `n` are not idle ones.
-    if (__DEV__) x.p!(n);
+    // Only the core's development build defines `p`: a development binding may run on the
+    // production core (a dev server that processes the binding and leaves the core external).
+    if (__DEV__) x.p?.(n);
     // In a server render (its context is provided) the request's instance holds it at once
     // (a server never unmounts: the instance dies with the request), so `handover()` carries
     // it even when its catalog was in place (inline); the render waits only while it loads —

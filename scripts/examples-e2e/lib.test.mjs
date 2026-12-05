@@ -32,6 +32,9 @@ import {
   cdnRoute,
   cdnVerdict,
   collectFindings,
+  DEV_SSR,
+  devCommand,
+  devSsrVerdict,
   enforceSkipMatrix,
   freePort,
   nuxtCatalogChunks,
@@ -384,6 +387,25 @@ test("cdnEnv: one variable per kind, and an unknown kind is an error", () => {
 
 // ── servers ────────────────────────────────────────────────────────────────
 
+test("devCommand: the SvelteKit reader's `vite dev`, on the chosen port; no other kind", () => {
+  const kit = devCommand("sveltekit", { dir: "/x", port: 4010 });
+  assert.equal(kit.command, path.join("/x", "node_modules", ".bin", "vite"));
+  assert.deepEqual(kit.args, ["dev", "--host", "127.0.0.1", "--port", "4010", "--strictPort"]);
+  assert.throws(() => devCommand("solidstart", { dir: "/x", port: 4011 }), /no dev command/);
+});
+
+test("devSsrVerdict: 200 with the Ukrainian sentence passes; a 500 or a page without it fails", () => {
+  assert.deepEqual(devSsrVerdict(200, `<p>${DEV_SSR.text} Раді бачити знову.</p>`), {
+    status: "pass",
+  });
+  const crashed = devSsrVerdict(500, '{"message":"x.p is not a function"}');
+  assert.equal(crashed.status, "fail");
+  assert.match(crashed.message, /^GET \/uk answered 500: .*x\.p is not a function/);
+  const untranslated = devSsrVerdict(200, "<p>greeting.hello</p>");
+  assert.equal(untranslated.status, "fail");
+  assert.match(untranslated.message, /without/);
+});
+
 test("serverCommand: a reader's command per kind, on the chosen port", () => {
   const vite = serverCommand("vite", { dir: "/x", port: 4000 });
   assert.equal(vite.command, path.join("/x", "node_modules", ".bin", "vite"));
@@ -613,7 +635,7 @@ test("allPassed: an SSR recipe is judged on its own steps", () => {
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, e2: undefined } }]), false);
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, f: { status: "fail" } } }]), false);
   assert.equal(allowedSkips({ kind: "sveltekit", cdn: false }).size, 0);
-  assert.deepEqual([...allowedSkips({ kind: "solidstart", cdn: false })], ["h4"]);
+  assert.deepEqual([...allowedSkips({ kind: "solidstart", cdn: false })], ["h4", "i"]);
 });
 
 test("allPassed: skips are fine, failures and unreached steps are not", () => {

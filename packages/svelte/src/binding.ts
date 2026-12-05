@@ -384,7 +384,9 @@ export const useI18n: {
   const x = core(i);
   const n = ns || "default";
   // Development: until the mount, reads of `n` are not idle ones.
-  if (DEV) x.p!(n);
+  // Only the core's development build defines `p`: a development binding may run on the
+  // production core (a dev server that processes the binding and leaves the core external).
+  if (DEV) x.p?.(n);
   // Once released, `isFetching` is a load in flight only: no hold of this one will load `n`, so a
   // result kept after the destroy is not loading forever.
   let u = 0;
