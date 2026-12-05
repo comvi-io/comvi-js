@@ -3366,3 +3366,95 @@ Budgets of the two rows over theirs, measured on the tip: ceil(measured × 1.05)
 `fw-next-middleware-edge` 6,589 B → 6,919 and `fw-nuxt-client-domains-nomap` 15,934 B → 16,731;
 both baselines move to the tip's measurement (2026-12-05). No other row's budget or baseline
 changed: one sweep of every row happens on the release commit.
+
+## 2026-12-06 — release sweep (`release/0.8-p-size`, built from `b624e3b4`), Node v24.22.1
+
+The one sweep of every row on the release commit that the previous entry promised. ONE run of
+`node scripts/size-check.mjs` on a build of `b624e3b4` (Node v24.22.1, `pnpm install
+--frozen-lockfile`, `pnpm build`); every row was green on its budget as recorded before this
+entry, and every figure below comes from that run. Each row's baseline is its measurement,
+`gzipBudgetBytes = min(ceilingBytes, ceil(baseline × 1.05))`. A row whose own ceiling tracked its
+budget (every row that had `ceiling = budget` in its note) moves both together. Four rows measured
+the same bytes as their recorded baseline and keep it, with its date: `core-locale` (584 B),
+`core-devtools` (663 B), `fw-next-middleware-edge` (6,589 B) and `fw-nuxt-i18n` (739 B). The two
+budgets marked provisional in the previous entries (`fw-next-middleware-edge`,
+`fw-nuxt-client-domains-nomap`) now carry a measured baseline instead of the provisional wording
+(6,589 B and 16,382 B).
+
+`core-compile` is the one row where the 5 % rule does not set the budget: its measurement is 1,956
+B, equal to its previous budget, and ceil(1,956 × 1.05) = 2,054 is over the design ceiling of
+2,000 B, which only the owner raises. Its budget is the ceiling (2,000 B): 44 B of headroom, against 270 to 1,749 B on the
+rows whose ceiling moved with the sweep.
+
+What moved, before (the recorded baselines, dated 2026-11-26 to 2026-12-05) → after (this run):
+
+- Core rows, +1 to +94 B: `core-compile` 1,862 → 1,956, `core-negotiate` 496 → 497, `core-icu`
+  5,353 → 5,391, `core-icu-cdn` 5,818 → 5,876, `core-icu-cdn-store` 5,986 → 6,056, `core-icu-api`
+  6,385 → 6,453, `core-icu-devtools` 5,820 → 5,853, `core-format` 6,048 → 6,090, `core-plugins`
+  5,945 → 6,034.
+- Binding rows on the CDN path and the root: `react-icu-cdn` 6,549 → 6,625, `vue-icu-cdn` 6,668 →
+  6,730, `solid-icu-cdn` 6,828 → 6,859, `svelte-icu-cdn` 7,368 → 7,452, the three
+  `fw-*-root-create-only` rows 5,357 → 5,391 (all +0 over `core-icu`).
+- Framework default and full-composite rows, +33 to +294 B: `fw-react-default` 5,987 → 6,110,
+  `fw-react-full-composite` 9,219 → 9,422, `fw-solid-default` 6,311 → 6,344,
+  `fw-solid-full-composite` 8,873 → 9,067, `fw-svelte-default` 6,707 → 6,933,
+  `fw-svelte-full-composite` 9,487 → 9,682, `fw-svelte-format` 6,426 → 6,491, `fw-vue-default` 5,918
+  → 6,212, `fw-vue-full-composite` 8,852 → 9,019.
+- Next rows, +43 to +394 B: `fw-next-server-default-loader` 6,242 → 6,285, `fw-next-client-default`
+  9,069 → 9,463, `fw-next-client-map` 11,913 → 12,304, `fw-next-client-domains` 14,229 → 14,477,
+  `fw-next-plugin-node` 12,403 → 12,722, `fw-next-proxy-node` 11,663 → 11,924,
+  `fw-next-middleware-edge-plugins` 7,477 → 7,765.
+- Nuxt rows, +394 to +1,587 B: `fw-nuxt-client` 14,915 → 15,439, `fw-nuxt-client-map` 18,614 →
+  19,491, `fw-nuxt-client-domains` 19,525 → 20,334, `fw-nuxt-client-domains-nomap` 15,934 →
+  16,382, `fw-nuxt-server` 15,561 → 15,955, `fw-nuxt-server-map` 19,437 → 20,032,
+  `fw-nuxt-server-domains` 20,930 → 21,542, `fw-nuxt-server-domains-nomap` 18,190 → 18,584,
+  `fw-nuxt-module` 33,379 → 34,966.
+
+The previous entry measured a tip of `4074649b`; the rows its table lists, against that tip, are now
+(`4074649b..b624e3b4` is 109 commits): `fw-nuxt-module` 34,762 → 34,966 (+204), `fw-nuxt-client`
+14,996 → 15,439 (+443), `fw-nuxt-client-domains` 19,916 → 20,334 (+418), `fw-nuxt-client-map`
+19,041 → 19,491 (+450), `fw-nuxt-client-domains-nomap` 15,934 → 16,382 (+448), `fw-nuxt-server`
+15,808 → 15,955 (+147), `fw-nuxt-server-map` 19,846 → 20,032 (+186), `fw-nuxt-server-domains`
+21,385 → 21,542 (+157), `fw-nuxt-server-domains-nomap` 18,435 → 18,584 (+149), `core-plugins`
+5,935 → 6,034 (+99), `core-format` 6,057 → 6,090 (+33), `fw-svelte-format` 6,459 → 6,491 (+32),
+`fw-next-client-domains` 14,451 → 14,477 (+26), `fw-react-full-composite` 9,333 → 9,422 (+89),
+`fw-solid-full-composite` 8,979 → 9,067 (+88), `fw-svelte-full-composite` 9,538 → 9,682 (+144),
+`fw-vue-full-composite` 8,946 → 9,019 (+73), `fw-next-middleware-edge-plugins` 7,765 → 7,765
+(0). The remaining rows were not re-derived at that tip, so their movement is against the older
+recorded baselines and includes the rounds those baselines predate (the entries of 2026-12-02 to
+2026-12-05).
+
+What the movement comes from, by what `git log` shows between `4074649b` and `b624e3b4`
+(behaviour, by the files the commits touch):
+
+- The Nuxt route middleware that ends a superseded locale switch as cancelled, for a link, a
+  replace and Back or Forward, and keeps the cookie of the newer navigation
+  (`runtime/middleware/i18n.global.ts`, `start.global.ts`, `plugin.ts`, `transit.ts`); one route
+  record per transit prefix and route records for the redirect-only locale URLs (`routes.ts`,
+  `module.ts`); `setLocale()` navigating to the page's URL under a prefix mode, and going to the
+  page on screen when the new locale has no URL for it (`utils/target.ts`, `useSwitchLocalePath.ts`,
+  `i18n.ts`). The Nuxt client and server rows carry these; `fw-nuxt-module` also carries the
+  page-meta check that reads only a `.vue` page's script blocks and skips a commented-out call
+  (`routes.ts`, `module.ts`).
+- `applyHandover()` in the Svelte binding (`handover.ts`, `index.ts`) and the Svelte upper-bound
+  fixture now importing it: `fw-svelte-full-composite` and the Svelte rows that import the binding
+  root.
+- The first-paint gate in React and Solid waiting for the locale switch a plugin makes
+  (`react/src/binding.ts`, `solid/src/binding.ts`): the React and Solid rows; the core keeps a
+  plugin-switch mark that a destroyed instance clears (`core/src/instance.ts`, `plugins.ts`):
+  `core-plugins` and every row that composes `detect()`.
+- `performance.now()` in the catalog store instead of `Date.now()` (`core/src/cdn.ts`), the latest
+  `setLocale()` call kept on the internal seam and later taken off it again (`instance.ts`), and
+  corrected `detect()` option and development messages (`plugins.ts`, `types.ts`): the core rows
+  that carry them.
+- The Next client's object-href handling (`next/src/routing/utils.ts`, `hooks.ts`): the Next rows.
+
+One sweep gives totals, not per-feature attribution: no piece above was measured on its own, and
+the movement of a row since its older baseline also holds the earlier rounds. Anchor rows, before →
+after (baseline, budget): `core-icu` 5,353 → 5,391 (5,621 → 5,661); `core-icu-cdn` 5,818 → 5,876
+(6,109 → 6,170); `react-icu-cdn` 6,549 → 6,625 (6,877 → 6,957); `fw-nuxt-module` 33,379 → 34,966
+(35,048 → 36,715). No row is over its budget; the caps over a core row did not move, since every
+measured delta fits (`core-icu-devtools` +462 of 491 over `core-icu`; `react-icu-cdn` +749 of 753,
+`vue-icu-cdn` +854 of 878, `solid-icu-cdn` +983 of 1,029, `svelte-icu-cdn` +1,576 of 1,613 over
+`core-icu-cdn`; the three `fw-*-root-create-only` rows +0 of 5 over `core-icu`). No figure in
+`docs/design/`, a README or `.github/release-notes/` quotes a baseline this sweep changes.
