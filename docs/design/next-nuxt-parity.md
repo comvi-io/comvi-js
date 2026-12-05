@@ -41,7 +41,7 @@ brings it. A name is not shared when the meaning differs.
 
 ### Shared, with one implementation
 
-- **Routing primitives.** `extractLocaleFromPath`, `stripLocalePrefix`, `buildLocalizedPath`,
+- **Routing primitives.** `extractLocaleFromPath`, `stripLocalePrefix`, `formatUrl`, `finishUrl`,
   `splitPathAndSuffix`, `setQueryParamInSuffix`: segment-based locale matching, trailing-slash
   preservation, the `pathnames` slug lookup.
 - **`Accept-Language` matching.** One `resolveAcceptLanguage`, whose rules are written out at the
@@ -213,7 +213,8 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - Next has no build-time view of the request's host in the browser: the server
     `<I18nProvider>` reads the domain the middleware hands over (`x-comvi-domain`: a token, the configured host of the request's domain or `""`, mapped back to `routing.domains` on the server, never parsed for a scheme or an authority) and gives the browser a table of destinations, data only, so the
     server HTML and the hydrated page agree and the browser ships no domains code. A page under it
-    renders per request with domains (named limit). Nuxt reads `Host` (`X-Forwarded-Host` with
+    renders per request when a locale is listed by two domains (named limit); with every locale on
+    one domain the provider reads no request. Nuxt reads `Host` (`X-Forwarded-Host` with
     `trustForwardedHost`) on the server, keeps the matched configured domain (or `""`) and hands it
     to the browser in the payload; `useRequestURL()` gives development's protocol only.
   - The routing object carries `use` (functions): `<I18nProvider routing>` hands the browser the
@@ -224,8 +225,10 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - `getPathname`, `createRedirect` take `domain` (the request's host) on the server; a locale that
     domain serves gets a relative URL; without `domain`, or with a host that is no configured
     domain, each locale's home, absolute.
-  - `alternateLinks`' `origin` (middleware-only) is checked in development only: `next build`
-    never evaluates the middleware. `output: "export"` with domains is `domain_static`, the
+  - `alternateLinks`' `origin` (middleware-only) is checked in development by `checkUse`; in
+    production the middleware throws `link_origin` at creation when there are no `domains` and
+    the origin is missing or not an origin (the same `isSiteOrigin` rule); `next build` never
+    evaluates the middleware. `output: "export"` with domains is `domain_static`, the
     shared code Nuxt's `nuxt generate` with domains throws too (the command named in the message).
 
 - **How domains and `alternateLinks` are switched on (owner, 2026-11-30)**, the one permanent
@@ -295,8 +298,9 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   `<NuxtLinkLocale locale>`) records the default locale.
 - **`withComvi()` refuses next.config `i18n`** (the Pages Router option): Next only; Nuxt has
   no such second configuration place.
-- **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and the link helpers
-  build the URL of an unknown locale as given, with a warning in production too. Nuxt:
+- **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and `getPathname`
+  and `getAlternates` build the URL of an unknown locale as given, with a warning in production
+  too; `useSwitchLocalePath()` gives `""` and `redirect` throws `unknown_locale`. Nuxt:
   `useLocalePath()`, `useSwitchLocalePath()` and `<NuxtLinkLocale locale>` give no URL (`""`, an
   inert link) for a locale outside `locales`, with a warning in development; the server's
   `useTranslation()` throws a `RangeError`.
@@ -317,7 +321,9 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   listed in the README), never at production runtime; `createMiddleware` and the browser in
   development only. Options only the middleware sees
   (`localeDetection.*`, `detectLocale`, `use`) and a raw config passed straight to
-  `createMiddleware` are therefore checked in development only. Nuxt: at module build; every
+  `createMiddleware` are therefore checked in development only, except `use_missing` (domains
+  data without the plugin) and `link_origin` (no usable origin, no domains), which
+  `createMiddleware` throws in every build. Nuxt: at module build; every
   option is baked into the build (the module writes no runtime config, and setting
   `runtimeConfig.public.comvi` is a build error), so the environment cannot change one.
 - **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in both (a
@@ -424,7 +430,7 @@ by naming its old cookie: `localeCookie: { name: "NEXT_LOCALE" }` from next-intl
 ## Where it lives
 
 - the shared primitives, `resolveAcceptLanguage`, `normalizeRoutingOptions`,
-  `checkRoutingOptions`, `validatePathnames`, `resolvePathname`, `selectLocale`, the error table
+  `checkRoutingOptions`, `validatePathnames`, `resolvePath`, `selectLocale`, the error table
   `ROUTING_ERRORS` and the allowed-key lists — `packages/locale-routing/src/index.ts`
 - the vendored copy and its parity gate — `packages/nuxt/src/runtime/_vendor/locale-routing.ts`,
   `packages/nuxt/scripts/vendor-locale-routing.mjs`, `packages/nuxt/tests/vendor-parity.test.ts`
