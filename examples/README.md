@@ -121,7 +121,7 @@ export default defineConfig({
 });
 ```
 
-The file is generated, so it is not committed. `npm run typecheck` writes the same bytes with
+The file is generated, so it is not committed. Outside Nuxt, `npm run typecheck` writes the same bytes with
 `comvi typegen --from src/locales --source-locale en` first, so it checks a fresh clone too.
 
 ### A failed load

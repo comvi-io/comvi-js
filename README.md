@@ -74,7 +74,7 @@ npm install @comvi/core
 | Solid              | `@comvi/solid`  | `solid-js`        | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
 | Vanilla JavaScript | `@comvi/core`   | none              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
 
-The packages are ESM-only and released together, so install the same version of every
+The packages are ESM-only (`@comvi/next/plugin` also has a CommonJS build for `next.config.js`) and released together, so install the same version of every
 `@comvi/*` package. With two copies of `@comvi/core` in one app nothing fails at import: an error
 that names both versions is thrown when an instance created by one copy reaches code of the other
 (a binding, or `@comvi/core/format`). Every package needs Node 22 or newer. An example that does not open in StackBlitz
@@ -132,14 +132,18 @@ the instance's `loader`, in `src/main.tsx`:
 
 ```tsx title="src/main.tsx" check=group=connect-comvi-react-1
 import { createRoot } from "react-dom/client";
-import { createI18n, I18nProvider, cdn } from "@comvi/react";
-import App from "./App";
+import { createI18n, I18nProvider, cdn, useI18n } from "@comvi/react";
 
 const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
   loader: cdn("https://cdn.comvi.io/<project-token>"),
 });
+
+function App() {
+  const { t } = useI18n();
+  return <h1>{t("greeting", { name: "Alice" })}</h1>;
+}
 
 createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n} loading={<div className="spinner" />}>
@@ -174,27 +178,23 @@ while the CDN answers, a key that only the spare has renders as a key
 | [`@comvi/vite-plugin`](packages/vite-plugin) | Generate the `Catalogs` types from local JSON at dev/build                       | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
 | [`@comvi/cli`](packages/cli)                 | Pull, push, check and generate types from the terminal                           | [Comvi CLI](https://comvi.io/docs/cli)                                    |
 
-## Compatibility promise
+## Public API
 
-From 1.0, a release changes its major version for any break of what this section covers.
-
-- **Covered:** the names each package exports from its root and from the subpaths its README
+- **Public:** the names each package exports from its root and from the subpaths its README
   documents, with their types; option names and the values they accept; error codes
   (`error.code`, the codes the routing errors carry, the CLI's exit codes); the cookie name
   `comvi_locale`, the query parameter, and the headers the READMEs document.
 - **Open unions:** a union of codes or values (`I18nErrorCode`, routing error codes, detection
-  sources, `localePrefix` modes, redirect statuses) may gain a member in a minor release. Give an
-  exhaustive `switch` over one a `default` branch.
-- **Not covered:** the text of an error or warning (match the code, not the sentence); the
-  `/internal` subpaths, which change in any release; the browser extension's protocol
+  sources, `localePrefix` modes, redirect statuses) is open: give an exhaustive
+  `switch` over one a `default` branch.
+- **Not public:** the text of an error or warning (match the code, not the sentence); the
+  `/internal` subpaths, which an app never imports; the browser extension's protocol
   (`window.__COMVI__` and the types of `@comvi/core/devtools` other than `devtools()`); anything
   the READMEs do not document.
 - **Supported versions:** Node 22 or newer; React 18 and 19 (`@comvi/next`: Next.js
   `^15.5.29 || ^16.4.5` with React 19.0 or newer, App Router); Vue 3.5 or newer; Nuxt
   `^3.12.3 || ^4.0.0`; Svelte 5.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
   `@comvi/vite-plugin`. The declarations are checked with TypeScript 6.0.
-- **Deprecation after 1.0:** a public name or option to be removed is marked `@deprecated` and
-  warned about in development for at least one minor release before the next major removes it.
 
 Security reports: [SECURITY.md](SECURITY.md).
 
