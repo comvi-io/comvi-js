@@ -49,7 +49,7 @@ most `src/**/*` setups already cover it.
 Commit the generated file. The plugin writes it when `vite dev` starts or `vite build` runs, so a
 type check that runs earlier (`tsc -b && vite build`, `vue-tsc`, `svelte-check`, CI on a fresh
 clone) finds no file, and without it `t()` accepts any key: the check passes. To keep the file out
-of git, write it before the type check with `@comvi/cli`:
+of git, install `@comvi/cli` as a dev dependency and write it before the type check:
 `npx comvi typegen --from ./src/locales --source-locale en`. In CI,
 `npx comvi typegen --from ./src/locales --source-locale en --check` writes nothing and exits `1`
 when the file is missing or outdated.
