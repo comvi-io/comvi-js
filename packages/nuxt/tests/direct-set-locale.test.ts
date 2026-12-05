@@ -33,11 +33,12 @@ import {
   setRouterOverride,
 } from "./mocks/nuxt-app";
 import { setComviOptions } from "./mocks/comvi-options";
+import { setHosts } from "./mocks/comvi-hosts";
 import { setPathnames } from "./mocks/comvi-pathnames";
 import { generateRoutes } from "../src/routes";
 import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 import type { NuxtPage } from "@nuxt/schema";
-import { useCookie, useNuxtApp } from "#app";
+import { useCookie, useNuxtApp, useState } from "#app";
 
 vi.unmock("../src/runtime/utils/locale");
 
@@ -555,6 +556,62 @@ describe.each(LIBS)(
         },
       );
     });
+
+    // A page middleware of the app (after the module's) that applies a stored locale: the
+    // instance's own switch, as in an app's middleware before the module's.
+    it.each(["always", "as-needed"] as const)(
+      "%s: a call awaited in a page's own middleware: the text and the cookie, no navigation, no hang",
+      async (mode) => {
+        const calls: unknown[] = [];
+        let runs = 0;
+        const s = await stand(lib, mode, {
+          after: async (to) => {
+            if (!to.path.endsWith("/account")) return;
+            // Counted on entry: bounds the run where each call starts a navigation.
+            if (++runs > 5) return;
+            calls.push(await s.i18n.setLocale("de"));
+          },
+        });
+        const ended = await s.router.push(landOf(mode, "en", "account"));
+        await settle();
+        expect([runs, calls, ended, s.ends, s.look(), s.writes()]).toEqual([
+          1,
+          [undefined],
+          undefined,
+          [`${landOf(mode, "en", "account")}:ok`],
+          { ...shown(mode, "de", "account"), url: landOf(mode, "en", "account") },
+          ["de"],
+        ]);
+      },
+    );
+
+    // With `comvi.domains` a locale another host serves has its URL on that host.
+    it.each(["always", "as-needed"] as const)(
+      "%s: a call to a locale another domain serves is a document load of that host's URL",
+      async (mode) => {
+        setHosts(
+          {
+            domains: [
+              { domain: "a.test", defaultLocale: "en", locales: ["en", "fr", "uk"] },
+              { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+            ],
+          },
+          false,
+        );
+        useState("comvi:host", () => "a.test");
+        const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+        const s = await stand(lib, mode);
+        const push = vi.spyOn(s.router, "push");
+        expect(await s.i18n.setLocale("de")).toBeUndefined();
+        await settle();
+        expect([assign.mock.calls, push.mock.calls.length, s.ends, s.look().locale]).toEqual([
+          [["https://b.test/de/home"]],
+          0,
+          [],
+          "en",
+        ]);
+      },
+    );
 
     it("`localeCookie: false`: the URL follows the call's locale all the same, and no cookie is touched", async () => {
       const fr = gate();
