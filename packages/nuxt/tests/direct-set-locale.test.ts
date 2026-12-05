@@ -33,6 +33,10 @@ import {
   setRouterOverride,
 } from "./mocks/nuxt-app";
 import { setComviOptions } from "./mocks/comvi-options";
+import { setPathnames } from "./mocks/comvi-pathnames";
+import { generateRoutes } from "../src/routes";
+import type { PathnamesMap } from "../src/runtime/_vendor/locale-routing";
+import type { NuxtPage } from "@nuxt/schema";
 import { useCookie, useNuxtApp } from "#app";
 
 vi.unmock("../src/runtime/utils/locale");
@@ -100,6 +104,14 @@ async function stand(
     before?: NavigationGuardWithThis<undefined>;
     /** `useRoute()` keeps the old route after a navigation (Nuxt moves it once the page rendered). */
     lagRoute?: boolean;
+    /** Page records instead of the mode's, and the map the module would write for them. */
+    pages?: {
+      routes: RouteRecordRaw[];
+      map: PathnamesMap;
+      names: [string, [string, string, string]][];
+    };
+    /** The page the stand starts on (default: en's home). */
+    at?: string;
   } = {},
 ) {
   mockRuntimeConfig.public.comvi.locales = LOCALES;
@@ -124,10 +136,14 @@ async function stand(
     isHydrating?: boolean;
   };
   if (o.hydrating) nuxtApp.isHydrating = true;
-  const router = lib.createRouter({ history: lib.createMemoryHistory(), routes: routesOf(mode) });
+  if (o.pages) setPathnames(o.pages.map, { unprefixed: [], names: o.pages.names });
+  const router = lib.createRouter({
+    history: lib.createMemoryHistory(),
+    routes: o.pages ? o.pages.routes : routesOf(mode),
+  });
   setRouterOverride(router);
   setNavigateToRouter(router);
-  const path = landOf(mode, "en", "home");
+  const path = o.at ?? landOf(mode, "en", "home");
   window.history.replaceState({}, "", path);
   const plugin = (await import("../src/runtime/plugin")).default;
   const { provide } = (await plugin.setup(nuxtApp as never)) as { provide: { i18n: VueI18n } };
@@ -156,7 +172,18 @@ async function stand(
     if (!failure && !o.lagRoute) setMockRoute({ path: to.path, fullPath: to.fullPath });
   });
   router.onError(() => delete nuxtApp._processingMiddleware);
-  setMockRoute({ path, fullPath: path });
+  const r = router.currentRoute.value;
+  setMockRoute(
+    o.pages
+      ? {
+          name: String(r.name),
+          path: r.path,
+          fullPath: r.fullPath,
+          params: {},
+          matched: r.matched as never,
+        }
+      : { path, fullPath: path },
+  );
   const from = o.noCookie ? 0 : getMockCookieWrites("comvi_locale").length;
   return {
     router,
@@ -449,6 +476,50 @@ describe.each(LIBS)(
         await settle();
         expect(s.look()).toEqual(shown(mode, "fr", "account"));
       });
+    });
+
+    // A page with no URL in the new locale: switched off there by the map, or outside i18n.
+    describe.each(["always", "as-needed"] as const)("no URL in the locale, %s", (mode) => {
+      const MAP: PathnamesMap = { "/promo": { de: false }, "/internal": false };
+      // The module's table for three pages, as the router gets it (records with their meta).
+      const pages = () => {
+        const list: NuxtPage[] = [
+          { name: "home", path: "/home" },
+          { name: "promo", path: "/promo" },
+          { name: "internal", path: "/internal" },
+        ];
+        const { map, tables } = generateRoutes(
+          list,
+          { pathnames: MAP, locales: LOCALES, defaultLocale: "en", localePrefix: mode },
+          {},
+        );
+        const routes = list.map(
+          (r) => ({ path: r.path, name: r.name, meta: r.meta, component: Stub }) as RouteRecordRaw,
+        );
+        return { map: structuredClone(map), names: tables.names, routes };
+      };
+      it.each(["/promo", "/internal"])(
+        "on %s (outside i18n, or switched off in de): the text and the cookie change, the URL stays, no throw",
+        async (page) => {
+          const p = pages();
+          const s = await stand(lib, mode, {
+            pages: p,
+            at: page === "/internal" ? page : landOf(mode, "en", "promo"),
+          });
+          expect(await s.i18n.setLocale("de")).toBeUndefined();
+          await settle();
+          expect([s.look(), s.writes(), s.ends]).toEqual([
+            {
+              url: page === "/internal" ? page : landOf(mode, "en", "promo"),
+              locale: "de",
+              text: "hello-de",
+              cookie: "de",
+            },
+            ["de"],
+            [],
+          ]);
+        },
+      );
     });
 
     it("`localeCookie: false`: the URL follows the call's locale all the same, and no cookie is touched", async () => {
