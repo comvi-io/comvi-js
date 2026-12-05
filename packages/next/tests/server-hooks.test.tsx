@@ -1,0 +1,233 @@
+// @vitest-environment node
+/**
+ * The server build's `useI18n()`, `useLocale()` and `<T>`: they read the locale and the instances
+ * that the request's `getI18n()` recorded. React's `cache()` is replaced by a per-request memo the
+ * test opens (as in getI18n.test.tsx); the real `cache()`, the RSC render order, the static build
+ * and the hydration are proven by the Next apps of `scripts/test-apps-smoke`, not here.
+ */
+import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
+import { createElement, type ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const scope = vi.hoisted(() => ({ memo: new Map<unknown, Map<string, unknown>>() }));
+vi.mock("react", async (orig) => {
+  const react = await orig<typeof import("react")>();
+  return {
+    ...react,
+    cache: <A extends unknown[], R>(fn: (...a: A) => R) => {
+      return (...args: A): R => {
+        let m = scope.memo.get(fn);
+        if (!m) scope.memo.set(fn, (m = new Map()));
+        const k = JSON.stringify(args);
+        if (!m.has(k)) m.set(k, fn(...args));
+        return m.get(k) as R;
+      };
+    },
+  };
+});
+vi.mock("next/headers", () => ({ headers: async () => ({ get: () => null }) }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+
+const server = await import("../src/index.server");
+const { createGetI18n, useI18n, useLocale, T } = server as unknown as {
+  createGetI18n: typeof import("../src/index.server").createGetI18n;
+  useI18n: (ns?: string) => {
+    t: (k: string, p?: object) => unknown;
+    T: (p: object) => unknown;
+    locale: string;
+    dir: string;
+    isReady: boolean;
+    isLoading: boolean;
+    isFetching: boolean;
+    setLocale: (l: string) => unknown;
+    i18n: unknown;
+  };
+  useLocale: () => string;
+  T: (p: object) => unknown;
+};
+
+const CATALOGS: Record<string, Record<string, string>> = {
+  "en:default": { hi: "Hello, {name}!", terms: "Read <link><b>the terms</b></link>." },
+  "uk:default": { hi: "Привіт, {name}!", terms: "Прочитайте <link><b>умови</b></link>." },
+  "en:admin": { title: "Admin" },
+  "uk:admin": { title: "Адмін" },
+};
+let asked: string[] = [];
+const options = {
+  locales: ["en", "uk"],
+  defaultLocale: "en",
+  fallbackLocale: "en",
+  timeZone: "UTC",
+  loader: async (locale: string, ns: string) => {
+    asked.push(`${locale}:${ns}`);
+    const c = CATALOGS[`${locale}:${ns}`];
+    if (!c) throw new Error("404");
+    return c;
+  },
+  onError: () => {},
+};
+const getI18n = createGetI18n(options);
+const html = (n: unknown) => renderToStaticMarkup(createElement("p", null, n as ReactElement));
+
+const NONE =
+  'in a Server Component reads the locale of this request\'s getI18n() call, and none has run before this component: call `await getI18n({ locale })` in the page or layout that renders it (a page and its layout render independently), or add "use client" at the top of this file. In a "use cache" function, call it in that function: it has a scope of its own';
+
+beforeEach(() => {
+  scope.memo = new Map();
+  asked = [];
+});
+
+describe("before any getI18n() of the request", () => {
+  it.each(["useI18n", "useLocale"] as const)("%s throws what to call", (name) => {
+    expect(() => (name === "useI18n" ? useI18n() : useLocale())).toThrow(
+      `[@comvi/next] \`${name}\` ${NONE}`,
+    );
+  });
+  it("<T> throws the same, naming <T>", () => {
+    expect(() => T({ i18nKey: "hi" })).toThrow(`[@comvi/next] \`<T>\` ${NONE}`);
+  });
+  it("a new request starts empty", async () => {
+    await getI18n({ locale: "uk" });
+    expect(useLocale()).toBe("uk");
+    scope.memo = new Map();
+    expect(() => useLocale()).toThrow(NONE);
+  });
+});
+
+describe("after getI18n({ locale })", () => {
+  it("useI18n(): t, locale, dir, i18n and the flags of a finished server render", async () => {
+    const { i18n } = await getI18n({ locale: "uk" });
+    const r = useI18n();
+    expect(r.t("hi", { name: "Ada" })).toBe("Привіт, Ada!");
+    expect([r.locale, r.dir, r.isReady, r.isLoading, r.isFetching]).toEqual([
+      "uk",
+      "ltr",
+      true,
+      false,
+      false,
+    ]);
+    expect(r.i18n).toBe(i18n);
+    expect(useLocale()).toBe("uk");
+  });
+
+  it("setLocale() throws: the locale is the URL's", async () => {
+    await getI18n({ locale: "uk" });
+    expect(() => useI18n().setLocale("en")).toThrow(
+      "[@comvi/next] setLocale() in a Server Component: the locale is the URL's. Navigate to switch it (<Link locale>, useLocalizedRouter() in a Client Component)",
+    );
+  });
+
+  it("<T>: a tag by a prop, by components, and the bound <T>", async () => {
+    await getI18n({ locale: "uk" });
+    expect(
+      html(T({ i18nKey: "terms", link: (c: never) => createElement("a", { href: "/t" }, c) })),
+    ).toBe('<p>Прочитайте <a href="/t">умови</a>.</p>');
+    expect(
+      html(
+        T({
+          i18nKey: "terms",
+          components: { link: { component: "a", props: { href: "/x" } }, b: "strong" },
+        }),
+      ),
+    ).toBe('<p>Прочитайте <a href="/x"><strong>умови</strong></a>.</p>');
+    expect(html(useI18n().T({ i18nKey: "hi", name: "Ada" }))).toBe("<p>Привіт, Ada!</p>");
+  });
+
+  it("a namespace the request loaded reads without use()", async () => {
+    await getI18n({ locale: "en", ns: "admin" });
+    expect(useI18n("admin").t("title")).toBe("Admin");
+    expect(html(T({ i18nKey: "title", ns: "admin" }))).toBe("<p>Admin</p>");
+  });
+
+  it("an instance with more namespaces serves each of them without use()", async () => {
+    await getI18n({ locale: "uk", ns: ["admin", "default"] });
+    expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
+    expect(useI18n("admin").t("title")).toBe("Адмін");
+  });
+
+  it("isReady is false for a namespace whose load failed (the key renders)", async () => {
+    await getI18n({ locale: "en", ns: "missing" });
+    const r = useI18n("missing");
+    expect([r.isReady, r.isLoading, r.isFetching, r.t("x")]).toEqual([false, false, false, "x"]);
+  });
+
+  it("a namespace not loaded, in a non-async component: loaded once, through the request's loads", async () => {
+    await getI18n({ locale: "uk" });
+    const Account = () => createElement("b", null, useI18n("admin").t("title") as string);
+    const NsT = () => T({ i18nKey: "title", ns: "admin" }) as ReactElement;
+    const { prelude } = await prerender(
+      createElement("p", null, createElement(Account), createElement(NsT)),
+    );
+    expect((await new Response(prelude).text()).replace(/<!-- -->/g, "")).toBe(
+      "<p><b>Адмін</b>Адмін</p>",
+    );
+    expect(asked.filter((k) => k === "uk:admin")).toEqual(["uk:admin"]);
+  });
+
+  it("a namespace not loaded, outside a synchronous render (an async component): says what to do", async () => {
+    await getI18n({ locale: "en" });
+    expect(() => useI18n("admin")).toThrow(
+      '[@comvi/next] `useI18n`("admin") in an async Server Component: this namespace is not loaded yet, and an async component cannot wait for it here. Load it before: `await getI18n({ locale, ns: "admin" })` (use its t), or call useI18n in a component that is not async',
+    );
+  });
+});
+
+describe("while the request's getI18n() is still loading", () => {
+  it("an async component names the call to await, with no namespace", async () => {
+    const pending = getI18n({ locale: "en" });
+    expect(() => useI18n()).toThrow(
+      "[@comvi/next] `useI18n` in an async Server Component: this namespace is not loaded yet, and an async component cannot wait for it here. Load it before: `await getI18n({ locale })` (use its t), or call useI18n in a component that is not async",
+    );
+    await pending;
+  });
+});
+
+describe("one locale per request", () => {
+  const TWO =
+    '[@comvi/next] this request called getI18n() for "uk" and for "en", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. In a request that renders two locales, read each with the t of its own getI18n() call, or render the hooks in a "use client" component under its provider';
+
+  it("the same locale again, with other namespaces, changes nothing", async () => {
+    await getI18n({ locale: "uk" });
+    expect(useLocale()).toBe("uk");
+    await getI18n({ locale: "uk", ns: "admin" });
+    expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
+    expect(useI18n("admin").t("title")).toBe("Адмін");
+  });
+
+  it("a second locale after a server hook read: that getI18n() call throws", async () => {
+    await getI18n({ locale: "uk" });
+    expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
+    await expect(getI18n({ locale: "en" })).rejects.toThrow(TWO);
+  });
+
+  it("a second locale before any server hook read: every server hook read throws after it", async () => {
+    await getI18n({ locale: "uk" });
+    await getI18n({ locale: "en" });
+    expect(() => useI18n()).toThrow(TWO);
+    expect(() => useLocale()).toThrow(TWO);
+    expect(() => T({ i18nKey: "hi" })).toThrow(TWO);
+  });
+
+  it("a request that uses no server hook may still call getI18n() for two locales", async () => {
+    const uk = await getI18n({ locale: "uk" });
+    const en = await getI18n({ locale: "en" });
+    expect([uk.t("hi", { name: "A" }), en.t("hi", { name: "A" })]).toEqual([
+      "Привіт, A!",
+      "Hello, A!",
+    ]);
+  });
+
+  it("the getI18n() of a second createGetI18n() helper: the server hooks throw", async () => {
+    const other = createGetI18n(options);
+    await getI18n({ locale: "uk" });
+    await other({ locale: "uk" });
+    expect(() => useI18n()).toThrow(
+      "[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call",
+    );
+  });
+});
