@@ -3468,8 +3468,11 @@ server-only; no browser row composes it. Baselined from one sweep (Node v24.22.1
 (15,202 B min), budget `ceil(7,198 × 1.05)` = 7,558; no design ceiling. Re-baselined the same day
 when the hooks stopped loading a namespace on demand through React's `use()` (they read only what a
 `getI18n()` call loaded): 7,154 B (15,311 B min); then with the longer two-locale message, which
-names what a request can do: 7,216 B (15,490 B min), budget `ceil(7,216 × 1.05)` = 7,577; every other
-row of that sweep is as listed below (`fw-next-server-default-loader` 6,403 B, unchanged).
+names what a request can do: 7,216 B (15,490 B min); then with every read checked against a
+switched instance and resolved per namespace, a per-call `ns` too: 7,325 B (15,958 B min), budget
+`ceil(7,325 × 1.05)` = 7,692. `fw-next-server-default-loader` measured 6,426 B in that sweep (the
+request record keeps the helper's namespaces and the instances' locale; its numbers not edited); every other
+row of that sweep is as listed below.
 
 The same sweep, the rows this change moves but does not re-baseline (base `7f58b7ac` → this
 change): `fw-next-server-default-loader` 6,285 → 6,403 (the request record `getI18n()` writes),
