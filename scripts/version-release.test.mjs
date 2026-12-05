@@ -609,3 +609,40 @@ for (const [bump, version] of [
     });
   });
 }
+
+/**
+ * `changeset version` refuses a changeset that names both a released package and one in
+ * `ignore` ("mixed changeset"), and one that names a package the workspace does not have. The
+ * candidate path parses the frontmatter itself and never notices, so the pending changesets are
+ * checked here against the config they will be assembled with.
+ */
+test("no pending changeset names an ignored or unknown package", () => {
+  const dir = path.join(REPO_ROOT, ".changeset");
+  const config = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  const ignored = new Set(config.ignore);
+  const workspace = new Set();
+  for (const group of ["packages", "apps", "test-apps"]) {
+    const base = path.join(REPO_ROOT, group);
+    if (!fs.existsSync(base)) continue;
+    for (const entry of fs.readdirSync(base)) {
+      const manifest = path.join(base, entry, "package.json");
+      if (fs.existsSync(manifest))
+        workspace.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
+    }
+  }
+  const bad = [];
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith(".md") || file === "README.md") continue;
+    const text = fs.readFileSync(path.join(dir, file), "utf8");
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+    assert.ok(frontmatter, `${file} has no frontmatter`);
+    for (const line of frontmatter[1].split(/\r?\n/)) {
+      const named = /^["']?([^"':]+)["']?\s*:/.exec(line.trim());
+      if (!named) continue;
+      if (ignored.has(named[1])) bad.push(`${file}: ${named[1]} is in "ignore"`);
+      else if (!workspace.has(named[1]))
+        bad.push(`${file}: ${named[1]} is not a workspace package`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

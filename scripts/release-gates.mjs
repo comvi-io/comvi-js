@@ -57,6 +57,8 @@ export const GATES = [
   { script: "check:next-readme-setup" },
   // The www app's build (`--www <dir>`): every comvi.io/docs link of the READMEs is a page.
   { script: "check:readme-links", www: "dist" },
+  // No README, MIGRATION, changeset or current release notes says what a later release keeps.
+  { script: "check:public-wording" },
   // The www app's guides (`--www <dir>`): their snippets against these packages.
   { script: "check:snippets:content", www: "root" },
   { script: "check:strict-consumer" },
