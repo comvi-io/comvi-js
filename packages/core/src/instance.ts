@@ -313,16 +313,6 @@ export interface Core {
    * (`view()`): flattened once per catalog object, a collision or an invalid leaf reported once.
    */
   n(locale: string, ns: string, catalog: CatalogInput): Catalog;
-  /**
-   * The promise of the LATEST `setLocale()` call (a resolved one before the first): it settles
-   * when that call has decided, switched or not. A caller whose own call a newer one overtook
-   * (it resolved `undefined` and `locale` is not its target) awaits this, again while it is
-   * another promise, to read the locale the last call leaves on screen (`@comvi/nuxt`'s route
-   * middleware: a `setLocale()` of the app during a navigation's switch). `ready` cannot stand
-   * in: once the last load has left the flights it is the resolved promise, before the switch
-   * that waited for that load has published.
-   */
-  z: Promise<unknown>;
 }
 
 /** Instance → its internal seam; read by `@comvi/core/internal` only. */
@@ -925,15 +915,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       }
     };
     // Nothing to load: the switch happens inside this call.
-    const w = new Promise<Error | undefined>((y) => {
+    return new Promise((y) => {
       prune();
       // The target's own failures are asked for again (but the handover payload's `null`s).
       if (my == seq) retry(0, l, p);
       y(go() as Error | undefined);
     });
-    // The latest call's (`Core.z`): not this one's where user code it ran called `setLocale()`.
-    if (my == seq) c.z = w;
-    return w;
   };
 
   const i18n: I18n = {
@@ -1052,7 +1039,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     },
     L: sw,
     n: (l, n, m) => fm(l, m, n),
-    z: R,
   };
   if (__DEV__) c.p = (n) => void (cnt[n] || idle.add(K + n));
   CORE.set(i18n, c);

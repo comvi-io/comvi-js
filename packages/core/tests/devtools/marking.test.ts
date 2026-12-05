@@ -247,8 +247,6 @@ describe("no session, no devtools", () => {
       "s",
       "tr",
       "w",
-      // The latest `setLocale()` call's promise (a binding reads it); no hook.
-      "z",
     ]);
     expect(win.__COMVI__).toBeUndefined();
   });
