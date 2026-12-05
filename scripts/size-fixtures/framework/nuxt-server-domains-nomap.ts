@@ -4,6 +4,7 @@
 // the client row: the module registers them; no `exports` subpath reaches them.
 import plugin from "@comvi/nuxt/dist/runtime/plugin.js";
 import middleware from "@comvi/nuxt/dist/runtime/middleware/i18n.global.js";
+import start from "@comvi/nuxt/dist/runtime/middleware/start.global.js";
 import { useI18n, useFormat } from "@comvi/nuxt/dist/runtime/composables/useI18n.js";
 import { useLocalePath } from "@comvi/nuxt/dist/runtime/composables/useLocalePath.js";
 import { useSwitchLocalePath } from "@comvi/nuxt/dist/runtime/composables/useSwitchLocalePath.js";
@@ -25,6 +26,7 @@ import requestEnd from "@comvi/nuxt/dist/runtime/server/plugins/comvi.js";
 console.log(
   plugin,
   middleware,
+  start,
   useI18n,
   useFormat,
   useLocalePath,

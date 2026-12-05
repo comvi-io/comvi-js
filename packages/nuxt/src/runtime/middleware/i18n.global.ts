@@ -34,14 +34,12 @@ import { routing as baked } from "#build/comvi.routing";
 
 type Navigating = {
   _comviShown?: string;
-  _comviCookie?: { ref: { value: string | null | undefined }; value: string };
+  _comviCookie?: { ref: { value: string | null | undefined }; value: string; nav: unknown };
   _comviNavigating?: number;
-  _comviNavigation?: number;
-  _comviEnded?: unknown;
+  /** The route of the navigation the router began last (`start.global.ts`, the router hook). */
+  _comviLatest?: unknown;
   _processingMiddleware?: unknown;
 };
-/** What vue-router (4 and 5) gives that the `#app` types leave out. */
-type Traversing = { options: { history: { location: string } } };
 
 /**
  * One direction: route → instance. Resolves the target's locale with the plugin's
@@ -56,6 +54,28 @@ type Traversing = { options: { history: { location: string } } };
 export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
+  const state = nuxtApp as unknown as Navigating;
+  // A newer navigation has begun: the router has cancelled this one already, and reports it
+  // when this navigation's middleware end. Until then the rest would run over the newer
+  // navigation: this middleware's own switch, cookie and redirect, and after it a page
+  // middleware's `navigateTo()` (the router follows a cancelled navigation's redirect).
+  const over = () => (state._comviLatest ?? to) !== to;
+  // So a run that is over does nothing more and ends its navigation the way the router is about
+  // to: with what vue-router (4 and 5) takes for its own failure of type 8, "cancelled by a
+  // newer navigation" (an Error with that `type` that answers `in` for the router's private
+  // mark). Unlike `false` (aborted), the router then leaves the history where the newer
+  // navigation put it, for a push and for Back or Forward alike. Nuxt's router without pages
+  // drops a navigation for any Error. On the server and in an SPA's hydration Nuxt answers an
+  // Error with the error page: there the run only stops.
+  const end = () =>
+    import.meta.server || nuxtApp.isHydrating
+      ? undefined
+      : (new Proxy(Object.assign(new Error(), { type: 8, to, from }), {
+          has: (failure, key) => typeof key == "symbol" || key in failure,
+        }) as never);
+  if (over()) return end();
+  /** The navigation: its first route, which the router hands every redirect of it. */
+  const nav = (to as { redirectedFrom?: unknown }).redirectedFrom ?? to;
 
   const routing = baked;
   const {
@@ -119,7 +139,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     query: to.query,
     // A redirect of this navigation (a transit URL's 307 to its public path) reads the
     // choice its first run made, which is written only when the navigation commits.
-    cookie: (nuxtApp as unknown as Navigating)._comviCookie?.value ?? cookie?.value,
+    cookie: state._comviCookie?.value ?? cookie?.value,
     header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
     // Under `never` the one locale whose record the path is, on a path without a prefix.
     slug: slugOf(pathname, routing),
@@ -157,13 +177,13 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // rendered in the locale first selected; nothing is written.
   const notFound = async () => {
     // Inside the navigation count: the plugin records a change outside a navigation.
-    const state = nuxtApp as unknown as Navigating;
     state._comviNavigating = (state._comviNavigating ?? 0) + 1;
     try {
       if (detected.locale !== i18n.locale) await i18n.setLocale(detected.locale);
     } finally {
       state._comviNavigating--;
     }
+    if (over()) return end();
     // Fatal: a client navigation shows the error page too, as a direct entry does (a non-fatal
     // error would only reject the navigation and leave the page on screen).
     return abortNavigation(
@@ -204,7 +224,6 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     if (away) return redirect(away + suffix, detected.via, false, true);
   }
 
-  const state = nuxtApp as unknown as Navigating;
   // The router hook that ends each navigation's work (and forgets the locale below) watches
   // every client navigation, a same-locale one included. A link to the URL on screen runs no
   // guard: the hook lets it supersede a pending switch.
@@ -218,45 +237,23 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // and the last `setLocale()` wins in the core (one to the locale on screen ends the
   // pending switch); the superseded run then records and redirects nothing.
   if (detected.locale !== i18n.locale || state._comviNavigating) {
-    const id = (state._comviNavigation = (state._comviNavigation ?? 0) + 1);
     state._comviNavigating = (state._comviNavigating ?? 0) + 1;
     // While a route middleware runs, Nuxt answers `navigateTo()` with the location only. The
     // load is not middleware work: the flag is off while it waits, so the user's
     // `navigateTo()` (a click, a `<select>`) navigates and supersedes this switch, as a link
-    // does. Only the latest run restores it: a superseded one would set it again over a newer
-    // navigation that has already ended, until its own navigation's remaining guards end.
+    // does. Only the navigation still in progress restores it: a superseded run would set it
+    // again over a newer navigation that has already ended.
     const processing = state._processingMiddleware;
     if (!import.meta.server) delete state._processingMiddleware;
-    // A history traversal (Back, Forward, `router.go()`), or a redirect of one: the router's
-    // history has moved to its first URL already, where a push or a replace moves it only when
-    // it lands. Read before the wait (a newer navigation moves it).
-    const traversal =
-      !import.meta.server &&
-      (useRouter() as unknown as Traversing).options.history.location ===
-        ((to as { redirectedFrom?: NuxtRouteLike }).redirectedFrom ?? to).fullPath;
     try {
       // A failure is reported through `onError`; the locale on screen stays, and the URL
       // follows it below.
       await i18n.setLocale(detected.locale);
     } finally {
       state._comviNavigating!--;
-      if (!import.meta.server && id === state._comviNavigation)
-        state._processingMiddleware = processing;
+      if (!import.meta.server && !over()) state._processingMiddleware = processing;
     }
-    // Superseded: the router has cancelled this navigation, and its remaining middleware would
-    // run with the flag off, where a `navigateTo()` (a page's auth redirect) starts a real
-    // navigation over the newer one. `false` ends it here. On the server and in an SPA's
-    // hydration Nuxt answers `false` with a 404 page: there it returns nothing (a client run
-    // that is hydrating here is an SPA's: a server-rendered one returned at the top). Nor for a
-    // traversal: the router undoes an aborted traversal by moving the history back, away from
-    // the newer navigation's URL, so a superseded traversal still runs its remaining middleware
-    // with the flag off.
-    if (id !== state._comviNavigation) {
-      if (import.meta.server || nuxtApp.isHydrating || traversal) return;
-      // The router hook ends this one as a cancelled navigation, not as an aborted one.
-      state._comviEnded = to;
-      return false;
-    }
+    if (over()) return end();
   }
 
   const rendered = i18n.locale;
@@ -349,7 +346,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
         },
       )
     ) {
-      state._comviCookie = { ref: cookie, value: rendered };
+      state._comviCookie = { ref: cookie, value: rendered, nav };
     }
   }
   // the `Link` header of a continued response, set in the server

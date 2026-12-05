@@ -12,9 +12,11 @@ import type { NuxtPage } from "@nuxt/schema";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import { shallowRef } from "vue";
 import middleware from "../src/runtime/middleware/i18n.global";
+import start from "../src/runtime/middleware/start.global";
 import { generateRoutes } from "../src/routes";
 import type { LocalePrefixMode, PathnamesMap } from "../src/runtime/_vendor/locale-routing";
 import {
+  deferredInstance,
   endNavigation,
   fakeInstance,
   getMockCookieWrites,
@@ -658,5 +660,36 @@ describe("a switch between two locales of a page with translated values writes t
         from: "/blog/hello",
       }),
     ).toMatchObject({ locale: "uk", cookie: null });
+  });
+});
+
+describe("a navigation to a page that is switched off, superseded while its 404's locale loads", () => {
+  it("shows no error page: its run ends as a navigation the router cancelled", async () => {
+    const router = app();
+    vi.stubGlobal("__COMVI_TEST_SERVER__", false);
+    const instance = deferredInstance("en");
+    setMockI18n(instance);
+    const route = (url: string) => {
+      const r = router.resolve(url);
+      return {
+        name: r.name,
+        path: r.path,
+        fullPath: url,
+        params: {},
+        matched: r.matched,
+        query: {},
+      };
+    };
+    // `/de/admin`: the page is outside i18n, so a prefixed URL is the 404, rendered in `de`.
+    const first = route("/de/admin");
+    start(first);
+    const run = middleware(first) as Promise<{ type?: number; aborted?: unknown } | undefined>;
+    await Promise.resolve();
+    expect(instance.targets).toEqual(["de"]);
+    // A newer navigation begins while `de` loads.
+    start(route("/about"));
+    instance.resolve(0);
+
+    expect(await run).toMatchObject({ type: 8 });
   });
 });

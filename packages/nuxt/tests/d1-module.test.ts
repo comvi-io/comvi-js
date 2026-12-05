@@ -660,6 +660,40 @@ describe("fix round S2: a locale's prefix is no page's first segment, nor a path
     await setup({ localePrefixes: { de: "/deutsch" } });
     expect(await code(() => extendPagesHandler!(PAGES()))).toBeUndefined();
   });
+
+  it("under never without a map: a page whose first segment is a locale code (its URL redirects away, so it could never open)", async () => {
+    await setup({ localePrefix: "never" });
+    const pages = [...PAGES(), { name: "de-x", path: "/de/x", file: "/app/pages/de/x.vue" }];
+    expect(await code(() => extendPagesHandler!(pages))).toBe("prefix_page");
+  });
+
+  it("under never the message only says to move the page (a custom prefix is inert there); other modes keep the prefix advice", async () => {
+    const message = async (fn: () => unknown) => {
+      try {
+        await fn();
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return undefined;
+    };
+    const dePage = { name: "de-x", path: "/de/x", file: "/app/pages/de/x.vue" };
+    await setup({ localePrefix: "never", localePrefixes: { de: "/deutsch" } });
+    const never = await message(() => extendPagesHandler!([...PAGES(), dePage]));
+    expect(never).toMatch(/\("\/de" names a locale\): move the page\.$/);
+    const stub = await setup({ localePrefix: "never", pathnames: { "/about": { de: "/ueber" } } });
+    const neverMap = await message(() => stub.hooks.get("pages:extend")!([...PAGES(), dePage]));
+    expect(neverMap).toMatch(/\("\/de" names a locale\): move the page\.$/);
+    await setup({});
+    expect(await message(() => extendPagesHandler!([...PAGES(), dePage]))).toMatch(
+      /: move the page, or give the locale another prefix in `comvi\.localePrefixes`\.$/,
+    );
+  });
+
+  it("under never without a map: a page whose first segment is not a locale code builds", async () => {
+    await setup({ localePrefix: "never" });
+    const pages = [...PAGES(), { name: "dex-x", path: "/dex/x", file: "/app/pages/dex/x.vue" }];
+    expect(await code(() => extendPagesHandler!(pages))).toBeUndefined();
+  });
 });
 
 describe("fix round N4, N5", () => {

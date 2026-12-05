@@ -861,6 +861,128 @@ describe("the page-meta check reads the real definePageMeta, not a commented-out
       ),
     ).toThrow(expect.objectContaining({ code: "page_meta" }));
   });
+
+  it.each([
+    "const a = 1 // definePageMeta({ layout: 'x' })\ndefinePageMeta({ path: '/x' })",
+    "const a = 1 /* definePageMeta({ layout: 'x' }) */\ndefinePageMeta({ path: '/x' })",
+    `const hint = "definePageMeta({ layout: 'x' })"\ndefinePageMeta({ path: '/x' })`,
+    "definePageMeta({ layout: 'x' })\ndefinePageMeta({ name: 'x' })",
+  ])("page_meta, every call that is not commented out is read, not only the first: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it.each([
+    "<template>\n  <pre>definePageMeta({ layout: 'docs' })</pre>\n</template>\n",
+    "<template>\n  <!-- definePageMeta({ layout: 'docs' }) -->\n</template>\n",
+  ])("page_meta, a .vue template's call before the script hides no later call: %s", (template) =>
+    expect(() =>
+      checkPageMeta(file(`${template}<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`)),
+    ).toThrow(expect.objectContaining({ code: "page_meta" })),
+  );
+
+  it.each([
+    "const meta = { path: '/x' }\ndefinePageMeta(meta)",
+    "definePageMeta(makeMeta())",
+    "definePageMeta ( shared )",
+    "import { meta } from '~/meta'\ndefinePageMeta(meta)",
+    "definePageMeta(<PageMeta>{ layout: 'x' })",
+  ])("no error, a call passed no object literal contributes no keys: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).not.toThrow(),
+  );
+
+  const vue = (code: string) => `<script setup lang="ts">\n${code}\n</script>\n`;
+
+  it.each([
+    ["a comment between ( and {, block", vue("definePageMeta(/* the page */ { layout: 'x' })")],
+    [
+      "a comment between ( and {, line",
+      vue("definePageMeta(\n  // the page\n  { layout: 'x' },\n)"),
+    ],
+    [
+      "a mid-line comment after the call mentions the macro with a variable",
+      vue("definePageMeta({ layout: 'x' })\nconst a = 1 // see definePageMeta(meta) in the docs"),
+    ],
+    [
+      "a mid-line comment after the call mentions the macro with an object that has path",
+      vue("definePageMeta({ layout: 'x' })\nconst a = 1 // not definePageMeta({ path: '/x' })"),
+    ],
+    [
+      "template text after the script shows a sample with path",
+      `${vue("definePageMeta({ layout: 'docs' })")}<template>\n  <pre>definePageMeta({ path: '/x' })</pre>\n</template>\n`,
+    ],
+    [
+      "template prose after the script",
+      `${vue("definePageMeta({ layout: 'docs' })")}<template>\n  <p>Call definePageMeta(options) in a page.</p>\n</template>\n`,
+    ],
+    [
+      "template prose before the script",
+      `<template>\n  <p>Call definePageMeta(options) in a page.</p>\n</template>\n${vue("definePageMeta({ layout: 'docs' })")}`,
+    ],
+    [
+      "a string in the call's own value mentions the macro",
+      vue("definePageMeta({ title: 'how definePageMeta(x) works' })"),
+    ],
+    [
+      "a template string elsewhere mentions the macro",
+      vue("definePageMeta({ layout: 'x' })\nconst s = `use definePageMeta(meta)`"),
+    ],
+    ["an imported constant", vue("import { meta } from '~/meta'\ndefinePageMeta(meta)")],
+    ["an angle-bracket cast", vue("definePageMeta(<PageMeta>{ layout: 'x' })")],
+    [
+      "a helper whose name ends with the macro's",
+      vue("definePageMeta({ layout: 'x' })\nconst m = _definePageMeta(a)"),
+    ],
+    [
+      "a member call obj.definePageMeta(x)",
+      vue("definePageMeta({ layout: 'x' })\nhelpers.definePageMeta(a)"),
+    ],
+    [
+      "a multi-line block comment that starts after code mentions the macro",
+      vue("definePageMeta({ layout: 'x' })\nconst a = 1 /* see\n definePageMeta(meta)\n*/"),
+    ],
+    [
+      "an HTML comment mentions the macro",
+      `<template>\n  <!-- TODO definePageMeta(meta) -->\n  <div/>\n</template>\n${vue("definePageMeta({ layout: 'x' })")}`,
+    ],
+    [
+      "a string mentions definePageMeta(...)",
+      vue("definePageMeta({ layout: 'x' })\nconst hint = 'definePageMeta(...) is a macro'"),
+    ],
+  ])("no error, a page that sets no route field builds: %s", (_, content) =>
+    expect(() => checkPageMeta(file(content))).not.toThrow(),
+  );
+
+  it("no error: a .tsx page whose JSX text mentions the macro", () => {
+    expect(() =>
+      checkPageMeta(
+        file(
+          "export default defineComponent({ setup() { definePageMeta({ layout: 'x' }); return () => <p>definePageMeta(meta)</p> } })",
+          "tsx",
+        ),
+      ),
+    ).not.toThrow();
+  });
+
+  it.each([
+    "definePageMeta(/* the page */ { path: '/x' })",
+    "definePageMeta(\n  // the page\n  { name: 'x' },\n)",
+    "const hint = 'definePageMeta(meta)'\ndefinePageMeta({ path: '/x' })",
+    "// see definePageMeta(meta) below\nconst a = 1 // definePageMeta(meta)\ndefinePageMeta({ alias: ['/y'] })",
+  ])("page_meta, a route field behind a comment or after a mention is read: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it.each([
+    "definePageMeta({ layout: 'x' })\nconst hint = \"definePageMeta({ middleware: 'y' })\"",
+    "// definePageMeta(meta)\ndefinePageMeta({ layout: 'x' })",
+    "/* definePageMeta(/* old */\ndefinePageMeta({ layout: 'x' })",
+    "definePageMeta()",
+    "definePageMeta(\n  {\n    layout: 'x',\n  },\n)",
+  ])("no error: %s", (code) => expect(() => checkPageMeta(script(code))).not.toThrow());
 });
 
 describe("fix round 2, S-2: a literal alias beside a root dynamic page", () => {

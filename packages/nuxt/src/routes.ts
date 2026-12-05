@@ -473,17 +473,20 @@ export function checkPages(
 }
 
 /**
- * The top-level keys of the object literal `definePageMeta({ … })` passes, comments and strings
+ * The top-level keys of the object literals `definePageMeta({ … })` passes, comments and strings
  * skipped: plain, quoted and shorthand keys and methods; a spread is `...`
- * (it cannot be read). The call is the first textual `definePageMeta({` in the whole file that
- * is not clearly commented-out code: one on a line whose first non-blank characters are `//`,
- * or one inside a block comment whose `/*` is the first non-blank of its line, to the first
- * `*\/` after it (an unclosed one is no comment). Lines end at `\n`, `\r\n` or `\r`.
- * Anything else is read as a call: a comment that starts after code on its line, a string, a
- * template literal, a `.vue` template, JSX text. In doubt a build error, never a missed key.
+ * (it cannot be read). A match is `definePageMeta(` not preceded by a name character or a dot,
+ * outside clearly commented-out code: a line whose first non-blank characters are `//`, or a
+ * block comment whose `/*` is the first non-blank of its line, to the first `*\/` after it (an
+ * unclosed one is no comment). Lines end at `\n`, `\r\n` or `\r`. Whitespace and comments
+ * between `(` and the argument are skipped; an argument that is not an object literal (a
+ * variable, a call, a cast, or a mention in prose) gives no keys and no error. Read are the
+ * first match whose argument is an object literal, wherever it stands (a comment after code, a
+ * string, a template or JSX text included), and every later match that starts its line, so an
+ * earlier mention hides no real call and a later mention inside a line is not taken for one.
  */
 export function metaKeys(code: string): string[] {
-  const call = /definePageMeta\s*\(\s*\{/g;
+  const call = /(?<![\w$.])definePageMeta\s*\(/g;
   /** Block comments that open a line: `[their /*, their first *\/]`. */
   const comments: [number, number][] = [];
   for (const m of code.matchAll(/(?:^|[\n\r])[^\S\n\r]*\/\*/g)) {
@@ -491,16 +494,36 @@ export function metaKeys(code: string): string[] {
     const close = code.indexOf("*/", open + 2);
     if (close >= 0) comments.push([open, close]);
   }
-  let at = -1;
-  for (let m: RegExpExecArray | null; at < 0 && (m = call.exec(code));) {
+  const keys: string[] = [];
+  let read = false;
+  for (let m: RegExpExecArray | null; (m = call.exec(code));) {
     const t = m.index;
     const lineStart = Math.max(code.lastIndexOf("\n", t), code.lastIndexOf("\r", t)) + 1;
-    if (/^\s*\/\//.test(code.slice(lineStart, t))) continue;
+    const before = code.slice(lineStart, t);
+    if (/^\s*\/\//.test(before)) continue;
     if (comments.some(([open, close]) => open < t && t < close)) continue;
-    at = t;
+    if (read && /\S/.test(before)) continue;
+    let i = t + m[0].length;
+    for (;;) {
+      while (/\s/.test(code[i] ?? "")) i++;
+      if (code.startsWith("/*", i)) {
+        const close = code.indexOf("*/", i + 2);
+        if (close < 0) break;
+        i = close + 2;
+      } else if (code.startsWith("//", i)) {
+        const end = code.slice(i).search(/[\n\r]/);
+        i = end < 0 ? code.length : i + end;
+      } else break;
+    }
+    if (code[i] !== "{") continue;
+    keys.push(...objectKeys(code, i + 1));
+    read = true;
   }
-  if (at < 0) return [];
-  let i = code.indexOf("{", at) + 1;
+  return keys;
+}
+
+/** The top-level keys of the object literal whose body starts at `i` (after its `{`). */
+function objectKeys(code: string, i: number): string[] {
   let depth = 1;
   let expectKey = true;
   const keys: string[] = [];
@@ -605,7 +628,11 @@ export function checkGenerate(
  * leaves alone (`/api…`, `/_nuxt…`): its pages would never be routed. `pages` are the source
  * records (children by their absolute paths). Aliases keep their own rules.
  */
-export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly string[]): void {
+export function checkPrefixHeads(
+  pages: readonly NuxtPage[],
+  heads: readonly string[],
+  never = false,
+): void {
   for (const h of heads)
     if (/^(api|_nuxt)$|^__nuxt/i.test(h))
       throw routeError(
@@ -631,7 +658,8 @@ export function checkPrefixHeads(pages: readonly NuxtPage[], heads: readonly str
         throw routeError(
           "prefix_page",
           `The path "${path}" of ${relPath(page.file)}`,
-          ` ("/${head}" names a locale): move the page, or give the locale another prefix in \`comvi.localePrefixes\`.`,
+          // under `never` a custom prefix is inert: only moving the page helps
+          ` ("/${head}" names a locale): move the page${never ? "" : ", or give the locale another prefix in `comvi.localePrefixes`"}.`,
         );
       visit(page.children ?? [], path);
     }
@@ -933,7 +961,7 @@ export function generateRoutes(
   const input = sourceSet(pages, state);
   checkLocalePages(input);
   state.sources = input;
-  checkPrefixHeads(input, prefixHeads(o));
+  checkPrefixHeads(input, prefixHeads(o), localePrefix === "never");
   const unprefixed = unprefixedOf(o);
   const roots = sources(input, "/");
   const map = checkPages(roots, o, unprefixed);

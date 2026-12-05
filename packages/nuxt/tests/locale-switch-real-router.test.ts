@@ -13,6 +13,7 @@ import * as router5 from "vue-router";
 import * as router4 from "vue-router-4";
 import type { NavigationGuardWithThis, RouteRecordRaw, RouterHistory } from "vue-router";
 import middleware from "../src/runtime/middleware/i18n.global";
+import start from "../src/runtime/middleware/start.global";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import {
   getMockCookieWrites,
@@ -104,8 +105,10 @@ async function standOn(
   const i18n = slowInstance("en", gates);
   setMockI18n(i18n);
   setMockCookie("comvi_locale", "en");
+  // The module's first middleware, before the app's own.
+  router.beforeEach((to) => start(to) as never);
   if (before) router.beforeEach(before);
-  router.beforeEach((to) => middleware(to) as never);
+  router.beforeEach((to, from) => middleware(to, from) as never);
   if (after) router.beforeEach(after);
   router.afterEach((to) => setMockRoute({ path: to.path, fullPath: to.fullPath }));
   setRouterOverride(router);

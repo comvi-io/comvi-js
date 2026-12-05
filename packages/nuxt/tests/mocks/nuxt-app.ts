@@ -196,9 +196,12 @@ export function setRouterResolveOverride(fn: ((to: any) => any) | null) {
 
 /** The router's `afterEach` hooks; `endNavigation()` ends the navigation in progress. */
 const afterEachHooks: Array<() => void> = [];
-/** The router's afterEach: a navigation ended, with vue-router's `failure` when it did not land. */
-export function endNavigation(failure?: { type: number }) {
-  for (const hook of [...afterEachHooks]) (hook as (...args: unknown[]) => void)({}, {}, failure);
+/**
+ * The router's afterEach: the navigation to `to` ended, with vue-router's `failure` when it did
+ * not land.
+ */
+export function endNavigation(failure?: { type: number }, to: object = {}) {
+  for (const hook of [...afterEachHooks]) (hook as (...args: unknown[]) => void)(to, {}, failure);
 }
 
 let routerOverride: object | null = null;
@@ -210,8 +213,8 @@ export function setRouterOverride(router: object | null) {
 export function useRouter() {
   if (routerOverride) return routerOverride;
   return {
-    // A history that is at no navigation's URL: every navigation is a push.
-    options: { history: { location: "" } },
+    // As Nuxt's router without pages: no `history`.
+    options: {},
     onError: () => () => {},
     afterEach: (hook: () => void) => {
       afterEachHooks.push(hook);
@@ -362,13 +365,12 @@ export function resetMocks() {
   for (const key of [
     "_comviLocaleCookie",
     "_comviNavigating",
-    "_comviNavigation",
+    "_comviLatest",
     "_comviTarget",
     "_comviCookie",
     "_comviShown",
     "_comviLocaleParams",
     "_comviTargetEnds",
-    "_comviEnded",
     "_processingMiddleware",
     "isHydrating",
     "payload",
