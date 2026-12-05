@@ -142,19 +142,23 @@ export default defineNuxtPlugin({
       };
       const own = (app._comviSet = i18n.setLocale);
       const switchPath = nuxtApp.vueApp.runWithContext(() => useSwitchPath());
-      const router = useRouter() as unknown as { push(url: string): Promise<unknown> };
+      const router = useRouter() as unknown as {
+        push(url: string): Promise<unknown>;
+        currentRoute: { value: unknown };
+      };
       (i18n as { setLocale: typeof own }).setLocale = async (code) => {
         // During hydration (the app awaits it before the first render ends) and inside a route
         // middleware with no switch of the module loading (a navigation would run that
         // middleware again): the instance's own switch, the text and the cookie.
         if (app.isHydrating || (app._processingMiddleware && !app._comviNavigating))
           return own(code);
-        // The page of a navigation whose switch still loads, else the one on screen; `""`
-        // where it has no URL in `code` (not a locale, a page switched off or outside i18n).
+        // The page of a navigation whose switch still loads, else the router's (`useRoute()`
+        // moves only once the new page has rendered); `""` where it has no URL in `code` (not
+        // a locale, a page switched off or outside i18n).
         const pending = app._comviNavigating ? app._comviLatest : undefined;
         const url =
           routing.locales.includes(code) && (pending || code !== i18n.locale)
-            ? switchPath(code, pending as never)
+            ? switchPath(code, (pending || router.currentRoute.value) as never)
             : "";
         // Nothing to go to: the instance's own switch (the locale on screen: nothing at all).
         if (!url) return own(code);

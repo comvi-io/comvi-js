@@ -98,6 +98,8 @@ async function stand(
     hydrating?: boolean;
     /** A guard before the module's middleware (an app's global middleware). */
     before?: NavigationGuardWithThis<undefined>;
+    /** `useRoute()` keeps the old route after a navigation (Nuxt moves it once the page rendered). */
+    lagRoute?: boolean;
   } = {},
 ) {
   mockRuntimeConfig.public.comvi.locales = LOCALES;
@@ -151,7 +153,7 @@ async function stand(
   router.afterEach((to, _from, failure) => {
     delete nuxtApp._processingMiddleware;
     ends.push(`${to.fullPath}:${failure ? failure.type : "ok"}`);
-    if (!failure) setMockRoute({ path: to.path, fullPath: to.fullPath });
+    if (!failure && !o.lagRoute) setMockRoute({ path: to.path, fullPath: to.fullPath });
   });
   router.onError(() => delete nuxtApp._processingMiddleware);
   setMockRoute({ path, fullPath: path });
@@ -427,6 +429,14 @@ describe.each(LIBS)(
           undefined,
           landOf(mode, "en", "account"),
         ]);
+      });
+
+      it("after an awaited navigation whose page has not rendered yet: the call goes to that page", async () => {
+        const s = await stand(lib, mode, { lagRoute: true });
+        await s.router.push(landOf(mode, "en", "account"));
+        expect(await s.i18n.setLocale("de")).toBeUndefined();
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "de", "account"));
       });
 
       it("control: no call, the navigation's own switch lands", async () => {
