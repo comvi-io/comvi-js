@@ -5,7 +5,7 @@
  * failed server result); a slot it omits is left as it is; `add()` stays a patch.
  */
 import { flushSync, mount, unmount, type Component } from "svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyHandover, handover, type Handover } from "../src";
 import Later from "./fixtures/Later.svelte";
 import { make, manualLoader, settle, strip } from "./helpers";
@@ -221,6 +221,19 @@ describe("readiness and requests", () => {
     expect(i18n.t("c", { ns: "constructor" } as never)).toBe("C");
     expect(i18n.t("__proto__" as never)).toBe("x");
     expect(({} as Record<string, unknown>).en).toBeUndefined();
+  });
+
+  it("only the payload's own namespaces and locales apply: inherited ones are ignored", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { a: "A" } }, onError() {} });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const payload = Object.create({ evil: { en: { a: "X" } } });
+    payload.default = Object.create({ de: { a: "Y" } });
+    payload.default.en = { a: "A2" };
+    applyHandover(i18n, payload);
+    expect(i18n.t("a")).toBe("A2");
+    expect(i18n.t("a", { ns: "evil" } as never)).toBe("a");
+    expect(i18n.t("a", { locale: "de" })).toBe("a");
+    warn.mockRestore();
   });
 });
 
