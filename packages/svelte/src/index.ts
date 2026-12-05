@@ -1,13 +1,15 @@
 /**
  * @comvi/svelte — the Svelte 5 binding of the 0.8 core: `setI18n()`, `useI18n()`,
- * `<T>` and `handover()` for a server render. `createI18n` is re-exported, so a Svelte app
- * imports one package; `@comvi/svelte/format` adds `useFormat()`.
+ * `<T>`, `handover()` for a server render and `applyHandover()` for a later payload.
+ * `createI18n` is re-exported, so a Svelte app imports one package; `@comvi/svelte/format` adds
+ * `useFormat()`.
  */
 import type { TComponent } from "./binding";
 import TComponentImpl from "./T.svelte";
 
 export { createI18n } from "@comvi/core";
 export { handover } from "@comvi/core/internal";
+export { applyHandover } from "./handover";
 // What an app needs beside the binding, so it imports this one package: the loaders, locale
 // detection and persistence, the devtools hook, the formatters. Re-exports of core's own
 // functions (no copy); an app that does not use one carries none of its code.

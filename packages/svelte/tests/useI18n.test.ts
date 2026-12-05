@@ -19,6 +19,7 @@ describe("the package", () => {
         "T",
         "createI18n",
         "handover",
+        "applyHandover",
         "setI18n",
         "useI18n",
         // core's, re-exported: an app imports one package
