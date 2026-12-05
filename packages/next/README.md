@@ -512,8 +512,7 @@ A map that would give one URL two pages is an error, so every URL has one answer
 in the middleware and in Next.js's own router: two pages of the same rank that match the same URLs
 (`overlap`), a page that a longer one always outranks (`optional_shadow`), a translation that moves
 or renames a parameter (`shape`), and, with `localePrefix: "never"`, where every locale shares one
-set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unprefixed_shadow`). Each
-can be allowed later without breaking an app.
+set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unprefixed_shadow`).
 
 The documented matcher skips a path with a dot in any segment (a file: `/favicon.ico`,
 `/v1.2/docs` too), so the middleware never sees `/de/artikel/node.js` (a slug with a dot); a
@@ -1160,12 +1159,10 @@ One code is this package's own:
 
 ## Caching and security
 
-- **What stays stable (the compatibility promise).** The request and response header
-  `x-comvi-locale`, the locale cookie's default name (`comvi_locale`) and the error CODES are
-  public: a minor release keeps them. Error sentences may change; match on `error.code`. The
-  unions are open: a minor release may add an error code, an option value or a `localePrefix`
-  mode. The request header `x-comvi-domain` (from the middleware to the server provider) and the
-  inert link's `data-comvi-disabled` attribute are internal and may change in any release.
+- **What an app may read.** The request and response header `x-comvi-locale`, the locale
+  cookie's default name (`comvi_locale`) and the error codes: match on `error.code`, not on the
+  sentence. The request header `x-comvi-domain` (from the middleware to the server provider) and
+  the inert link's `data-comvi-disabled` attribute are internal: do not read them.
 
 - **Caching.** A redirect of the middleware and its `Set-Cookie` depend on the locale cookie and
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
