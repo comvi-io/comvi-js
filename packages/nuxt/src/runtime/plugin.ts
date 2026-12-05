@@ -169,9 +169,11 @@ export default defineNuxtPlugin({
           location.assign(url);
           return;
         }
-        // As the instance's: resolves, also with what ended the navigation as an error.
-        const ended = await router.push(url).catch((error: unknown) => error);
-        return i18n.locale === code
+        // As the instance's: resolves, also with what ended the navigation as an error; a
+        // navigation a newer one cancelled (8) with nothing, whatever that one met.
+        const ended = (await router.push(url).catch((error: unknown) => error)) as
+          { type?: number } | undefined;
+        return i18n.locale === code || ended?.type === 8
           ? undefined
           : (app._comviFailed ??
               (ended instanceof Error && !("type" in ended) ? ended : undefined));

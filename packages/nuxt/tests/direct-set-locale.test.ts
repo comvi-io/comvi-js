@@ -458,6 +458,23 @@ describe.each(LIBS)(
         ]);
       });
 
+      it("overtaken by a link whose catalogs fail: resolves with nothing, not that link's Error", async () => {
+        const de = gate();
+        const fr = gate();
+        const s = await stand(lib, mode, { gates: { de, fr }, failing: ["fr"] });
+        const call = s.i18n.setLocale("de");
+        await de.reached;
+        const link = s.router.push(urlOf(mode, "fr", "account"));
+        await fr.reached;
+        fr.open();
+        await settle();
+        de.open();
+        expect(await call).toBeUndefined();
+        await link;
+        await settle();
+        expect(s.look()).toEqual(shown(mode, "en", "account"));
+      });
+
       it("after an awaited navigation whose page has not rendered yet: the call goes to that page", async () => {
         const s = await stand(lib, mode, { lagRoute: true });
         await s.router.push(landOf(mode, "en", "account"));
