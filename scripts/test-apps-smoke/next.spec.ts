@@ -1489,22 +1489,31 @@ test("14b: the server hooks on a client navigation to their page and on a locale
   expect(await documentState(), "client navigations, no full reload").toEqual(SAME_DOCUMENT);
 });
 
-test("14c: a page that forgot getI18n(): a full load reads the layout's call, a client navigation fails, never another locale's text", async ({
+test("14c: a page that forgot getI18n(): a full load reads the layout's call (an order, which the page's wait arranges), a client navigation fails with the Comvi error of this page", async ({
   page,
   request,
   errors,
 }) => {
-  // Dynamic and late: on a full load the layout's getI18n() has run.
+  // Dynamic and late: the page waits before it reads, so on a full load the layout's
+  // getI18n() has run. Without the wait the same page fails on a full load too.
   const html = await (await request.get("/uk/sc-late")).text();
   expect(testText(html, "sc-late")).toBe(intro("Late"));
-  // A client navigation renders the page alone: the server hooks throw (the runner reads the
-  // Comvi message in the server's log), and nothing of the page renders.
+  // A client navigation renders the page alone: the server hooks throw, nothing of the page
+  // renders, and the error page shows the digest of that error.
   await page.goto("/uk/sc");
   await hydrated(page);
   await text(page, "to-sc-late").click();
-  // Next 15 and 16 word their error page differently.
-  await expect(page.getByText(/server-side exception|server error occurred/)).toBeVisible();
+  // Next 15 ("Digest: n") and 16 ("ERROR n") word their error page differently.
+  const shown = page.getByText(/^(Digest: |ERROR )\d+$/);
+  await expect(shown).toBeVisible();
   await expect(text(page, "sc-late")).toHaveCount(0);
+  const digest = /\d+/.exec((await shown.textContent())!)![0];
+  // The runner finds this digest under the Comvi message in the server's log: the error of
+  // this navigation, not one any other check provoked.
+  fs.writeFileSync(
+    path.join(env("E2E_OUTPUT_DIR"), "server-errors.json"),
+    JSON.stringify([{ digest, message: "and none has run before this component" }]),
+  );
   // The failed navigation's own console errors are this test's subject.
   errors.length = 0;
 });

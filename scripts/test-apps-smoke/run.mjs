@@ -1166,8 +1166,9 @@ const APPS = {
     major: 15,
     // The server hooks' pages (app/[locale]/sc) stay static.
     prerendered: ["/en/sc", "/uk/sc"],
-    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with this.
-    specLogHas: [NO_CALL_MESSAGE],
+    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with the
+    // Comvi message, under the digest its error page shows (`server-errors.json`).
+    specErrors: true,
     checks: [...commonChecks({ lang: NEXT_LANG }), ...nextChecks()],
   },
   next16: {
@@ -1176,8 +1177,9 @@ const APPS = {
     major: 16,
     // The server hooks' pages (app/[locale]/sc) stay static.
     prerendered: ["/en/sc", "/uk/sc"],
-    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with this.
-    specLogHas: [NO_CALL_MESSAGE],
+    // next.spec.ts 14c: the client navigation to a page that forgot getI18n() fails with the
+    // Comvi message, under the digest its error page shows (`server-errors.json`).
+    specErrors: true,
     // Next 16 runs `src/proxy.ts`; the redirects above come from it.
     requireFiles: ["src/proxy.ts"],
     forbidFiles: ["src/middleware.ts"],
@@ -2483,6 +2485,28 @@ async function logProblems(server, texts) {
   return missing().map((t) => `the server's log lacks ${JSON.stringify(t)}`);
 }
 
+/**
+ * The errors a browser scenario saw (`[{ digest, message }]` in `file`, the digest Next's error
+ * page shows) that the server's `log` does not hold: the message, then that digest in the same
+ * error block (Next prints `digest: '<n>'` after the stack).
+ */
+export function digestProblems(log, file) {
+  if (!fs.existsSync(file))
+    return [`no ${path.basename(file)}: the scenario that writes it did not run`];
+  const seen = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (seen.length === 0) return ["no error recorded"];
+  const blocks = log.split(/\n(?=\s*⨯ )/);
+  return seen
+    .filter(
+      ({ digest, message }) =>
+        !blocks.some((b) => b.includes(message) && b.includes(`digest: '${digest}'`)),
+    )
+    .map(
+      ({ digest, message }) =>
+        `the server's log has no error ${JSON.stringify(message)} with digest ${digest}`,
+    );
+}
+
 /** Starts the app's server on a free port; one retry if the port was taken in between. */
 async function startReady(app, dir, extraEnv = {}) {
   for (let attempt = 1; ; attempt += 1) {
@@ -2592,10 +2616,13 @@ async function smoke(name) {
         `${app.https ? "https" : "http"}://${app.kind === "next" ? "localhost" : "127.0.0.1"}:${server.port}`,
       ),
     });
-    if (app.specLogHas)
+    if (app.specErrors)
       results.push({
-        name: "the server's log after the browser scenarios holds what they must provoke",
-        problems: await logProblems(server, app.specLogHas),
+        name: "the server's log holds each error the browser scenarios saw, under its digest",
+        problems: digestProblems(
+          server.log.join(""),
+          path.join(ROOT, "test-results/test-apps-smoke", name, "server-errors.json"),
+        ),
       });
   } finally {
     await server.stop();

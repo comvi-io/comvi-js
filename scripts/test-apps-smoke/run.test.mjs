@@ -7,6 +7,7 @@ import path from "node:path";
 
 import {
   clientChunkProblems,
+  digestProblems,
   evaluate,
   middlewareChunkProblems,
   pluginChunkProblems,
@@ -672,5 +673,21 @@ test("evaluate: same names an element whose markup differs from the first one's,
   assert.deepEqual(evaluate({ same: ["none", "c"] }, { ...base, body: body("Hi", "Hi") }), [
     "no element none",
     'c is "Hi", none null',
+  ]);
+});
+
+test("digestProblems: an error the browser saw must be in the server's log under its digest", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "digest-"));
+  const file = path.join(dir, "server-errors.json");
+  fs.writeFileSync(file, JSON.stringify([{ digest: "42", message: "none has run" }]));
+  const block = (m, d) =>
+    ` ⨯ Error: [@comvi/next] ${m}\n    at x (page.tsx:1:1) {\n  digest: '${d}'\n}\n`;
+  assert.deepEqual(digestProblems(block("none has run", "42"), file), []);
+  // the message under another error's digest, and the digest under another message: no
+  assert.deepEqual(digestProblems(block("none has run", "7") + block("other", "42"), file), [
+    `the server's log has no error "none has run" with digest 42`,
+  ]);
+  assert.deepEqual(digestProblems("", path.join(dir, "absent.json")), [
+    "no absent.json: the scenario that writes it did not run",
   ]);
 });

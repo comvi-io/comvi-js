@@ -274,12 +274,18 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   renders the page without its layout. A `not-found.tsx` that uses the server hooks calls
   `await getI18n()` itself (no `locale`: it gets no `params`, so the call reads the middleware's
   header): Next.js renders it in a scope of its own, which the page's and the layout's calls do not
-  reach. A page that leaves the call to its layout never shows another locale's text, but:
-  - static, it builds and serves the right locale when the layout's call happens to run first (as
-    when the page awaits its `params` before it renders), which is an order, not a rule; a page
-    whose component renders before that call fails `next build` with the message below;
-  - dynamic, it renders on a full load and fails on a client navigation, which renders the page
-    without its layout: Next.js shows its error page, and the server's log has the Comvi message.
+  reach.
+- **The hooks render the locale of the request's `getI18n()` calls, not the URL's.** The page's
+  own call is what ties them to the URL. A page that leaves the call to its layout:
+  - static: builds with the layout's locale when the layout's call happens to run first (as when
+    the page awaits its `params` before it renders), which is an order, not a rule; a page whose
+    component renders before that call fails `next build` with the message below;
+  - dynamic, on a full load: renders the layout's locale or throws, by the same order (a part
+    that waits before it reads renders, one that reads at once throws);
+  - dynamic, on a client navigation: renders without its layout. With no call in the request, the
+    server hooks throw (Next.js shows its error page, the server's log has the message below).
+    **If another call of the request names a locale** (a preview's `getI18n({ locale: "en" })` on
+    `/uk/...`), **the hooks render that locale, with no error.**
 
   With no call before the component, the server hooks throw
   ``[@comvi/next] `useI18n` in a Server Component reads the locale of this request's getI18n() call, and none has run before this component: …``,
@@ -289,9 +295,12 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   `isFetching` are `false` (nothing loads after a server render). `isReady` is `true` when a
   catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
   after a failed load with no fallback catalog. `setLocale()` throws synchronously (it returns no
-  promise there): navigate to switch the locale.
+  promise there): navigate to switch the locale. A `setLocale()` on the request's instance
+  (`getI18n()`'s `i18n`, or the hook's) makes every later server hook throw: the locale is the
+  URL's.
 - **Only what a `getI18n()` call loaded.** The server hooks read the namespaces the request's
-  `getI18n()` calls loaded (with the `namespaces` option's); nothing loads during the render. A
+  `getI18n()` calls loaded (with the `namespaces` option's), for the hook's namespace, `<T ns>`
+  and a per-call `t(key, { ns })` alike; nothing loads during the render. A
   page that renders `useI18n("account")` or `<T ns="account">` loads it with
   `await getI18n({ locale, ns: ["default", "account"] })`. Any other namespace throws, in an async
   component and in one that is not:
@@ -312,6 +321,8 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   Client Component, or in a `"use cache"` function that calls its own `getI18n({ locale })` (it
   keeps its own locale), or read all of that request's text with `getI18n()`'s `t`. A request
   that uses no server hook calls `getI18n()` for as many locales as it needs.
+- `i18n.load(ns)` on the request's instance does not make `ns` readable by the server hooks:
+  they read the namespaces of the `getI18n()` calls (`getI18n({ locale, ns })`).
 - **`getI18n()` stays the form** for an async component (its `t` waits for the catalogs),
   `generateMetadata`, Route Handlers and Server Actions. A `"use cache"` function has a scope of its
   own: it calls `getI18n({ locale })` itself before the server hooks read.
