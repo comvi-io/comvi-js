@@ -293,7 +293,7 @@ export default defineI18nOptions((event) => {
 Switch with a link (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`): a switch whose catalogs all
 fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. `setLocale()` changes
 the i18n instance only (the text and the cookie, not the URL), and the next navigation applies the
-URL's locale: use it as the switch with `localePrefix: "never"`. `setLocale()` keeps the locale
+URL's locale. A link switches under `localePrefix: "never"` too. `setLocale()` keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
 for `de-AT`) in place, a cached one included. The `Error` is the loader's own when the loader
@@ -351,8 +351,7 @@ it goes to. A switch to another locale
 (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) links to that locale's prefixed URL in every
 mode, the default locale's included (`/en/about`; `/de/about` under `never`), which records the
 choice and, where the public path has no prefix, redirects to it; the locale on screen gets its
-public path. An
-unknown `comvi` key is a build error. `useLocalePath()`,
+public path. `useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead({ origin })` adds canonical, hreflang and `og:locale` (it calls `useHead()` itself;
 call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`: scheme, host
@@ -368,7 +367,7 @@ header, is the locale's code.
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
 variable does not change them; set `comvi.*` in `nuxt.config.ts` and build again. Setting
-`runtimeConfig.public.comvi` is a build error.
+`runtimeConfig.public.comvi` is a build error, and so is an unknown `comvi` key (`unknown_key`).
 
 ### Trailing slash and redirect status
 
@@ -484,7 +483,7 @@ stops the build when:
   them;
 - an `alias` of any page matches the map's paths (`alias_overlap`), or starts with a locale code
   (`alias_locale`);
-- a page outside the map overlaps it and, listed, breaks one of the rules above (`listed_page`);
+- a page outside the map overlaps it and, listed, breaks one of the map's rules (`listed_page`);
 - a page the module cannot read as a template (`post-[id].vue`, a `path` with a custom pattern)
   could match the map's URLs (`unsupported_page`): give it whole-segment parameters;
 - a root optional page (`[[x]].vue`) sits beside the map (`root_optional`): write `[x].vue`;
@@ -504,6 +503,12 @@ stops the build when:
 
 A value outside an option's set (`trailingSlash: "yes"`, `redirectStatusCode: 300`) stops the
 build with `invalid_value` and the allowed values.
+
+The list names the errors a Nuxt app is most likely to meet, not all of them. The map's keys and
+values have more rules, each with a code of its own: the path grammar (`segment`, `not_absolute`),
+a value that keeps the shape of its key (`shape`), two pages that would match one URL (`overlap`,
+`duplicate`). Every routing error message names the entry (`pathnames["/about"]["de"]`) and the
+rule it breaks.
 
 A page outside the map whose path overlaps the map (a root `[...slug].vue` beside `/blog/[slug]`)
 is listed by the module, as if written with `{}`, follows the same rules and is case-sensitive like
@@ -675,8 +680,9 @@ inside the request: one 307).
 
 Limits:
 
-- A route another module adds in a later `pages:extend`, or a `routes` function in
-  `router.options`, is unknown to the map: on a URL of the map it answers 404.
+- A route another module adds after the module has built its table (a later `pages:extend`; with
+  `scanPageMeta: "after-resolve"`, the Nuxt 4 default, a later `pages:resolved`), or a `routes`
+  function in `router.options`, has no route per locale: on a URL of the map it answers 404.
 - With page-meta scanning on, a `definePageMeta` route field (`name`, `path`, `alias`, `redirect`)
   whose value is not a literal is not on the page's record at build time: the module does not see
   it, and Nuxt applies it at runtime over every locale's route. Write a literal. Without scanning,
@@ -731,12 +737,12 @@ export default defineNuxtConfig({
     locales: ["en", "en-GB", "de"],
     defaultLocale: "en",
     timeZone: "UTC",
-    localePrefixes: { "en-GB": "/uk" },
+    localePrefixes: { "en-GB": "/gb" },
   },
 });
 ```
 
-`/uk/about` is `en-GB`. Every URL the module makes writes the prefix; the cookie, `hreflang` and
+`/gb/about` is `en-GB`. Every URL the module makes writes the prefix; the cookie, `hreflang` and
 route names (`about___en-GB`) keep the code. A prefix is one segment after `/` (an inner dot is
 fine: `/v1.2`), unique, and not another locale's code. `/en-GB/about` names no locale then: the
 request goes as written, and your pages decide its 404. Under `localePrefix: "never"` the key is
@@ -805,7 +811,7 @@ Limits:
   segment; every other rule is a build error, whatever server handler sits on its path. A page
   whose first segment is dynamic (`[slug].vue`, `[...slug].vue`, `[[lang]]/…`) or pages switched
   off take that exemption away (any path could be a page): cache inside the server handler instead
-  (`defineCachedEventHandler`); the module reads the final page records after every module's
+  (`defineCachedEventHandler`); for this check the module reads the final page records after every module's
   `pages:resolved`; on Nuxt below 3.14, which has no such hook, it sees the pages present when
   its own `pages:extend` hook runs: not a page a module listed after `@comvi/nuxt` adds.
 - A shared cache in front of the app (a CDN) must key pages on the host, and on
@@ -867,6 +873,9 @@ answer 200, set the canonical with `useLocaleHead()`.
 | `link_origin`           | `alternateLinks` without `{ origin }` and without `domains`, or `origin` with `domains`, or an origin with a path or the scheme's own port                            |
 | `invalid_value`         | `alternateLinks` or `trustForwardedHost` of another type                                                                                                              |
 | `layer_merge`           | an array option (`locales`, `namespaces`, `localeDetection.order`, `domains`, …) or one `pathnames` or `localePrefixes` key set in two layers, even to the same value |
+
+The table names the errors these keys are most likely to meet, not all of them. Every message
+names the entry and the rule it breaks.
 
 ## Caching and security
 
