@@ -145,6 +145,26 @@ describe("the local patch after a save", () => {
     });
   });
 
+  it("a pair that holds a catalog while its load is in flight (uk) is left to its load", async () => {
+    const switching = i18n.setLocale("uk");
+    await Promise.resolve();
+    // The page adds a message to uk while its catalog is still coming: the pair now holds
+    // a catalog AND has a load in flight.
+    i18n.add("uk", { extra: "Додано" });
+    const state = getSession()!.list()[0]!.x.state();
+    const before = { held: Object.keys(state.c.default ?? {}).includes("uk"), ld: state.ld };
+
+    await saveAll({ en: "Hi!", uk: "Привіт!" });
+    ukGate.resolve();
+    await switching;
+
+    expect({ before, uk: t("greet", "uk"), ukOther: t("other", "uk") }).toEqual({
+      before: { held: true, ld: ["uk\0default"] },
+      uk: "Привіт",
+      ukOther: "Інше",
+    });
+  });
+
   it("the platform save still went out for every language of the form", async () => {
     await saveAll({ en: "Hi!", de: "Hallo!", fr: "Salut!", uk: "Привіт!" });
 
