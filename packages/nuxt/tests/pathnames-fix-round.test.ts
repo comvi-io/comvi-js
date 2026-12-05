@@ -861,6 +861,63 @@ describe("the page-meta check reads the real definePageMeta, not a commented-out
       ),
     ).toThrow(expect.objectContaining({ code: "page_meta" }));
   });
+
+  it.each([
+    "const a = 1 // definePageMeta({ layout: 'x' })\ndefinePageMeta({ path: '/x' })",
+    "const a = 1 /* definePageMeta({ layout: 'x' }) */\ndefinePageMeta({ path: '/x' })",
+    `const hint = "definePageMeta({ layout: 'x' })"\ndefinePageMeta({ path: '/x' })`,
+    "definePageMeta({ layout: 'x' })\ndefinePageMeta({ name: 'x' })",
+  ])("page_meta, every call that is not commented out is read, not only the first: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it.each([
+    "<template>\n  <pre>definePageMeta({ layout: 'docs' })</pre>\n</template>\n",
+    "<template>\n  <!-- definePageMeta({ layout: 'docs' }) -->\n</template>\n",
+  ])("page_meta, a .vue template's call before the script hides no later call: %s", (template) =>
+    expect(() =>
+      checkPageMeta(file(`${template}<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`)),
+    ).toThrow(expect.objectContaining({ code: "page_meta" })),
+  );
+
+  it.each([
+    "const meta = { path: '/x' }\ndefinePageMeta(meta)",
+    "definePageMeta(makeMeta())",
+    "definePageMeta ( shared )",
+  ])("page_meta, a call passed no object literal cannot be read: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({
+        code: "page_meta",
+        message: expect.stringMatching(
+          /is passed a variable or a call, .*: pass `definePageMeta` an object literal/,
+        ),
+      }),
+    ),
+  );
+
+  it.each([
+    "definePageMeta(/* the page */ { layout: 'x' })",
+    "definePageMeta( // the page\n  { layout: 'x' })",
+  ])("page_meta, a comment between the parenthesis and the object cannot be read: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({
+        code: "page_meta",
+        message: expect.stringMatching(
+          /a comment between `definePageMeta\(` and its object, .*: remove the comment and pass `definePageMeta` an object literal/,
+        ),
+      }),
+    ),
+  );
+
+  it.each([
+    "definePageMeta({ layout: 'x' })\nconst hint = \"definePageMeta({ middleware: 'y' })\"",
+    "// definePageMeta(meta)\ndefinePageMeta({ layout: 'x' })",
+    "/* definePageMeta(/* old */\ndefinePageMeta({ layout: 'x' })",
+    "definePageMeta()",
+    "definePageMeta(\n  {\n    layout: 'x',\n  },\n)",
+  ])("no error: %s", (code) => expect(() => checkPageMeta(script(code))).not.toThrow());
 });
 
 describe("fix round 2, S-2: a literal alias beside a root dynamic page", () => {
