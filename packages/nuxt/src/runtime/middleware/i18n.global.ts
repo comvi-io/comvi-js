@@ -39,6 +39,8 @@ type Navigating = {
   _comviNavigation?: number;
   _processingMiddleware?: unknown;
 };
+/** What vue-router (4 and 5) gives that the `#app` types leave out. */
+type Traversing = { options: { history: { location: string } } };
 
 /**
  * One direction: route → instance. Resolves the target's locale with the plugin's
@@ -224,6 +226,13 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // navigation that has already ended, until its own navigation's remaining guards end.
     const processing = state._processingMiddleware;
     if (!import.meta.server) delete state._processingMiddleware;
+    // A history traversal (Back, Forward, `router.go()`), or a redirect of one: the router's
+    // history has moved to its first URL already, where a push or a replace moves it only when
+    // it lands. Read before the wait (a newer navigation moves it).
+    const traversal =
+      !import.meta.server &&
+      (useRouter() as unknown as Traversing).options.history.location ===
+        ((to as { redirectedFrom?: NuxtRouteLike }).redirectedFrom ?? to).fullPath;
     try {
       // A failure is reported through `onError`; the locale on screen stays, and the URL
       // follows it below.
@@ -237,9 +246,14 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // run with the flag off, where a `navigateTo()` (a page's auth redirect) starts a real
     // navigation over the newer one. `false` ends it here. On the server and in an SPA's
     // hydration Nuxt answers `false` with a 404 page: there it returns nothing (a client run
-    // that is hydrating here is an SPA's: a server-rendered one returned at the top).
-    if (id !== state._comviNavigation)
-      return import.meta.server || nuxtApp.isHydrating ? undefined : false;
+    // that is hydrating here is an SPA's: a server-rendered one returned at the top). Nor for a
+    // traversal: the router undoes an aborted traversal by moving the history back, away from
+    // the newer navigation's URL, so a superseded traversal still runs its remaining middleware
+    // with the flag off.
+    if (id !== state._comviNavigation) {
+      if (import.meta.server || nuxtApp.isHydrating || traversal) return;
+      return false;
+    }
   }
 
   const rendered = i18n.locale;

@@ -9,12 +9,9 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, h, type Component } from "vue";
-import {
-  createMemoryHistory,
-  createRouter,
-  type NavigationGuardWithThis,
-  type RouteRecordRaw,
-} from "vue-router";
+import * as router5 from "vue-router";
+import * as router4 from "vue-router-4";
+import type { NavigationGuardWithThis, RouteRecordRaw, RouterHistory } from "vue-router";
 import middleware from "../src/runtime/middleware/i18n.global";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import {
@@ -88,14 +85,22 @@ async function standOn(
     before,
     after,
     gates,
+    trail = [],
+    lib = router5,
+    history = lib.createMemoryHistory(),
   }: {
     before?: NavigationGuardWithThis<undefined>;
     after?: NavigationGuardWithThis<undefined>;
     gates?: Record<string, Gate>;
+    /** Entries pushed before `path`, for Back and Forward. */
+    trail?: string[];
+    /** The vue-router major (5 by default). */
+    lib?: typeof router5;
+    history?: RouterHistory;
   } = {},
 ) {
-  const router = createRouter({ history: createMemoryHistory(), routes: ROUTES });
-  await router.push(path);
+  const router = lib.createRouter({ history, routes: ROUTES });
+  for (const entry of [...trail, path]) await router.push(entry);
   const i18n = slowInstance("en", gates);
   setMockI18n(i18n);
   setMockCookie("comvi_locale", "en");
@@ -386,39 +391,42 @@ describe("Nuxt's processing-middleware flag around the wait, against a real vue-
     ]);
   });
 
-  it("a superseded switch's page middleware cannot navigate: the newer navigation lands", async () => {
-    // On `/admin` (en) the user clicks `/uk/admin`, whose auth middleware sends to `/login`;
-    // while `uk` loads, the user clicks `/de/home`.
-    const uk = gate();
-    const de = gate();
-    const reachedPage: string[] = [];
-    const { router, i18n } = await standWithNuxt(
-      "/admin",
-      (to) => {
-        if (to.path !== "/uk/admin") return;
-        reachedPage.push(to.path);
-        return navigateTo("/login") as never;
-      },
-      { uk, de },
-    );
-    const superseded = router.push("/uk/admin").catch(() => {});
-    await uk.reached;
-    const newer = router.push("/de/home").catch(() => {});
-    await de.reached;
-    // The core ends the superseded load first; its navigation would go on to its page middleware.
-    uk.open();
-    await settle();
-    de.open();
-    await Promise.all([superseded, newer]);
-    await settle();
+  it.each(["push", "replace"] as const)(
+    "a superseded switch's page middleware cannot navigate: the newer navigation lands (%s)",
+    async (method) => {
+      // On `/admin` (en) the user clicks `/uk/admin`, whose auth middleware sends to `/login`;
+      // while `uk` loads, the user clicks `/de/home`.
+      const uk = gate();
+      const de = gate();
+      const reachedPage: string[] = [];
+      const { router, i18n } = await standWithNuxt(
+        "/admin",
+        (to) => {
+          if (to.path !== "/uk/admin") return;
+          reachedPage.push(to.path);
+          return navigateTo("/login") as never;
+        },
+        { uk, de },
+      );
+      const superseded = router[method]("/uk/admin").catch(() => {});
+      await uk.reached;
+      const newer = router.push("/de/home").catch(() => {});
+      await de.reached;
+      // The core ends the superseded load first; its navigation would go on to its page middleware.
+      uk.open();
+      await settle();
+      de.open();
+      await Promise.all([superseded, newer]);
+      await settle();
 
-    expect([router.currentRoute.value.path, i18n.locale, navigations, reachedPage]).toEqual([
-      "/de/home",
-      "de",
-      [],
-      [],
-    ]);
-  });
+      expect([router.currentRoute.value.path, i18n.locale, navigations, reachedPage]).toEqual([
+        "/de/home",
+        "de",
+        [],
+        [],
+      ]);
+    },
+  );
 
   it("the middleware's own redirect after a failed load is still a location, not a navigation", async () => {
     const { router, i18n } = await standWithNuxt("/admin");
@@ -434,5 +442,121 @@ describe("Nuxt's processing-middleware flag around the wait, against a real vue-
       "en",
       [],
     ]);
+  });
+});
+
+describe.each([
+  ["5", router5],
+  ["4", router4 as unknown as typeof router5],
+])("Back and Forward while a switch loads, against a real vue-router %s", (_, lib) => {
+  // vue-router undoes a traversal (Back, Forward, `router.go()`) that a guard aborted with
+  // `history.go(-delta)`, and leaves one a newer navigation cancelled alone: a superseded
+  // traversal must end as a cancelled one, or the history moves away from the route on screen.
+  beforeEach(() => {
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+  });
+
+  it.each([
+    ["Back, in memory", "memory", "back"],
+    ["`router.go(-1)`, in memory", "memory", "go"],
+    ["Back, in the browser's history under a base path", "web", "back"],
+    ["`router.go(-1)`, in a hash history", "hash", "go"],
+  ] as const)(
+    "%s, then again while the first target's catalogs load: the URL and the page agree",
+    async (_, kind, step) => {
+      const history =
+        kind === "memory"
+          ? lib.createMemoryHistory()
+          : kind === "web"
+            ? lib.createWebHistory("/app/")
+            : lib.createWebHashHistory();
+      try {
+        const de = gate();
+        const { router, i18n } = await standOn("/en/home", {
+          trail: ["/uk/home", "/de/home"],
+          gates: { de },
+          lib,
+          history,
+        });
+        const traverse = () => (step === "back" ? router.back() : router.go(-1));
+        traverse();
+        await de.reached;
+        traverse();
+        await settle();
+        de.open();
+        await settle();
+
+        expect([
+          router.currentRoute.value.fullPath,
+          history.location,
+          i18n.locale,
+          cookie(),
+        ]).toEqual(["/uk/home", "/uk/home", "uk", "uk"]);
+      } finally {
+        history.destroy();
+      }
+    },
+  );
+
+  it("a traversal that a guard redirects, superseded while the redirect's catalogs load: the URL and the page agree", async () => {
+    // A traversal with no step (`router.go(0)`; in the browser, an in-page `#anchor` link), which
+    // the app's own guard redirects: vue-router undoes an aborted one with `history.go(-1)`.
+    const de = gate();
+    let armed = false;
+    const { router, i18n } = await standOn("/en/home", {
+      before: (to) =>
+        armed && to.fullPath === "/en/home" ? ((armed = false), "/de/home") : undefined,
+      gates: { de },
+      lib,
+    });
+    armed = true;
+    router.go(0);
+    await de.reached;
+    await click(router, "/uk/home");
+    de.open();
+    await settle();
+
+    expect([
+      router.currentRoute.value.fullPath,
+      router.options.history.location,
+      i18n.locale,
+    ]).toEqual(["/uk/home", "/uk/home", "uk"]);
+  });
+
+  it("Back, then a link while the Back target's catalogs load, then Back and Forward: both land", async () => {
+    // The browser's history (the DOM environment's): an undo that finds no forward entry moves
+    // nothing, and the router would then ignore the next real Back or Forward.
+    const history = lib.createWebHistory();
+    try {
+      const de = gate();
+      const { router } = await standOn("/en/home", {
+        trail: ["/de/home"],
+        gates: { de },
+        lib,
+        history,
+      });
+      const seen: string[][] = [];
+      const look = () => seen.push([router.currentRoute.value.fullPath, history.location]);
+      router.back();
+      await de.reached;
+      await click(router, "/en/plurals");
+      de.open();
+      await settle();
+      look();
+      router.back();
+      await settle();
+      look();
+      router.forward();
+      await settle();
+      look();
+
+      expect(seen).toEqual([
+        ["/en/plurals", "/en/plurals"],
+        ["/de/home", "/de/home"],
+        ["/en/plurals", "/en/plurals"],
+      ]);
+    } finally {
+      history.destroy();
+    }
   });
 });
