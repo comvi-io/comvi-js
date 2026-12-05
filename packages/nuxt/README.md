@@ -296,7 +296,10 @@ export default defineI18nOptions((event) => {
 Switch with a link (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`): a switch whose catalogs all
 fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. `setLocale()` changes
 the i18n instance only (the text and the cookie, not the URL), and the next navigation applies the
-URL's locale. A link switches under `localePrefix: "never"` too. `setLocale()` keeps the locale
+URL's locale. A link switches under `localePrefix: "never"` too. A `setLocale()` made while a
+navigation still waits for its own switch wins over it: the navigation waits for that call too and
+lands on its page in the locale the call leaves on screen, at that locale's URL. `setLocale()`
+keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
 for `de-AT`) in place, a cached one included. The `Error` is the loader's own when the loader
@@ -354,7 +357,10 @@ it goes to. A switch to another locale
 (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) links to that locale's prefixed URL in every
 mode, the default locale's included (`/en/about`; `/de/about` under `never`), which records the
 choice and, where the public path has no prefix, redirects to it; the locale on screen gets its
-public path. `useLocalePath()`,
+public path. The router knows those URLs: for each such prefix the module adds one route record
+(`/en/:comvi(.*)*`) that is no page of the app and renders nothing, so a switch link is neither
+a "No match found" warning of vue-router nor, when a newer navigation overtakes it, a 404.
+`useLocalePath()`,
 `useSwitchLocalePath()`, `useLocaleRoute()` and `<NuxtLinkLocale>` build the links, and
 `useLocaleHead({ origin })` adds canonical, hreflang and `og:locale` (it calls `useHead()` itself;
 call it once, in `app.vue`). `origin` is your site's origin (`"https://example.com"`: scheme, host
@@ -701,6 +707,14 @@ Limits:
   `router.options` in `nuxt.config` is): with `trailingSlash: true` every URL would then 404.
 - Under `nuxt generate` a redirect is a meta refresh, so `redirectStatusCode` applies to a
   server only.
+- Two kinds of URL are redirected without a route record of their own, because no link of the
+  module goes there: an unprefixed URL under `always` (`/about` → `/en/about`), and with
+  `pathnames` a page's path of another locale (`/de/about` → `/de/ueber-uns`, `/ueber-uns` →
+  `/about`).
+  The redirect is the same; vue-router's development build logs "No match found" for such a
+  URL (on a server too, when `NODE_ENV` is not `production`), and on Nuxt 3 a navigation to
+  one that a newer navigation overtakes before the redirect shows Nuxt's 404 page until the
+  next navigation ends. Build links with `useLocalePath()` or `<NuxtLinkLocale>`.
 
 ## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 
