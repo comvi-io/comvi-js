@@ -203,7 +203,8 @@ server, so a clock given there would be every request's.
 ## Use in components
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces
-it needs; a tag handler goes to `t()` as a param,
+it needs, or reads with `useI18n()`, `<T>` and `useLocale()` under its page's `getI18n()`
+([below](#in-a-server-component-usei18n-and-t)); a tag handler goes to `t()` as a param,
 `t("terms", { link: (chunks) => <a href="/terms">{chunks}</a> })`. The handler receives the
 tag's content as a React node, not a string. A page that needs more namespaces
 than its layout wraps its content in its own `<I18nProvider i18n={i18n}>`. A Client Component reads
@@ -232,6 +233,68 @@ export function Title() {
   return <h2>{t("title")}</h2>;
 }
 ```
+
+### In a Server Component: `useI18n()` and `<T>`
+
+`useI18n()`, `useLocale()` and `<T>` work in a Server Component too, with the same arguments and
+props as in a Client Component. They read the locale and catalogs of the `getI18n({ locale })` call
+of the page or layout that renders the component, so that page still calls it once. A component
+file without `"use client"` is then a Server Component under a Server Component and a Client
+Component under a Client Component, and renders the same text on both sides:
+
+```tsx title="src/app/[locale]/about/Heading.tsx" check=group=next-1
+import { T, useI18n } from "@comvi/next";
+
+export function Heading() {
+  const { t } = useI18n();
+  return (
+    <>
+      <h1>{t("home.title")}</h1>
+      <T i18nKey="terms" link={(chunks) => <a href="/terms">{chunks}</a>} />
+    </>
+  );
+}
+```
+
+```tsx title="src/app/[locale]/about/page.tsx" check=group=next-1
+import { getI18n } from "@/i18n/server";
+import { Heading } from "./Heading";
+
+export default async function About(props: { params: Promise<{ locale: string }> }) {
+  const { locale } = await props.params;
+  await getI18n({ locale }); // names the locale for useI18n() and <T> below
+  return <Heading />;
+}
+```
+
+A page that is not async calls `use(getI18n({ locale: use(props.params).locale }))`.
+
+- **Every page calls it**, even when its layout does: Next.js renders a page and its layout
+  independently, and a client navigation renders the page without its layout. A page that leaves
+  the call to its layout may render on a full load and fails on a client navigation. With no call
+  before the component, the server hooks throw
+  ``[@comvi/next] `useI18n` in a Server Component reads the locale of this request's getI18n() call, and none has run before this component: …``,
+  which names the fix (a static page fails `next build` with it).
+- **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the request's; `isLoading` and
+  `isFetching` are `false` (nothing loads after a server render) and `isReady` is `false` only for a
+  namespace whose load failed. `setLocale()` throws: navigate to switch the locale.
+- **A namespace the page did not load** (`useI18n("account")`, `<T ns="account">`) loads during
+  the render of a component that is not async; in the browser `<T>` reads only. An async component
+  cannot wait for it and throws
+  ``[@comvi/next] `useI18n`("account") in an async Server Component: this namespace is not loaded yet, …``:
+  load it before with `getI18n({ locale, ns: "account" })`. A namespace loaded this way is not handed
+  to the browser; a Client Component that needs it still needs a provider that hands it over.
+- **One locale per request.** When the `getI18n()` calls of one request name two locales (a preview
+  in another locale) or come from two `createGetI18n()` helpers, the server hooks throw rather than
+  guess which one a component shows. Such a request reads with the `t` of each `getI18n()` call.
+- **`getI18n()` stays the form** for an async component (its `t` waits for the catalogs),
+  `generateMetadata`, Route Handlers and Server Actions. A `"use cache"` function has a scope of its
+  own: it calls `getI18n({ locale })` itself before the server hooks read.
+- `useFormat()` and the routing hooks stay client-only: in a Server Component, format with the
+  root's functions and the `i18n` of `getI18n()`.
+
+Text that only a Server Component renders is not editable with the in-context editor
+([Limits](#limits)).
 
 ### Nested providers
 
@@ -288,9 +351,11 @@ keys. Load that namespace in the layout too (`getI18n({ locale, ns: ["default", 
 ### Server or client: the build decides
 
 TypeScript does not tell a Server Component from a Client Component: the root declares both
-builds. A hook or `<T>` imported into a Server Component type-checks and builds, and throws when
-the component renders:
-``[@comvi/next] `useI18n` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component``.
+builds, so `useI18n()`, `useLocale()` and `<T>` take the same arguments on both sides and work on
+both ([In a Server Component](#in-a-server-component-usei18n-and-t)). `useFormat()`,
+`useLocalizedRouter()`, `usePathname()` and `useSwitchLocalePath()` are client-only: imported into a
+Server Component they type-check and build, and throw when the component renders:
+``[@comvi/next] `useFormat` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component``.
 `createGetI18n` and `createRedirect` are exported by the server build only: a Client Component
 that imports one finds no such export, and the build fails or the page does when it renders.
 `persist()` and `devtools()` called in a Server Component
