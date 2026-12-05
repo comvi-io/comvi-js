@@ -96,11 +96,7 @@ describe("routing helpers", () => {
         "de",
         ROUTING_DE_ONLY,
       ),
-    ).toEqual({
-      protocol: "https:",
-      pathname: "/about",
-      host: "example.com",
-    });
+    ).toBe("https://example.com/about");
   });
 
   it("maps localized slugs back to canonical route keys", () => {
