@@ -298,7 +298,8 @@ export interface UseI18n<NS extends string = "default"> {
   readonly isFetching: boolean;
   /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
-   * catalog of the locale's own chain, or an invalid tag), else `undefined`.
+   * catalog of the locale's own chain, or an invalid tag), else `undefined`. In a Next.js Server
+   * Component (`@comvi/next`) it throws synchronously: the locale is the URL's.
    */
   readonly setLocale: (locale: string) => Promise<Error | undefined>;
   readonly i18n: I18n;

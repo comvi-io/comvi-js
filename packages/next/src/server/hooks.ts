@@ -78,6 +78,7 @@ const tr =
     return node(x.tr(x.s(), k, p as never, n, node));
   };
 
+/** The server `setLocale()`: throws synchronously (no promise), the locale is the URL's. */
 const setLocale = (): never => {
   throw Error(
     "[@comvi/next] setLocale() in a Server Component: the locale is the URL's. Navigate to switch it (<Link locale>, useLocalizedRouter() in a Client Component)",
