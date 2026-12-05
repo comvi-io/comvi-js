@@ -38,7 +38,8 @@ export const detectGate = async (b: Binding): Promise<string[]> => {
   ] as const) {
     await act(async () => {
       answers.get(k)!(c);
-      for (let n = 0; n < 10; n++) await Promise.resolve();
+      // Every promise chain of the landing, the switch and the publish after it has run.
+      await new Promise((y) => setTimeout(y));
     });
     seen.push(container.textContent!);
   }

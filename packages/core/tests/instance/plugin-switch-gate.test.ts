@@ -4,12 +4,20 @@
  * failed, aborted, or the instance destroyed.
  */
 import { describe, expect, it } from "vitest";
-import { createI18n, type Plugin } from "../../src/instance";
+import { createI18n, type I18nOptions, type Plugin } from "../../src/instance";
 import { core } from "../../src/internal";
 import { flush, manualLoader } from "./helpers";
 
 /** A plugin that switches the locale in its `setup`, as `detect()` does. */
 const switchTo = (l: string): Plugin => ({ name: "switch", setup: (i) => void i.setLocale(l) });
+
+/** An instance on `en` (its own fallback) and every publish as `locale:mark`. */
+const watched = (o: Partial<I18nOptions>) => {
+  const i18n = createI18n({ locale: "en", fallbackLocale: "en", ...o } as I18nOptions);
+  const seen: string[] = [];
+  i18n.on(() => seen.push(`${i18n.locale}:${core(i18n).g}`));
+  return { i18n, seen, g: () => core(i18n).g };
+};
 
 describe("the plugin-switch mark of the binding seam", () => {
   it("destroy() before the loads settle clears it and publishes nothing", async () => {
@@ -24,8 +32,65 @@ describe("the plugin-switch mark of the binding seam", () => {
     i18n.on(() => calls++);
     expect(core(i18n).g).toBe(1);
     i18n.destroy();
+    const rev = i18n.rev();
     await flush();
     expect(core(i18n).g).toBe(0);
     expect(calls).toBe(0);
+    expect(i18n.rev()).toBe(rev);
+  });
+
+  it("is set while the switch loads and cleared by exactly one publish after the switch's own", async () => {
+    const l = manualLoader({ "en:default": { hi: "Hello" }, "uk:default": { hi: "Привіт" } });
+    const { seen, g } = watched({ loader: l.load, plugins: [switchTo("uk")] });
+    expect(g()).toBe(1);
+    await l.answer("en:default");
+    expect(g()).toBe(1);
+    expect(seen).toEqual(["en:1"]);
+    await l.answer("uk:default");
+    expect(g()).toBe(0);
+    // The landing, the switch, then the one publish that clears the mark.
+    expect(seen).toEqual(["en:1", "en:1", "uk:1", "uk:0"]);
+  });
+
+  it("is cleared by one publish after a total failure of the target: the locale stays", async () => {
+    const l = manualLoader({ "en:default": { hi: "Hello" } });
+    const { i18n, seen, g } = watched({
+      loader: l.load,
+      plugins: [switchTo("uk")],
+      onError: () => {},
+    });
+    await l.answer("en:default");
+    await l.fail("uk:default");
+    expect(g()).toBe(0);
+    expect(i18n.locale).toBe("en");
+    expect(seen).toEqual(["en:1", "en:1", "en:0"]);
+  });
+
+  it.each([
+    ["no plugin", []],
+    ["a plugin that does not switch", [{ name: "noop", setup: () => {} }]],
+  ] as const)("is never set with %s: the publishes are those of the loads", async (_n, plugins) => {
+    const l = manualLoader({ "en:default": { hi: "Hello" } });
+    const { seen, g } = watched({ loader: l.load, plugins: [...plugins] });
+    expect(g()).toBe(0);
+    await l.answer("en:default");
+    expect(g()).toBe(0);
+    expect(seen).toEqual(["en:0"]);
+  });
+
+  it.each([
+    ["without a loader", {}],
+    ["with the target inline", { loader: manualLoader().load }],
+  ])("is never set for a switch that decides at once (%s)", async (_n, o) => {
+    const { i18n, seen, g } = watched({
+      ...o,
+      messages: { en: { hi: "Hello" }, uk: { hi: "Привіт" } },
+      plugins: [switchTo("uk")],
+    });
+    expect(i18n.locale).toBe("uk");
+    expect(g()).toBe(0);
+    await flush();
+    expect(g()).toBe(0);
+    expect(seen).toEqual([]);
   });
 });

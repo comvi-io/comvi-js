@@ -75,6 +75,18 @@ describe.each([
     expect(painted.filter((p) => !p.startsWith("uk:"))).toEqual([]);
   });
 
+  it("holds the first paint when the detected catalog lands before the fallback one", async () => {
+    const { l, i18n } = setup();
+    const { painted, Show } = painter();
+    const { container, rerender } = render(gated(i18n, <Show />, suspense));
+    await l.answer("uk:default");
+    rerender(gated(i18n, <Show />, suspense));
+    expect(container.textContent).toBe("wait");
+    await l.answer("en:default");
+    expect(container.textContent).toBe("uk:Привіт");
+    expect(painted.filter((p) => !p.startsWith("uk:"))).toEqual([]);
+  });
+
   it("opens on the fallback when the detected locale fails to load: nothing hangs", async () => {
     const { l, i18n, errors } = setup();
     const { painted, Show } = painter();

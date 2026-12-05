@@ -53,6 +53,15 @@ describe("<I18nProvider loading> with detect() and a loader", () => {
     expect(painted).toEqual(["uk:Привіт"]);
   });
 
+  it("holds the first paint when the detected catalog lands before the fallback one", async () => {
+    const { l, painted, container } = setup();
+    await l.answer("uk:default");
+    expect(container.textContent).toBe("wait");
+    await l.answer("en:default");
+    expect(container.textContent).toBe("uk:Привіт");
+    expect(painted).toEqual(["uk:Привіт"]);
+  });
+
   it("opens on the fallback when the detected locale fails to load: nothing hangs", async () => {
     const { l, i18n, errors, painted, container } = setup();
     await l.answer("en:default");
