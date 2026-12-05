@@ -313,8 +313,8 @@ Give its catalogs to the same instance with `applyHandover(i18n, data.catalogs)`
 
 Each slot of the payload (one namespace in one locale) replaces the instance's slot whole: a key
 the server no longer has is gone, and `null` is a load that failed on the server. A slot the
-payload omits is kept. `i18n.add()` would only patch on top. A payload object is applied once: the
-same object passed again, even changed in place, is not applied again. `applyHandover()` does not
+payload omits is kept. `i18n.add()` would only patch on top. The object applied last is
+not applied again, even if it was changed in place since: pass a new object. `applyHandover()` does not
 switch the locale: the app calls `setLocale(data.locale)`, which can fail as any switch can
 ([A failed `setLocale()`](#a-failed-setlocale)). The layout of
 [`examples/sveltekit`](https://github.com/comvi-io/comvi-js/tree/main/examples/sveltekit) handles

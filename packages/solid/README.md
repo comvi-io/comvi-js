@@ -198,8 +198,8 @@ the others, as the type generator reads them.
 its CDN. Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
 initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>`). With
 `detect()`, or any plugin that switches the locale at creation, it also waits until the detected
-locale's catalogs are in or have failed: the first paint is in the detected locale, or in the
-fallback when its load failed. A custom `loader` that never settles keeps the placeholder up.
+locale's catalogs are in or have failed: the
+first paint is in the detected locale, or, when its load failed, in the `locale` option's. A custom `loader` that never settles keeps the placeholder up.
 
 ### `messages` beside `loader`
 

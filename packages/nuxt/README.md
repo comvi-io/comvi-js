@@ -495,9 +495,10 @@ stops the build when:
 - Nuxt does not scan page meta (`experimental.scanPageMeta: false`) and a page sets
   `name`, `path`, `alias` or `redirect` in `definePageMeta`, or spreads an object there
   (`page_meta`). The check reads the keys of an object literal written in the call,
-  `definePageMeta({ … })`. It does not see a variable, an imported constant or a cast passed as
-  the argument, a computed key, a call with a type argument, the macro under another name, a
-  `<script src>` file, or a second call that does not start its line;
+  `definePageMeta({ … })`; in a `.vue` page it reads the `<script>` blocks only. It does not see
+  a variable or an imported constant passed as the argument, a computed key, a call with a type
+  argument, the macro under another name, a `<script src>` file, or a later call that does not
+  start its line;
 - `experimental.early404` is on (`early404`): Nitro would answer `/de/about` with a 404 before the
   redirect;
 - a nested section is partly `false` (a parent `false` and a child not, or the reverse), or a
@@ -931,8 +932,9 @@ auto-imports (`useI18n`, `useFormat`, `useLocalePath`, `useSwitchLocalePath`, `u
 the build error codes, the `comvi_locale` cookie and the `x-comvi-catalog` header. Not public:
 `nuxtApp.payload.comvi` (the server's handover), the `#build/comvi.*` and `#comvi/*` modules the
 module generates, and its two global route middleware, `comvi-start` and `comvi`. An app never
-names them, and gives neither name to a middleware of its own. `comvi-start` runs first in every
-navigation, before the app's own global middleware: an app middleware cannot run before it.
+names them, and gives neither name to a middleware of its own. The module puts `comvi-start`
+first, before Nuxt's `validate` and the app's own global middleware: a middleware of the app
+cannot run before it.
 
 ## Limits
 
