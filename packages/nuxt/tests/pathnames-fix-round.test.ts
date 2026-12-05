@@ -828,14 +828,14 @@ describe("the page-meta check reads the real definePageMeta, not a commented-out
     ).toThrow(expect.objectContaining({ code: "page_meta" }));
   });
 
-  it("a .vue file is read whole: a call in the template's text or an HTML comment is read (loud), and the template hides no call", () => {
+  it("a .vue file is read inside its script blocks: the template's text or an HTML comment is not read, and hides no call", () => {
     const template =
       "<template>\n  <!-- definePageMeta({ path: '/old' }) -->\n  <p>Don't /* go</p>\n</template>\n";
     expect(() =>
       checkPageMeta(
         file(`${template}<script setup>\ndefinePageMeta({ layout: 'x' })\n</script>\n`),
       ),
-    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+    ).not.toThrow();
     const text = "<template>\n  <p>Don't /* go ` here</p>\n</template>\n";
     expect(() =>
       checkPageMeta(file(`${text}<script setup>\ndefinePageMeta({ layout: 'x' })\n</script>\n`)),
@@ -1155,4 +1155,67 @@ describe("fix round 2, small items", () => {
     }
     expect(getMockCookieWrites("comvi_locale").filter((v) => v === "de")).toEqual(["de"]);
   });
+});
+
+describe("page_meta reads a .vue page's script blocks only", () => {
+  const dir = join(__dirname, ".tmp-meta-script-blocks");
+  let n = 0;
+  const file = (content: string, ext = "vue") => {
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `p${n++}.${ext}`);
+    writeFileSync(path, content);
+    return [{ name: "p", path: "/p", file: path }];
+  };
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const real = "<script setup lang=\"ts\">\ndefinePageMeta({ layout: 'docs' })\n</script>\n";
+
+  it.each([
+    [
+      "sample code in a <pre> after the script",
+      `${real}<template>\n  <pre>\ndefinePageMeta({\n  path: '/about',\n})\n  </pre>\n</template>\n`,
+    ],
+    [
+      "a v-pre block after the script",
+      `${real}<template>\n  <div v-pre>\n    definePageMeta({ name: 'custom' })\n  </div>\n</template>\n`,
+    ],
+    [
+      "a multi-line HTML comment after the script",
+      `${real}<template>\n  <!--\n  definePageMeta({ path: '/old' })\n  -->\n  <div />\n</template>\n`,
+    ],
+    [
+      "a multi-line HTML comment before the script",
+      `<!--\ndefinePageMeta({ path: '/old' })\n-->\n${real}`,
+    ],
+    [
+      "a <docs> block after the script",
+      `${real}<docs>\n\`\`\`ts\ndefinePageMeta({ path: '/x' })\n\`\`\`\n</docs>\n`,
+    ],
+    [
+      "template text with a sample before the script",
+      `<template>\n  <pre>definePageMeta({ path: '/x' })</pre>\n</template>\n${real}`,
+    ],
+    [
+      "template text with a sample and a script without a call",
+      "<script setup>\nconst a = 1\n</script>\n<template>\n  <pre>definePageMeta({ path: '/x' })</pre>\n</template>\n",
+    ],
+  ])("builds: %s", (_, content) => expect(() => checkPageMeta(file(content))).not.toThrow());
+
+  it("throws: a call on the line of its <script> tag", () =>
+    expect(() =>
+      checkPageMeta(file(`${real}<script>definePageMeta({ path: '/x' })</script>\n`)),
+    ).toThrow(expect.objectContaining({ code: "page_meta" })));
+
+  it("throws: a call in a script block after a template that mentions it", () =>
+    expect(() =>
+      checkPageMeta(
+        file(
+          `<template>\n  <pre>definePageMeta({ layout: 'y' })</pre>\n</template>\n<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`,
+        ),
+      ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" })));
+
+  it("a non-.vue page file is read whole", () =>
+    expect(() => checkPageMeta(file("definePageMeta({ path: '/x' })\n", "tsx"))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ));
 });

@@ -581,6 +581,11 @@ export function checkPageMeta(pages: NuxtPage[]): void {
       } catch {
         // A page without a readable file has no macro.
       }
+      // A .vue file is read inside its script blocks only, as Nuxt's own scanner does.
+      if (page.file.endsWith(".vue"))
+        code = [...code.matchAll(/<script(?=\s|>)[^>]*>([\s\S]*?)<\/script\s*>/gi)]
+          .map((m) => m[1])
+          .join("\n");
       const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
       if (key) {
         throw routeError(
