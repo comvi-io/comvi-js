@@ -749,6 +749,7 @@ describe("comvi check", () => {
         x: "{p, number}",
         y: "{p}",
         z: "{ns} <key>x</key>",
+        d: "{default}",
         q: "{n} <n>x</n>",
       });
       await write("src/locales/de.json", {
@@ -775,7 +776,8 @@ describe("comvi check", () => {
         "unsupported ICU  en:x  number",
         "syntax  de:v  `</i>` closes no open tag",
         "unsupported ICU  de:y  time",
-        "reserved name  en:z  key, ns: kept for t() options and <T> props, so a message works with both — rename it",
+        "reserved name  en:z  key: is taken by React or Vue on <T>: <T> cannot pass it to the message (t() can, but a message must work with both); ns: is an option of t(): a value given for the message is read as the option too — rename it",
+        "reserved name  en:d  default: is reserved — rename it",
         "tag and param  en:q  n: a {param} and a <tag> of one name — rename one",
       ]) {
         expect(output.stdout).toContain(line);

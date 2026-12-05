@@ -45,12 +45,13 @@ export interface EmitCatalogsOptions {
  * through `t()` and `<T>`, so a name `<T>` keeps for itself is refused although `t()`
  * alone would pass it (`t("k", { key: "K" })` renders `{key}`).
  */
-const OPTION = "is an option of t(), which never passes it to the message";
+const OPTION = "is an option of t(): a value given for the message is read as the option too";
 const BOTH = "<T> cannot pass it to the message (t() can, but a message must work with both)";
 const PROP = `is a prop of <T>: ${BOTH}`;
 const FRAMEWORK = `is taken by React or Vue on <T>: ${BOTH}`;
 const RESERVED: Record<string, string> = {
-  // `t("k", { ns, locale, markers })` never passes them to the message.
+  // `t("k", { ns, locale, markers })` reaches the message, and also picks the namespace or
+  // locale, or the marker mode: the message cannot get a value of its own.
   ns: OPTION,
   locale: OPTION,
   markers: OPTION,
