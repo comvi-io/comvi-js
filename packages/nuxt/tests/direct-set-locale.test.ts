@@ -82,9 +82,6 @@ const settle = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 };
 const cookie = () => useCookie("comvi_locale").value;
-/** What waits for the end of hydration (`app:suspense:resolve`). */
-const hydrated: (() => void)[] = [];
-
 /** The real plugin and core on a real router at en's home page; `loaded` are switched to and back first. */
 async function stand(
   lib: typeof router5,
@@ -99,6 +96,8 @@ async function stand(
     noCookie?: boolean;
     /** The app is still hydrating when the stand is handed over. */
     hydrating?: boolean;
+    /** A guard before the module's middleware (an app's global middleware). */
+    before?: NavigationGuardWithThis<undefined>;
   } = {},
 ) {
   mockRuntimeConfig.public.comvi.locales = LOCALES;
@@ -115,7 +114,8 @@ async function stand(
     vueApp: createApp({ render: () => null }),
     payload: {},
     hook: () => {},
-    hooks: { hookOnce: (_name: string, fn: () => void) => hydrated.push(fn) },
+    // Nuxt's hooks: the end of hydration never comes while the app awaits the call.
+    hooks: { hookOnce: () => {} },
     runWithContext: <T>(fn: () => T) => fn(),
   }) as unknown as Record<string, unknown> & {
     vueApp: ReturnType<typeof createApp>;
@@ -143,6 +143,7 @@ async function stand(
   router.beforeEach(() => {
     nuxtApp._processingMiddleware = true;
   });
+  if (o.before) router.beforeEach(o.before);
   router.beforeEach((to, from) => (start as never as (a: unknown, b: unknown) => never)(to, from));
   router.beforeEach((to, from) => middleware(to, from as never) as never);
   if (o.after) router.beforeEach(o.after);
@@ -181,7 +182,6 @@ const shown = (mode: Mode, locale: string, page: string, cookieIs: string | null
 
 beforeEach(() => {
   resetMocks();
-  hydrated.length = 0;
   window.history.replaceState({}, "", "/");
   vi.spyOn(nuxtAppMocks, "useHead").mockImplementation((input: unknown) => input as never);
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -388,18 +388,45 @@ describe.each(LIBS)(
         expect(s.look()).toEqual(shown(mode, "de", "home"));
       });
 
-      it("a call during hydration waits for its end, then switches", async () => {
-        const s = await stand(lib, mode, { hydrating: true });
-        const call = s.i18n.setLocale("de");
+      // An app plugin, a page's `<script setup>` or a middleware of the first load awaits the
+      // call before hydration ends: nothing may wait for that end.
+      it.each(["de", "en"])(
+        "a call during hydration (%s) settles at once: the text and the cookie, no navigation",
+        async (code) => {
+          const s = await stand(lib, mode, { hydrating: true });
+          let settled = false;
+          const call = s.i18n.setLocale(code).then((r) => ((settled = true), r));
+          await settle();
+          expect(settled).toBe(true);
+          expect(await call).toBeUndefined();
+          expect([s.look(), s.writes(), s.ends]).toEqual([
+            { ...shown(mode, code, "home"), url: landOf(mode, "en", "home") },
+            code === "en" ? [] : [code],
+            [],
+          ]);
+        },
+      );
+
+      // An app's global middleware that applies a stored locale: a navigation from there would
+      // run that middleware again, before the module's could switch.
+      it("a call awaited in an app's middleware before the module's: the navigation runs once and ends", async () => {
+        const calls: unknown[] = [];
+        let runs = 0;
+        const s = await stand(lib, mode, {
+          before: async () => {
+            // Counted on entry: bounds the run where each call starts a navigation.
+            if (++runs > 5) return;
+            calls.push(await s.i18n.setLocale("de"));
+          },
+        });
+        const ended = await s.router.push(landOf(mode, "en", "account"));
         await settle();
-        if (mode !== "never") {
-          expect(s.look()).toEqual(shown(mode, "en", "home"));
-          delete s.nuxtApp.isHydrating;
-          for (const done of hydrated) done();
-        }
-        expect(await call).toBeUndefined();
-        await settle();
-        expect(s.look()).toEqual(shown(mode, "de", "home"));
+        expect([runs, calls, ended, s.router.currentRoute.value.fullPath]).toEqual([
+          1,
+          [undefined],
+          undefined,
+          landOf(mode, "en", "account"),
+        ]);
       });
 
       it("control: no call, the navigation's own switch lands", async () => {

@@ -137,17 +137,18 @@ export default defineNuxtPlugin({
         _comviNavigating?: number;
         _comviLatest?: unknown;
         _comviFailed?: Error;
+        _processingMiddleware?: unknown;
         isHydrating?: boolean;
-        hooks: { hookOnce(name: string, fn: () => void): void };
       };
       const own = (app._comviSet = i18n.setLocale);
       const switchPath = nuxtApp.vueApp.runWithContext(() => useSwitchPath());
       const router = useRouter() as unknown as { push(url: string): Promise<unknown> };
       (i18n as { setLocale: typeof own }).setLocale = async (code) => {
-        // The first render's navigation is not the middleware's (the server resolved it).
-        if (app.isHydrating) {
-          await new Promise<void>((done) => app.hooks.hookOnce("app:suspense:resolve", done));
-        }
+        // During hydration (the app awaits it before the first render ends) and inside a route
+        // middleware with no switch of the module loading (a navigation would run that
+        // middleware again): the instance's own switch, the text and the cookie.
+        if (app.isHydrating || (app._processingMiddleware && !app._comviNavigating))
+          return own(code);
         // The page of a navigation whose switch still loads, else the one on screen; `""`
         // where it has no URL in `code` (not a locale, a page switched off or outside i18n).
         const pending = app._comviNavigating ? app._comviLatest : undefined;
