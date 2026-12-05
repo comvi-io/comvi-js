@@ -3254,3 +3254,115 @@ coded production errors, the cookie `Secure` rule; the Nuxt runtime rows — the
 `fw-nuxt-module` — `pageRule`'s pattern intersection and handler coverage, aliases as page paths;
 `fw-nuxt-i18n` — the CDN loader's settlement cleanup (`cdn()`). Budgets of
 the five rows over theirs: ceil(measured × 1.05), ceiling = budget; the Solid cap ceil(980 × 1.05).
+
+## 2026-12-05 — fix round 5 (`release/0.8-r5`), provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Before: `pnpm size` on a build of `9abe2718`; after: the round's tip `c9c71fc4`. Every row that
+moved; no row went over its budget:
+
+| row                             | before | after  | Δ    | budget before → after |
+| ------------------------------- | ------ | ------ | ---- | --------------------- |
+| fw-nuxt-module                  | 34,785 | 34,386 | −399 | 35,048 (kept)         |
+| fw-nuxt-client-domains          | 19,663 | 19,901 | +238 | kept                  |
+| fw-nuxt-server-map              | 19,631 | 19,839 | +208 | kept                  |
+| fw-nuxt-server-domains          | 21,170 | 21,378 | +208 | kept                  |
+| fw-nuxt-client-map              | 18,821 | 19,027 | +206 | kept                  |
+| fw-next-client-domains          | 14,229 | 14,314 | +85  | kept                  |
+| fw-nuxt-server-domains-nomap    | 18,353 | 18,429 | +76  | kept                  |
+| fw-nuxt-server                  | 15,729 | 15,801 | +72  | kept                  |
+| fw-nuxt-client                  | 14,915 | 14,981 | +66  | kept                  |
+| fw-nuxt-client-domains-nomap    | 15,856 | 15,920 | +64  | kept                  |
+| fw-next-client-map              | 12,101 | 12,163 | +62  | kept                  |
+| fw-next-middleware-edge-plugins | 7,608  | 7,667  | +59  | kept                  |
+| fw-next-plugin-node             | 12,797 | 12,743 | −54  | kept                  |
+| fw-next-middleware-edge         | 6,398  | 6,452  | +54  | kept                  |
+| fw-next-proxy-node              | 11,885 | 11,920 | +35  | kept                  |
+| fw-next-client-default          | 9,273  | 9,282  | +9   | kept                  |
+
+What costs the bytes (by commit and the files it touches, not each measured alone): the Nuxt
+runtime rows and the Next client and middleware rows — the shared URL rules of the routing core
+(`url.ts`, `alternates.ts`: an origin read by a URL parser, a domain's own default read back from
+its unprefixed URL unless a translated literal slug names another locale, `valueOwners`),
+which the Nuxt runtime carries as its vendored copy; the Nuxt client rows also carry the origin
+check of `useLocaleHead`/`useLocales`, `useLocalePath`, and the route-name and path-map changes in
+`routing/names.ts`, `no-map.ts` and `with-map.ts`; the cookie rule's own-visit read of the
+departing page's values (`MapCookieRule.tsx`, the routing context, `with-map.ts`); the Next
+middleware rows — the redirect a visitor can change is a private 307 (`createMiddleware.ts`).
+`fw-nuxt-module` fell 399 B because `domain_shared_render` became one rule in `module.ts` and
+`routes.ts` (117 lines out, fewer in), and `fw-next-plugin-node` fell 54 B (the `defineRouting.server.ts`
+change is the only server-side Next source touched; the drop is not attributed further). The
+documentation and gate commit of the round changed comments and the wording of the cookie
+`sameSite: "none"` error message in the shipped sources. Budgets: none moved.
+
+## 2026-12-05 — fix round 6 (`release/0.8-r6`), provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Before: `pnpm size` on a build of `c9c71fc4`; after: the round's tip `2198b416`. Every row that
+moved. `fw-next-middleware-edge` went over its budget (6,589 of 6,581); it is re-baselined in the
+last-fixes entry below:
+
+| row                             | before | after  | Δ    | budget before → after  |
+| ------------------------------- | ------ | ------ | ---- | ---------------------- |
+| fw-next-client-default          | 9,282  | 9,427  | +145 | 9,523 (kept)           |
+| fw-next-middleware-edge         | 6,452  | 6,589  | +137 | 6,581 (kept, 8 B over) |
+| fw-next-middleware-edge-plugins | 7,667  | 7,803  | +136 | kept                   |
+| fw-next-client-domains          | 14,314 | 14,442 | +128 | kept                   |
+| fw-next-client-map              | 12,163 | 12,274 | +111 | kept                   |
+| fw-nuxt-module                  | 34,386 | 34,481 | +95  | kept                   |
+| fw-next-proxy-node              | 11,920 | 11,924 | +4   | kept                   |
+
+What costs the bytes (by commit and the files it touches): every Next row except the proxy — an
+object href is trimmed only at the end of the whole href and no diagnostic prints a rejected href,
+host or URL (`routing/utils.ts`, `routing/alternates.ts`, `routing/redirect.ts`), a sparse locale
+list is `invalid_type` at configuration in production too (`defineRouting.ts`, the routing core's
+`index.ts`), and values still held when a navigation lands count for that visit
+(`routing/context.tsx`); `fw-nuxt-module` — a dynamic first segment or pages off take the
+shared-render exemption away and final page records read last (`module.ts`, `routes.ts`). The
+split of each Next row between these commits was not measured; the +4 B on `fw-next-proxy-node` is
+not attributed. Budgets: none moved (the 9,523 of `fw-next-client-default` is shown for reference).
+
+## 2026-12-05 — final fixes (`release/0.8-final`, last five fixes `2198b416..4074649b`), provisional, owner 30.11.2026
+
+Node v24.22.1. Provisional, owner 30.11.2026 — final ceilings are set by the owner at release.
+Before: `pnpm size` on a build of `2198b416`; after: the tip `4074649b`. Every row that moved:
+
+| row                             | before | after  | Δ    | budget before → after |
+| ------------------------------- | ------ | ------ | ---- | --------------------- |
+| fw-nuxt-module                  | 34,481 | 34,762 | +281 | 35,048 (kept)         |
+| fw-next-middleware-edge-plugins | 7,803  | 7,765  | −38  | kept                  |
+| fw-nuxt-client                  | 14,981 | 14,996 | +15  | kept                  |
+| fw-nuxt-client-domains          | 19,901 | 19,916 | +15  | kept                  |
+| fw-nuxt-client-map              | 19,027 | 19,041 | +14  | kept                  |
+| fw-nuxt-client-domains-nomap    | 15,920 | 15,934 | +14  | 15,928 → 16,731       |
+| core-plugins                    | 5,944  | 5,935  | −9   | kept                  |
+| fw-next-client-domains          | 14,442 | 14,451 | +9   | kept                  |
+| core-format                     | 6,050  | 6,057  | +7   | kept                  |
+| fw-svelte-format                | 6,452  | 6,459  | +7   | kept                  |
+| fw-nuxt-server                  | 15,801 | 15,808 | +7   | kept                  |
+| fw-nuxt-server-map              | 19,839 | 19,846 | +7   | kept                  |
+| fw-nuxt-server-domains          | 21,378 | 21,385 | +7   | kept                  |
+| fw-nuxt-server-domains-nomap    | 18,429 | 18,435 | +6   | kept                  |
+| fw-solid-full-composite         | 8,983  | 8,979  | −4   | kept                  |
+| fw-react-full-composite         | 9,335  | 9,333  | −2   | kept                  |
+| fw-svelte-full-composite        | 9,540  | 9,538  | −2   | kept                  |
+| fw-vue-full-composite           | 8,944  | 8,946  | +2   | kept                  |
+
+`fw-next-middleware-edge` (6,589, unchanged by these fixes) is the second row over its budget on
+the tip; its budget moves 6,581 → 6,919 below.
+
+What costs the bytes (by commit and the files it touches): `fw-nuxt-module` — the page-meta check
+skips a commented-out `definePageMeta` and reads only a page's script blocks (`routes.ts`, +54
+lines); `fw-next-middleware-edge-plugins` — `alternateLinks` reads its origin by `isSiteOrigin` in
+production (`middleware/alternateLinks.ts`); the core rows — `formatRelativeTime` keeps `numeric:
+"auto"` for an explicit `undefined` (`format.ts`, `core-format`, `fw-svelte-format`, the Nuxt server
+rows) and `detect()` no longer re-requests the locale after a failed detected switch
+(`plugins.ts`, `core-plugins`); the Nuxt client rows — a superseded locale switch ends its
+navigation (`middleware/i18n.global.ts`) on top of the `format.ts` change; `fw-next-client-domains`
+— `<Link>` renders the URL `urlOf` gives an object href with an origin (`Link.tsx`, `utils.ts`).
+The ±2 to ±4 B movements of the four full-composite rows are not attributed.
+
+Budgets of the two rows over theirs, measured on the tip: ceil(measured × 1.05), ceiling = budget.
+`fw-next-middleware-edge` 6,589 B → 6,919 and `fw-nuxt-client-domains-nomap` 15,934 B → 16,731;
+both baselines move to the tip's measurement (2026-12-05). No other row's budget or baseline
+changed: one sweep of every row happens on the release commit.
