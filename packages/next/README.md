@@ -26,7 +26,7 @@ layout in `<I18nProvider>`.
 
 ```bash
 npm install @comvi/next
-# Peers: next ^15.5.29 || ^16.4.5, react ^19
+# Peers: next ^15.5.29 || ^16.4.5, react ^19. Node 22 or newer.
 ```
 
 `@comvi/next` is the one package the app installs: it brings the React binding and the core at
@@ -40,7 +40,8 @@ Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://gith
 ## Setup
 
 From a new `create-next-app` project (Next.js 16 or 15, App Router, `src/` directory): the
-scaffold's root layout and home page move under `src/app/[locale]`:
+scaffold's root layout and home page are replaced by the ones below under `src/app/[locale]` (to
+keep the scaffold's styles, import `../globals.css` in the new layout):
 
 ```bash title="Terminal"
 npx create-next-app@latest my-app --ts --app --src-dir
@@ -68,7 +69,10 @@ export const getI18n = createGetI18n({
   fallbackLocale: "en",
   timeZone: "UTC",
   loader: async (locale, ns) =>
-    (await import(`../locales/${ns === "default" ? locale : `${ns}/${locale}`}.json`)).default,
+    (ns === "default"
+      ? await import(`../locales/${locale}.json`)
+      : await import(`../locales/${ns}/${locale}.json`)
+    ).default,
   onError(error) {
     if (error.code === "load_failed")
       console.error(`No catalog for ${error.locale}/${error.ns}`, error.cause);
@@ -144,7 +148,8 @@ export default async function Home(props: { params: Promise<{ locale: string }> 
 
 The proxy picks the locale of each request and keeps the URL in step with it: `src/proxy.ts` on
 Next.js 16. Its `matcher` keeps files (`/favicon.ico`, `/robots.txt`, everything in `public/`),
-`/api` and Next's own paths out of it; without one they are rewritten to a locale and answer 404:
+`/api` and Next's own paths out of it; without one, a file's path is rewritten to a locale and
+answers 404 (the middleware passes `/api` and `/_next` through by itself):
 
 ```ts title="src/proxy.ts" check=group=next-1
 import { createMiddleware } from "@comvi/next/proxy";
@@ -178,17 +183,9 @@ renders at once, and a namespace still loading shows its own placeholder through
 
 ### Cache Components (`cacheComponents: true`)
 
-`create-next-app@16` turns on Cache Components. The setup above builds under it with one addition:
-the `[locale]` layout lists its locales, as Next requires of a root parameter:
-
-```ts check=group=next-1
-// src/app/[locale]/layout.tsx, beside its default export
-import { routing } from "@/i18n/routing";
-
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
-```
+`create-next-app@16` turns on Cache Components. The setup above builds under it as written: its
+`[locale]` layout lists the locales with `generateStaticParams`, as Next requires of a root
+parameter.
 
 A server-rendered relative time is the request's time. The request's instance takes that clock
 from `performance` (`timeOrigin + now()`), not `Date.now()`, which a prerender under
@@ -206,6 +203,14 @@ with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and reads the catalo
 handed over without loading them again. A namespace no server provider handed over loads in the
 browser through the `loader` of `<I18nClientOptions>`, and without one it is not ready
 ([Server and Client Components](https://comvi.io/docs/i18n/guides/next-server-client)).
+A Server Component formats with the root's functions and the request's instance:
+`const { i18n } = await getI18n({ locale })`, then `formatNumber(i18n, 1234.5)` (also
+`formatCurrency`, `formatDate`, `formatDateRange`, `formatRelativeTime`, `formatList`,
+`displayName`); a Client Component uses `useFormat()`.
+
+With `src/locales/account/en.json` (`{ "title": "Account" }`, with a `uk.json` beside it) and a page that loads it
+(`const { i18n } = await getI18n({ locale, ns: "account" })`, then
+`<I18nProvider i18n={i18n}><Title /></I18nProvider>`), this component renders the title:
 
 ```tsx title="src/app/[locale]/account/Title.tsx" check=group=next-1
 "use client";
@@ -275,10 +280,12 @@ keys. Load that namespace in the layout too (`getI18n({ locale, ns: ["default", 
 ### Server or client: the build decides
 
 TypeScript does not tell a Server Component from a Client Component: the root declares both
-builds. A hook (`useI18n()`, `<T>`) imported into a Server Component type-checks, and the server
-build has no such export: Turbopack fails `next build`; webpack only warns
-(`Attempted import error: 'useI18n' is not exported from '@comvi/next'`) and the page fails when
-it renders. `createGetI18n` imported into a Client Component fails the same way. `persist()` and `devtools()` called in a Server Component
+builds. A hook or `<T>` imported into a Server Component type-checks and builds, and throws when
+the component renders:
+``[@comvi/next] `useI18n` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component``.
+`createGetI18n` and `createRedirect` are exported by the server build only: a Client Component
+that imports one finds no such export, and the build fails or the page does when it renders.
+`persist()` and `devtools()` called in a Server Component
 throw an error that says to pass them to `<I18nClientOptions plugins>`; `detect()` throws that Next.js
 detects the locale in middleware. So does a shared module
 without `"use client"` that calls `detect()` or `persist()` at module level: when the server
@@ -309,9 +316,10 @@ Server code reads no `i18n.ready`: `getI18n()` waits for the catalogs it needs.
 ## Typed keys
 
 Typed keys come from JSON catalogs: `src/locales/<locale>.json` is the `default` namespace,
-`src/locales/<namespace>/<locale>.json` the others. In `next.config.ts`, pass `types` to
-`withComvi()`:
-`export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({})`. `next dev`
+`src/locales/<namespace>/<locale>.json` the others. In `next.config.ts`, import `withComvi` from
+`@comvi/next/plugin` and pass `types`:
+`export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({})` (an app
+without typed keys needs no `withComvi()`). `next dev`
 writes `src/types/i18n.d.ts` and rewrites it when a catalog changes; `next build` writes it once,
 before Next type-checks. For `{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file
 reads, after a header comment:
@@ -360,7 +368,7 @@ its CDN.
 
 ### `messages` beside `loader`
 
-An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
+An inline catalog (`messages`, or `add()` on an instance) switches off loading for its own pair of
 locale and namespace, and for nothing else: the loader is never asked for that pair, while other
 namespaces of that locale and the same namespace in other locales still load. So do not inline a
 catalog the CDN should serve. For a bundled catalog that is used when the CDN does not answer, pass
@@ -379,10 +387,17 @@ export const loader = cdn("https://cdn.comvi.io/<project-token>", {
 
 ## Locale routing: navigate, not `setLocale()`
 
-The URL is the locale. Switch by navigating (`<Link locale="uk">` or `useLocalizedRouter()`), not
-with `setLocale()`: a catalog that fails for the new page is a
-failed load on the server. The middleware redirects (307) to the locale prefix and remembers the
-locale in a cookie (on Next.js 16 the file is `proxy.ts` and the import is `@comvi/next/proxy`).
+The URL is the locale. `localePrefix` sets which URLs carry it: `"as-needed"` (the default:
+`/about` for the default locale, `/uk/about` for the others), `"always"` (`/en/about` too),
+`"never"` (no prefix: the cookie and `Accept-Language` decide) and `"prefix-and-default"` (below).
+Switch by navigating (`<Link locale="uk">`, or
+`useLocalizedRouter().push("/about", { locale: "uk" })`), not with `setLocale()`: a catalog that
+fails for the new page is a failed load on the server. The middleware redirects (307) to the
+locale prefix and remembers the locale in a cookie (on Next.js 16 the file is `proxy.ts` and the
+import is `@comvi/next/proxy`). `localeCookie` is the cookie's name,
+`{ name, maxAge, secure, sameSite, domain }`, or `false` for no cookie; unset, the cookie is
+`comvi_locale` with `Path=/`, one year (`maxAge: 31536000`), `SameSite=Lax` and `Secure` (not on a
+development server).
 Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
 `localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
 next-intl does. `localeDetection` is the middleware's option, not the routing's:
@@ -451,7 +466,9 @@ parameters may have any path (`/legal/privacy` → `/datenschutz`). The literal 
 are folder names, so they use only `A–Z`, `a–z`, `0–9` and `.` `_` `~` `-` (`key_chars`); the
 readable text (`/über-uns`, `/про-нас`) goes into the values.
 
-`<Link href="/blog/hello">`, `useLocalizedRouter()`, `getPathname()` and `getAlternates()` take a
+`<Link href="/blog/hello">`, `useLocalizedRouter()`, `getPathname()` (what
+`createGetPathname(routing)` returns: `export const getPathname = createGetPathname(routing)` in
+`src/i18n/navigation.ts`) and `getAlternates()` take a
 concrete path and return the locale's path: `/de/artikel/hello`. The path is the page's canonical
 path, or a slug without parameters that exactly one page has in some locale (`/über-uns`); another
 locale's path of a page with parameters (`/artikel/hello` from English) is not read as that page:
@@ -499,11 +516,12 @@ set of URLs, two pages of two locales at one path (`unprefixed_overlap`, `unpref
 can be allowed later without breaking an app.
 
 The documented matcher skips a path with a dot in any segment (a file: `/favicon.ico`,
-`/v1.2/docs` too), so the middleware never sees `/de/artikel/node.js`; a development build warns
-about such a `pathnames` entry. Let the paths you need through with a second matcher entry:
+`/v1.2/docs` too), so the middleware never sees `/de/artikel/node.js` (a slug with a dot); a
+development build warns about a `pathnames` key or value whose own literal segment has a dot. Let
+the paths you need through with a second matcher entry:
 
-```ts title="src/middleware.ts" check=group=next-pathnames
-import { createMiddleware } from "@comvi/next/middleware";
+```ts title="src/proxy.ts" check=group=next-pathnames
+import { createMiddleware } from "@comvi/next/proxy";
 import { routing } from "./i18n/routing";
 
 export default createMiddleware(routing);
@@ -574,7 +592,14 @@ brackets included (`{ pathname: usePathname() }` on `/files/[x]`), and every str
 concrete path: brackets in them are characters, and a development build warns once for a
 bracketed pathname that is not a key. A `pathname` with its own `?`/`#` part, `query` or `search`,
 and `hash` combine the same way in all four APIs, and one trailing slash is kept. A missing,
-empty, `.`/`..` or wrongly shaped value throws `param_missing`, `param_value` or `param_kind`. To type hrefs by your routing,
+empty, `.`/`..` or wrongly shaped value throws `param_missing`, `param_value` or `param_kind`.
+
+An object href with a `protocol`, `host` or `hostname` is external and is not localized: `http` or
+`https` gives a link to that URL; any other protocol (`mailto`, `javascript`, `data`) is no URL,
+so `<Link>` renders the inert link and `redirect` throws `no_url`. Write a `mailto:` link as a
+string href.
+
+To type hrefs by your routing,
 register it once; `pathname` then offers the keys and `params` follows the key (any other string
 is still accepted):
 
@@ -668,7 +693,7 @@ Limits:
   A request for `/de/blog/neu` goes to `/de/artikel/neu`, the `/news` page.
 - With `localePrefix: "never"`, a page folder at another locale's translated path
   (`artikel/help` beside `/blog/[slug]` → de `/artikel/[slug]`) and a root catch-all beside
-  translated pages have no accepted map in 0.8: one unprefixed URL would be two pages. Use a
+  translated pages have no accepted map: one unprefixed URL would be two pages. Use a
   prefixed mode or rename the folder.
 - A key that is displaced in a locale and is also another page's URL there (`/blog/old` → de
   `/alt`, beside `/archive/[id]` → de `/blog/[id]`): a prerendered page of `/blog/old` gets the
@@ -771,8 +796,8 @@ prefix kept in the target or the default locale an unprefixed path names. Every 
 stays 307, because a browser caches a permanent redirect and would replay it after the visitor
 picks another language:
 
-```ts title="src/middleware.ts" check=group=next-d2
-import { createMiddleware } from "@comvi/next/middleware";
+```ts title="src/proxy.ts" check=group=next-d2
+import { createMiddleware } from "@comvi/next/proxy";
 import { routing } from "./i18n/routing";
 
 export default createMiddleware({ ...routing, redirectStatusCode: 308 });
@@ -838,8 +863,8 @@ export default async function Page({ params }: Props) {
   written out; `redirect` comes from a destructuring, so write `return redirect(...)` where the
   code after it must be unreachable.
 - An href with no URL in that locale (a page `false` there, or `""`, a path function's "no URL")
-  throws `no_url` naming the href and the locale, and an unknown locale throws `unknown_locale`:
-  a redirect to nowhere is a bug.
+  throws `no_url` naming the locale (the href is not printed: it may carry an address or a
+  token), and an unknown locale throws `unknown_locale`: a redirect to nowhere is a bug.
 - There is no `permanentRedirect` twin: for a permanent one, call Next.js's `permanentRedirect`
   with `getPathname()`.
 
@@ -865,7 +890,7 @@ export const routing = defineRouting({
 - `/en/about` carries no canonical of its own: set it with `getAlternates()` (it names `/about`).
 - A page whose first parameter is a locale code (`/[section]/…` with section `de`) is served at
   `/en/de/…` but has no link or canonical: its unprefixed URL would be German.
-- `LocalePrefixMode` has four values now: an exhaustive `switch` over it needs this case.
+- `LocalePrefixMode` has four values: an exhaustive `switch` over it needs this case.
 
 ## Custom prefixes: `localePrefixes`
 
@@ -917,8 +942,8 @@ export const routing = defineRouting({
 });
 ```
 
-```ts title="src/middleware.ts" check=group=next-d1
-import { alternateLinks, createMiddleware } from "@comvi/next/middleware";
+```ts title="src/proxy.ts" check=group=next-d1
+import { alternateLinks, createMiddleware } from "@comvi/next/proxy";
 import { routing } from "./i18n/routing";
 
 export default createMiddleware({
@@ -992,9 +1017,10 @@ Keep `...routing.use`: a middleware whose `use` lacks `domains` while the routin
 
 Limits:
 
-- With domains the links depend on the host, so the server `<I18nProvider>` reads the request:
-  pages under it render per request. A page Next.js renders without the middleware (a static
-  export, `force-static`) has the links of an unknown host. `output: "export"` with domains is a
+- When a locale is listed by two domains, the links depend on the host, so the server
+  `<I18nProvider>` reads the request and pages under it render per request (with every locale on
+  one domain it reads nothing and pages stay static). There, a page Next.js renders without the
+  middleware (`force-static`) has the links of an unknown host. `output: "export"` with domains is a
   build error (`domain_static`): static files have no middleware to read the host.
 - With `cacheComponents` (Next.js 16), a locale listed by two domains makes the provider read the
   request outside a `<Suspense>`: the build reports a blocking route. Wrap `<I18nProvider>` in
@@ -1016,14 +1042,14 @@ Limits:
 
 ## The `Link` header: `alternateLinks`
 
-`alternateLinks` from `@comvi/next/middleware` (and `/proxy`) adds the `Link` header (Google's
+`alternateLinks` from `@comvi/next/proxy` (and `/middleware`) adds the `Link` header (Google's
 "localized versions" form) to every page the middleware serves: the URL of the page in each
 locale, absolute, and `x-default`; a locale where the page is `false` is left out. Without domains
 it needs your origin, because the header is never built from `Host` or `X-Forwarded-Host` (behind
 a shared cache a client could set the hreflang others get):
 
-```ts title="src/middleware.ts" check=group=next-d1p
-import { alternateLinks, createMiddleware } from "@comvi/next/middleware";
+```ts title="src/proxy.ts" check=group=next-d1p
+import { alternateLinks, createMiddleware } from "@comvi/next/proxy";
 import { routing } from "./i18n/routing";
 
 export default createMiddleware({
@@ -1044,7 +1070,7 @@ is an error (`link_origin`). It belongs to the middleware: in the routing's `use
 - The middleware knows no translated slug values: a page with `<LocaleParams>` lists the
   untranslated ones; set its alternates with `getAlternates({ params })`.
 - The header is sent only while it fits in 4,096 bytes (nginx's default proxy buffer is 4 KB):
-  a long path, or many locales (60 locales ≈ 5.8 KB), gets no header; the page's own
+  a long path, or many locales, gets no header; the page's own
   `getAlternates()` metadata still lists the alternates. A path the routing does not map is a
   page the middleware cannot tell from a 404, so it gets the header too, within that bound.
 - Without `domains`, `alternateLinks()` with no `origin`, or one that is not an origin, throws
@@ -1057,8 +1083,10 @@ so a bad option or map fails the build; it never checks at production runtime, a
 checks in development only. A development build names the option and says what is wrong
 (``[@comvi/next] `pathname` is not an option.``); the build gives the code instead
 (``[@comvi/next] `pathname` (unknown_key).``). Options only the middleware sees
-(`localeDetection`, `detectLocale`, `trustForwardedHost`, the middleware's `use` with
-`alternateLinks`' `origin`) are checked in development only. A config passed to
+(`localeDetection`, `detectLocale`, `trustForwardedHost`, the middleware's `use`) are checked in
+development only, with two exceptions that throw in every build when the middleware is created:
+`domains` data without `domains()` in `use` (`use_missing`), and, without `domains`,
+`alternateLinks()` with no `origin` or one that is not an origin (`link_origin`). A config passed to
 `createMiddleware` without `defineRouting` is checked in development only: in production an
 invalid map is not reported and may throw when the middleware is created, throw on a request, or
 route to the wrong page. An app built with `output: "export"` has no middleware; its
@@ -1121,6 +1149,9 @@ route to the wrong page. An app built with `output: "export"` has no middleware;
 | `use_unused`            | is in `use`, but the routing has none of the data it implements: add it, or remove the plugin                                                                     |
 | `no_url`                | has no URL in that locale: the page is `false` there, or its URL there is another page's, or the href is ""                                                       |
 
+`href_template` is in the shared table and `@comvi/next` does not throw it: a bracketed `pathname`
+that is not a key is a concrete path (a development warning).
+
 One code is this package's own:
 
 | Code               | The option or `pathnames` entry …                                                                                     |
@@ -1140,19 +1171,22 @@ One code is this package's own:
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
   routing's own 404 that the cookie or `Accept-Language` decided carries
   `Cache-Control: private, no-store`.
-- **Untrusted paths.** A path you pass to a link or redirect helper (`<Link>`, the router,
-  `getPathname`, `redirect`) is normalised to a same-origin path under the locale's prefix:
-  `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`, never to another site. Still
-  validate untrusted input (a `?next=` parameter) against the pages you expect.
+- **Untrusted paths.** An href that starts with one `/` is normalised to a same-origin path under
+  the locale's prefix in every link and redirect helper (`<Link>`, the router, `getPathname`,
+  `redirect`): `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`. An absolute
+  URL (`https://evil.com`) and a protocol-relative one (`//evil.com`) are external hrefs and go as
+  written, to the other site. Check untrusted input (a `?next=` parameter) before you pass it: one
+  leading `/`, not two, and a page you expect.
 
 ## Troubleshooting
 
 - **Do not add `@comvi/react` next to `@comvi/next`.** `@comvi/next` brings its own; a second
   install of another version is a second copy of the binding, whose hooks do not see the
   provider of the first.
-- **`[@comvi/react] two copies? (no_provider)` in production** is that case, or a hook outside
-  `<I18nProvider>`: a hook of one copy of `@comvi/react` under the `<I18nProvider>` of another.
-  The development build names which. Install one version (`npm ls @comvi/react`) and import
+- **`two copies? (no_provider)` in production** (after `[@comvi/next]`, or `[@comvi/react]` when
+  the hook comes from a second copy) means a hook found no provider of its own copy above it: it
+  is outside `<I18nProvider>`, or it comes from one copy of `@comvi/react` and the provider from
+  another. The development build names which. Install one version (`npm ls @comvi/react`) and import
   everything from `@comvi/next`.
 
 ## Limits
@@ -1160,7 +1194,7 @@ One code is this package's own:
 [Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
 entries:
 
-- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` and pass the result as a plain param.
+- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` (in a Server Component, `formatNumber(i18n, …)` or `formatDate(i18n, …)`) and pass the result as a plain param.
 - [Text that only a Server Component renders is not editable on the page with the Comvi editor](https://comvi.io/docs/i18n/limitations#editor-server-components).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [a payload carries every catalog the server instance holds](https://comvi.io/docs/i18n/limitations#handover-size).
 - [After a switch, a namespace inside a hidden `<Activity>` loads when the subtree is shown](https://comvi.io/docs/i18n/limitations#react-activity).
