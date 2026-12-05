@@ -90,9 +90,17 @@ the server's above — go into `<I18nClientOptions>` in a `"use client"` module,
 import { I18nClientOptions, devtools } from "@comvi/next";
 
 export function ClientOptions({ children }: { children: React.ReactNode }) {
-  return <I18nClientOptions plugins={[devtools()]}>{children}</I18nClientOptions>;
+  return (
+    <I18nClientOptions
+      plugins={process.env.NODE_ENV === "development" ? [devtools()] : []}
+    >
+      {children}
+    </I18nClientOptions>
+  );
 }
 ```
+
+`devtools()` is for the in-context editor and is added in development only.
 
 The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`:
 
