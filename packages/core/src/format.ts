@@ -175,7 +175,7 @@ export const formatRelativeTime = (
   for (const k in options)
     if (k != "now") {
       const { now: _, ...intlOptions } = options!;
-      o = { numeric: AUTO.numeric, ...intlOptions };
+      o = { ...intlOptions, numeric: intlOptions.numeric ?? AUTO.numeric };
       break;
     }
   const f = get<Intl.RelativeTimeFormat>(

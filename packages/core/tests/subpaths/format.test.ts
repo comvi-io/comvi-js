@@ -215,6 +215,17 @@ describe("cache variants of option objects", () => {
     // Options without `numeric` keep the `auto` default.
     expect(formatRelativeTime(i18n, D + DAY, { now: D, style: "short" })).toBe("tomorrow");
   });
+
+  it("relative time: an explicit `numeric: undefined` keeps the `auto` default", () => {
+    const i18n = createI18n({ locale: "en" });
+    const DAY = 86_400_000;
+    expect(formatRelativeTime(i18n, D - DAY, { now: D, numeric: undefined })).toBe("yesterday");
+    expect(formatRelativeTime(i18n, D - DAY, { now: D, numeric: undefined, style: "short" })).toBe(
+      formatRelativeTime(i18n, D - DAY, { now: D, style: "short" }),
+    );
+    expect(formatRelativeTime(i18n, D - DAY, { numeric: undefined, now: D })).toBe("yesterday");
+    expect(formatRelativeTime(i18n, D - DAY, { now: D, numeric: "always" })).toBe("1 day ago");
+  });
 });
 
 describe("an object that is not an instance (lot 4d)", () => {

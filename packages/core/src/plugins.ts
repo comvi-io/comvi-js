@@ -71,7 +71,8 @@ const read = (source: DetectSource, query: string, key: string): readonly string
 /**
  * The plugin that starts the instance in the first supported locale a source names. A
  * detected locale that fails to load entirely leaves the instance on its `locale` option,
- * which is then loaded; a detected switch that a newer `setLocale()` overtakes changes nothing.
+ * loaded as the core's own failed switch leaves it; a detected switch that a newer
+ * `setLocale()` overtakes changes nothing, and nothing is requested again afterwards.
  */
 export const detect = (o: DetectOptions): Plugin => {
   // The 0.7 names (`supported`, `query`) are not in the type; in development they throw.
@@ -98,8 +99,7 @@ export const detect = (o: DetectOptions): Plugin => {
         for (const s of order) {
           const hit = negotiate(read(s, queryParam, key), locales);
           if (hit) {
-            if (hit != i18n.locale)
-              void i18n.setLocale(hit).then((f) => f && i18n.setLocale(i18n.locale));
+            if (hit != i18n.locale) void i18n.setLocale(hit);
             return;
           }
         }
