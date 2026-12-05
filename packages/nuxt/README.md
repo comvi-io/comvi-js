@@ -300,18 +300,21 @@ fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. W
 in `code` (the page a navigation in progress goes to while its switch still loads, if that page
 has a URL in `code`; if it has none, the page on screen), and the route middleware switches the text and writes the cookie when the
 navigation lands. The page is mounted again, as after a link, so its component state is lost. The
-call resolves when the navigation has ended: with the loader's `Error` when the switch was
-refused, and with `undefined` otherwise (also when a newer navigation or call overtook it: read
+call resolves when the navigation has ended: with an `Error` when the switch was
+refused (the loader's, or the one that ended the navigation), and with `undefined` otherwise (also when a newer navigation or call overtook it: read
 `locale`). A locale another domain serves is a document load of that domain's URL. It changes the
 i18n instance only (the text and the cookie, not the URL) on the server, during hydration (in an
 `ssr: false` app a call at startup changes the cookie only: the first navigation applies the URL's
 locale), for a page with no URL in `code` (a page outside i18n or switched off there in
 `comvi.pathnames`), inside a route middleware, and while a navigation is still under way after its
 middleware ran (its page's code loading, or an app's own router guard running); then the URL keeps
-the navigation's locale while the text and the cookie follow the call, so call `setLocale()` after
-the navigation ends, or switch with a link. In an app's own route middleware the call changes the
-cookie, but the module's middleware then applies the URL's locale again, so the text ends in the
-URL's locale: a middleware that wants another locale should redirect to that locale's URL instead.
+the navigation's locale while the text follows the call (and the cookie too, unless that navigation
+is itself a switch, whose locale the cookie then records), so call `setLocale()` after the
+navigation ends, or switch with a link. In an app's global route middleware during a client
+navigation the call changes the cookie, but the module's middleware runs after it and applies the
+URL's locale again, so the text ends in the URL's locale. In a page's own middleware, and on the
+server for the first page, the text and the cookie follow the call and the URL keeps its locale. To
+show another locale from a middleware, redirect to its URL instead of calling `setLocale()`.
 Under `localePrefix: "never"` `setLocale()` changes the text and the cookie, and a link switches too.
 `setLocale()`
 keeps the locale
@@ -829,7 +832,8 @@ Limits:
   route of this app.
 - In the browser, `setLocale()` to a locale this host does not serve is a document load of that
   locale's URL on its own host; on the server, during hydration, inside a route middleware and for a
-  page with no URL in that locale it changes the language on this host only.
+  page with no URL in that locale, and while a navigation is under way after its middleware ran, it
+  changes the language on this host only.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
   domain overwrite the choice made on another.
 - `domains` are compiled into the build, not runtime config: one build serves one set of hosts.
