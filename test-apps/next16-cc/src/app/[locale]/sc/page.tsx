@@ -18,7 +18,7 @@ function SyncTitle() {
   );
 }
 
-// A namespace the page did not load: loaded on demand.
+// A namespace the page loaded beside `default`.
 function Account() {
   const { t, isReady } = useI18n("account");
   return <h2 data-testid="account">{`${t("title")} ${isReady}`}</h2>;
@@ -41,7 +41,8 @@ async function CachedTitle({ locale }: { locale: string }) {
 
 export default async function Page(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
-  await getI18n({ locale });
+  // `account` too: the server hooks read only what a getI18n() call of the request loaded.
+  await getI18n({ locale, ns: ["default", "account"] });
   return (
     <main>
       <SyncTitle />

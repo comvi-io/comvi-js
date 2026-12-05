@@ -441,10 +441,10 @@
       "entry": ["@comvi/next"],
       "fixture": "framework/next-server-hooks.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "gzipBudgetBytes": 7558,
+      "gzipBudgetBytes": 7512,
       "baseline": {
-        "minBytes": 15202,
-        "gzipBytes": 7198,
+        "minBytes": 15311,
+        "gzipBytes": 7154,
         "measuredAt": "2026-12-06"
       },
       "note": "Gated Next server graph with the server `useI18n()`, `useLocale()` and `<T>` (0.8.0: they work in a Server Component under the page's `getI18n()`): `createGetI18n` from the `@comvi/next` root's react-server build with a loader, and the three reads. Server-only, never in a browser bundle; the pair of `fw-next-server-default-loader`. New row (2026-12-06, Node v24.22.1): measured 7,198 B, budget = ceil(7,198 \u00d7 1.05) = 7,558; size-budgets.md 2026-12-06 server hooks.",

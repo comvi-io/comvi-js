@@ -5,13 +5,12 @@
  * layout that renders the component calls `await getI18n({ locale })` first. The types are the
  * root's (one declaration file for both builds).
  *
- * Not hooks: they call no React hook while the namespace is loaded (an async Server Component
- * may call them after `getI18n()`); a namespace the request has not loaded yet is loaded
- * through React's `use()` (a non-async component only) and renders when it lands. Nothing
- * here reaches the browser: the text is the Server Component's output, and the handover is the
- * server `<I18nProvider>`'s alone.
+ * Not hooks: they call no React hook, so an async Server Component may call them too. They read
+ * only what a `getI18n()` call of the request loaded: a namespace none loaded throws, in every
+ * component (nothing loads during the render). Nothing here reaches the browser: the text is the
+ * Server Component's output, and the handover is the server `<I18nProvider>`'s alone.
  */
-import { createElement, Fragment, use, type ReactNode } from "react";
+import { createElement, Fragment, type ReactNode } from "react";
 import type { I18n } from "@comvi/core";
 import { components, core, N } from "@comvi/core/internal";
 import type {
@@ -47,35 +46,27 @@ const cell = (name: string): RequestI18n => {
   return r;
 };
 
-/** The request's instance for namespace `ns` (`""`: the default set), loaded. */
+/** The request's instance that holds namespace `ns` (none: the default set). */
 const instance = (name: string, ns: string | undefined): I18n => {
   const r = cell(name);
   const key = ns && ns !== "default" ? ns : "";
   let i = r.d.get(key);
-  // Any instance of the request that holds the namespace (each one has the default set).
+  // Else any instance of the request for the default set (each holds it), or one whose
+  // namespaces (a list, the `namespaces` option) name it.
   if (!i)
-    for (const [k, v] of r.d)
-      if (!key || k.split("\0").includes(key)) {
+    for (const v of r.d.values())
+      if (!key || core(v).o.namespaces?.includes(key)) {
         i = v;
         break;
       }
   if (!i) {
-    // A namespace the request has not loaded: loaded now, through the request's cache (the
-    // promise is the same on every call, so `use()` resumes this render when it lands).
-    try {
-      i = use(r.g!(r.l!, key));
-    } catch (e) {
-      // React's `use()` outside a synchronous render: an async Server Component.
-      // The text is React's: the Next apps of `scripts/test-apps-smoke` pin it.
-      if (e instanceof TypeError && /null|undefined/.test(e.message)) {
-        const q = ns === undefined ? "" : JSON.stringify(ns);
-        throw Error(
-          `[@comvi/next] \`${name}\`${q && `(${q})`} in an async Server Component: this namespace is not loaded yet, and an async component cannot wait for it here. Load it before: \`await getI18n({ locale${q && `, ns: ${q}`} })\` (use its t), or call ${name} in a component that is not async`,
-        );
-      }
-      throw e;
-    }
-    r.d.set(key, i);
+    const c =
+      name == "<T>" ? (ns ? `<T ns="${ns}">` : name) : `${name}(${ns ? JSON.stringify(ns) : ""})`;
+    throw Error(
+      ns
+        ? `[@comvi/next] \`${c}\` in a Server Component: no getI18n() call of this request has loaded the namespace "${ns}" before this component: load it in the page or layout that renders it, \`await getI18n({ locale, ns: "${ns}" })\` (a list for several namespaces)`
+        : `[@comvi/next] \`${c}\` in a Server Component: no getI18n() call of this request has loaded its catalogs before this component: call \`await getI18n({ locale })\` in the page or layout that renders it`,
+    );
   }
   return i;
 };
@@ -86,7 +77,7 @@ const setLocale = (): never => {
   );
 };
 
-/** `<T>` on the server: reads the request's instance of its `ns`, loading it if needed. */
+/** `<T>` on the server: reads the request's instance of its `ns`. */
 const read = (
   q: { i18nKey: string; ns?: string; components?: Record<string, TagComponent> } & Record<
     string,

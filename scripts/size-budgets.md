@@ -3465,7 +3465,10 @@ In 0.8.0 the server build's `useI18n()`, `useLocale()` and `<T>` read the reques
 call instead of throwing. The new row measures a Next server graph that uses them:
 `createGetI18n` with a loader and the three reads, from the root's `react-server` build. It is
 server-only; no browser row composes it. Baselined from one sweep (Node v24.22.1): 7,198 B
-(15,202 B min), budget `ceil(7,198 × 1.05)` = 7,558; no design ceiling.
+(15,202 B min), budget `ceil(7,198 × 1.05)` = 7,558; no design ceiling. Re-baselined the same day
+when the hooks stopped loading a namespace on demand through React's `use()` (they read only what a
+`getI18n()` call loaded): 7,154 B (15,311 B min), budget `ceil(7,154 × 1.05)` = 7,512; every other
+row of that sweep is as listed below (`fw-next-server-default-loader` 6,403 B, unchanged).
 
 The same sweep, the rows this change moves but does not re-baseline (base `7f58b7ac` → this
 change): `fw-next-server-default-loader` 6,285 → 6,403 (the request record `getI18n()` writes),

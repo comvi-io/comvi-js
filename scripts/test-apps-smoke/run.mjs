@@ -108,8 +108,8 @@ const D1M_ENV = { NEXT_PUBLIC_COMVI_E2E_D1M: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT:
  */
 const NO_CALL_MESSAGE =
   "in a Server Component reads the locale of this request's getI18n() call, and none has run before this component";
-const ASYNC_NS_MESSAGE =
-  '`useI18n`("account") in an async Server Component: this namespace is not loaded yet';
+const NOT_LOADED_MESSAGE =
+  '`useI18n("account")` in a Server Component: no getI18n() call of this request has loaded the namespace "account"';
 const USE_CACHE_MESSAGE = 'In a "use cache" function, call it in that function';
 
 /**
@@ -183,15 +183,15 @@ function nextChecks() {
       redirect: "/de/p/ueber-uns",
       noSetCookie: true,
     },
-    // The server useI18n() (app/[locale]/sc-async): an async Server Component that asks for a
-    // namespace nobody loaded gets the Comvi message, not React's own error. The message is
-    // chosen by the text of the error React's use() throws there: this row turns red on a React
-    // whose text changed.
+    // The server useI18n() (app/[locale]/sc-async): an async Server Component that reads, before
+    // its first await, a namespace no getI18n() call of the request loaded gets the Comvi message
+    // (a 500, the message in the server's log), never React's own error or a response that does
+    // not end.
     {
-      name: "the server useI18n() in an async component, for a namespace nobody loaded: the Comvi message",
+      name: "the server useI18n() in an async component, before its first await, for a namespace no getI18n() call loaded: the Comvi message",
       path: "/uk/sc-async",
       status: 500,
-      logHas: [ASYNC_NS_MESSAGE],
+      logHas: [NOT_LOADED_MESSAGE],
     },
   ];
 }
@@ -1233,12 +1233,22 @@ const APPS = {
     ],
     // The server hooks' pages stay static under Cache Components.
     prerendered: ["/en/sc", "/uk/sc", "/en/sc-sync", "/uk/sc-sync"],
-    // The server hooks' failures (app/[locale]/sc-failures): each fails `next build` with the
-    // Comvi message. "async" is detected by the text of React's own error in an async component.
+    // The server hooks' failures (app/[locale]/sc-failures, sc-cache): each fails `next build`
+    // with the Comvi message, on the page it names.
     mustFail: [
-      { env: { COMVI_E2E_SC_FAIL: "none" }, text: NO_CALL_MESSAGE },
-      { env: { COMVI_E2E_SC_FAIL: "cache" }, text: USE_CACHE_MESSAGE },
-      { env: { COMVI_E2E_SC_FAIL: "async" }, text: ASYNC_NS_MESSAGE },
+      {
+        env: { COMVI_E2E_SC_FAIL: "none" },
+        text: [NO_CALL_MESSAGE, "Export encountered an error on /[locale]/sc-failures/page"],
+      },
+      // its own route, so this build fails in the "use cache" function and nowhere else
+      {
+        env: { COMVI_E2E_SC_FAIL: "cache" },
+        text: [USE_CACHE_MESSAGE, "Export encountered an error on /[locale]/sc-cache/page"],
+      },
+      {
+        env: { COMVI_E2E_SC_FAIL: "async" },
+        text: [NOT_LOADED_MESSAGE, "Export encountered an error on /[locale]/sc-failures/page"],
+      },
     ],
   },
   // The README's `cdn()` under Cache Components: test-apps/next16-cc with its loader on `cdn()`
@@ -2728,7 +2738,12 @@ async function main() {
             cwd: dir,
             env: { ...env, ...bad.env },
           });
-          if (failed.status === 0 || !(failed.stdout + failed.stderr).includes(bad.text)) {
+          // `text`: one text, or several that must all be in the output
+          const texts = [bad.text].flat();
+          if (
+            failed.status === 0 ||
+            !texts.every((t) => (failed.stdout + failed.stderr).includes(t))
+          ) {
             console.error(
               `test-apps-smoke: next build of ${name} with ${JSON.stringify(bad.env)} did not fail with ${JSON.stringify(bad.text)} (exit ${failed.status})\n${(failed.stdout + failed.stderr).slice(-2000)}`,
             );

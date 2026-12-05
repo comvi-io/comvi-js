@@ -138,13 +138,13 @@ describe("after getI18n({ locale })", () => {
     expect(html(useI18n().T({ i18nKey: "hi", name: "Ada" }))).toBe("<p>Привіт, Ada!</p>");
   });
 
-  it("a namespace the request loaded reads without use()", async () => {
+  it("a namespace the request loaded reads from its instance", async () => {
     await getI18n({ locale: "en", ns: "admin" });
     expect(useI18n("admin").t("title")).toBe("Admin");
     expect(html(T({ i18nKey: "title", ns: "admin" }))).toBe("<p>Admin</p>");
   });
 
-  it("an instance with more namespaces serves each of them without use()", async () => {
+  it("an instance with more namespaces serves each of them", async () => {
     await getI18n({ locale: "uk", ns: ["admin", "default"] });
     expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
     expect(useI18n("admin").t("title")).toBe("Адмін");
@@ -156,32 +156,57 @@ describe("after getI18n({ locale })", () => {
     expect([r.isReady, r.isLoading, r.isFetching, r.t("x")]).toEqual([false, false, false, "x"]);
   });
 
-  it("a namespace not loaded, in a non-async component: loaded once, through the request's loads", async () => {
-    await getI18n({ locale: "uk" });
-    const Account = () => createElement("b", null, useI18n("admin").t("title") as string);
-    const NsT = () => T({ i18nKey: "title", ns: "admin" }) as ReactElement;
-    const { prelude } = await prerender(
-      createElement("p", null, createElement(Account), createElement(NsT)),
-    );
-    expect((await new Response(prelude).text()).replace(/<!-- -->/g, "")).toBe(
-      "<p><b>Адмін</b>Адмін</p>",
-    );
+  it("a namespace a list loaded with others reads from that instance", async () => {
+    await getI18n({ locale: "uk", ns: ["default", "admin"] });
+    expect(useI18n("admin").t("title")).toBe("Адмін");
     expect(asked.filter((k) => k === "uk:admin")).toEqual(["uk:admin"]);
   });
 
-  it("a namespace not loaded, outside a synchronous render (an async component): says what to do", async () => {
+  it("a namespace of the `namespaces` option is loaded by every getI18n() call", async () => {
+    const withAdmin = createGetI18n({ ...options, namespaces: ["default", "admin"] });
+    await withAdmin({ locale: "uk" });
+    expect(useI18n("admin").t("title")).toBe("Адмін");
+    expect(html(T({ i18nKey: "title", ns: "admin" }))).toBe("<p>Адмін</p>");
+  });
+});
+
+describe("a namespace no getI18n() call of the request loaded", () => {
+  const NOT_LOADED = (call: string) =>
+    `[@comvi/next] \`${call}\` in a Server Component: no getI18n() call of this request has loaded the namespace "admin" before this component: load it in the page or layout that renders it, \`await getI18n({ locale, ns: "admin" })\` (a list for several namespaces)`;
+
+  it("useI18n(ns) and <T ns> throw, loading nothing, outside a render (an async component after an await)", async () => {
     await getI18n({ locale: "en" });
-    expect(() => useI18n("admin")).toThrow(
-      '[@comvi/next] `useI18n`("admin") in an async Server Component: this namespace is not loaded yet, and an async component cannot wait for it here. Load it before: `await getI18n({ locale, ns: "admin" })` (use its t), or call useI18n in a component that is not async',
-    );
+    expect(() => useI18n("admin")).toThrow(NOT_LOADED('useI18n("admin")'));
+    expect(() => T({ i18nKey: "title", ns: "admin" })).toThrow(NOT_LOADED('<T ns="admin">'));
+    expect(asked).not.toContain("en:admin");
+  });
+
+  it("useI18n(ns) and <T ns> throw the same inside a render (a component that is not async), loading nothing", async () => {
+    await getI18n({ locale: "uk" });
+    for (const C of [
+      () => createElement("b", null, useI18n("admin").t("title") as string),
+      () => T({ i18nKey: "title", ns: "admin" }) as ReactElement,
+    ]) {
+      const errors: unknown[] = [];
+      await prerender(createElement("p", null, createElement(C)), {
+        onError: (e) => void errors.push(e),
+      }).catch((e: unknown) => errors.push(e));
+      expect(String(errors[0])).toContain(
+        'in a Server Component: no getI18n() call of this request has loaded the namespace "admin"',
+      );
+    }
+    expect(asked).not.toContain("uk:admin");
   });
 });
 
 describe("while the request's getI18n() is still loading", () => {
-  it("an async component names the call to await, with no namespace", async () => {
+  it("a server hook names the call to await, with no namespace", async () => {
     const pending = getI18n({ locale: "en" });
     expect(() => useI18n()).toThrow(
-      "[@comvi/next] `useI18n` in an async Server Component: this namespace is not loaded yet, and an async component cannot wait for it here. Load it before: `await getI18n({ locale })` (use its t), or call useI18n in a component that is not async",
+      "[@comvi/next] `useI18n()` in a Server Component: no getI18n() call of this request has loaded its catalogs before this component: call `await getI18n({ locale })` in the page or layout that renders it",
+    );
+    expect(() => T({ i18nKey: "hi" })).toThrow(
+      "[@comvi/next] `<T>` in a Server Component: no getI18n()",
     );
     await pending;
   });

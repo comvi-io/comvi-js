@@ -1,13 +1,13 @@
 import { useI18n } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
 
-// Dynamic: an async component asking for a namespace nobody loaded gets the Comvi message
-// (React's own error text is what detects the async component).
+// Dynamic: an async component that reads a namespace no getI18n() call of the request loaded,
+// before its first await, gets the Comvi message (the page loads only `default`).
 export const dynamic = "force-dynamic";
 
 async function AsyncAccount() {
-  await Promise.resolve();
   const { t } = useI18n("account");
+  await Promise.resolve();
   return <p>{t("title")}</p>;
 }
 

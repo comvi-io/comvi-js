@@ -278,12 +278,12 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
 - **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the request's; `isLoading` and
   `isFetching` are `false` (nothing loads after a server render) and `isReady` is `false` only for a
   namespace whose load failed. `setLocale()` throws: navigate to switch the locale.
-- **A namespace the page did not load** (`useI18n("account")`, `<T ns="account">`) loads during
-  the render of a component that is not async; in the browser `<T>` reads only. An async component
-  cannot wait for it and throws
-  ``[@comvi/next] `useI18n`("account") in an async Server Component: this namespace is not loaded yet, …``:
-  load it before with `getI18n({ locale, ns: "account" })`. A namespace loaded this way is not handed
-  to the browser; a Client Component that needs it still needs a provider that hands it over.
+- **Only what a `getI18n()` call loaded.** The server hooks read the namespaces the request's
+  `getI18n()` calls loaded (with the `namespaces` option's); nothing loads during the render. A
+  page that renders `useI18n("account")` or `<T ns="account">` loads it with
+  `await getI18n({ locale, ns: ["default", "account"] })`. Any other namespace throws, in an async
+  component and in one that is not:
+  ``[@comvi/next] `useI18n("account")` in a Server Component: no getI18n() call of this request has loaded the namespace "account" before this component: …``.
 - **One locale per request.** When the `getI18n()` calls of one request name two locales (a preview
   in another locale) or come from two `createGetI18n()` helpers, the server hooks throw rather than
   guess which one a component shows. Such a request reads with the `t` of each `getI18n()` call.

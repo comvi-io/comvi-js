@@ -12,9 +12,9 @@ import type { I18n } from "@comvi/core";
 export interface RequestI18n {
   /** The locale of this request's first `getI18n()` call. */
   l?: string;
-  /** That call's instance getter: (locale, namespace key) → a request-cached promise. */
+  /** That call's helper (its instance getter): a second helper's call is an error of the hooks. */
   g?: (locale: string, nss: string) => Promise<I18n>;
-  /** Instances that have resolved, by namespace key: read without `use()`. */
+  /** Instances that have resolved, by namespace key: what the server hooks read. */
   d: Map<string, I18n>;
   /**
    * A later `getI18n()` named another locale (that locale) or another `createGetI18n()` helper

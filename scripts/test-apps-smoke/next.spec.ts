@@ -1440,7 +1440,7 @@ test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a 
 const UK_ACCOUNT = catalog("uk", "account");
 const intro = (name: string) => UK["home.intro"].replace("{name}", name);
 
-test("14: the server useI18n(), <T> and useLocale(): the text in the server HTML, a namespace loaded on demand, a shared component the same on both sides", async ({
+test("14: the server useI18n(), <T> and useLocale(): the text in the server HTML, a second namespace the page loaded, a shared component the same on both sides", async ({
   page,
   request,
 }) => {
@@ -1509,8 +1509,11 @@ test("14c: a page that forgot getI18n(): a full load reads the layout's call, a 
   errors.length = 0;
 });
 
-test("14d: an async Server Component that asks for a namespace nobody loaded: 500 (the runner reads the Comvi message in the server's log)", async ({
+test("14d: an async Server Component that reads, before its first await, a namespace no getI18n() call loaded: a 500 that ends (the runner reads the Comvi message in the server's log)", async ({
   request,
 }) => {
-  expect((await request.get("/uk/sc-async")).status()).toBe(500);
+  const response = await request.get("/uk/sc-async", { timeout: 10_000 });
+  expect(response.status()).toBe(500);
+  // the body ends: React's own suspend error left the response open on Next 16
+  await response.body();
 });
