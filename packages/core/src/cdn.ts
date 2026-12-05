@@ -53,7 +53,9 @@
  *   compiled messages (the compile cache is keyed by catalog identity) survive the
  *   revalidation; a 200 replaces it. A failure keeps the last good catalog
  *   (stale-on-error); a 304 and a failure both count as fetched now, so the next
- *   revalidation waits another `ttl`.
+ *   revalidation waits another `ttl`. Ages are read from the monotonic clock
+ *   (`performance.now()`), never the wall clock: a prerender may reject `Date.now()`
+ *   (Next.js Cache Components does).
  * - A failed fetch with nothing stored is not remembered (its entry is removed): the next
  *   request fetches again (the instance remembers its failed pairs itself).
  * - Every instance gets the catalog BY REFERENCE: catalogs are immutable once attached.
@@ -160,7 +162,7 @@ export const createCatalogStore = ({ ttl = 6e4 }: CatalogStoreOptions = {}): Cat
       m.set(k, e);
       // One fetch in flight per key; a catalog younger than `ttl` needs none. The ETag is
       // stored only with a catalog, so a 304 always has one to keep.
-      if (!e.p && !(e.c && Date.now() - e.t < ttl))
+      if (!e.p && !(e.c && performance.now() - e.t < ttl))
         e.p = load(e.e ? { "If-None-Match": e.e } : {})
           .then(
             ([c, r]) => ((e.e = r.headers.get("etag")), c),
@@ -169,7 +171,7 @@ export const createCatalogStore = ({ ttl = 6e4 }: CatalogStoreOptions = {}): Cat
             // and the key is forgotten (a failed URL is not kept for the life of the store).
             (x) => e.c || Promise.reject((m.delete(k), x)),
           )
-          .then((c) => ((e.t = Date.now()), (e.p = 0), (e.c = c)));
+          .then((c) => ((e.t = performance.now()), (e.p = 0), (e.c = c)));
       // A stored catalog is answered at once, even while it is revalidated.
       return (e.c || e.p) as Catalog | Promise<Catalog>;
     },

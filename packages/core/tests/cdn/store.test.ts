@@ -1,8 +1,8 @@
 /**
  * The catalog store (design §2.3 item 6, R4-13) and `api()` (§3.2), against an injected
  * `fetch` that answers with real `Response` objects. Nothing is timed: the store's clock
- * is `Date` (faked here), and "the compile cache survived" is COUNTED — the compiled
- * record of the catalog is the same object and holds the same compiled message.
+ * is `performance.now()` (stubbed here), and "the compile cache survived" is COUNTED — the
+ * compiled record of the catalog is the same object and holds the same compiled message.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, cdn, createCatalogStore, type CatalogStore } from "../../src/cdn";
@@ -37,6 +37,8 @@ const fake = (...answers: Answer[]) => {
 };
 
 const sig = () => new AbortController().signal;
+/** The store's clock (`performance.now()`) reads `t` from now on. */
+const at = (t: number) => vi.spyOn(performance, "now").mockReturnValue(t);
 const ok = (body: unknown = EN, etag?: string) =>
   new Response(JSON.stringify(body), { headers: etag ? { etag } : {} });
 
@@ -94,8 +96,7 @@ describe("createCatalogStore()", () => {
   });
 
   it("ETag 304: the revalidated catalog is the SAME object, and its compiled messages are reused (counted)", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(0);
+    at(0);
     const { f, calls } = fake(
       { etag: '"v1"' },
       { status: 304 },
@@ -114,7 +115,7 @@ describe("createCatalogStore()", () => {
     const entries = Object.keys(record).length;
 
     // Past ttl: answered with the stored object at once, revalidated behind it.
-    vi.setSystemTime(1500);
+    at(1500);
     const b = make({ locale: "en", loader });
     await b.i18n.ready;
     expect(calls).toHaveLength(2);
@@ -133,7 +134,7 @@ describe("createCatalogStore()", () => {
     expect(calls).toHaveLength(2);
 
     // A 200 replaces it.
-    vi.setSystemTime(3000);
+    at(3000);
     const d = make({ locale: "en", loader });
     await d.i18n.ready;
     await flush();
@@ -145,16 +146,15 @@ describe("createCatalogStore()", () => {
   });
 
   it("ttl: no request while the catalog is younger than ttl, one revalidation when it is older", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(10_000);
+    at(10_000);
     const { f, calls } = fake({}, {});
     const store = createCatalogStore({ ttl: 500 });
     const load = cdn("https://cdn.example", { fetch: f, store });
     const first = await load("en", "default", sig());
-    vi.setSystemTime(10_499);
+    at(10_499);
     expect(await load("en", "default", sig())).toBe(first);
     expect(calls).toHaveLength(1);
-    vi.setSystemTime(10_500);
+    at(10_500);
     // Stale-while-revalidate: the old object now, the new one once the request lands.
     expect(await load("en", "default", sig())).toBe(first);
     expect(await load("en", "default", sig())).toBe(first);
@@ -165,30 +165,40 @@ describe("createCatalogStore()", () => {
     expect(next).not.toBe(first);
   });
 
+  it("reads no wall clock: Date.now() is never called (a prerender that rejects it, as Next.js Cache Components does)", async () => {
+    const wall = vi.spyOn(Date, "now");
+    const { f, calls } = fake({}, {});
+    // ttl 0: the second load compares the catalog's age and revalidates.
+    const load = cdn("https://cdn.example", { fetch: f, store: createCatalogStore({ ttl: 0 }) });
+    const first = await load("en", "default", sig());
+    expect(await load("en", "default", sig())).toBe(first);
+    await flush();
+    expect(calls).toHaveLength(2);
+    expect(wall).not.toHaveBeenCalled();
+  });
+
   it("the default ttl is 60 s", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(0);
+    at(0);
     const { f, calls } = fake({}, {});
     const load = cdn("https://cdn.example", { fetch: f, store: createCatalogStore() });
     await load("en", "default", sig());
-    vi.setSystemTime(59_999);
+    at(59_999);
     await load("en", "default", sig());
     expect(calls).toHaveLength(1);
-    vi.setSystemTime(60_000);
+    at(60_000);
     await load("en", "default", sig());
     expect(calls).toHaveLength(2);
   });
 
   it("stale-on-error: a failed revalidation keeps the last good catalog; a failure with nothing stored rejects and is not remembered", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(0);
+    at(0);
     const { f, calls } = fake({ status: 500 }, {}, { status: 503 });
     const store = createCatalogStore({ ttl: 100 });
     const load = cdn("https://cdn.example", { fetch: f, store });
     await expect(load("en", "default", sig())).rejects.toThrow("HTTP 500");
     const good = await load("en", "default", sig());
     expect(calls).toHaveLength(2);
-    vi.setSystemTime(200);
+    at(200);
     expect(await load("en", "default", sig())).toBe(good);
     await flush();
     expect(calls).toHaveLength(3);
