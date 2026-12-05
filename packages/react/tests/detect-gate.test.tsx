@@ -9,7 +9,7 @@ import { Suspense, useEffect, type ReactNode } from "react";
 import { act, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { detect, I18nProvider, useI18n, type I18n } from "../src";
-import { make, manualLoader } from "./helpers";
+import { flush, make, manualLoader } from "./helpers";
 
 const TABLE = { "en:default": { hi: "Hello" }, "uk:default": { hi: "Привіт" } };
 
@@ -101,5 +101,15 @@ describe.each([
     expect(container.textContent).toBe("en:Hello");
     expect(painted).toEqual(["en:Hello"]);
     expect(l.signals.get("uk:default")!.aborted).toBe(true);
+  });
+
+  it("renders the children for an instance destroyed before the plugin's switch settled", async () => {
+    const { i18n } = setup();
+    i18n.destroy();
+    await flush();
+    const { painted, Show } = painter();
+    const { container } = render(gated(i18n, <Show />, suspense));
+    expect(container.textContent).toBe("en:hi");
+    expect(painted).toEqual(["en:hi"]);
   });
 });

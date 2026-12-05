@@ -1061,9 +1061,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   if (!seq && load) ensure(S.locale, act());
   else if (fl.size) {
     // That switch still loading holds the first paint (`Core.g`) until its loads settle (it
-    // decides before `ready` resolves): one more publish then tells the gate.
+    // decides before `ready` resolves): one more publish then tells the gate. A destroyed
+    // instance only clears it, so a provider given it later renders its children.
     c.g = 1;
-    void i18n.ready.then(() => dead || ((c.g = 0), pub()));
+    void i18n.ready.then(() => ((c.g = 0), dead || pub()));
   }
   return i18n;
 };
