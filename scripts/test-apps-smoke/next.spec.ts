@@ -1539,3 +1539,27 @@ test("14e: a not-found boundary is a scope of its own: with its own getI18n() th
   errors.length = 0;
   expect(others).toEqual([]);
 });
+
+test("14f: overlapping streamed requests in two locales: every response reads the server hooks of its own request", async ({
+  request,
+}) => {
+  const EN_HOME = catalog("en")["nav.home"];
+  const runs = Array.from({ length: 40 }, (_, i) => ({
+    locale: i % 2 ? "uk" : "en",
+    // staggered, so the parts of one request stream while others start and finish
+    ms: (i * 37) % 150,
+  }));
+  const bodies = await Promise.all(
+    runs.map(async ({ locale, ms }) => {
+      const res = await request.get(`${locale === "en" ? "" : "/uk"}/sc-stream?ms=${ms}`);
+      expect(res.status()).toBe(200);
+      return res.text();
+    }),
+  );
+  runs.forEach(({ locale }, i) => {
+    const own = locale === "uk" ? `[uk] ${UK["nav.home"]}` : `[en] ${EN_HOME}`;
+    const other = locale === "uk" ? `[en] ${EN_HOME}` : `[uk] ${UK["nav.home"]}`;
+    expect(bodies[i], `request ${i} (${locale})`).toContain(`data-testid="sc-stream">${own}`);
+    expect(bodies[i]).not.toContain(other);
+  });
+});
