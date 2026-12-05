@@ -240,4 +240,37 @@ describe("useFormat()", () => {
     const f = capture(i18n, (x) => <I18nHandover locale="de">{x}</I18nHandover>);
     expect(f().number(1234.5)).toBe("1.234,5");
   });
+
+  it.each<[string, (f: Formatters) => string | undefined, string]>([
+    ["number", (f) => f.number(1234.5), "1.234,5"],
+    ["currency", (f) => f.currency(9.5, "EUR"), "9,50 €"],
+    ["date", (f) => f.date(Date.UTC(2026, 0, 2), { dateStyle: "medium" }), "02.01.2026"],
+    [
+      "dateRange",
+      (f) =>
+        f.dateRange(Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 5), {
+          day: "numeric",
+          month: "numeric",
+        }),
+      "02.–05.01.",
+    ],
+    ["relative", (f) => f.relative(Date.UTC(2026, 0, 9)), "gestern"],
+    ["list", (f) => f.list(["a", "b"]), "a und b"],
+    ["displayName", (f) => f.displayName("en"), "Englisch"],
+  ])(
+    "%s formats in the target locale of an <I18nHandover> while the instance stays",
+    (_n, call, de) => {
+      // The target's catalog never lands: the instance stays on en while the render shows de.
+      const i18n = createI18n({
+        locale: "en",
+        timeZone: "UTC",
+        now: Date.UTC(2026, 0, 10),
+        messages: { en: {} },
+        loader: () => new Promise<never>(() => {}),
+      });
+      const f = capture(i18n, (x) => <I18nHandover locale="de">{x}</I18nHandover>);
+      expect(i18n.locale).toBe("en");
+      expect(call(f())!.replace(/[\u00a0\u202f]/g, " ")).toBe(de);
+    },
+  );
 });
