@@ -90,8 +90,8 @@ and add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` to the `plug
 `vite.config.ts`. `vite dev` and `vite build` then write `src/types/i18n.d.ts`; keep it inside the
 `include` of your `tsconfig.json`. Commit the file: a type check that runs before Vite
 (`tsc -b` in the scaffold's `tsc -b && vite build`, or CI on a fresh clone) finds none,
-and without the file `t()` accepts any key. To keep it out of git, write it before the check
-with `@comvi/cli`: `npx comvi typegen --from ./src/locales --source-locale en`. For
+and without the file `t()` accepts any key. To keep it out of git, install
+`@comvi/cli` as a dev dependency and write it before the check: `npx comvi typegen --from ./src/locales --source-locale en`. For
 `{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file reads, after a header
 comment:
 

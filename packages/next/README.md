@@ -184,9 +184,11 @@ renders at once, and a namespace still loading shows its own placeholder through
 
 ### Cache Components (`cacheComponents: true`)
 
-`create-next-app@16` turns on Cache Components. The setup above builds under it as written: its
-`[locale]` layout lists the locales with `generateStaticParams`, as Next requires of a root
-parameter.
+`create-next-app@16` turns on Cache Components. The setup above, with its local catalogs, builds
+under it as written: its `[locale]` layout lists the locales with `generateStaticParams`, as Next
+requires of a root parameter. A `cdn()` loader also needs the `next: { revalidate }` option, or
+`next build` fails with "uncached or runtime data during prerendering"
+([Load from Comvi](#load-from-comvi)).
 
 A server-rendered relative time is the request's time. The request's instance takes that clock
 from `performance` (`timeOrigin + now()`), not `Date.now()`, which a prerender under
@@ -381,10 +383,16 @@ catalog the CDN should serve. For a bundled catalog that is used when the CDN do
 import { cdn } from "@comvi/next";
 
 export const loader = cdn("https://cdn.comvi.io/<project-token>", {
+  // Next's fetch cache: ask the CDN again after 60 seconds.
+  next: { revalidate: 60 },
   // keys: "<locale>", or "<locale>:<namespace>"
   fallback: { en: () => import("@/locales/en.json").then((m) => m.default) },
 });
 ```
+
+`next` is passed to Next's `fetch()`. `revalidate` is for how many seconds Next keeps a fetched
+catalog; `false` sets no time limit. Under Cache Components the build needs one of the
+two, also when the loader has a `store`.
 
 ## Locale routing: navigate, not `setLocale()`
 
