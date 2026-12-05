@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
   import { page } from "$app/state";
-  import { createI18n, setI18n, useI18n } from "@comvi/svelte";
+  import { applyHandover, createI18n, setI18n, useI18n } from "@comvi/svelte";
   import { localePath, locales, options } from "../lib/i18n";
   import type { LayoutData } from "./$types";
   import "../app.css";
@@ -14,8 +14,9 @@
 
   setI18n(i18n);
 
-  // Every later payload (a link to /uk, Back) switches the same instance. A `null` slot is
-  // a load that failed on the server.
+  // Every later payload (a link to /uk, Back) updates the same instance: its catalogs replace
+  // the ones the instance holds (a key the server no longer has is gone; a `null` slot is a load
+  // that failed on the server), then the instance switches to its locale.
   let routeLocale = i18n.locale;
   // The locale whose switch failed in the browser, if any: the page stays in the language
   // on screen, and calling setLocale() again asks the loader again.
@@ -28,11 +29,7 @@
     failed = locale;
   }
   $effect.pre(() => {
-    for (const ns in data.catalogs)
-      for (const locale in data.catalogs[ns]) {
-        const catalog = data.catalogs[ns]![locale];
-        if (catalog) i18n.add(locale, catalog, ns);
-      }
+    applyHandover(i18n, data.catalogs);
     // The first payload is the locale already: a switch would ask again for what failed. A
     // later one switches even back to the locale on screen, over a switch still loading. A
     // switch that fails forgets its locale, so a later payload for it asks again: the

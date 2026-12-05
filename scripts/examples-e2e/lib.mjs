@@ -86,6 +86,7 @@ export const RECIPE_STEPS = [
   "h3",
   "h4",
   "h5",
+  "h6",
   "i",
   "f",
 ];
@@ -104,6 +105,7 @@ export const RECIPE_LEGEND = {
   h3: "on the FAILED build: / → /uk with the browser's uk load failing stays English; /uk/about asks for nothing, then /about → /uk/about retries uk once and renders Ukrainian",
   h4: "on the FAILED build, SvelteKit: / → /uk with the browser's uk load failing stays English; the uk link again reruns the layout's load, which retries uk once and renders Ukrainian (SolidStart skips: no route param changes)",
   h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
+  h6: "on the FAILED build, SvelteKit: /de → / → /de, where the server's de catalog has lost a key since the first request: the later payload replaces the browser's de catalog, so that sentence renders the en fallback, and nothing is asked (SolidStart skips: its server hands catalogs over with the first document only)",
   i: "dev server, SvelteKit: under `vite dev` (the binding processed by Vite, the core left external) the first server render of /uk answers 200 with Ukrainian text (SolidStart skips)",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
@@ -871,11 +873,12 @@ export function allPassed(results) {
  *   - sveltekit, solidstart: they read bundled catalogs only, and a `--cdn`
  *     run leaves them out instead of skipping them. solidstart skips h4: a link
  *     to the URL on screen changes no route param, so its layout does not run;
- *     and i: the dev-server step runs for SvelteKit only.
+ *     h6: its server hands catalogs over with the first document only; and i: the
+ *     dev-server step runs for SvelteKit only.
  */
 export function allowedSkips({ kind, cdn }) {
   const allowed = new Set();
-  if (kind === "solidstart") for (const step of ["h4", "i"]) allowed.add(step);
+  if (kind === "solidstart") for (const step of ["h4", "h6", "i"]) allowed.add(step);
   if (isRecipe(kind)) return allowed;
   if (kind === "vite") for (const step of ["f", "i", "o", "s", "t", "t2", "y"]) allowed.add(step);
   // next: the browser loads no catalog, the server renders them; nuxt: a switch is a
@@ -1014,13 +1017,14 @@ const settledPlugin = (pkg, options) => ({
  *     SolidStart). With bundled catalogs and nothing else to wait for, a burst
  *     renders one request at a time, even a shared instance comes out right,
  *     and SolidStart has nothing to stream. Steps a (as a2) and e run here.
- *   - `failed`: the example with its loader failing uk on the server only, and
+ *   - `failed`: the example with its loader failing uk on the server only (and, in
+ *     SvelteKit, its server's de catalog losing `fallback.only_en` after the first load), and
  *     the browser's loader calls recorded in `window.__requested` (and the
  *     loads that returned in `window.__loaded`); a promise in `window.__hold`
  *     holds every browser load until it settles, and `window.__fail` fails the
  *     browser's uk load; `window.__settled` records how each browser
  *     `setLocale()` settled (`settledPlugin`). Applied to the example as committed and undone before
- *     `pressure`. Steps g–h4.
+ *     `pressure`. Steps g–h6.
  *   - `shared`: `pressure`, with one module-level instance rendering every
  *     request, the mistake the recipes are built to avoid. Step e2 runs here
  *     and must find responses in another request's locale; if it does not,
@@ -1047,6 +1051,12 @@ export const RECIPE_VARIANTS = {
           to:
             "  const { default: catalog } = await load();\n" +
             "  (globalThis as { __loaded?: string[] }).__loaded?.push(`${locale}:${ns}`);\n" +
+            "  const served = globalThis as { __deLoads?: number };\n" +
+            '  if (import.meta.env.SSR && locale === "de" && (served.__deLoads = (served.__deLoads ?? 0) + 1) > 1) {\n' +
+            "    const changed: Record<string, string> = { ...catalog };\n" +
+            '    delete changed["fallback.only_en"];\n' +
+            "    return changed;\n" +
+            "  }\n" +
             "  return catalog;\n",
         },
         settledPlugin(
