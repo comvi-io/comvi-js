@@ -326,9 +326,9 @@ describe("where the table is built (fix round A7)", () => {
 });
 
 describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, probe #3)", () => {
-  it("is not registered without a map", async () => {
+  it("is not registered without a map and without a transit prefix (`always`)", async () => {
     const { nuxt, hooks } = nuxtStub();
-    await setup({}, nuxt);
+    await setup({ localePrefix: "always" }, nuxt);
     expect(hooks.has("pages:routerOptions")).toBe(false);
   });
 
@@ -341,7 +341,8 @@ describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, prob
       "export default { routes: (routes) => routes.filter((r) => r.name !== 'drop') };\n",
     );
     const { nuxt, hooks } = nuxtStub(buildDir);
-    await setup({ pathnames: { "/a": { de: "/b" } } }, nuxt);
+    // (`always`: no transit prefix, so the file only marks; `transit-records.test.ts` has both)
+    await setup({ localePrefix: "always", pathnames: { "/a": { de: "/b" } } }, nuxt);
     const ctx = { files: [{ path: earlier }] };
     hooks.get("pages:routerOptions")!(ctx);
     expect(ctx.files).toHaveLength(2);

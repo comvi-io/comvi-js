@@ -894,10 +894,43 @@ export function sharedLocales(
  * A prefixed clone of the locale's records: its URL may carry its prefix (1 or 2); with
  * domains every locale's may (a default on one domain is prefixed on another).
  */
-const prefixedClone = (o: RouteOptions, locale: string): boolean =>
+const prefixedClone = (
+  o: Pick<RouteOptions, "defaultLocale" | "localePrefix" | "domains">,
+  locale: string,
+): boolean =>
   o.domains
     ? hasPrefixes(o.localePrefix)
     : prefixUse(o.localePrefix, locale === o.defaultLocale) !== 0;
+
+/**
+ * The transit prefixes: the first segments the route middleware reads as a locale although no
+ * page record carries them, so every URL under one is answered by the middleware and never
+ * shown (a redirect to the public path, or its own 404). A named switch links there: the
+ * default locale's `/en/about` under `as-needed`, every locale's `/de/about` under `never`.
+ * They are the prefixes of the locales without a prefixed clone: the default locale under
+ * `as-needed` without domains, every locale (its code: custom prefixes are inert) under `never`.
+ *
+ * The router gets ONE record for each (`transitPath`), through the module's router options and
+ * not as a page: without a record vue-router warns "No match found" for every such link and
+ * navigation, and Nuxt 3 shows its 404 page for a navigation there that ends before its
+ * redirect (`to.matched` is empty, whatever the failure).
+ */
+export const transitHeads = (
+  o: Pick<
+    RouteOptions,
+    "locales" | "defaultLocale" | "localePrefix" | "localePrefixes" | "domains"
+  >,
+): string[] =>
+  o.locales
+    .filter((locale) => !prefixedClone(o, locale))
+    .map((locale) => prefixOf(locale, hasPrefixes(o.localePrefix) ? o.localePrefixes : undefined));
+
+/**
+ * The record path of a transit prefix: the prefix alone and every path under it, in any case
+ * (the middleware reads a prefix in any case), below every page record (a repeated wildcard
+ * ranks last in vue-router 4 and 5).
+ */
+export const transitPath = (head: string): string => `/${head}/:comvi(.*)*`;
 
 /** What one pass keeps for the next: the source set, and the records it generated. */
 export interface GenerateState {
