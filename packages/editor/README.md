@@ -32,6 +32,16 @@ import { devtools } from "@comvi/core/devtools";
 export const i18n = createI18n({ locale: "en", plugins: [devtools()] });
 ```
 
+A framework app imports both names from the package it installed, in one line:
+`import { createI18n, devtools } from "@comvi/react"` (or `@comvi/vue`, `@comvi/solid`,
+`@comvi/svelte`). `@comvi/next` exports `devtools` for the `plugins` of `<I18nClientOptions>`, and
+a Nuxt app imports it from `@comvi/nuxt/i18n` for the `plugins` of `defineI18nOptions`.
+
+To keep the extension from reaching the instance in a production build, add the plugin in
+development only. In Vite: `plugins: import.meta.env.DEV ? [devtools()] : []`; in Next.js the
+condition is `process.env.NODE_ENV === "development"`, in Nuxt `import.meta.dev`. The production
+bundle then holds no code of the plugin.
+
 No API key goes into the app: the key stays in the extension.
 
 ## Use it
@@ -41,13 +51,13 @@ Open the extension on the page and press **Enable editor**.
 | Do this                                  | And                                                           |
 | ---------------------------------------- | ------------------------------------------------------------- |
 | Hold `Alt` (`Option` on macOS) and hover | translated elements light up with an overlay naming their key |
-| `Alt` + click a highlighted element      | the edit modal opens on that key                              |
+| `Alt` + click a highlighted element      | the edit modal opens on that key; with several keys, pick one |
 | `Cmd` or `Ctrl` + `S` in the modal       | saves without closing                                         |
 | `Escape`                                 | closes the modal, or warns about unsaved edits                |
 
 ## How it works
 
-`devtools()` puts the instance on `window.__COMVI__` with a handle. On **Enable editor** the
+`devtools()` adds the instance and a handle to the `window.__COMVI__` list. On **Enable editor** the
 extension asks the handle to load `dist/standalone.iife.js` of this package from
 `https://cdn.jsdelivr.net`, so a Content Security Policy needs that host in `script-src`. The
 editor then marks every Comvi instance on the page: each `t()` result carries an invisible frame
@@ -63,7 +73,7 @@ renders it again, so it gets no frame and clicking it opens nothing. The editor 
 either; change such a string in the Comvi platform. Text the same page renders in a Client
 Component is marked and editable as usual.
 
-**Disable** in the extension re-renders the app's output without frames, and what it renders
+**Disable editor** in the extension re-renders the app's output without frames, and what it renders
 after that has none. A string the app kept elsewhere while the editor was on (a `document.title`
 set once, a value written to the DOM by hand or copied into a store or an input) keeps its frames
 until the app renders it again or the page reloads.
@@ -78,7 +88,7 @@ text. In WebKit on macOS a frame changes the shaping of the neighbouring glyph d
 and breaks Arabic joining, a known defect; without an editor session no page carries a frame in
 any browser.
 
-A save goes to the platform for every language in the modal. The page shows the new text at once
+A save goes to the platform for every language whose text changed in the modal. The page shows the new text at once
 in each language whose catalog it has loaded; the others show it once the app loads them from a
 catalog that has it. The editor sends no usage context to the platform.
 
