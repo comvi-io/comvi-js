@@ -53,8 +53,8 @@ brings it. A name is not shared when the meaning differs.
 - **The routing options schema.** `normalizeRoutingOptions(input)` decides the
   names, shapes and defaults of `locales`, `defaultLocale`, `localePrefix`, `localeCookie` and
   `localeDetection`; `findUnknownRoutingOptionKeys` makes a misspelt key a named error. Next's
-  `createMiddleware` calls it; Nuxt's module calls the vendored copy at build time and writes the
-  result into runtime config. No input differs between the two: the cookie's default name is
+  `createMiddleware` calls it; Nuxt's module calls the vendored copy at build time and bakes the
+  result into the build (`#build/comvi.routing`). No input differs between the two: the cookie's default name is
   `comvi_locale` in both, the name `detect()` and `persist()` of `@comvi/core/plugins` read and write.
   `localeCookie` is `false`, a name, or `{ name, maxAge, secure, sameSite, domain }`;
   `localeDetection` is `false` or `{ order, redirectOn, queryParam, headerName, resolveAcceptLanguage }`. The URL
@@ -456,7 +456,7 @@ by naming its old cookie: `localeCookie: { name: "NEXT_LOCALE" }` from next-intl
 - **Build codes only Nuxt has** (its page tree is known at build; Next has no route table):
   `missing_page`, `name_suffix`, `duplicate_name`, `alias_overlap`, `alias_locale`,
   `listed_page`, `unsupported_page`, `root_optional`, `page_meta`, `early404`,
-  `trust_without_domains`, `prefix_page`, `prefix_reserved`, `false_nested`, `layer_merge`,
+  `prefix_page`, `prefix_reserved`, `false_nested`, `layer_merge`,
   `no_locales`, `no_default_locale`, `slash_strict`, `locale_page` (a page with a `locale`
   parameter: Next's `[locale]` segment is the app's own) and `domain_shared_render` (a prerendered
   or cached page under domains; `domain_static` is the shared code for a static build).
@@ -464,7 +464,7 @@ by naming its old cookie: `localeCookie: { name: "NEXT_LOCALE" }` from next-intl
   object `language` sets `<html lang>` and `og:locale` only.
 - **`useLocaleHead({ origin })`** is Nuxt's name for the origin `alternateLinks({ origin })` takes;
   unset, it is `comvi.alternateLinks.origin`; never the request's host.
-- **The route middleware leaves `/api`, `/api/…`, `/_nuxt…` and `/__nuxt…` alone** (Next's matcher
+- **The route middleware leaves `/api`, `/api/…`, `/_nuxt`, `/_nuxt/…` and `/__nuxt…` alone** (Next's matcher
   is the app's).
 - **A name the router cannot resolve** (`localePath({ name: "x" })`, a missing required param) is
   `""` in Nuxt, as a page of the map; Next has no named routes.
