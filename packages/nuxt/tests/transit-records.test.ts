@@ -9,7 +9,7 @@
  * (4 and 5) with the records Nuxt would hand it, and the real route middleware run the way
  * Nuxt's router plugin runs it.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -177,6 +177,33 @@ describe("the module's router options", () => {
     // The table Nuxt handed over is not changed (a hot update hands it over again).
     expect(pages).toHaveLength(PAGES.length * (localePrefix === "never" ? 1 : 3));
   });
+
+  // The module's file replaces an earlier file's `routes` and must run it first, as Nuxt would
+  // (`await routes(r) ?? r`): the app's records stay, the transit records follow them.
+  it.each([
+    ["sync", "(rs) => [...rs, { path: '/app' }]", ["/x", "/app"]],
+    ["async", "async (rs) => [...rs, { path: '/app' }]", ["/x", "/app"]],
+    ["returning nothing", "(rs) => { rs[0].meta = { app: 1 }; }", ["/x"]],
+    ["async, returning nothing", "async () => {}", ["/x"]],
+    ["absent", undefined, ["/x"]],
+  ])(
+    "after an app's own `routes` (%s): the app's result is kept, the transit records follow",
+    async (_, source, kept) => {
+      const dir = mkdtempSync(join(HERE, ".tmp-app-routes-"));
+      dirs.push(dir);
+      const file = join(dir, "router.options.mjs");
+      writeFileSync(file, `export default { ${source ? `routes: ${source}` : ""} };\n`);
+      const routes = (await routesOption({ localePrefix: "never" }, [file]))!;
+      const out = await routes([{ path: "/x", component: Page }]);
+      expect(out.map((r) => r.path)).toEqual([
+        ...kept,
+        "/en/:comvi(.*)*",
+        "/uk/:comvi(.*)*",
+        "/de/:comvi(.*)*",
+      ]);
+      if (source?.includes("meta")) expect(out[0]!.meta).toEqual({ app: 1 });
+    },
+  );
 
   it("with a map: the map's records are marked and the transit records follow", async () => {
     const routes = (await routesOption({
