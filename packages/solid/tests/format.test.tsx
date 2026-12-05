@@ -60,17 +60,44 @@ describe("useFormat()", () => {
     expect(capture(i18n).number(0.5, "pct")).toBe("50%");
   });
 
-  it("JSX that formats re-renders on a switch", async () => {
-    const i18n = createI18n({ locale: "en", messages: { en: {}, de: {} } });
-    const C = () => <p>{useFormat().number(1234.5)}</p>;
+  it.each<[string, (f: Formatters) => string | undefined, string, string]>([
+    ["number", (f) => f.number(1234.5), "1,234.5", "1.234,5"],
+    ["currency", (f) => f.currency(9.5, "EUR"), "€9.50", "9,50 €"],
+    [
+      "date",
+      (f) => f.date(Date.UTC(2026, 0, 2), { dateStyle: "medium" }),
+      "Jan 2, 2026",
+      "02.01.2026",
+    ],
+    [
+      "dateRange",
+      (f) =>
+        f.dateRange(Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 5), {
+          day: "numeric",
+          month: "numeric",
+        }),
+      "1/2\u2009–\u20091/5",
+      "02.–05.01.",
+    ],
+    ["relative", (f) => f.relative(Date.UTC(2026, 0, 9)), "yesterday", "gestern"],
+    ["list", (f) => f.list(["a", "b"]), "a and b", "a und b"],
+    ["displayName", (f) => f.displayName("en"), "English", "Englisch"],
+  ])("JSX that formats with %s re-renders on a switch", async (_n, call, en, de) => {
+    const i18n = createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      now: Date.UTC(2026, 0, 10),
+      messages: { en: {}, de: {} },
+    });
+    const C = () => <p>{sp(call(useFormat()))}</p>;
     const { container } = render(() => (
       <I18nProvider i18n={i18n}>
         <C />
       </I18nProvider>
     ));
-    expect(container.textContent).toBe("1,234.5");
+    expect(container.textContent).toBe(en);
     await i18n.setLocale("de");
-    expect(container.textContent).toBe("1.234,5");
+    expect(container.textContent).toBe(de);
   });
 
   it("re-runs on a locale switch only: a namespace load does not (counted)", async () => {

@@ -161,9 +161,26 @@ describe("useI18n()", () => {
     err.mockRestore();
   });
 
-  it("the nearest provider wins; unmounting one unsubscribes it", async () => {
+  it("the nearest provider wins; unmounting one unsubscribes it (counted on i18n.on)", async () => {
+    // Count the LIVE subscriptions through the public on(): a listener kept after unmount
+    // re-renders nothing that is still on screen, so only the count can see the leak.
+    const live = (i: I18n) => {
+      const on = i.on;
+      const n = { now: 0 };
+      i.on = (f) => {
+        n.now++;
+        const off = on(f);
+        return () => {
+          n.now--;
+          off();
+        };
+      };
+      return n;
+    };
     const a = createI18n({ locale: "en", messages: { en: { x: "A" } } });
     const b = createI18n({ locale: "en", messages: { en: { x: "B" } } });
+    const na = live(a);
+    const nb = live(b);
     const C = () => <i>{useI18n().t("x") as string}</i>;
     const { container, unmount } = render(() => (
       <I18nProvider i18n={a}>
@@ -174,10 +191,10 @@ describe("useI18n()", () => {
       </I18nProvider>
     ));
     expect(container.textContent).toBe("AB");
-    const on = vi.spyOn(b, "on");
+    expect([na.now, nb.now]).toEqual([1, 1]);
     unmount();
     await tick();
-    expect(on).not.toHaveBeenCalled();
+    expect([na.now, nb.now]).toEqual([0, 0]);
     await b.setLocale("de");
     expect(container.textContent).toBe("");
   });
