@@ -306,10 +306,10 @@ Each example is built four times from the same copy:
 | h4   | SvelteKit, on `failed`: after a failed `/` → `/uk`, the `uk` link again reruns the layout's load, which retries `uk` once; SolidStart skips        |
 | h5   | on `failed`, `/` → `/uk` with the browser's `uk` load failing shows the error in English; its Try again button retries `uk` once, which renders    |
 | h6   | SvelteKit, on `failed`: `/de` → `/` → `/de` after the server's `de` catalog lost a key; the later payload replaces it, the en fallback renders     |
-| dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): the first server render of `/uk` answers 200 in Ukrainian    |
+| dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): a request for `/uk` answers 200 in Ukrainian                 |
 | f    | the example's own `typecheck`                                                                                                                      |
 
-Step dev runs the example's own dev server (not a build) and requests `/uk` once: a binding in development meets a core in production there, a pairing no built app has, and a crash in that first render is a 500.
+Step dev runs the example's own dev server (not a build) and requests `/uk` once: a binding in development meets a core in production there, a pairing no built app has, and a crash while rendering it is a 500.
 
 The variants are text edits of the temp copy, listed in `RECIPE_VARIANTS` in `lib.mjs`; an edit
 that no longer matches exactly once fails the build instead of testing the wrong app. `pressure`

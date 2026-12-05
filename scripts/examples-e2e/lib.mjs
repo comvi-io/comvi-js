@@ -106,7 +106,7 @@ export const RECIPE_LEGEND = {
   h4: "on the FAILED build, SvelteKit: / → /uk with the browser's uk load failing stays English; the uk link again reruns the layout's load, which retries uk once and renders Ukrainian (SolidStart skips: no route param changes)",
   h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
   h6: "on the FAILED build, SvelteKit: /de → / → /de, where the server's de catalog has lost a key since the first request: the later payload replaces the browser's de catalog, so that sentence renders the en fallback, and nothing is asked (SolidStart skips: its server hands catalogs over with the first document only)",
-  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) the first server render of /uk answers 200 with Ukrainian text",
+  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) a request for /uk answers 200 with Ukrainian text",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
 
