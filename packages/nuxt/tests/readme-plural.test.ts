@@ -10,7 +10,10 @@ import { createI18n } from "@comvi/core";
 const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
 
 it('every t("cart", { count }) the README states is what the instance renders', async () => {
-  const json = /```json title="locales\/default\/en\.json"\n([\s\S]*?)```/.exec(README)![1]!;
+  // The catalog block that holds the plural (the Setup shows the same file without it first).
+  const json = [...README.matchAll(/```json title="locales\/en\.json"\n([\s\S]*?)```/g)]
+    .map((m) => m[1]!)
+    .find((block) => block.includes('"cart"'))!;
   const catalog = JSON.parse(json) as Record<string, string>;
   const stated = [...README.matchAll(/`t\("cart", \{ count: (\d+) \}\)` is `([^`]+)`/g)];
   expect(stated.length).toBe(3);
