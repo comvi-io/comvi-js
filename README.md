@@ -193,7 +193,7 @@ while the CDN answers, a key that only the spare has renders as a key
   the READMEs do not document.
 - **Supported versions:** Node 22 or newer; React 18 and 19 (`@comvi/next`: Next.js
   `^15.5.29 || ^16.4.5` with React 19.0 or newer, App Router); Vue 3.5 or newer; Nuxt
-  `^3.12.3 || ^4.0.0`; Svelte 5.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
+  `^3.12.3 || ^4.0.0`; Svelte 5.14.3 or newer; Solid 1.x (1.8 or newer); Vite 5 to 8 for
   `@comvi/vite-plugin`. The declarations are checked with TypeScript 6.0.
 
 Security reports: [SECURITY.md](SECURITY.md).

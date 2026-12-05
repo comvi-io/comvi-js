@@ -72,4 +72,12 @@ test("@comvi/svelte's svelte peer starts no lower than the first Svelte a fresh 
   // The README's install line states the same range.
   const readme = readFileSync(path.join(ROOT, "packages", "svelte", "README.md"), "utf8");
   assert.match(readme, new RegExp(`# peer: svelte ${range.replace(/[.^]/g, "\\$&")}\\b`));
+  // The root README's "Supported versions" names the same floor.
+  const root = readFileSync(path.join(ROOT, "README.md"), "utf8");
+  const floor = min.join(".");
+  assert.match(
+    root,
+    new RegExp(`Svelte\\s+${floor.replace(/\./g, "\\.")}\\s+or\\s+newer`),
+    `README.md does not say "Svelte ${floor} or newer"`,
+  );
 });
