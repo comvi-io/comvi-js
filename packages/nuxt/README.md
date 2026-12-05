@@ -294,11 +294,17 @@ export default defineI18nOptions((event) => {
 ## A failed `setLocale()`
 
 Switch with a link (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`): a switch whose catalogs all
-fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. `setLocale()` changes
-the i18n instance only (the text and the cookie, not the URL), and the next navigation applies the
-URL's locale. A link switches under `localePrefix: "never"` too. A `setLocale()` made while a
-navigation still waits for its own switch wins over it: the navigation waits for that call too and
-lands on its page in the locale the call leaves on screen, at that locale's URL. `setLocale()`
+fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. With a prefix in the URL
+(`always`, `as-needed`, `prefix-and-default`) `setLocale(code)` in the browser, from `$i18n`,
+`useI18n()` or a `v-model` on `locale`, is that same switch: it navigates to the URL of the page
+in `code` (the page a navigation in progress goes to, while its switch still loads), the URL, the
+text and the cookie move together, and it resolves when the navigation has ended, with the
+loader's `Error` when the switch was refused and with `undefined` otherwise (a newer navigation or
+call overtook it: read `locale`). Where the page has no URL in `code` (a page outside i18n or
+switched off there in `comvi.pathnames`), and on the server, it changes the i18n instance only:
+the text and the cookie, not the URL. A locale another domain serves is a document load of that
+domain's URL. During hydration the call waits for its end. Under `localePrefix: "never"`
+`setLocale()` changes the text and the cookie, and a link switches too. `setLocale()`
 keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
