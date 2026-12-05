@@ -177,9 +177,9 @@ export {};
         return (e as EmitError).problems[0];
       }
     };
-    expect(problems("default")).toContain(
-      "`default` is reserved for a future option of t() (a default text)",
-    );
+    expect(problems("default")).toContain("`default` is reserved");
+    // It says only that the name is reserved: nothing about what may use it later.
+    expect(problems("default")).not.toMatch(/future|default text/);
     for (const name of ["key", "ref", "i18nKey", "components"]) {
       expect(problems(name)).toContain(
         "<T> cannot pass it to the message (t() can, but a message must work with both)",
