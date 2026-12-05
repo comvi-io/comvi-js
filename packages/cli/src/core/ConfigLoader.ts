@@ -299,7 +299,10 @@ export class ConfigLoader {
       (!config.apiKey || typeof config.apiKey !== "string" || config.apiKey.trim() === "")
     ) {
       errors.push("apiKey is required");
-      errors.push("  Set COMVI_API_KEY environment variable or add to .comvirc.json");
+      // Never advise the config file: it is committed.
+      errors.push(
+        "  Set the COMVI_API_KEY environment variable (or COMVI_API_KEY=... in a .env file kept out of git)",
+      );
     }
 
     if (errors.length > 0) {

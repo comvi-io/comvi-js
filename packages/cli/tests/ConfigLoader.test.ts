@@ -243,7 +243,9 @@ describe("ConfigLoader", () => {
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toContain("Invalid configuration");
       expect((error as TypegenError).message).toMatch(/ {2}- apiKey is required\n/);
-      expect((error as TypegenError).message).toContain("COMVI_API_KEY");
+      expect((error as TypegenError).message).toContain("COMVI_API_KEY environment variable");
+      // The file is committed: the advice never sends the key there.
+      expect((error as TypegenError).message).not.toContain(".comvirc.json");
     });
 
     it("rejects a non-string apiKey", async () => {
