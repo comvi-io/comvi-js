@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI_VERSION } from "../../src/utils/version";
 import { makeTempDir, removeTempDirs } from "../helpers";
 
@@ -174,5 +174,37 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
 
     expect(run.stderr).not.toContain("loaded env from");
     expect(run.stderr).toContain("✗ Error: Config file not found");
+  });
+
+  // The README snippet gate judges `comvi …` commands against flags it reads from this
+  // package's source, without a build: what it reads is what --help lists.
+  it("the snippet gate's flag list of each command is the one --help prints", async () => {
+    const surface = (await import(
+      pathToFileURL(join(PKG_ROOT, "../../scripts/docs-snippets/surface.mjs")).href
+    )) as {
+      loadCliSurface(root: string): {
+        global: Set<string>;
+        commands: Map<string, Set<string> | null>;
+      } | null;
+    };
+    const cli = surface.loadCliSurface(join(PKG_ROOT, "../.."))!;
+    const flagsOf = (help: string) =>
+      [...new Set(help.match(/(?<=^|[\s,])--?[A-Za-z][\w-]*/gm))].sort();
+
+    const help = runCli(["--help"]).stdout;
+    expect({
+      commands: listedCommands(help)
+        .filter((name) => name !== "help")
+        .sort(),
+    }).toEqual({
+      commands: [...cli.commands.keys()].sort(),
+    });
+    expect(flagsOf(help.split("Commands:")[0])).toEqual([...cli.global].sort());
+    for (const [name, flags] of cli.commands) {
+      expect({ name, flags: flagsOf(runCli([name, "--help"]).stdout) }).toEqual({
+        name,
+        flags: [...(flags ?? [])].sort(),
+      });
+    }
   });
 });
