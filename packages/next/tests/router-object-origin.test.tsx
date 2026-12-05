@@ -1,0 +1,79 @@
+/**
+ * `useLocalizedRouter()` and `<Link>` with an object href that has an origin.
+ * - `push()`/`replace()` of an object whose protocol is not http(s) do nothing, and the
+ *   development warning gives that reason, never "another page's URL", and never prints the
+ *   value (it may be `javascript:` or `data:` text).
+ * - An origin named by `hostname` is an origin as one named by `host`: `{ hostname }` and
+ *   `{ host }` render the same element and navigate the same way.
+ */
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { render, renderHook, screen } from "@testing-library/react";
+import { payloadFor } from "./helpers/payload";
+
+import { I18nProvider } from "../src/client/I18nProvider";
+import { Link, useLocalizedRouter } from "../src/index";
+import type { HrefObject, RoutingConfig } from "../src/routing/types";
+
+vi.mock("next/link", async () => {
+  const react = await import("react");
+  return {
+    default: ({ href, children }: { href: unknown; children?: React.ReactNode }) =>
+      react.createElement("a", { "data-next-link": JSON.stringify(href) }, children),
+  };
+});
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
+
+const MAP: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <I18nProvider payload={payloadFor("en")} routing={MAP}>
+    {children}
+  </I18nProvider>
+);
+
+describe("push() and replace() of an object href whose protocol is not http(s)", () => {
+  it("do nothing; development warns the real reason once, without the value", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
+    result.current.push({ protocol: "data:", pathname: "text/html,SECRET" });
+    result.current.replace({ protocol: "javascript:", pathname: "alert('SECRET')" });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    const said = warn.mock.calls.map((c) => String(c[0]));
+    expect(said).toEqual([
+      "[@comvi/next] An href object whose protocol is not http or https has no URL: the navigation does nothing.",
+    ]);
+  });
+});
+
+describe("an origin named by hostname is an origin, as one named by host", () => {
+  const byHost: HrefObject = { protocol: "https", host: "example.org", pathname: "/x" };
+  const byHostname: HrefObject = { protocol: "https", hostname: "example.org", pathname: "/x" };
+  const bare: HrefObject = { hostname: "example.org", pathname: "/x" };
+  const bareHost: HrefObject = { host: "example.org", pathname: "/x" };
+
+  it.each([
+    ["with a protocol", byHost, byHostname],
+    ["without a protocol", bareHost, bare],
+  ])("<Link> renders { hostname } as it renders { host } (%s)", (_, host, hostname) => {
+    const { unmount } = render(<Link href={host}>x</Link>, { wrapper });
+    const one = screen.getByText("x").outerHTML;
+    unmount();
+    render(<Link href={hostname}>x</Link>, { wrapper });
+    expect(screen.getByText("x").outerHTML).toBe(one);
+  });
+
+  it("push() of { hostname } goes through the router as { host } does", () => {
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
+    result.current.push(bareHost);
+    result.current.push(bare);
+    expect(assign).not.toHaveBeenCalled();
+    expect(router.push.mock.calls.map((c) => c[0])).toEqual(["//example.org/x", "//example.org/x"]);
+  });
+});

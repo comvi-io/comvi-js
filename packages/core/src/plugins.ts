@@ -75,15 +75,27 @@ const read = (source: DetectSource, query: string, key: string): readonly string
  * `setLocale()` overtakes changes nothing, and nothing is requested again afterwards.
  */
 export const detect = (o: DetectOptions): Plugin => {
-  // The 0.7 names (`supported`, `query`) are not in the type; in development they throw.
+  // Names that are not in the type throw in development: the 0.7 names (`supportedLocales`,
+  // `lookupQuerystring`) as renames, two near misses (`supported`, `query`) as unknown options.
   if (__DEV__)
-    for (const [old, renamed] of [
+    for (const [old, renamed, was] of [
+      ["supportedLocales", "locales", 1],
+      ["lookupQuerystring", "queryParam", 1],
       ["supported", "locales"],
       ["query", "queryParam"],
-    ])
-      // A key from a spread with nothing under it is not a rename.
-      if ((o as unknown as Record<string, unknown>)[old] !== undefined)
-        throw new TypeError(`[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``);
+    ] as const)
+      // A key from a spread with nothing under it is no error.
+      if ((o as unknown as Record<string, unknown> | undefined)?.[old] !== undefined)
+        throw new TypeError(
+          was
+            ? `[@comvi/core/plugins] detect(): \`${old}\` is now \`${renamed}\``
+            : `[@comvi/core/plugins] detect() has no option \`${old}\`: did you mean \`${renamed}\`?`,
+        );
+  // In both builds: without the list, every source would fail to negotiate.
+  if (!Array.isArray(o?.locales))
+    throw new TypeError(
+      "[@comvi/core/plugins] detect(): `locales` is required, an array of locales",
+    );
   const {
     locales,
     order = ["query", "cookie", "storage", "navigator"],

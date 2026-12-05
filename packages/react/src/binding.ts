@@ -335,7 +335,9 @@ export const useI18n: {
   // first use (a hold never rejects; `i18n.load(ns)` is the call that reports).
   useEffect(() => x.h(n), [x, n]);
   // Development: until that commit (Suspense may delay it), reads of `n` are not idle ones.
-  if (__DEV__) x.p!(n);
+  // Only the core's development build defines `p`: a development binding may run on the
+  // production core (a dev server that processes the binding and leaves the core external).
+  if (__DEV__) x.p?.(n);
   // The flags' namespaces: `ns`, or with no argument `default` (what its `t` reads) and the
   // `namespaces` option's (duplicates change nothing in `every` / `some`).
   const a = [n, ...((ns === undefined && x.o.namespaces) || [])];

@@ -710,7 +710,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
                   `[${reporter()}] "${key}" reads namespace "${n}", which has no catalog for "${l}" and which nothing loads: ` +
                     (load
                       ? `hold it with useI18n(${JSON.stringify(n)}) in a component, call i18n.load(${JSON.stringify(n)}), or add it to the \`namespaces\` option`
-                      : `no loader is configured — add its catalog to the \`messages\` or \`catalogs\` option`),
+                      : // A Next.js browser instance is made from the page's payload, never
+                        // from `messages`: the page hands the namespace over, or a loader loads it.
+                        reporter() == "@comvi/next"
+                        ? `no loader is configured in the browser — render the page in <I18nProvider i18n={i18n}> with the result of getI18n({ ns: ${JSON.stringify(n)} }), or set a \`loader\` in <I18nClientOptions>`
+                        : `no loader is configured — add its catalog to the \`messages\` or \`catalogs\` option`),
                 ),
           );
         }

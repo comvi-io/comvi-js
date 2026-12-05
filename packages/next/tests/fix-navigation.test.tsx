@@ -233,15 +233,13 @@ describe("N5/N6: object hrefs", () => {
     expect(linkHref(href, MAP)).toBe(formatUrl(href));
   });
 
-  it("an object with only a hostname is external: a full navigation, as the router makes it", () => {
+  it("an object with only a hostname is external as one with a host: Next's <Link> gets its URL", () => {
     render(
       <I18nProvider payload={payloadFor("de")} routing={MAP}>
-        <Link href={{ hostname: "example.org", pathname: "/about" }} data-testid="plain">
-          x
-        </Link>
+        <Link href={{ hostname: "example.org", pathname: "/about" }}>x</Link>
       </I18nProvider>,
     );
-    expect(screen.getByTestId("plain").getAttribute("href")).toBe("//example.org/about");
+    expect(screen.getByTestId("a").getAttribute("data-href")).toBe('"//example.org/about"');
   });
 
   it.each(["https://example.org/about", "#top", "?x=1"])(

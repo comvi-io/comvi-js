@@ -54,8 +54,7 @@ const RESERVED: Record<string, string> = {
   ns: OPTION,
   locale: OPTION,
   markers: OPTION,
-  // Kept for a default text, `t("k", { default: "…" })`.
-  default: "is reserved for a future option of t() (a default text)",
+  default: "is reserved",
   i18nKey: PROP,
   // Vue reads `<T>`'s attributes camelized: `i18n-key="…"` is the `i18nKey` prop.
   "i18n-key": PROP,
