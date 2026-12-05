@@ -10,11 +10,13 @@
  * - S4: another locale's PATTERN path is not read as its page (used as written) and warns in
  *   development; another locale's parameter-less slug of one page is that page.
  * - N5/N6: a query-only object href keeps the current page; an object with a host is
- *   external; `getAlternates` with an external or `#` href warns and returns `{}`.
+ *   external (its URL as Next writes it); `getAlternates` with an external or `#` href warns
+ *   and returns `{}`.
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { formatUrl } from "next/dist/shared/lib/router/utils/format-url.js";
 import { payloadFor } from "./helpers/payload";
 
 import { I18nProvider } from "../src/client/I18nProvider";
@@ -226,10 +228,20 @@ describe("N5/N6: object hrefs", () => {
 
   it.each([
     { host: "example.org", pathname: "/about" },
-    { hostname: "example.org", pathname: "/about" },
     { protocol: "https:", pathname: "/about" },
-  ])("an object with %j is external: unchanged", (href) => {
-    expect(linkHref(href, MAP)).toEqual(href);
+  ])("an object with %j is external: its URL as Next writes it, never localized", (href) => {
+    expect(linkHref(href, MAP)).toBe(formatUrl(href));
+  });
+
+  it("an object with only a hostname is external: a full navigation, as the router makes it", () => {
+    render(
+      <I18nProvider payload={payloadFor("de")} routing={MAP}>
+        <Link href={{ hostname: "example.org", pathname: "/about" }} data-testid="plain">
+          x
+        </Link>
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId("plain").getAttribute("href")).toBe("//example.org/about");
   });
 
   it.each(["https://example.org/about", "#top", "?x=1"])(

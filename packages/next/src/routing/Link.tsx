@@ -7,7 +7,14 @@ import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "rea
 import type { UrlObject } from "url";
 import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig, useRoutingDest } from "./context";
-import { crossDomain, isNoUrl, localizeHref, localizeUrlObject, warnNoUrl } from "./utils";
+import {
+  crossDomain,
+  isExternalObject,
+  isNoUrl,
+  localizeHref,
+  localizeUrlObject,
+  warnNoUrl,
+} from "./utils";
 
 /** What the inert link drops besides `on*` handlers. */
 const INERT_DROPPED = new Set([
@@ -106,7 +113,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
       ? localizedHref
       : localizedHref.pathname;
   if (pathname === "") {
-    if (!isNoUrl(href))
+    // An object with an origin has no URL only for its protocol: no warning about another page.
+    if (!isNoUrl(href) && !isExternalObject(href))
       warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))

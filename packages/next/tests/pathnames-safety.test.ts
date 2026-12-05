@@ -128,11 +128,7 @@ describe("D.5 (6): an external href is returned unchanged", () => {
           "de",
           routing,
         ),
-      ).toEqual({
-        protocol: "https:",
-        host: "evil.com",
-        pathname: "/blog/x",
-      });
+      ).toBe("https://evil.com/blog/x");
     },
   );
 });

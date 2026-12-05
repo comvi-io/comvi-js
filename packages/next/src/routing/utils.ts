@@ -589,11 +589,11 @@ export const localizeUrlObject = (
   op?: 0 | 1,
   destOf?: DestOf,
 ): UrlObject | string => {
-  // An object with an origin is external; one without a pathname keeps the current page
-  // (Next resolves a query-only object against it).
-  if (href.protocol || href.host || href.hostname || typeof href.pathname !== "string") {
-    return href;
-  }
+  // An object with an origin is external: the URL `urlOf` gives it (`""` for a protocol other
+  // than http(s), the inert link), so `<Link>` renders the one decision every producer makes.
+  if (isExternalObject(href)) return urlOf(routing, href as HrefObject, locale, op || 0);
+  // One without a pathname keeps the current page (Next resolves a query-only object against it).
+  if (typeof href.pathname !== "string") return href;
   // Every other object goes through the one normalization and the one helper, as a string:
   // `<Link>` gives Next exactly what `getPathname` and the router give.
   // A `//host/path` pathname is a protocol-relative URL, not a path to prefix.
