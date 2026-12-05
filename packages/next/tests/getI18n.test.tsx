@@ -150,9 +150,10 @@ describe("createGetI18n", () => {
   });
 
   it("the handover reads no Date.now() (Next 16 cacheComponents refuses it in a prerender); the clock is whole milliseconds", async () => {
-    const { i18n } = await getI18n()({ locale: "uk" });
+    // Installed before the instance is created: creation is where its clock is set.
     const spy = vi.spyOn(Date, "now");
     try {
+      const { i18n } = await getI18n()({ locale: "uk" });
       const { serverNow } = handover(i18n);
       expect(spy).toHaveBeenCalledTimes(0);
       expect(Number.isInteger(serverNow)).toBe(true);
