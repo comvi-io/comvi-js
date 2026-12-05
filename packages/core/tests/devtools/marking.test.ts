@@ -234,6 +234,8 @@ describe("no session, no devtools", () => {
       "ch",
       // A server payload's failed slot handed over after creation (lot 6a); no hook.
       "f",
+      // The first-paint gate of `loading` / `suspense`; no hook.
+      "g",
       "h",
       "k",
       // A catalog as the instance accepts it, for a render-local entry (lot 6a); no hook.

@@ -10,6 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { detectGate } from "./detect-gate";
 
 // Every core entry the binding imports resolves to the production build.
 const { prod } = vi.hoisted(() => ({
@@ -44,5 +45,12 @@ describe("the development binding on the production core", () => {
       }),
     );
     expect(html).toBe("<p>Hi</p>");
+  });
+
+  it("<I18nProvider loading> holds the first paint for the locale detect() switches to", async () => {
+    const b = (await import(
+      /* @vite-ignore */ pathToFileURL(`${__dirname}/../../dist/comvi-react.dev.js`).href
+    )) as Binding;
+    expect(await detectGate(b)).toEqual(["wait", "wait", "Привіт"]);
   });
 });

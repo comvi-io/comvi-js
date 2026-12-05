@@ -73,7 +73,8 @@ export interface I18nProviderProps {
    * loading with no catalog usable for the locale on screen — its own, a parent's or an
    * allowed fallback locale's (`isReady`); a catalog of another locale does not count.
    * Inline catalogs of the chain, a fallback locale's catalog or a server payload the
-   * instance was created from open it.
+   * instance was created from open it. A switch a plugin started at creation (`detect()`) holds
+   * it too until the detected locale lands or fails, so the first paint is in that locale.
    * After that the children stay mounted: a lazy namespace shows through
    * `useI18n(ns).isReady` / `isFetching`, a switch keeps the old locale until the new one
    * lands. Only a load in flight at the first paint gates it: a lazy namespace that a child's
@@ -196,10 +197,11 @@ export const I18nProvider = ({
   const v = useMemo((): Ctx => (o && o[0] == i ? o : [i, s]), [i, s, o]);
   // The first paint waits while a load is in flight for a namespace that is not ready —
   // the core's `isReady`: no catalog of the locale on screen, a parent or a fallback locale
-  // (one of another locale shows no text of this one) — but never on a server or in a
-  // hydration: the hydration renders what the server rendered (the children), and an
-  // `<I18nHandover>` anywhere among them brings its catalogs at commit.
-  const busy = !open && s.ld.some((k) => !x.r(s, k.split("\0")[1]));
+  // (one of another locale shows no text of this one) — and while a switch a plugin started
+  // at creation (`detect()`) is pending, but never on a server or in a hydration: the
+  // hydration renders what the server rendered (the children), and an `<I18nHandover>`
+  // anywhere among them brings its catalogs at commit.
+  const busy = !open && (x.g || s.ld.some((k) => !x.r(s, k.split("\0")[1])));
   // Painted when a render without the gate COMMITS: a render React abandons changes
   // nothing about the first paint.
   useEffect(() => void (busy || painted.add(i)));

@@ -8,6 +8,7 @@
 import { pathToFileURL } from "node:url";
 import { render } from "solid-js/web";
 import { describe, expect, it, vi } from "vitest";
+import { detectGate } from "./detect-gate";
 
 // Every core entry the binding imports resolves to the production build.
 const { prod } = vi.hoisted(() => ({
@@ -44,5 +45,12 @@ describe("the development binding on the production core", () => {
     );
     expect(el.innerHTML).toBe("<p>Hi</p>");
     dispose();
+  });
+
+  it("<I18nProvider loading> holds the first paint for the locale detect() switches to", async () => {
+    const b = (await import(
+      /* @vite-ignore */ pathToFileURL(`${__dirname}/../../dist/comvi-solid.dev.js`).href
+    )) as typeof import("../../src");
+    expect(await detectGate(b)).toEqual(["wait", "wait", "Привіт"]);
   });
 });
