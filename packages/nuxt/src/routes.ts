@@ -475,10 +475,51 @@ export function checkPages(
 /**
  * The top-level keys of the object literal `definePageMeta({ … })` passes, comments and strings
  * skipped: plain, quoted and shorthand keys and methods; a spread is `...`
- * (it cannot be read).
+ * (it cannot be read). The call is the first one outside a comment or a string: one pass in
+ * source order, so a string's `/*` or `//` opens no comment and a comment's quote opens no
+ * string. A quoted string ends at its line's end (a regular expression's quote hides one line,
+ * not the rest of the file).
  */
 export function metaKeys(code: string): string[] {
-  const at = code.search(/definePageMeta\s*\(\s*\{/);
+  const call = /definePageMeta\s*\(\s*\{/y;
+  /** Brace depth inside each open template-literal `${`, innermost last. */
+  const holes: number[] = [];
+  let at = -1;
+  // In a template literal from `t`: to its closing backtick, or into a `${` (code again).
+  const template = (t: number) => {
+    for (; t < code.length; t++) {
+      if (code[t] === "\\") t++;
+      else if (code[t] === "`") return t;
+      else if (code[t] === "$" && code[t + 1] === "{") {
+        holes.push(0);
+        return t + 1;
+      }
+    }
+    return t;
+  };
+  for (let t = 0; t < code.length && at < 0; t++) {
+    const ch = code[t]!;
+    if (ch === "/" && code[t + 1] === "/") {
+      t = code.indexOf("\n", t);
+      if (t < 0) break;
+    } else if (ch === "/" && code[t + 1] === "*") {
+      t = code.indexOf("*/", t + 2) + 1;
+      if (t < 1) break;
+    } else if (ch === '"' || ch === "'") {
+      for (t++; t < code.length && code[t] !== ch && code[t] !== "\n"; t++)
+        if (code[t] === "\\") t++;
+    } else if (ch === "`") t = template(t + 1);
+    else if (ch === "{" && holes.length) holes[holes.length - 1]!++;
+    else if (ch === "}" && holes.length) {
+      if (holes[holes.length - 1]!-- === 0) {
+        holes.pop();
+        t = template(t + 1);
+      }
+    } else {
+      call.lastIndex = t;
+      if (call.test(code)) at = t;
+    }
+  }
   if (at < 0) return [];
   let i = code.indexOf("{", at) + 1;
   let depth = 1;
@@ -538,7 +579,14 @@ export function checkPageMeta(pages: NuxtPage[]): void {
       } catch {
         // A page without a readable file has no macro.
       }
-      const key = metaKeys(code).find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
+      // A single-file component's code is its `<script>` blocks: the template's text (`Don't`)
+      // and comments are not code.
+      const blocks = page.file.endsWith(".vue")
+        ? Array.from(code.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi), (m) => m[1]!)
+        : [code];
+      const key = blocks
+        .flatMap(metaKeys)
+        .find((k) => /^(name|path|alias|redirect|\.\.\.)$/.test(k));
       if (key) {
         throw routeError(
           "page_meta",

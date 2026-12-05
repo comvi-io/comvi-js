@@ -736,6 +736,64 @@ describe("fix round 2, S-1: the page-meta check reads the top-level keys", () =>
   );
 });
 
+describe("the page-meta check reads the real definePageMeta, not a commented-out one", () => {
+  const META_DIR = join(__dirname, ".tmp-meta-comments");
+  const file = (content: string, ext = "vue") => {
+    mkdirSync(META_DIR, { recursive: true });
+    const path = join(META_DIR, `p${Math.random().toString(36).slice(2)}.${ext}`);
+    writeFileSync(path, content);
+    return [{ name: "p", path: "/p", file: path }];
+  };
+  const script = (code: string) => file(`<script setup lang="ts">\n${code}\n</script>\n`);
+  afterAll(() => rmSync(META_DIR, { recursive: true, force: true }));
+
+  it.each([
+    "// definePageMeta({ path: '/old' })",
+    "/* definePageMeta({ name: 'old' }) */",
+    "/*\n * definePageMeta({\n *   alias: ['/old'],\n * })\n */",
+    "// definePageMeta({ path: '/old' })\ndefinePageMeta({ layout: 'x' })",
+    "/* definePageMeta({ name: 'old' }) */\ndefinePageMeta({ layout: 'x' })",
+    "/* a note */ // definePageMeta({ redirect: '/' })\ndefinePageMeta({ layout: 'x' })",
+  ])("no error: %s", (code) => expect(() => checkPageMeta(script(code))).not.toThrow());
+
+  it.each([
+    "// definePageMeta({ layout: 'x' })\ndefinePageMeta({ path: '/x' })",
+    "/* definePageMeta({ layout: 'x' }) */ definePageMeta({ name: 'x' })",
+    "const docs = import.meta.glob('./*.md')\ndefinePageMeta({ path: '/x' })",
+    'const home = "https://example.com/"; definePageMeta({ alias: ["/y"] })',
+    "const quote = /'/\ndefinePageMeta({ path: '/x' })",
+    "const s = `a ${`//`} b`; definePageMeta({ redirect: '/' })",
+    'const s = `${"`"} /*`; definePageMeta({ name: "x" })',
+    'const s = `${ {}[0] ?? "`" }`; definePageMeta({ path: "/x" })',
+  ])("page_meta: %s", (code) =>
+    expect(() => checkPageMeta(script(code))).toThrow(
+      expect.objectContaining({ code: "page_meta" }),
+    ),
+  );
+
+  it("a template before the script is not code: its text and comments neither hide nor make a call", () => {
+    const template =
+      "<template>\n  <!-- definePageMeta({ path: '/old' }) -->\n  <p>Don't /* go</p>\n</template>\n";
+    expect(() =>
+      checkPageMeta(
+        file(`${template}<script setup>\ndefinePageMeta({ layout: 'x' })\n</script>\n`),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      checkPageMeta(file(`${template}<script setup>\ndefinePageMeta({ path: '/x' })\n</script>\n`)),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+  });
+
+  it("a page outside a .vue file is read as code", () => {
+    expect(() =>
+      checkPageMeta(
+        file("// definePageMeta({ path: '/old' })\ndefinePageMeta({ name: 'x' })\n", "tsx"),
+      ),
+    ).toThrow(expect.objectContaining({ code: "page_meta" }));
+    expect(() => checkPageMeta(file("// definePageMeta({ path: '/old' })\n", "tsx"))).not.toThrow();
+  });
+});
+
 describe("fix round 2, S-2: a literal alias beside a root dynamic page", () => {
   const PAGES = (alias: string | string[]): NuxtPage[] => [
     { name: "index", path: "/" },
