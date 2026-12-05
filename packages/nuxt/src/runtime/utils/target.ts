@@ -45,7 +45,9 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
     if (failure?.type !== 8) delete state._comviShown;
     // No navigation on a server reaches here: this stays out of the server graph.
     if (!import.meta.server && failure?.type === 16 && state._comviNavigating) {
-      state._comviLatest = to;
+      // Only where the first middleware keeps the note: without it (not registered) nothing
+      // would move the note on, and every later navigation would read as superseded.
+      if (state._comviLatest) state._comviLatest = to;
       void state.$i18n.setLocale(state.$i18n.locale);
     }
   });

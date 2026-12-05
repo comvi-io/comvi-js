@@ -125,6 +125,8 @@ async function stand(
     kind?: "memory" | "web" | "hash";
     mock?: boolean;
     prefix?: "always" | "as-needed";
+    /** `false`: the module's first middleware is not in the chain (it was never registered). */
+    first?: boolean;
   } = {},
 ): Promise<Stand> {
   const lib = o.lib ?? router5;
@@ -146,7 +148,12 @@ async function stand(
   const comvi: Mw = (to, from) => (middleware as unknown as Mw)(to, from);
   router.beforeEach(async (to, from) => {
     app()._processingMiddleware = true;
-    const list = [start as unknown as Mw, ...(o.before ?? []), comvi, ...(o.page?.(to) ?? [])];
+    const list = [
+      ...(o.first === false ? [] : [start as unknown as Mw]),
+      ...(o.before ?? []),
+      comvi,
+      ...(o.page?.(to) ?? []),
+    ];
     for (const mw of list) {
       let result: unknown;
       try {
@@ -938,3 +945,45 @@ describe("Nuxt's router without pages (`pages: false`)", () => {
     ]);
   });
 });
+
+describe.each(LIBS)(
+  "the module's first middleware is not in the chain, vue-router %s",
+  (_, lib) => {
+    // Not a state the module produces: a module installed from another module's `modules:done`
+    // hook, or an `app:resolve` hook that filters the list. Nothing then keeps the note of the
+    // latest navigation, so nothing may write it either: the i18n middleware never ends a
+    // navigation, and a superseded switch behaves as before the note existed.
+    it("a link to the page on screen during a switch: later navigations still land", async () => {
+      const uk = gate();
+      const s = await stand("/en/home", { lib, gates: { uk }, first: false });
+      const a = s.router.push("/uk/home").catch((e) => e);
+      await uk.reached;
+      await s.router.push("/en/home");
+      uk.open();
+      await a;
+      await idle();
+      const first = await s.router.push("/en/x");
+      await idle();
+      const second = await s.router.push("/de/x");
+      await idle();
+
+      expect([first, second, ...at(s), cookie(), s.errors.length]).toEqual([
+        undefined,
+        undefined,
+        "/de/x",
+        "/de/x",
+        "de",
+        "de",
+        0,
+      ]);
+    });
+
+    it("a locale switch lands", async () => {
+      const s = await stand("/en/home", { lib, first: false });
+      await s.router.push("/uk/home");
+      await idle();
+
+      expect([...at(s), cookie()]).toEqual(["/uk/home", "/uk/home", "uk", "uk"]);
+    });
+  },
+);
