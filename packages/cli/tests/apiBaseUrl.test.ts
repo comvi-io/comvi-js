@@ -31,6 +31,7 @@ describe("isApiUrl", () => {
     "http://127.0.0.2",
     "https://user:pass@api.comvi.io",
     "https://user@api.comvi.io",
+    "https://:pass@api.comvi.io",
   ])("rejects %j", (value) => {
     expect(isApiUrl(value)).toBe(false);
   });

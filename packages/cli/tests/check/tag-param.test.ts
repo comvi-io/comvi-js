@@ -18,6 +18,19 @@ describe("check rule: tagParam (B6)", () => {
     expect(report.ok).toBe(false);
   });
 
+  it("a clash only a target has is an error of that target: the check fails", () => {
+    const report = check({ a: "x" }, { a: "y", b: "<x>{x}</x>" });
+
+    expect(report.source.tagParam).toEqual([]);
+    expect(report.locales.de.tagParam).toEqual([{ key: "b", names: ["x"] }]);
+    // The stale key `b` is a warning; the clash in it is the one error.
+    expect({ errors: report.errors, warnings: report.warnings, ok: report.ok }).toEqual({
+      errors: 1,
+      warnings: 1,
+      ok: false,
+    });
+  });
+
   it("passes a tag and a param of different names", () => {
     const report = check({ a: "{n} <b>x</b>" }, { a: "{n} <b>y</b>" });
 
