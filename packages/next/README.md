@@ -208,7 +208,8 @@ server, so a clock given there would be every request's.
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces
 it needs; a tag handler goes to `t()` as a param,
-`t("terms", { link: (text) => <a href="/terms">{text}</a> })`. A page that needs more namespaces
+`t("terms", { link: (chunks) => <a href="/terms">{chunks}</a> })`. The handler receives the
+tag's content as a React node, not a string. A page that needs more namespaces
 than its layout wraps its content in its own `<I18nProvider i18n={i18n}>`. A Client Component reads
 with `useI18n(ns)`, `<T>`, `useLocale()` and `useFormat()`, and reads the catalogs the server
 handed over without loading them again. A namespace no server provider handed over loads in the
