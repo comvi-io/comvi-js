@@ -12,11 +12,13 @@ import {
 import {
   crossDomain,
   getCanonicalPathname,
+  isExternalObject,
   isNoUrl,
   pathWithoutLocale,
   switchLocalePath,
   urlOf,
   warnNoUrl,
+  warnNoUrlProtocol,
 } from "./utils";
 import type { Href, HrefPathname } from "./types";
 import { isAppNavigation, writeLocaleCookie } from "./localeSwitch";
@@ -153,7 +155,9 @@ export function useLocalizedRouter(): LocalizedRouter {
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
       const url = urlOf(routing, href, target, isSwitch ? 1 : 0, undefined, destOf);
       if (url === "") {
-        warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
+        // An object with an origin has no URL only for its protocol, never another page's.
+        if (typeof href !== "string" && isExternalObject(href)) warnNoUrlProtocol();
+        else warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
         return null;
       }
       // Another domain's jar is not this one's: its middleware records the locale

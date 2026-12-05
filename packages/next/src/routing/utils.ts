@@ -42,11 +42,7 @@ declare const __DEV__: boolean;
  */
 export const crossDomain = (url: string, href: unknown): boolean =>
   isExternalHref(url) &&
-  !(typeof href === "string"
-    ? isExternalHref(href)
-    : !!href &&
-      typeof href === "object" &&
-      ((href as { protocol?: unknown }).protocol || (href as { host?: unknown }).host));
+  !(typeof href === "string" ? isExternalHref(href) : isExternalObject(href));
 
 const isExternalHref = (href: string): boolean => {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
@@ -637,6 +633,18 @@ export function warnNoUrl(routing: Routing | null, href: string, locale: string)
   const named = page ? `An href to \`pathnames["${page.ref.key}"]\`` : "The href";
   console.warn(
     `[@comvi/next] ${named} has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
+  );
+}
+
+/**
+ * Development only: a navigation to an object href whose protocol is not http(s)
+ * (`javascript:`, `data:`) has no URL. Once; the value is never printed.
+ */
+export function warnNoUrlProtocol(): void {
+  if (!__DEV__ || warned.has("\0protocol")) return;
+  warned.add("\0protocol");
+  console.warn(
+    "[@comvi/next] An href object whose protocol is not http or https has no URL: the navigation does nothing.",
   );
 }
 
