@@ -560,3 +560,48 @@ describe.each([
     }
   });
 });
+
+describe("the newer navigation's cookie after a superseded switch, against a real vue-router", () => {
+  it("a switch superseded by a navigation whose locale a query parameter names: that navigation's redirect records its locale", async () => {
+    // On `/about` in `en` the user clicks `/uk/about`; while `uk` loads, the app goes to
+    // `/home?lang=de`, which the middleware redirects to `/de/home` once `de` is in.
+    mockRuntimeConfig.public.comvi.localePrefix = "as-needed";
+    setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+    const uk = gate();
+    const de = gate();
+    const { router, i18n } = await standOn("/about", { gates: { uk, de } });
+    const superseded = click(router, "/uk/about");
+    await uk.reached;
+    const newer = click(router, "/home?lang=de");
+    await de.reached;
+    uk.open();
+    await settle();
+    de.open();
+    await Promise.all([superseded, newer]);
+    await settle();
+
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual([
+      "/de/home",
+      "de",
+      "de",
+    ]);
+  });
+
+  it("a navigation a later guard aborts, with nothing newer, still ends: the next navigation reads the locale on screen", async () => {
+    // The page's own guard aborts the first `/uk/admin` after the switch: the text is in `uk`
+    // under `/en/home`. The next navigation to a `uk` page is no change of the locale on screen.
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    let abort = true;
+    const { router, i18n } = await standOn("/en/home", {
+      after: (to) => (to.path === "/uk/admin" && abort ? ((abort = false), false) : undefined),
+    });
+    await click(router, "/uk/admin");
+    await click(router, "/uk/admin");
+
+    expect([router.currentRoute.value.path, i18n.locale, cookie()]).toEqual([
+      "/uk/admin",
+      "uk",
+      "en",
+    ]);
+  });
+});

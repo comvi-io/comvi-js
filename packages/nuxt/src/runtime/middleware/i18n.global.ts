@@ -37,6 +37,7 @@ type Navigating = {
   _comviCookie?: { ref: { value: string | null | undefined }; value: string };
   _comviNavigating?: number;
   _comviNavigation?: number;
+  _comviEnded?: unknown;
   _processingMiddleware?: unknown;
 };
 /** What vue-router (4 and 5) gives that the `#app` types leave out. */
@@ -252,6 +253,8 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // with the flag off.
     if (id !== state._comviNavigation) {
       if (import.meta.server || nuxtApp.isHydrating || traversal) return;
+      // The router hook ends this one as a cancelled navigation, not as an aborted one.
+      state._comviEnded = to;
       return false;
     }
   }
