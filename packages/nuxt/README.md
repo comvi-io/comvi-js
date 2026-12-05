@@ -297,14 +297,16 @@ Switch with a link (`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`): a switc
 fail keeps the locale on screen and its URL, and `onError` gets `load_failed`. With a prefix in the URL
 (`always`, `as-needed`, `prefix-and-default`) `setLocale(code)` in the browser, from `$i18n`,
 `useI18n()` or a `v-model` on `locale`, is that same switch: it navigates to the URL of the page
-in `code` (the page a navigation in progress goes to, while its switch still loads), the URL, the
-text and the cookie move together, and it resolves when the navigation has ended, with the
-loader's `Error` when the switch was refused and with `undefined` otherwise (a newer navigation or
-call overtook it: read `locale`). Where the page has no URL in `code` (a page outside i18n or
-switched off there in `comvi.pathnames`), and on the server, it changes the i18n instance only:
-the text and the cookie, not the URL. A locale another domain serves is a document load of that
-domain's URL. During hydration the call waits for its end. Under `localePrefix: "never"`
-`setLocale()` changes the text and the cookie, and a link switches too. `setLocale()`
+in `code` (the page a navigation in progress goes to while its switch still loads, if that page
+has a URL in `code`), and the route middleware switches the text and writes the cookie when the
+navigation lands. The page is mounted again, as after a link, so its component state is lost. The
+call resolves when the navigation has ended: with the loader's `Error` when the switch was
+refused, and with `undefined` otherwise (also when a newer navigation or call overtook it: read
+`locale`). A locale another domain serves is a document load of that domain's URL. It changes the
+i18n instance only (the text and the cookie, not the URL) during hydration, inside a route
+middleware, for a page with no URL in `code` (a page outside i18n or switched off there in
+`comvi.pathnames`), and on the server. Under `localePrefix: "never"` `setLocale()` changes the
+text and the cookie, and a link switches too. `setLocale()`
 keeps the locale
 and the text on screen, and resolves with an `Error`, only when the new locale's own load failed in
 every namespace it waited for and none of them has a catalog of the new locale or its parents (`de`
@@ -812,8 +814,9 @@ Limits:
   `{ external: true }` for it: `navigateTo(url, { external: /^https?:/.test(url) })`.
 - `useLocaleRoute()(to, locale)` is `undefined` for a locale on another domain: its URL is no
   route of this app.
-- `setLocale()` to a locale this host does not serve changes the language on this host; the URL
-  stays here. Link to the locale's home instead.
+- In the browser, `setLocale()` to a locale this host does not serve is a document load of that
+  locale's URL on its own host; on the server, during hydration and inside a route middleware it
+  changes the language on this host only.
 - A `localeCookie.domain` shared by domains that serve different locales lets a visit to one
   domain overwrite the choice made on another.
 - `domains` are compiled into the build, not runtime config: one build serves one set of hosts.
