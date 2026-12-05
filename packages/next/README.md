@@ -26,7 +26,8 @@ layout in `<I18nProvider>`.
 
 ```bash
 npm install @comvi/next
-# Peers: next ^15.5.29 || ^16.4.5, react ^19. Node 22 or newer.
+# Peers: next ^15.5.29 || ^16.4.5, react ^19
+# Node 22 or newer
 ```
 
 `@comvi/next` is the one package the app installs: it brings the React binding and the core at
