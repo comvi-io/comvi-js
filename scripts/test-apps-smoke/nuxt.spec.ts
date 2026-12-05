@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test as base, expect, type Page, type APIRequestContext } from "@playwright/test";
-import { expectNoD1Code } from "./nuxt-variant.helpers";
+import { expectNoD1Code, push } from "./nuxt-variant.helpers";
 
 /**
  * Lot 7 scenarios (owner brief 2026-11-11 §5) on a production build of `test-apps/nuxt4`
@@ -132,6 +132,7 @@ const seenTexts = (page: Page) =>
 
 const EN = catalog("en");
 const UK = catalog("uk");
+const DE = catalog("de");
 const EN_ADMIN = catalog("en", "admin");
 const UK_ADMIN = catalog("uk", "admin");
 const DE_ADMIN = catalog("de", "admin");
@@ -607,6 +608,29 @@ test("6j: the current language of the switcher clicked while a <NuxtLinkLocale l
   expect(await cookieOf(page)).toBeUndefined();
 });
 
+test("6k: a switch to a page whose own middleware redirects, superseded while its catalogs load: that middleware does not navigate over the newer navigation", async ({
+  page,
+}) => {
+  await page.goto("/guarded?bounce");
+  await hydrated(page);
+  await mock.mode({ hold: ["uk:default"] });
+  await id(page, "guarded-uk").click();
+  await expect.poll(mock.held).toContain("uk:default");
+  await id(page, "guarded-de").click();
+  await expect(id(page, "guarded-title")).toHaveText(DE["home.title"]);
+  await expect(page).toHaveURL(/\/de\/guarded\?bounce$/);
+  await mock.release("uk:default");
+  await expect
+    .poll(async () => (await mock.log()).find((e) => e.pair === "uk:default")?.status)
+    .toBe(200);
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveURL(/\/de\/guarded\?bounce$/);
+  await expect(id(page, "guarded-title")).toHaveText(DE["home.title"]);
+  await expect(id(page, "nav-locale")).toHaveText("de");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de-DE");
+  expect(await cookieOf(page)).toBe("de");
+});
+
 test("7: a load error on a client navigation, nothing in the chain: unavailable, nothing unhandled; a revisit asks nothing; Retry loads", async ({
   page,
   asked,
@@ -665,6 +689,24 @@ test("9: a direct setLocale() in a prefix mode is a switch: it navigates to the 
   await expect(id(page, "admin-title")).toHaveText(UK_ADMIN.welcome_admin);
   await expect(page.locator("html")).toHaveAttribute("lang", "uk-UA");
   expect(await cookieOf(page)).toBe("uk");
+});
+
+test("9b: setLocale() awaited in a page's <script setup> while the app hydrates, to the locale on screen and to another: the page hydrates and stays interactive; the text and the cookie follow, the URL stays", async ({
+  page,
+}) => {
+  for (const [to, lang, cookie] of [
+    ["en", "en-US", undefined],
+    ["uk", "uk-UA", "uk"],
+  ] as const) {
+    await page.goto(`/hydrate-switch?to=${to}`);
+    await hydrated(page);
+    await id(page, "hydrate-click").click();
+    await expect(id(page, "hydrate-click")).toHaveText("1");
+    await expect(id(page, "nav-locale")).toHaveText(to);
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page).toHaveURL(new RegExp(`${BASE}/hydrate-switch\\?to=${to}$`));
+    expect(await cookieOf(page)).toBe(cookie);
+  }
 });
 
 test("10: the cookie: one writer, one Set-Cookie; detection on the root, a stored preference kept on a path-implied default", async ({
@@ -1538,4 +1580,17 @@ test("21e (fix S1): useLocaleParams belongs to the component: an aborted navigat
   await push("/club/a");
   await expect(page).toHaveURL(/\/club\/a$/);
   await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/verein/mitglied");
+});
+
+test("22: in the built app the module's first middleware runs before Nuxt's validate and the app's global middleware: both see the navigation noted", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  await hydrated(page);
+  await page.evaluate(() => ((window as unknown as { __comviOrder: string[] }).__comviOrder = []));
+  await push(page, "/validated");
+  await expect(id(page, "validated-title")).toHaveText(EN["home.title"]);
+  expect(
+    await page.evaluate(() => (window as unknown as { __comviOrder: string[] }).__comviOrder),
+  ).toEqual(["validate:true", "app:true"]);
 });
