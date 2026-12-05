@@ -294,6 +294,11 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   `await getI18n({ locale, ns: ["default", "account"] })`. Any other namespace throws, in an async
   component and in one that is not:
   ``[@comvi/next] `useI18n("account")` in a Server Component: no getI18n() call of this request has loaded the namespace "account" before this component: …``.
+  What reaches Client Components does not change: the catalogs of the instance a server
+  `<I18nProvider i18n>` hands over (the layout's, or a page's own provider). A namespace the page
+  loaded for its server hooks reaches a Client Component only when the page renders
+  `<I18nProvider i18n={i18n}>` with that call's `i18n`; otherwise a Client Component that reads
+  it shows its loading state and loads it in the browser.
 - **One locale per request.** In a request that uses the server hooks, a `getI18n()` call for a
   second locale throws, whichever call comes second: the page's, the layout's or
   `generateMetadata`'s. If a hook has read already, that `getI18n()` call rejects; otherwise every
