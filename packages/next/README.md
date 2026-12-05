@@ -286,8 +286,10 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   which names the fix.
 
 - **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the request's; `isLoading` and
-  `isFetching` are `false` (nothing loads after a server render) and `isReady` is `false` only for a
-  namespace whose load failed. `setLocale()` throws: navigate to switch the locale.
+  `isFetching` are `false` (nothing loads after a server render). `isReady` is `true` when a
+  catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
+  after a failed load with no fallback catalog. `setLocale()` throws synchronously (it returns no
+  promise there): navigate to switch the locale.
 - **Only what a `getI18n()` call loaded.** The server hooks read the namespaces the request's
   `getI18n()` calls loaded (with the `namespaces` option's); nothing loads during the render. A
   page that renders `useI18n("account")` or `<T ns="account">` loads it with
@@ -298,7 +300,8 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale }
   `<I18nProvider i18n>` hands over (the layout's, or a page's own provider). A namespace the page
   loaded for its server hooks reaches a Client Component only when the page renders
   `<I18nProvider i18n={i18n}>` with that call's `i18n`; otherwise a Client Component that reads
-  it shows its loading state and loads it in the browser.
+  it shows its loading state and loads it through the `loader` of `<I18nClientOptions>` (with
+  none, it is not ready).
 - **One locale per request.** In a request that uses the server hooks, a `getI18n()` call for a
   second locale throws, whichever call comes second: the page's, the layout's or
   `generateMetadata`'s. If a hook has read already, that `getI18n()` call rejects; otherwise every
