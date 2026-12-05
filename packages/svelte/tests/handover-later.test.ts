@@ -18,13 +18,14 @@ const layout = (
   first: Catalogs,
   keys: string[],
   ns?: string,
+  reread = false,
 ) => {
   const target = document.createElement("div");
   const out: { next?: (d: unknown) => void } = {};
   const frames: string[] = [];
   const app = mount(Later as Component<any>, {
     target,
-    props: { i18n, first: { catalogs: first }, keys, ns, out, frames },
+    props: { i18n, first: { catalogs: first }, keys, ns, out, frames, reread },
   });
   flushSync();
   return {
@@ -201,5 +202,40 @@ describe("readiness and requests", () => {
     l.next({ default: { "!!": { a: "x" } } });
     expect(l.text()).toEqual(["en|A"]);
     expect(errors.map((e) => e.code)).toEqual(["invalid_locale"]);
+  });
+});
+
+describe("applied once per payload object", () => {
+  it("an effect that runs again on a publish does not abort a retry after a null slot", async () => {
+    const m = manualLoader();
+    const first = { default: { uk: null, en: { a: "A" } } };
+    const { i18n } = make({ locale: "uk", fallbackLocale: "en", loader: m.load, catalogs: first });
+    const l = layout(i18n, first, ["a"], undefined, true);
+    expect(l.text()).toEqual(["uk|A"]);
+    const retry = i18n.load("default");
+    await settle();
+    expect(m.requested).toEqual(["uk:default"]);
+    await m.answer("uk:default", { a: "А" });
+    expect(await retry).toBeUndefined();
+    expect(l.text()).toEqual(["uk|А"]);
+  });
+
+  it("an effect that runs again on a publish keeps an add() patch", () => {
+    const first = { default: { en: { a: "A" } } };
+    const { i18n } = make({ locale: "en", catalogs: first });
+    const l = layout(i18n, first, ["a", "zz"], undefined, true);
+    i18n.add("en", { zz: "patched" });
+    flushSync();
+    expect(l.text()).toEqual(["en|A", "en|patched"]);
+  });
+
+  it("the same object after another one applies again", () => {
+    const first = { default: { en: { a: "A" } } };
+    const second = { default: { en: { a: "A2" } } };
+    const { i18n } = make({ locale: "en", catalogs: first });
+    const l = layout(i18n, first, ["a"]);
+    l.next(second);
+    l.next(first);
+    expect(l.text()).toEqual(["en|A"]);
   });
 });

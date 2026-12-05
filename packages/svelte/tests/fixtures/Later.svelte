@@ -3,16 +3,20 @@
 
   // A root layout as SvelteKit keeps it across client navigation: built once from the first
   // payload, then every later payload (`out.next(data)`) applied before the DOM updates.
-  let { i18n, first, keys, ns, out, frames = [] }: Record<string, any> = $props();
+  // `reread`: the effect also reads the instance's state, so it runs again on every publish.
+  let { i18n, first, keys, ns, out, frames = [], reread = false }: Record<string, any> = $props();
   // svelte-ignore state_referenced_locally
   let data = $state.raw(first);
   // svelte-ignore state_referenced_locally
   out.next = (d: unknown) => (data = d);
   // svelte-ignore state_referenced_locally
   setI18n(i18n);
-  $effect.pre(() => applyHandover(i18n, data.catalogs));
   // svelte-ignore state_referenced_locally
   const r = useI18n(ns);
+  $effect.pre(() => {
+    applyHandover(i18n, data.catalogs);
+    if (reread) void r.locale;
+  });
   $effect.pre(
     () =>
       void frames.push(
