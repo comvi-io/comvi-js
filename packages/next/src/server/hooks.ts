@@ -26,7 +26,7 @@ const node = (r: any): any => (r.map ? createElement(Fragment, null, ...r) : r);
 
 const none = (name: string): never => {
   throw Error(
-    `[@comvi/next] \`${name}\` in a Server Component renders the locale bound by getI18n({ locale, bind: true }), and nothing has bound one before this component: call \`await getI18n({ locale, bind: true })\` in the page or layout that renders it (each page and layout renders on its own: a client navigation renders the page without its layout), or add "use client" at the top of this file. In a "use cache" function, bind in that function: it has a scope of its own`,
+    `[@comvi/next] \`${name}\` in a Server Component renders the locale bound by getI18n.bindServerHooks({ locale }), and nothing has bound one before this component: call \`await getI18n.bindServerHooks({ locale })\` in the page or layout that renders it (each page and layout renders on its own: a client navigation renders the page without its layout), or add "use client" at the top of this file. In a "use cache" function, bind in that function: it has a scope of its own`,
   );
 };
 
@@ -42,8 +42,8 @@ const check = (r: RequestI18n, name: string): RequestI18n => {
   if (r.x !== undefined)
     throw Error(
       r.x
-        ? `[@comvi/next] getI18n({ locale: "${r.x}", bind: true }) in a request bound to "${r.l}": the server useI18n(), useLocale() and <T> render one locale. Bind the URL's locale only (the [locale] param); read another locale with the t of getI18n({ locale }), without bind`
-        : `[@comvi/next] getI18n({ bind: true }) of a second createGetI18n() helper: the server useI18n(), useLocale() and <T> read one helper's catalogs. Bind with one helper; read with the other's t`,
+        ? `[@comvi/next] getI18n.bindServerHooks({ locale: "${r.x}" }) in a request bound to "${r.l}": the server useI18n(), useLocale() and <T> render one locale. Bind the URL's locale only (the [locale] param); read another locale with the t of getI18n({ locale }), without bind`
+        : `[@comvi/next] getI18n.bindServerHooks() of a second createGetI18n() helper: the server useI18n(), useLocale() and <T> read one helper's catalogs. Bind with one helper; read with the other's t`,
     );
   if (r.l === undefined) none(name);
   for (const v of r.d.values())
@@ -68,8 +68,8 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
   if (i) return i;
   throw Error(
     r.d.size
-      ? `[@comvi/next] \`${call}\` in a Server Component: no binding call of this request has loaded the namespace "${m}" before this component: load it where the page or layout binds, \`await getI18n({ locale, ns: ["default", "${m}"], bind: true })\``
-      : `[@comvi/next] \`${call}\` in a Server Component: the binding call of this request has not loaded its catalogs before this component: \`await getI18n({ locale, bind: true })\` in the page or layout that renders it`,
+      ? `[@comvi/next] \`${call}\` in a Server Component: no binding call of this request has loaded the namespace "${m}" before this component: load it where the page or layout binds, \`await getI18n.bindServerHooks({ locale, ns: ["default", "${m}"] })\``
+      : `[@comvi/next] \`${call}\` in a Server Component: the binding call of this request has not loaded its catalogs before this component: \`await getI18n.bindServerHooks({ locale })\` in the page or layout that renders it`,
   );
 };
 

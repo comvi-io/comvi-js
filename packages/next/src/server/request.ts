@@ -3,7 +3,7 @@ import type { I18n } from "@comvi/core";
 
 /**
  * The binding of the server `useI18n()`, `useLocale()` and `<T>`: what React's `cache()` keeps
- * for one server render (one request). Only a `getI18n({ locale, bind: true })` call writes it;
+ * for one server render (one request). Only a `getI18n.bindServerHooks({ locale })` call writes it;
  * every other `getI18n()` call (a preview, a switcher, `generateMetadata`, another locale) leaves
  * it alone. A page and its layout render independently (a client navigation renders the page
  * alone), so each segment that renders the hooks binds before it returns its elements. A
@@ -45,7 +45,7 @@ export const bind = (
   } else if (r.l !== locale || r.g !== g) {
     r.x = r.l !== locale ? locale : "";
     throw Error(
-      `[@comvi/next] getI18n({ bind: true }) ${r.x ? `for "${locale}"` : "of a second createGetI18n() helper"} in a request bound to "${r.l}": bind the route's locale only, with one helper`,
+      `[@comvi/next] getI18n.bindServerHooks() ${r.x ? `for "${locale}"` : "of a second createGetI18n() helper"} in a request bound to "${r.l}": bind the route's locale only, with one helper`,
     );
   }
   return r;

@@ -1,38 +1,45 @@
 /**
- * `getI18n({ locale, bind: true })`, with generated catalogs: `bind` takes a boolean (or
- * `undefined`) and nothing else, beside `locale`, `ns` and an `ns` list; that a binding needs
- * `locale` is a run-time check. A misspelt option is refused, and the options type stays an
- * object type an interface extends. `pnpm test:types`
+ * `getI18n.bindServerHooks({ locale, ns? })`, with generated catalogs: `locale` is required (a
+ * string), `ns` is checked as in `getI18n()`, and `t` is inferred the same way. `getI18n()` takes
+ * no binding option, its options type is still an object type an interface extends, and the helper
+ * is still assignable where a plain function of its signature is expected. `pnpm test:types`
  * (tsconfig.test-types-typed.json; the catalogs are in namespaces.test-d.ts).
  */
-import type { GetI18n, GetI18nOptions } from "@comvi/next";
+import type { GetI18n, GetI18nOptions, ServerI18n } from "@comvi/next";
 
 declare const getI18n: GetI18n;
-declare const flag: boolean;
 
 export async function server(): Promise<string[]> {
-  const a = (await getI18n({ locale: "en", bind: true })).t("title");
-  // `bind: true` without `locale` type-checks (an annotated options value must stay passable);
-  // it throws at run time.
-  const b = (await getI18n({ bind: false })).t("title");
-  const c = (await getI18n({ locale: "en", ns: "shop", bind: true })).t("cart.title", { count: 1 });
-  const d = (await getI18n({ locale: "en", ns: ["default", "shop"], bind: flag })).t("title");
-  await getI18n({ locale: "en", bind: undefined });
-  await getI18n({ locale: "en", bind: false });
-  // @ts-expect-error `bind` is a boolean
-  await getI18n({ locale: "en", bind: "yes" });
-  // @ts-expect-error `bind` is a boolean, with an ns too
-  await getI18n({ locale: "en", ns: "shop", bind: 1 });
-  // @ts-expect-error a misspelt option
-  await getI18n({ locale: "en", bnd: true });
-  return [a, b, c, d];
+  const a = (await getI18n.bindServerHooks({ locale: "en" })).t("title");
+  const b = (await getI18n.bindServerHooks({ locale: "en", ns: "shop" })).t("cart.title", {
+    count: 1,
+  });
+  const c = (await getI18n.bindServerHooks({ locale: "en", ns: ["shop", "admin"] })).t(
+    "cart.title",
+    { count: 1 },
+  );
+  // @ts-expect-error the same t as getI18n({ ns: "shop" }): a key of another namespace
+  (await getI18n.bindServerHooks({ locale: "en", ns: "shop" })).t("title");
+  // @ts-expect-error no argument
+  await getI18n.bindServerHooks();
+  // @ts-expect-error no locale
+  await getI18n.bindServerHooks({ ns: "shop" });
+  // @ts-expect-error locale undefined
+  await getI18n.bindServerHooks({ locale: undefined });
+  // @ts-expect-error locale null
+  await getI18n.bindServerHooks({ locale: null });
+  // @ts-expect-error a misspelt namespace
+  await getI18n.bindServerHooks({ locale: "en", ns: "acount" });
+  // @ts-expect-error getI18n() has no binding option
+  await getI18n({ locale: "en", bind: true });
+  return [a, b, c];
 }
 
-export const withBind = { locale: "en", bind: true } satisfies GetI18nOptions;
-// @ts-expect-error `bind` is a boolean in the options type too
-export const badBind = { locale: "en", bind: "true" } satisfies GetI18nOptions;
-// The options type stays one object type: an interface extends it, as before `bind`.
+// The options type stays one object type: an interface extends it.
 export interface PageOptions extends GetI18nOptions {
   extra?: string;
 }
-export const page: PageOptions = { locale: "en", bind: true, extra: "x" };
+export const page: PageOptions = { locale: "en", extra: "x" };
+
+// The helper is still a plain function of its signature.
+export const plain: (options?: GetI18nOptions) => Promise<ServerI18n> = getI18n;
