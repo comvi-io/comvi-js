@@ -31,10 +31,12 @@ npm install @comvi/next
 ```
 
 `@comvi/next` is the one package the app installs: it brings the React binding and the core at
-exactly its own version, and every import below is from `@comvi/next`. A Server Component and a
-Client Component import the same names from it and get the build for their side (the
-`react-server` export condition). Only code that runs elsewhere has an entry of its own:
-`@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for `next.config`.
+exactly its own version. A Server Component and a Client Component import the same names from
+`@comvi/next` and get the build for their side (the `react-server` export condition). Locale
+routing's provider, `<Link>`, `<LocaleParams>` and navigation hooks come from
+`@comvi/next/navigation`, so an app without links pays nothing for them. Code that runs elsewhere
+has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
+`next.config`.
 
 Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
@@ -88,10 +90,22 @@ project, `devtools()` in its `plugins` is the hook of the
 [in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
 only when the browser extension asks, so it can stay in the deployed app.
 
-The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`:
+`withComvi()` in `next.config.ts` writes the routing the browser reads (`.comvi/routing.js`, from
+`src/i18n/routing.ts` or `i18n/routing.ts`; another file is `withComvi({ routing: "./path.ts" })`).
+The routing file runs in plain Node: it imports `@comvi/next` and the app's own files by relative
+path, without a path alias. Add `.comvi/` to `.gitignore`:
+
+```ts title="next.config.ts" check=group=next-1
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi()({ cacheComponents: true });
+```
+
+The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`. With
+locale routing the provider comes from `@comvi/next/navigation`:
 
 ```tsx title="src/app/[locale]/layout.tsx" check=group=next-1
-import { I18nProvider } from "@comvi/next";
+import { I18nProvider } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 import { routing } from "@/i18n/routing";
 
@@ -169,8 +183,11 @@ settings, which win over the browser's. The server's loader and `onError` stay o
 naming it. They are read once, by the provider that creates the browser instance, when it creates
 it; a development build warns once when `<I18nClientOptions>` is rendered below a provider.
 A component that wraps `<I18nProvider>` types its props with `I18nProviderProps` (either provider),
-`ServerI18nProviderProps` (the request's instance and `routing`) or `ClientI18nProviderProps` (a
-browser instance, not the request's; `loading`, `suspense`, no `routing`). The server `<I18nProvider>` takes no `loading` or `suspense`: its payload
+`ServerI18nProviderProps` (the request's instance) or `ClientI18nProviderProps` (a browser
+instance, not the request's; `loading`, `suspense`), or with `RoutedI18nProviderProps` of
+`@comvi/next/navigation` (the request's instance and `routing`). The `<I18nProvider>` of
+`@comvi/next` takes no `routing`: a development build throws `COMVI_ROUTED_PROVIDER`, naming
+`@comvi/next/navigation`. The server `<I18nProvider>` takes no `loading` or `suspense`: its payload
 renders at once, and a namespace still loading shows its own placeholder through
 `useI18n(ns).isLoading`.
 
@@ -375,7 +392,7 @@ keys. Load that namespace in the layout too (`getI18n({ locale, ns: ["default", 
 TypeScript does not tell a Server Component from a Client Component: the root declares both
 builds, so `useI18n()`, `useLocale()` and `<T>` take the same arguments on both sides and work on
 both ([In a Server Component](#in-a-server-component-usei18n-and-t)). `useFormat()`,
-`useLocalizedRouter()`, `usePathname()` and `useSwitchLocalePath()` are client-only: imported into a
+`useLocalizedRouter()`, `usePathname()` and `useSwitchLocalePath()` (of `@comvi/next/navigation`) are client-only: imported into a
 Server Component they type-check and build, and throw when the component renders:
 ``[@comvi/next] `useFormat` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component``.
 `createGetI18n` and `createRedirect` are exported by the server build only: a Client Component
@@ -414,7 +431,7 @@ Typed keys come from JSON catalogs: `src/locales/<locale>.json` is the `default`
 `src/locales/<namespace>/<locale>.json` the others. In `next.config.ts`, import `withComvi` from
 `@comvi/next/plugin` and pass `types`:
 `export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({})` (an app
-without typed keys needs no `withComvi()`). `next dev`
+without typed keys or locale routing needs no `withComvi()`). `next dev`
 writes `src/types/i18n.d.ts` and rewrites it when a catalog changes; `next build` writes it once,
 before Next type-checks. For `{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file
 reads, after a header comment:
@@ -682,7 +699,7 @@ decoded values (a list for a catch-all), each encoded once per segment. `<Link>`
 `useLocalizedRouter()`, `getPathname()` and `getAlternates()` take it; `query` and `hash` stay:
 
 ```tsx title="src/app/[locale]/PostLink.tsx" check=group=next-c1
-import { Link } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 
 export function PostLink({ slug }: { slug: string }) {
   return <Link href={{ pathname: "/blog/[slug]", params: { slug } }}>{slug}</Link>;
@@ -728,7 +745,8 @@ page that is not listed `<LocaleParams>` throws `param_unknown` in development:
 
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
 import type { Metadata } from "next";
-import { getAlternates, LocaleParams } from "@comvi/next";
+import { getAlternates } from "@comvi/next";
+import { LocaleParams } from "@comvi/next/navigation";
 import { routing } from "@/i18n/routing";
 
 // Every locale, the default included: a locale left out keeps the current page's value.
@@ -747,7 +765,7 @@ export default function Page() {
 
 ```tsx title="src/app/[locale]/LocaleSwitcher.tsx" check=group=next-c1
 "use client";
-import { Link, useSwitchLocalePath } from "@comvi/next";
+import { Link, useSwitchLocalePath } from "@comvi/next/navigation";
 
 export function LocaleSwitcher() {
   const switchLocalePath = useSwitchLocalePath();
@@ -1288,6 +1306,11 @@ One code is this package's own:
   is outside `<I18nProvider>`, or it comes from one copy of `@comvi/react` and the provider from
   another. The development build names which. Install one version (`npm ls @comvi/react`) and import
   everything from `@comvi/next`.
+- **`COMVI_ROUTING_PLUGIN`** means the routed `<I18nProvider>` of `@comvi/next/navigation` found
+  no routing from `withComvi()`: wrap `next.config` in `withComvi()` (Setup), and name a routing
+  file outside `src/i18n/routing.ts` and `i18n/routing.ts` with `withComvi({ routing })`.
+- **`` `Link` is exported by @comvi/next/navigation, not by @comvi/next ``** (a development build;
+  so for `<LocaleParams>` and the navigation hooks): import it from `@comvi/next/navigation`.
 
 ## Limits
 
