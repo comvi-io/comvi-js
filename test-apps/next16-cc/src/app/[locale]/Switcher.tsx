@@ -1,5 +1,5 @@
 "use client";
-import { Link, useSwitchLocalePath } from "@comvi/next";
+import { Link, useSwitchLocalePath } from "@comvi/next/navigation";
 
 export function Switcher() {
   const to = useSwitchLocalePath();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getAlternates, Link, LocaleParams } from "@comvi/next";
+import { getAlternates } from "@comvi/next";
+import { Link, LocaleParams } from "@comvi/next/navigation";
 import { routing } from "@/i18n/routing";
 import { PathPage } from "../../PathPage";
 import { PostSwitcher } from "./PostSwitcher";

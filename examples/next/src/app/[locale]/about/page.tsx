@@ -1,4 +1,5 @@
-import { Link, I18nProvider } from "@comvi/next";
+import { I18nProvider } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 import { Footer } from "../Footer";
 import { Header } from "../Header";

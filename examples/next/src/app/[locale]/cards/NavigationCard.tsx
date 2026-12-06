@@ -1,6 +1,7 @@
 "use client";
 
-import { useI18n, Link } from "@comvi/next";
+import { useI18n } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 import { Card } from "./Card";
 
 export function NavigationCard() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Link, useSwitchLocalePath } from "@comvi/next";
+import { Link, useSwitchLocalePath } from "@comvi/next/navigation";
 
 /** The documented switcher with translated slugs: `useSwitchLocalePath` + `<Link locale>`. */
 export function PostSwitcher() {

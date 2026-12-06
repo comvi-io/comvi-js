@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { T, useI18n, Link } from "@comvi/next";
+import { T, useI18n } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 
 /** Sets body[data-booted] once the client tree has hydrated (site.ts waits for it). */
 export function Booted() {

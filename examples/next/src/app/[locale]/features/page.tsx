@@ -1,4 +1,4 @@
-import { Link } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 import { FeatureCards } from "../FeatureCards";
 import { Footer } from "../Footer";

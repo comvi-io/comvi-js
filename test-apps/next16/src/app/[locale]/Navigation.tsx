@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import NextLink from "next/link";
-import { useI18n, Link, usePathname, useSwitchLocalePath } from "@comvi/next";
+import { useI18n } from "@comvi/next";
+import { Link, usePathname, useSwitchLocalePath } from "@comvi/next/navigation";
 
 export function Navigation() {
   const { t, locale } = useI18n();

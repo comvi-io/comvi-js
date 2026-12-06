@@ -1,5 +1,5 @@
 import { getI18n } from "@/i18n/server";
-import { I18nProvider } from "@comvi/next";
+import { I18nProvider } from "@comvi/next/navigation";
 import { BrowserOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 import { NameProvider } from "./NameProvider";

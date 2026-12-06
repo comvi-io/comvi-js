@@ -1,4 +1,5 @@
-import { Link, useI18n } from "@comvi/next";
+import { useI18n } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 
 // The wrong-locale sequence. Dynamic, no binding here; a preview calls getI18n({ locale: "en" })

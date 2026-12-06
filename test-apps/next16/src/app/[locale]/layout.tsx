@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getI18n } from "@/i18n/server";
-import { I18nProvider } from "@comvi/next";
+import { I18nProvider } from "@comvi/next/navigation";
 import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 import { Navigation } from "./Navigation";

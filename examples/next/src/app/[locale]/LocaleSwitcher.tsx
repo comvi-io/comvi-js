@@ -1,6 +1,7 @@
 "use client";
 
-import { useI18n, useLocalizedRouter, usePathname } from "@comvi/next";
+import { useI18n } from "@comvi/next";
+import { useLocalizedRouter, usePathname } from "@comvi/next/navigation";
 import { locales } from "@/i18n/routing";
 
 export function LocaleSwitcher() {

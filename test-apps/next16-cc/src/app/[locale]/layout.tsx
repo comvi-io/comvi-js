@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { I18nProvider, Link } from "@comvi/next";
+import { I18nProvider, Link } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { Switcher } from "./Switcher";

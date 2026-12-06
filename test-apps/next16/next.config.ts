@@ -8,7 +8,16 @@ import { withComvi } from "@comvi/next/plugin";
  */
 const VARIANT = { typescript: { tsconfigPath: "tsconfig.d1.json" } };
 
-export default withComvi()({
+/** The variant builds' routing (`tsconfig.d1.json` swaps `@/i18n/routing` for it). */
+const VARIANT_ROUTING =
+  process.env.NEXT_PUBLIC_COMVI_E2E_D1 === "1" ||
+  process.env.NEXT_PUBLIC_COMVI_E2E_D1P === "1" ||
+  process.env.NEXT_PUBLIC_COMVI_E2E_D1M === "1";
+
+// `routing`: the file the browser's routing is generated from (`@comvi/next/navigation`).
+export default withComvi({
+  routing: VARIANT_ROUTING ? "./src/i18n/routing-d1.ts" : "./src/i18n/routing.ts",
+})({
   outputFileTracingRoot: path.resolve(__dirname, "../../"),
   // The App Router default, written out: `next dev` renders twice and runs effects twice.
   reactStrictMode: true,

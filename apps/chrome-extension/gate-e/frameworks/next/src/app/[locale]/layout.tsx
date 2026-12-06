@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { I18nProvider } from "@comvi/next";
+import { I18nProvider } from "@comvi/next/navigation";
 import { getI18n } from "../../i18n/server";
 import { WithDevtools } from "../../i18n/client";
 import { routing } from "../../i18n/routing";

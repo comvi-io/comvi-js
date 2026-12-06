@@ -1,4 +1,5 @@
-import { Link, useI18n } from "@comvi/next";
+import { useI18n } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 
 // Dynamic, and no getI18n() here: a full load reads the layout's call only because the layout
 // finishes first; a client navigation renders this page alone and gets the Comvi error.

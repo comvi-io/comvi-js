@@ -2,7 +2,7 @@
 
 import NextLink from "next/link";
 import { usePathname as useNextPathname } from "next/navigation";
-import { Link, usePathname } from "@comvi/next";
+import { Link, usePathname } from "@comvi/next/navigation";
 
 /** Links to every page of the pathnames fixture, by canonical href; the client e2e clicks them. */
 export const PATH_LINKS = {

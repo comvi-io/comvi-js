@@ -1,4 +1,5 @@
-import { Link, T, useI18n, useLocale } from "@comvi/next";
+import { T, useI18n, useLocale } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 import { getI18n } from "@/i18n/server";
 import { routing } from "@/i18n/routing";
 import { ClientWrap } from "./ClientWrap";
