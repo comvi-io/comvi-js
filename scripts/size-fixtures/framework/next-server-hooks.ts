@@ -12,7 +12,7 @@ const getI18n = createGetI18n({
   loader: async () => ({ greeting: "Hello, {name}!" }),
 });
 
-export const page = getI18n({ locale: "en" }).then(() => [
+export const page = getI18n({ locale: "en", bind: true }).then(() => [
   useI18n().t("greeting", { name: "world" }),
   useLocale(),
   T({ i18nKey: "greeting", name: "world" }),

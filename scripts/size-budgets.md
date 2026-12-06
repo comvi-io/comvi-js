@@ -3473,7 +3473,11 @@ switched instance and resolved per namespace, a per-call `ns` too: 7,325 B (15,9
 `ceil(7,325 × 1.05)` = 7,692. Then with the hooks fed by `getI18n({ locale, bind: true })` only (the
 binding's errors worded in the hooks' module, the rejection short): 7,294 B (15,917 B min), budget
 `ceil(7,294 × 1.05)` = 7,659; `fw-next-server-default-loader` measured 6,541 B in that sweep (the
-binding option and its short rejection; numbers not edited). `fw-next-server-default-loader` measured 6,426 B in that sweep (the
+binding option and its short rejection; numbers not edited). Then with the fixture binding
+(`getI18n({ locale: "en", bind: true })`: the path a page renders; before, it measured a plain call)
+and a kept translator checked against the active render: 7,401 B (16,194 B min), budget
+`ceil(7,401 × 1.05)` = 7,772; `fw-next-server-default-loader` 6,566 B in that sweep (the stricter
+`bind` / `locale` check; 270 B of it is the binding path, which the plain call's module imports). `fw-next-server-default-loader` measured 6,426 B in that sweep (the
 request record keeps the helper's namespaces and the instances' locale; its numbers not edited); every other
 row of that sweep is as listed below.
 
