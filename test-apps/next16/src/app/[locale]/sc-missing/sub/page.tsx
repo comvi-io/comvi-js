@@ -5,6 +5,6 @@ export const dynamic = "force-dynamic";
 
 export default async function MissingPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   notFound();
 }

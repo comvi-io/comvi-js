@@ -26,7 +26,7 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   // An unsupported locale is notFound() inside, before any instance exists.
-  const { i18n, dir } = await getI18n({ locale, bind: true });
+  const { i18n, dir } = await getI18n.bindServerHooks({ locale });
   return (
     <html lang={locale} dir={dir}>
       <body>

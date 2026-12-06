@@ -1504,8 +1504,9 @@ test("14c: a page that forgot getI18n(): a full load reads the layout's call (an
   request,
   errors,
 }) => {
-  // Dynamic and late: the page waits before it reads, so on a full load the layout's
-  // getI18n() has run. Without the wait the same page fails on a full load too.
+  // TIMING-DEPENDENT: a page without its own binding is unsupported. Its full load renders here
+  // only because the page waits before it reads, so the layout's binding has run; without the
+  // wait it fails, and the outcome may differ between `next dev` and `next start`.
   const html = await (await request.get("/uk/sc-late")).text();
   expect(testText(html, "sc-late")).toBe(intro("Late"));
   // A client navigation renders the page alone: the server hooks throw, nothing of the page
@@ -1576,6 +1577,8 @@ test("14g: the wrong-locale sequence: a preview's getI18n({ locale: \"en\" }) ne
   request,
   errors,
 }) => {
+  // TIMING-DEPENDENT: the full load renders the layout's binding only because the page's reader
+  // waits (an unbound page is unsupported); the client navigation is the check that holds.
   const html = await (await request.get("/uk/sc-wrong")).text();
   expect(testText(html, "sc-wrong-preview")).toBe(
     catalog("en")["home.intro"].replace("{name}", "Preview"),

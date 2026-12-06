@@ -2,7 +2,7 @@ import { Link, useI18n } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
 
 // The wrong-locale sequence. Dynamic, no binding here; a preview calls getI18n({ locale: "en" })
-// (no bind) before a late reader. The hooks never read the preview's call: a full load renders
+// (no binding) before a late reader. The hooks never read the preview's call: a full load renders
 // the layout's binding, a client navigation (the page alone) throws.
 export const dynamic = "force-dynamic";
 

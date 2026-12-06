@@ -15,6 +15,6 @@ async function Cached() {
 
 export default async function Page(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   return <main>{FAIL === "cache" ? <Cached /> : <p data-testid="sc-cache">{locale}</p>}</main>;
 }

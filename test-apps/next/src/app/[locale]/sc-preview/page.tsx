@@ -41,7 +41,7 @@ async function Preview() {
 
 export default async function PreviewPage(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   return (
     <>
       <Preview />

@@ -15,7 +15,7 @@ export default async function Layout(props: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await props.params;
-  const { i18n, dir } = await getI18n({ locale, bind: true });
+  const { i18n, dir } = await getI18n.bindServerHooks({ locale });
   return (
     <html lang={locale} dir={dir}>
       <body>

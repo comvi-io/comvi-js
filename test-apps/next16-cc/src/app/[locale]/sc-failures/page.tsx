@@ -21,7 +21,7 @@ async function AsyncNs() {
 
 async function Failure({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   return FAIL === "async" ? <AsyncNs /> : <p data-testid="sc-failures">{locale}</p>;
 }
 

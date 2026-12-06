@@ -34,7 +34,7 @@ async function AsyncChild() {
 // A "use cache" function has a scope of its own: it names the locale with its own getI18n().
 async function CachedTitle({ locale }: { locale: string }) {
   "use cache";
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   const { t } = useI18n();
   return <p data-testid="cached">{t("hi", { name: "Cached" })}</p>;
 }
@@ -42,7 +42,7 @@ async function CachedTitle({ locale }: { locale: string }) {
 export default async function Page(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
   // `account` too: the server hooks read only what a getI18n() call of the request loaded.
-  await getI18n({ locale, ns: ["default", "account"], bind: true });
+  await getI18n.bindServerHooks({ locale, ns: ["default", "account"] });
   return (
     <main>
       <SyncTitle />

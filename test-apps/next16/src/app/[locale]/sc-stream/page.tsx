@@ -17,7 +17,7 @@ export default async function StreamPage(props: {
   searchParams: Promise<{ ms?: string }>;
 }) {
   const { locale } = await props.params;
-  await getI18n({ locale, bind: true });
+  await getI18n.bindServerHooks({ locale });
   const ms = Number((await props.searchParams).ms) || 0;
   return (
     <Suspense fallback={<p>…</p>}>

@@ -43,7 +43,7 @@ export default async function ServerHooksPage({ params }: { params: Promise<{ lo
   const { locale } = await params;
   // Names the locale for every useI18n(), useLocale() and <T> this page renders, and loads
   // `account` beside `default`: the server hooks read only what a getI18n() call loaded.
-  await getI18n({ locale, ns: ["default", "account"], bind: true });
+  await getI18n.bindServerHooks({ locale, ns: ["default", "account"] });
   return (
     <section>
       <SyncTitle />
