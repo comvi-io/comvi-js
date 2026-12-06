@@ -273,12 +273,14 @@ export function rootTypeGaps(pkgDirs, names = CORE_USER_TYPES) {
 /**
  * Development-only tombstones: names a package's development build exports, undeclared, only to
  * throw an error that names their new entry (`@comvi/next`'s root: the routing names that moved
- * to `@comvi/next/navigation`). Allowed under a `development` condition only; a production build
+ * to `@comvi/next/navigation`; `./navigation`: the opt-ins that moved to
+ * `@comvi/next/navigation/extras`). Allowed under a `development` condition only; a production build
  * that exports one fails like any other undeclared name.
  */
 export const DEV_TOMBSTONES = {
   "@comvi/next": {
     ".": ["Link", "LocaleParams", "useLocalizedRouter", "usePathname", "useSwitchLocalePath"],
+    "./navigation": ["CanonicalPath", "LocaleParams", "MapCookieRule"],
   },
 };
 

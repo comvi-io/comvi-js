@@ -2,9 +2,10 @@
 /**
  * O10: the Comvi-only client behaviour is opt-in by import. `<MapCookieRule>` (the map's cookie
  * rule and the path tracker), `<CanonicalPath>` (the canonical replace) and `<LocaleParams>` are
- * their own modules; the default client path of `@comvi/next/navigation` (the routed boundary,
- * `<Link>`, the navigation hooks: the core and the switch) imports none of them, statically or
- * dynamically, in either build family. Read on the BUILT files an app's bundler resolves.
+ * their own modules, exported by `@comvi/next/navigation/extras`; the default client path (the
+ * routed boundary, `<Link>`, the navigation hooks: the core and the switch) and every build of
+ * `@comvi/next/navigation` import none of them, statically or dynamically, in either build
+ * family. Read on the BUILT files an app's bundler resolves.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -47,10 +48,24 @@ describe("O10: the default client path imports none of the opt-in modules", () =
     });
   }
 
-  it("the opt-ins are exported from @comvi/next/navigation, both conditions", async () => {
-    for (const entry of ["navigation.js", "navigation.server.js"]) {
+  // A webpack build follows every re-export of the server barrel a Server Component imports,
+  // whether the app renders it or not: no build of `@comvi/next/navigation` may reach one.
+  for (const family of ["", ".dev"]) {
+    it(`${family || "production"}: no build of @comvi/next/navigation reaches an opt-in module`, () => {
+      const entries = ["navigation", "navigation.server"].map((e) =>
+        path.join(dist, `${e}${family}.js`),
+      );
+      const reached = [...closure(entries)];
+      expect(reached.length).toBeGreaterThan(entries.length);
+      const leaked = OPT_INS.filter((m) => reached.includes(path.join(dist, `${m}${family}.js`)));
+      expect(leaked).toEqual([]);
+    });
+  }
+
+  it("the opt-ins are exported from @comvi/next/navigation/extras, both families", async () => {
+    for (const entry of ["navigationExtras.js", "navigationExtras.dev.js"]) {
       const names = Object.keys(await import(path.join(dist, entry)));
-      expect(names).toEqual(expect.arrayContaining(["MapCookieRule", "CanonicalPath", "LocaleParams"]));
+      expect(names.sort()).toEqual(["CanonicalPath", "LocaleParams", "MapCookieRule"]);
     }
   });
 });

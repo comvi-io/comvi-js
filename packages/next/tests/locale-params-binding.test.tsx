@@ -12,7 +12,8 @@ import { describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
-import { LocaleParams, useSwitchLocalePath } from "../src/navigation";
+import { useSwitchLocalePath } from "../src/navigation";
+import { LocaleParams } from "../src/navigationExtras";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nav = vi.hoisted(() => {

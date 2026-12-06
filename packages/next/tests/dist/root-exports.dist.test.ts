@@ -1,12 +1,12 @@
 /**
  * One package: an app imports everything from the `@comvi/next` root (lot 0a, COM-220), and the
- * routing-aware client APIs from `./navigation`. The other entries are for code that runs
+ * routing-aware client APIs from `./navigation`, its opt-ins from `./navigation/extras`. The other entries are for code that runs
  * elsewhere: `./middleware`, `./proxy` (the Edge / proxy layer) and `./plugin` (next.config), and
  * `./routing-data`, the specifier `withComvi()` aliases to the app's generated routing, and the
  * internal `./routing-core` pair (the browser routing core `withComvi()` picks). Read from
  * the package's own `exports` map and the BUILT entries, never from a list of names:
  *
- * - the entries are exactly the root, `./navigation` and those six;
+ * - the entries are exactly the root, `./navigation`, `./navigation/extras` and those six;
  * - the root's one `types` target declares exactly what its builds export, and EACH build
  *   exports every declared value but the ones only the other build has: the hooks and `<T>`
  *   (default build only) and `createGetI18n` (`react-server` build only). A shared export
@@ -44,19 +44,19 @@ const OTHER_ENVIRONMENT = new Set([
 ]);
 /** The routing-aware client APIs: `./navigation`'s, a development tombstone in the root. */
 const NAVIGATION = [
-  "CanonicalPath",
   "I18nProvider",
   "Link",
-  "LocaleParams",
-  "MapCookieRule",
   "useLocalizedRouter",
   "usePathname",
   "useSwitchLocalePath",
 ];
-/** The O10 opt-ins are new in `./navigation`: the root never had them, so no tombstone. */
-const TOMBSTONES = NAVIGATION.filter(
-  (n) => n !== "I18nProvider" && n !== "CanonicalPath" && n !== "MapCookieRule",
-);
+/**
+ * The opt-ins: `./navigation/extras`'s, a development tombstone in `./navigation` (a webpack
+ * build follows every re-export of its server barrel, so they cannot live there).
+ */
+const EXTRAS = ["CanonicalPath", "LocaleParams", "MapCookieRule"];
+/** The root's: `./navigation`'s names but the routed provider, and `<LocaleParams>`, older than O10. */
+const TOMBSTONES = [...NAVIGATION.filter((n) => n !== "I18nProvider"), "LocaleParams"].sort();
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   exports: Record<string, unknown>;
@@ -201,9 +201,9 @@ describe("the @comvi/next root", () => {
     );
   });
 
-  it("has exactly eight entries: the root, ./navigation, ./middleware, ./proxy, ./plugin, ./routing-data and the two internal ./routing-core entries", () => {
+  it("has exactly nine entries: the root, ./navigation, ./navigation/extras, ./middleware, ./proxy, ./plugin, ./routing-data and the two internal ./routing-core entries", () => {
     expect(Object.keys(pkg.exports).sort()).toEqual(
-      [".", "./navigation", ...OTHER_ENVIRONMENT].sort(),
+      [".", "./navigation", "./navigation/extras", ...OTHER_ENVIRONMENT].sort(),
     );
   });
 
@@ -273,16 +273,45 @@ describe("@comvi/next/navigation", () => {
     expect(Object.keys(nav).sort()).toEqual(Object.keys(root).sort());
   });
 
-  it("declares exactly the routing-aware client APIs", () => {
+  it("declares exactly the routing-aware client APIs, no opt-in", () => {
     expect(declared(nav.types).values).toEqual(NAVIGATION);
   });
 
   it.each(COMBINATIONS)(
-    "under %s it resolves to a build of its own exporting all of them",
+    "under %s it resolves to a build of its own exporting all of them, and in development the opt-ins' tombstones",
     (_, conds) => {
       const files = COMBINATIONS.map(([, c]) => resolve(pkg.exports["./navigation"], new Set(c)));
       expect(new Set(files).size).toBe(4);
-      expect(runtime(resolve(pkg.exports["./navigation"], new Set(conds))!)).toEqual(NAVIGATION);
+      const dev = conds.includes("development") ? EXTRAS : [];
+      expect(runtime(resolve(pkg.exports["./navigation"], new Set(conds))!)).toEqual(
+        [...NAVIGATION, ...dev].sort(),
+      );
     },
   );
+
+  it("the production builds have no tombstone, nor a module of them", () => {
+    for (const cond of ["default", "react-server.default"]) {
+      expect(
+        runtime(nav[cond]).filter((n) => EXTRAS.includes(n)),
+        cond,
+      ).toEqual([]);
+      expect(fs.readFileSync(file(nav[cond]), "utf8"), cond).not.toMatch(/tombstones/i);
+    }
+  });
+});
+
+describe("@comvi/next/navigation/extras", () => {
+  const extras = targets(pkg.exports["./navigation/extras"]);
+
+  it("has the root's conditions: a types target, react-server and default builds, each with a development twin", () => {
+    expect(Object.keys(extras).sort()).toEqual(Object.keys(root).sort());
+  });
+
+  it("declares exactly the opt-ins", () => {
+    expect(declared(extras.types).values).toEqual(EXTRAS);
+  });
+
+  it.each(COMBINATIONS)("under %s it resolves to a build exporting the opt-ins", (_, conds) => {
+    expect(runtime(resolve(pkg.exports["./navigation/extras"], new Set(conds))!)).toEqual(EXTRAS);
+  });
 });

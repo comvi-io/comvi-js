@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { CanonicalPath, I18nProvider, Link, MapCookieRule } from "@comvi/next/navigation";
+import { I18nProvider, Link } from "@comvi/next/navigation";
+import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
 import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { Switcher } from "./Switcher";

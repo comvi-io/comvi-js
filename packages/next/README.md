@@ -33,8 +33,10 @@ npm install @comvi/next
 `@comvi/next` is the one package the app installs: it brings the React binding and the core at
 exactly its own version. A Server Component and a Client Component import the same names from
 `@comvi/next` and get the build for their side (the `react-server` export condition). Locale
-routing's provider, `<Link>`, `<LocaleParams>` and navigation hooks come from
-`@comvi/next/navigation`, so an app without links pays nothing for them. Code that runs elsewhere
+routing's provider, `<Link>` and navigation hooks come from `@comvi/next/navigation`, so an app
+without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`,
+`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so only an app that imports one
+ships it. Code that runs elsewhere
 has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
 `next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
 `@comvi/next/routing-core/prefix` are internal: `withComvi()` points them at the app's routing,
@@ -540,12 +542,12 @@ configuration errors" below).
 
 ### Opt-in: `<MapCookieRule/>` and `<CanonicalPath/>`
 
-Two browser behaviours ship only when the app imports them from `@comvi/next/navigation`, and
-take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
+Two browser behaviours ship only when the app imports them from
+`@comvi/next/navigation/extras`, and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
 next to `{props.children}` in the `[locale]` layout:
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
-import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation";
+import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
 
 export function RoutingOptIns() {
   return (
@@ -809,7 +811,7 @@ page that is not listed `<LocaleParams>` throws `param_unknown` in development:
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx" check=group=next-c1
 import type { Metadata } from "next";
 import { getAlternates } from "@comvi/next";
-import { LocaleParams } from "@comvi/next/navigation";
+import { LocaleParams } from "@comvi/next/navigation/extras";
 import { routing } from "@/i18n/routing";
 
 // Every locale, the default included: a locale left out keeps the current page's value.
@@ -1406,7 +1408,10 @@ argument; pass `{ locale }`.
   no routing from `withComvi()`: wrap `next.config` in `withComvi()` (Setup), and name a routing
   file outside `src/i18n/routing.ts` and `i18n/routing.ts` with `withComvi({ routing })`.
 - **`` `Link` is exported by @comvi/next/navigation, not by @comvi/next ``** (a development build;
-  so for `<LocaleParams>` and the navigation hooks): import it from `@comvi/next/navigation`.
+  so for the navigation hooks): import it from `@comvi/next/navigation`.
+- **`` `LocaleParams` is exported by @comvi/next/navigation/extras ``** (a development build; so
+  for `MapCookieRule` and `CanonicalPath`, imported from `@comvi/next` or
+  `@comvi/next/navigation`): import it from `@comvi/next/navigation/extras`.
 
 ## Limits
 

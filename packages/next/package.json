@@ -53,6 +53,15 @@
       "development": "./dist/navigation.dev.js",
       "default": "./dist/navigation.js"
     },
+    "./navigation/extras": {
+      "types": "./dist/navigationExtras.d.ts",
+      "react-server": {
+        "development": "./dist/navigationExtras.dev.js",
+        "default": "./dist/navigationExtras.js"
+      },
+      "development": "./dist/navigationExtras.dev.js",
+      "default": "./dist/navigationExtras.js"
+    },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
       "development": "./dist/middleware.dev.js",

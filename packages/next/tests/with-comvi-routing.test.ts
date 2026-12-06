@@ -572,31 +572,24 @@ describe("withComvi(): the prefix-only browser core (@comvi/next/routing-core)",
   });
 });
 
-describe("withComvi(): the navigation barrel is optimized (the opt-ins ship only when imported)", () => {
+describe("withComvi(): no experimental option of its own", () => {
   it.each([
     ["next dev", DEV],
     ["next build", BUILD],
-  ])(
-    "%s → @comvi/next/navigation in optimizePackageImports, the app's own kept",
-    async (_, phase) => {
-      project({ "i18n/routing.ts": routingFile("{}") });
+  ])("%s → the app's `experimental` as written", async (_, phase) => {
+    project({ "i18n/routing.ts": routingFile("{}") });
+    const experimental = { optimizePackageImports: ["lodash-es"] };
 
-      const config = await load(phase, { experimental: { optimizePackageImports: ["lodash-es"] } });
+    const config = await load(phase, { experimental });
 
-      expect(config.experimental?.optimizePackageImports).toEqual([
-        "lodash-es",
-        "@comvi/next/navigation",
-      ]);
-    },
-  );
+    expect(config.experimental).toEqual({ optimizePackageImports: ["lodash-es"] });
+  });
 
-  it("an app that lists it already → listed once", async () => {
+  it("an app without `experimental` → none", async () => {
     project({ "i18n/routing.ts": routingFile("{}") });
 
-    const config = await load(BUILD, {
-      experimental: { optimizePackageImports: ["@comvi/next/navigation"] },
-    });
+    const config = await load(BUILD, {});
 
-    expect(config.experimental?.optimizePackageImports).toEqual(["@comvi/next/navigation"]);
+    expect(config.experimental).toBeUndefined();
   });
 });

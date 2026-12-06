@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getI18n } from "@/i18n/server";
-import { CanonicalPath, I18nProvider, MapCookieRule } from "@comvi/next/navigation";
+import { I18nProvider } from "@comvi/next/navigation";
+import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
 import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 import { Navigation } from "./Navigation";

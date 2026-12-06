@@ -17,13 +17,8 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting, getAlternates } from "../src/index";
-import {
-  Link,
-  LocaleParams,
-  useLocalizedRouter,
-  usePathname,
-  useSwitchLocalePath,
-} from "../src/navigation";
+import { Link, useLocalizedRouter, usePathname, useSwitchLocalePath } from "../src/navigation";
+import { LocaleParams } from "../src/navigationExtras";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

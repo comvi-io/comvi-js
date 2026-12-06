@@ -9,15 +9,13 @@
 import { describe, expect, it } from "vitest";
 import * as client from "../src/index";
 import * as server from "../src/index.server";
-import { I18nProvider } from "../src/navigation";
+import * as navigation from "../src/navigation";
+import * as navigationServer from "../src/navigation.server";
+import * as extras from "../src/navigationExtras";
 
-const NAMES = [
-  "Link",
-  "LocaleParams",
-  "usePathname",
-  "useLocalizedRouter",
-  "useSwitchLocalePath",
-] as const;
+const { I18nProvider } = navigation;
+
+const NAMES = ["Link", "usePathname", "useLocalizedRouter", "useSwitchLocalePath"] as const;
 const ROOTS = NAMES.flatMap(
   (name) =>
     [
@@ -35,6 +33,60 @@ describe("the root's development tombstones", () => {
         `[@comvi/next] \`${name}\` is exported by @comvi/next/navigation, not by @comvi/next: \`import { ${name} } from "@comvi/next/navigation"\` (the routed <I18nProvider> comes from there too)`,
       ),
     );
+  });
+});
+
+describe("the root's development tombstone of <LocaleParams>", () => {
+  it.each([
+    ["@comvi/next", client],
+    ["@comvi/next (react-server)", server],
+  ] as const)(
+    "%s LocaleParams throws: import it from @comvi/next/navigation/extras",
+    (_root, build) => {
+      const tombstone = (build as unknown as Record<string, () => unknown>).LocaleParams!;
+
+      expect(() => tombstone()).toThrow(
+        new Error(
+          '[@comvi/next] `LocaleParams` is exported by @comvi/next/navigation/extras, not by @comvi/next: `import { LocaleParams } from "@comvi/next/navigation/extras"`',
+        ),
+      );
+    },
+  );
+});
+
+/**
+ * The opt-ins are `@comvi/next/navigation/extras`'s: `@comvi/next/navigation` re-exports none of
+ * them (a webpack build follows every re-export of its server barrel), and in development each
+ * name there throws where it lives.
+ */
+const OPT_INS = ["CanonicalPath", "MapCookieRule", "LocaleParams"] as const;
+const NAVIGATIONS = OPT_INS.flatMap(
+  (name) =>
+    [
+      ["@comvi/next/navigation", name, navigation],
+      ["@comvi/next/navigation (react-server)", name, navigationServer],
+    ] as const,
+);
+
+describe("@comvi/next/navigation's development tombstones of the opt-ins", () => {
+  it.each(NAVIGATIONS)(
+    "%s %s throws: import it from @comvi/next/navigation/extras",
+    (_entry, name, build) => {
+      const tombstone = (build as unknown as Record<string, () => unknown>)[name]!;
+
+      expect(() => tombstone()).toThrow(
+        new Error(
+          `[@comvi/next] \`${name}\` is exported by @comvi/next/navigation/extras, not by @comvi/next/navigation: \`import { ${name} } from "@comvi/next/navigation/extras"\``,
+        ),
+      );
+    },
+  );
+
+  it.each(OPT_INS)("@comvi/next/navigation/extras exports the component %s", (name) => {
+    const component = (extras as Record<string, unknown>)[name];
+
+    expect(component).toBeTypeOf("function");
+    expect(component).not.toBe((navigation as Record<string, unknown>)[name]);
   });
 });
 

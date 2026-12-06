@@ -10,7 +10,8 @@
     "noEmit": true,
     "paths": {
       "@comvi/next": ["./src/root.ts"],
-      "@comvi/next/navigation": ["./src/navigationRoot.ts"]
+      "@comvi/next/navigation": ["./src/navigationRoot.ts"],
+      "@comvi/next/navigation/extras": ["./src/navigationExtras.ts"]
     }
   },
   "include": ["src/**/*", "tests/types/**/*.test-d.ts", "tests/types/**/*.test-d.tsx"],

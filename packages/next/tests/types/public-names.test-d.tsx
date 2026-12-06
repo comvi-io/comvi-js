@@ -4,8 +4,19 @@
 // `getAlternates`'s `params` take the routing's locales only.
 import { defineRouting, getAlternates } from "@comvi/next";
 import type { AlternatesOptions, Href, LocaleParamsValue } from "@comvi/next";
-import { Link, LocaleParams, useLocalizedRouter } from "@comvi/next/navigation";
-import type { LocaleParamsProps, LocalizedLinkProps } from "@comvi/next/navigation";
+import { Link, useLocalizedRouter } from "@comvi/next/navigation";
+import type { LocalizedLinkProps } from "@comvi/next/navigation";
+import { LocaleParams } from "@comvi/next/navigation/extras";
+import type { LocaleParamsProps } from "@comvi/next/navigation/extras";
+// The opt-ins are `@comvi/next/navigation/extras`'s only: `@comvi/next/navigation` declares none.
+// @ts-expect-error -- `LocaleParams` is not exported by @comvi/next/navigation
+import { LocaleParams as _NavLocaleParams } from "@comvi/next/navigation";
+// @ts-expect-error -- nor `CanonicalPath`
+import { CanonicalPath as _NavCanonicalPath } from "@comvi/next/navigation";
+// @ts-expect-error -- nor `MapCookieRule`
+import { MapCookieRule as _NavMapCookieRule } from "@comvi/next/navigation";
+// @ts-expect-error -- nor the props of `<LocaleParams>`
+import type { LocaleParamsProps as _NavLocaleParamsProps } from "@comvi/next/navigation";
 // The routing-aware client APIs are `@comvi/next/navigation`'s only: no alias in the root.
 // @ts-expect-error -- `Link` is not exported by the root
 import { Link as _RootLink } from "@comvi/next";

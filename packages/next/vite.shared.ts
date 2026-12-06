@@ -75,6 +75,8 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       // `@comvi/next/navigation`'s two builds, the same pair.
       navigation: resolve(dir, "src/navigation.ts"),
       "navigation.server": resolve(dir, "src/navigation.server.ts"),
+      // `@comvi/next/navigation/extras`: the opt-ins, one build for both conditions.
+      navigationExtras: resolve(dir, "src/navigationExtras.ts"),
       middleware: resolve(dir, "src/middleware.ts"),
       // The two cores behind `@comvi/next/routing-core` (an external specifier: entries, so each
       // is emitted whoever imports it).

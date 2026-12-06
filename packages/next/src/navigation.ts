@@ -1,14 +1,15 @@
 /**
  * `@comvi/next/navigation`, default condition: what a Client Component (and its server-side
- * render) resolves. The routing-aware client APIs: `<Link>`, the navigation hooks and
- * `<LocaleParams>`, which read the routing provider the routed `<I18nProvider>` renders.
- * `navigation.server.ts` is the `react-server` build; `navigationRoot.ts` declares both.
+ * render) resolves. The routing-aware client APIs: `<Link>` and the navigation hooks, which read
+ * the routing provider the routed `<I18nProvider>` renders. The opt-ins are
+ * `@comvi/next/navigation/extras`'s (`navigationExtras.ts`). `navigation.server.ts` is the
+ * `react-server` build; `navigationRoot.ts` declares both.
  */
 export { Link } from "./routing/Link";
 export { usePathname, useLocalizedRouter, useSwitchLocalePath } from "./routing/hooks";
-export { LocaleParams } from "./routing/LocaleParams";
-export { MapCookieRule } from "./client/MapCookieRule";
-export { CanonicalPath } from "./routing/CanonicalPath";
+// Development only (empty in production): `CanonicalPath`, `MapCookieRule` and `LocaleParams`
+// throw where to import them from.
+export * from "./routing/navTombstones";
 
 declare const __DEV__: boolean;
 

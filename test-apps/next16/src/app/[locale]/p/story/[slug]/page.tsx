@@ -1,4 +1,4 @@
-import { LocaleParams } from "@comvi/next/navigation";
+import { LocaleParams } from "@comvi/next/navigation/extras";
 import { routing } from "@/i18n/routing";
 import { PathPage } from "../../PathPage";
 import { PostSwitcher } from "../../post/[slug]/PostSwitcher";

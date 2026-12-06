@@ -19,7 +19,7 @@ export default defineConfig({
       name: "prod-tombstones",
       enforce: "pre",
       resolveId(id) {
-        return id === "./routing/tombstones"
+        return id === "./routing/tombstones" || id === "./routing/navTombstones"
           ? resolve(__dirname, "./src/routing/tombstones.prod.ts")
           : null;
       },

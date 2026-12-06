@@ -13,7 +13,7 @@ import { payloadFor } from "./helpers/payload";
 
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting, getAlternates } from "../src/index";
-import { LocaleParams } from "../src/navigation";
+import { LocaleParams } from "../src/navigationExtras";
 import { switchLocalePath } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 

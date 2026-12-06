@@ -617,8 +617,8 @@ export function nuxtCatalogChunks(manifest) {
 }
 
 /**
- * The opt-in client components of `@comvi/next/navigation`: a build ships one only where the
- * app imports it. The example imports none of them.
+ * The opt-in client components of `@comvi/next/navigation/extras`: a build ships one only where
+ * the app imports it. The example imports none of them.
  */
 export const NEXT_OPT_INS = [
   "client/MapCookieRule",
@@ -629,8 +629,8 @@ export const NEXT_OPT_INS = [
 /**
  * The opt-ins a Next build made client references (so shipped them to the browser), read off
  * every `*_client-reference-manifest.js` under `.next/server/app` of `appDir`: webpack's walk
- * of the client references visits every re-export of the server barrel, which ships the opt-ins
- * unless `withComvi()` keeps the barrel optimized. Sorted, each once.
+ * of the client references visits every re-export of a server barrel the app imports, so an
+ * opt-in that `@comvi/next/navigation` re-exported would ship unrendered. Sorted, each once.
  */
 export function nextOptInReferences(appDir) {
   const found = new Set();

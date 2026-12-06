@@ -14,19 +14,10 @@ import type { RoutedI18nProviderProps } from "./server/RoutedProvider";
  * next.config, which generates the routing the browser reads.
  */
 export declare const I18nProvider: (props: RoutedI18nProviderProps) => ReactElement;
-export {
-  Link,
-  usePathname,
-  useLocalizedRouter,
-  useSwitchLocalePath,
-  LocaleParams,
-  MapCookieRule,
-  CanonicalPath,
-} from "./navigation";
+export { Link, usePathname, useLocalizedRouter, useSwitchLocalePath } from "./navigation";
 
 export type { RoutedI18nProviderProps } from "./server/RoutedProvider";
 export type { LocalizedLinkProps } from "./routing/Link";
-export type { LocaleParamsProps } from "./routing/LocaleParams";
 export type {
   LocalizedRouter,
   LocalizedNavigateOptions,
