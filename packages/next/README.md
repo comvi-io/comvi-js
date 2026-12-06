@@ -525,6 +525,34 @@ next-intl does. `localeDetection` is the middleware's option, not the routing's:
 middleware) file from Setup. An unknown option is an error (where it is checked: "Routing
 configuration errors" below).
 
+### Opt-in: `<MapCookieRule/>` and `<CanonicalPath/>`
+
+Two browser behaviours ship only when the app imports them from `@comvi/next/navigation` and
+renders them once under the routed `<I18nProvider>`, next to `{props.children}` in the
+`[locale]` layout:
+
+```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
+import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation";
+
+export function RoutingOptIns() {
+  return (
+    <>
+      <MapCookieRule />
+      <CanonicalPath />
+    </>
+  );
+}
+```
+
+- `<MapCookieRule/>`: with `pathnames`, a client navigation to another locale's page records that
+  locale only where the middleware would (a page with no URL in the cookie's locale keeps the
+  cookie). Without it, every client navigation that lands on another locale's prefixed URL records
+  that locale.
+- `<CanonicalPath/>`: after a client navigation lands on a prefix the mode drops
+  (`/en/about` under `as-needed`), the address bar shows the public URL (`/about`), as the
+  middleware's redirect does for a page load. Without it, the prefixed URL stays until the next
+  page load.
+
 ## SEO: canonical and hreflang
 
 First, the site address, once: `metadataBase` in `src/app/[locale]/layout.tsx`. It is required:
@@ -1277,6 +1305,11 @@ One code is this package's own:
 | Code               | The option or `pathnames` entry …                                                                                     |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | `reserved_segment` | starts with a segment Next.js serves without the middleware (`api`, `_next`): the routing would never answer its URLs |
+
+In the browser, a production build throws the code too, never the sentence. One code is the
+browser's own: `router_options` (`[@comvi/next] router.push (router_options).`) means
+`router.push`, `replace` or `prefetch` of `useLocalizedRouter()` got a locale string as the second
+argument; pass `{ locale }`.
 
 ## Caching and security
 
