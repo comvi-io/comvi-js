@@ -114,16 +114,21 @@ export function pathWithoutLocale(routing: Routing, pathname: string, locale: st
   return named === undefined ? splitLocalePrefix(pathname, [locale]).rest : rest;
 }
 
-/** The canonical path (the key, filled) of a locale-free path read in `preferredLocale`. */
+/**
+ * The canonical path (the key, filled) of a locale-free path read in `preferredLocale`; with
+ * `unprefixed`, the shared unprefixed table's other locales too (as the switcher reads it).
+ */
 export const getCanonicalPathname = (
   pathname: string,
   routing: Routing,
   preferredLocale?: string,
+  unprefixed?: readonly string[],
 ): string =>
   toCanonical(
     tableOf(routing),
     pathname.startsWith("/") ? pathname : "/" + pathname,
     preferredLocale ?? "",
+    unprefixed,
   );
 
 /**
@@ -198,7 +203,9 @@ function pathUrl(
     );
     return;
   }
-  const s = c && split(path);
+  // A path that is not clean is never read as a key, nor matched against a pattern
+  // (`/archive/../about` is no capture of `/archive/[...rest]`): cleaned and prefixed.
+  const s = c && cleanPath(path) === path && split(path);
   const hit = s && winner(c!, "", s);
   if (hit) return pageHref(c!, routing, hit, locale, { op, dest, slash }, false);
   if (__DEV__) {

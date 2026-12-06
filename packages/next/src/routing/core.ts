@@ -226,8 +226,13 @@ export function resolvePath(
 }
 
 /** The canonical path of a locale-free path in `locale` (trailing slash kept); off the map: `path`. */
-export function toCanonical(c: Table | undefined, path: string, locale: string): string {
-  const r = c && resolvePath(c, path, locale);
+export function toCanonical(
+  c: Table | undefined,
+  path: string,
+  locale: string,
+  unprefixed?: readonly string[],
+): string {
+  const r = c && resolvePath(c, path, locale, unprefixed);
   return r && r.t !== 2
     ? canonicalOf(c!, r) + (path.length > 1 && path.endsWith("/") ? "/" : "")
     : path;

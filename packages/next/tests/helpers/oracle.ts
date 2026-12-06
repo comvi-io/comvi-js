@@ -265,13 +265,14 @@ export function compareCore(
           }
         }
       for (const l of s.locales)
-        eq(
-          t,
-          "toCanonical",
-          run(() => E.toCanonical(e, p, l)),
-          run(() => C.toCanonical(c, p, l)),
-          [p, l],
-        );
+        for (const u of [undefined, unprefixed])
+          eq(
+            t,
+            "toCanonical",
+            run(() => E.toCanonical(e, p, l, u)),
+            run(() => C.toCanonical(c, p, l, u)),
+            [p, l, u],
+          );
     }
     for (const key of Object.keys(map))
       for (const params of PARAMS) {
@@ -456,6 +457,12 @@ export function compareHrefs(
             const ref = E.resolveHref(e, p);
             if (ref && E.canonicalOf(e, ref) !== p.replace(/(.)\/$/, "$1")) continue;
             both(ref ? "a concrete path of a key" : "a path off the map", p, formatted(p));
+            // not clean: cleaned and prefixed, never looked up (no key, no pattern's capture)
+            both(
+              "an unclean path: cleaned and prefixed as written",
+              "/x/.." + p,
+              run(() => E.finishUrl(s, p, l, { op, dest })),
+            );
           }
           for (const ext of [
             "https://example.com/a?x=1#y",

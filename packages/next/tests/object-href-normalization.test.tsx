@@ -6,7 +6,8 @@
  *
  * 0.8 (the link contract, `{ pathname, params, query, hash }`): a `?` or `#` IN `pathname` is
  * path text, which Next percent-encodes (`<Link>` hands the object to Next's link; the router
- * and `getPathname` write what Next writes). 0.7 split it off as a suffix.
+ * and `getPathname` write what Next writes; `getAlternates` reads the same path). 0.7 split it
+ * off as a suffix.
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -85,6 +86,8 @@ const IN_PATHNAME: [string, Record<string, unknown>, string][] = [
     { ...T, pathname: "/blog/[slug]#a", hash: "b" },
     "/de/artikel/[slug]%23a#b",
   ],
+  ["a hash in a concrete pathname", { pathname: "/about#b" }, "/de/about%23b"],
+  ["a query in a concrete pathname", { pathname: "/about?b" }, "/de/about%3Fb"],
 ];
 
 describe("0.8: a ? or # in an object's pathname is path text", () => {
@@ -105,6 +108,10 @@ describe("0.8: a ? or # in an object's pathname is path text", () => {
     expect(getPathname({ locale: "de", href: href as never })).toBe(want);
     expect(router.push.mock.calls[0]![0]).toBe(want);
     expect(formatUrl(given)).toBe(want);
+    // SEO: the same path (the encoded `?`/`#` are path text), without the real suffix
+    expect(getAlternates(routing, { locale: "de", href: href as never }).canonical).toBe(
+      want.replace(/[?#].*$/, ""),
+    );
   });
 });
 

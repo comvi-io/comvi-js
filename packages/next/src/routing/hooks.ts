@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
+import { unprefixedLocales } from "@comvi/locale-routing";
 import { useCallback, useSyncExternalStore } from "react";
 import {
   useLocaleParamsStore,
@@ -40,10 +41,17 @@ declare const __DEV__: boolean;
 export function usePathname(): string {
   const pathname = useNextPathname() ?? "/";
   const routing = useRoutingConfig();
+  const dest = useRoutingDest();
   const locale = useLocale();
 
   if (routing) {
-    return getCanonicalPathname(pathWithoutLocale(routing, pathname, locale), routing, locale);
+    // the shared unprefixed table, as the switcher reads the page (`currentPage`)
+    return getCanonicalPathname(
+      pathWithoutLocale(routing, pathname, locale),
+      routing,
+      locale,
+      dest ? dest.unprefixed : unprefixedLocales(routing.localePrefix, routing.locales),
+    );
   }
 
   // No routing config: strip the current locale only.

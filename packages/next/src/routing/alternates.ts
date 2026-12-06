@@ -70,9 +70,14 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     // An object with an origin is another site's URL: no page here, no alternates.
     if (isExternalObject(href)) return {};
     // The one normalization of an object href; a template only for a
-    // bracketed key of the map.
-    const pathname = objectPath(href);
-    const key = templateKey(routing, href);
+    // bracketed key of the map. A `?` or `#` in `pathname` is path text, percent-encoded as
+    // Next encodes it for `<Link>`, the router and `getPathname`.
+    const object = {
+      ...href,
+      pathname: href.pathname && href.pathname.replace(/[?#]/g, encodeURIComponent),
+    };
+    const pathname = objectPath(object);
+    const key = templateKey(routing, object);
     if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
     const compiled = compiledOf(routing) as CompiledPathnames;
     const found = alternatesWith(
