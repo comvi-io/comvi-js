@@ -3633,3 +3633,22 @@ baseline → measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
 `fw-next-plugin-node` is Node tooling, never bundled into an app. `fw-nuxt-module` also takes up
 its earlier unrebased drift (35,017). Not re-baselined: `fw-next-client-default` 7,221 (0),
 `fw-next-server-hooks` 7,470 (0); `fw-next-server-default-loader` 6,581, as in the lot 2 section.
+
+## 2026-12-06 — light core (`feat/next-routing-light-core`), Node v24.22.1
+
+`withComvi()` now picks a prefix-only browser routing core for `next build` (the routing-core seam),
+lists `@comvi/next/navigation` in `optimizePackageImports` (the webpack opt-in leak), reads the
+app directory the `next` command names, and writes the table without the map for `next build`.
+The link helper keeps an origin-less href that a browser reads as `//host` on the origin (F1).
+Each budget is ceil(measured × 1.05), and the ceiling equals the budget. All three ceilings
+RISE, so the owner must approve them.
+
+| Row                      | Baseline | Measured | Budget before | Budget |
+| ------------------------ | -------: | -------: | ------------: | -----: |
+| `fw-next-plugin-node`    |   16,147 |   16,614 |        16,955 | 17,445 |
+| `fw-next-client-map`     |   10,411 |   10,423 |        10,932 | 10,945 |
+| `fw-next-client-domains` |   11,616 |   11,696 |        12,197 | 12,281 |
+
+`fw-next-plugin-node` is Node tooling, never bundled into an app. The app-level effect, measured
+on real builds (3 builds each, median), is lower than before: the prefix-only Parcel Desk is
+−1,193 B (Turbopack) and −2,670 B (webpack) against `00f2ff34`.
