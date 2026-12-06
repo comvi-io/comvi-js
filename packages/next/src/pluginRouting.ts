@@ -174,20 +174,20 @@ function evaluate(root: string, file: string): Evaluated {
 
 /**
  * The module's source for a routing: the routing as data without `use` and `domains` (the
- * server hands the request's destinations over), an empty map left out; with a map, its table
- * (`t`: the engine's `browserTable`, the map read, the templates parsed and the patterns ranked
- * here, at build, so the browser only looks things up). `next dev`'s module also carries the
- * routing's hash (`h`), which the development server compares with its own routing's.
+ * server hands the request's destinations over), an empty map left out. With a map, each build
+ * gets the one form its browser reads: `next build` the table (`t`: the engine's
+ * `browserTable`, the map read, the templates parsed and the patterns ranked here, so the
+ * production browser only looks things up) and not the map; `next dev` the map as written (the
+ * development provider checks it and computes the table itself), with the routing's hash (`h`),
+ * which the development server compares with its own routing's.
  */
 export function routingModule(routing: RoutingJson, dev = false): string {
   const { pathnames, use: _use, domains: _domains, ...rest } = routing;
   const data: Record<string, unknown> =
     pathnames && Object.keys(pathnames).length
-      ? {
-          ...rest,
-          pathnames,
-          t: browserTable(pathnames as PathnamesMap, [...new Set(routing.locales)]),
-        }
+      ? dev
+        ? { ...rest, pathnames }
+        : { ...rest, t: browserTable(pathnames as PathnamesMap, [...new Set(routing.locales)]) }
       : { ...rest };
   if (dev) data.h = routingHash(routing);
   return (

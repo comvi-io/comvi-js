@@ -99,7 +99,9 @@ and keeps the ten most recent; `next start` reads nothing. The routing file runs
 TypeScript compiled with the app's `typescript`: it imports `@comvi/next` and the app's own files
 by relative path, without a path alias. A routing that reads `process.env` gets the values when
 `next build` or `next dev` starts; the development build warns when the browser's routing differs
-from the server's. Add `.comvi/` to `.gitignore`:
+from the server's. With `pathnames`, `next build` writes the map as a lookup table that the first
+page load downloads, and it grows with the map: 26 kB gzip for 300 pages in five locales. Add
+`.comvi/` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";

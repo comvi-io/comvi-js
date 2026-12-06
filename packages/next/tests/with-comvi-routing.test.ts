@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("withComvi(): the routing module", () => {
-  it("i18n/routing.ts → the routing as data, its map as written and its table, no `use`", async () => {
+  it("i18n/routing.ts, next build → the routing as data and its map's table (not the map), no `use`", async () => {
     const root = project({
       "i18n/routing.ts": routingFile(
         `{ "/parcels": { uk: "/posylky" }, "/parcels/[id]": { uk: "/posylky/[id]" } }`,
@@ -86,9 +86,20 @@ describe("withComvi(): the routing module", () => {
 
     expect(readAliased(root, config)).toBe(
       HEADER +
-        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","pathnames":{"/parcels":{"uk":"/posylky"},"/parcels/[id]":{"uk":"/posylky/[id]"}},' +
+        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale",' +
         // the table the browser reads (`t`): the engine's map read, templates and ranked patterns
         '"t":{"P":{"/parcels":[[["parcels"]],{"uk":[["posylky"]]},1],"/parcels/[id]":[[["parcels",":id"]],{"uk":[["posylky",":id"]]},0]},"B":2,"K":{"/parcels":"/parcels"},"V":{"uk":{"/posylky":"/parcels"}},"O":{"/posylky":"/parcels"},"X":{"":["/parcels/[id]"]}}};\n',
+    );
+  });
+
+  it("i18n/routing.ts, next dev → the map as written (no table: the development provider computes it)", async () => {
+    const root = project({ "i18n/routing.ts": routingFile(`{ "/parcels": { uk: "/posylky" } }`) });
+
+    const config = await load(DEV);
+
+    expect(readAliased(root, config)).toBe(
+      HEADER +
+        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","pathnames":{"/parcels":{"uk":"/posylky"}},"h":"oh9ukk"};\n',
     );
   });
 
@@ -233,8 +244,8 @@ describe("withComvi(): the phases", () => {
     const second = await load(BUILD);
 
     expect(aliased(root, second)).not.toBe(aliased(root, first));
-    expect(readAliased(root, first)).toContain('"/a":{"uk":"/b"}');
-    expect(readAliased(root, second)).toContain('"/a":{"uk":"/c"}');
+    expect(readAliased(root, first)).toContain('"V":{"uk":{"/b":"/a"}}');
+    expect(readAliased(root, second)).toContain('"V":{"uk":{"/c":"/a"}}');
   });
 
   it("next build: old modules are pruned, the ten most recent kept", async () => {
