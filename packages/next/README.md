@@ -93,7 +93,7 @@ only when the browser extension asks, so it can stay in the deployed app.
 `withComvi()` in `next.config.ts` writes the routing the browser reads (`.comvi/routing.js`, from
 `src/i18n/routing.ts` or `i18n/routing.ts`; another file is `withComvi({ routing: "./path.ts" })`).
 The routing file runs in plain Node: it imports `@comvi/next` and the app's own files by relative
-path, without a path alias. Add `.comvi/` to `.gitignore`:
+path, without a path alias. Add `.comvi/routing.js` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";
