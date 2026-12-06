@@ -240,6 +240,19 @@ export function linkHref(
   op: 0 | 1 | 2,
   destOf?: DestOf,
 ): string | UrlObject {
+  const out = localized(routing, href, locale, op, destOf);
+  // The effective URL, after every normalisation, is what is checked last: a blocked scheme in
+  // it is no URL, whatever form the href had (every producer dispatches through here).
+  return isDangerous(typeof out === "string" ? out : formatUrlObject(out)) ? "" : out;
+}
+
+function localized(
+  routing: Routing | null | undefined,
+  href: Href | UrlObject,
+  locale: string,
+  op: 0 | 1 | 2,
+  destOf?: DestOf,
+): string | UrlObject {
   if (isNoUrl(href)) return "";
   const dest = destOf && destOf(locale, op);
   if (typeof href === "string") {
@@ -253,9 +266,10 @@ export function linkHref(
   const { params, ...rest } = href as HrefObject;
   if (isExternalObject(href))
     return /^(https?:?)?$/i.test((href as UrlObject).protocol || "") ? rest : "";
-  if (isDangerousObject(rest)) return "";
-  // Without an origin, `slashes` would only make the formatted URL protocol-relative.
+  // Without an origin, `slashes` would only make the formatted URL protocol-relative (and hide
+  // a scheme in `pathname` behind `//`): dropped before anything reads the object.
   delete (rest as UrlObject).slashes;
+  if (isDangerousObject(rest)) return "";
   const pathname = typeof rest.pathname === "string" ? pathIn(rest.pathname) : undefined;
   if (pathname === undefined) return rest;
   const url = pathUrl(routing, pathname, locale, op, dest, { params });

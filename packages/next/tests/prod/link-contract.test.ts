@@ -52,3 +52,15 @@ describe("an origin-less href a browser reads as //host: one local path (product
     expect(url).toBe(want);
   });
 });
+
+describe("a blocked scheme behind `slashes` without an origin: no URL (production)", () => {
+  it.each([
+    [{ pathname: "javascript:alert(1)", slashes: true }],
+    [{ pathname: "\tjavascript:alert(1)", slashes: true }],
+    [{ pathname: "vbscript:msgbox(1)", slashes: true, query: { a: "1" } }],
+  ])('href %j -> ""', (href) => {
+    const url = getPathname({ locale: "de", href: href as never });
+
+    expect(url).toBe("");
+  });
+});

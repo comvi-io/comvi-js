@@ -61,6 +61,20 @@ const DANGEROUS: [string, Href][] = [
     },
   ],
   ["an object whose href field is a javascript: URL", { href: "javascript:alert(1)" } as Href],
+  // `slashes` without an origin formats as `//javascript:…`, which hides the scheme until the
+  // flag is dropped: the URL checked is the effective one, after every normalisation
+  [
+    "an object with slashes whose pathname is a javascript: URL",
+    { pathname: "javascript:alert(1)", slashes: true } as Href,
+  ],
+  [
+    "an object with slashes whose pathname is a spaced data: URL",
+    { pathname: " data:text/html,x", slashes: true } as Href,
+  ],
+  [
+    "an object with slashes whose pathname is a vbscript: URL and a query",
+    { pathname: "vbscript:msgbox(1)", slashes: true, query: { a: "1" } } as Href,
+  ],
 ];
 
 describe("a dangerous protocol in the effective URL", () => {

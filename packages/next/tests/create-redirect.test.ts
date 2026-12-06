@@ -171,3 +171,19 @@ describe("createRedirect: an origin-less href a browser reads as //host", () => 
     expect(call![0]).toBe(want);
   });
 });
+
+describe("createRedirect: a blocked scheme behind `slashes` without an origin", () => {
+  it.each([
+    [{ pathname: "javascript:alert(1)", slashes: true }],
+    [{ pathname: " data:text/html,x", slashes: true }],
+  ])("href %j → no URL: throws no_url, redirects nowhere", (href) => {
+    calls.length = 0;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { redirect } = createRedirect(routing);
+
+    expect(() => redirect({ href: href as never, locale: "de" })).toThrow(
+      expect.objectContaining({ code: "no_url" }),
+    );
+    expect(calls).toEqual([]);
+  });
+});
