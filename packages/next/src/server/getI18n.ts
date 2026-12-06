@@ -22,7 +22,7 @@ import {
   type NsOf,
 } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
-import { record } from "./request";
+import { bind } from "./request";
 
 // Every report (the core's too) names the package the app installed: set by the modules a
 // Next.js app runs (the client provider and options, the server helper), never by the root,
@@ -69,6 +69,14 @@ export type GetI18nOptions<NS extends string = "default"> = {
    * middleware's `x-comvi-locale` header (a dynamic read), else `defaultLocale`.
    */
   locale?: string;
+  /**
+   * `true`: this call's locale is the one the server `useI18n()`, `useLocale()` and `<T>` render
+   * in this request, and its namespaces are the ones they read. Bind in each page and layout
+   * whose Server Components use them, with the route's locale, before returning their elements.
+   * Calls without it never affect those hooks. A binding of another locale or another helper in
+   * the same request throws.
+   */
+  bind?: boolean;
 } & ([NsOf] extends [never]
   ? {
       /**
@@ -159,7 +167,13 @@ export interface GetI18n {
         ? [options?: GetI18nOptions<ServerNs<NS>>]
         : [NotDeclared] extends [NS]
           ? // `ns` is no declared name: the message lists the declared ones.
-            [options: { locale?: string; ns: NsArg<string> | readonly NsArg<string>[] }]
+            [
+              options: {
+                locale?: string;
+                bind?: boolean;
+                ns: NsArg<string> | readonly NsArg<string>[];
+              },
+            ]
           : [options: [GetI18nOptions<ServerNs<NS>>][NS extends unknown ? 0 : never]]
   ): Promise<ServerI18n<ServerNs<NS>>>;
 }
@@ -229,20 +243,17 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     return h && locales.includes(h) ? h : defaultLocale;
   };
 
-  return (async (o: { locale?: string; ns?: string | readonly string[] } = {}) => {
+  return (async (o: { locale?: string; bind?: boolean; ns?: string | readonly string[] } = {}) => {
     const locale = o.locale ?? (await requested());
     // Before any instance exists: an unsupported locale renders nothing.
     if (!locales.includes(locale)) notFound();
     const list: string[] = o.ns === undefined ? [] : typeof o.ns == "string" ? [o.ns] : [...o.ns];
     const key = [...new Set(list)].sort().join("\0");
-    // The request's locale for the server useI18n() / <T>, recorded before the call awaits:
-    // the first call's; another locale later in the request is an error of the hooks.
-    const r = record(locale, instance, rest.namespaces || ["default"]);
+    // A binding names the locale of the server useI18n() / <T> before the call awaits; any
+    // other call leaves them alone.
+    const r = o.bind ? bind(locale, instance, rest.namespaces || ["default"]) : undefined;
     const i18n = await instance(locale, key);
-    if (r.l === locale && r.g === instance) {
-      r.k ??= i18n.locale;
-      r.d.set(key, i18n);
-    }
+    if (r) r.d.set(key, i18n);
     const n = list[0] || "default";
     const x = core(i18n);
     return {

@@ -44,3 +44,13 @@ export function client(): string {
 // `GetI18nOptions` names a namespace: there is no `default` to fall back to (K2 review item 6).
 export const opts: GetI18nOptions = { locale: "en" }; // error: TS2322 Property 'ns' is missing
 export const named: GetI18nOptions = { ns: "shop", locale: "en" };
+
+// `bind` changes nothing about the namespace rule: no `ns`, no default namespace.
+export async function bound(): Promise<string> {
+  await getI18n({ locale: "en", bind: true }); // error: TS2684 BareCall<"no default namespace: call getI18n({ ns:
+  // A misspelt namespace with `bind` (the NotDeclared arm takes `bind` too).
+  await getI18n({ ns: "acount", bind: true }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
+  // @ts-expect-error `bind` is a boolean
+  await getI18n({ ns: "shop", bind: "yes" });
+  return (await getI18n({ ns: "shop", bind: true })).t("title");
+}

@@ -26,32 +26,29 @@ const node = (r: any): any => (r.map ? createElement(Fragment, null, ...r) : r);
 
 const none = (name: string): never => {
   throw Error(
-    `[@comvi/next] \`${name}\` in a Server Component reads the locale of this request's getI18n() call, and none has run before this component: call \`await getI18n({ locale })\` in the page or layout that renders it (a page and its layout render independently), or add "use client" at the top of this file. In a "use cache" function, call it in that function: it has a scope of its own`,
+    `[@comvi/next] \`${name}\` in a Server Component renders the locale bound by getI18n({ locale, bind: true }), and nothing has bound one before this component: call \`await getI18n({ locale, bind: true })\` in the page or layout that renders it (each page and layout renders on its own: a client navigation renders the page without its layout), or add "use client" at the top of this file. In a "use cache" function, bind in that function: it has a scope of its own`,
   );
 };
 
-/** The error of a request whose `getI18n()` calls named two locales, or two helpers. */
-const two = (r: RequestI18n): string =>
-  r.x
-    ? `[@comvi/next] this request called getI18n() for "${r.l}" and for "${r.x}", and the server useI18n(), useLocale() and <T> read one locale per request: they cannot tell which one this component shows. A request that uses them calls getI18n() for one locale (a layout's and generateMetadata's calls too). To render text in another locale as well, render it in a Client Component, or in a "use cache" function that calls its own getI18n({ locale }), or read all of the request's text with the t of getI18n() instead of the server hooks`
-    : `[@comvi/next] this request called the getI18n() of two createGetI18n() helpers, and the server useI18n(), useLocale() and <T> read one: they cannot tell which one this component uses. Call one helper's getI18n() in a request that uses them, or read with the t of each getI18n() call`;
-
-/** The request's cell, read by a server hook: filled, by one locale, and not switched since. */
+/** The request's binding, read by a server hook: bound, once, and not switched since. */
 const cell = (name: string): RequestI18n => {
   const r = request();
+  if (r.x !== undefined)
+    throw Error(
+      r.x
+        ? `[@comvi/next] getI18n({ locale: "${r.x}", bind: true }) in a request bound to "${r.l}": the server useI18n(), useLocale() and <T> render one locale. Bind the URL's locale only (the [locale] param); read another locale with the t of getI18n({ locale }), without bind`
+        : `[@comvi/next] getI18n({ bind: true }) of a second createGetI18n() helper: the server useI18n(), useLocale() and <T> read one helper's catalogs. Bind with one helper; read with the other's t`,
+    );
   if (r.l === undefined) none(name);
-  if (r.x !== undefined) throw Error(two(r));
   for (const v of r.d.values())
-    if (v.locale !== r.k)
+    if (v.locale !== r.l)
       throw Error(
-        `[@comvi/next] the i18n instance of this request was switched to "${v.locale}" with setLocale(), and the server useI18n(), useLocale() and <T> read the locale of the request's getI18n() call, "${r.l}": the locale is the URL's. Navigate to switch it, or read another locale with the t of getI18n({ locale })`,
+        `[@comvi/next] the bound i18n instance of this request was switched to "${v.locale}" with setLocale(), and the server useI18n(), useLocale() and <T> render the bound locale, "${r.l}": the locale is the URL's. Navigate to switch it, or read another locale with the t of getI18n({ locale })`,
       );
-  // A later getI18n() of another locale or helper throws this from now on.
-  r.u = two;
   return r;
 };
 
-/** The instance of the request whose getI18n() call loaded namespace `m`, if any. */
+/** The instance of the request's binding calls that loaded namespace `m`, if any. */
 const find = (r: RequestI18n, m: string): I18n | undefined => {
   for (const v of r.d.values()) if (core(v).o.namespaces?.includes(m)) return v;
 };
@@ -65,8 +62,8 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
   if (i) return i;
   throw Error(
     r.d.size
-      ? `[@comvi/next] \`${call}\` in a Server Component: no getI18n() call of this request has loaded the namespace "${m}" before this component: load it in the page or layout that renders it, \`await getI18n({ locale, ns: "${m}" })\` (a list for several namespaces)`
-      : `[@comvi/next] \`${call}\` in a Server Component: no getI18n() call of this request has loaded its catalogs before this component: call \`await getI18n({ locale })\` in the page or layout that renders it`,
+      ? `[@comvi/next] \`${call}\` in a Server Component: no binding call of this request has loaded the namespace "${m}" before this component: load it where the page or layout binds, \`await getI18n({ locale, ns: ["default", "${m}"], bind: true })\``
+      : `[@comvi/next] \`${call}\` in a Server Component: the binding call of this request has not loaded its catalogs before this component: \`await getI18n({ locale, bind: true })\` in the page or layout that renders it`,
   );
 };
 
