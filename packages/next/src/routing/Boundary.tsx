@@ -9,17 +9,15 @@ import type { RoutingConfig } from "./types";
 /**
  * What `withComvi()` writes into the app's `.comvi/routing.js` (aliased as
  * `@comvi/next/routing-data`): the routing of `i18n/routing.ts` as data, without `use` (its
- * plugins are functions) and `domains` (the server hands the request's destinations over), its
- * map as `c.m` with the ranked pattern indices `c.o` (`clientTable`).
+ * plugins are functions) and `domains` (the server hands the request's destinations over); no
+ * `pathnames` for an empty map. The routing core (`./core`) reads the map as it stands.
  */
-export type RoutingData = Omit<RoutingConfig, "pathnames" | "use" | "domains"> & {
-  c?: { m: NonNullable<RoutingConfig["pathnames"]>; o: Record<string, number[]> };
-};
+export type RoutingData = Omit<RoutingConfig, "use" | "domains">;
 
 /** The routing of the generated module, in the shape the browser's routing provider reads. */
-const fromData = ({ c, ...rest }: RoutingData): RoutingConfig => ({
-  ...rest,
-  pathnames: c ? c.m : {},
+const fromData = (data: RoutingData): RoutingConfig => ({
+  ...data,
+  pathnames: data.pathnames || {},
 });
 
 /** The routed boundary's props: the base boundary's, and with domains the request's destinations. */

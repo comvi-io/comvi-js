@@ -5,5 +5,5 @@ export default {
   defaultLocale: "en",
   localePrefix: "as-needed",
   localeCookie: "comvi_locale",
-  c: { m: { "/about": { de: "/ueber-uns" } }, o: { "": [], en: [], de: [] } },
+  pathnames: { "/about": { de: "/ueber-uns" } },
 };

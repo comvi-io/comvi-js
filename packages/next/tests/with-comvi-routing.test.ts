@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe("withComvi(): the routing module", () => {
-  it("i18n/routing.ts → .comvi/routing.js: the routing as data, its map as the client table, no `use`", () => {
+  it("i18n/routing.ts → .comvi/routing.js: the routing as data, its map as written, no `use`", () => {
     const root = project({
       "i18n/routing.ts": routingFile(
         `{ "/parcels": { uk: "/posylky" }, "/parcels/[id]": { uk: "/posylky/[id]" } }`,
@@ -57,11 +57,11 @@ describe("withComvi(): the routing module", () => {
 
     expect(read(root)).toBe(
       HEADER +
-        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","c":{"m":{"/parcels":{"uk":"/posylky"},"/parcels/[id]":{"uk":"/posylky/[id]"}},"o":{"":[1],"en":[1],"uk":[1]}}};\n',
+        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","pathnames":{"/parcels":{"uk":"/posylky"},"/parcels/[id]":{"uk":"/posylky/[id]"}}};\n',
     );
   });
 
-  it("an empty map: no client table at all", () => {
+  it("an empty map: no `pathnames` at all", () => {
     const root = project({ "src/i18n/routing.ts": routingFile("{}") });
 
     withComvi()({});
