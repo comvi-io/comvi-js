@@ -122,7 +122,8 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
     if (
       targetLocale !== undefined &&
       !event.defaultPrevented &&
-      isAppNavigation(href as UrlObject | string)
+      // the destination, normalised: `{ pathname: "//catalog" }` is the local `/de/catalog`
+      isAppNavigation(localizedHref as UrlObject | string)
     ) {
       writeLocaleCookie(routing, targetLocale);
     }

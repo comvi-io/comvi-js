@@ -172,7 +172,8 @@ export function useLocalizedRouter(): LocalizedRouter {
         return null;
       }
       // Another domain's jar is not this one's: its middleware records the locale
-      if (targetLocale !== undefined && isAppNavigation(href) && !crossDomain(url, href))
+      // judged on the destination, normalised (`{ pathname: "//catalog" }` is `/de/catalog`)
+      if (targetLocale !== undefined && isAppNavigation(url) && !crossDomain(url, href))
         writeLocaleCookie(routing, targetLocale);
       return url;
     },
