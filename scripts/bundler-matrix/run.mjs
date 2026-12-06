@@ -222,7 +222,7 @@ const CASES = [
   {
     // The 0.8 server recipe under `react-server`: `createGetI18n` from the `@comvi/next` ROOT,
     // which resolves its server build, and `handover()`. The server `<I18nProvider>` renders the
-    // payload boundary, `<Link>` and `<I18nClientOptions>` are client components: those modules
+    // payload boundary and `<I18nClientOptions>`, client components: those modules
     // are in the graph only as client references (client-references.mjs, what Next's flight
     // loader makes of them), never with their React imports.
     name: "next-server-on-default",

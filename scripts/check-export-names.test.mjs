@@ -52,6 +52,16 @@ test("a runtime export the declarations do not name fails, on the condition that
   assert.match(failures[0], /\[development\].*in the dist, not in the \.d\.ts: leak/);
 });
 
+test("a development-only tombstone passes under `development` only", async () => {
+  const tomb = `${JS}export const moved = () => { throw new Error("moved"); };\n`;
+  const allowed = { "@fixture/pkg": { ".": ["moved"] } };
+  const dev = await checkPackages([fixture(JS, DTS, { dev: tomb })], allowed);
+  assert.deepEqual(dev.failures, []);
+  const prod = await checkPackages([fixture(tomb, DTS, { dev: tomb })], allowed);
+  assert.equal(prod.failures.length, 1);
+  assert.match(prod.failures[0], /\[default\].*in the dist, not in the \.d\.ts: moved/);
+});
+
 test("a declared value the dist lacks fails", async () => {
   const { failures } = await checkPackages([
     fixture(JS, `${DTS}export declare function gone(): void;\n`),

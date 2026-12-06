@@ -98,13 +98,19 @@ describe("withComvi(): the routing module", () => {
     const root = project({ "i18n/routing.ts": routingFile(`{ "/parcels": { uk: "/posylky" } }`) });
     const file = path.join(root, "i18n/routing.ts");
     prepareRouting(root, file, true);
+    const edited = routingFile(`{ "/parcels": { uk: "/posylky2" }, "/a": { uk: "/b" } }`);
 
-    fs.writeFileSync(file, routingFile(`{ "/parcels": { uk: "/posylky2" }, "/a": { uk: "/b" } }`));
-
-    await vi.waitFor(() => expect(read(root)).toContain('"/parcels":{"uk":"/posylky2"}'), {
-      timeout: 4_000,
-      interval: 20,
-    });
+    // The edit is saved again until the module follows: macOS's FSEvents can drop an event
+    // that lands while a new watcher is still starting, which a person's later edit never hits.
+    await vi.waitFor(
+      () => {
+        if (!read(root).includes('"/parcels":{"uk":"/posylky2"}')) {
+          fs.writeFileSync(file, edited);
+          throw new Error("not regenerated yet");
+        }
+      },
+      { timeout: 4_000, interval: 200 },
+    );
   });
 
   it("next build (not dev): no watcher", () => {

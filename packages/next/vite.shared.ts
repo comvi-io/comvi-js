@@ -111,12 +111,14 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       // resolve per condition; inlined, it would be either a throw or nothing.
       "server-only",
       // `dist/plugin.js` runs in Node, from next.config: `withComvi({ types })`
-      // inlines typegen, which imports these. Not external, they would be
-      // replaced by Vite's browser stub.
+      // inlines typegen, and `withComvi()`'s routing module (`src/pluginRouting.ts`)
+      // imports these. Not external, they would be replaced by Vite's browser stub.
+      "node:child_process",
       "node:crypto",
       "node:fs",
       "node:os",
       "node:path",
+      "node:url",
       // Every `@comvi/core` and `@comvi/react` specifier: dependencies of this package,
       // never inlined (one copy of each in an app).
       /^@comvi\/core($|\/)/,

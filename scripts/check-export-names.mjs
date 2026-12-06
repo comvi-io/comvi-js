@@ -270,7 +270,19 @@ export function rootTypeGaps(pkgDirs, names = CORE_USER_TYPES) {
 }
 
 /** Checks `pkgDirs`; returns `{ failures, checked, skipped }`. */
-export async function checkPackages(pkgDirs) {
+/**
+ * Development-only tombstones: names a package's development build exports, undeclared, only to
+ * throw an error that names their new entry (`@comvi/next`'s root: the routing names that moved
+ * to `@comvi/next/navigation`). Allowed under a `development` condition only; a production build
+ * that exports one fails like any other undeclared name.
+ */
+export const DEV_TOMBSTONES = {
+  "@comvi/next": {
+    ".": ["Link", "LocaleParams", "useLocalizedRouter", "usePathname", "useSwitchLocalePath"],
+  },
+};
+
+export async function checkPackages(pkgDirs, tombstones = DEV_TOMBSTONES) {
   const failures = [];
   const skipped = [];
   const jobs = [];
@@ -308,6 +320,10 @@ export async function checkPackages(pkgDirs) {
       const label = `${name} ${subpath} [${condition}] ${file}`;
       const runtime = await runtimeNames(path.join(dir, file));
       if (runtime.failure) failures.push(`${label}: ${runtime.failure}`);
+      const dead = condition.split(".").includes("development")
+        ? (tombstones[name]?.[subpath] ?? [])
+        : [];
+      if (dead.length) runtime.names = runtime.names.filter((n) => !dead.includes(n));
       if (!split) {
         for (const line of compareNames(runtime.names, names)) failures.push(`${label}: ${line}`);
         continue;

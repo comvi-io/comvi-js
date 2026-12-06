@@ -491,11 +491,11 @@
       "entry": ["@comvi/next/plugin"],
       "fixture": "framework/next-plugin-node.ts",
       "external": ["next", "next/*", "node:*"],
-      "gzipBudgetBytes": 15713,
-      "ceilingBytes": 15713,
+      "gzipBudgetBytes": 15670,
+      "ceilingBytes": 15670,
       "baseline": {
-        "minBytes": 37624,
-        "gzipBytes": 14964,
+        "minBytes": 37549,
+        "gzipBytes": 14923,
         "measuredAt": "2026-12-06"
       },
       "note": "Node tooling, not shipped to a browser: `withComvi` from `@comvi/next/plugin` runs from next.config and is never bundled into an app; the graph is the whole plugin with the inlined typegen of `withComvi({ types })`, and the row guards against an accidental core or React import. Lot 6b owner decision (2026-11-10): the weight of a Node tool is accepted, no code splitting for the row; ceiling = ceil(11,720 × 1.02) = 11,955 from the final measurement under Node v24.22.1 (on lot 6a's nested-catalog typegen; 11,557 → ceiling 11,789 before it), budget = min(ceiling, ceil(11,720 × 1.05)) = 11,955; size-budgets.md 2026-11-10 lot 6b. Routing integration re-measure (2026-12-01, Node v24.22.1): measured 12,403 B, budget 11,955 → 13,024 = ceil(12,403 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 integration re-measure. Release sweep (2026-12-06, Node v24.22.1): measured 12,722 B (was 12,403), budget 13,024 → 13,359 = ceil(12,722 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep."
