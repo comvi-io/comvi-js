@@ -48,11 +48,29 @@ const test = base.extend<{ errors: string[] }>({
   errors: [
     async ({ page }, use) => {
       const errors: string[] = [];
-      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      // Next 16's optimistic routing guesses the segments of an as-needed URL the middleware
+      // rewrites (`/sc` is `/en/sc`) and its segment prefetch answers 404: a console line of
+      // Next's own, with no effect on the navigation. A missing page answers 404 at `/_tree`,
+      // and a document or a navigation carries no segment header, so those still fail here.
+      const guessed = new Set<string>();
+      const missed: string[] = [];
+      page.on("response", (r) => {
+        const segment = r.request().headers()["next-router-segment-prefetch"];
+        if (r.status() === 404 && segment && segment !== "/_tree") guessed.add(r.url());
+      });
+      page.on("console", (m) => {
+        if (m.type() !== "error") return;
+        if (/status of 404/.test(m.text())) missed.push(m.location().url);
+        errors.push(m.text());
+      });
       page.on("pageerror", (e) => errors.push(String(e)));
       await mock.reset();
       await use(errors);
-      expect(errors, "console errors, uncaught errors or hydration warnings").toEqual([]);
+      // A scenario may have removed lines from `errors`: drop as many 404 lines as were Next's.
+      let own = missed.filter((url) => guessed.has(url)).length;
+      const seen = errors.filter((e) => !(/status of 404/.test(e) && own-- > 0));
+      if (seen.length > 0) seen.push(`404 lines came from: ${missed.join(", ")}`);
+      expect(seen, "console errors, uncaught errors or hydration warnings").toEqual([]);
     },
     { auto: true },
   ],
