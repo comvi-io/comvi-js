@@ -77,7 +77,16 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
 const tr =
   (r: RequestI18n, call: string, n: string) =>
   (k: string, p?: Record<string, unknown>): any => {
-    const x = core(holder(check(r, call), call, (p?.ns as string | undefined) || n));
+    // A `t` kept past its render reads that render's binding: in another render, it throws.
+    if (request() !== r)
+      throw Error(
+        "[@comvi/next] a t or <T> of the server useI18n() kept from another render: read with useI18n() in the render that uses it",
+      );
+    // The per-call `ns` is the params' own property, as the core reads it: read once, so the
+    // instance chosen and the namespace translated are the same.
+    let m: unknown;
+    if (p && Object.prototype.hasOwnProperty.call(p, "ns")) m = (p = { ...p }).ns;
+    const x = core(holder(check(r, call), call, (m as string | undefined) || n));
     return node(x.tr(x.s(), k, p as never, n, node));
   };
 

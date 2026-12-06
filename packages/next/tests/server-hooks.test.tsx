@@ -379,8 +379,80 @@ describe("a binding needs the route's locale", () => {
 
   it("bind: true without locale throws, binding nothing", async () => {
     await expect((getI18n as (o: object) => Promise<unknown>)({ bind: true })).rejects.toThrow(
-      "[@comvi/next] a binding needs the route's locale: getI18n({ locale, bind: true })",
+      "[@comvi/next] a binding is `bind: true` with the route's locale: getI18n({ locale, bind: true })",
     );
     expect(() => useLocale()).toThrow("nothing has bound one before this component");
+  });
+});
+
+describe("binding input from JavaScript", () => {
+  const NEEDS =
+    "[@comvi/next] a binding is `bind: true` with the route's locale: getI18n({ locale, bind: true })";
+  const call = getI18n as (o: object) => Promise<unknown>;
+
+  it.each([null, "", 7])(
+    "locale %j with bind: true throws, binding nothing (never the default)",
+    async (locale) => {
+      await expect(call({ locale, bind: true })).rejects.toThrow(NEEDS);
+      expect(() => useLocale()).toThrow("nothing has bound one before this component");
+    },
+  );
+
+  it.each(["false", 1, "true"])("bind %j (not a boolean) throws, binding nothing", async (bind) => {
+    await expect(call({ locale: "uk", bind })).rejects.toThrow(NEEDS);
+    expect(() => useLocale()).toThrow("nothing has bound one before this component");
+  });
+
+  it("bind: false is a plain call", async () => {
+    await call({ locale: "uk", bind: false });
+    expect(() => useLocale()).toThrow("nothing has bound one before this component");
+  });
+});
+
+describe("a translator kept across renders", () => {
+  const KEPT = "[@comvi/next] a t or <T> of the server useI18n() kept from another render";
+
+  it("called in a later render bound to another locale: throws, never the first render's locale", async () => {
+    await getI18n({ locale: "en", bind: true });
+    const { t, T: BoundT } = useI18n();
+    scope.memo = new Map();
+    await getI18n({ locale: "uk", bind: true });
+    expect(() => t("hi", { name: "A" })).toThrow(KEPT);
+    // The bound T is one component per namespace: it reads the render it renders in.
+    expect(html(BoundT({ i18nKey: "hi", name: "A" }))).toBe("<p>Привіт, A!</p>");
+  });
+
+  it("called in a later render with no binding: throws", async () => {
+    await getI18n({ locale: "en", bind: true });
+    const { t } = useI18n();
+    scope.memo = new Map();
+    expect(() => t("hi", { name: "A" })).toThrow(KEPT);
+  });
+
+  it("called later in the same render (after an await): works", async () => {
+    await getI18n({ locale: "uk", bind: true });
+    const { t } = useI18n();
+    await getI18n({ locale: "uk", ns: "admin", bind: true });
+    expect(t("hi", { name: "A" })).toBe("Привіт, A!");
+  });
+});
+
+describe("a per-call ns is the params' own property, read once", () => {
+  it("an inherited ns is no ns: the hook's namespace reads", async () => {
+    await getI18n({ locale: "uk", bind: true });
+    const p = Object.assign(Object.create({ ns: "shop" }), { name: "A" });
+    expect(useI18n().t("hi", p)).toBe("Привіт, A!");
+  });
+
+  it("an accessor ns is read once: the namespace it named is the one translated", async () => {
+    await getI18n({ locale: "uk", ns: ["default", "admin"], bind: true });
+    let reads = 0;
+    const p = {
+      get ns() {
+        return reads++ ? "default" : "admin";
+      },
+    };
+    expect(useI18n().t("title", p)).toBe("Адмін");
+    expect(reads).toBe(1);
   });
 });
