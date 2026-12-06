@@ -210,13 +210,13 @@ export function createMiddleware(config: MiddlewareConfig) {
     };
     const scope = plugins.scope(info);
     // Under `never` (the host's: a domain's own `localePrefix`), a localized slug that belongs
-    // to one locale names it. It ranks just before `accept-language` (last when that is not in
+    // to one of the host's locales names it. It ranks just before `accept-language` (last when that is not in
     // `order`), so a saved choice in the cookie still wins over it.
     const pathSlugLocale =
       compiled &&
       ((scope.scope && scope.scope.localePrefix) || localePrefix) === "never" &&
       !pathLocale
-        ? slugLocale(compiled, pathname)
+        ? slugLocale(compiled, pathname, scope.scope && scope.scope.locales)
         : undefined;
     // The routing rules: the app's own detector first (an answer the host does not serve
     // is the host's default, never another domain), then the shared steps (the prefix, the

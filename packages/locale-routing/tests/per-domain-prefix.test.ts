@@ -21,6 +21,8 @@ import {
   PREFIX_MODES,
   routingPlugins,
   selectLocale,
+  slugLocale,
+  compilePathnames,
   validateDomains,
   type DomainConfig,
   type LocaleDetectionSource,
@@ -255,5 +257,43 @@ describe("SEO alternates with a `never` domain", () => {
       fr: "https://c.test/about",
       "x-default": expect.any(String),
     });
+  });
+});
+
+describe('a page outside i18n (`m: "never"`) on another domain: no transit prefix', () => {
+  it.each(PREFIX_MODES)("routing %s: the page's one URL on the destination", (mode) => {
+    const routing = { ...R, localePrefix: mode as LocalePrefixMode, m: "never" as const };
+
+    const out = finishUrl(routing, "/admin", "fr", { dest: { d: "fr", o: "https://c.test" } });
+
+    expect(out).toBe("https://c.test/admin");
+  });
+});
+
+describe("slugLocale among the request domain's locales", () => {
+  const c = compilePathnames(
+    {
+      "/contact": { en: "/info", fr: "/contact", it: "/contatto" },
+      "/about": { fr: "/a-propos", it: "/info" },
+    },
+    false,
+  )!;
+
+  it("a slug two locales share names none among every locale", () => {
+    const locale = slugLocale(c, "/info");
+
+    expect(locale).toBeUndefined();
+  });
+
+  it("among the domain's locales (fr, it), the slug IT alone uses there names IT", () => {
+    const locale = slugLocale(c, "/info", ["fr", "it"]);
+
+    expect(locale).toBe("it");
+  });
+
+  it("among locales that have no such slug: none", () => {
+    const locale = slugLocale(c, "/info", ["fr"]);
+
+    expect(locale).toBeUndefined();
   });
 });
