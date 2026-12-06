@@ -3603,3 +3603,33 @@ list). Within ±4 B of their baselines, not re-baselined: `fw-next-client-defaul
 `fw-next-client-map` 10,377 (−3), `fw-next-client-domains` 11,591 (+4), `fw-next-middleware-edge`
 6,048 (−2). Moved but not re-baselined: `fw-nuxt-module` 35,017 and
 `fw-next-server-default-loader` 6,581, as in the lot 2 section.
+
+## 2026-12-06 — review fixes (`feat/next-routing-navigation`), Node v24.22.1
+
+Fixes from two reviews of the branch. `withComvi()` evaluates the routing file in a child Node
+process with the app's TypeScript, writes `.comvi/routing.<hash>.js` atomically and watches its
+imports in `next dev`; the browser rejects `javascript:`, `vbscript:` and `data:` URLs; the engine
+drops the transit prefix for a page outside i18n and counts a slug's locale among the request
+domain's locales; `<CanonicalPath />` and `<MapCookieRule />` register while mounted. Gzip
+baseline → measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                               | Baseline | Measured | Budget before | Budget |
+| --------------------------------- | -------: | -------: | ------------: | -----: |
+| `fw-next-plugin-node`             |   14,908 |   16,147 |        15,654 | 16,955 |
+| `fw-next-client-map`              |   10,380 |   10,411 |        10,899 | 10,932 |
+| `fw-next-client-domains`          |   11,587 |   11,616 |        12,167 | 12,197 |
+| `fw-next-middleware-edge`         |    6,050 |    6,068 |         6,353 |  6,372 |
+| `fw-next-proxy-node`              |   11,915 |   11,932 |        12,511 | 12,529 |
+| `fw-next-middleware-edge-plugins` |    7,282 |    7,306 |         7,647 |  7,672 |
+| `fw-nuxt-client-map`              |   18,863 |   18,898 |        19,807 | 19,843 |
+| `fw-nuxt-client-domains`          |   19,733 |   19,828 |        20,720 | 20,820 |
+| `fw-nuxt-client-domains-nomap`    |   15,895 |   15,969 |        16,690 | 16,768 |
+| `fw-nuxt-server`                  |   15,470 |   15,483 |        16,244 | 16,258 |
+| `fw-nuxt-server-map`              |   19,395 |   19,432 |        20,365 | 20,404 |
+| `fw-nuxt-server-domains`          |   20,895 |   21,010 |        21,940 | 22,061 |
+| `fw-nuxt-server-domains-nomap`    |   18,117 |   18,173 |        19,023 | 19,082 |
+| `fw-nuxt-module`                  |   34,966 |   35,103 |        36,715 | 36,859 |
+
+`fw-next-plugin-node` is Node tooling, never bundled into an app. `fw-nuxt-module` also takes up
+its earlier unrebased drift (35,017). Not re-baselined: `fw-next-client-default` 7,221 (0),
+`fw-next-server-hooks` 7,470 (0); `fw-next-server-default-loader` 6,581, as in the lot 2 section.
