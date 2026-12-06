@@ -2973,26 +2973,27 @@ async function checkOptInGroup(name, dir, env) {
         ["../node_modules/next/dist/bin/next", "build", ...flags],
         { cwd: copy, env },
       );
-      if (built.status !== 0) {
-        console.error(
-          `test-apps-smoke: next build of ${name} with one opt-in (${bundler}) failed (exit ${built.status})\n${(built.stdout + built.stderr).slice(-2000)}`,
+      if (built.status !== 0)
+        throw new Error(
+          `next build of ${name} with one opt-in (${bundler}) failed (exit ${built.status})\n${(built.stdout + built.stderr).slice(-2000)}`,
         );
-        process.exit(1);
-      }
       const shipped = nextOptInReferences(copy);
-      if (JSON.stringify(shipped) !== JSON.stringify(want[bundler])) {
-        console.error(
-          `test-apps-smoke: ${name} importing <CanonicalPath /> alone, ${bundler}: shipped ${JSON.stringify(shipped)}, the README says ${JSON.stringify(want[bundler])}`,
+      if (JSON.stringify(shipped) !== JSON.stringify(want[bundler]))
+        throw new Error(
+          `${name} importing <CanonicalPath /> alone, ${bundler}: shipped ${JSON.stringify(shipped)}, the README says ${JSON.stringify(want[bundler])}`,
         );
-        process.exit(1);
-      }
       console.log(
         `test-apps-smoke: ${name} importing <CanonicalPath /> alone, ${bundler}: ships ${shipped.join(", ")}, as the README says`,
       );
     }
+  } catch (error) {
+    console.error(`test-apps-smoke: ${error.message}`);
+    process.exitCode = 1;
   } finally {
+    // removed before the exit: a copy left behind would join the app's type check
     fs.rmSync(copy, { recursive: true, force: true });
   }
+  if (process.exitCode) process.exit(1);
 }
 
 if (isMain(import.meta.url)) {
