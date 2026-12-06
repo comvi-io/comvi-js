@@ -12,7 +12,7 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createGetPathname, defineRouting, getAlternates } from "../src/index";
 import { Link, useLocalizedRouter } from "../src/navigation";
-import { switchLocalePath } from "../src/routing/switch";
+import { switchLocalePath } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

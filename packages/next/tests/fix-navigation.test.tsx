@@ -3,15 +3,16 @@
  *
  * - B1: a string href is concrete text, never a template: brackets in it are literal
  *   characters (the switcher on `/de/files/[x]`, an IPv6 URL), with and without a map.
- * - N4: `<Link>` and `getPathname` normalize an href in ONE place and agree: a leading
- *   configured locale code is stripped (documented in 0.7's CHANGELOG for link
- *   localization), dot segments are resolved before the prefix, a relative href is left to
- *   the browser (next-intl `isLocalizableHref`, next-intl@4.16.2 `src/shared/utils.tsx`).
- * - S4: another locale's PATTERN path is not read as its page (used as written) and warns in
- *   development; another locale's parameter-less slug of one page is that page.
+ * - N4: `<Link>` and `getPathname` read an href in ONE place and agree. 0.8 (the link
+ *   contract): a path written with a locale's prefix is a localized URL, handed over as written
+ *   (0.7 stripped the code); a path that is not clean (a dot segment) is cleaned before the
+ *   prefix; a relative href is left to the browser (next-intl `isLocalizableHref`,
+ *   next-intl@4.16.2 `src/shared/utils.tsx`).
+ * - S4: another locale's path of a page (a pattern filled, or since 0.8 a parameter-less slug)
+ *   is not read as its page (used as written) and warns in development.
  * - N5/N6: a query-only object href keeps the current page; an object with a host is
- *   external (its URL as Next writes it); `getAlternates` with an external or `#` href warns
- *   and returns `{}`.
+ *   external (handed to Next's link, which writes its URL); `getAlternates` with an external
+ *   or `#` href warns and returns `{}`.
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +23,7 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createGetPathname, defineRouting, getAlternates } from "../src/index";
 import { Link, usePathname } from "../src/navigation";
-import { localizeHref } from "../src/routing/utils";
+import { urlOf } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {
@@ -93,7 +94,7 @@ describe("B1: a string href is never a template", () => {
       expect(getPathname({ locale: "de", href: "http://[::1]:3000/x" })).toBe(
         "http://[::1]:3000/x",
       );
-      expect(localizeHref("http://[::1]:3000/x", "de", defineRouting(routing))).toBe(
+      expect(urlOf(defineRouting(routing), "http://[::1]:3000/x", "de")).toBe(
         "http://[::1]:3000/x",
       );
     },
@@ -168,19 +169,23 @@ describe("N4: <Link> and getPathname agree on every href", () => {
   const getPathname = createGetPathname(routing);
   it.each([
     ["/about", "/de/ueber-uns"],
-    ["/en/about", "/de/ueber-uns"],
-    ["/EN/about", "/de/ueber-uns"],
-    ["/fr/a-propos", "/de/ueber-uns"],
-    ["/a/../about", "/de/ueber-uns"],
+    // 0.8: a localized URL goes as written (a development warning)
+    ["/en/about", "/en/about"],
+    ["/EN/about", "/EN/about"],
+    ["/fr/a-propos", "/fr/a-propos"],
+    ["/en//evil.com", "/en//evil.com"],
+    // a path that is not clean is cleaned, then prefixed (never read as a key)
+    ["/a/../about", "/de/about"],
     ["/../../x", "/de/x"],
     ["/de/%2e%2e/x", "/de/x"],
     ["/x/./y", "/de/x/y"],
-    ["\\evil.com", "/de/evil.com"],
-    ["/en//evil.com", "/de/evil.com"],
+    // a backslash first is no path: Next's to resolve (a path is written with `/`)
+    ["\\evil.com", "\\evil.com"],
     ["about", "about"],
     ["./x", "./x"],
     ["../x", "../x"],
   ])("%j -> %j", (href, expected) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(getPathname({ locale: "de", href })).toBe(expected);
     expect(linkHref(href, MAP)).toBe(expected);
   });
@@ -217,8 +222,10 @@ describe("S4: another locale's pattern path is not its page", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("another locale's parameter-less slug of one page is that page", () => {
-    expect(linkHref("/ueber-uns", MAP, "fr")).toBe("/fr/a-propos");
+  it("0.8: another locale's parameter-less slug is used as written, and a development warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(linkHref("/ueber-uns", MAP, "fr")).toBe("/fr/ueber-uns");
+    expect(warn.mock.calls[0]![0]).toContain('"/ueber-uns" is the "de" path of the page "/about"');
   });
 });
 
@@ -230,17 +237,20 @@ describe("N5/N6: object hrefs", () => {
   it.each([
     { host: "example.org", pathname: "/about" },
     { protocol: "https:", pathname: "/about" },
-  ])("an object with %j is external: its URL as Next writes it, never localized", (href) => {
-    expect(linkHref(href, MAP)).toBe(formatUrl(href));
+  ])("an object with %j is external: handed to Next's link as written, never localized", (href) => {
+    expect(linkHref(href, MAP)).toEqual(href);
+    expect(urlOf(defineRouting(MAP), href, "de")).toBe(formatUrl(href));
   });
 
-  it("an object with only a hostname is external as one with a host: Next's <Link> gets its URL", () => {
+  it("an object with only a hostname is external as one with a host: Next's <Link> gets it", () => {
     render(
       <I18nProvider payload={payloadFor("de")} routing={MAP}>
         <Link href={{ hostname: "example.org", pathname: "/about" }}>x</Link>
       </I18nProvider>,
     );
-    expect(screen.getByTestId("a").getAttribute("data-href")).toBe('"//example.org/about"');
+    expect(screen.getByTestId("a").getAttribute("data-href")).toBe(
+      '{"hostname":"example.org","pathname":"/about"}',
+    );
   });
 
   it.each(["https://example.org/about", "#top", "?x=1"])(

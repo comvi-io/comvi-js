@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ formatUrl: 0, pageUrl: 0, coreFormatUrl: 0 }));
+const calls = vi.hoisted(() => ({ formatUrl: 0, pageUrl: 0 }));
 vi.mock("@comvi/locale-routing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@comvi/locale-routing")>();
   return {
@@ -18,18 +18,6 @@ vi.mock("@comvi/locale-routing", async (importOriginal) => {
     pageUrl: (...args: Parameters<typeof actual.pageUrl>) => {
       calls.pageUrl++;
       return actual.pageUrl(...args);
-    },
-  };
-});
-
-// A path off the map goes through the navigation helper, on the client's routing core.
-vi.mock("../src/routing/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/routing/core")>();
-  return {
-    ...actual,
-    formatUrl: (...args: Parameters<typeof actual.formatUrl>) => {
-      calls.coreFormatUrl++;
-      return actual.formatUrl(...args);
     },
   };
 });
@@ -125,9 +113,10 @@ describe("getAlternates with [param] pathnames", () => {
     "%s: a path off the map is each locale's helper URL once",
     (mode) => {
       const r = routing(mode);
-      calls.coreFormatUrl = 0;
+      // a path off the map goes through the engine's `formatUrl`, once per locale's URL
+      calls.formatUrl = 0;
       getAlternates(r, { locale: "de", href: "/elsewhere" });
-      expect(calls.coreFormatUrl).toBe(mode === "never" ? 1 : r.locales.length);
+      expect(calls.formatUrl).toBe(mode === "never" ? 1 : r.locales.length);
     },
   );
 });

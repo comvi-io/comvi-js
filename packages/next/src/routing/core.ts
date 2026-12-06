@@ -1,32 +1,43 @@
-import {
-  cleanPath,
-  encodePath,
-  encodeSegment,
-  finishUrl,
-  impliedLocale,
-  localeOf,
-  prefixUse,
-  routingError,
-  splitPathAndSuffix,
-  trimHref,
-} from "@comvi/locale-routing";
+import { finishUrl, impliedLocale, localeOf, prefixUse, routingError } from "@comvi/locale-routing";
 import type { Dest, DestOf } from "./context";
 import type { Routing } from "./types";
 
 declare const __DEV__: boolean;
 
 /**
- * The routing core of `@comvi/next`'s browser helpers: the shared engine's
- * resolver and URL writer (`resolvePath`, `pageUrl`, `formatUrl`, the parameter encoder) as the
- * browser runs them, on a map that was validated at build. Nothing here validates, ranks with
- * prose or reads domains data: the map's templates are read once per map object (no grammar
- * checks), the pattern lists are ranked by the engine's sort key, the errors are the engine's
- * codes (the sentence in development). The middleware keeps the engine; the oracle test
- * (`tests/core-oracle.test.ts`) holds this to the engine's answers, category by category.
- * Next's grammar only (`[...x]` one or more, `[[...x]]` zero or more); a URL is decoded and
- * answered in one locale.
+ * The routing core of `@comvi/next`'s browser helpers: the shared engine's reverse match
+ * (`resolvePath`, its fixed point included) and URL writer (`pageUrl`), run on a TABLE the
+ * engine computed at build (`browserTable`, written by `withComvi()` into the routing data):
+ * the map read, the templates parsed and the pattern lists ranked, so the browser only looks
+ * things up. The parameter checks and their codes run in development; production encodes
+ * what it is given. The oracle test (`tests/core-oracle.test.ts`) holds this to the engine's
+ * answers, category by category. Next's grammar only; a URL is decoded and answered in one
+ * locale.
  */
 
+/**
+ * A template: the fixed segments (an encoded literal, or `":" + name` for `[name]`), then the
+ * tail (1 `[[name]]`, 2 `[...name]`, 3 `[[...name]]`) and its name when there is one.
+ */
+export type TableTemplate = [fixed: string[], tail?: 0 | 1 | 2 | 3, name?: string];
+/**
+ * The table the browser reads: the engine's `BrowserTable` (written here, so a declaration
+ * names no private package; a test holds the two equal).
+ */
+export interface Table {
+  /** key → [the key's template, locale → the value's template or 0 (`false`), flags: 1 literal key, 2 outside i18n] */
+  P: Record<string, [TableTemplate, Record<string, TableTemplate | 0>, number]>;
+  /** encoded literal key → key */
+  K?: Record<string, string>;
+  /** locale → encoded literal value → key */
+  V?: Record<string, Record<string, string>>;
+  /** encoded literal value → its key, only where exactly one page has it */
+  O?: Record<string, string>;
+  /** namespace (`""` the keys, else a locale) → the pattern keys ranked; a locale whose list is the keys' is left out */
+  X?: Record<string, string[]>;
+  /** the fixed point's hop bound */
+  B: number;
+}
 /** Wire captures (bytes as they stand in a URL): a rest is a list of segments. */
 export type Captures = Readonly<Record<string, string | readonly string[]>>;
 /** A page identity: its key in `pathnames`, its captures. */
@@ -56,97 +67,16 @@ export type Resolved =
   | { readonly t: 1 | 2; readonly key: string; readonly captures: Captures }
   | undefined;
 
-/** A template: fixed segments (encoded literal, or `{ n }`), the tail (0, 2 `[...n]`, 3 `[[...n]]`). */
-interface Tpl {
-  f: (string | { n: string })[];
-  t: 0 | 2 | 3;
-  n: string;
-}
-interface Page {
-  k: Tpl;
-  /** locale → the value's template; `null` where the page is `false` */
-  v: Map<string, Tpl | null>;
-  /** outside i18n */
-  x?: 1;
-}
-/** The map, read: pages, the literal tables, the ranked pattern lists (built on first use). */
-export interface Table {
-  p: Map<string, Page>;
-  k: Map<string, string>;
-  l: Map<string, Map<string, string>>;
-  o: Map<string, Set<string>>;
-  x?: Map<string, [string, Tpl, number[]][]>;
-  b: number;
-}
+type Page = Table["P"][string];
 
-type Map_ = Readonly<Record<string, Readonly<Partial<Record<string, string | false>>> | false>>;
+const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
+/** An own property (the table is JSON: a map key never reaches the prototype). */
+export const at = <T>(o: Readonly<Record<string, T>> | undefined, n: string): T | undefined =>
+  o && own(o, n) ? o[n] : undefined;
 
-/** Tests only: the maps read so far (one per map object). Counted in development builds. */
-export const reads = { n: 0 };
-const tables = new WeakMap<object, Table>();
-
-/** A validated template: no grammar check. */
-function parse(path: string): Tpl {
-  const f: Tpl["f"] = [];
-  let t: Tpl["t"] = 0;
-  let n = "";
-  for (const s of path.split("/").slice(1)) {
-    const m = /^\[(\[)?(\.{3})?(\w+)\]\]?$/.exec(s);
-    if (!m) f.push(encodeSegment(s));
-    else if (m[2]) {
-      t = m[1] ? 3 : 2;
-      n = m[3]!;
-    } else f.push({ n: m[3]! });
-  }
-  return { f, t, n };
-}
-
-const isLiteral = (t: Tpl) => !t.t && t.f.every((s) => typeof s === "string");
-
-const add = (map: Map<string, Set<string>>, key: string, value: string) => {
-  let set = map.get(key);
-  if (!set) map.set(key, (set = new Set()));
-  set.add(value);
-};
-
-/** The map's table, read once per map object; `undefined` without a map or for an empty one. */
-export function tableOf(m: Map_ | undefined): Table | undefined {
-  if (!m) return;
-  let c = tables.get(m);
-  if (c) return c;
-  const keys = Object.keys(m);
-  if (!keys.length) return;
-  if (__DEV__) reads.n++;
-  c = { p: new Map(), k: new Map(), l: new Map(), o: new Map(), b: 1 };
-  let patterns = false;
-  for (const key of keys) {
-    const page: Page = { k: parse(key), v: new Map() };
-    c.p.set(key, page);
-    const literal = isLiteral(page.k);
-    if (literal) c.k.set(encodePath(key), key);
-    else {
-      patterns = true;
-      c.b++;
-    }
-    const byLocale = m[key];
-    if (byLocale === false) page.x = 1;
-    for (const locale in byLocale || {}) {
-      const value = (byLocale as Record<string, string | false>)[locale];
-      if (value === false) page.v.set(locale, null);
-      if (typeof value !== "string") continue;
-      page.v.set(locale, parse(value));
-      if (!literal) continue;
-      const encoded = encodePath(value);
-      let byValue = c.l.get(locale);
-      if (!byValue) c.l.set(locale, (byValue = new Map()));
-      byValue.set(encoded, key);
-      add(c.o, encoded, key);
-    }
-  }
-  if (patterns) c.x = new Map();
-  tables.set(m, c);
-  return c;
-}
+/** The table of a routing: the data `withComvi()` generated (`t`); none without `pathnames`. */
+export const tableOf = (routing: Routing | null | undefined): Table | undefined =>
+  routing ? (routing as { t?: Table }).t : undefined;
 
 interface Split {
   r: string[];
@@ -155,7 +85,7 @@ interface Split {
 }
 
 /** Leading slash required; `//` collapsed; one trailing slash ignored; root or a bad escape: none. */
-function split(path: string): Split | undefined {
+export function split(path: string): Split | undefined {
   if (path[0] !== "/") return;
   const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
   const body = collapsed.slice(1, collapsed.length > 1 && collapsed.endsWith("/") ? -1 : undefined);
@@ -170,91 +100,67 @@ function split(path: string): Split | undefined {
   return { r, e, k: "/" + e.join("/") };
 }
 
-function match(t: Tpl, s: Split): Record<string, string | string[]> | undefined {
-  const k = t.f.length;
+function match(t: TableTemplate, s: Split): Record<string, string | string[]> | undefined {
+  const f = t[0];
+  const tail = t[1] || 0;
+  const k = f.length;
   const len = s.r.length;
-  if (len < (t.t === 2 ? k + 1 : k) || (len > k && !t.t)) return;
+  if (len < (tail === 2 ? k + 1 : k) || (len > k && !tail)) return;
   const captures: Record<string, string | string[]> = Object.create(null);
   for (let i = 0; i < k; i++) {
-    const seg = t.f[i]!;
-    if (typeof seg === "string") {
-      if (seg !== s.e[i]) return;
-    } else captures[seg.n] = s.r[i]!;
+    const seg = f[i]!;
+    if (seg[0] === ":") captures[seg.slice(1)] = s.r[i]!;
+    else if (seg !== s.e[i]) return;
   }
-  if (len > k) captures[t.n] = s.r.slice(k);
+  if (len > k) captures[t[2]!] = s.r.slice(k);
   return captures;
 }
 
-const recordOf = (page: Page, locale: string): Tpl | undefined => {
-  const value = page.v.get(locale);
-  return value === null ? undefined : value || page.k;
+/** The page's record in a locale: its value, else its key; none where it is `false`. */
+const recordOf = (page: Page, locale: string): TableTemplate | undefined => {
+  const value = at(page[1], locale);
+  return value === 0 ? undefined : value || page[0];
 };
 
-/** The engine's sort key: literal 4, `[name]` 3, a catch-all 0, the end 1. */
-const rank = (t: Tpl) => [
-  ...t.f.map((s) => (typeof s === "string" ? 4 : 3)),
-  ...(t.t ? [0] : []),
-  1,
-];
-
-function ranked(a: number[], b: number[]): number {
-  for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return b[i]! - a[i]!;
-  return 0;
-}
-
-function patternsOf(c: Table, ns: string): [string, Tpl, number[]][] {
-  let list = c.x!.get(ns);
-  if (!list) {
-    list = [];
-    for (const [key, page] of c.p) {
-      const p = ns ? recordOf(page, ns) : page.k;
-      if (p && !isLiteral(p)) list.push([key, p, rank(p)]);
-    }
-    list.sort((a, b) => ranked(a[2], b[2]));
-    c.x!.set(ns, list);
-  }
-  return list;
-}
-
 /** The winner among one namespace's records (`""` the keys): a literal first, then the patterns by rank. */
-function winner(c: Table, ns: string, s: Split): PageRef | undefined {
+export function winner(c: Table, ns: string, s: Split): PageRef | undefined {
   let key: string | undefined;
   if (ns) {
-    key = c.l.get(ns)?.get(s.k);
-    const k = key === undefined ? c.k.get(s.k) : undefined;
-    if (k !== undefined && !c.p.get(k)!.v.has(ns)) key = k;
-  } else key = c.k.get(s.k);
+    key = at(at(c.V, ns), s.k);
+    const k = key === undefined ? at(c.K, s.k) : undefined;
+    if (k !== undefined && !own(c.P[k]![1], ns)) key = k;
+  } else key = at(c.K, s.k);
   if (key !== undefined) return { key, captures: {} };
-  if (c.x)
-    for (const [key, p] of patternsOf(c, ns)) {
-      const captures = match(p, s);
-      if (captures) return { key, captures };
+  if (c.X)
+    for (const k of at(c.X, ns) || c.X[""]!) {
+      const captures = match(ns ? recordOf(c.P[k]!, ns)! : c.P[k]![0], s);
+      if (captures) return { key: k, captures };
     }
 }
 
-const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n);
-
-function fill(t: Tpl, captures: Captures): string {
-  const at = (n: string) => (own(captures, n) ? captures[n] : undefined);
-  const out = t.f.map((s) => (typeof s === "string" ? s : (at(s.n) as string)));
-  const rest = t.t ? at(t.n) : undefined;
+function fill(t: TableTemplate, captures: Captures): string {
+  const out = t[0].map((s) => (s[0] === ":" ? (at(captures, s.slice(1)) as string) : s));
+  const rest = t[1] ? at(captures, t[2]!) : undefined;
   if (rest !== undefined) out.push(typeof rest === "string" ? rest : rest.join("/"));
   return "/" + out.join("/");
 }
 
 function pathOf(c: Table, ref: PageRef, locale: string): string | undefined {
-  const record = recordOf(c.p.get(ref.key)!, locale);
+  const record = recordOf(c.P[ref.key]!, locale);
   return record && fill(record, ref.captures);
 }
 
 /** Not `false` in `locale` (a page outside i18n is). */
 export const enabledIn = (c: Table, key: string, locale: string): boolean => {
-  const page = c.p.get(key);
-  return !!page && page.v.get(locale) !== null;
+  const page = at(c.P, key);
+  return !!page && at(page[1], locale) !== 0;
 };
 
 /** `false`, outside i18n. */
-export const outsideI18n = (c: Table, key: string): boolean => !!c.p.get(key)?.x;
+export const outsideI18n = (c: Table, key: string): boolean => !!((at(c.P, key)?.[2] ?? 0) & 2);
+
+/** The key filled with the captures. */
+export const canonicalOf = (c: Table, ref: PageRef): string => fill(c.P[ref.key]![0], ref.captures);
 
 /** The page's URL in `locale` (prefix-less) only where reading it there gives the same page. */
 function pathIn(c: Table, ref: PageRef, locale: string): string | undefined {
@@ -267,14 +173,10 @@ function pathIn(c: Table, ref: PageRef, locale: string): string | undefined {
     : undefined;
 }
 
-/** The key filled with the captures. */
-export const canonicalOf = (c: Table, ref: PageRef): string =>
-  fill(c.p.get(ref.key)!.k, ref.captures);
-
 /**
  * A URL read in `locale` (prefix off), moved to its fixed point: the locale's records, the keys
  * it displaces, the other locales of the shared unprefixed table (`unprefixed`), the unique
- * foreign literal.
+ * foreign literal. The fixed point depends on the URL's parameter values, so it runs here.
  */
 export function resolvePath(
   c: Table,
@@ -291,14 +193,14 @@ export function resolvePath(
     for (const other of unprefixed) if (other !== locale && (hit = winner(c, other, s))) break;
   }
   if (!hit) {
-    const owners = c.o.get(s.k);
-    if (!owners || owners.size !== 1) return;
-    hit = { key: [...owners][0]!, captures: {} };
+    const key = at(c.O, s.k);
+    if (key === undefined) return;
+    hit = { key, captures: {} };
     via = 3;
   }
   let known = via === 1;
-  for (let n = c.b; n-- > 0;) {
-    if (isLiteral(c.p.get(hit.key)!.k)) break;
+  for (let n = c.B; n-- > 0;) {
+    if (c.P[hit.key]![2] & 1) break;
     const canonical = split(canonicalOf(c, hit));
     const owner = canonical && winner(c, "", canonical);
     if (owner && owner.key !== hit.key) {
@@ -306,31 +208,21 @@ export function resolvePath(
       via = 2;
       known = false;
     }
-    if (known || c.p.get(hit.key)!.x) break;
-    const path = pathOf(c, hit, locale);
-    const localized = path && split(path);
+    if (known || c.P[hit.key]![2] & 2) break;
+    const p = pathOf(c, hit, locale);
+    const localized = p && split(p);
     const pub = localized && winner(c, locale, localized);
     if (!pub || pub.key === hit.key) break;
     hit = pub;
     via = 2;
     known = true;
   }
-  const page = c.p.get(hit.key)!;
-  return page.x
+  const page = c.P[hit.key]!;
+  return page[2] & 2
     ? { t: 2, key: hit.key, captures: hit.captures }
-    : page.v.get(locale) === null
+    : at(page[1], locale) === 0
       ? { t: 1, key: hit.key, captures: hit.captures }
       : { t: 0, key: hit.key, captures: hit.captures, via };
-}
-
-/** An href the app wrote: the keys, then a literal value of exactly one page. */
-export function resolveHref(c: Table, path: string): PageRef | undefined {
-  const s = split(path);
-  if (!s) return;
-  const hit = winner(c, "", s);
-  if (hit) return hit;
-  const owners = c.o.get(s.k);
-  return owners && owners.size === 1 ? { key: [...owners][0]!, captures: {} } : undefined;
 }
 
 /** The canonical path of a locale-free path in `locale` (trailing slash kept); off the map: `path`. */
@@ -341,71 +233,84 @@ export function toCanonical(c: Table | undefined, path: string, locale: string):
     : path;
 }
 
-/** Encode `params` into `out` (every parameter of the key, or, `all` false, the ones named). */
+/**
+ * Encode `params` into `out` (every parameter of the key, or, `all` false, the ones named).
+ * Development checks them with the engine's codes (`param_missing`, `param_kind`,
+ * `param_value`, `param_unknown`); production encodes what it is given (a best-effort URL).
+ */
 function encodeInto(
   c: Table,
   key: string,
-  params: object,
+  params: object | null | undefined,
   out: Record<string, string | readonly string[]>,
   all: boolean,
 ): void {
-  const t = c.p.get(key)!.k;
-  if (params == null) params = {};
-  const fail = (
-    code: "param_missing" | "param_value" | "param_kind" | "param_unknown",
-    detail: string,
-  ) => routingError("@comvi/next", code, '`pathname` "' + key + '"', detail);
-  const names: [string, number][] = t.f.flatMap((s) => (typeof s === "string" ? [] : [[s.n, 0]]));
-  if (t.t) names.push([t.n, t.t]);
-  if (!all)
-    for (const n in params)
-      if (own(params, n) && !names.some(([m]) => m === n))
-        throw fail(
-          "param_unknown",
-          __DEV__
-            ? ' ("' +
-                n +
-                '"; its parameters: ' +
-                (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
-                ")"
-            : "",
-        );
-  for (const [n, kind] of names) {
-    const v = own(params, n) ? (params as Record<string, unknown>)[n] : undefined;
+  const t = c.P[key]![0];
+  const given = (params || {}) as Record<string, unknown>;
+  const names: [string, number][] = [];
+  for (const s of t[0]) if (s[0] === ":") names.push([s.slice(1), 0]);
+  if (t[1]) names.push([t[2]!, t[1]]);
+  if (__DEV__) {
+    const fail = (
+      code: "param_missing" | "param_value" | "param_kind" | "param_unknown",
+      detail: string,
+    ) => routingError("@comvi/next", code, '`pathname` "' + key + '"', detail);
+    if (!all)
+      for (const n in given)
+        if (own(given, n) && !names.some(([m]) => m === n))
+          throw fail(
+            "param_unknown",
+            ' ("' +
+              n +
+              '"; its parameters: ' +
+              (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
+              ")",
+          );
+    for (const [n, kind] of names) {
+      const v = own(given, n) ? given[n] : undefined;
+      if (!all && v === undefined) continue;
+      if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
+        if (!(kind & 1)) throw fail("param_missing", ' "' + n + '"');
+        delete out[n];
+        continue;
+      }
+      const list = kind > 1;
+      const parts: unknown[] = Array.isArray(v)
+        ? Array.from(v, (x) => (x === undefined ? "" : x))
+        : [v];
+      if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
+        throw fail("param_kind", ' ("' + n + '")');
+      const bad = parts.find((x) => x === "" || x === "." || x === "..");
+      if (bad !== undefined)
+        throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")");
+      let encoded: string[];
+      try {
+        encoded = (parts as string[]).map(encodeURIComponent);
+      } catch {
+        throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")");
+      }
+      out[n] = list ? encoded : encoded[0]!;
+    }
+    return;
+  }
+  for (const [n] of names) {
+    const v = own(given, n) ? given[n] : undefined;
     if (!all && v === undefined) continue;
-    if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
-      if (!(kind & 1)) throw fail("param_missing", __DEV__ ? ' "' + n + '"' : "");
-      delete out[n];
-      continue;
-    }
-    const list = kind > 1;
-    const parts: unknown[] = Array.isArray(v)
-      ? Array.from(v, (x) => (x === undefined ? "" : x))
-      : [v];
-    if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
-      throw fail("param_kind", __DEV__ ? ' ("' + n + '")' : "");
-    const bad = parts.find((x) => x === "" || x === "." || x === "..");
-    if (bad !== undefined)
-      throw fail(
-        "param_value",
-        __DEV__ ? ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")" : "",
-      );
-    let encoded: string[];
-    try {
-      encoded = (parts as string[]).map(encodeURIComponent);
-    } catch {
-      throw fail(
-        "param_value",
-        __DEV__ ? ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")" : "",
-      );
-    }
-    out[n] = list ? encoded : encoded[0]!;
+    if (v == null || v === "" || (Array.isArray(v) && !v.length)) delete out[n];
+    else
+      try {
+        out[n] = Array.isArray(v)
+          ? v.map((x) => encodeURIComponent(x as string))
+          : encodeURIComponent(v as string);
+      } catch {
+        // a lone surrogate: the value is left out
+      }
   }
 }
 
-/** A template href: the page by its key, `params` encoded; `href_template` for a key not in the map. */
+/** A template href: the page by its key, `params` encoded; `href_template` (development) for a key not in the map. */
 export function templateRef(c: Table, pathname: string, params: ParamValues): PageRef {
-  if (!c.p.has(pathname))
+  if (__DEV__ && !at(c.P, pathname))
     throw routingError("@comvi/next", "href_template", '`pathname` "' + pathname + '"');
   const captures: Record<string, string | readonly string[]> = Object.create(null);
   encodeInto(c, pathname, params, captures, true);
@@ -427,14 +332,17 @@ export function localizedRef(
   return { key: ref.key, captures };
 }
 
-/** `values` without the locales {@link localizedRef} rejects, and those locales. Never throws. */
+/**
+ * `values` without the locales {@link localizedRef} rejects, and those locales. Never throws.
+ * Production checks nothing: every locale's values are used.
+ */
 export function usableValues(
   c: Table,
   ref: PageRef,
   values: LocaleValues | undefined,
 ): { values?: LocaleValues; bad: Set<string> } {
   const bad = new Set<string>();
-  if (!values) return { bad };
+  if (!values || !__DEV__) return { values, bad };
   const good: Record<string, ParamValues | undefined> = {};
   for (const l of Object.keys(values))
     try {
@@ -472,7 +380,15 @@ function urlPath(
   return [path, shape];
 }
 
-function pageHref(c: Table, r: Shape, ref: PageRef, locale: string, o: UrlOptions, rule: boolean) {
+/** The URL of a page identity in `locale`; `rule`: the engine's `pageUrl` (else its `formatUrl` of a written path). */
+export function pageHref(
+  c: Table,
+  r: Shape,
+  ref: PageRef,
+  locale: string,
+  o: UrlOptions,
+  rule: boolean,
+): string {
   const found = urlPath(
     c,
     r,
@@ -526,41 +442,4 @@ function samePage(a: PageRef, b: PageRef): boolean {
         : !!x && !!y && x.length === y.length && x.every((s, i) => s === y[i]);
     })
   );
-}
-
-/**
- * The URL of an href the app wrote (the engine's `formatUrl`): an external, `?`- or `#`-only
- * href unchanged; a path the map knows its page's URL; any other path prefixed; then the suffix
- * by the operation.
- */
-export function formatUrl(
-  c: Table | undefined,
-  r: Shape,
-  href: string,
-  locale: string,
-  o: UrlOptions = {},
-): string {
-  href = trimHref(href);
-  if (
-    /^[a-z][a-z0-9+.-]*:/i.test(href) ||
-    href.startsWith("//") ||
-    href[0] === "?" ||
-    href[0] === "#"
-  )
-    return href;
-  const parts = splitPathAndSuffix(href);
-  const pathname = cleanPath(parts.pathname);
-  const ref = c && resolveHref(c, pathname);
-  const url = ref
-    ? pageHref(
-        c!,
-        r,
-        ref,
-        locale,
-        { ...o, slash: pathname.length > 1 && pathname.endsWith("/") },
-        !!o.values,
-      )
-    : finishUrl(r, pathname, locale, o);
-  // the query and hash kept, dropped for SEO (the engine's `suffixFor` without a query parameter)
-  return url && url + (o.op === 2 ? "" : parts.suffix);
 }

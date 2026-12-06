@@ -41,8 +41,8 @@ export function LocaleParams({ value }: LocaleParamsProps): null {
   const locale = useLocale();
   const dest = useRoutingDest();
   // Development: the values are checked against the page's key where they are given (a
-  // missing, empty, `.`/`..` or wrongly shaped value, a name the key does not have). In
-  // production nothing throws: such a locale has no switch URL.
+  // missing, empty, `.`/`..` or wrongly shaped value, a name the key does not have). Production
+  // checks nothing: the switch writes a best-effort URL with the values given.
   if (__DEV__ && routing) {
     const page = currentPage(routing, pathname, locale, dest ? dest.unprefixed : undefined);
     unusableLocales(page.compiled, page.ref, page.rest, value, false);

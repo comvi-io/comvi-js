@@ -7,14 +7,7 @@ import type { ComponentProps, ReactElement, ReactNode, RefAttributes } from "rea
 import type { UrlObject } from "url";
 import type { HrefObject, HrefPathname } from "./types";
 import { useRoutingConfig, useRoutingDest } from "./context";
-import {
-  crossDomain,
-  isExternalObject,
-  isNoUrl,
-  localizeHref,
-  localizeUrlObject,
-  warnNoUrl,
-} from "./utils";
+import { crossDomain, isExternalObject, isNoUrl, linkHref, warnNoUrl } from "./utils";
 
 /** What the inert link drops besides `on*` handlers. */
 const INERT_DROPPED = new Set([
@@ -50,8 +43,9 @@ export interface LocalizedLinkProps<K extends string = string> extends Omit<
   "locale" | "href"
 > {
   /**
-   * A path (`"/about"`), Next's URL object, or a template (`{ pathname: "/blog/[slug]",
-   * params: { slug } }`, the routing rules). A string is always a concrete path.
+   * A key of `pathnames` or a path without a locale prefix (`"/about"`), or an object
+   * (`{ pathname: "/blog/[slug]", params: { slug }, query, hash }`: a bracketed key is a
+   * template). An external URL, a relative href and a localized URL go to Next as written.
    */
   href: string | HrefObject<K> | (UrlObject & { pathname?: null });
   /** Target locale (defaults to current locale) */
@@ -93,29 +87,19 @@ const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(function
   // a real request through the middleware, which would move the locale cookie
   // to that locale without a click.
   const isLocaleSwitch = targetLocale !== undefined && targetLocale !== currentLocale;
-  const hrefRouting = routing ?? undefined;
+  // The href contract (`./utils`): a key or `{ pathname: key, params, query, hash }`, its URL in
+  // the locale; anything else is handed to Next's link as written.
+  const localizedHref = linkHref(routing, href, locale, isLocaleSwitch ? 1 : 0, destOf);
 
-  const op = isLocaleSwitch ? 1 : 0;
-  const localizedHref =
-    typeof href === "string"
-      ? localizeHref(href, locale, hrefRouting, op, destOf)
-      : localizeUrlObject(href as UrlObject, locale, hrefRouting, op, destOf);
-
-  // No URL in this locale (`""`: its URL there is another page's, the core): the inert
-  // link: a plain `<a>` without `href` that does nothing when activated.
+  // No URL (`""`: a `javascript:` href, or a page whose URL in this locale is another page's):
+  // the inert link: a plain `<a>` without `href` that does nothing when activated.
   // Kept: children, `ref`, class, style and `aria-*`/`data-*`/global attributes; dropped:
   // every `on*` handler and the navigation props.
   // `href=""` is a path function's "no URL" (`useSwitchLocalePath`, `getPathname`): inert, with
   // or without a `locale` (as NuxtLink renders `to=""`, so both adapters agree).
-  const pathname = isNoUrl(href)
-    ? ""
-    : typeof localizedHref === "string"
-      ? localizedHref
-      : localizedHref.pathname;
-  if (pathname === "") {
-    // An object with an origin has no URL only for its protocol: no warning about another page.
-    if (!isNoUrl(href) && !isExternalObject(href))
-      warnNoUrl(routing, typeof href === "string" ? href : String(href.pathname), locale);
+  if (localizedHref === "") {
+    // An object with an origin has no URL only for its protocol: no warning (as before).
+    if (!isNoUrl(href) && !isExternalObject(href)) warnNoUrl(routing, href, locale);
     const kept: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(props))
       if (!/^on[A-Z]/.test(key) && !INERT_DROPPED.has(key)) kept[key] = value;

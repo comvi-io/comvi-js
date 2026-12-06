@@ -617,15 +617,27 @@ readable text (`/über-uns`, `/про-нас`) goes into the values.
 `<Link href="/blog/hello">`, `useLocalizedRouter()`, `getPathname()` (what
 `createGetPathname(routing)` returns: `export const getPathname = createGetPathname(routing)` in
 `src/i18n/navigation.ts`) and `getAlternates()` take a
-concrete path and return the locale's path: `/de/artikel/hello`. The path is the page's canonical
-path, or a slug without parameters that exactly one page has in some locale (`/über-uns`); another
-locale's path of a page with parameters (`/artikel/hello` from English) is not read as that page:
-it goes as written, and a development build warns. A leading locale code is stripped
-(`/en/about`); dot segments are resolved as a browser resolves them, `%2e%2e` included, and a
-leading run of slashes left after them is one slash, so `/..//evil.com` is `/de/evil.com` and no
-`..` leaves the locale's prefix; a relative href (`about`) is left to the browser.
-A string href is text: `[`and `]` in it are characters, never parameters. `usePathname()` returns
-the canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
+concrete path and return the locale's path: `/de/artikel/hello`. `usePathname()` returns the
+canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
+
+### The `<Link>` contract
+
+`<Link>`, `useLocalizedRouter()` and `getPathname()` take what next-intl's take:
+
+- a key of `pathnames` or a path without a locale prefix (`"/about"`, `"/blog/hello"`, with its
+  query and hash): the page's path in the link's locale;
+- `{ pathname, params, query, hash }`: a `pathname` that is a key with brackets is a template
+  (below); `query` and `hash` are written by Next.js (`{ q: "a b" }` is `?q=a+b`);
+- anything else goes to Next.js as written: an external URL, a relative href (`about`), an href
+  that does not start with `/`, and a URL that already has a locale's prefix (`/de/über-uns`).
+  A development build warns when that prefix is another locale's than the link's, and when a
+  path is another locale's path of a page (`/über-uns` from English is prefixed as written).
+
+A `javascript:` href, a string or an object, has no URL: `<Link>` renders the inert link and the
+router does nothing. Dot segments are resolved as a browser resolves them, `%2e%2e` included, and
+a leading run of slashes left after them is one slash, so `/..//evil.com` is `/de/evil.com` and no
+`..` leaves the locale's prefix. A string href is text: `[` and `]` in it are characters, never
+parameters.
 
 The middleware rewrites `/de/artikel/hello` to the page's folder and redirects `/de/blog/hello`
 there, once: when a static page owns the canonical path (`/news/sale` beside `/news/[id]` → de
@@ -737,9 +749,11 @@ export function PostLink({ slug }: { slug: string }) {
 Only a `pathname` that is a key of `pathnames` with brackets is a template. Any other pathname,
 brackets included (`{ pathname: usePathname() }` on `/files/[x]`), and every string href stay a
 concrete path: brackets in them are characters, and a development build warns once for a
-bracketed pathname that is not a key. A `pathname` with its own `?`/`#` part, `query` or `search`,
-and `hash` combine the same way in all four APIs, and one trailing slash is kept. A missing,
-empty, `.`/`..` or wrongly shaped value throws `param_missing`, `param_value` or `param_kind`.
+bracketed pathname that is not a key. An object's `pathname` is path text (a `?` or `#` in it
+is encoded); `query` or `search` and `hash` combine the same way in all four APIs, and one
+trailing slash is kept. In development a missing, empty, `.`/`..` or wrongly shaped value throws
+`param_missing`, `param_value` or `param_kind`; a production build does not check values, and
+gives `""` (no URL) for a missing one.
 
 An object href with a `protocol`, `host` or `hostname` is external and is not localized: `http` or
 `https` gives a link to that URL; any other protocol (`mailto`, `javascript`, `data`) is no URL,
@@ -813,20 +827,22 @@ URL in that locale (or for a locale outside `locales`), which `<Link>` renders a
 `redirect` throws `no_url`, so a switch path passed on never becomes the home page. Write the root
 as `"/"`. The current query is kept as it is, a `localeDetection.queryParam` included
 (`?lang=en` stays on the `de` URL: the middleware's option does not reach the browser); the
-prefix wins over the query, so the page is in the right locale. `<Link locale>` reads a path written with a locale's prefix in that locale,
-so the switch URL goes as it is and the click records the locale. For the same reason a
-switcher built as `<Link href={usePathname()} locale>` reads a page whose path starts with a
-locale code (`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) as that
-locale's page `/help`; `useSwitchLocalePath()` reads the page itself (and gives `""` where the
-middleware would read its first segment as a prefix). The values belong to the page
+prefix wins over the query, so the page is in the right locale. `<Link locale>` hands a URL
+that already has a locale's prefix to Next.js as written, so the switch URL goes as it is and the
+click records the locale. For the same reason a switcher built as
+`<Link href={usePathname()} locale>` hands a page whose path starts with a locale code
+(`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) over as written;
+`useSwitchLocalePath()` reads the page itself (and gives `""` where the middleware would read its
+first segment as a prefix). The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
 the last mounted wins whole. Values that cannot
 make a URL are reported where they are given: in development `<LocaleParams>` and
 `getAlternates()` throw (`param_unknown` for a name the page's key does not have, mapped page or
 not; `param_missing` for an empty string; `param_value` for `.` or `..`; `param_kind` for a list
-where one value goes, or the reverse); in production nothing throws, and that locale has no URL
-(`switchLocalePath()` returns `""`, `getAlternates()` leaves it out). A post without a slug in a
+where one value goes, or the reverse); in production nothing throws: `getAlternates()` leaves
+that locale out, and `switchLocalePath()` does not check the values (it writes the URL they make,
+`""` for an empty one). A post without a slug in a
 locale (a CMS entry not translated yet): omit that locale's entry, or leave the value
 `undefined` to keep the current one; an empty string is an error in development and no URL in
 production.

@@ -5,6 +5,7 @@ import { extractLocaleFromPath, normalizeLocaleCookie } from "@comvi/locale-rout
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
 import { defineRouting } from "./defineRouting";
 import { makeRouting } from "./makeRouting";
+import { withTable } from "./table";
 import { writeLocaleCookie } from "./localeSwitch";
 import { basePath } from "./headers";
 
@@ -276,11 +277,14 @@ function sameMap(routing: RoutingConfig): RoutingConfig {
 
 export function RoutingProvider({ routing, dest, locale, children }: RoutingProviderProps) {
   // The routing `withComvi()` generated was checked at build (the server's `defineRouting`): a
-  // production build only normalizes it; a development build checks it again, with the prose.
-  const value = useMemo(
-    () => (__DEV__ ? defineRouting(sameMap(routing)) : makeRouting(sameMap(routing))),
-    [routing],
-  );
+  // production build only normalizes it and reads the table it carries (`t`, the engine's,
+  // computed at build); a development build checks it again, with the prose, and computes the
+  // table from the map with the engine.
+  const value = useMemo(() => {
+    if (!__DEV__) return makeRouting(sameMap(routing));
+    const { t: _table, ...config } = routing as RoutingConfig & { t?: unknown };
+    return withTable(defineRouting(sameMap(config)));
+  }, [routing]);
   const json = dest && JSON.stringify(dest);
   const destination = useMemo<RoutingDest | null>(() => {
     if (!json) return null;

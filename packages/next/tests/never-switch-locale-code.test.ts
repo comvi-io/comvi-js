@@ -6,7 +6,7 @@
  */
 import { expect, it } from "vitest";
 import { defineRouting } from "../src/routing/defineRouting";
-import { urlOf } from "../src/routing/utils";
+import { urlOf } from "./helpers/table";
 
 it('never: a named switch to de of /[section]/help with section de is ""', () => {
   const routing = defineRouting({

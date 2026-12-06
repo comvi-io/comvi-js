@@ -3564,3 +3564,23 @@ locale prefix once. Gzip baseline → measured, budget = `ceil(measured × 1.05)
 
 Other rows within ±2 B of their baselines (`fw-next-client-map` 11,157, no `<Link>` in its
 graph); `fw-nuxt-module` and `fw-next-server-default-loader` left as in the lot 2 section.
+
+## 2026-12-06 — Link contract (`feat/next-routing-navigation`), Node v24.22.1
+
+`<Link>`, the router and `getPathname()` take next-intl's href contract (a key or
+`{ pathname, params, query, hash }`; anything else goes to Next as written), and the browser
+reads the table `withComvi()` precomputes (`browserTable` of the engine, `t` in
+`.comvi/routing.js`) in place of parsing the map. Gzip baseline → measured, budget =
+`ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                      | Baseline | Measured | Budget before | Budget |
+| ------------------------ | -------: | -------: | ------------: | -----: |
+| `fw-next-client-map`     |   11,158 |   10,380 |        11,716 | 10,899 |
+| `fw-next-client-domains` |   13,150 |   11,587 |        13,808 | 12,167 |
+| `fw-next-plugin-node`    |   13,882 |   14,908 |        14,577 | 15,654 |
+
+The map row's marker moves from `"param_unknown"` (a template and value check, now
+development-only) to `.X[""]`, the core's read of the table's pattern keys: present in
+`fw-next-client-map`, and added to the absent text of `fw-next-client-default`. Moved but not
+re-baselined: `fw-nuxt-module` 35,017 and `fw-next-server-default-loader` 6,581, as in the lot 2
+section; other rows within ±4 B of their baselines (base drift).

@@ -425,6 +425,69 @@ function patternsOf(c: Compiled, ns: string): Pattern[] {
   return list;
 }
 
+/**
+ * A browser's template: the fixed segments (an encoded literal, or `":" + name` for `[name]`;
+ * an encoded literal never holds a `:`), then the tail and its name when there is one.
+ */
+export type TableTemplate = [fixed: string[], tail?: Tail, name?: string];
+/**
+ * A compiled map as JSON, for a browser that only looks things up (`@comvi/next`'s client
+ * core): what {@link compilePathnames} reads from the map and the ranked lists it would build,
+ * computed once at build time by the engine itself. Next's grammar.
+ */
+export interface BrowserTable {
+  /** key → [the key's template, locale → the value's template or 0 (`false`), flags: 1 literal key, 2 outside i18n] */
+  P: Record<string, [TableTemplate, Record<string, TableTemplate | 0>, number]>;
+  /** encoded literal key → key */
+  K?: Record<string, string>;
+  /** locale → encoded literal value → key */
+  V?: Record<string, Record<string, string>>;
+  /** encoded literal value → its key, only where exactly one page has it */
+  O?: Record<string, string>;
+  /** namespace (`""` the keys, else a locale) → the pattern keys ranked; a locale whose list is the keys' is left out */
+  X?: Record<string, string[]>;
+  /** the fixed point's hop bound */
+  B: number;
+}
+
+const tableTemplate = (t: Template): TableTemplate => {
+  const f = t.f.map((s) => (typeof s === "string" ? s : ":" + s.n));
+  return t.t ? [f, t.t, t.n] : [f];
+};
+
+/**
+ * The browser's table of a validated map (Next's grammar) for `locales`; `undefined` for no
+ * map or an empty one. Build-time and server work: the client reads it as data.
+ */
+export function browserTable(
+  p: PathnamesMap | undefined,
+  locales: readonly string[],
+): BrowserTable | undefined {
+  const c = compilePathnames(p, false) as never as Compiled | undefined;
+  if (!c) return undefined;
+  const P: BrowserTable["P"] = {};
+  for (const [key, page] of c.p) {
+    const v: Record<string, TableTemplate | 0> = {};
+    for (const [l, t] of page.v) v[l] = t === null ? 0 : tableTemplate(t);
+    P[key] = [tableTemplate(page.k), v, (isLiteral(page.k) ? 1 : 0) | (page.x ? 2 : 0)];
+  }
+  const table: BrowserTable = { P, B: c.b };
+  if (c.k.size) table.K = Object.fromEntries(c.k);
+  if (c.l.size) table.V = Object.fromEntries([...c.l].map(([l, m]) => [l, Object.fromEntries(m)]));
+  const O = [...c.o].filter(([, owners]) => owners.size === 1);
+  if (O.length) table.O = Object.fromEntries(O.map(([value, owners]) => [value, [...owners][0]!]));
+  if (c.x) {
+    const keys = patternsOf(c, "").map((x) => x.key);
+    const X: Record<string, string[]> = { "": keys };
+    for (const l of locales) {
+      const list = patternsOf(c, l).map((x) => x.key);
+      if (list.join("\n") !== keys.join("\n")) X[l] = list;
+    }
+    table.X = X;
+  }
+  return table;
+}
+
 interface Hit {
   key: string;
   captures: Captures;

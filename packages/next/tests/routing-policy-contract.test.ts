@@ -28,6 +28,7 @@ import { alternateLinks, createMiddleware } from "../src/middleware";
 import { domains } from "../src/routing/domains";
 import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
+import { withTable } from "./helpers/table";
 // The server provider renders this client reference for a routing with a map: the cookie rule.
 import "../src/client/MapCookieRule";
 import { isAppNavigation } from "../src/routing/localeSwitch";
@@ -248,16 +249,19 @@ function respond(
     cookie = extractLocaleFromPath(req.path, result.config.locales, prefixes) ?? null;
   }
   if (kind === "client" && result.status === 200 && cookie === null) {
-    // What the routing provider writes in the browser once the page has landed.
+    // What the routing provider writes in the browser once the page has landed (its routing
+    // carries the map's table).
     const { locales, defaultLocale, localePrefix, localeCookie } = result.config;
-    const routing: Routing = defineRouting({
-      locales,
-      defaultLocale,
-      localePrefix: localePrefix as Routing["localePrefix"],
-      localeCookie,
-      ...(settings.pathnames ? { pathnames: settings.pathnames } : {}),
-      ...(settings.localePrefixes ? { localePrefixes: settings.localePrefixes } : {}),
-    } as Parameters<typeof defineRouting>[0]);
+    const routing: Routing = withTable(
+      defineRouting({
+        locales,
+        defaultLocale,
+        localePrefix: localePrefix as Routing["localePrefix"],
+        localeCookie,
+        ...(settings.pathnames ? { pathnames: settings.pathnames } : {}),
+        ...(settings.localePrefixes ? { localePrefixes: settings.localePrefixes } : {}),
+      } as Parameters<typeof defineRouting>[0]),
+    );
     const previous = from
       ? (run(settings, { ...req, path: from }).locale ?? undefined)
       : (expected.locale ?? undefined);

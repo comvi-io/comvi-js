@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { formatUrl } from "next/dist/shared/lib/router/utils/format-url.js";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
-import { urlOf } from "../src/routing/utils";
+import { urlOf } from "./helpers/table";
 import type { HrefObject } from "../src/routing/types";
 
 const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });

@@ -12,7 +12,7 @@ import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting } from "../src/routing/defineRouting";
 import { usePathname, useSwitchLocalePath } from "../src/routing/hooks";
 import { pathWithoutLocale } from "../src/routing/utils";
-import { currentPage } from "../src/routing/switch";
+import { currentPage } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nav = vi.hoisted(() => ({ pathname: "/" }));

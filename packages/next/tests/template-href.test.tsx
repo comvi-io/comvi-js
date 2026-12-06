@@ -97,7 +97,8 @@ describe("getPathname with a template href", () => {
           hash: "top",
         },
       }),
-    ).toBe("/de/artikel/x?a=1&a=2&b=c%20d#top");
+      // 0.8: the query as Next formats it (`URLSearchParams`: a space is `+`)
+    ).toBe("/de/artikel/x?a=1&a=2&b=c+d#top");
     expect(
       getPathname({ locale: "de", href: { pathname: "/blog/[slug]/", params: { slug: "x" } } }),
     ).toBe("/de/artikel/x/");

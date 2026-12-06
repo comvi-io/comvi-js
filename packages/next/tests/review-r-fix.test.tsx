@@ -12,8 +12,7 @@ import { cookieAfterNavigation } from "../src/routing/context";
 // The server provider renders this client reference for a routing with a map: the cookie rule.
 import "../src/client/MapCookieRule";
 import { domains } from "../src/routing/domains";
-import { urlOf } from "../src/routing/utils";
-import { switchLocalePath } from "../src/routing/switch";
+import { switchLocalePath, urlOf, withTable } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 
 describe("B1 (R2b S1): the switcher keeps the locale-code rule", () => {
@@ -180,12 +179,15 @@ describe("owner 02.12: the plugins are calls, domains() like alternateLinks(); r
 });
 
 describe("owner 02.12 + orchestrator: the client's record of a landed navigation follows the core's cookie rule", () => {
-  const routing = defineRouting({
-    locales: ["en", "de", "uk"],
-    defaultLocale: "en",
-    localePrefix: "always",
-    pathnames: { "/about": { de: false, uk: "/pro-nas" }, "/contact": { de: "/kontakt" } },
-  } as RoutingConfig);
+  // the routing as the provider holds it: with its table
+  const routing = withTable(
+    defineRouting({
+      locales: ["en", "de", "uk"],
+      defaultLocale: "en",
+      localePrefix: "always",
+      pathnames: { "/about": { de: false, uk: "/pro-nas" }, "/contact": { de: "/kontakt" } },
+    } as RoutingConfig),
+  );
   it("cookie de, on /en/about, a switch to uk (the same page, another locale): uk is recorded", () => {
     expect(cookieAfterNavigation(routing, "en", "uk", "/uk/pro-nas", "/en/about", "de")).toBe("uk");
   });

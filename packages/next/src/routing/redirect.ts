@@ -4,6 +4,7 @@
 import { redirect as nextRedirect } from "next/navigation";
 import { requireUrl, routingError } from "@comvi/locale-routing";
 import type { Href, HrefPathname, Routing } from "./types";
+import { withTable } from "./table";
 import { helperDestOf, urlOf } from "./utils";
 
 /**
@@ -53,7 +54,8 @@ export interface RedirectOptions<T extends string = string, K extends string = s
  * export const { redirect } = createRedirect(routing);
  * ```
  */
-export function createRedirect<T extends string>(routing: Routing<T>) {
+export function createRedirect<T extends string>(config: Routing<T>) {
+  const routing = withTable(config);
   return {
     redirect<K extends HrefPathname = string>(
       { href, locale, forcePrefix, domain }: RedirectOptions<T, K>,
@@ -67,9 +69,7 @@ export function createRedirect<T extends string>(routing: Routing<T>) {
         );
       // `""` and `{ pathname: "" }` are "no URL" in `urlOf`: `no_url` below.
       const destOf = helperDestOf(routing, domain);
-      const url = forcePrefix
-        ? urlOf(routing, href, locale, 1, undefined, destOf)
-        : urlOf(routing, href, locale, 0, undefined, destOf);
+      const url = urlOf(routing, href, locale, forcePrefix ? 1 : 0, destOf);
       // The href is not printed: a refused one may carry an address or a token.
       return nextRedirect(
         requireUrl("@comvi/next", url, "`redirect` href in " + JSON.stringify(locale)),

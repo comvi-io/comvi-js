@@ -31,9 +31,9 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
       ? undefined
       : currentPage(routing, previousPath, previous, unprefixed);
   const entry = from && given.find((e) => e.pathname === from.rest);
-  // Only the values the core accepts (in production `<LocaleParams>` reports none), never a
-  // throw in this effect. A locale whose value is unusable has no switch URL (`""`) on the page
-  // being left, so a landing in it is no switch.
+  // Only the values the core accepts, never a throw in this effect (development: a locale whose
+  // value is unusable has no switch URL on the page being left, so a landing in it is no switch;
+  // production checks nothing and uses every value, as its switch does).
   const usable =
     entry && compiled && from.ref
       ? usableValues(compiled, from.ref, entry.value as LocaleValues)

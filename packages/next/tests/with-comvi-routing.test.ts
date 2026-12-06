@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe("withComvi(): the routing module", () => {
-  it("i18n/routing.ts → .comvi/routing.js: the routing as data, its map as written, no `use`", () => {
+  it("i18n/routing.ts → .comvi/routing.js: the routing as data, its map as written and its table, no `use`", () => {
     const root = project({
       "i18n/routing.ts": routingFile(
         `{ "/parcels": { uk: "/posylky" }, "/parcels/[id]": { uk: "/posylky/[id]" } }`,
@@ -57,7 +57,9 @@ describe("withComvi(): the routing module", () => {
 
     expect(read(root)).toBe(
       HEADER +
-        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","pathnames":{"/parcels":{"uk":"/posylky"},"/parcels/[id]":{"uk":"/posylky/[id]"}}};\n',
+        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","pathnames":{"/parcels":{"uk":"/posylky"},"/parcels/[id]":{"uk":"/posylky/[id]"}},' +
+        // the table the browser reads (`t`): the engine's map read, templates and ranked patterns
+        '"t":{"P":{"/parcels":[[["parcels"]],{"uk":[["posylky"]]},1],"/parcels/[id]":[[["parcels",":id"]],{"uk":[["posylky",":id"]]},0]},"B":2,"K":{"/parcels":"/parcels"},"V":{"uk":{"/posylky":"/parcels"}},"O":{"/posylky":"/parcels"},"X":{"":["/parcels/[id]"]}}};\n',
     );
   });
 

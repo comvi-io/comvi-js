@@ -14,6 +14,7 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { Link, useLocalizedRouter } from "../src/navigation";
 import type { HrefObject, RoutingConfig } from "../src/routing/types";
+import { formatUrl } from "next/dist/shared/lib/router/utils/format-url.js";
 
 vi.mock("next/link", async () => {
   const react = await import("react");
@@ -60,13 +61,23 @@ describe("an origin named by hostname is an origin, as one named by host", () =>
   it.each([
     ["with a protocol", byHost, byHostname],
     ["without a protocol", bareHost, bare],
-  ])("<Link> renders { hostname } as it renders { host } (%s)", (_, host, hostname) => {
-    const { unmount } = render(<Link href={host}>x</Link>, { wrapper });
-    const one = screen.getByText("x").outerHTML;
-    unmount();
-    render(<Link href={hostname}>x</Link>, { wrapper });
-    expect(screen.getByText("x").outerHTML).toBe(one);
-  });
+  ])(
+    "<Link> hands { hostname } to Next as it hands { host }: one URL (%s)",
+    (_, host, hostname) => {
+      const given = (href: HrefObject) => {
+        const { unmount } = render(<Link href={href}>x</Link>, { wrapper });
+        const value = JSON.parse(screen.getByText("x").dataset.nextLink!) as HrefObject;
+        unmount();
+        return value;
+      };
+
+      const one = given(host);
+      const other = given(hostname);
+
+      expect(other).toEqual(hostname);
+      expect(formatUrl(other)).toBe(formatUrl(one));
+    },
+  );
 
   it("push() of { hostname } goes through the router as { host } does", () => {
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});

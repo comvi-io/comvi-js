@@ -106,8 +106,8 @@ describe("D.7: <Link> (current locale de, default en, as-needed)", () => {
     ["/news/7", "/de/neu/7"],
     // The canonical owner: `/news/sale` is its own page, not the news item `sale`.
     ["/news/sale", "/de/rabatt"],
-    // A literal slug of exactly one page, in any locale, is that page.
-    ["/a-propos", "/de/ueber-uns"],
+    // 0.8: another locale's slug is no key: prefixed as written (a development warning).
+    ["/a-propos", "/de/a-propos"],
     // `/info` belongs to two pages in two locales: as written, only prefixed.
     ["/info", "/de/info"],
     // Off the map: as written.
@@ -119,9 +119,9 @@ describe("D.7: <Link> (current locale de, default en, as-needed)", () => {
     expect(linkHref(<Link href={href}>x</Link>).href).toBe(expected);
   });
 
-  it("<Link href='/ueber-uns' locale='fr'>: /fr/a-propos, a switch: not prefetched, the click records fr", () => {
+  it("<Link href='/about' locale='fr'>: /fr/a-propos, a switch: not prefetched, the click records fr", () => {
     const { href, prefetch, anchor } = linkHref(
-      <Link href="/ueber-uns" locale="fr">
+      <Link href="/about" locale="fr">
         x
       </Link>,
     );

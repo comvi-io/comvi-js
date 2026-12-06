@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
-import { getCanonicalPathname, localizeHref } from "../src/routing/utils";
+import { getCanonicalPathname, urlOf } from "./helpers/table";
 
 const hit = (middleware: ReturnType<typeof createMiddleware>, path: string) => {
   const response = middleware(new NextRequest(`https://example.com${path}`));
@@ -110,12 +110,12 @@ describe("2.3: readable config, one encoded comparison form, encoded output", ()
     expect(hit(middleware, "/de/about").location).toBe("https://example.com/de/%C3%BCber-uns");
   });
 
-  it("getPathname, localizeHref and getCanonicalPathname agree on the encoded form", () => {
+  it("getPathname, urlOf and getCanonicalPathname agree on the encoded form", () => {
     expect(getPathname({ locale: "de", href: "/about" })).toBe("/de/%C3%BCber-uns");
     expect(getPathname({ locale: "uk", href: "/about" })).toBe(
       "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81",
     );
-    expect(localizeHref("/about", "uk", routing)).toBe("/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81");
+    expect(urlOf(routing, "/about", "uk")).toBe("/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81");
     // Readable or encoded, a slug resolves to its page.
     expect(getCanonicalPathname("/über-uns", routing, "de")).toBe("/about");
     expect(getCanonicalPathname("/%C3%BCber-uns", routing, "de")).toBe("/about");
@@ -140,16 +140,22 @@ describe("2.3: readable config, one encoded comparison form, encoded output", ()
 describe("a generated internal target stays same-origin (review item 2)", () => {
   const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en" });
 
+  // 0.8: a path written with a locale's prefix that is not clean (a backslash) is no localized
+  // URL: it is cleaned (a backslash is text, `%5C`) and prefixed as any other path.
   it.each([
-    ["/en/\\evil.com", "en", "/evil.com"],
-    ["/en/\\\\evil.com", "en", "/evil.com"],
-    ["/en//\\evil.com", "en", "/evil.com"],
-    ["/de/\\evil.com", "de", "/de/evil.com"],
-  ])("localizeHref(%j, %j) -> %j", (href, locale, expected) => {
-    expect(localizeHref(href, locale, routing)).toBe(expected);
+    ["/en/\\evil.com", "en", "/en/%5Cevil.com"],
+    ["/en/\\\\evil.com", "en", "/en/%5C%5Cevil.com"],
+    ["/en//\\evil.com", "en", "/en//%5Cevil.com"],
+    ["/de/\\evil.com", "de", "/de/de/%5Cevil.com"],
+    ["/\\evil.com", "de", "/de/evil.com"],
+  ])("urlOf(routing, %j, %j) -> %j", (href, locale, expected) => {
+    const url = urlOf(routing, href, locale);
+
+    expect(url).toBe(expected);
+    expect(new URL(url, "https://example.com").origin).toBe("https://example.com");
   });
 
   it("an encoded slash is segment data: it is neither decoded nor collapsed", () => {
-    expect(localizeHref("/en/a%2Fb", "de", routing)).toBe("/de/a%2Fb");
+    expect(urlOf(routing, "/a%2Fb", "de")).toBe("/de/a%2Fb");
   });
 });

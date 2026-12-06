@@ -1,20 +1,18 @@
 import {
   collectAlternates,
-  compilePathnames,
   hasPrefixes,
   oneLocalePerUrl,
   routingDest,
   splitPathAndSuffix,
   templateRef,
-  type PathnamesMap,
+  type CompiledPathnames,
   type PluginRouting,
 } from "@comvi/locale-routing";
 import { basePath, helperProtocol } from "./headers";
 import type { GetPathnameOptions } from "./defineRouting";
-import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import { hrefOf, isExternalObject, isNoUrl, objectParts, templateKey } from "./utils";
-import { alternatesWith, pageAlternates } from "./engine";
-import { unusableLocales } from "./switch";
+import type { HrefObject, HrefPathname, LocaleParamsValue, Routing } from "./types";
+import { isExternalObject, isNoUrl } from "./utils";
+import { alternatesWith, compiledOf, pageAlternates, seoHref, unusableLocales } from "./engine";
 
 declare const __DEV__: boolean;
 
@@ -73,10 +71,10 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     if (isExternalObject(href)) return {};
     // The one normalization of an object href; a template only for a
     // bracketed key of the map.
-    const { pathname } = objectParts(href);
+    const pathname = objectPath(href);
     const key = templateKey(routing, href);
     if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
-    const compiled = compilePathnames(routing.pathnames as PathnamesMap, false)!;
+    const compiled = compiledOf(routing) as CompiledPathnames;
     const found = alternatesWith(
       routing,
       compiled,
@@ -109,13 +107,55 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // A path off the map: each locale's SEO URL once (no query, no hash). It has no parameters:
   // a translated value for it is `param_unknown` (thrown in development, the locale left out
   // in production).
-  const bad = unusableLocales(undefined, undefined, href, params, false);
+  const bad = unusableLocales(undefined, undefined, href, params);
   return oneLocalePerUrl(
-    collect(routing, locale, langs, (l) =>
-      bad.has(l) ? "" : hrefOf(routing, href, l, 2, undefined, destOf),
-    ),
+    collect(routing, locale, langs, (l) => (bad.has(l) ? "" : seoHref(routing, href, l, destOf))),
     destOf,
   );
+}
+
+/**
+ * The path of an object href: its `pathname` without its own `?`/`#` part (only the end of the
+ * WHOLE href is trimmed, as a URL parser trims its input: before an appended query or hash the
+ * pathname's own last characters are inside the URL).
+ */
+function objectPath(href: {
+  pathname?: string | null;
+  query?: HrefObject["query"];
+  search?: string | null;
+  hash?: string | null;
+}): string {
+  const query = href.query;
+  const follows =
+    (query != null
+      ? typeof query === "string"
+        ? !!query.replace(/^\?/, "")
+        : Object.values(query).some((v) =>
+            (Array.isArray(v) ? v : [v]).some((x) => x !== undefined && x !== null),
+          )
+      : typeof href.search === "string" && !!href.search.replace(/^\?/, "")) || !!href.hash;
+  return splitPathAndSuffix((href.pathname || "") + (follows ? "#x" : "")).pathname;
+}
+
+/**
+ * The template key of an object href: its `pathname`, the suffix and one trailing slash off,
+ * when that is a KEY of `pathnames` with a bracket. Anything else is a concrete path, brackets
+ * included, and an app without `pathnames` has no templates; a development build warns once for
+ * a bracketed pathname that is not a key.
+ */
+const warned = new Set<string>();
+function templateKey(routing: Routing, href: { pathname?: string | null }): string | undefined {
+  if (typeof href.pathname !== "string" || !href.pathname.includes("[")) return;
+  const { pathname } = splitPathAndSuffix(href.pathname);
+  const key = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const map = routing.pathnames;
+  if (map && key.includes("[") && Object.prototype.hasOwnProperty.call(map, key)) return key;
+  if (__DEV__ && !warned.has(`[${pathname}`)) {
+    warned.add(`[${pathname}`);
+    console.warn(
+      `[@comvi/next] \`pathname\` "${pathname}" is not a key of \`pathnames\`: treated as a literal path.`,
+    );
+  }
 }
 
 function withSlash({ canonical, languages }: Alternates): Alternates {

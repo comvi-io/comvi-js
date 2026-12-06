@@ -5,14 +5,16 @@ import DATA from "@comvi/next/routing-data";
 import { I18nProvider as Base, type BoundaryProps } from "../client/I18nProvider";
 import { RoutingProvider, type DestTable } from "./context";
 import type { RoutingConfig } from "./types";
+import type { Table } from "./core";
 
 /**
  * What `withComvi()` writes into the app's `.comvi/routing.js` (aliased as
  * `@comvi/next/routing-data`): the routing of `i18n/routing.ts` as data, without `use` (its
  * plugins are functions) and `domains` (the server hands the request's destinations over); no
- * `pathnames` for an empty map. The routing core (`./core`) reads the map as it stands.
+ * `pathnames` for an empty map; `t`, the map's table (the engine's `browserTable`), which the
+ * production browser's routing core (`./core`) reads in place of the map.
  */
-export type RoutingData = Omit<RoutingConfig, "use" | "domains">;
+export type RoutingData = Omit<RoutingConfig, "use" | "domains"> & { t?: Table };
 
 /** The routing of the generated module, in the shape the browser's routing provider reads. */
 const fromData = (data: RoutingData): RoutingConfig => ({

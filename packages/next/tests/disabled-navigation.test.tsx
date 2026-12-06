@@ -103,10 +103,17 @@ const wrap =
   );
 
 describe("a locale where the page is false", () => {
+  it("0.8: another locale's slug is no key: prefixed as written, with the development warning", () => {
+    const getPathname = createGetPathname(defineRouting(MAP));
+
+    expect(getPathname({ locale: "de", href: "/a-propos" })).toBe("/de/a-propos");
+    expect(warn.mock.calls.flat().join("\n")).toContain('"/a-propos" is the "fr" path');
+    warn.mockClear();
+  });
+
   it('getPathname: "" for de, the URL elsewhere', () => {
     const getPathname = createGetPathname(defineRouting(MAP));
     expect(getPathname({ locale: "de", href: "/about" })).toBe("");
-    expect(getPathname({ locale: "de", href: "/a-propos" })).toBe("");
     expect(getPathname({ locale: "fr", href: "/about" })).toBe("/fr/a-propos");
     expect(getPathname({ locale: "en", href: "/about?x=1" })).toBe("/about?x=1");
   });
@@ -173,8 +180,9 @@ describe("a page outside i18n", () => {
         expect(getPathname({ locale, href: "/admin" })).toBe("/admin");
         expect(getPathname({ locale, href: "/tools/a/b?x=1" })).toBe("/tools/a/b?x=1");
       }
-      // A written locale prefix is the app's spelling of a locale, stripped as for any href.
-      expect(getPathname({ locale: "de", href: "/de/admin" })).toBe("/admin");
+      // 0.8: a written locale prefix is a localized URL, handed over as written (a warning).
+      expect(getPathname({ locale: "de", href: "/de/admin" })).toBe("/de/admin");
+      warn.mockClear();
     });
 
     it(`getAlternates: {} in every locale (${mode})`, () => {

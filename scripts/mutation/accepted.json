@@ -2402,15 +2402,6 @@
     },
     {
       "package": "packages/next",
-      "file": "src/routing/utils.ts",
-      "mutators": ["ConditionalExpression"],
-      "snippet": "if (!path) return \"/\";",
-      "lineHint": 20,
-      "kind": "equivalent",
-      "reason": "`path` is typed string, so the only falsy value is \"\" and the fall-through already yields \"/\" via `/${\"\"}`. Hand-applied; green."
-    },
-    {
-      "package": "packages/next",
       "file": "src/middleware/createMiddleware.ts",
       "mutators": ["ConditionalExpression"],
       "snippet": "default:",

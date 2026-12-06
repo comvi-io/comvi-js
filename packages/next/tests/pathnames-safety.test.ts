@@ -10,15 +10,21 @@
  * 3. Every emitted pathname starts with exactly one `/`, after substitution too.
  * 4. No emitted URL contains a backslash.
  * 5. A captured `%2F` stays `%2F`.
- * 6. An external href the app wrote is returned unchanged and never localized.
+ * 6. An external href the app wrote is returned unchanged and never localized; a `javascript:`
+ *    one has no URL (`""`, the inert link).
+ *
+ * The navigation helpers take a key or a path without a locale prefix (the 0.8 link contract):
+ * a path written WITH a locale's prefix is a localized URL, handed to Next as written (Next and
+ * the browser resolve it on the page's origin), so (3) and (4) hold for every other href.
  */
 import type { UrlObject } from "url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
-import { localizeHref, localizeUrlObject } from "../src/routing/utils";
+import { cleanPath } from "@comvi/locale-routing";
+import { linkHref, urlOf } from "./helpers/table";
 
 const BASE = "https://app.test";
 const PATHNAMES = {
@@ -76,11 +82,21 @@ describe.each(["as-needed", "always", "never"] as const)("D.5 in %s", (localePre
   );
 
   it.each(hrefs)("navigation helpers on %j: one leading slash, no backslash", (href) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // A localized URL (the first segment a locale's prefix, a clean path) goes as written, on
+    // this origin.
+    const asWritten = /^\/(en|de)(\/|$)/.test(href) && cleanPath(href) === href;
+    const emitted = (url: string) => {
+      if (asWritten) {
+        expect(url).toBe(href);
+        expect(new URL(url, BASE).origin).toBe(BASE);
+      } else checkEmitted(url);
+    };
     for (const locale of ["en", "de"]) {
-      checkEmitted(localizeHref(href, locale, routing));
+      emitted(urlOf(routing, href, locale));
       // (a string only for another domain's absolute URL: this routing has no domains)
-      checkEmitted((localizeUrlObject({ pathname: href }, locale, routing) as UrlObject).pathname!);
-      checkEmitted(getPathname({ locale, href }));
+      emitted((linkHref(routing, { pathname: href }, locale) as UrlObject).pathname!);
+      emitted(getPathname({ locale, href }));
       const { canonical, languages } = getAlternates(routing, { locale, href });
       for (const url of [canonical!, ...Object.values(languages ?? {})]) checkEmitted(url);
     }
@@ -104,8 +120,8 @@ describe("D.5 (5): a captured %2F stays %2F", () => {
     expect(new URL(redirect.headers.get("location")!).pathname).toBe("/de/artikel/a%2Fb");
     const rewrite = middleware(new NextRequest(`${BASE}/de/artikel/a%2Fb`));
     expect(new URL(rewrite.headers.get("x-middleware-rewrite")!).pathname).toBe("/de/blog/a%2Fb");
-    expect(localizeHref("/blog/a%2Fb", "de", routing)).toBe("/de/artikel/a%2Fb");
-    expect(localizeHref("/docs/a%2Fb/c", "de", routing)).toBe("/de/doku/a%2Fb/c");
+    expect(urlOf(routing, "/blog/a%2Fb", "de")).toBe("/de/artikel/a%2Fb");
+    expect(urlOf(routing, "/docs/a%2Fb/c", "de")).toBe("/de/doku/a%2Fb/c");
   });
 });
 
@@ -117,18 +133,16 @@ describe("D.5 (6): an external href is returned unchanged", () => {
   });
   const getPathname = createGetPathname(routing);
 
-  it.each(["https://evil.com/blog/x", "//evil.com/blog/x", "javascript:alert(1)", "mailto:a@b.c"])(
-    "%s",
-    (href) => {
-      expect(localizeHref(href, "de", routing)).toBe(href);
-      expect(getPathname({ locale: "de", href })).toBe(href);
-      expect(
-        localizeUrlObject(
-          { protocol: "https:", host: "evil.com", pathname: "/blog/x" },
-          "de",
-          routing,
-        ),
-      ).toBe("https://evil.com/blog/x");
-    },
-  );
+  it.each(["https://evil.com/blog/x", "//evil.com/blog/x", "mailto:a@b.c"])("%s", (href) => {
+    expect(urlOf(routing, href, "de")).toBe(href);
+    expect(getPathname({ locale: "de", href })).toBe(href);
+    expect(
+      urlOf(routing, { protocol: "https:", host: "evil.com", pathname: "/blog/x" }, "de"),
+    ).toBe("https://evil.com/blog/x");
+  });
+
+  it('a javascript: href has no URL: the link and the helpers give ""', () => {
+    expect(urlOf(routing, "javascript:alert(1)", "de")).toBe("");
+    expect(getPathname({ locale: "de", href: "javascript:alert(1)" })).toBe("");
+  });
 });

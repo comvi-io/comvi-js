@@ -12,12 +12,10 @@ import {
 import {
   crossDomain,
   getCanonicalPathname,
-  isExternalObject,
   isNoUrl,
   pathWithoutLocale,
   urlOf,
   warnNoUrl,
-  warnNoUrlProtocol,
 } from "./utils";
 import { switchLocalePath } from "./switch";
 import type { Href, HrefPathname } from "./types";
@@ -151,7 +149,7 @@ export function useLocalizedRouter(): LocalizedRouter {
   // The href to navigate to. Naming a locale records it in the locale cookie,
   // and naming ANOTHER locale is a switch, which goes to the locale-prefixed
   // URL: see `localeSwitch.ts`.
-  // `""` (no URL in the locale: its URL there is another page's, the core) → `null`:
+  // `""` (no URL: a `javascript:` href, or its URL in the locale is another page's) → `null`:
   // no router call and no cookie write, a development warning.
   const localizeNavigation = useCallback(
     (href: Href, targetLocale?: string): string | null => {
@@ -160,11 +158,9 @@ export function useLocalizedRouter(): LocalizedRouter {
       // locale.
       if (isNoUrl(href)) return null;
       const isSwitch = routing !== null && targetLocale !== undefined && targetLocale !== locale;
-      const url = urlOf(routing, href, target, isSwitch ? 1 : 0, undefined, destOf);
+      const url = urlOf(routing, href, target, isSwitch ? 1 : 0, destOf);
       if (url === "") {
-        // An object with an origin has no URL only for its protocol, never another page's.
-        if (typeof href !== "string" && isExternalObject(href)) warnNoUrlProtocol();
-        else warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target);
+        warnNoUrl(routing, href, target);
         return null;
       }
       // Another domain's jar is not this one's: its middleware records the locale
@@ -200,12 +196,8 @@ export function useLocalizedRouter(): LocalizedRouter {
     (href: Href, value?: LocalizedPrefetchOptions) => {
       const { locale: target, ...rest } = options("prefetch", value);
       if (isNoUrl(href)) return; // "no URL"
-      const localizedHref = urlOf(routing, href, target ?? locale, 0, undefined, destOf);
-      if (localizedHref === "") {
-        // An object with an origin has no URL only for its protocol, never another page's.
-        if (typeof href !== "string" && isExternalObject(href)) warnNoUrlProtocol();
-        else warnNoUrl(routing, typeof href === "string" ? href : href.pathname, target ?? locale);
-      }
+      const localizedHref = urlOf(routing, href, target ?? locale, 0, destOf);
+      if (localizedHref === "") warnNoUrl(routing, href, target ?? locale);
       // Another domain's page is not prefetched
       else if (!crossDomain(localizedHref, href))
         router.prefetch(localizedHref, rest as NextPrefetchOptions);

@@ -11,7 +11,7 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { Link } from "../src/routing/Link";
 import { useSwitchLocalePath } from "../src/routing/hooks";
 import { isAppNavigation } from "../src/routing/localeSwitch";
-import { urlOf } from "../src/routing/utils";
+import { urlOf } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
 // O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
 import "../src/routing/CanonicalPath";
@@ -69,10 +69,13 @@ describe("w15/w16: the inert link drops on* handlers and Next-only props; the cr
   });
 });
 
-describe("v19: a query value undefined or null is left out, not written as text", () => {
+// 0.8 (the lite href contract): an object's query is Next's to format, as `<Link>` hands it to
+// Next's link; the router and `getPathname` write the same (Next's `formatUrl`: an undefined or
+// null value is an empty one, never the text "undefined").
+describe("v19, 0.8: a query value undefined or null is written empty, as Next formats it", () => {
   it.each([
-    [{ a: undefined, b: "1" }, "/de/x?b=1"],
-    [{ a: null, b: ["1", undefined] }, "/de/x?b=1"],
+    [{ a: undefined, b: "1" }, "/de/x?a=&b=1"],
+    [{ a: null, b: ["1", undefined] }, "/de/x?a=&b=1&b="],
   ])("%j", (query, want) => {
     expect(urlOf(routing, { pathname: "/x", query } as never, "de")).toBe(want);
   });

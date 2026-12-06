@@ -2,6 +2,7 @@ import { checkRequiredRouting } from "@comvi/locale-routing";
 import { checkRouting } from "./checkRouting";
 import { makeRouting } from "./makeRouting";
 import type { Href, HrefPathname, Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
+import { withTable } from "./table";
 import { helperDestOf, urlOf } from "./utils";
 
 declare const __DEV__: boolean;
@@ -125,6 +126,7 @@ export function createGetPathname<T extends string>(
   config: Routing<T>,
 ): <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string {
   const { locales } = config;
+  const routing = withTable(config);
 
   return function getPathname({ locale, href, domain }: GetPathnameOptions<string>): string {
     if (!locales.includes(locale as T)) {
@@ -133,6 +135,6 @@ export function createGetPathname<T extends string>(
       );
     }
 
-    return urlOf(config, href, locale, 0, undefined, helperDestOf(config, domain));
+    return urlOf(routing, href, locale, 0, helperDestOf(routing, domain));
   } as <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string;
 }

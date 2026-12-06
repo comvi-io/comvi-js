@@ -12,7 +12,7 @@ import { payloadFor } from "../helpers/payload";
 
 import { RoutedProvider as I18nProvider } from "../../src/routing/Boundary";
 import { Link } from "../../src/navigation";
-import { urlOf } from "../../src/routing/utils";
+import { urlOf } from "../helpers/table";
 import { defineRouting } from "../../src/routing/defineRouting";
 import type { HrefObject, RoutingConfig } from "../../src/routing/types";
 

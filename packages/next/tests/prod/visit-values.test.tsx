@@ -18,6 +18,7 @@ import { MapCookieRule } from "../../src/client/MapCookieRule";
 import { LocaleParams } from "../../src/routing/LocaleParams";
 import { resetCommittedLocale } from "../../src/routing/context";
 import type { LocaleParamsValue, RoutingConfig } from "../../src/routing/types";
+import { asData } from "../helpers/table";
 // O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
 import "../../src/routing/CanonicalPath";
 
@@ -39,12 +40,12 @@ beforeEach(() => {
 
 it("as-needed: the provider's strip of /en/blog/hello is the same visit; the switch to /de/artikel/hallo records de", () => {
   document.cookie = "comvi_locale=uk; Path=/";
-  const routing: RoutingConfig = {
+  const routing: RoutingConfig = asData({
     locales: ["en", "de", "uk"],
     defaultLocale: "en",
     localePrefix: "as-needed",
     pathnames: { "/about": {}, "/blog/[slug]": { de: "/artikel/[slug]", uk: false } },
-  };
+  });
   const V = { de: { slug: "hallo" } };
   window.history.replaceState(null, "", "/de/about");
   const view = render(page(routing, "de"));
@@ -59,12 +60,12 @@ it("as-needed: the provider's strip of /en/blog/hello is the same visit; the swi
   view.unmount();
 });
 
-const NO_DE: RoutingConfig = {
+const NO_DE: RoutingConfig = asData({
   locales: ["en", "de", "uk"],
   defaultLocale: "en",
   localePrefix: "always",
   pathnames: { "/blog/[slug]": { de: false } },
-};
+});
 
 it("a landing page with values for the same stripped path keeps the departing page's: /en/blog/hello (uk: pryvit) → /uk/blog/hello keeps de", () => {
   document.cookie = "comvi_locale=de; Path=/";

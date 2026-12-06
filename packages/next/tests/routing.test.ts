@@ -1,11 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { defineRouting, createGetPathname, hasLocale } from "../src/routing/defineRouting";
-import {
-  getCanonicalPathname,
-  localizeHref,
-  localizeUrlObject,
-  stripLocalePrefix,
-} from "../src/routing/utils";
+import { stripLocalePrefix } from "../src/routing/utils";
+import { getCanonicalPathname, linkHref, urlOf } from "./helpers/table";
 import { getSlugLocale } from "../src/routing/engine";
 
 // Both configs are immutable, so one instance of each serves every case.
@@ -42,18 +38,18 @@ describe("routing helpers", () => {
   });
 
   it("keeps external hrefs intact and preserves query/hash", () => {
-    expect(localizeHref("https://example.com/about", "de", ROUTING_DE_ONLY)).toBe(
+    expect(urlOf(ROUTING_DE_ONLY, "https://example.com/about", "de")).toBe(
       "https://example.com/about",
     );
-    expect(localizeHref("HTTPS://example.com/about", "de", ROUTING_DE_ONLY)).toBe(
+    expect(urlOf(ROUTING_DE_ONLY, "HTTPS://example.com/about", "de")).toBe(
       "HTTPS://example.com/about",
     );
-    expect(localizeHref("//cdn.example.com/app.js", "de", ROUTING_DE_ONLY)).toBe(
+    expect(urlOf(ROUTING_DE_ONLY, "//cdn.example.com/app.js", "de")).toBe(
       "//cdn.example.com/app.js",
     );
-    expect(localizeHref("/about?x=1#top", "de", ROUTING_DE_ONLY)).toBe("/de/ueber-uns?x=1#top");
-    expect(localizeHref("#top", "de", ROUTING_DE_ONLY)).toBe("#top");
-    expect(localizeHref("?tab=1", "de", ROUTING_DE_ONLY)).toBe("?tab=1");
+    expect(urlOf(ROUTING_DE_ONLY, "/about?x=1#top", "de")).toBe("/de/ueber-uns?x=1#top");
+    expect(urlOf(ROUTING_DE_ONLY, "#top", "de")).toBe("#top");
+    expect(urlOf(ROUTING_DE_ONLY, "?tab=1", "de")).toBe("?tab=1");
   });
 
   it("strips locale prefixes from pathnames", () => {
@@ -68,34 +64,37 @@ describe("routing helpers", () => {
   });
 
   it("prefixes a locale that is absent from routing.locales like any other", () => {
-    // `localizeHref` is a formatter, not a validator: an unknown locale gets no
+    // The href helper is a formatter, not a validator: an unknown locale gets no
     // slug mapping, but it is still prefixed rather than rejected or dropped.
-    expect(localizeHref("/about", "fr", ROUTING_BOTH)).toBe("/fr/about");
-    expect(localizeHref("/ueber-uns", "fr", ROUTING_BOTH)).toBe("/fr/about");
+    expect(urlOf(ROUTING_BOTH, "/about", "fr")).toBe("/fr/about");
+    // 0.8: another locale's slug is a path like any other, prefixed as written (a link takes the key)
+    expect(urlOf(ROUTING_BOTH, "/ueber-uns", "fr")).toBe("/fr/ueber-uns");
   });
 
-  it("localizes href without routing config by normalizing path", () => {
-    expect(localizeHref("/about", "de")).toBe("/de/about");
-    expect(localizeHref("about", "de")).toBe("/de/about");
-    expect(localizeHref("/", "de")).toBe("/de");
-    expect(localizeHref("#top", "de")).toBe("#top");
-    expect(localizeHref("?tab=1", "de")).toBe("?tab=1");
+  it("localizes href without routing config; a relative href goes as written", () => {
+    expect(urlOf(undefined, "/about", "de")).toBe("/de/about");
+    // 0.8: a relative href is the browser's to resolve against the current, localized URL
+    expect(urlOf(undefined, "about", "de")).toBe("about");
+    expect(urlOf(undefined, "/", "de")).toBe("/de");
+    expect(urlOf(undefined, "#top", "de")).toBe("#top");
+    expect(urlOf(undefined, "?tab=1", "de")).toBe("?tab=1");
   });
 
-  it("localizes UrlObject pathnames and keeps protocol URLs unchanged", () => {
-    expect(
-      localizeUrlObject({ pathname: "/about", query: { x: "1" } }, "de", ROUTING_DE_ONLY),
-    ).toEqual({
+  it("localizes UrlObject pathnames and hands protocol URLs to Next unchanged", () => {
+    expect(linkHref(ROUTING_DE_ONLY, { pathname: "/about", query: { x: "1" } }, "de")).toEqual({
       pathname: "/de/ueber-uns",
       query: { x: "1" },
     });
 
     expect(
-      localizeUrlObject(
+      linkHref(
+        ROUTING_DE_ONLY,
         { protocol: "https:", pathname: "/about", host: "example.com" },
         "de",
-        ROUTING_DE_ONLY,
       ),
+    ).toEqual({ protocol: "https:", pathname: "/about", host: "example.com" });
+    expect(
+      urlOf(ROUTING_DE_ONLY, { protocol: "https:", pathname: "/about", host: "example.com" }, "de"),
     ).toBe("https://example.com/about");
   });
 
@@ -105,15 +104,17 @@ describe("routing helpers", () => {
     expect(getCanonicalPathname("/ueber-uns", ROUTING_BOTH, "de")).toBe("/about");
   });
 
-  it("re-localizes already localized slugs across locales", () => {
-    expect(localizeHref("/de/ueber-uns", "en", ROUTING_BOTH)).toBe("/about-us");
-    expect(localizeHref("/about-us", "de", ROUTING_BOTH)).toBe("/de/ueber-uns");
-    expect(localizeHref("/ueber-uns", "en", ROUTING_BOTH)).toBe("/about-us");
+  it("0.8: a localized URL goes as written; a localized slug is prefixed as written", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(urlOf(ROUTING_BOTH, "/de/ueber-uns", "en")).toBe("/de/ueber-uns");
+    expect(urlOf(ROUTING_BOTH, "/about-us", "de")).toBe("/de/about-us");
+    expect(urlOf(ROUTING_BOTH, "/ueber-uns", "en")).toBe("/ueber-uns");
+    expect(urlOf(ROUTING_BOTH, "/about", "en")).toBe("/about-us");
   });
   it("localizes a path whose segment contains a colon", () => {
     // Only a leading scheme makes an href external; a colon inside a segment
     // is an ordinary character.
-    expect(localizeHref("/notes:2024", "de", ROUTING_DE_ONLY)).toBe("/de/notes:2024");
+    expect(urlOf(ROUTING_DE_ONLY, "/notes:2024", "de")).toBe("/de/notes:2024");
   });
 
   it("leaves a path that matches no configured route alone", () => {
@@ -125,9 +126,9 @@ describe("routing helpers", () => {
   });
 
   it('an empty href is "no URL", not the root (lot D2 fix round S5; was the root)', () => {
-    expect(localizeHref("", "de", ROUTING_DE_ONLY)).toBe("");
-    expect(localizeHref("", "de")).toBe("");
-    expect(localizeUrlObject({ pathname: "" }, "de")).toEqual({ pathname: "" });
+    expect(urlOf(ROUTING_DE_ONLY, "", "de")).toBe("");
+    expect(urlOf(undefined, "", "de")).toBe("");
+    expect(linkHref(undefined, { pathname: "" }, "de")).toBe("");
   });
 
   it("resolves an empty pathname to the root route", () => {
@@ -149,13 +150,14 @@ describe("routing helpers", () => {
   });
 
   it("localizes a UrlObject; an object without a pathname keeps the current page (fix round N5)", () => {
-    expect(localizeUrlObject({ pathname: "/about", query: { x: "1" } }, "de")).toEqual({
+    expect(linkHref(undefined, { pathname: "/about", query: { x: "1" } }, "de")).toEqual({
       pathname: "/de/about",
       query: { x: "1" },
     });
-    expect(localizeUrlObject({ pathname: "about" }, "de")).toEqual({ pathname: "/de/about" });
-    expect(localizeUrlObject({ query: { x: "1" } }, "de")).toEqual({ query: { x: "1" } });
-    expect(localizeUrlObject({ query: { x: "1" } }, "de", ROUTING_DE_ONLY)).toEqual({
+    // 0.8: a relative pathname is Next's to resolve
+    expect(linkHref(undefined, { pathname: "about" }, "de")).toEqual({ pathname: "about" });
+    expect(linkHref(undefined, { query: { x: "1" } }, "de")).toEqual({ query: { x: "1" } });
+    expect(linkHref(ROUTING_DE_ONLY, { query: { x: "1" } }, "de")).toEqual({
       query: { x: "1" },
     });
   });
@@ -177,16 +179,17 @@ describe("routing helpers", () => {
     });
 
     it("maps a trailing-slash path to the localized slug and keeps the slash", () => {
-      expect(localizeHref("/en/about/", "de", ROUTING_DE_ONLY)).toBe("/de/ueber-uns/");
-      expect(localizeHref("/about/", "de", ROUTING_DE_ONLY)).toBe("/de/ueber-uns/");
-      expect(localizeHref("/de/ueber-uns/", "de", ROUTING_DE_ONLY)).toBe("/de/ueber-uns/");
-      expect(localizeHref("/en/about/?x=1#top", "de", ROUTING_DE_ONLY)).toBe(
-        "/de/ueber-uns/?x=1#top",
-      );
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(urlOf(ROUTING_DE_ONLY, "/about/", "de")).toBe("/de/ueber-uns/");
+      expect(urlOf(ROUTING_DE_ONLY, "/about/?x=1#top", "de")).toBe("/de/ueber-uns/?x=1#top");
+      // 0.8: a localized URL goes as written
+      expect(urlOf(ROUTING_DE_ONLY, "/de/ueber-uns/", "de")).toBe("/de/ueber-uns/");
+      expect(urlOf(ROUTING_DE_ONLY, "/en/about/", "de")).toBe("/en/about/");
     });
 
     it("maps a path with a duplicated interior slash to the localized slug", () => {
-      expect(localizeHref("/en//about", "de", ROUTING_DE_ONLY)).toBe("/de/ueber-uns");
+      expect(urlOf(ROUTING_DE_ONLY, "//about", "de")).toBe("//about"); // protocol-relative: external
+      expect(urlOf(ROUTING_DE_ONLY, "/about//", "de")).toBe("/de/ueber-uns/");
     });
 
     it("resolves a slash variant back to its canonical route key", () => {
@@ -197,17 +200,17 @@ describe("routing helpers", () => {
     });
 
     it("localizes a UrlObject slash variant through the map", () => {
-      expect(localizeUrlObject({ pathname: "/en/about/" }, "de", ROUTING_DE_ONLY)).toEqual({
+      expect(linkHref(ROUTING_DE_ONLY, { pathname: "/about/" }, "de")).toEqual({
         pathname: "/de/ueber-uns/",
       });
     });
 
     it("leaves a protocol-relative UrlObject pathname alone instead of prefixing it twice", () => {
-      expect(localizeUrlObject({ pathname: "//de/about" }, "de", ROUTING_DE_ONLY)).toEqual({
+      expect(linkHref(ROUTING_DE_ONLY, { pathname: "//de/about" }, "de")).toEqual({
         pathname: "//de/about",
       });
-      // …matching `localizeHref`, which has always treated `//` as external.
-      expect(localizeHref("//de/about", "de", ROUTING_DE_ONLY)).toBe("//de/about");
+      // …matching the string href, which has always treated `//` as external.
+      expect(urlOf(ROUTING_DE_ONLY, "//de/about", "de")).toBe("//de/about");
     });
 
     it("rejects a pathnames key or value that itself ends in a slash (2.2)", () => {
@@ -227,17 +230,20 @@ describe("routing helpers", () => {
     });
 
     it("never turns a same-origin path into a protocol-relative href", () => {
-      // `/en//evil.com` strips to `//evil.com` on the default locale, and
-      // `new URL("//evil.com", origin)` is another origin.
-      expect(localizeHref("/en//evil.com", "en", NO_PATHNAMES)).toBe("/evil.com");
-      expect(localizeHref("//evil.com", "en", NO_PATHNAMES)).toBe("//evil.com"); // external, untouched
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      // 0.8: a localized URL goes as written; `/en//evil.com` is a path on this origin
+      // (`new URL("/en//evil.com", origin)`), never stripped to `//evil.com`.
+      expect(urlOf(NO_PATHNAMES, "/en//evil.com", "en")).toBe("/en//evil.com");
+      expect(urlOf(NO_PATHNAMES, "//evil.com", "en")).toBe("//evil.com"); // external, untouched
+      // one that is not clean (a dot segment) is cleaned and prefixed, never read off its prefix
+      expect(urlOf(NO_PATHNAMES, "/en/..//evil.com", "de")).toBe("/de/evil.com");
       const NEVER = defineRouting({
         locales: ["en", "de"],
         defaultLocale: "en",
         localePrefix: "never",
       });
-      expect(localizeHref("/de//evil.com", "de", NEVER)).toBe("/evil.com");
-      expect(localizeUrlObject({ pathname: "/en//evil.com" }, "en", NO_PATHNAMES)).toEqual({
+      expect(urlOf(NEVER, "/de/..//evil.com", "de")).toBe("/evil.com");
+      expect(linkHref(NO_PATHNAMES, { pathname: "/..//evil.com" }, "en")).toEqual({
         pathname: "/evil.com",
       });
     });
@@ -247,8 +253,9 @@ describe("routing helpers", () => {
       // survives, and a run of slashes left at the START after the locale
       // prefix is stripped collapses to one (the same run that would make
       // `/en//evil.com` protocol-relative). 0.4.1 collapsed everything.
-      expect(localizeHref("/en/about/", "de", NO_PATHNAMES)).toBe("/de/about/");
-      expect(localizeHref("/en//about", "de", NO_PATHNAMES)).toBe("/de/about");
+      expect(urlOf(NO_PATHNAMES, "/about/", "de")).toBe("/de/about/");
+      expect(urlOf(NO_PATHNAMES, "//about", "de")).toBe("//about"); // protocol-relative: external
+      expect(urlOf(NO_PATHNAMES, "/\\/about", "de")).toBe("/de/about");
       expect(getCanonicalPathname("/about/", NO_PATHNAMES, "de")).toBe("/about/");
     });
   });
