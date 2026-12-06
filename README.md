@@ -8,8 +8,7 @@
 <h1 align="center">Comvi i18n</h1>
 
 <p align="center">
-  A small, framework-agnostic i18n library with bindings for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b> and <b>Solid</b>,<br/>
-  and a platform that serves translations over a CDN.
+  A small, framework-agnostic i18n library with bindings for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b> and <b>Solid</b>.
 </p>
 
 <p align="center">
