@@ -158,9 +158,12 @@ describe("a domain in mode M on its host ≡ an app in global mode M with that d
           for (const cookie of [undefined, "en", "de"]) {
             const a = hit(withDomains, path, "a.test", cookie);
             const g = hit(global, path, "a.test", cookie);
-            const { location: _a, ...left } = a;
-            const { location: _g, ...right } = g;
-            expect(left, `${path} ${cookie}`).toEqual(right);
+            // the redirect targets, normalised (origin, path, query), the host included
+            const target = (l: string | null) => l && new URL(l, "https://a.test").href;
+            expect({ ...a, location: target(a.location) }, `${path} ${cookie}`).toEqual({
+              ...g,
+              location: target(g.location),
+            });
           }
       });
 });
