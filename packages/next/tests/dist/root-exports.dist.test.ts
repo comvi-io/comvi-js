@@ -55,8 +55,8 @@ const NAVIGATION = [
  * build follows every re-export of its server barrel, so they cannot live there).
  */
 const EXTRAS = ["CanonicalPath", "LocaleParams", "MapCookieRule"];
-/** The root's: `./navigation`'s names but the routed provider, and `<LocaleParams>`, older than O10. */
-const TOMBSTONES = [...NAVIGATION.filter((n) => n !== "I18nProvider"), "LocaleParams"].sort();
+/** The root's: `./navigation`'s names but the routed provider, and the opt-ins. */
+const TOMBSTONES = [...NAVIGATION.filter((n) => n !== "I18nProvider"), ...EXTRAS].sort();
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   exports: Record<string, unknown>;

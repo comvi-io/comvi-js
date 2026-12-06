@@ -36,22 +36,25 @@ describe("the root's development tombstones", () => {
   });
 });
 
-describe("the root's development tombstone of <LocaleParams>", () => {
-  it.each([
-    ["@comvi/next", client],
-    ["@comvi/next (react-server)", server],
-  ] as const)(
-    "%s LocaleParams throws: import it from @comvi/next/navigation/extras",
-    (_root, build) => {
-      const tombstone = (build as unknown as Record<string, () => unknown>).LocaleParams!;
+describe("the root's development tombstones of the opt-ins", () => {
+  it.each(
+    (["LocaleParams", "MapCookieRule", "CanonicalPath"] as const).flatMap(
+      (name) =>
+        [
+          ["@comvi/next", name, client],
+          ["@comvi/next (react-server)", name, server],
+        ] as const,
+    ),
+  )("%s %s throws: import it from @comvi/next/navigation/extras", (_root, name, build) => {
+    const tombstone = (build as unknown as Record<string, () => unknown>)[name]!;
 
-      expect(() => tombstone()).toThrow(
-        new Error(
-          '[@comvi/next] `LocaleParams` is exported by @comvi/next/navigation/extras, not by @comvi/next: `import { LocaleParams } from "@comvi/next/navigation/extras"`',
-        ),
-      );
-    },
-  );
+    expect(tombstone).toBeTypeOf("function");
+    expect(() => tombstone()).toThrow(
+      new Error(
+        `[@comvi/next] \`${name}\` is exported by @comvi/next/navigation/extras, not by @comvi/next: \`import { ${name} } from "@comvi/next/navigation/extras"\``,
+      ),
+    );
+  });
 });
 
 /**

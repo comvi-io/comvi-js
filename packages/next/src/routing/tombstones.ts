@@ -12,12 +12,16 @@ const moved = (name: string) => (): never => {
 };
 
 export const Link = moved("Link");
-/** `<LocaleParams>` is `@comvi/next/navigation/extras`'s. */
-export const LocaleParams = (): never => {
+/** The opt-ins are `@comvi/next/navigation/extras`'s. */
+const extra = (name: string) => (): never => {
   throw new Error(
-    '[@comvi/next] `LocaleParams` is exported by @comvi/next/navigation/extras, not by @comvi/next: `import { LocaleParams } from "@comvi/next/navigation/extras"`',
+    `[@comvi/next] \`${name}\` is exported by @comvi/next/navigation/extras, not by @comvi/next: \`import { ${name} } from "@comvi/next/navigation/extras"\``,
   );
 };
+
+export const LocaleParams = extra("LocaleParams");
+export const MapCookieRule = extra("MapCookieRule");
+export const CanonicalPath = extra("CanonicalPath");
 export const usePathname = moved("usePathname");
 export const useLocalizedRouter = moved("useLocalizedRouter");
 export const useSwitchLocalePath = moved("useSwitchLocalePath");
