@@ -3,7 +3,7 @@
 import { routingError } from "./validate";
 import { BUILTIN } from "./brand";
 import { checkLinkOrigin, validateDomains } from "./plugin-checks";
-import { unprefixedLocales, type DestOf, type RoutingShape } from "./url";
+import { unprefixedLocales, type DestOf, type LocalePrefixMode, type RoutingShape } from "./url";
 import type { CompiledPathnames, PageRef } from "./pathnames";
 import type { DomainConfig } from "./domains";
 
@@ -41,8 +41,15 @@ export interface RequestInfo {
 
 /** The request-scope hook's answer, before selection. */
 export interface RequestScope {
-  /** `selectLocale`'s `scope`: the host's locales and default; absent: the configured ones */
-  readonly scope?: { defaultLocale: string; locales: readonly string[] };
+  /**
+   * `selectLocale`'s `scope`: the host's locales and default, and its mode where the domain has
+   * its own `localePrefix`; absent: the configured ones
+   */
+  readonly scope?: {
+    defaultLocale: string;
+    locales: readonly string[];
+    localePrefix?: LocalePrefixMode;
+  };
   /** the destination of every URL of the request (`finishUrl`'s `dest`); absent: this host */
   readonly destOf?: DestOf;
   /**
@@ -174,7 +181,8 @@ export function checkUse(
   // each plugin's configuration, by its name: one place, not folded by `__DEV__`, so the build
   // phase checks it too; the plugin values (what a bundle ships) carry no check
   for (const p of list)
-    if (p.name === "domains") validateDomains(d, (routing.locales || []) as string[], pkg);
+    if (p.name === "domains")
+      validateDomains(d, (routing.locales || []) as string[], pkg, "", true);
     else checkLinkOrigin(p.origin, routing, pkg);
 }
 

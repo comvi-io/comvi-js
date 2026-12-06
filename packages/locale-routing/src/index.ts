@@ -19,7 +19,13 @@
 
 import { routingError } from "./validate";
 import { ALTERNATE_LINKS_HINT } from "./plugins";
-import { impliesDefault, localeOf, type LocalePrefixes, type LocalePrefixMode } from "./url";
+import {
+  impliesDefault,
+  localeOf,
+  PREFIX_MODES,
+  type LocalePrefixes,
+  type LocalePrefixMode,
+} from "./url";
 import type { PathnamesMap } from "./pathnames";
 
 export * from "./pathnames";
@@ -225,7 +231,6 @@ export const NUXT_ROUTING_KEYS = [
   "trustForwardedHost",
   "alternateLinks",
 ] as const;
-const PREFIX_MODES: readonly string[] = ["always", "as-needed", "never", "prefix-and-default"];
 /** RFC 9110 `token`: a cookie or header name, so nothing a `Set-Cookie` reads as an attribute. */
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -718,8 +723,11 @@ export interface SelectOptions {
   /** A candidate that fails is skipped (the page is disabled in it). The prefix and the
    * default are not checked: the caller decides what a failing default means. */
   ok?: (locale: string) => boolean;
-  /** The locales a host serves and its default, in place of the configured ones. */
-  scope?: { defaultLocale: string; locales: readonly string[] };
+  /**
+   * The locales a host serves, its default and its mode (a domain's own `localePrefix`), in
+   * place of the configured ones.
+   */
+  scope?: { defaultLocale: string; locales: readonly string[]; localePrefix?: LocalePrefixMode };
 }
 
 /**
@@ -736,6 +744,9 @@ export interface SelectOptions {
  *    default locale (`implied`);
  * - `defaultLocale`.
  *
+ * With `options.scope` (domains) the host's locales, default and mode (a domain's own
+ * `localePrefix`) stand in place of the configured ones.
+ *
  * `pathname` is `undefined` for a request that is not a page (no prefix, no implied default).
  * An answer outside `locales` (a custom `Accept-Language` matcher's) falls back to
  * `defaultLocale`.
@@ -750,8 +761,12 @@ export function selectLocale(
   slug?: string,
   options?: SelectOptions,
 ): SelectedLocale {
-  const { localePrefix, localeDetection } = config;
-  const { locales, defaultLocale } = (options && options.scope) || config;
+  const { localeDetection } = config;
+  const {
+    locales,
+    defaultLocale,
+    localePrefix = config.localePrefix,
+  } = (options && options.scope) || config;
   const ok = options && options.ok;
   const prefixed =
     pathname === undefined

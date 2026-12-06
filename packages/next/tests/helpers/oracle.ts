@@ -21,8 +21,39 @@ export type Shape = {
   trailingSlash?: boolean;
   localePrefixes?: Record<string, string>;
 };
-type Dest = { d: string; o?: string };
+type Dest = { d: string; o?: string; m?: Mode };
 type DestOf = (locale: string, op?: number) => Dest;
+/**
+ * Per-domain prefix modes (`Dest.m`, a domain's own `localePrefix`): given, every comparison
+ * also runs destinations that carry a mode, and `bug` (the seeded bug of the oracle's own
+ * check) changes the destination the CORE sees, as a browser that lost or ignored the mode.
+ */
+export type Modes = { bug?: (dest: Dest) => Dest };
+/** The destinations with a mode: this host and another, in every mode. */
+const modeDests = (s: { defaultLocale: string }): Dest[] =>
+  MODES.flatMap((m) => [
+    { d: s.defaultLocale, m },
+    { d: "de", m },
+    { d: "fr", o: "https://fr.example.test/base", m },
+  ]);
+/** Destination functions with modes: a domain per locale group, each in its own mode. */
+const modeDestOfs: DestOf[] = [
+  (l) =>
+    l === "fr" ? { d: "fr", o: "https://fr.example.test", m: "never" } : { d: "en", m: "always" },
+  (l) =>
+    l === "fr"
+      ? { d: "fr", m: "prefix-and-default" }
+      : { d: "en", o: "https://en.example.test", m: "never" },
+  (l) =>
+    l === "de"
+      ? { d: "de", o: "https://de.example.test", m: "as-needed" }
+      : { d: "en", m: "never" },
+];
+/** What the core is handed: the destination, through the seeded bug if any. */
+const coreDest = (modes: Modes | undefined, dest: Dest | undefined) =>
+  modes && modes.bug && dest ? modes.bug(dest) : dest;
+const coreDestOf = (modes: Modes | undefined, destOf: DestOf | undefined): DestOf | undefined =>
+  modes && modes.bug && destOf ? (l, op) => modes.bug!(destOf(l, op)) : destOf;
 
 export const LOCALES = ["en", "de", "fr"] as const;
 export const MODES: Mode[] = ["always", "as-needed", "never", "prefix-and-default"];
@@ -209,6 +240,7 @@ export function compareCore(
   random: () => number,
   prod: boolean,
   corrupt?: Corrupt,
+  modes?: Modes,
 ): void {
   const e = E.compilePathnames(map as E.PathnamesMap, false)!;
   const c = tableFor(map, corrupt)!;
@@ -270,6 +302,7 @@ export function compareCore(
       { d: s.defaultLocale },
       { d: "de" },
       { d: "fr", o: "https://fr.example.test/base" },
+      ...(modes ? modeDests(s) : []),
     ];
     for (const ref of sample)
       for (const l of s.locales)
@@ -283,7 +316,7 @@ export function compareCore(
                 t,
                 "pageUrl",
                 a,
-                run(() => C.pageUrl(c, s, ref, l, o)),
+                run(() => C.pageUrl(c, s, ref, l, { ...o, dest: coreDest(modes, dest) })),
                 [ref, l, o],
               );
             }
@@ -310,8 +343,12 @@ export function compareCore(
           );
         }
       const prev = sample[Math.floor(random() * sample.length)]!;
-      const destOf =
-        random() < 0.5 ? undefined : (l: string): Dest => ({ d: l === "fr" ? "fr" : "en" });
+      const destOf: DestOf | undefined =
+        random() < 0.5
+          ? undefined
+          : modes && random() < 0.6
+            ? modeDestOfs[Math.floor(random() * modeDestOfs.length)]
+            : (l: string): Dest => ({ d: l === "fr" ? "fr" : "en" });
       for (const shown of s.locales)
         for (const cookie of [undefined, "en", "de", "fr", "xx"])
           for (const previous of [undefined, { ref: prev, locale: "de" }, { ref, locale: "fr" }])
@@ -319,7 +356,9 @@ export function compareCore(
               t,
               "recordsLocale",
               run(() => E.recordsLocale(e, s, ref, shown, cookie, previous, destOf)),
-              run(() => C.recordsLocale(c, s, ref, shown, cookie, previous, destOf)),
+              run(() =>
+                C.recordsLocale(c, s, ref, shown, cookie, previous, coreDestOf(modes, destOf)),
+              ),
               [ref, shown, cookie],
             );
     }
@@ -342,6 +381,7 @@ export function compareHrefs(
   random: () => number,
   prod: boolean,
   corrupt?: Corrupt,
+  modes?: Modes,
 ): void {
   const e = E.compilePathnames(map as E.PathnamesMap, false)!;
   const ps = paths(random, map, 8);
@@ -352,17 +392,19 @@ export function compareHrefs(
       undefined,
       (l) => ({ d: l === "fr" ? "fr" : "en" }),
       (l) => (l === "fr" ? { d: "fr", o: "https://fr.example.test" } : { d: "en" }),
+      ...(modes ? modeDestOfs : []),
     ];
     for (const l of s.locales)
       for (const op of [0, 1] as const)
         for (const destOf of destOfs) {
           const dest = destOf && destOf(l, op);
+          const core = coreDestOf(modes, destOf);
           const both = (cat: string, href: unknown, engine: unknown) => {
             eq(
               t,
               cat,
               engine,
-              run(() => urlOf(r, href as never, l, op, destOf as never)),
+              run(() => urlOf(r, href as never, l, op, core as never)),
               [href, l, op],
             );
             eq(
@@ -370,7 +412,7 @@ export function compareHrefs(
               cat + " <Link>",
               engine,
               run(() => {
-                const x = linkHref(r, href as never, l, op, destOf as never);
+                const x = linkHref(r, href as never, l, op, core as never);
                 return typeof x === "string" ? x : formatUrl(x);
               }),
               [href, l, op],
@@ -454,6 +496,7 @@ export function compareSwitch(
   random: () => number,
   prod: boolean,
   corrupt?: Corrupt,
+  modes?: Modes,
 ): void {
   const e = E.compilePathnames(map as E.PathnamesMap, false)!;
   const values = [...VALUES, { de: { x: undefined } }, { de: { nope: undefined }, fr: {} }];
@@ -473,12 +516,17 @@ export function compareSwitch(
           for (const current of LOCALES)
             for (const target of [...LOCALES, "xx"]) {
               const v = values[Math.floor(random() * values.length)] as E.LocaleParams | undefined;
-              const destOf = random() < 0.3 ? (l: string) => ({ d: l }) : undefined;
+              const destOf: DestOf | undefined =
+                random() < 0.3
+                  ? modes && random() < 0.6
+                    ? modeDestOfs[Math.floor(random() * modeDestOfs.length)]
+                    : (l: string) => ({ d: l })
+                  : undefined;
               const unp = random() < 0.2 ? LOCALES : undefined;
               const engine = run(() => {
                 if (!LOCALES.includes(target as never)) return "";
                 const op = target === current ? 0 : 1;
-                const dest = destOf && destOf(target);
+                const dest = destOf && destOf(target, op);
                 const rest = pathWithoutLocale(routing, pathname, current);
                 const ref = E.resolvePath(
                   e,
@@ -508,7 +556,15 @@ export function compareSwitch(
               });
               if (engine === "skip") continue;
               const url = run(() =>
-                switchLocalePath(routing, pathname, current, target, v, destOf, unp),
+                switchLocalePath(
+                  routing,
+                  pathname,
+                  current,
+                  target,
+                  v,
+                  coreDestOf(modes, destOf),
+                  unp,
+                ),
               );
               eq(t, "switchLocalePath", engine, url, [pathname, current, target, v, localePrefix]);
               // the documented switcher: a prefixed switch URL handed to `<Link locale>`
@@ -520,7 +576,7 @@ export function compareSwitch(
                 E.cleanPath(url.split(/[?#]/)[0]!) === url.split(/[?#]/)[0]
               ) {
                 const link = run(() => {
-                  const x = linkHref(routing, url, target, op, destOf);
+                  const x = linkHref(routing, url, target, op, coreDestOf(modes, destOf));
                   return typeof x === "string" ? x : formatUrl(x);
                 });
                 eq(t, "<Link href={switchLocalePath(l)} locale={l}>: as it is", url, link, [

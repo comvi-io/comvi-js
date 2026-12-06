@@ -1016,6 +1016,9 @@ export default async function Page({ params }: Props) {
   the public URL. Next.js follows a Server Action's redirect with a client-router fetch, which the
   middleware does not record: in a Server Action that changes the language, set the cookie
   yourself first (`(await cookies()).set(name, locale, …)` with your `localeCookie` settings).
+  `getPathname({ href, locale, forcePrefix: true })` returns the same URL without redirecting
+  (a language switcher rendered on the server, a link in an email). `forcePrefix: false` is the
+  same as leaving it out; a page outside i18n (`false` in `pathnames`) has no such URL (`""`).
 - The second argument is Next.js's `"push"` or `"replace"`. The status is Next.js's: 307, or 303
   in a Server Action. The redirect writes no cookie itself.
 - Next.js adds `basePath` in a Server Component and a Server Action; Comvi does not. In a Route
@@ -1177,7 +1180,28 @@ Keep `...routing.use`: a middleware whose `use` lacks `domains` while the routin
   default when those defaults are two or more different locales (they then share the unprefixed
   URLs); with one default for every domain (`{ en: false }` on a single-language setup) it is
   accepted as without domains, and for any other locale it works.
-- `localePrefix` per domain is not supported (`later`).
+- **A domain's own `localePrefix`** replaces the routing's mode on that domain; unset, the
+  routing's applies. The domain's mode decides the middleware's redirects, rewrites and cookie on
+  its host, and every URL whose destination is that domain: links, the router, the switcher,
+  `getPathname()`, `redirect()`, canonical and hreflang. A URL to a `"never"` domain carries the
+  locale's prefix (`https://example.de/de/about`), as under a global `"never"`; the destination
+  records the locale and drops the prefix. Custom prefixes (`localePrefixes`) stay the routing's.
+  The browser learns each domain's mode from the server `<I18nProvider>`'s data:
+
+  ```ts check=group=next-domain-mode
+  import { defineRouting, domains } from "@comvi/next";
+
+  export const routing = defineRouting({
+    locales: ["en", "fr", "de"],
+    defaultLocale: "en",
+    localePrefix: "as-needed",
+    domains: [
+      { domain: "example.com", defaultLocale: "en", locales: ["en", "fr"], localePrefix: "always" },
+      { domain: "example.de", defaultLocale: "de", locales: ["de"], localePrefix: "never" },
+    ],
+    use: [domains()],
+  });
+  ```
 
 Limits:
 

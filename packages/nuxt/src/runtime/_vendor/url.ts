@@ -16,6 +16,13 @@ import {
  * unprefixed URL public; every other locale is prefixed.
  */
 export type LocalePrefixMode = "always" | "as-needed" | "never" | "prefix-and-default";
+/** The four modes, for the configuration checks. */
+export const PREFIX_MODES: readonly string[] = [
+  "always",
+  "as-needed",
+  "never",
+  "prefix-and-default",
+];
 
 /**
  * Custom URL prefixes by locale code: `{ "en-GB": "/uk" }`. Each one
@@ -132,6 +139,12 @@ export interface Dest {
   readonly d: string;
   /** origin + base path to prepend; absent = a relative URL */
   readonly o?: string;
+  /**
+   * the destination domain's own prefix mode (`domains[].localePrefix`, next-intl's per-domain
+   * `localePrefix`); absent: the routing's. Read by {@link prefixAt} (and `finishUrl`'s transit
+   * prefix to a domain under `never`).
+   */
+  readonly m?: LocalePrefixMode;
 }
 /** 0 = navigate; 1 = named switch to a locale; 2 = SEO (canonical, hreflang, `Link`). */
 export type UrlOp = 0 | 1 | 2;
@@ -155,6 +168,11 @@ export interface RoutingShape {
   readonly trailingSlash?: boolean;
   /** The custom prefix a URL of a locale carries in place of its code. */
   readonly localePrefixes?: LocalePrefixes;
+  /**
+   * A mode forced on the URL over the destination's and the routing's: `"never"` for a page
+   * outside i18n (one URL, its key path, whatever the mode, a domain's own included).
+   */
+  readonly m?: LocalePrefixMode;
 }
 
 /**
@@ -163,6 +181,18 @@ export interface RoutingShape {
  */
 export const impliedLocale = (routing: RoutingShape, dest?: Dest): string =>
   dest ? dest.d : routing.defaultLocale;
+
+/**
+ * {@link prefixUse} of a URL in `locale` at its destination, in THE mode of the URL: the one
+ * forced on it (`routing.m`, a page outside i18n), else the destination domain's own (`dest.m`;
+ * only the `domains` plugin sets it), else the routing's; for the locale unprefixed there
+ * ({@link impliedLocale}, written out: the browser's cookie rule reads this function alone).
+ */
+export const prefixAt = (routing: RoutingShape, locale: string, dest?: Dest): PrefixUse =>
+  prefixUse(
+    routing.m || (dest && dest.m) || routing.localePrefix,
+    locale === (dest ? dest.d : routing.defaultLocale),
+  );
 
 export interface FinishOptions {
   /** default 0 */
@@ -177,12 +207,14 @@ export interface FinishOptions {
  * it and drops the prefix (one rule for both adapters); under `never` a navigation or a switch to ANOTHER domain (`dest.o`) carries
  * it too, as {@link domainRedirectUrl} does: the destination has no cookie for the locale, so the
  * URL names it, and the destination records it and drops the prefix. SEO URLs
- * (`op` 2) stay unprefixed: one URL per page under `never`.
+ * (`op` 2) stay unprefixed: one URL per page under `never`. The mode is the destination's
+ * (`dest.m`, {@link prefixAt}): a domain's own `localePrefix` decides its URLs.
  */
 const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): boolean =>
   o.op === 1 ||
-  (routing.localePrefix === "never" && o.op !== 2 && !!(o.dest && o.dest.o)) ||
-  prefixUse(routing.localePrefix, locale === impliedLocale(routing, o.dest)) === 1;
+  // to another domain whose mode is `never` (no locale prefixed there, the default neither: "")
+  (!!(o.dest && o.dest.o) && o.op !== 2 && !prefixAt(routing, "", o.dest)) ||
+  prefixAt(routing, locale, o.dest) === 1;
 
 /**
  * The operation a request's OWN URL is judged by (an incoming prefix where `prefixUse` is
@@ -198,10 +230,7 @@ export function incomingOp(
   locale: string,
   dest?: Dest,
 ): UrlOp {
-  return urlLocale === locale &&
-    prefixUse(routing.localePrefix, locale === impliedLocale(routing, dest)) === 2
-    ? 1
-    : 0;
+  return urlLocale === locale && prefixAt(routing, locale, dest) === 2 ? 1 : 0;
 }
 
 /**
@@ -344,8 +373,8 @@ function urlOf(
 
 /**
  * THE decision of {@link pageUrl} and {@link hasUrl}: the page's prefix-less path in `locale`
- * and the routing that prefixes it, or `undefined` when it has no URL there. Imports nothing
- * of the parameter encoder, translated values or error text.
+ * and the routing that prefixes it (a page outside i18n: `m: "never"`), or `undefined` when it
+ * has no URL there. Imports nothing of the parameter encoder, translated values or error text.
  */
 function urlPath(
   c: CompiledPathnames,
@@ -361,19 +390,21 @@ function urlPath(
   if (outside && o.op) return;
   const path = pathIn(c, ref, locale);
   if (path === undefined) return;
-  const r: RoutingShape = outside ? { ...routing, localePrefix: "never" } : routing;
+  const r: RoutingShape = outside ? { ...routing, m: "never" } : routing;
   // An unprefixed URL whose first segment is a locale code (any case) is read back by the
   // middleware as that locale's prefix: the page has no such URL (`/[section]/…` with
   // section "de", default locale, as-needed). The identity rule of `pathIn`, at URL level.
   // A named switch (`op` 1) too, where the locale's PUBLIC URL has no prefix: the middleware
   // drops the prefix and reads the next segment. So does a URL to another domain under `never`:
-  // the destination drops the transit prefix, then reads the path.
-  const publicPrefix: FinishOptions = {
-    op: o.op === 1 ? 0 : o.op,
-    dest: o.dest && { d: o.dest.d },
-  };
-  if (rule && routing.locales && !prefixed(r, locale, publicPrefix))
-    if (localeOf(path.split("/")[1]!, routing.locales, routing.localePrefixes)) return;
+  // the destination drops the transit prefix, then reads the path. The public URL's prefix is
+  // {@link prefixAt}'s.
+  if (
+    rule &&
+    routing.locales &&
+    prefixAt(r, locale, o.dest) !== 1 &&
+    localeOf(path.split("/")[1]!, routing.locales, routing.localePrefixes)
+  )
+    return;
   return [path, r];
 }
 
@@ -566,7 +597,8 @@ export function setQueryParamInSuffix(
 
 /**
  * THE `Location` of a redirect to another domain (`dest.o` set): absolute on the destination
- * and ALWAYS prefixed, whatever the mode (`never` included), because the destination has no
+ * and ALWAYS prefixed, whatever the mode (`never` included, the destination domain's own too),
+ * because the destination has no
  * cookie for the locale and its `/` would detect again: the URL carries the locale, the
  * destination selects it by its path and writes the cookie (the destination
  * writes); this response writes none. The request's own path change happens in this SAME
@@ -587,5 +619,5 @@ export function domainRedirectUrl(
   locale: string,
   dest: Dest,
 ): string {
-  return finishUrl({ ...routing, localePrefix: "always" }, path, locale, { dest });
+  return finishUrl(routing, path, locale, { dest: { ...dest, m: "always" } });
 }

@@ -24,6 +24,11 @@ export interface DomainConfig {
   readonly defaultLocale: string;
   /** The locales this domain serves (the default among them); each one of the top `locales`. */
   readonly locales: readonly string[];
+  /**
+   * This domain's own prefix mode (next-intl's per-domain `localePrefix`); unset: the routing's.
+   * The custom `localePrefixes` stay the routing's (none under a top-level `never`).
+   */
+  readonly localePrefix?: LocalePrefixMode;
 }
 
 /** The configured domain a host is (exact, port included, without case); `undefined`: an unknown host. */
@@ -51,9 +56,18 @@ export function homeOf(domains: readonly DomainConfig[], locale: string): Domain
 const originOf = (d: DomainConfig, protocol: string, basePath = "") =>
   (protocol.endsWith(":") ? protocol : protocol + ":") + "//" + d.domain.toLowerCase() + basePath;
 
+/** A domain's destination: its default, its own mode where it has one (`Dest.m`), an origin. */
+const destAt = (d: DomainConfig, o?: string): Dest => {
+  const out: { d: string; o?: string; m?: LocalePrefixMode } = { d: d.defaultLocale };
+  if (o !== undefined) out.o = o;
+  if (d.localePrefix) out.m = d.localePrefix;
+  return out;
+};
+
 /**
  * THE destination of a URL in `locale`, chosen BEFORE the prefix, which
- * `finishUrl` then decides by THAT destination's default (`Dest.d`):
+ * `finishUrl` then decides by THAT destination's default (`Dest.d`) and mode (`Dest.m`, the
+ * domain's own `localePrefix`):
  * - navigate (`op` 0) and a named switch (`op` 1): this host when it serves the locale (a
  *   relative URL), else the locale's home, absolute; an unknown host: as without domains;
  * - SEO (`op` 2: canonical, hreflang, `Link`): always the locale's home, absolute.
@@ -70,22 +84,21 @@ export function domainDestOf(
     if (op !== 2 && !here) return { d: defaultLocale };
     const home = homeOf(domains, locale);
     // this host serves it, or is its home
-    if (op !== 2 && (here!.locales.includes(locale) || home === here))
-      return { d: here!.defaultLocale };
+    if (op !== 2 && (here!.locales.includes(locale) || home === here)) return destAt(here!);
     // (a locale in no domain is a configuration error; unvalidated, it stays here)
-    return home
-      ? { d: home.defaultLocale, o: originOf(home, protocol, basePath) }
-      : { d: defaultLocale };
+    return home ? destAt(home, originOf(home, protocol, basePath)) : { d: defaultLocale };
   };
 }
 
 /**
- * With domains, the locales that share the one unprefixed route table.
- * Under `never` every locale; in a mode where a default has a public unprefixed URL, the top
- * `defaultLocale` and each domain's default (each once, the top first), when that is more than
- * one locale; else `undefined`. The SAME list goes to `validatePathnames` (`opts.unprefixed`,
- * so the "addresses without a prefix" rules of `pathnames` apply to the domain defaults) and to
- * `resolvePath` (`unprefixed`).
+ * With domains, the locales that share the one unprefixed route table: every locale that has a
+ * public unprefixed URL somewhere. Under a top-level `never` every locale (an unknown host serves
+ * them all unprefixed). Else the top `defaultLocale` where the mode gives a default an unprefixed
+ * URL, and per domain, in ITS mode (its own `localePrefix`, else the top one): every locale it
+ * serves under `never`, its default where a default has an unprefixed URL, none under `always`;
+ * each once, the top first, when that is more than one locale; else `undefined`. The SAME list
+ * goes to `validatePathnames` (`opts.unprefixed`, so the "addresses without a prefix" rules of
+ * `pathnames` apply to the domain defaults) and to `resolvePath` (`unprefixed`).
  */
 export function domainsUnprefixed(
   mode: LocalePrefixMode,
@@ -94,9 +107,14 @@ export function domainsUnprefixed(
   domains: readonly DomainConfig[],
 ): readonly string[] | undefined {
   if (!hasPrefixes(mode)) return locales;
-  if (prefixUse(mode, true) === 1) return undefined;
-  const u = [...new Set([defaultLocale, ...domains.map((d) => d.defaultLocale)])];
-  return u.length > 1 ? u : undefined;
+  const u = new Set<string>();
+  if (prefixUse(mode, true) !== 1) u.add(defaultLocale);
+  for (const d of domains) {
+    const own = d.localePrefix || mode;
+    if (!hasPrefixes(own)) for (const l of d.locales) u.add(l);
+    else if (prefixUse(own, true) !== 1) u.add(d.defaultLocale);
+  }
+  return u.size > 1 ? [...u] : undefined;
 }
 
 /**
@@ -128,7 +146,12 @@ export const domains: RoutingPlugin = /* @__PURE__ */ builtin<RoutingPlugin>({
         );
         const here = domainOf(list, host);
         return {
-          scope: here && { defaultLocale: here.defaultLocale, locales: here.locales },
+          // the host's mode only where the domain has its own
+          scope: here && {
+            defaultLocale: here.defaultLocale,
+            locales: here.locales,
+            ...(here.localePrefix && { localePrefix: here.localePrefix }),
+          },
           origin: here ? originOf(here, request.protocol) : "",
           destOf: domainDestOf(
             list,

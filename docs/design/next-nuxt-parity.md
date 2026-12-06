@@ -111,8 +111,12 @@ decisions as implemented:
   in the server `defineRouting` in development and during `next build`; Nuxt at module build.
 - **Unknown keys are errors**, at the top level and inside `localeCookie` and `localeDetection`, in
   both adapters, and every option's type and value domain is checked by one schema (the core's
-  `checkRoutingOptions`). Every key and mode is implemented in both; a domain's own
-  `localePrefix` is `later` ("is not supported").
+  `checkRoutingOptions`). Every key and mode is implemented in both. A domain's own
+  `localePrefix` (next-intl's per-domain mode) is Next only: there it replaces the routing's mode
+  on that domain, in the middleware and in every URL whose destination is that domain (the
+  browser reads it from the destination table, `Dest.m`). Nuxt, which generates its routes per
+  mode at build, keeps `later` ("is not supported"): the shared `validateDomains` accepts the key
+  only when the adapter passes `modes`.
 - **Encoding.** The map is readable text; requests and the map are compared in one encoded form
   (each segment decoded where it decodes, then `encodeURIComponent`); generated slugs are emitted
   encoded.

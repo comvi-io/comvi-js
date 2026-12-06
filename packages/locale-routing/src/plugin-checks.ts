@@ -1,5 +1,5 @@
 import { routingError } from "./validate";
-import { isSiteOrigin } from "./url";
+import { isSiteOrigin, PREFIX_MODES } from "./url";
 
 // ---------------------------------------------------------------------------
 // The configuration checks of the built-in plugins (`domains`, `alternateLinks`):
@@ -47,8 +47,9 @@ function hostProblem(value: unknown): string | undefined {
 /**
  * Check `routing.domains`: each entry an object with
  * `domain` (a host, unique without case), `defaultLocale` (one of its `locales`) and a
- * non-empty `locales` of configured locales; `localePrefix` per domain is `later` (0.8 rejects
- * it); any other key is unknown. The top `locales` are the union: a locale in no domain is an
+ * non-empty `locales` of configured locales; `localePrefix` (the domain's own mode, one of the
+ * four) where the adapter has it (`modes`: Next), else `later` (Nuxt); any other key is
+ * unknown. The top `locales` are the union: a locale in no domain is an
  * error. Undefined or `[]`: no domains, nothing to check. `prefix`: how the app wrote the
  * options' place (`"comvi."` in Nuxt).
  */
@@ -57,6 +58,7 @@ export function validateDomains(
   locales: readonly string[],
   pkg: string,
   prefix = "",
+  modes = false,
 ): void {
   if (domains === undefined || (Array.isArray(domains) && !domains.length)) return;
   const at = (i: number, key?: string) =>
@@ -75,8 +77,17 @@ export function validateDomains(
       throw routingError(pkg, "domain_entry", at(i));
     const record = entry as Record<string, unknown>;
     for (const key in record) {
-      if (key === "localePrefix") throw routingError(pkg, "later", at(i, key));
-      if (!DOMAIN_KEYS.includes(key)) throw routingError(pkg, "unknown_key", at(i, key));
+      if (key === "localePrefix") {
+        if (!modes) throw routingError(pkg, "later", at(i, key));
+        const mode = record[key];
+        if (mode !== undefined && !PREFIX_MODES.includes(mode as string))
+          throw routingError(
+            pkg,
+            "invalid_value",
+            at(i, key),
+            " " + PREFIX_MODES.map((m) => '"' + m + '"').join(", "),
+          );
+      } else if (!DOMAIN_KEYS.includes(key)) throw routingError(pkg, "unknown_key", at(i, key));
     }
     const { domain, defaultLocale, locales: own } = record;
     const problem = hostProblem(domain);

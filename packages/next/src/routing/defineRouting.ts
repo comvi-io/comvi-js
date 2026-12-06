@@ -71,7 +71,10 @@ export function hasLocale<T extends string>(locales: readonly T[], locale: strin
   return locales.includes(locale as T);
 }
 
-/** What `getPathname()` takes: the href, the locale, and with `domains` the request's host. */
+/**
+ * What `getPathname()` takes: the href, the locale, `forcePrefix`, and with `domains` the
+ * request's host.
+ */
 export interface GetPathnameOptions<K extends string = string> {
   locale: string;
   /**
@@ -79,6 +82,14 @@ export interface GetPathnameOptions<K extends string = string> {
    * (`{ pathname: "/blog/[slug]", params: { slug: "hello" } }`, the routing rules).
    */
   href: Href<K>;
+  /**
+   * Always include the locale's prefix, where the mode would leave it out: the default locale
+   * under `as-needed` and `prefix-and-default`, every locale under `never` (next-intl's
+   * `forcePrefix`). The named switch's URL, as `redirect({ forcePrefix })` and `<Link locale>`
+   * write it: when the browser LOADS it, the middleware records the locale in the cookie and
+   * redirects to the public URL. A page outside i18n has no such URL (`""`).
+   */
+  forcePrefix?: boolean;
   /**
    * With `domains`: the host the URL is for (the request's,
    * `(await headers()).get("host")`). A locale this domain serves gets a relative URL, prefixed
@@ -128,13 +139,18 @@ export function createGetPathname<T extends string>(
   const { locales } = config;
   const routing = withTable(config);
 
-  return function getPathname({ locale, href, domain }: GetPathnameOptions<string>): string {
+  return function getPathname({
+    locale,
+    href,
+    forcePrefix,
+    domain,
+  }: GetPathnameOptions<string>): string {
     if (!locales.includes(locale as T)) {
       console.warn(
         `[@comvi/next] getPathname: unknown locale "${locale}". Expected one of: ${locales.join(", ")}`,
       );
     }
 
-    return urlOf(routing, href, locale, 0, helperDestOf(routing, domain));
+    return urlOf(routing, href, locale, forcePrefix ? 1 : 0, helperDestOf(routing, domain));
   } as <K extends HrefPathname = string>(options: GetPathnameOptions<K>) => string;
 }

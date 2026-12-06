@@ -2,7 +2,13 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { extractLocaleFromPath, normalizeLocaleCookie } from "@comvi/locale-routing";
-import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
+import type {
+  LocaleParamsValue,
+  LocalePrefixMode,
+  Pathnames,
+  Routing,
+  RoutingConfig,
+} from "./types";
 import { defineRouting } from "./defineRouting";
 import { makeRouting } from "./makeRouting";
 import { withTable } from "./table";
@@ -13,10 +19,11 @@ declare const __DEV__: boolean;
 
 const RoutingContext = createContext<Routing | null>(null);
 
-/** Where a URL of a locale goes: the locale unprefixed there, the origin. */
+/** Where a URL of a locale goes: the locale unprefixed there, the origin, the domain's own mode. */
 export interface Dest {
   readonly d: string;
   readonly o?: string;
+  readonly m?: LocalePrefixMode;
 }
 /** The destination of a locale's URL by operation: 0 navigate, 1 named switch, 2 SEO. */
 export type DestOf = (locale: string, op: 0 | 1 | 2) => Dest;

@@ -1,4 +1,4 @@
-import { finishUrl, impliedLocale, localeOf, prefixUse, routingError } from "@comvi/locale-routing";
+import { finishUrl, localeOf, prefixAt, routingError } from "@comvi/locale-routing";
 import type { Dest, DestOf } from "./context";
 import type { Routing } from "./types";
 
@@ -354,7 +354,7 @@ export function usableValues(
   return { values: good, bad };
 }
 
-/** The page's prefix-less path in `locale` and the routing that prefixes it; none: no URL. */
+/** The page's prefix-less path in `locale` and whether it is outside i18n (`m: "never"`); none: no URL. */
 function urlPath(
   c: Table,
   r: Shape,
@@ -362,22 +362,22 @@ function urlPath(
   locale: string,
   o: UrlOptions,
   rule: boolean,
-): [string, Shape] | undefined {
+): [string, boolean] | undefined {
   const outside = outsideI18n(c, ref.key);
   if (outside && o.op) return;
   const path = pathIn(c, ref, locale);
   if (path === undefined) return;
-  const shape: Shape = outside ? { ...r, localePrefix: "never" } : r;
   if (
     rule &&
     r.locales &&
     // the locale's PUBLIC URL (a switch's too), on its own domain: the engine's `finishUrl`
-    // prefix decision for `op` 0 or 2 and a destination without an origin
-    prefixUse(shape.localePrefix, locale === impliedLocale(shape, o.dest)) !== 1 &&
+    // prefix decision for `op` 0 or 2 and a destination without an origin, in its mode (a
+    // page outside i18n: none)
+    (outside || prefixAt(r, locale, o.dest) !== 1) &&
     localeOf(path.split("/")[1]!, r.locales, r.localePrefixes)
   )
     return;
-  return [path, shape];
+  return [path, outside];
 }
 
 /** The URL of a page identity in `locale`; `rule`: the engine's `pageUrl` (else its `formatUrl` of a written path). */
@@ -397,7 +397,9 @@ export function pageHref(
     o,
     rule,
   );
-  return found ? finishUrl(found[1], found[0] + (o.slash ? "/" : ""), locale, o) : "";
+  return found
+    ? finishUrl(found[1] ? { ...r, m: "never" } : r, found[0] + (o.slash ? "/" : ""), locale, o)
+    : "";
 }
 
 /** THE URL of a page identity in `locale`: `""` where it has none. */

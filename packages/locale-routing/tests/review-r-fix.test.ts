@@ -315,7 +315,7 @@ describe("B12 (R2b S6, R1 O-7): error sentences that are true and lead to no sec
       "invalid_type: [@comvi/next] `use` must be a list of the imported plugins (`domains()`, `alternateLinks()`).",
     );
   });
-  it("a domain's own localePrefix: not supported (no promise of a later release)", () => {
+  it("a domain's own localePrefix: not supported without `modes` (Nuxt; no promise of a later release)", () => {
     expect(
       message(() =>
         validateDomains(

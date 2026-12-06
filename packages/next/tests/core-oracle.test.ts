@@ -21,17 +21,18 @@ import {
   tally,
   type Corrupt,
   type Map_,
+  type Modes,
   type Shape,
   type Tally,
 } from "./helpers/oracle";
 
-function check(maps: Map_[], s: Shape[], seed: number, corrupt?: Corrupt): Tally {
+function check(maps: Map_[], s: Shape[], seed: number, corrupt?: Corrupt, modes?: Modes): Tally {
   const random = rng(seed);
   const t = tally();
   for (const map of maps) {
     // the core reads only validated maps, as the engine does
     E.validatePathnames(map, LOCALES, "@comvi/next", { emptyRest: false });
-    compareCore(t, map, s, random, false, corrupt);
+    compareCore(t, map, s, random, false, corrupt, modes);
     compareHrefs(
       t,
       map,
@@ -39,8 +40,9 @@ function check(maps: Map_[], s: Shape[], seed: number, corrupt?: Corrupt): Tally
       random,
       false,
       corrupt,
+      modes,
     );
-    compareSwitch(t, map, random, false, corrupt);
+    compareSwitch(t, map, random, false, corrupt, modes);
   }
   return t;
 }
@@ -130,6 +132,19 @@ describe("the routing core and the href contract answer as the engine (developme
     expect(differing(t)).toEqual({});
     for (const r of ["t0via1", "t0via3", "url"]) expect([...t.reach]).toContain(r);
   }, 240_000);
+
+  it("domains with their own prefix modes: destinations carrying `m`, in every mode", () => {
+    const t = check(
+      [FIXED[0]!, FIXED[2]!, FIXED[7]!, ...randomMaps(7, 4)],
+      shapes({}),
+      18,
+      undefined,
+      {},
+    );
+
+    expect(differing(t)).toEqual({});
+    expect(Object.keys(t.equal).sort()).toEqual(CATEGORIES);
+  }, 240_000);
 });
 
 /** Every category of the run: a missing one is a generator that stopped producing it. */
@@ -175,6 +190,16 @@ describe("the oracle sees a wrong table", () => {
 
     expect(Object.keys(t.differ)).toEqual(
       expect.arrayContaining(["resolvePath", "toCanonical", "switchLocalePath"]),
+    );
+  }, 240_000);
+
+  it("a seeded browser bug (the domain's own mode dropped from the destination) turns it red", () => {
+    const t = check([FIXED[0]!, FIXED[7]!], shapes({}, ["as-needed"]), 18, undefined, {
+      bug: ({ m: _m, ...dest }) => dest,
+    });
+
+    expect(Object.keys(t.differ)).toEqual(
+      expect.arrayContaining(["pageUrl", "a key, a query and a hash <Link>", "switchLocalePath"]),
     );
   }, 240_000);
 });

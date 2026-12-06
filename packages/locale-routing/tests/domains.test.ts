@@ -81,7 +81,7 @@ describe("validateDomains", () => {
       "domain_missing",
     ],
     [
-      "localePrefix per domain (0.8)",
+      "localePrefix per domain without `modes` (Nuxt)",
       [{ domain: "a.test", defaultLocale: "en", locales: LOCALES, localePrefix: "always" }],
       "later",
     ],

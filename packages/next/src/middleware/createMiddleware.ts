@@ -16,7 +16,7 @@ import {
   hasUrl,
   incomingOp,
   pathOf,
-  prefixUse,
+  prefixAt,
   recordsLocale,
   redirectStatus,
   resolveAcceptLanguage,
@@ -199,15 +199,8 @@ export function createMiddleware(config: MiddlewareConfig) {
     }
 
     const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
-    // Under `never`, a localized slug that belongs to one locale names it. It
-    // ranks just before `accept-language` (last when that is not in `order`),
-    // so a saved choice in the cookie still wins over it.
-    const pathSlugLocale =
-      compiled && localePrefix === "never" && !pathLocale
-        ? slugLocale(compiled, pathname)
-        : undefined;
 
-    // The host's scope (its locales and default) and the destination of
+    // The host's scope (its locales, default and mode) and the destination of
     // every URL of this request, from the plugins; without `domains`, nothing.
     const info = {
       header: (name: string) => request.headers.get(name),
@@ -216,6 +209,15 @@ export function createMiddleware(config: MiddlewareConfig) {
       basePath: request.nextUrl.basePath,
     };
     const scope = plugins.scope(info);
+    // Under `never` (the host's: a domain's own `localePrefix`), a localized slug that belongs
+    // to one locale names it. It ranks just before `accept-language` (last when that is not in
+    // `order`), so a saved choice in the cookie still wins over it.
+    const pathSlugLocale =
+      compiled &&
+      ((scope.scope && scope.scope.localePrefix) || localePrefix) === "never" &&
+      !pathLocale
+        ? slugLocale(compiled, pathname)
+        : undefined;
     // The routing rules: the app's own detector first (an answer the host does not serve
     // is the host's default, never another domain), then the shared steps (the prefix, the
     // sources in order with the slug in its place, the default locale an unprefixed non-root
@@ -370,10 +372,7 @@ export function createMiddleware(config: MiddlewareConfig) {
     // Decided by the mode, not by reading the target: an unprefixed target may start with a
     // segment that is a locale code (`/en/de/x` to `/de/x`, the named leading-locale limit).
     const dropsPrefix =
-      isRedirect &&
-      !!pathLocale &&
-      op === 0 &&
-      prefixUse(localePrefix, locale === (dest ? dest.d : defaultLocale)) !== 1;
+      isRedirect && !!pathLocale && op === 0 && prefixAt(routing, locale, dest) !== 1;
     // A redirect whose locale is the path's and whose `Location` KEEPS the prefix writes
     // no cookie itself: its target, a document with the same prefix, writes it. So the
     // configured status reaches every client, one without the cookie too (a crawler, curl, a

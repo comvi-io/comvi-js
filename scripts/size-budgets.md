@@ -3584,3 +3584,22 @@ development-only) to `.X[""]`, the core's read of the table's pattern keys: pres
 `fw-next-client-map`, and added to the absent text of `fw-next-client-default`. Moved but not
 re-baselined: `fw-nuxt-module` 35,017 and `fw-next-server-default-loader` 6,581, as in the lot 2
 section; other rows within ±4 B of their baselines (base drift).
+
+## 2026-12-06 — per-domain `localePrefix` and `getPathname({ forcePrefix })` (`feat/next-routing-navigation`), Node v24.22.1
+
+A `domains` entry may set its own `localePrefix` (next-intl's per-domain mode): the destination
+carries the domain's mode (`Dest.m`), and `prefixAt` reads it in every prefix decision. The
+browser learns the mode from the server provider's destination table, so a client bundle without
+domains carries no domains code; `getPathname({ forcePrefix })` is server-only. Gzip baseline →
+measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                               | Baseline | Measured | Budget before | Budget |
+| --------------------------------- | -------: | -------: | ------------: | -----: |
+| `fw-next-proxy-node`              |   11,867 |   11,915 |        12,461 | 12,511 |
+| `fw-next-middleware-edge-plugins` |    7,223 |    7,282 |         7,585 |  7,647 |
+
+`fw-next-proxy-node` grows by the build-time check it keeps (`validateDomains` with the mode
+list). Within ±4 B of their baselines, not re-baselined: `fw-next-client-default` 7,221 (0),
+`fw-next-client-map` 10,377 (−3), `fw-next-client-domains` 11,591 (+4), `fw-next-middleware-edge`
+6,048 (−2). Moved but not re-baselined: `fw-nuxt-module` 35,017 and
+`fw-next-server-default-loader` 6,581, as in the lot 2 section.

@@ -34,6 +34,13 @@ export interface DomainConfig<T extends string = string> {
   defaultLocale: T;
   /** The locales this domain serves, its `defaultLocale` among them. */
   locales: readonly T[];
+  /**
+   * This domain's own prefix mode, in place of the routing's `localePrefix` for every URL on
+   * this domain: links, `getPathname`, redirects, the switcher, canonical and hreflang (as
+   * next-intl's per-domain `localePrefix`). The `localePrefixes` stay the routing's.
+   * @default the routing's `localePrefix`
+   */
+  localePrefix?: LocalePrefixMode;
 }
 
 /**

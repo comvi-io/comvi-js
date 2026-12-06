@@ -7,15 +7,7 @@ import {
   type LocaleParams,
   type PageRef,
 } from "./pathnames";
-import {
-  finishUrl,
-  impliedLocale,
-  localeOf,
-  pageUrl,
-  prefixUse,
-  type DestOf,
-  type RoutingShape,
-} from "./url";
+import { finishUrl, localeOf, pageUrl, prefixAt, type DestOf, type RoutingShape } from "./url";
 
 /** A page's SEO URLs. `canonical` is optional: a page disabled in the locale has none. */
 export interface Alternates {
@@ -113,7 +105,9 @@ export function valueOwners(
   destOf: DestOf | undefined,
 ): Alternates {
   const languages = alternates.languages;
-  if (!values || !destOf || !languages || routing.localePrefix !== "never") return alternates;
+  // the locales whose SEO URL is on a domain under `never` (a domain's own mode included)
+  const never = (l: string) => !!destOf && (destOf(l, 2).m || routing.localePrefix) === "never";
+  if (!values || !destOf || !languages || !routing.locales.some(never)) return alternates;
   // Each locale's own URL without values, per locale: no canonical (or default URL) is needed.
   const own: Record<string, string> = {};
   for (const l of routing.locales) {
@@ -127,7 +121,12 @@ export function valueOwners(
     // literal slug names another locale there.
     const home = destOf(l, 2);
     const slug = home.d === l && slugLocale(c, url.slice((home.o || "").length) || "/");
-    if (l === "x-default" || plain[l] !== undefined || (home.d === l && (!slug || slug === l)))
+    if (
+      l === "x-default" ||
+      !never(l) ||
+      plain[l] !== undefined ||
+      (home.d === l && (!slug || slug === l))
+    )
       kept[l] = url;
   }
   return { ...alternates, languages: kept };
@@ -168,8 +167,7 @@ export function pathAlternates(
   return oneLocalePerUrl(
     collectAlternates(routing.locales, routing.defaultLocale, locale, langs, (l) => {
       const dest = destOf && destOf(l, 2);
-      return first !== undefined &&
-        prefixUse(routing.localePrefix, l === impliedLocale(routing, dest)) !== 1
+      return first !== undefined && prefixAt(routing, l, dest) !== 1
         ? undefined
         : finishUrl(routing, path, l, { op: 2, dest });
     }),

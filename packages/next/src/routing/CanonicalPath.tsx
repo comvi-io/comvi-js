@@ -1,6 +1,6 @@
 "use client";
 
-import { extractLocaleFromPath, prefixUse, stripLocalePrefix } from "@comvi/locale-routing";
+import { extractLocaleFromPath, prefixAt, stripLocalePrefix } from "@comvi/locale-routing";
 import { noteCanonical, setCanonicalPath } from "./context";
 
 /**
@@ -10,14 +10,18 @@ import { noteCanonical, setCanonicalPath } from "./context";
  * for: the right page under a URL the middleware would never leave standing. Only a prefix the
  * mode does not want is removed, so this is that same redirect. Only where the public URL has no
  * prefix (`prefixUse` 0): under `prefix-and-default` the default's prefixed URL is a 200 URL of
- * its own and stays. With domains the locale without a prefix is this domain's default. The
+ * its own and stays. With domains the locale without a prefix is this domain's default, in this
+ * domain's mode (its own `localePrefix`). The
  * deployment base path is put back exactly once.
  */
 setCanonicalPath((routing, dest, base, pathname) => {
-  const { locales, defaultLocale, localePrefix, localePrefixes } = routing;
+  const { locales, localePrefixes } = routing;
   const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
-  const implied = pathLocale !== undefined && dest ? dest.destOf(pathLocale, 0).d : defaultLocale;
-  if (pathLocale === undefined || prefixUse(localePrefix, pathLocale === implied) !== 0) return;
+  if (
+    pathLocale === undefined ||
+    prefixAt(routing, pathLocale, dest ? dest.destOf(pathLocale, 0) : undefined) !== 0
+  )
+    return;
   const stripped = stripLocalePrefix(pathname, locales, localePrefixes);
   noteCanonical(pathname, stripped);
   window.history.replaceState(
