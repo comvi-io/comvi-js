@@ -84,9 +84,9 @@ export type {
 // entries and the `comvi.pathnames` map.
 export type {
   LocaleParams as LocaleParamsValue,
-  DomainConfig,
   PathnamesMap,
 } from "./runtime/_vendor/locale-routing";
+export type { DomainConfig } from "./types";
 // The options of `useTranslation(event, options)`.
 export type { UseTranslationOptions } from "./runtime/server/utils/useTranslation";
 // A generated comvi.d.ts that augments `@comvi/nuxt` (the package the app declared) reaches

@@ -666,32 +666,42 @@ export function resolveHref(cp: CompiledPathnames, path: string): PageRef | unde
 }
 
 /**
- * The one locale whose record a locale-free path is under `never`:
- * `undefined` for a path a key matches, one two locales share, or a path off the map.
+ * The one locale whose record a locale-free path is under `never`, among `among` (the request
+ * domain's locales; absent: every locale): `undefined` for a path a key matches, one two of
+ * them share, or a path off the map.
  */
-export function slugLocale(cp: CompiledPathnames, path: string): string | undefined {
+export function slugLocale(
+  cp: CompiledPathnames,
+  path: string,
+  among?: readonly string[],
+): string | undefined {
   const c = cp as never as Compiled;
   const s = split(path);
   if (!s || winner(c, "", s)) return;
-  const found = new Set(c.s.get(s.k));
+  const found = new Set<string>();
+  for (const l of c.s.get(s.k) || []) if (!among || among.includes(l)) found.add(l);
   // Each locale's list once: at most (locales + 1) × patterns tests.
-  if (c.x) for (const l of c.v) if (!found.has(l) && winner(c, l, s)) found.add(l);
+  if (c.x)
+    for (const l of c.v)
+      if ((!among || among.includes(l)) && !found.has(l) && winner(c, l, s)) found.add(l);
   return found.size === 1 ? [...found][0] : undefined;
 }
 
 const trailing = (path: string) => (path.length > 1 && path.endsWith("/") ? "/" : "");
 
 /**
- * The canonical concrete path of a locale-free path read in `locale`; off the map, or a page
- * outside i18n: `path`. Trailing slash kept. A page `false` in `locale` (`t: 1`) IS that
+ * The canonical concrete path of a locale-free path read in `locale` (with `unprefixed`, the
+ * shared unprefixed table's other locales too, as `resolvePath` reads them); off the map, or a
+ * page outside i18n: `path`. Trailing slash kept. A page `false` in `locale` (`t: 1`) IS that
  * page: its canonical path, which is what `usePathname()` shows (the response is a 404).
  */
 export function toCanonical(
   c: CompiledPathnames | undefined,
   path: string,
   locale: string,
+  unprefixed?: readonly string[],
 ): string {
-  const r = c && resolvePath(c, path, locale);
+  const r = c && resolvePath(c, path, locale, unprefixed);
   return r && r.t !== 2 ? canonicalOf(c!, r) + trailing(path) : path;
 }
 

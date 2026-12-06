@@ -212,8 +212,9 @@ export interface FinishOptions {
  */
 const prefixed = (routing: RoutingShape, locale: string, o: FinishOptions): boolean =>
   o.op === 1 ||
-  // to another domain whose mode is `never` (no locale prefixed there, the default neither: "")
-  (!!(o.dest && o.dest.o) && o.op !== 2 && !prefixAt(routing, "", o.dest)) ||
+  // to another domain whose mode is `never` (no locale prefixed there, the default neither: ""),
+  // never for a page outside i18n (`m`): its one URL, which the destination serves as it is
+  (!routing.m && !!(o.dest && o.dest.o) && o.op !== 2 && !prefixAt(routing, "", o.dest)) ||
   prefixAt(routing, locale, o.dest) === 1;
 
 /**

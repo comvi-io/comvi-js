@@ -34,13 +34,19 @@ export type {
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
 import type {
-  DomainConfig,
+  DomainConfig as SharedDomainConfig,
   LocaleCookieConfig,
   LocaleDetectionConfig,
   PathnamesMap,
   ResolvedLocaleDetection as SharedResolvedLocaleDetection,
   ResolvedLocaleCookie,
 } from "./runtime/_vendor/locale-routing";
+
+/**
+ * A `comvi.domains` entry. Next's per-domain `localePrefix` is not one of its keys: the module
+ * has one prefix mode, `comvi.localePrefix`.
+ */
+export type DomainConfig = Omit<SharedDomainConfig, "localePrefix">;
 
 /**
  * `comvi` in `nuxt.config`: data only, written once. The functions (loader, `onError`,

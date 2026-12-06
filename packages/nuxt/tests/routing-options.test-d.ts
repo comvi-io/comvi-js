@@ -4,6 +4,7 @@ import type {
   LocaleDetectionConfig,
   RoutingOptions,
 } from "../src/runtime/_vendor/locale-routing";
+import type { DomainConfig } from "../src/module";
 import type { NuxtI18nOptions } from "../src/types";
 
 /**
@@ -38,5 +39,20 @@ describe("nuxt's routing options are the shared schema", () => {
       localeDetection: { cookieName: "x" },
     };
     void [removed, renamed, nested];
+  });
+
+  it("a domain takes no `localePrefix` (next's per-domain mode; the module rejects it)", () => {
+    const options: NuxtI18nOptions = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      timeZone: "UTC",
+      domains: [
+        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+        // @ts-expect-error -- `localePrefix` is not a key of a nuxt domain.
+        { domain: "b.test", defaultLocale: "de", locales: ["de"], localePrefix: "never" },
+      ],
+    };
+    expectTypeOf<keyof DomainConfig>().toEqualTypeOf<"domain" | "defaultLocale" | "locales">();
+    void options;
   });
 });
