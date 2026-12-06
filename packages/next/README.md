@@ -36,7 +36,9 @@ exactly its own version. A Server Component and a Client Component import the sa
 routing's provider, `<Link>`, `<LocaleParams>` and navigation hooks come from
 `@comvi/next/navigation`, so an app without links pays nothing for them. Code that runs elsewhere
 has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
-`next.config`.
+`next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
+`@comvi/next/routing-core/prefix` are internal: `withComvi()` points them at the app's routing,
+and an app does not import them.
 
 Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
@@ -559,8 +561,10 @@ export function RoutingOptIns() {
   that locale.
 - `<CanonicalPath/>`: after a client navigation lands on a prefix the mode drops
   (`/en/about` under `as-needed`), the address bar shows the public URL (`/about`), as the
-  middleware's redirect does for a page load. Without it, the prefixed URL stays until the next
-  page load.
+  middleware's redirect does for a page load. Without it, a switch back to a locale whose page the
+  tab has already shown is answered from Next.js's client cache, without the middleware's
+  redirect, and the prefixed URL stays until the next page load: opened at `/about`, a switch to
+  `de` and back to `en` ends on `/en/about`. A first switch to a locale goes through the redirect.
 
 ## SEO: canonical and hreflang
 
