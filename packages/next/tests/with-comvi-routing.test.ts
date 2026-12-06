@@ -72,6 +72,7 @@ const ARGV = process.argv;
 
 afterEach(() => {
   process.argv = ARGV;
+  delete process.env.COMVI_NEXT_APP_DIR;
   for (const entry of state()?.values() ?? []) for (const w of entry.watchers ?? []) w.close();
   state()?.clear();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -379,6 +380,78 @@ describe("withComvi(): the Next app's directory", () => {
     };
 
     const config = await make(withComvi)(BUILD, { defaultConfig: {} });
+
+    expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
+  });
+
+  it("apps/web's next.config re-exports a shared packages/config/next.config.mjs that calls withComvi() → the directory the command names wins over the shared file's", async () => {
+    const parent = project({});
+    const app = path.join(parent, "apps/web");
+    write(app, {
+      "i18n/routing.ts": routingFile("{}"),
+      "next.config.mjs": 'export { default } from "../../packages/config/next.config.mjs";\n',
+    });
+    write(parent, {
+      // a next.config by name: on the stack while withComvi() runs
+      "packages/config/next.config.mjs": "export default (withComvi) => withComvi()({});\n",
+      "packages/config/i18n/routing.ts": BROKEN,
+    });
+    process.argv = [
+      ARGV[0]!,
+      path.join(parent, "node_modules/next/dist/bin/next"),
+      "build",
+      "apps/web",
+    ];
+    const { default: shared } = (await import(
+      path.join(parent, "packages/config/next.config.mjs")
+    )) as { default: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>> };
+
+    const config = await shared(withComvi)(BUILD, { defaultConfig: {} });
+
+    expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
+  });
+
+  it.each([
+    ["--dist-dir packages/config apps/web", ["--dist-dir", "packages/config", "apps/web"]],
+    [
+      "--inspect packages/config apps/web (an optional value)",
+      ["--inspect", "packages/config", "apps/web"],
+    ],
+    ["--dist-dir=packages/config apps/web", ["--dist-dir=packages/config", "apps/web"]],
+    ["-H packages/config apps/web", ["-H", "packages/config", "apps/web"]],
+  ])("next build %s: a flag's value is not the directory", async (_, args) => {
+    const parent = project({});
+    const app = path.join(parent, "apps/web");
+    write(app, { "i18n/routing.ts": routingFile("{}"), "next.config.mjs": "export default {};\n" });
+    write(parent, {
+      "packages/config/next.config.mjs": "export default {};\n",
+      "packages/config/i18n/routing.ts": BROKEN,
+      "packages/config/shared.mjs": "export const make = (withComvi) => withComvi()({});\n",
+    });
+    process.argv = [ARGV[0]!, path.join(parent, "node_modules/.bin/next"), "build", ...args];
+    const { make } = (await import(path.join(parent, "packages/config/shared.mjs"))) as {
+      make: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>>;
+    };
+
+    const config = await make(withComvi)(BUILD, { defaultConfig: {} });
+
+    expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
+  });
+
+  it("a worker process of next build (no command line, a shared next.config on the stack) → the directory the command named, from the environment", async () => {
+    const parent = project({});
+    const app = path.join(parent, "apps/web");
+    write(app, { "i18n/routing.ts": routingFile("{}") });
+    write(parent, {
+      "packages/config/next.config.mjs": "export default (withComvi) => withComvi()({});\n",
+      "packages/config/i18n/routing.ts": BROKEN,
+    });
+    process.env.COMVI_NEXT_APP_DIR = app;
+    const { default: shared } = (await import(
+      path.join(parent, "packages/config/next.config.mjs")
+    )) as { default: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>> };
+
+    const config = await shared(withComvi)(BUILD, { defaultConfig: {} });
 
     expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
   });

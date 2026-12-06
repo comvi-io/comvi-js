@@ -8,7 +8,6 @@
  */
 import type { NextConfig } from "next";
 import { runTypes, validateTypes, type WithComviTypes } from "./pluginTypes";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEV_OUT, findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
@@ -64,29 +63,64 @@ const BUILD = "phase-production-build";
 const NEXT_CONFIG = /(^|[\\/])next\.config\.(?:compiled\.)?[cm]?[jt]s$/;
 
 /**
- * The directory a `next` command names (`next build apps/web`), when it holds a next.config:
- * the first argument after the command that is such a directory (a flag's value is not).
+ * The options of the `next` command that take a value (`next --help` of Next 15.5 and 16): their
+ * value is the next argument (`--dist-dir out`), unless written `--dist-dir=out`. An optional
+ * value (`--inspect [port]`) takes the next argument too, as the CLI parses it, unless that
+ * starts with `-`.
  */
-function namedDir(): string | undefined {
-  const [, bin, ...args] = process.argv;
+const VALUE_FLAGS = new Set([
+  "-p",
+  "--port",
+  "-H",
+  "--hostname",
+  "--keepAliveTimeout",
+  "--dist-dir",
+  "--debug-build-paths",
+  "--experimental-https-key",
+  "--experimental-https-cert",
+  "--experimental-https-ca",
+  "--experimental-upload-trace",
+  "--experimental-build-mode",
+  "--inspect",
+  "--internal-trace",
+  "--agent",
+  "--mcp-port",
+]);
+/** The app directory of the `next` command, for the worker processes it starts. */
+const APP_DIR_ENV = "COMVI_NEXT_APP_DIR";
+const COMMANDS = new Set(["dev", "build", "start", "export", "lint", "info", "telemetry"]);
+
+/**
+ * The directory of the app a `next` command runs (`next build apps/web`, else the working
+ * directory): the one Next loads next.config from, so it wins over any file on the stack (a
+ * shared `next.config.mjs` an app's config re-exports). `undefined` outside the `next` CLI.
+ */
+function cliDir(): string | undefined {
+  const [, bin, ...argv] = process.argv;
   if (!bin || !/[\\/]next(?:[\\/]dist[\\/]bin[\\/]next(?:\.js)?)?$/.test(bin)) return;
-  for (const arg of args.slice(1)) {
-    if (arg.startsWith("-")) continue;
-    const dir = path.resolve(arg);
-    try {
-      if (fs.readdirSync(dir).some((name) => NEXT_CONFIG.test(name))) return dir;
-    } catch {
-      // not a directory
+  const args = COMMANDS.has(argv[0]!) ? argv.slice(1) : argv;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") continue;
+    if (arg.startsWith("-")) {
+      if (VALUE_FLAGS.has(arg) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) i++;
+      continue;
     }
+    return path.resolve(arg);
   }
+  return process.cwd();
 }
 
 /**
- * The Next app's directory: that of the `next.config` file on the stack (Next loads it from the
- * app's directory, which `next build apps/web` names); else (`withComvi()` called from a module
- * next.config imports) the directory the `next` command names; else `process.cwd()`.
+ * The Next app's directory: under the `next` CLI the one it runs ({@link cliDir}); else (a
+ * config loaded by another tool) that of the `next.config` file on the stack; else
+ * `process.cwd()`.
  */
 function appDir(): string {
+  // A worker process Next starts (static generation) loads next.config again, without the
+  // command line: it inherits the directory the command named from the environment.
+  const cli = cliDir() ?? process.env[APP_DIR_ENV];
+  if (cli) return (process.env[APP_DIR_ENV] = cli);
   const prepare = Error.prepareStackTrace;
   const limit = Error.stackTraceLimit;
   try {
@@ -102,7 +136,7 @@ function appDir(): string {
     Error.prepareStackTrace = prepare;
     Error.stackTraceLimit = limit;
   }
-  return namedDir() ?? process.cwd();
+  return process.cwd();
 }
 
 /**
