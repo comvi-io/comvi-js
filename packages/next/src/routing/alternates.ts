@@ -12,16 +12,9 @@ import {
 import { basePath, helperProtocol } from "./headers";
 import type { GetPathnameOptions } from "./defineRouting";
 import type { HrefPathname, LocaleParamsValue, Routing } from "./types";
-import {
-  alternatesWith,
-  hrefOf,
-  isExternalObject,
-  isNoUrl,
-  objectParts,
-  pageAlternates,
-  templateKey,
-  unusableLocales,
-} from "./utils";
+import { hrefOf, isExternalObject, isNoUrl, objectParts, templateKey } from "./utils";
+import { alternatesWith, pageAlternates } from "./engine";
+import { unusableLocales } from "./switch";
 
 declare const __DEV__: boolean;
 

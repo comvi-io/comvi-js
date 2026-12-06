@@ -10,7 +10,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 
 const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
 const group = [...readme.matchAll(/```tsx?[^\n]*check=group=next-c1[^\n]*\n([\s\S]*?)```/g)].map(

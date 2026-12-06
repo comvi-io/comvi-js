@@ -11,7 +11,8 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting } from "../src/routing/defineRouting";
 import { usePathname, useSwitchLocalePath } from "../src/routing/hooks";
-import { currentPage, pathWithoutLocale } from "../src/routing/utils";
+import { pathWithoutLocale } from "../src/routing/utils";
+import { currentPage } from "../src/routing/switch";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nav = vi.hoisted(() => ({ pathname: "/" }));

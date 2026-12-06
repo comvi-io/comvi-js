@@ -2,11 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { defineRouting, createGetPathname, hasLocale } from "../src/routing/defineRouting";
 import {
   getCanonicalPathname,
-  getSlugLocale,
   localizeHref,
   localizeUrlObject,
   stripLocalePrefix,
 } from "../src/routing/utils";
+import { getSlugLocale } from "../src/routing/engine";
 
 // Both configs are immutable, so one instance of each serves every case.
 const ROUTING_DE_ONLY = defineRouting({

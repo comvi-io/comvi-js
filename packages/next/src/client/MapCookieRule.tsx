@@ -6,11 +6,11 @@ import {
   localizedRef,
   recordsLocale,
   usableValues,
-  type CompiledPathnames,
-  type LocaleParams,
-} from "@comvi/locale-routing";
+  type LocaleValues,
+  type Table,
+} from "../routing/core";
 import { setMapCookieRule, trackPath } from "../routing/context";
-import { currentPage } from "../routing/utils";
+import { currentPage } from "../routing/switch";
 
 /**
  * The core's cookie rule in the browser for an app with `pathnames`: after a client navigation
@@ -25,7 +25,7 @@ import { currentPage } from "../routing/utils";
 setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, given, dest) => {
   const unprefixed = dest ? dest.unprefixed : undefined;
   const page = currentPage(routing, pathname, locale, unprefixed);
-  const compiled = page.compiled as CompiledPathnames | undefined;
+  const compiled = page.compiled as Table | undefined;
   const from =
     previousPath === undefined
       ? undefined
@@ -36,7 +36,7 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
   // being left, so a landing in it is no switch.
   const usable =
     entry && compiled && from.ref
-      ? usableValues(compiled, from.ref, entry.value as LocaleParams)
+      ? usableValues(compiled, from.ref, entry.value as LocaleValues)
       : undefined;
   const values = usable && usable.values;
   return recordsLocale(

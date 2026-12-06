@@ -4,7 +4,7 @@
  */
 import { expect, it } from "vitest";
 import { defineRouting } from "../src/routing/defineRouting";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 
 it.each([
   ["without a map", {}],

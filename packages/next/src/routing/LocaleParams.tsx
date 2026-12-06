@@ -4,7 +4,8 @@ import { usePathname } from "next/navigation.js";
 import { useEffect, useRef } from "react";
 import { useLocale } from "@comvi/react";
 import { useLocaleParamsStore, useRoutingConfig, useRoutingDest } from "./context";
-import { currentPage, pathWithoutLocale, unusableLocales } from "./utils";
+import { pathWithoutLocale } from "./utils";
+import { currentPage, unusableLocales } from "./switch";
 
 declare const __DEV__: boolean;
 import type { LocaleParamsValue } from "./types";

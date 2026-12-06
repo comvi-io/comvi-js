@@ -12,7 +12,8 @@ import { cookieAfterNavigation } from "../src/routing/context";
 // The server provider renders this client reference for a routing with a map: the cookie rule.
 import "../src/client/MapCookieRule";
 import { domains } from "../src/routing/domains";
-import { switchLocalePath, urlOf } from "../src/routing/utils";
+import { urlOf } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 import type { RoutingConfig } from "../src/routing/types";
 
 describe("B1 (R2b S1): the switcher keeps the locale-code rule", () => {

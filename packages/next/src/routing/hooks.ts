@@ -15,11 +15,11 @@ import {
   isExternalObject,
   isNoUrl,
   pathWithoutLocale,
-  switchLocalePath,
   urlOf,
   warnNoUrl,
   warnNoUrlProtocol,
 } from "./utils";
+import { switchLocalePath } from "./switch";
 import type { Href, HrefPathname } from "./types";
 import { isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 

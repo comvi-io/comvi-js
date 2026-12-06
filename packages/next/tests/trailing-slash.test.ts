@@ -13,7 +13,7 @@ import { createMiddleware } from "../src/middleware/createMiddleware";
 import type { MiddlewareConfig } from "../src/middleware/types";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 
 const ORIGIN = "https://example.com";
 const BASE: MiddlewareConfig = {

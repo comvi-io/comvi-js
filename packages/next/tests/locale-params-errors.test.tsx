@@ -14,7 +14,7 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting, getAlternates } from "../src/index";
 import { LocaleParams } from "../src/navigation";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({}) }));

@@ -17,7 +17,7 @@ import type { MiddlewareConfig } from "../src/middleware/types";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { Link } from "../src/routing/Link";
-import { switchLocalePath } from "../src/routing/utils";
+import { switchLocalePath } from "../src/routing/switch";
 import type { RoutingConfig } from "../src/routing/types";
 // O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
 import "../src/routing/CanonicalPath";
