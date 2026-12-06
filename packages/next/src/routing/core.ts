@@ -17,7 +17,7 @@ import type { Routing } from "./types";
 declare const __DEV__: boolean;
 
 /**
- * The routing core of `@comvi/next`'s helpers (B1, the thin client): the shared engine's
+ * The routing core of `@comvi/next`'s browser helpers: the shared engine's
  * resolver and URL writer (`resolvePath`, `pageUrl`, `formatUrl`, the parameter encoder) as the
  * browser runs them, on a map that was validated at build. Nothing here validates, ranks with
  * prose or reads domains data: the map's templates are read once per map object (no grammar
