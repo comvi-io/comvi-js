@@ -90,10 +90,16 @@ project, `devtools()` in its `plugins` is the hook of the
 [in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
 only when the browser extension asks, so it can stay in the deployed app.
 
-`withComvi()` in `next.config.ts` writes the routing the browser reads (`.comvi/routing.js`, from
-`src/i18n/routing.ts` or `i18n/routing.ts`; another file is `withComvi({ routing: "./path.ts" })`).
-The routing file runs in plain Node: it imports `@comvi/next` and the app's own files by relative
-path, without a path alias. Add `.comvi/routing.js` to `.gitignore`:
+`withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`, from
+`src/i18n/routing.ts` or `i18n/routing.ts` next to `next.config.ts` (another file is
+`withComvi({ routing: "./path.ts" })`). It returns the function form of the config, which Next
+calls with the phase: `next dev` writes `.comvi/routing.js` and rewrites it when the routing file
+or a file it imports changes; `next build` writes `.comvi/routing.<hash>.js`, one file per routing,
+and keeps the ten most recent; `next start` reads nothing. The routing file runs in plain Node, its
+TypeScript compiled with the app's `typescript`: it imports `@comvi/next` and the app's own files
+by relative path, without a path alias. A routing that reads `process.env` gets the values when
+`next build` or `next dev` starts; the development build warns when the browser's routing differs
+from the server's. Add `.comvi/` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";

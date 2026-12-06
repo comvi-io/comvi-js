@@ -5,27 +5,37 @@
  * The routed `<I18nProvider>` of `@comvi/next/navigation` reads the routing in the browser from
  * `@comvi/next/routing-data`, a module, never from the page's payload: this evaluates the
  * routing file (`i18n/routing.ts` or `src/i18n/routing.ts`, else the `routing` option) in a
- * child Node process (type stripping: the config loader's own require hook would break an
- * in-process `import()`) and writes
- * `.comvi/routing.js`, only when its content changes. The config gets the alias of the
- * specifier to that file for Turbopack (`turbopack.resolveAlias`) and webpack
- * (`resolve.alias`). In `next dev` a watcher regenerates it on every change of the routing file.
+ * child Node process and writes the module. Only `next dev` and `next build` generate it; every
+ * other phase only sets the alias. `next build` writes an immutable module per content
+ * (`.comvi/routing.<hash>.js`), so builds with another routing or another `distDir` never share
+ * one; `next dev` rewrites `.comvi/routing.js` and regenerates it on every change of the routing
+ * file or a local file it imports. Every write is a new file renamed into place. The config
+ * gets the alias of the specifier to the module for Turbopack (`turbopack.resolveAlias`) and
+ * webpack (`resolve.alias`).
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { NextConfig } from "next";
 import { browserTable, type PathnamesMap } from "@comvi/locale-routing";
 import type { Pathnames } from "./routing/types";
+import { routingHash } from "./routing/routingHash";
 
 const PREFIX = "[@comvi/next]";
 /** The specifier `routing/Boundary` imports; the package's own export of it throws. */
 export const ROUTING_DATA = "@comvi/next/routing-data";
 /** Where the routing file is looked for when the option names none, in this order. */
 export const DEFAULT_ROUTING = ["i18n/routing.ts", "src/i18n/routing.ts"];
-/** The generated module, relative to the app's root. */
-export const ROUTING_OUT = ".comvi/routing.js";
+/** The module `next dev` writes (and every phase that does not generate aliases), from the app's root. */
+export const DEV_OUT = ".comvi/routing.js";
+/** `next build`'s modules: `routing.<16 hex digits of the content's sha256>.js`. */
+const BUILD_OUT = /^routing\.[0-9a-f]{16}\.js$/;
+/** How many of `next build`'s modules stay: the most recently used. */
+const KEEP = 10;
 
 /** What a routing file exports (`routing`, else `default`): the object of `defineRouting()`, as JSON. */
 interface RoutingJson {
@@ -44,148 +54,289 @@ export function findRouting(root: string, option: string | undefined): string | 
   if (option !== undefined) {
     const file = path.resolve(root, option);
     if (!fs.existsSync(file))
-      throw new Error(`${PREFIX} withComvi: the routing file ${option} does not exist`);
+      throw new Error(`${PREFIX} withComvi: the routing file ${option} does not exist in ${root}`);
     return file;
   }
   return DEFAULT_ROUTING.map((f) => path.resolve(root, f)).find((f) => fs.existsSync(f));
 }
 
 /**
- * The child's resolve hook: a relative import without its file extension (`./routing`, as
- * TypeScript apps write them) is tried with `.ts`, `.tsx`, `.mts` and `/index.ts`.
+ * The child's module hooks. `resolve`: a relative import without its file extension
+ * (`./routing`, as TypeScript apps write them) is tried with `.ts`, `.tsx`, `.mts` and
+ * `/index.ts`. `load`: the app's own TypeScript files are compiled with the app's `typescript`
+ * (`transpileModule`, which drops an import used only as a type, with or without the `type`
+ * keyword), so no Node type stripping is needed. Every local file loaded is appended to the
+ * dependency list, which `next dev` watches.
  */
-const EXTENSIONS_HOOK =
-  "export async function resolve(s, c, next) {" +
-  " try { return await next(s, c); } catch (e) {" +
-  " if (!/^\\.\\.?\\//.test(s)) throw e;" +
-  ' for (const x of [".ts", ".tsx", ".mts", "/index.ts"]) { try { return await next(s + x, c); } catch {} }' +
-  " throw e; } }";
+const HOOKS = `
+import { appendFileSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+let ts, deps;
+export async function initialize(data) {
+  deps = data.deps;
+  if (data.ts) ts = (await import(data.ts)).default;
+}
+const local = (url) => url.startsWith("file:") && !url.includes("/node_modules/");
+export async function resolve(s, c, next) {
+  try { return await next(s, c); } catch (e) {
+    if (!/^\\.\\.?\\//.test(s)) throw e;
+    for (const x of [".ts", ".tsx", ".mts", "/index.ts"]) { try { return await next(s + x, c); } catch {} }
+    throw e;
+  }
+}
+export async function load(url, c, next) {
+  if (!local(url)) return next(url, c);
+  const file = fileURLToPath(url);
+  appendFileSync(deps, file + "\\n");
+  if (!ts || !/\\.(ts|tsx|mts)$/.test(file)) return next(url, c);
+  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  });
+  return { format: "module", source: outputText, shortCircuit: true };
+}`;
 
-/** The routing file's `routing` export, evaluated in a child Node process. */
-function evaluate(root: string, file: string): RoutingJson {
+/** The app's `typescript`, as a file URL; `undefined` without one. */
+function typescriptOf(root: string): string | undefined {
+  try {
+    return pathToFileURL(createRequire(path.join(root, "package.json")).resolve("typescript")).href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `evaluate` returns: the routing, and the local files it read (the routing file first). */
+interface Evaluated {
+  routing: RoutingJson;
+  deps: string[];
+}
+
+/**
+ * The routing file's `routing` export, evaluated in a child Node process. The result comes back
+ * in a file of its own, so the routing module's output (a `console.log`) never reaches it.
+ */
+function evaluate(root: string, file: string): Evaluated {
+  const shown = path.relative(root, file) || file;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-routing-"));
+  const result = path.join(dir, "result.json");
+  const deps = path.join(dir, "deps.txt");
+  const ts = typescriptOf(root);
   const code =
     'import { register } from "node:module";' +
-    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(EXTENSIONS_HOOK))});` +
+    'import { writeFileSync } from "node:fs";' +
+    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(HOOKS))}, { data: ${JSON.stringify({ ts, deps })} });` +
     `const m = await import(${JSON.stringify(pathToFileURL(file).href)});` +
     "const r = m.routing ?? m.default;" +
-    "process.stdout.write(JSON.stringify(r === undefined ? null : r));";
-  const strip = (process.features as { typescript?: unknown }).typescript
-    ? []
-    : ["--experimental-strip-types"];
-  const shown = path.relative(root, file) || file;
-  let out: string;
+    `writeFileSync(${JSON.stringify(result)}, JSON.stringify(r === undefined ? null : r));`;
   try {
-    out = execFileSync(
+    fs.writeFileSync(deps, "");
+    const child = spawnSync(
       process.execPath,
-      [...strip, "--no-warnings", "--input-type=module", "-e", code],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      ["--no-warnings", "--input-type=module", "-e", code],
+      {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "inherit", "pipe"],
+      },
     );
-  } catch (error) {
-    const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim();
-    throw Object.assign(
-      new Error(
-        `${PREFIX} withComvi: cannot evaluate ${shown} in Node to generate the browser's routing. ` +
-          "The routing file must run in plain Node: it imports @comvi/next and the app's own files by relative path (no path alias)." +
-          (stderr ? `\n${stderr.split("\n").slice(-8).join("\n")}` : ""),
-      ),
-      { cause: error },
-    );
+    if (child.status !== 0 || child.error) {
+      const stderr = String(child.stderr ?? "").trim();
+      throw Object.assign(
+        new Error(
+          `${PREFIX} withComvi: cannot evaluate ${shown} in Node to generate the browser's routing. ` +
+            "The routing file must run in plain Node: it imports @comvi/next and the app's own files by relative path (no path alias)" +
+            (ts ? "." : "; a TypeScript routing file needs the app's `typescript` package.") +
+            (stderr ? `\n${stderr.split("\n").slice(-8).join("\n")}` : ""),
+        ),
+        { cause: child.error },
+      );
+    }
+    const routing = JSON.parse(fs.readFileSync(result, "utf8")) as RoutingJson | null;
+    if (!routing || !Array.isArray(routing.locales))
+      throw new Error(
+        `${PREFIX} withComvi: ${shown} exports no routing: \`export const routing = defineRouting({ ... })\``,
+      );
+    const read = fs.readFileSync(deps, "utf8").split("\n").filter(Boolean);
+    return { routing, deps: [...new Set([file, ...read])] };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
-  const routing = JSON.parse(out) as RoutingJson | null;
-  if (!routing || !Array.isArray(routing.locales))
-    throw new Error(
-      `${PREFIX} withComvi: ${shown} exports no routing: \`export const routing = defineRouting({ ... })\``,
-    );
-  return routing;
 }
 
 /**
  * The module's source for a routing: the routing as data without `use` and `domains` (the
  * server hands the request's destinations over), an empty map left out; with a map, its table
  * (`t`: the engine's `browserTable`, the map read, the templates parsed and the patterns ranked
- * here, at build, so the browser only looks things up).
+ * here, at build, so the browser only looks things up). `next dev`'s module also carries the
+ * routing's hash (`h`), which the development server compares with its own routing's.
  */
-export function routingModule(routing: RoutingJson): string {
+export function routingModule(routing: RoutingJson, dev = false): string {
   const { pathnames, use: _use, domains: _domains, ...rest } = routing;
-  const data =
+  const data: Record<string, unknown> =
     pathnames && Object.keys(pathnames).length
       ? {
           ...rest,
           pathnames,
           t: browserTable(pathnames as PathnamesMap, [...new Set(routing.locales)]),
         }
-      : rest;
+      : { ...rest };
+  if (dev) data.h = routingHash(routing);
   return (
     "// Generated by withComvi() (@comvi/next/plugin) from the app's routing file. Do not edit.\n" +
     `export default ${JSON.stringify(data)};\n`
   );
 }
 
-/** Writes the module of `file`'s routing; `true` when its content changed (content-addressed). */
-export function generateRouting(root: string, file: string): boolean {
-  const out = path.resolve(root, ROUTING_OUT);
-  const source = routingModule(evaluate(root, file));
-  if (fs.existsSync(out) && fs.readFileSync(out, "utf8") === source) return false;
+/** Writes `source` to `out` atomically: a new file in the same directory, renamed into place. */
+function writeAtomic(out: string, source: string): void {
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, source);
-  return true;
+  const temp = `${out}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(temp, source);
+    fs.renameSync(temp, out);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 /**
- * This process's generation state per routing file: the file's stamp when it was last
- * generated, and its watcher. On `globalThis`, so a config Next loads again (in the same
- * process, through a fresh module registry) neither evaluates an unchanged file again nor
- * starts a second watcher.
+ * Removes `next build`'s modules beyond the `KEEP` most recently used, never `keep` (this
+ * build's). A build that runs beside this one used its module last, so it stays.
  */
-const state: Map<string, { stamp?: string; watcher?: fs.FSWatcher }> = ((
-  globalThis as Record<symbol, unknown>
-)[Symbol.for("comvi.next.routing")] ??= new Map()) as Map<
-  string,
-  { stamp?: string; watcher?: fs.FSWatcher }
->;
+function prune(dir: string, keep: string): void {
+  const old = fs
+    .readdirSync(dir)
+    .filter((name) => BUILD_OUT.test(name) && name !== path.basename(keep))
+    .map((name) => {
+      const file = path.join(dir, name);
+      try {
+        return { file, used: fs.statSync(file).mtimeMs };
+      } catch {
+        return undefined;
+      }
+    })
+    .filter((entry) => entry !== undefined)
+    .sort((a, b) => b.used - a.used);
+  for (const { file } of old.slice(KEEP - 1)) fs.rmSync(file, { force: true });
+}
 
-const stampOf = (file: string): string => {
-  const s = fs.statSync(file);
-  return `${s.mtimeMs}:${s.size}`;
-};
+/** What `generateRouting` returns: the module's file and the files its routing was read from. */
+export interface Generated {
+  out: string;
+  deps: string[];
+}
 
 /**
- * Generates the module of `file` (once per change of the file in this process) and in
- * development watches the file. A routing file that does not evaluate throws: the config does
- * not load, so `next build` and `next dev` stop with the reason. In the watcher an error is
- * reported and the last module stays.
+ * Writes the module of `file`'s routing. `next dev`: `.comvi/routing.js`, rewritten when its
+ * content changes. `next build`: `.comvi/routing.<hash>.js`, written once per content (a later
+ * build with the same routing only marks it used), the old ones pruned.
  */
-export function prepareRouting(root: string, file: string, dev: boolean): void {
+export function generateRouting(root: string, file: string, dev: boolean): Generated {
+  const { routing, deps } = evaluate(root, file);
+  const source = routingModule(routing, dev);
+  if (dev) {
+    const out = path.resolve(root, DEV_OUT);
+    if (!fs.existsSync(out) || fs.readFileSync(out, "utf8") !== source) writeAtomic(out, source);
+    return { out, deps };
+  }
+  const hash = crypto.createHash("sha256").update(source).digest("hex").slice(0, 16);
+  const out = path.resolve(root, `.comvi/routing.${hash}.js`);
+  if (fs.existsSync(out)) {
+    const now = new Date();
+    fs.utimesSync(out, now, now);
+  } else writeAtomic(out, source);
+  prune(path.dirname(out), out);
+  return { out, deps };
+}
+
+/**
+ * This process's generation state per routing file: the stamps of the files it was generated
+ * from, its module, and in development the watchers. On `globalThis`, so a config Next loads
+ * again (in the same process, through a fresh module registry) neither evaluates an unchanged
+ * routing again nor starts second watchers.
+ */
+interface Entry {
+  dev?: boolean;
+  stamps?: Map<string, string>;
+  out?: string;
+  watchers?: fs.FSWatcher[];
+}
+const state: Map<string, Entry> = ((globalThis as Record<symbol, unknown>)[
+  Symbol.for("comvi.next.routing")
+] ??= new Map()) as Map<string, Entry>;
+
+const stampOf = (file: string): string => {
+  try {
+    const s = fs.statSync(file);
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return "";
+  }
+};
+
+const changed = (entry: Entry): boolean =>
+  !entry.stamps || [...entry.stamps].some(([file, stamp]) => stampOf(file) !== stamp);
+
+function generate(root: string, file: string, dev: boolean, entry: Entry): void {
+  const { out, deps } = generateRouting(root, file, dev);
+  entry.dev = dev;
+  entry.out = out;
+  entry.stamps = new Map(deps.map((dep) => [dep, stampOf(dep)]));
+}
+
+/**
+ * Watches the directories of the files the routing was read from (a directory, not a file: an
+ * editor that saves by rename replaces the file's inode), and regenerates on a change of one of
+ * them; the set of watched directories follows the routing's imports.
+ */
+function watch(root: string, file: string, entry: Entry): void {
+  for (const watcher of entry.watchers ?? []) watcher.close();
+  const dirs = new Map<string, Set<string>>();
+  for (const dep of entry.stamps?.keys() ?? []) {
+    const names = dirs.get(path.dirname(dep)) ?? new Set();
+    names.add(path.basename(dep));
+    dirs.set(path.dirname(dep), names);
+  }
+  entry.watchers = [...dirs].map(([dir, names]) => {
+    const watcher = fs.watch(dir, (_event, name) => {
+      if (name !== null && !names.has(String(name))) return;
+      try {
+        if (!fs.existsSync(file) || !changed(entry)) return;
+        const before = [...(entry.stamps?.keys() ?? [])].join("\n");
+        generate(root, file, true, entry);
+        if ([...(entry.stamps?.keys() ?? [])].join("\n") !== before) watch(root, file, entry);
+      } catch (error) {
+        console.error((error as Error).message);
+      }
+    });
+    watcher.unref();
+    return watcher;
+  });
+}
+
+/**
+ * Generates the module of `file` (once per change of the files it reads in this process) and in
+ * development watches those files; returns the module's file. A routing file that does not
+ * evaluate throws: the config does not load, so `next build` and `next dev` stop with the
+ * reason. In the watcher an error is reported and the last module stays.
+ */
+export function prepareRouting(root: string, file: string, dev: boolean): string {
   const entry = state.get(file) ?? {};
   state.set(file, entry);
-  const stamp = stampOf(file);
-  if (entry.stamp !== stamp || !fs.existsSync(path.resolve(root, ROUTING_OUT))) {
-    generateRouting(root, file);
-    entry.stamp = stamp;
-  }
-  if (!dev || entry.watcher) return;
-  // The directory, not the file: an editor that saves by rename replaces the file's inode.
-  const name = path.basename(file);
-  entry.watcher = fs.watch(path.dirname(file), (_event, changed) => {
-    if (changed !== null && String(changed) !== name) return;
-    try {
-      if (!fs.existsSync(file)) return;
-      const next = stampOf(file);
-      if (next === entry.stamp) return;
-      generateRouting(root, file);
-      entry.stamp = next;
-    } catch (error) {
-      console.error((error as Error).message);
-    }
-  });
-  entry.watcher.unref();
+  if (entry.dev !== dev || changed(entry) || !entry.out || !fs.existsSync(entry.out))
+    generate(root, file, dev, entry);
+  if (dev && !entry.watchers) watch(root, file, entry);
+  return entry.out!;
 }
 
 type Webpack = NonNullable<NextConfig["webpack"]>;
 
-/** The config with `@comvi/next/routing-data` aliased to the generated module, both bundlers. */
-export function withRoutingAlias(nextConfig: NextConfig, root: string): NextConfig {
-  const out = path.resolve(root, ROUTING_OUT);
+/**
+ * The config with `@comvi/next/routing-data` aliased to `out` (absolute), both bundlers:
+ * Turbopack's alias from the app's root, webpack's absolute.
+ */
+export function withRoutingAlias(nextConfig: NextConfig, root: string, out: string): NextConfig {
   const own = nextConfig.webpack;
   const webpack: Webpack = (config, context) => {
     const resolved = (own ? own(config, context) : config) as {
@@ -201,7 +352,7 @@ export function withRoutingAlias(nextConfig: NextConfig, root: string): NextConf
       ...nextConfig.turbopack,
       resolveAlias: {
         ...nextConfig.turbopack?.resolveAlias,
-        [ROUTING_DATA]: `./${ROUTING_OUT}`,
+        [ROUTING_DATA]: "./" + path.relative(root, out).split(path.sep).join("/"),
       },
     },
     webpack,

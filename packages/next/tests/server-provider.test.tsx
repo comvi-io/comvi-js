@@ -90,7 +90,7 @@ describe("server <I18nProvider i18n>", () => {
 });
 
 describe("server <I18nProvider i18n routing> of @comvi/next/navigation", () => {
-  it("renders the routed boundary with payload, settings and children: no routing in the props", () => {
+  it("renders the routed boundary with payload, settings, children and (development) the routing's hash: no routing in the props", () => {
     const i18n = instance();
 
     const el = RoutedI18nProvider({ i18n, routing, children: "x" }) as ReactElement<
@@ -98,7 +98,7 @@ describe("server <I18nProvider i18n routing> of @comvi/next/navigation", () => {
     >;
 
     expect(el.type).toBe(RoutedBoundary);
-    expect(Object.keys(el.props).sort()).toEqual(["children", "payload", "settings"]);
+    expect(Object.keys(el.props).sort()).toEqual(["children", "h", "payload", "settings"]);
     expect(el.props.payload).toEqual(handover(i18n));
   });
 

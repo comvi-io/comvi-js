@@ -117,6 +117,7 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "node:child_process",
       "node:crypto",
       "node:fs",
+      "node:module",
       "node:os",
       "node:path",
       "node:url",

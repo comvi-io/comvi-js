@@ -1,3 +1,3 @@
 /src/types/
 # withComvi() generates it from src/i18n/routing.ts
-.comvi/routing.js
+.comvi/routing*.js

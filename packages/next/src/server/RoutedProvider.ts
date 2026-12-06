@@ -9,6 +9,7 @@ import type { ServerSettings } from "../client/I18nProvider";
 import { checkProps, settings, type ServerI18nProviderProps } from "./I18nProvider";
 import { destProps, soleDomain } from "./destProps";
 import { basePath, DOMAIN_HEADER } from "../routing/headers";
+import { routingHash } from "../routing/routingHash";
 
 declare const __DEV__: boolean;
 
@@ -22,7 +23,7 @@ export interface RoutedI18nProviderProps extends ServerI18nProviderProps {
   routing: RoutingConfig;
 }
 
-type Base = { payload: ReturnType<typeof handover>; settings: ServerSettings };
+type Base = { payload: ReturnType<typeof handover>; settings: ServerSettings; h?: string };
 
 /**
  * The provider of a routed server boundary (`@comvi/next/navigation`): the root provider's
@@ -42,6 +43,8 @@ export function I18nProvider(props: RoutedI18nProviderProps): ReactElement {
   const { i18n, routing, children } = props;
   if (__DEV__) checkProps(props, true);
   const base: Base = { payload: handover(i18n), settings: settings(i18n) };
+  // Development: the routing's hash, which the browser compares with the generated module's.
+  if (__DEV__) base.h = routingHash(routing);
   return withRouting(base, routing, children);
 }
 

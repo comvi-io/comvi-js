@@ -8,7 +8,9 @@
  */
 import type { NextConfig } from "next";
 import { runTypes, validateTypes, type WithComviTypes } from "./pluginTypes";
-import { findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEV_OUT, findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
 
 export type { WithComviTypes } from "./pluginTypes";
 
@@ -17,19 +19,21 @@ export interface WithComviOptions {
   /**
    * Writes the typed-translations declaration from the app's JSON catalogs: on
    * `next dev` (and on every change), once on `next build`. The same bytes as
-   * `comvi typegen --from`. With it, `withComvi(...)` always returns the function
-   * form of next.config: Next passes the phase only to that form. It generates once per
+   * `comvi typegen --from`. It generates once per
    * `next build` process: two builds are two commands; a second build started inside the
    * same Node process reuses the first one's result and is not supported.
    * @example { from: "./src/locales", sourceLocale: "en" }
    */
   types?: WithComviTypes;
   /**
-   * The routing file (`export const routing = defineRouting(...)`), resolved against
-   * `process.cwd()`. The routed `<I18nProvider>` of `@comvi/next/navigation` reads its routing
-   * in the browser from the module generated from it (`.comvi/routing.js`, regenerated on
-   * every change in `next dev`). It is evaluated in plain Node: it imports `@comvi/next` and the
-   * app's own files by relative path (no path alias); it may read `process.env`.
+   * The routing file (`export const routing = defineRouting(...)`), resolved against the Next
+   * app's directory (the directory of `next.config`). The routed `<I18nProvider>` of
+   * `@comvi/next/navigation` reads its routing in the browser from the module generated from it
+   * in `.comvi/` by `next dev` (regenerated on every change of the routing file or a local file
+   * it imports) and `next build`; `next start` and the other phases read nothing. It is
+   * evaluated in plain Node, its TypeScript compiled with the app's `typescript`: it imports
+   * `@comvi/next` and the app's own files by relative path (no path alias). It may read
+   * `process.env`: the values when `next build` (or `next dev`) starts.
    * @default "i18n/routing.ts", else "src/i18n/routing.ts" (none: no routing is generated)
    */
   routing?: string;
@@ -41,26 +45,42 @@ export type NextConfigFn = (
   context: { defaultConfig: NextConfig },
 ) => NextConfig | Promise<NextConfig>;
 
-/** What `withComvi(options)` returns: it keeps the shape of the config it wraps. */
-export interface WithComvi {
-  (nextConfig?: NextConfig): NextConfig;
-  (nextConfig: NextConfigFn): NextConfigFn;
+/**
+ * What `withComvi(options)` returns: it wraps an object or a function config and always returns
+ * the function form, which Next calls with the phase (only `next dev` and `next build`
+ * generate).
+ */
+export type WithComvi = (nextConfig?: NextConfig | NextConfigFn) => NextConfigFn;
+
+const DEV = "phase-development-server";
+const BUILD = "phase-production-build";
+
+/**
+ * The Next app's directory: that of the `next.config` file on the stack (Next loads it from the
+ * app's directory, which `next build apps/web` names), else `process.cwd()`.
+ */
+function appDir(): string {
+  const prepare = Error.prepareStackTrace;
+  const limit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 64;
+    Error.prepareStackTrace = (_error, sites) => sites;
+    const sites = new Error().stack as unknown as { getFileName(): string | null | undefined }[];
+    for (const site of sites) {
+      const name = site.getFileName();
+      if (!name || !/(^|[\\/])next\.config\.[^\\/]+$/.test(name)) continue;
+      return path.dirname(name.startsWith("file:") ? fileURLToPath(name) : name);
+    }
+  } finally {
+    Error.prepareStackTrace = prepare;
+    Error.stackTraceLimit = limit;
+  }
+  return process.cwd();
 }
 
-/** What `withComvi({ types })` returns: always the function form, which gets the phase. */
-export type WithComviAndTypes = (nextConfig?: NextConfig | NextConfigFn) => NextConfigFn;
-
 /**
- * What `withComvi(options)` returns when the type of `options` does not say whether `types` is
- * there (a `WithComviOptions` value): the function form with `types`, else the config's shape.
- */
-export type WithComviMaybeTypes = (
-  nextConfig?: NextConfig | NextConfigFn,
-) => NextConfig | NextConfigFn;
-
-/**
- * Wrap the app's next.config. It wraps an object or a function config and keeps every
- * option of it.
+ * Wrap the app's next.config. It wraps an object or a function config, keeps every option of
+ * it and returns the function form.
  *
  * @example
  * ```ts
@@ -70,49 +90,34 @@ export type WithComviMaybeTypes = (
  * export default withComvi()({});
  * ```
  */
-export function withComvi(options: WithComviOptions & { types: WithComviTypes }): WithComviAndTypes;
-export function withComvi(options?: WithComviOptions & { types?: undefined }): WithComvi;
-export function withComvi(options: WithComviOptions | undefined): WithComviMaybeTypes;
-export function withComvi(
-  options: WithComviOptions = {},
-): WithComvi | WithComviAndTypes | WithComviMaybeTypes {
-  const root = process.cwd();
+export function withComvi(options: WithComviOptions = {}): WithComvi {
+  const root = appDir();
   const { types } = options;
   if (types) validateTypes(types);
   const routing = findRouting(root, options.routing);
   // Next's own `i18n` is the Pages Router's locale routing: it consumes the locale prefix
-  // before the middleware and the App Router see it. `phase` is known in the function form
-  // only; otherwise `next dev` is told by the NODE_ENV the Next CLI sets before the config loads.
-  const apply = (nextConfig: NextConfig, phase?: string): NextConfig => {
+  // before the middleware and the App Router see it.
+  const apply = (nextConfig: NextConfig, phase: string): NextConfig => {
     if (nextConfig && (nextConfig as { i18n?: unknown }).i18n)
       throw new Error(
         "[@comvi/next] next.config `i18n` is the Pages Router's locale routing; it takes the locale prefix before Comvi's middleware sees it. Remove it: `defineRouting()` and the middleware route the locales of the App Router.",
       );
     if (!routing) return nextConfig;
-    const dev =
-      phase === undefined
-        ? process.env.NODE_ENV === "development"
-        : phase === "phase-development-server";
-    prepareRouting(root, routing, dev);
-    return withRoutingAlias(nextConfig, root);
+    // Only `next dev` and `next build` bundle: every other phase (`next start` among them)
+    // gets the alias and never reads the routing file.
+    const out =
+      phase === DEV || phase === BUILD
+        ? prepareRouting(root, routing, phase === DEV)
+        : path.resolve(root, DEV_OUT);
+    return withRoutingAlias(nextConfig, root, out);
   };
 
-  function wrap(nextConfig?: NextConfig): NextConfig;
-  function wrap(nextConfig: NextConfigFn): NextConfigFn;
-  function wrap(nextConfig: NextConfig | NextConfigFn = {}): NextConfig | NextConfigFn {
-    if (types) {
-      return async (phase, context) => {
-        await runTypes(phase, types, root);
-        return apply(
-          typeof nextConfig === "function" ? await nextConfig(phase, context) : nextConfig,
-          phase,
-        );
-      };
-    }
-    if (typeof nextConfig === "function") {
-      return async (phase, context) => apply(await nextConfig(phase, context), phase);
-    }
-    return apply(nextConfig);
-  }
-  return wrap;
+  return (nextConfig = {}) =>
+    async (phase, context) => {
+      if (types) await runTypes(phase, types, root);
+      return apply(
+        typeof nextConfig === "function" ? await nextConfig(phase, context) : nextConfig,
+        phase,
+      );
+    };
 }

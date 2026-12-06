@@ -7,6 +7,8 @@ import { RoutingProvider, type DestTable } from "./context";
 import type { RoutingConfig } from "./types";
 import type { Table } from "./core";
 
+declare const __DEV__: boolean;
+
 /**
  * What `withComvi()` writes into the app's `.comvi/routing.js` (aliased as
  * `@comvi/next/routing-data`): the routing of `i18n/routing.ts` as data, without `use` (its
@@ -14,7 +16,7 @@ import type { Table } from "./core";
  * `pathnames` for an empty map; `t`, the map's table (the engine's `browserTable`), which the
  * production browser's routing core (`./core`) reads in place of the map.
  */
-export type RoutingData = Omit<RoutingConfig, "use" | "domains"> & { t?: Table };
+export type RoutingData = Omit<RoutingConfig, "use" | "domains"> & { t?: Table; h?: string };
 
 /** The routing of the generated module, in the shape the browser's routing provider reads. */
 const fromData = (data: RoutingData): RoutingConfig => ({
@@ -25,6 +27,8 @@ const fromData = (data: RoutingData): RoutingConfig => ({
 /** The routed boundary's props: the base boundary's, and with domains the request's destinations. */
 export interface RoutedBoundaryProps extends BoundaryProps {
   dest?: DestTable;
+  /** Development: the hash of the server's routing (`routingHash`), for the staleness check. */
+  h?: string;
 }
 
 /**
@@ -48,6 +52,8 @@ export function RoutedProvider({
 
 /** The routing of the generated module: read once per module instance. */
 let routing: RoutingConfig | undefined;
+/** Development: the staleness warning is shown once per page load. */
+let warnedStale = false;
 
 /**
  * INTERNAL: the browser side of the routed server `<I18nProvider>` (`@comvi/next/navigation`).
@@ -55,6 +61,15 @@ let routing: RoutingConfig | undefined;
  * an RSC payload carries only the request's data (`dest`, with domains).
  */
 export function RoutedBoundary(props: RoutedBoundaryProps): ReactElement {
+  if (__DEV__) {
+    const generated = (DATA as RoutingData).h;
+    if (!warnedStale && props.h !== undefined && generated !== undefined && props.h !== generated) {
+      warnedStale = true;
+      console.warn(
+        "[@comvi/next] The browser's routing (.comvi/routing.js, which withComvi() generates when next dev starts and on every change of the routing file or a file it imports) differs from the routing the server renders with. A routing that reads process.env gets the values withComvi() read: restart next dev after changing them.",
+      );
+    }
+  }
   return createElement(RoutedProvider, {
     ...props,
     routing: (routing ??= fromData(DATA as RoutingData)),
