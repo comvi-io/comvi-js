@@ -8,6 +8,7 @@
  */
 import type { NextConfig } from "next";
 import { runTypes, validateTypes, type WithComviTypes } from "./pluginTypes";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEV_OUT, findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
@@ -88,17 +89,17 @@ const VALUE_FLAGS = new Set([
 ]);
 /** The app directory of the `next` command, for the worker processes it starts. */
 const APP_DIR_ENV = "COMVI_NEXT_APP_DIR";
-const COMMANDS = new Set(["dev", "build", "start", "export", "lint", "info", "telemetry"]);
 
 /**
  * The directory of the app a `next` command runs (`next build apps/web`, else the working
  * directory): the one Next loads next.config from, so it wins over any file on the stack (a
- * shared `next.config.mjs` an app's config re-exports). `undefined` outside the `next` CLI.
+ * shared `next.config.mjs` an app's config re-exports). The first argument (not an option or its
+ * value) that is a directory with a `next.config.*`: a command name (`build`, `analyze`, any
+ * other) is none. `undefined` outside the `next` CLI.
  */
 function cliDir(): string | undefined {
-  const [, bin, ...argv] = process.argv;
+  const [, bin, ...args] = process.argv;
   if (!bin || !/[\\/]next(?:[\\/]dist[\\/]bin[\\/]next(?:\.js)?)?$/.test(bin)) return;
-  const args = COMMANDS.has(argv[0]!) ? argv.slice(1) : argv;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--") continue;
@@ -106,7 +107,12 @@ function cliDir(): string | undefined {
       if (VALUE_FLAGS.has(arg) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) i++;
       continue;
     }
-    return path.resolve(arg);
+    const dir = path.resolve(arg);
+    try {
+      if (fs.readdirSync(dir).some((name) => NEXT_CONFIG.test(name))) return dir;
+    } catch {
+      // not a directory
+    }
   }
   return process.cwd();
 }

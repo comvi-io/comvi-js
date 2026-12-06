@@ -16,7 +16,23 @@ declare const __DEV__: boolean;
  * `pathnames` for an empty map; `t`, the map's table (the engine's `browserTable`), which the
  * production browser's routing core (`./core`) reads in place of the map.
  */
-export type RoutingData = Omit<RoutingConfig, "use" | "domains"> & { t?: Table; h?: string };
+export type RoutingData = Omit<RoutingConfig, "use" | "domains"> & {
+  t?: Table;
+  h?: string;
+  p?: 1;
+};
+
+/**
+ * Development: marks a prefix-only app (`p`, written by `next dev`), whose production browser
+ * build takes the prefix-only core: the full core then throws on a mapped routing as that one
+ * does (`PREFIX_ONLY` there). Read again on every render, as the module changes with the
+ * routing file.
+ */
+const markPrefixOnly = (): void => {
+  (globalThis as Record<symbol, unknown>)[Symbol.for("comvi.next.prefixOnly")] =
+    (DATA as RoutingData).p === 1;
+};
+if (__DEV__ && typeof window !== "undefined") markPrefixOnly();
 
 /** The routing of the generated module, in the shape the browser's routing provider reads. */
 const fromData = (data: RoutingData): RoutingConfig => ({
@@ -62,6 +78,7 @@ let warnedStale = false;
  */
 export function RoutedBoundary(props: RoutedBoundaryProps): ReactElement {
   if (__DEV__) {
+    if (typeof window !== "undefined") markPrefixOnly();
     const generated = (DATA as RoutingData).h;
     if (!warnedStale && props.h !== undefined && generated !== undefined && props.h !== generated) {
       warnedStale = true;

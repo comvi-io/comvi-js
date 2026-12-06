@@ -305,12 +305,14 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
   // table from the map with the engine.
   const value = useMemo(() => {
     if (!__DEV__) return makeRouting(sameMap(routing));
-    // `h`: the generated module's hash, which only the staleness check reads (`./Boundary`)
+    // `h`: the generated module's hash, which only the staleness check reads; `p`: the
+    // prefix-only mark, which only the check of a mapped routing reads (`./Boundary`)
     const {
       t: _table,
       h: _hash,
+      p: _prefixOnly,
       ...config
-    } = routing as RoutingConfig & { t?: unknown; h?: unknown };
+    } = routing as RoutingConfig & { t?: unknown; h?: unknown; p?: unknown };
     return withTable(defineRouting(sameMap(config)));
   }, [routing]);
   const json = dest && JSON.stringify(dest);
