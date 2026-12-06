@@ -165,15 +165,12 @@ describe("D.7: <Link> (current locale de, default en, as-needed)", () => {
     });
   });
 
-  it.each([
-    "https://example.org/blog/hello",
-    "//example.org/blog/hello",
-    "mailto:a@b.c",
-    "#top",
-    "?q=1",
-  ])("an external or fragment href %j is returned unchanged", (href) => {
-    expect(linkHref(<Link href={href}>x</Link>).href).toBe(href);
-  });
+  it.each(["https://example.org/blog/hello", "mailto:a@b.c", "#top", "?q=1"])(
+    "an external or fragment href %j is returned unchanged",
+    (href) => {
+      expect(linkHref(<Link href={href}>x</Link>).href).toBe(href);
+    },
+  );
 
   it("SSR markup equals the client's href (one helper, no browser state)", async () => {
     const { renderToString } = await import("react-dom/server");

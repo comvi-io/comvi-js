@@ -292,23 +292,21 @@ describe("the switch records the choice in the cookie before any request", () =>
 });
 
 describe("a named navigation that does not reach a page of this app writes nothing", () => {
-  it.each(["https://example.de/about", "//cdn.example.com/a", "#team", "?tab=1"])(
-    "<Link href=%j locale='de'>",
-    (href) => {
-      document.cookie = "comvi_locale=en; Path=/";
-      renderLink(
-        <Link href={href} locale="de">
-          Deutsch
-        </Link>,
-        AS_NEEDED,
-        "en",
-      );
+  // (`//cdn.example.com/a` has no URL at all: the href rule, `href-origin-rule.test.tsx`)
+  it.each(["https://example.de/about", "#team", "?tab=1"])("<Link href=%j locale='de'>", (href) => {
+    document.cookie = "comvi_locale=en; Path=/";
+    renderLink(
+      <Link href={href} locale="de">
+        Deutsch
+      </Link>,
+      AS_NEEDED,
+      "en",
+    );
 
-      fireEvent.click(screen.getByTestId("next-link"));
+    fireEvent.click(screen.getByTestId("next-link"));
 
-      expect(readCookies()).toEqual({ comvi_locale: "en" });
-    },
-  );
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
+  });
 
   it.each(["#top", "?tab=1", "https://example.de/"])("push(%j, { locale: 'de' })", (href) => {
     document.cookie = "comvi_locale=en; Path=/";

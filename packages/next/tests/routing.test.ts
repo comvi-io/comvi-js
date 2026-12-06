@@ -44,9 +44,8 @@ describe("routing helpers", () => {
     expect(urlOf(ROUTING_DE_ONLY, "HTTPS://example.com/about", "de")).toBe(
       "HTTPS://example.com/about",
     );
-    expect(urlOf(ROUTING_DE_ONLY, "//cdn.example.com/app.js", "de")).toBe(
-      "//cdn.example.com/app.js",
-    );
+    // protocol-relative: no explicit origin, it leaves the site (the href rule): no URL
+    expect(urlOf(ROUTING_DE_ONLY, "//cdn.example.com/app.js", "de")).toBe("");
     expect(urlOf(ROUTING_DE_ONLY, "/about?x=1#top", "de")).toBe("/de/ueber-uns?x=1#top");
     expect(urlOf(ROUTING_DE_ONLY, "#top", "de")).toBe("#top");
     expect(urlOf(ROUTING_DE_ONLY, "?tab=1", "de")).toBe("?tab=1");
@@ -188,7 +187,8 @@ describe("routing helpers", () => {
     });
 
     it("maps a path with a duplicated interior slash to the localized slug", () => {
-      expect(urlOf(ROUTING_DE_ONLY, "//about", "de")).toBe("//about"); // protocol-relative: external
+      // protocol-relative: no explicit origin, it leaves the site (the href rule): no URL
+      expect(urlOf(ROUTING_DE_ONLY, "//about", "de")).toBe("");
       expect(urlOf(ROUTING_DE_ONLY, "/about//", "de")).toBe("/de/ueber-uns/");
     });
 
@@ -205,16 +205,14 @@ describe("routing helpers", () => {
       });
     });
 
-    it("a UrlObject without an origin whose pathname starts with // → a local path, cleaned and prefixed", () => {
+    it("a UrlObject without an origin whose pathname starts with // → no URL", () => {
       // An object without protocol, host or hostname is never external: `//de/about` would be
-      // the host `de` (an open redirect). Cleaned like `/..//de/about`, then prefixed.
-      expect(linkHref(ROUTING_DE_ONLY, { pathname: "//de/about" }, "de")).toEqual({
-        pathname: "/de/de/about",
-      });
+      // the host `de` (an open redirect). It leaves the site: no URL (the href rule).
+      expect(linkHref(ROUTING_DE_ONLY, { pathname: "//de/about" }, "de")).toBe("");
     });
 
-    it("a string written // → the external URL of the contract, as written", () => {
-      expect(urlOf(ROUTING_DE_ONLY, "//de/about", "de")).toBe("//de/about");
+    it("a string written // → no URL (no explicit origin)", () => {
+      expect(urlOf(ROUTING_DE_ONLY, "//de/about", "de")).toBe("");
     });
 
     it("rejects a pathnames key or value that itself ends in a slash (2.2)", () => {
@@ -238,7 +236,7 @@ describe("routing helpers", () => {
       // 0.8: a localized URL goes as written; `/en//evil.com` is a path on this origin
       // (`new URL("/en//evil.com", origin)`), never stripped to `//evil.com`.
       expect(urlOf(NO_PATHNAMES, "/en//evil.com", "en")).toBe("/en//evil.com");
-      expect(urlOf(NO_PATHNAMES, "//evil.com", "en")).toBe("//evil.com"); // external, untouched
+      expect(urlOf(NO_PATHNAMES, "//evil.com", "en")).toBe(""); // leaves the site: no URL
       // one that is not clean (a dot segment) is cleaned and prefixed, never read off its prefix
       expect(urlOf(NO_PATHNAMES, "/en/..//evil.com", "de")).toBe("/de/evil.com");
       const NEVER = defineRouting({
@@ -258,8 +256,9 @@ describe("routing helpers", () => {
       // prefix is stripped collapses to one (the same run that would make
       // `/en//evil.com` protocol-relative). 0.4.1 collapsed everything.
       expect(urlOf(NO_PATHNAMES, "/about/", "de")).toBe("/de/about/");
-      expect(urlOf(NO_PATHNAMES, "//about", "de")).toBe("//about"); // protocol-relative: external
-      expect(urlOf(NO_PATHNAMES, "/\\/about", "de")).toBe("/de/about");
+      // protocol-relative, or read so by a browser (`/\\/`): leaves the site, no URL
+      expect(urlOf(NO_PATHNAMES, "//about", "de")).toBe("");
+      expect(urlOf(NO_PATHNAMES, "/\\/about", "de")).toBe("");
       expect(getCanonicalPathname("/about/", NO_PATHNAMES, "de")).toBe("/about/");
     });
   });

@@ -158,6 +158,8 @@ const CATEGORIES = [
   "a key, one trailing slash <Link>",
   "a path off the map",
   "a path off the map <Link>",
+  "a string written //host: no URL",
+  "a string written //host: no URL <Link>",
   "an object with an origin (http): as written",
   "an object with an origin (http): as written <Link>",
   "an unclean path: cleaned and prefixed as written",

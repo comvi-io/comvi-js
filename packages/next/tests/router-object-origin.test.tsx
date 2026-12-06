@@ -4,7 +4,8 @@
  *   development warning gives that reason, never "another page's URL", and never prints the
  *   value (it may be `javascript:` or `data:` text).
  * - An origin named by `hostname` is an origin as one named by `host`: `{ hostname }` and
- *   `{ host }` render the same element and navigate the same way.
+ *   `{ host }` render the same element and navigate the same way; without a protocol neither
+ *   is an explicit origin (no URL).
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -46,9 +47,9 @@ describe("push() and replace() of an object href whose protocol is not http(s)",
     expect(assign).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
     const said = warn.mock.calls.map((c) => String(c[0]));
-    expect(said).toEqual([
-      "[@comvi/next] An href object whose protocol is not http or https has no URL: the navigation does nothing.",
-    ]);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("COMVI_OFF_ORIGIN_HREF");
+    expect(said[0]).not.toContain("SECRET");
   });
 });
 
@@ -58,10 +59,7 @@ describe("an origin named by hostname is an origin, as one named by host", () =>
   const bare: HrefObject = { hostname: "example.org", pathname: "/x" };
   const bareHost: HrefObject = { host: "example.org", pathname: "/x" };
 
-  it.each([
-    ["with a protocol", byHost, byHostname],
-    ["without a protocol", bareHost, bare],
-  ])(
+  it.each([["with a protocol", byHost, byHostname]])(
     "<Link> hands { hostname } to Next as it hands { host }: one URL (%s)",
     (_, host, hostname) => {
       const given = (href: HrefObject) => {
@@ -79,12 +77,14 @@ describe("an origin named by hostname is an origin, as one named by host", () =>
     },
   );
 
-  it("push() of { hostname } goes through the router as { host } does", () => {
+  // Without a protocol, either is protocol-relative: no explicit origin (the href rule)
+  it("without a protocol, { hostname } and { host } alike: no URL, push() does nothing", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
     const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
     result.current.push(bareHost);
     result.current.push(bare);
     expect(assign).not.toHaveBeenCalled();
-    expect(router.push.mock.calls.map((c) => c[0])).toEqual(["//example.org/x", "//example.org/x"]);
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

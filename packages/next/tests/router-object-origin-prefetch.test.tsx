@@ -28,8 +28,9 @@ describe("prefetch() of an object href whose protocol is not http(s)", () => {
     const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
     result.current.prefetch({ protocol: "javascript:", pathname: "alert('SECRET')" });
     expect(router.prefetch).not.toHaveBeenCalled();
-    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      "[@comvi/next] An href object whose protocol is not http or https has no URL: the navigation does nothing.",
-    ]);
+    const said = warn.mock.calls.map((c) => String(c[0]));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("COMVI_OFF_ORIGIN_HREF");
+    expect(said[0]).not.toContain("SECRET");
   });
 });

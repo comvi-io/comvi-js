@@ -86,6 +86,15 @@ describe.each(["as-needed", "always", "never"] as const)("D.5 in %s", (localePre
     // A localized URL (the first segment a locale's prefix, a clean path) goes as written, on
     // this origin.
     const asWritten = /^\/(en|de)(\/|$)/.test(href) && cleanPath(href) === href;
+    // One a browser reads as another host (`/\\evil.com`) leaves the site: no URL (the href rule)
+    if (new URL(href, BASE).origin !== BASE) {
+      for (const locale of ["en", "de"]) {
+        expect(urlOf(routing, href, locale)).toBe("");
+        expect(linkHref(routing, { pathname: href }, locale)).toBe("");
+        expect(getPathname({ locale, href })).toBe("");
+      }
+      return;
+    }
     const emitted = (url: string) => {
       if (asWritten) {
         expect(url).toBe(href);
@@ -133,7 +142,8 @@ describe("D.5 (6): an external href is returned unchanged", () => {
   });
   const getPathname = createGetPathname(routing);
 
-  it.each(["https://evil.com/blog/x", "//evil.com/blog/x", "mailto:a@b.c"])("%s", (href) => {
+  // (`//evil.com/blog/x` has no URL: no explicit origin, the href rule)
+  it.each(["https://evil.com/blog/x", "mailto:a@b.c"])("%s", (href) => {
     expect(urlOf(routing, href, "de")).toBe(href);
     expect(getPathname({ locale: "de", href })).toBe(href);
     expect(

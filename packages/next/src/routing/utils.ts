@@ -29,12 +29,12 @@ declare const __DEV__: boolean;
  *   the locale. A concrete path a key's pattern matches (`"/blog/hello"`) is that page too;
  * - an object `{ pathname: key, params?, query?, hash? }`: a bracketed key is a template filled
  *   with `params`. Next formats the object (`<Link>` hands it to Next's link);
- * - an external URL (a scheme, or a string written `//host`), a `?`/`#`-only or relative href, an
- *   object with an origin: passed through to Next as written. An href a browser reads as
- *   `//host` otherwise (`\\host`, a leading space) and an object without an origin whose
- *   `pathname` starts with `//` are paths (`pathIn`), so never another origin. An href whose URL has a dangerous scheme (`javascript:`, `vbscript:`,
- *   `data:`: a string, an object's `href`, or the URL an object without an origin formats to)
- *   or an object whose protocol is not http(s) has no URL: the inert link, no navigation;
+ * - an explicit external URL (a string with the scheme `http:`, `https:`, `mailto:` or `tel:`, or
+ *   an object with such a `protocol` and a `host` or `hostname`), a `?`/`#`-only or relative
+ *   href: passed through to Next as written. Every other href is origin-less: its URL, resolved
+ *   as a browser does, must stay on this site (`allowed`); one that leaves it (`//host`,
+ *   `\\host`, `https:\\host` in `pathname`), a blocked or unknown scheme, and an object whose
+ *   `pathname` is not a string have no URL: the inert link, no navigation;
  * - a localized URL (a path whose first segment is a locale's prefix, `"/uk/posylky"`) is
  *   passed through as written (a development warning), unless it is not clean (a dot segment,
  *   a backslash, a control byte); any other path is cleaned and prefixed as written.
@@ -46,29 +46,70 @@ declare const __DEV__: boolean;
 export const isExternalHref = (href: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 
-/**
- * A URL a URL parser reads with a dangerous scheme, `javascript:`, `vbscript:` or `data:` (it
- * drops leading C0 controls and spaces, and tabs and newlines anywhere).
- */
-const isDangerous = (url: string): boolean =>
-  /^[\0-\x20]*(javascript|vbscript|data):/i.test(url.replace(/[\t\n\r]/g, ""));
+/** The schemes an explicit external URL may have; any other has no URL. */
+const ALLOWED = /^(https?|mailto|tel):$/;
 
 /**
- * The path of an href without an origin, as a browser reads it (a URL parser drops leading C0
- * controls and spaces, ignores tabs and newlines, and reads `\` as `/`): an href that starts with
- * `/`, or one the browser reads as `//host` (`\\evil.com`, ` //evil.com`), which is a path too,
- * so `cleanPath` makes it one local path (`/de/evil.com`), never another origin. `undefined`: a
- * relative href. A string written `//host` is the contract's external URL; the caller decides.
+ * An absolute URL as a URL parser reads it (it drops leading C0 controls and spaces, and tabs
+ * and newlines anywhere): `true` with an allowed scheme, `false` with any other, `undefined`
+ * without a scheme (origin-less).
  */
-const pathIn = (href: string): string | undefined => {
-  if (href[0] === "/") return href;
-  const lead = href.replace(/^[\0-\x20]+/, "");
-  return /^[/\\]{2}/.test(lead.replace(/[\t\n\r]/g, "")) ? "/" + lead : undefined;
-};
+function absolute(url: string): boolean | undefined {
+  try {
+    return ALLOWED.test(new URL(url).protocol);
+  } catch {
+    return;
+  }
+}
 
-/** An object href without an origin whose URL (as Next formats it, or its `href`) is dangerous. */
-const isDangerousObject = (href: UrlObject): boolean =>
-  isDangerous(formatUrlObject(href)) || isDangerous(String(href.href || ""));
+/**
+ * An origin-less URL that stays on this site: resolved as a browser resolves it (`\` is `/`,
+ * `//host` is another host, `https:host` is another origin on an http page), against an
+ * `http:` and an `https:` page, the same origin both times.
+ */
+function onSite(url: string): boolean {
+  for (const origin of ["https://app.invalid", "http://app.invalid"])
+    try {
+      if (new URL(url, origin + basePath() + "/").origin !== origin) return false;
+    } catch {
+      return false;
+    }
+  return true;
+}
+
+/**
+ * THE rule for every URL a producer writes (`<Link>`, the router, `getPathname`, `redirect`,
+ * the switch): an absolute URL with an allowed scheme (`http:`, `https:`, `mailto:`, `tel:`),
+ * or an origin-less URL that stays on this site. Anything else has no URL (`""`).
+ */
+export const allowed = (url: string): boolean => absolute(url) ?? onSite(url);
+
+/**
+ * The path of an origin-less href (one that stays on this site): an href that starts with `/`;
+ * `undefined`: a relative href (or one a parser reads past leading spaces), as written.
+ */
+const pathIn = (href: string): string | undefined => (href[0] === "/" ? href : undefined);
+
+/** An object href without an origin whose URL (as Next formats it, or its `href`) leaves the site. */
+const isOffSiteObject = (href: UrlObject): boolean =>
+  !onSite(formatUrlObject(href)) || (typeof href.href === "string" && !allowed(href.href));
+
+/**
+ * An href that has no URL by the rule above, whatever the routing: an absolute URL with another
+ * scheme, an origin-less one that leaves the site, a value that is neither a string nor an
+ * object, an object without an origin whose `pathname` is not a string, or an object with an
+ * origin that is not explicit (`protocol` with
+ * `host` or `hostname`, an allowed scheme).
+ */
+function offSite(href: unknown): boolean {
+  if (typeof href === "string") return !allowed(href);
+  if (!href || typeof href !== "object" || Array.isArray(href)) return true;
+  const o = href as UrlObject;
+  if (isExternalObject(o))
+    return !(o.protocol && (o.host || o.hostname) && absolute(formatUrlObject(o)));
+  if (o.pathname != null && typeof o.pathname !== "string") return true;
+  return isOffSiteObject({ ...o, slashes: undefined });
+}
 
 /**
  * A URL a producer made absolute for another domain, from an href that was a path: the
@@ -241,9 +282,9 @@ export function linkHref(
   destOf?: DestOf,
 ): string | UrlObject {
   const out = localized(routing, href, locale, op, destOf);
-  // The effective URL, after every normalisation, is what is checked last: a blocked scheme in
-  // it is no URL, whatever form the href had (every producer dispatches through here).
-  return isDangerous(typeof out === "string" ? out : formatUrlObject(out)) ? "" : out;
+  // The effective URL, after every normalisation, is what is checked last (every producer
+  // dispatches through here): the same rule as the href's.
+  return out && allowed(typeof out === "string" ? out : formatUrlObject(out)) ? out : "";
 }
 
 function localized(
@@ -253,23 +294,20 @@ function localized(
   op: 0 | 1 | 2,
   destOf?: DestOf,
 ): string | UrlObject {
-  if (isNoUrl(href)) return "";
+  if (isNoUrl(href) || offSite(href)) return "";
   const dest = destOf && destOf(locale, op);
   if (typeof href === "string") {
-    if (isDangerous(href)) return "";
-    const path = href.startsWith("//") ? undefined : pathIn(href);
+    const path = pathIn(href);
     if (path === undefined) return href;
     const end = path.search(/[?#]/);
     const url = pathUrl(routing, end < 0 ? path : path.slice(0, end), locale, op, dest);
     return url === undefined ? path : url && url + (end < 0 || op === 2 ? "" : path.slice(end));
   }
   const { params, ...rest } = href as HrefObject;
-  if (isExternalObject(href))
-    return /^(https?:?)?$/i.test((href as UrlObject).protocol || "") ? rest : "";
+  if (isExternalObject(href)) return rest;
   // Without an origin, `slashes` would only make the formatted URL protocol-relative (and hide
   // a scheme in `pathname` behind `//`): dropped before anything reads the object.
   delete (rest as UrlObject).slashes;
-  if (isDangerousObject(rest)) return "";
   const pathname = typeof rest.pathname === "string" ? pathIn(rest.pathname) : undefined;
   if (pathname === undefined) return rest;
   const url = pathUrl(routing, pathname, locale, op, dest, { params });
@@ -343,16 +381,10 @@ export function formatUrlObject(o: UrlObject): string {
 export function warnNoUrl(routing: Routing | null, href: Href | UrlObject, locale: string): void {
   if (!__DEV__) return;
   // the value is never printed
-  if (
-    typeof href === "string"
-      ? isDangerous(href)
-      : isExternalObject(href) || isDangerousObject(href as UrlObject)
-  ) {
+  if (offSite(href)) {
     warnOnce(
       "\0protocol",
-      typeof href === "string" || !isExternalObject(href)
-        ? "An href whose URL is javascript:, vbscript: or data: has no URL: the link is inert and a navigation does nothing."
-        : "An href object whose protocol is not http or https has no URL: the navigation does nothing.",
+      "COMVI_OFF_ORIGIN_HREF: an href that leaves this site without an explicit origin (`//host`, `\\\\host`, a scheme in `pathname`), or whose scheme is not http:, https:, mailto: or tel:, has no URL: the link is inert and a navigation does nothing.",
     );
     return;
   }

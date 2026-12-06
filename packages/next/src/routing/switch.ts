@@ -3,7 +3,7 @@ import type { LocaleParamsValue, Routing } from "./types";
 import type { DestOf } from "./context";
 import { localizedRef, pageAt, pageUrl } from "@comvi/next/routing-core";
 import type { Table } from "./core";
-import { pathWithoutLocale } from "./utils";
+import { allowed, pathWithoutLocale } from "./utils";
 
 declare const __DEV__: boolean;
 
@@ -87,6 +87,20 @@ export function switchLocalePath(
 ): string {
   // A locale outside `locales` has no URL (an inert link), as in Nuxt.
   if (routing && !routing.locales.includes(target)) return "";
+  // The href rule of every producer (`allowed`): a request path read as `//host` has no URL.
+  const url = switchUrl(routing, pathname, current, target, values, destOf, unprefixed);
+  return allowed(url) ? url : "";
+}
+
+function switchUrl(
+  routing: Routing | null,
+  pathname: string,
+  current: string,
+  target: string,
+  values?: LocaleParamsValue<string>,
+  destOf?: DestOf,
+  unprefixed?: readonly string[],
+): string {
   const op = target === current ? 0 : 1;
   const dest = destOf && destOf(target, op);
   if (!routing) {

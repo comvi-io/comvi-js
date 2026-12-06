@@ -235,22 +235,28 @@ describe("N5/N6: object hrefs", () => {
   });
 
   it.each([
-    { host: "example.org", pathname: "/about" },
-    { protocol: "https:", pathname: "/about" },
+    { protocol: "https:", host: "example.org", pathname: "/about" },
+    { protocol: "https:", hostname: "example.org", pathname: "/about" },
   ])("an object with %j is external: handed to Next's link as written, never localized", (href) => {
     expect(linkHref(href, MAP)).toEqual(href);
     expect(urlOf(defineRouting(MAP), href, "de")).toBe(formatUrl(href));
   });
 
-  it("an object with only a hostname is external as one with a host: Next's <Link> gets it", () => {
+  // the href rule: an object's origin is explicit with a protocol AND a host; either alone
+  // leaves the site (protocol-relative, or `https:/about` on an http page): no URL
+  it.each([
+    { host: "example.org", pathname: "/about" },
+    { hostname: "example.org", pathname: "/about" },
+    { protocol: "https:", pathname: "/about" },
+  ])("an object with %j has no explicit origin: no URL, the inert link", (href) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(urlOf(defineRouting(MAP), href, "de")).toBe("");
     render(
       <I18nProvider payload={payloadFor("de")} routing={MAP}>
-        <Link href={{ hostname: "example.org", pathname: "/about" }}>x</Link>
+        <Link href={href}>x</Link>
       </I18nProvider>,
     );
-    expect(screen.getByTestId("a").getAttribute("data-href")).toBe(
-      '{"hostname":"example.org","pathname":"/about"}',
-    );
+    expect(screen.queryByTestId("a")).toBeNull();
   });
 
   it.each(["https://example.org/about", "#top", "?x=1"])(

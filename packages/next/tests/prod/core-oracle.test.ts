@@ -37,7 +37,7 @@ describe("the routing core and the href contract answer as the engine (productio
     }
 
     expect(t.differ).toEqual({});
-    expect(Object.keys(t.equal).length).toBe(30);
+    expect(Object.keys(t.equal).length).toBe(32); // + "a string written //host: no URL" (and <Link>)
     for (const r of ["t0via1", "t0via2", "t0via3", "t1", "t2", "url", "url:none"])
       expect([...t.reach]).toContain(r);
   }, 240_000);

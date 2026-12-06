@@ -147,12 +147,15 @@ describe("a generated internal target stays same-origin (review item 2)", () => 
     ["/en/\\\\evil.com", "en", "/en/%5C%5Cevil.com"],
     ["/en//\\evil.com", "en", "/en//%5Cevil.com"],
     ["/de/\\evil.com", "de", "/de/de/%5Cevil.com"],
-    ["/\\evil.com", "de", "/de/evil.com"],
   ])("urlOf(routing, %j, %j) -> %j", (href, locale, expected) => {
     const url = urlOf(routing, href, locale);
 
     expect(url).toBe(expected);
     expect(new URL(url, "https://example.com").origin).toBe("https://example.com");
+  });
+
+  it("a path a browser reads as another host (`/\\evil.com`) has no URL (the href rule)", () => {
+    expect(urlOf(routing, "/\\evil.com", "de")).toBe("");
   });
 
   it("an encoded slash is segment data: it is neither decoded nor collapsed", () => {
