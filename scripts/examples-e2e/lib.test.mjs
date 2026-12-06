@@ -1212,6 +1212,19 @@ test("nextOptInReferences: a manifest naming an opt-in's module → that opt-in,
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("nextOptInReferences: a workspace build's manifest (`[project]/packages/next/dist/…`, Turbopack, next16-cc) → its opt-ins", () => {
+  // as `next build` of test-apps/next16-cc writes it (the package linked from the workspace)
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'globalThis.__RSC_MANIFEST["/[locale]/page"]={"clientModules":{"[project]/packages/next/dist/client/MapCookieRule.js <module evaluation>":{},"[project]/packages/next/dist/routing/CanonicalPath.js":{}}}',
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, ["client/MapCookieRule", "routing/CanonicalPath"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("nextOptInReferences: manifests with the default client path only → none", () => {
   const dir = nextBuild({
     "[locale]/page_client-reference-manifest.js":

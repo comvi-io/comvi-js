@@ -641,7 +641,10 @@ export function nextOptInReferences(appDir) {
       else if (entry.name.endsWith("_client-reference-manifest.js")) {
         const text = fs.readFileSync(file, "utf8");
         for (const name of NEXT_OPT_INS)
-          if (new RegExp(`@comvi/next/dist/(?:esm/)?${name}(?:\\.dev)?\\.js`).test(text))
+          // the installed package (`@comvi/next/dist/…`) or the workspace's (`packages/next/dist/…`)
+          if (
+            new RegExp(`(?:@comvi|packages)/next/dist/(?:esm/)?${name}(?:\\.dev)?\\.js`).test(text)
+          )
             found.add(name);
       }
     }
