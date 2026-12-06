@@ -48,9 +48,9 @@ async function wire(prefix: boolean, bug?: Partial<Prefix>): Promise<Wired> {
     context: await import("../../src/routing/context"),
     cookie: await import("../../src/routing/localeSwitch"),
   };
-  // the wiring itself: the prefix-only core's seam answers take no arguments, the full core's do
+  // the wiring itself: the prefix-only core's seam answers are one function, the full core's not
   const core = await import("@comvi/next/routing-core");
-  if ((core.templateHref.length === 0) !== prefix) throw new Error("wired to the wrong core");
+  if ((core.templateHref === core.matchHref) !== prefix) throw new Error("wired to the wrong core");
   vi.doUnmock("@comvi/next/routing-core");
   return out;
 }

@@ -1,4 +1,7 @@
 import type * as Full from "./core";
+import type { Routing } from "./types";
+
+declare const __DEV__: boolean;
 
 /**
  * The routing core of an app without `pathnames`: what `withComvi()` aliases
@@ -9,9 +12,25 @@ import type * as Full from "./core";
  * parameter encoding. The prefix rules, the switch, the cookie and `usePathname` stay in
  * `./utils`, `./switch` and `./context`, shared. The oracle (`tests/core-prefix-oracle.test.ts`)
  * holds the two equal on every prefix-only input.
+ *
+ * A routing WITH a table or a non-empty `pathnames` given to this core (a second, mapped
+ * `defineRouting()` used in a Client Component of a prefix-only app) cannot be answered here:
+ * every answer that reads a routing throws `COMVI_PREFIX_CORE_TABLE` rather than a prefix-only
+ * URL the server, on the full core, would not render.
  */
 
-const none = (): undefined => undefined;
+const none = (routing?: Routing | null): undefined => {
+  if (
+    routing &&
+    ((routing as { t?: unknown }).t !== undefined ||
+      (routing.pathnames && Object.keys(routing.pathnames).length))
+  )
+    throw new Error(
+      __DEV__
+        ? "[@comvi/next] COMVI_PREFIX_CORE_TABLE: this browser build has the prefix-only routing core (withComvi() selected it: the app's routing has no `pathnames`), and a routing with `pathnames` was used in the browser. Give the app's routing file those `pathnames` (the browser then takes the full core), or use the mapped routing on the server only."
+        : "[@comvi/next] COMVI_PREFIX_CORE_TABLE",
+    );
+};
 
 /** No table (a routing without `pathnames`). */
 export const tableOf: typeof Full.tableOf = none;
@@ -26,8 +45,8 @@ export const foreignPage: typeof Full.foreignPage = none;
 /** No table: no href names a page of the map. */
 export const hrefPage: typeof Full.hrefPage = none;
 /** No table: a path is no page. */
-export const pageAt: typeof Full.pageAt = () => ({
-  compiled: undefined,
+export const pageAt: typeof Full.pageAt = (routing) => ({
+  compiled: none(routing),
   ref: undefined,
 });
 /** Only ever called with a page (`pageAt`'s `ref`), which this core never gives. */
