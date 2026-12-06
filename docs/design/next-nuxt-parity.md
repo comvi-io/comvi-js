@@ -334,7 +334,7 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   `pathnames` (or a path without a locale prefix) or `{ pathname: key, params, query, hash }`,
   next-intl's contract: a URL written with a locale's prefix, a relative href and an external URL
   go to Next as written (a prefix of another locale than the link's warns in development), and a
-  `javascript:` href has no URL. Nuxt's `useLocalePath` still reads a prefixed path in its locale.
+  `javascript:`, `vbscript:` or `data:` URL has no URL. Nuxt's `useLocalePath` still reads a prefixed path in its locale.
 - **A query-only route object.** `{ query: { tab: "x" } }` keeps the page on screen in both (a
   vue-router location is relative to the current route; Next resolves a `UrlObject` without
   `pathname` against it, which `<Link>` now hands over unchanged: lot B-Next fix N5).

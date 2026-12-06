@@ -639,8 +639,11 @@ canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
   A development build warns when that prefix is another locale's than the link's, and when a
   path is another locale's path of a page (`/über-uns` from English is prefixed as written).
 
-A `javascript:` href, a string or an object, has no URL: `<Link>` renders the inert link and the
-router does nothing. Dot segments are resolved as a browser resolves them, `%2e%2e` included, and
+An href whose URL has the scheme `javascript:`, `vbscript:` or `data:` has no URL: a string href,
+an object's `href`, the URL an object without an origin formats to (`{ pathname: "javascript:…" }`),
+as a browser reads it (leading spaces and controls, tabs and newlines inside ignored). `<Link>`
+renders the inert link, `push`, `replace` and `prefetch` do nothing, `getPathname` returns `""`
+and `redirect` throws `no_url`. Dot segments are resolved as a browser resolves them, `%2e%2e` included, and
 a leading run of slashes left after them is one slash, so `/..//evil.com` is `/de/evil.com` and no
 `..` leaves the locale's prefix. A string href is text: `[` and `]` in it are characters, never
 parameters.

@@ -319,7 +319,7 @@ A framework app installs one package (`@comvi/react`, `@comvi/vue`, `@comvi/soli
 | a localized URL in `<Link href>`, the router or `getPathname` (`/de/über-uns`, `/über-uns`) was read as its page | a URL with a locale's prefix goes as written; another locale's slug is prefixed as written (a development warning for both)        | Write the key: `href="/about"` with `locale`.                  |
 | a template's invalid `params` and `<LocaleParams>` values threw in production                                    | checked in development only; production writes the URL they make (`""` for a missing one)                                          |                                                                |
 | an object href's `query` was encoded by Comvi (`a%20b`, an `undefined` value left out)                           | written by Next.js (`a+b`, `u=`); a `?` or `#` in `pathname` is encoded                                                            |                                                                |
-| a `javascript:` string href went to Next.js                                                                      | no URL: the inert link                                                                                                             |                                                                |
+| a `javascript:`, `vbscript:` or `data:` href went to Next.js                                                     | no URL: the inert link                                                                                                             |                                                                |
 
 ## @comvi/nuxt
 

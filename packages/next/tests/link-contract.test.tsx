@@ -191,8 +191,14 @@ describe("a javascript: href never becomes a rendered href", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("a data: URL is no javascript: href: it goes to Next as written", () => {
-    expect(rendered("data:text/html,x")).toBe("data:text/html,x");
+  it("a data: URL is a dangerous scheme too: the inert link", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(rendered("data:text/html,x")).toBeNull();
+  });
+
+  it("a mailto: URL goes to Next as written", () => {
+    expect(rendered("mailto:team@example.org")).toBe("mailto:team@example.org");
   });
 });
 

@@ -33,8 +33,9 @@ declare const __DEV__: boolean;
  * - an object `{ pathname: key, params?, query?, hash? }`: a bracketed key is a template filled
  *   with `params`. Next formats the object (`<Link>` hands it to Next's link);
  * - an external URL, a `?`/`#`-only or relative href, an object with an origin: passed through
- *   to Next as written. A `javascript:` href (a string, or an object whose protocol is not
- *   http(s)) has no URL: the inert link, no navigation;
+ *   to Next as written. An href whose URL has a dangerous scheme (`javascript:`, `vbscript:`,
+ *   `data:`: a string, an object's `href`, or the URL an object without an origin formats to)
+ *   or an object whose protocol is not http(s) has no URL: the inert link, no navigation;
  * - a localized URL (a path whose first segment is a locale's prefix, `"/uk/posylky"`) is
  *   passed through as written (a development warning), unless it is not clean (a dot segment,
  *   a backslash, a control byte); any other path is cleaned and prefixed as written.
@@ -46,11 +47,16 @@ declare const __DEV__: boolean;
 export const isExternalHref = (href: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//");
 
-/** What a URL parser reads as the `javascript:` scheme (React's own test: leading C0/space, tab and newlines anywhere). */
-const isJavaScript = (href: string): boolean =>
-  /^[\0-\x20]*j[\r\n\t]*a[\r\n\t]*v[\r\n\t]*a[\r\n\t]*s[\r\n\t]*c[\r\n\t]*r[\r\n\t]*i[\r\n\t]*p[\r\n\t]*t[\r\n\t]*:/i.test(
-    href,
-  );
+/**
+ * A URL a URL parser reads with a dangerous scheme, `javascript:`, `vbscript:` or `data:` (it
+ * drops leading C0 controls and spaces, and tabs and newlines anywhere).
+ */
+const isDangerous = (url: string): boolean =>
+  /^[\0-\x20]*(javascript|vbscript|data):/i.test(url.replace(/[\t\n\r]/g, ""));
+
+/** An object href without an origin whose URL (as Next formats it, or its `href`) is dangerous. */
+const isDangerousObject = (href: UrlObject): boolean =>
+  isDangerous(formatUrlObject(href)) || isDangerous(String(href.href || ""));
 
 /**
  * A URL a producer made absolute for another domain, from an href that was a path: the
@@ -233,7 +239,7 @@ export function linkHref(
   if (isNoUrl(href)) return "";
   const dest = destOf && destOf(locale, op);
   if (typeof href === "string") {
-    if (isJavaScript(href)) return "";
+    if (isDangerous(href)) return "";
     if (href[0] !== "/" || href[1] === "/") return href;
     const end = href.search(/[?#]/);
     const url = pathUrl(routing, end < 0 ? href : href.slice(0, end), locale, op, dest);
@@ -242,6 +248,7 @@ export function linkHref(
   const { params, ...rest } = href as HrefObject;
   if (isExternalObject(href))
     return /^(https?:?)?$/i.test((href as UrlObject).protocol || "") ? rest : "";
+  if (isDangerousObject(rest)) return "";
   const pathname = rest.pathname;
   if (typeof pathname !== "string" || pathname[0] !== "/" || pathname[1] === "/") return rest;
   const url = pathUrl(routing, pathname, locale, op, dest, { params });
@@ -315,11 +322,15 @@ export function formatUrlObject(o: UrlObject): string {
 export function warnNoUrl(routing: Routing | null, href: Href | UrlObject, locale: string): void {
   if (!__DEV__) return;
   // the value is never printed
-  if (typeof href === "string" ? isJavaScript(href) : isExternalObject(href)) {
+  if (
+    typeof href === "string"
+      ? isDangerous(href)
+      : isExternalObject(href) || isDangerousObject(href as UrlObject)
+  ) {
     warnOnce(
       "\0protocol",
-      typeof href === "string"
-        ? "A javascript: href has no URL: the link is inert and a navigation does nothing."
+      typeof href === "string" || !isExternalObject(href)
+        ? "An href whose URL is javascript:, vbscript: or data: has no URL: the link is inert and a navigation does nothing."
         : "An href object whose protocol is not http or https has no URL: the navigation does nothing.",
     );
     return;
