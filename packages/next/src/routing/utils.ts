@@ -3,8 +3,6 @@ import {
   cleanPath,
   routingDest,
   type PluginRouting,
-  extractLocaleFromPath,
-  suffixFor,
   splitPathAndSuffix,
   splitLocalePrefix,
   stripLocalePrefix as stripLocalePrefixShared,
@@ -160,7 +158,7 @@ export function hrefOf(
         slash: path.length > 1 && path.endsWith("/"),
         dest,
       });
-      return url && url + suffixFor(suffix, op || 0, undefined, locale);
+      return url && url + (op === 2 ? "" : suffix);
     }
     if (__DEV__) warnForeignPattern(compiled, routing, path);
   }
@@ -196,7 +194,7 @@ function templateUrl(
     slash,
     dest: destOf && destOf(locale, op),
   });
-  return url && url + suffixFor(suffix, op, undefined, locale);
+  return url && url + (op === 2 ? "" : suffix);
 }
 
 /**
@@ -382,16 +380,20 @@ export function appPath(routing: Routing, href: string) {
   if (isExternalHref(href) || isRelativeFragmentOrQuery(href)) return;
   if (href !== "" && href[0] !== "/" && href[0] !== "\\") return;
   const { pathname, suffix } = splitPathAndSuffix(href);
-  // The core's ONE normalization (dot segments, then the leading-slash collapse), after the
+  // One prefix parse: the written locale and the path without it (the path starts with one
+  // `/` here: `//` is external, so its first segment is the one the prefix parse reads). Then
+  // the core's ONE normalization (dot segments, then the leading-slash collapse), after the
   // written prefix is stripped: `/de/..//x` is `/x`, and `..` cannot leave the prefix put back.
-  const path = cleanPath(
-    stripLocalePrefix(normalizePath(pathname), routing.locales, routing.localePrefixes),
+  const written = splitLocalePrefix(
+    normalizePath(pathname),
+    routing.locales,
+    routing.localePrefixes,
   );
   return {
-    path,
+    path: cleanPath(written.rest),
     suffix,
     compiled: tableOf(routing.pathnames),
-    prefix: extractLocaleFromPath(normalizePath(pathname), routing.locales, routing.localePrefixes),
+    prefix: written.locale,
   };
 }
 

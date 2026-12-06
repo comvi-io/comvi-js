@@ -8,7 +8,6 @@ import {
   prefixUse,
   routingError,
   splitPathAndSuffix,
-  suffixFor,
   trimHref,
 } from "@comvi/locale-routing";
 import type { Dest, DestOf } from "./context";
@@ -562,5 +561,6 @@ export function formatUrl(
         !!o.values,
       )
     : finishUrl(r, pathname, locale, o);
-  return url && url + suffixFor(parts.suffix, o.op || 0, undefined, locale);
+  // the query and hash kept, dropped for SEO (the engine's `suffixFor` without a query parameter)
+  return url && url + (o.op === 2 ? "" : parts.suffix);
 }
