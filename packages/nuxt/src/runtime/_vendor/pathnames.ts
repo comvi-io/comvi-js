@@ -180,6 +180,38 @@ export function compareRank(a: readonly number[], b: readonly number[]): number 
   return 0;
 }
 
+/**
+ * The compact client table of a validated map, computed at build time (`withComvi()` writes it
+ * into the app's routing module): `m` the map as written, `o` per namespace (`""` the keys,
+ * else a locale's records) the indices of its pattern pages in `Object.keys(m)`, ranked as
+ * the engine ranks them (`patternsOf`: a page's record is its value in the locale, else its
+ * key; none where it is `false`; literal records are looked up, not ranked). Equal ranks keep
+ * key order (a stable sort).
+ */
+export function clientTable(
+  m: PathnamesMap,
+  locales: readonly string[],
+): { m: PathnamesMap; o: Record<string, number[]> } {
+  const keys = Object.keys(m);
+  const ranked = (record: (key: string) => string | undefined): number[] => {
+    const list: { i: number; r: number[] }[] = [];
+    keys.forEach((key, i) => {
+      const path = record(key);
+      const t = path === undefined ? undefined : parseTemplate(path, false);
+      if (t && !Array.isArray(t) && !isLiteral(t)) list.push({ i, r: rankOf(t) });
+    });
+    return list.sort((a, b) => compareRank(a.r, b.r)).map((e) => e.i);
+  };
+  const o: Record<string, number[]> = { "": ranked((key) => key) };
+  for (const locale of locales)
+    o[locale] = ranked((key) => {
+      const page = m[key];
+      const value = page ? page[locale] : undefined;
+      return value === false ? undefined : typeof value === "string" ? value : key;
+    });
+  return { m, o };
+}
+
 /** Wire form: bytes as they stand in a URL. A rest is an array of segments; an absent tail has no key. */
 export type Captures = Readonly<Record<string, string | readonly string[]>>;
 /** Page identity. `key` is the `pathnames` key as written. */
