@@ -15,13 +15,16 @@ export default async function Layout(props: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await props.params;
-  const { i18n, dir } = await getI18n({ locale });
+  const { i18n, dir } = await getI18n.bindServerHooks({ locale });
   return (
     <html lang={locale} dir={dir}>
       <body>
         <ClientOptions>
           <I18nProvider i18n={i18n} routing={routing}>
-            <Link href="/">Home</Link>
+            <Link href="/">Home</Link> <Link href="/sc">SC</Link>{" "}
+            <Link href="/sc" locale="uk">
+              uk SC
+            </Link>
             <Suspense>
               <Switcher />
             </Suspense>

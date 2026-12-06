@@ -66,6 +66,16 @@ const testText = (html: string, id: string) =>
   new RegExp(`data-testid="${id}"[^>]*>([^<]*)`).exec(markup(html))?.[1];
 const browserAsked = async () => (await mock.log()).filter((e) => e.from === "browser");
 
+/**
+ * An error a scenario saw on Next's error page, by its digest: the runner finds the same digest
+ * under `message` in the server's log (`server-errors.json`, appended per scenario).
+ */
+const seenError = (digest: string, message: string) => {
+  const file = path.join(env("E2E_OUTPUT_DIR"), "server-errors.json");
+  const seen = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+  fs.writeFileSync(file, JSON.stringify([...seen, { digest, message }]));
+};
+
 const UK = catalog("uk");
 const UK_ADMIN = catalog("uk", "admin");
 const EN_ADMIN = catalog("en", "admin");
@@ -1433,4 +1443,175 @@ test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a 
     lang: /<html lang="(\w+)"/.exec(en.text)?.[1],
   }).toEqual({ status: 200, cookies: [], lang: "en" });
   expect(markerIn(en.text)).toEqual({ page: "/p/only", params: {} });
+});
+
+// useI18n(), useLocale() and <T> in Server Components (app/[locale]/sc), under the page's
+// getI18n.bindServerHooks({ locale }).
+const UK_ACCOUNT = catalog("uk", "account");
+const intro = (name: string) => UK["home.intro"].replace("{name}", name);
+
+test("14: the server useI18n(), <T> and useLocale(): the text in the server HTML, a second namespace the page loaded, a shared component the same on both sides", async ({
+  page,
+  request,
+}) => {
+  const html = await (await request.get("/uk/sc")).text();
+  expect(testText(html, "sc-sync")).toBe(intro("Server"));
+  expect(testText(html, "sc-flags")).toBe("ltr false false uk");
+  expect(testText(html, "sc-bound")).toBe("3 товара у кошику");
+  expect(testText(html, "sc-async")).toBe(intro("Async"));
+  expect(testText(html, "sc-account")).toBe(`${UK_ACCOUNT.title} true`);
+  expect(testText(html, "sc-t-ns")).toBe(UK_ACCOUNT.title);
+  expect(markup(html)).toContain(
+    'data-testid="sc-rich">Будь ласка, <a href="https://comvi.io/docs">натисніть тут</a> для деталей.',
+  );
+  expect(markup(html)).toContain(
+    'data-testid="sc-components">Натисніть <a href="https://comvi.io/x"><strong>це посилання</strong></a> для допомоги.',
+  );
+  // One file with no "use client", rendered by a Server and by a Client Component.
+  const shared = (id: string) =>
+    new RegExp(`data-testid="${id}">([\\s\\S]*?)</p>`).exec(markup(html))?.[1];
+  expect(shared("shared-server")).toContain(intro("Shared"));
+  expect(shared("shared-server")).toBe(shared("shared-client"));
+  // The hydration warns of nothing (the fixture fails on any console error).
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await expect(text(page, "shared-client")).toHaveText(
+    (await text(page, "shared-server").textContent())!,
+  );
+});
+
+test("14b: the server hooks on a client navigation to their page and on a locale switch: the right text, no full reload", async ({
+  page,
+}) => {
+  await page.goto("/uk/sc-late");
+  await hydrated(page);
+  const documentState = await watchDocument(page);
+  await text(page, "to-sc").click();
+  await expect(page).toHaveURL(/\/uk\/sc$/);
+  await expect(text(page, "sc-sync")).toHaveText(intro("Server"));
+  await expect(text(page, "sc-account")).toHaveText(`${UK_ACCOUNT.title} true`);
+  await text(page, "switch-en").click();
+  await expect(page).toHaveURL(/\/sc$/);
+  await expect(text(page, "sc-sync")).toHaveText(
+    catalog("en")["home.intro"].replace("{name}", "Server"),
+  );
+  await expect(text(page, "sc-flags")).toHaveText("ltr false false en");
+  expect(await documentState(), "client navigations, no full reload").toEqual(SAME_DOCUMENT);
+});
+
+test("14c: a page that forgot getI18n(): a full load reads the layout's call (an order, which the page's wait arranges), a client navigation fails with the Comvi error of this page", async ({
+  page,
+  request,
+  errors,
+}) => {
+  // TIMING-DEPENDENT: a page without its own binding is unsupported. Its full load renders here
+  // only because the page waits before it reads, so the layout's binding has run; without the
+  // wait it fails, and the outcome may differ between `next dev` and `next start`.
+  const html = await (await request.get("/uk/sc-late")).text();
+  expect(testText(html, "sc-late")).toBe(intro("Late"));
+  // A client navigation renders the page alone: the server hooks throw, nothing of the page
+  // renders, and the error page shows the digest of that error.
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await text(page, "to-sc-late").click();
+  // Next 15 ("Digest: n") and 16 ("ERROR n") word their error page differently.
+  const shown = page.getByText(/^(Digest: |ERROR )\d+$/);
+  await expect(shown).toBeVisible();
+  await expect(text(page, "sc-late")).toHaveCount(0);
+  const digest = /\d+/.exec((await shown.textContent())!)![0];
+  // The runner finds this digest under the Comvi message in the server's log: the error of
+  // this navigation, not one any other check provoked.
+  seenError(digest, "and nothing has bound one before this component");
+  // The failed navigation's own console errors are this test's subject.
+  errors.length = 0;
+});
+
+test("14d: an async Server Component that reads, before its first await, a namespace no binding loaded: a 500 that ends (the runner reads the Comvi message in the server's log)", async ({
+  request,
+}) => {
+  const response = await request.get("/uk/sc-async", { timeout: 10_000 });
+  expect(response.status()).toBe(500);
+  // the body ends: React's own suspend error left the response open on Next 16
+  await response.body();
+});
+
+test("14e: a not-found boundary is a scope of its own: it reads with the t of its own getI18n(), in its locale", async ({
+  page,
+  errors,
+}) => {
+  const response = await page.goto("/uk/sc-missing/sub");
+  expect(response?.status()).toBe(404);
+  await expect(text(page, "sc-not-found")).toHaveText(`[uk] ${UK["nav.home"]}`);
+  // the 404 document's own console line
+  const others = errors.filter((e) => !/status of 404/.test(e));
+  errors.length = 0;
+  expect(others).toEqual([]);
+});
+
+test("14f: overlapping streamed requests in two locales: every response reads the server hooks of its own request", async ({
+  request,
+}) => {
+  const EN_HOME = catalog("en")["nav.home"];
+  const runs = Array.from({ length: 40 }, (_, i) => ({
+    locale: i % 2 ? "uk" : "en",
+    // staggered, so the parts of one request stream while others start and finish
+    ms: (i * 37) % 150,
+  }));
+  const bodies = await Promise.all(
+    runs.map(async ({ locale, ms }) => {
+      const res = await request.get(`${locale === "en" ? "" : "/uk"}/sc-stream?ms=${ms}`);
+      expect(res.status()).toBe(200);
+      return res.text();
+    }),
+  );
+  runs.forEach(({ locale }, i) => {
+    const own = locale === "uk" ? `[uk] ${UK["nav.home"]}` : `[en] ${EN_HOME}`;
+    const other = locale === "uk" ? `[en] ${EN_HOME}` : `[uk] ${UK["nav.home"]}`;
+    expect(bodies[i], `request ${i} (${locale})`).toContain(`data-testid="sc-stream">${own}`);
+    expect(bodies[i]).not.toContain(other);
+  });
+});
+
+test("14g: the wrong-locale sequence: a preview's getI18n({ locale: \"en\" }) never sets the hooks' locale; a full load renders the layout's binding (uk), a client navigation throws", async ({
+  page,
+  request,
+  errors,
+}) => {
+  // TIMING-DEPENDENT: the full load renders the layout's binding only because the page's reader
+  // waits (an unbound page is unsupported); the client navigation is the check that holds.
+  const html = await (await request.get("/uk/sc-wrong")).text();
+  expect(testText(html, "sc-wrong-preview")).toBe(
+    catalog("en")["home.intro"].replace("{name}", "Preview"),
+  );
+  // Late: the layout's binding (uk) has run on a full load. Never the preview's English.
+  expect(testText(html, "sc-wrong")).toBe(intro("Wrong"));
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await text(page, "to-sc-wrong").click();
+  const shown = page.getByText(/^(Digest: |ERROR )\d+$/);
+  await expect(shown).toBeVisible();
+  await expect(text(page, "sc-wrong")).toHaveCount(0);
+  // this navigation's error is the missing binding, not any error of the run
+  seenError(
+    /\d+/.exec((await shown.textContent())!)![0],
+    "and nothing has bound one before this component",
+  );
+  expect(await page.content()).not.toContain(
+    catalog("en")["home.intro"].replace("{name}", "Wrong"),
+  );
+  errors.length = 0;
+});
+
+test("14h: plain getI18n() calls of other locales beside the bound hooks: a preview, a switcher's labels, generateMetadata", async ({
+  request,
+}) => {
+  const html = await (await request.get("/uk/sc-preview")).text();
+  expect(testText(html, "sc-preview-bound")).toBe(`uk ${intro("Bound")}`);
+  expect(testText(html, "sc-preview-en")).toBe(
+    catalog("en")["home.intro"].replace("{name}", "Preview"),
+  );
+  expect(testText(html, "sc-preview-switcher")).toContain(
+    catalog("en")["home.intro"].replace("{name}", "en"),
+  );
+  expect(html).toContain(`<title>${catalog("en")["home.intro"].replace("{name}", "Meta")}</title>`);
 });

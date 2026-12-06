@@ -43,24 +43,15 @@ describe("the client-only names in the server build (release review R, B8)", () 
   // A hook imported into a Server Component: Turbopack said "Did you mean to import
   // createI18n?", webpack "(0, d.useI18n) is not a function". The server build has every
   // client-only name as a stub that says what to do.
-  it.each([
-    "useI18n",
-    "useLocale",
-    "useFormat",
-    "useLocalizedRouter",
-    "usePathname",
-    "useSwitchLocalePath",
-  ] as const)("%s throws: a Client Component hook, with the fix", (name) => {
-    expect(() => (server as unknown as Record<string, () => unknown>)[name]()).toThrow(
-      `[@comvi/next] \`${name}\` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component`,
-    );
-  });
-
-  it("<T> throws: a Client Component, with the fix", () => {
-    expect(() => (server as unknown as Record<string, () => unknown>).T()).toThrow(
-      '[@comvi/next] `<T>` is a Client Component: add "use client" at the top of this file, or use the t of getI18n() in a Server Component',
-    );
-  });
+  // useI18n, useLocale and <T> work in a Server Component now (server-hooks.test.tsx).
+  it.each(["useFormat", "useLocalizedRouter", "usePathname", "useSwitchLocalePath"] as const)(
+    "%s throws: a Client Component hook, with the fix",
+    (name) => {
+      expect(() => (server as unknown as Record<string, () => unknown>)[name]()).toThrow(
+        `[@comvi/next] \`${name}\` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component`,
+      );
+    },
+  );
 
   it("the server build exports every name the default build does but createGetI18n's opposite", () => {
     const missing = Object.keys(client).filter((n) => !(n in server));

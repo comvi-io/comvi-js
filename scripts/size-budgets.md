@@ -155,7 +155,7 @@ the bytes first, then decide whether they ship.
 each with the binding increment cap over `core-icu-cdn`);
 per framework
 `fw-{react,solid,svelte,vue}-{default,full-composite}`, `fw-svelte-format`; `fw-next-client-default`,
-`fw-next-server-default-loader`, `fw-next-plugin-node`, `fw-next-middleware-edge`, `fw-nuxt-client-default`,
+`fw-next-server-default-loader`, `fw-next-server-hooks`, `fw-next-plugin-node`, `fw-next-middleware-edge`, `fw-nuxt-client-default`,
 `fw-nuxt-full-composite`, `fw-nuxt-i18n` (`platform-path-react` is replaced by `react-icu-cdn` in
 lot 1c; the `plugin-fetch-loader` and `plugin-fetch-loader-api` rows left with the package in lot 2c,
 the platform path is `core-icu-cdn`).
@@ -3458,3 +3458,41 @@ measured delta fits (`core-icu-devtools` +462 of 491 over `core-icu`; `react-icu
 `vue-icu-cdn` +854 of 878, `solid-icu-cdn` +983 of 1,029, `svelte-icu-cdn` +1,576 of 1,613 over
 `core-icu-cdn`; the three `fw-*-root-create-only` rows +0 of 5 over `core-icu`). No figure in
 `docs/design/`, a README or `.github/release-notes/` quotes a baseline this sweep changes.
+
+## 2026-12-06: `fw-next-server-hooks`, the server `useI18n()`, `useLocale()` and `<T>`
+
+In 0.8.0 the server build's `useI18n()`, `useLocale()` and `<T>` read the request's `getI18n()`
+call instead of throwing. The new row measures a Next server graph that uses them:
+`createGetI18n` with a loader and the three reads, from the root's `react-server` build. It is
+server-only; no browser row composes it. Baselined from one sweep (Node v24.22.1): 7,198 B
+(15,202 B min), budget `ceil(7,198 × 1.05)` = 7,558; no design ceiling. Re-baselined the same day
+when the hooks stopped loading a namespace on demand through React's `use()` (they read only what a
+`getI18n()` call loaded): 7,154 B (15,311 B min); then with the longer two-locale message, which
+names what a request can do: 7,216 B (15,490 B min); then with every read checked against a
+switched instance and resolved per namespace, a per-call `ns` too: 7,325 B (15,958 B min), budget
+`ceil(7,325 × 1.05)` = 7,692. Then with the hooks fed by a binding call only (the
+binding's errors worded in the hooks' module, the rejection short): 7,294 B (15,917 B min), budget
+`ceil(7,294 × 1.05)` = 7,659; `fw-next-server-default-loader` measured 6,541 B in that sweep (the
+binding option and its short rejection; numbers not edited). Then with the fixture binding
+(the path a page renders; before, it measured a plain call)
+and a kept translator checked against the active render: 7,401 B (16,194 B min), budget
+`ceil(7,401 × 1.05)` = 7,772; `fw-next-server-default-loader` 6,566 B in that sweep. `fw-next-server-default-loader` measured 6,426 B in that sweep (the
+request record keeps the helper's namespaces and the instances' locale; its numbers not edited); every other
+row of that sweep is as listed below.
+
+The same sweep, the rows this change moves but does not re-baseline (base `7f58b7ac` → this
+change): `fw-next-server-default-loader` 6,285 → 6,403 (the request record `getI18n()` writes),
+`react-icu-cdn` 6,625 → 6,628 (+752 of its +753 cap over `core-icu-cdn`: the `<T>` tag mapping
+moved into `@comvi/core/internal`, shared with the server `<T>`), `fw-next-client-default` 9,463 →
+9,476, `fw-next-client-map` 12,304 → 12,321, `fw-next-client-domains` 14,477 → 14,486,
+`fw-react-default` 6,110 → 6,114, `fw-react-full-composite` 9,422 → 9,426; and by a few bytes of
+gzip with the core's `internal` module: `fw-solid-default` 6,344 → 6,340, `fw-svelte-full-composite`
+9,682 → 9,678, `fw-vue-default` 6,212 → 6,213, `fw-vue-full-composite` 9,019 → 9,021. Every row is
+within its budget.
+Then with the binding as a method of the helper, `getI18n.bindServerHooks({ locale, ns? })` (no
+option on `getI18n()`): 7,443 B (16,311 B min), budget `ceil(7,443 × 1.05)` = 7,816. `fw-next-server-default-loader`
+measured 6,583 B in that sweep (6,285 at `7f58b7ac`): the helper carries the method and the
+request record it writes, which the plain call's module defines (numbers not edited).
+Final, with the two-binding message that names a plain `getI18n({ locale })` call: 7,470 B
+(16,365 B min), budget `ceil(7,470 × 1.05)` = 7,844, measured on the committed fixture (it binds
+with `getI18n.bindServerHooks({ locale: "en" })`); `fw-next-server-default-loader` 6,583 B.

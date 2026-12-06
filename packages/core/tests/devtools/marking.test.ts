@@ -201,6 +201,8 @@ describe("no session, no devtools", () => {
         "clock",
         "coming",
         "compile",
+        // The React bindings' `<T components>` mapping into a params object; sets no hook.
+        "components",
         // The binding seam (`Core`): what a binding renders with, the members the wrappers
         // below reach; no setter of the hook among them.
         "core",

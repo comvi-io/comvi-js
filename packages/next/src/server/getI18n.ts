@@ -22,6 +22,7 @@ import {
   type NsOf,
 } from "@comvi/core/internal";
 import type { UseI18n } from "@comvi/react";
+import { bind } from "./request";
 
 // Every report (the core's too) names the package the app installed: set by the modules a
 // Next.js app runs (the client provider and options, the server helper), never by the root,
@@ -161,6 +162,30 @@ export interface GetI18n {
             [options: { locale?: string; ns: NsArg<string> | readonly NsArg<string>[] }]
           : [options: [GetI18nOptions<ServerNs<NS>>][NS extends unknown ? 0 : never]]
   ): Promise<ServerI18n<ServerNs<NS>>>;
+  /**
+   * `getI18n()` that also binds: this call's locale is the one the server `useI18n()`,
+   * `useLocale()` and `<T>` render in this request, and its namespaces are the only ones they
+   * read. `locale` is required: the route's `[locale]` param. Call it in the page or layout
+   * component itself, before it returns its elements; never in `generateMetadata`, a shared
+   * component or a slot that renders another locale (nothing checks a binding against the URL).
+   * Another binding of the same locale and helper adds its namespaces; one of another locale or
+   * another helper in the same render rejects, and every server hook read after it throws.
+   * Plain `getI18n()` calls never register a locale or a namespace for those hooks.
+   */
+  bindServerHooks<NS extends NsArg<string> | "default" | undefined | NotDeclared = "default">(
+    this: 0 extends 1 & NS
+      ? unknown
+      : [NS] extends ["default"] | [undefined]
+        ? BareCall<'no default namespace: call getI18n.bindServerHooks({ locale, ns: "<namespace>" })'>
+        : unknown,
+    options: [NsOf] extends [never]
+      ? GetI18nOptions<ServerNs<NS>> & { locale: string }
+      : [NS] extends ["default"] | [undefined]
+        ? GetI18nOptions<ServerNs<NS>> & { locale: string }
+        : [NotDeclared] extends [NS]
+          ? { locale: string; ns: NsArg<string> | readonly NsArg<string>[] }
+          : [GetI18nOptions<ServerNs<NS>> & { locale: string }][NS extends unknown ? 0 : never],
+  ): Promise<ServerI18n<ServerNs<NS>>>;
 }
 
 /** The namespace `t` reads: `default` for no `ns` or `ns: undefined`, else the name. */
@@ -228,12 +253,20 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     return h && locales.includes(h) ? h : defaultLocale;
   };
 
-  return (async (o: { locale?: string; ns?: string | readonly string[] } = {}) => {
+  const get = async (
+    o: { locale?: string; ns?: string | readonly string[] } = {},
+    bound?: boolean,
+  ) => {
     const locale = o.locale ?? (await requested());
     // Before any instance exists: an unsupported locale renders nothing.
     if (!locales.includes(locale)) notFound();
     const list: string[] = o.ns === undefined ? [] : typeof o.ns == "string" ? [o.ns] : [...o.ns];
-    const i18n = await instance(locale, [...new Set(list)].sort().join("\0"));
+    const key = [...new Set(list)].sort().join("\0");
+    // A binding names the locale of the server useI18n() / <T> before the call awaits; any
+    // other call leaves them alone.
+    const r = bound ? bind(locale, instance, rest.namespaces || ["default"]) : undefined;
+    const i18n = await instance(locale, key);
+    if (r) r.d.set(key, i18n);
     const n = list[0] || "default";
     const x = core(i18n);
     return {
@@ -243,5 +276,19 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
       t: ((key: string, params?: Record<string, unknown>) =>
         node(x.tr(x.s(), key, params as never, n, node))) as never,
     };
-  }) as GetI18n;
+  };
+  // One argument: a plain call never binds (a stray `bind`, or `.map(getI18n)`'s index).
+  const getI18n = ((o?: { locale?: string; ns?: string | readonly string[] }) =>
+    get(o)) as unknown as GetI18n;
+  // The binding, with the route's locale: read once, before any request API (never the
+  // header's or the default locale).
+  getI18n.bindServerHooks = (async (o: { locale?: unknown; ns?: string | readonly string[] }) => {
+    const locale = o?.locale;
+    if (typeof locale != "string" || !locale)
+      throw Error(
+        "[@comvi/next] a binding needs the route's locale: getI18n.bindServerHooks({ locale })",
+      );
+    return get({ locale, ns: o.ns }, true);
+  }) as never;
+  return getI18n;
 }
