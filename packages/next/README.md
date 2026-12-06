@@ -103,8 +103,10 @@ TypeScript compiled with the app's `typescript`: it imports `@comvi/next` and th
 by relative path, without a path alias. A routing that reads `process.env` gets the values when
 `next build` or `next dev` starts; the development build warns when the browser's routing differs
 from the server's. With `pathnames`, `next build` writes the map as a lookup table that the first
-page load downloads, and it grows with the map: 26 kB gzip for 300 pages in five locales. Add
-`.comvi/` to `.gitignore`:
+page load downloads, and it grows with the map: 26 kB gzip for 300 pages in five locales. Without
+a `pathnames` entry (`pathnames` absent or `{}`) and without `domains`, `next build` gives the
+browser a smaller routing core; any entry, even `{ "/about": {} }`, keeps the full one. Each
+`next build` decides this again from the routing it reads. Add `.comvi/` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";
