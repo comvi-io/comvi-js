@@ -1,9 +1,8 @@
 // Bare, as Next documents it (this module is in the `react-server` build only).
 import { headers } from "next/headers";
-import { createElement, Fragment, Suspense, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { handover } from "@comvi/core/ssr";
 import { RoutedBoundary } from "../routing/Boundary";
-import { MapCookieRule } from "../client/MapCookieRule";
 import type { RoutingConfig } from "../routing/types";
 import type { DestTable } from "../routing/context";
 import type { ServerSettings } from "../client/I18nProvider";
@@ -43,17 +42,6 @@ export function I18nProvider(props: RoutedI18nProviderProps): ReactElement {
   const { i18n, routing, children } = props;
   if (__DEV__) checkProps(props, true);
   const base: Base = { payload: handover(i18n), settings: settings(i18n) };
-  // With a map the browser needs the core's cookie rule (and the matcher): a client reference
-  // of its own. It reads `usePathname()`, a dynamic hole under Cache Components on a page
-  // without `generateStaticParams`: inside its own `<Suspense>` (it renders nothing, so no
-  // fallback) the prerender of such a page passes.
-  if (routing.pathnames && Object.keys(routing.pathnames).length)
-    return createElement(
-      Fragment,
-      null,
-      createElement(Suspense, null, createElement(MapCookieRule)),
-      withRouting(base, routing, children),
-    );
   return withRouting(base, routing, children);
 }
 

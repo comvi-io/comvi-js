@@ -20,6 +20,8 @@ export {
   useLocalizedRouter,
   useSwitchLocalePath,
   LocaleParams,
+  MapCookieRule,
+  CanonicalPath,
 } from "./navigation";
 
 export type { RoutedI18nProviderProps } from "./server/RoutedProvider";

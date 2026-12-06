@@ -22,6 +22,8 @@ import { usePathname, useLocalizedRouter } from "../src/routing/hooks";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { switchLocalePath } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
+// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
+import "../src/routing/CanonicalPath";
 
 const nav = vi.hoisted(() => ({
   pathname: "/",

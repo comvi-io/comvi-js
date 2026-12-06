@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { createElement, Suspense, useEffect, type ReactElement } from "react";
+import { usePathname } from "next/navigation.js";
 import {
   localizedRef,
   recordsLocale,
@@ -18,11 +18,9 @@ import { currentPage } from "../routing/utils";
  * locale, or the navigation came from another locale of the same page (a switch): the page
  * the previous page's own switch names for the new locale, with the translated parameter values
  * it gave (`<LocaleParams>`). With domains the cookie locale's URL is read at its destination
- * and the page with the shared unprefixed locales, as the middleware reads them. The routed
- * server `<I18nProvider>` (`@comvi/next/navigation`) renders this client reference when the
- * routing has a map; Next ships a client reference its server module imports whatever the
- * render branch, so every app that renders the routed provider loads it, and an app on the
- * root's provider (no locale routing) none of it.
+ * and the page with the shared unprefixed locales, as the middleware reads them. Opt-in (O10):
+ * an app renders `<MapCookieRule/>` of `@comvi/next/navigation` under the routed provider;
+ * without it a landed navigation records its locale whatever page the cookie's locale has.
  */
 setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, given, dest) => {
   const unprefixed = dest ? dest.unprefixed : undefined;
@@ -57,14 +55,22 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
   );
 });
 
-/**
- * Importing this module sets the rule; rendered, it tracks the path of every navigation (a
- * same-locale one included), so a switch is judged against the page it actually leaves.
- */
-export function MapCookieRule(): null {
+/** Tracks the path of every navigation (a same-locale one included). */
+function Tracker(): null {
   const pathname = usePathname();
   useEffect(() => {
     if (pathname !== null) trackPath(pathname);
   }, [pathname]);
   return null;
+}
+
+/**
+ * Opt-in: the map's cookie rule (above). Importing this module sets the rule; rendered (once,
+ * under the routed `<I18nProvider>`), it tracks the path of every navigation, so a switch is
+ * judged against the page it actually leaves. It reads `usePathname()`, a dynamic hole under
+ * Cache Components on a page without `generateStaticParams`: inside its own `<Suspense>` (it
+ * renders nothing, so no fallback) the prerender of such a page passes.
+ */
+export function MapCookieRule(): ReactElement {
+  return createElement(Suspense, null, createElement(Tracker));
 }

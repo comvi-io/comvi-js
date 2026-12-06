@@ -7,6 +7,8 @@
 export { Link } from "./routing/Link";
 export { usePathname, useLocalizedRouter, useSwitchLocalePath } from "./routing/hooks";
 export { LocaleParams } from "./routing/LocaleParams";
+export { MapCookieRule } from "./client/MapCookieRule";
+export { CanonicalPath } from "./routing/CanonicalPath";
 
 declare const __DEV__: boolean;
 

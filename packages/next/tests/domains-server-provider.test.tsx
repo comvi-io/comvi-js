@@ -6,7 +6,7 @@
  * header (no dynamic read for an app that does not use them). It hands over no routing at all:
  * the browser reads the module `withComvi()` generates.
  */
-import { Fragment, Suspense, type ReactElement } from "react";
+import { type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
@@ -22,7 +22,6 @@ vi.mock("next/headers", () => ({
 const { I18nProvider } = await import("../src/server/RoutedProvider");
 const { RoutedBoundary: Boundary } = await import("../src/routing/Boundary");
 const { defineRouting } = await import("../src/routing/defineRouting");
-const { MapCookieRule } = await import("../src/client/MapCookieRule");
 const { domains } = await import("../src/routing/domains");
 
 const i18n = createI18n({ locale: "de", timeZone: "UTC" }) as ServerInstance;
@@ -33,9 +32,8 @@ const DOMAINS = [
 ] as const;
 
 type El = ReactElement<Record<string, unknown>>;
-/** With a map the provider renders the cookie rule's client reference beside the boundary. */
-const bare = (el: El): El =>
-  el.type === Fragment ? ([] as El[]).concat(el.props.children as El[]).at(-1)! : el;
+/** The provider's element: the boundary (O10: no cookie rule of its own beside it). */
+const bare = (el: El): El => el;
 const unwrap = async (el: El): Promise<El> =>
   bare(el).type === Boundary
     ? bare(el)
@@ -115,32 +113,20 @@ describe("the server provider without domains", () => {
   });
 });
 
-describe("the cookie rule's client reference: only for a routing with a map", () => {
-  const rendered = (routing: ReturnType<typeof defineRouting>) => {
-    const el = I18nProvider({ i18n, routing, children: "x" }) as El;
-    const kids = el.type === Fragment ? ([] as El[]).concat(el.props.children as El[]) : [el];
-    return kids.map((k) => k.type);
-  };
-  it("a map with pages: the rule, inside its own <Suspense>, beside the boundary", () => {
-    const routing = defineRouting({
-      locales: ["en", "de"],
-      defaultLocale: "en",
-      pathnames: { "/about": { de: "/ueber" } },
-    });
-    expect(rendered(routing)).toEqual([Suspense, Boundary]);
-    // The rule reads `usePathname()`: under Cache Components a page without
-    // `generateStaticParams` fails `next build` unless that read is inside a `<Suspense>`.
-    const el = I18nProvider({ i18n, routing, children: "x" }) as El;
-    const hole = ([] as El[]).concat(el.props.children as El[])[0]!;
-    expect(hole.props.fallback).toBeUndefined();
-    expect((hole.props.children as El).type).toBe(MapCookieRule);
-  });
-  it("no map, or an empty one: the boundary alone (the browser loads none of the matcher)", () => {
-    expect(rendered(defineRouting({ locales: ["en", "de"], defaultLocale: "en" }))).toEqual([
-      Boundary,
-    ]);
-    expect(
-      rendered(defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: {} })),
-    ).toEqual([Boundary]);
+describe("the cookie rule is opt-in (O10): the provider renders the boundary alone", () => {
+  it("with a map or without one: no cookie rule of its own (the app renders <MapCookieRule/>)", () => {
+    const maps: (Record<string, Record<string, string>> | undefined)[] = [
+      { "/about": { de: "/ueber" } },
+      {},
+      undefined,
+    ];
+    for (const pathnames of maps) {
+      const el = I18nProvider({
+        i18n,
+        routing: defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames }),
+        children: "x",
+      }) as El;
+      expect(el.type).toBe(Boundary);
+    }
   });
 });

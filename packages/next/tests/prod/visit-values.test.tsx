@@ -18,6 +18,8 @@ import { MapCookieRule } from "../../src/client/MapCookieRule";
 import { LocaleParams } from "../../src/routing/LocaleParams";
 import { resetCommittedLocale } from "../../src/routing/context";
 import type { LocaleParamsValue, RoutingConfig } from "../../src/routing/types";
+// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
+import "../../src/routing/CanonicalPath";
 
 const page = (routing: RoutingConfig, locale: string, values?: LocaleParamsValue) => (
   <>

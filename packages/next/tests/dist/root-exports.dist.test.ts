@@ -33,14 +33,19 @@ const ts = require("typescript") as typeof import("typescript");
 const OTHER_ENVIRONMENT = new Set(["./middleware", "./proxy", "./plugin", "./routing-data"]);
 /** The routing-aware client APIs: `./navigation`'s, a development tombstone in the root. */
 const NAVIGATION = [
+  "CanonicalPath",
   "I18nProvider",
   "Link",
   "LocaleParams",
+  "MapCookieRule",
   "useLocalizedRouter",
   "usePathname",
   "useSwitchLocalePath",
 ];
-const TOMBSTONES = NAVIGATION.filter((n) => n !== "I18nProvider");
+/** The O10 opt-ins are new in `./navigation`: the root never had them, so no tombstone. */
+const TOMBSTONES = NAVIGATION.filter(
+  (n) => n !== "I18nProvider" && n !== "CanonicalPath" && n !== "MapCookieRule",
+);
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   exports: Record<string, unknown>;
