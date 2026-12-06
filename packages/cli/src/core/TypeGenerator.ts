@@ -35,6 +35,7 @@ export class TypeGenerator {
       apiKey: this.options.apiKey,
       apiBaseUrl: this.options.apiBaseUrl,
       timeout: this.options.timeout,
+      writeTimeout: this.options.writeTimeout,
       commitTimeout: this.options.commitTimeout,
     });
 
