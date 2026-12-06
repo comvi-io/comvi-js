@@ -52,7 +52,5 @@ export async function bound(): Promise<string> {
   await getI18n({ locale: "en", ns: "acount", bind: true }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
   // @ts-expect-error `bind` is a boolean
   await getI18n({ locale: "en", ns: "shop", bind: "yes" });
-  // @ts-expect-error `bind` needs `locale`
-  await getI18n({ ns: "shop", bind: true });
   return (await getI18n({ locale: "en", ns: "shop", bind: true })).t("title");
 }

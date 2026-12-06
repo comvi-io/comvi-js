@@ -56,16 +56,6 @@ export interface NextI18nOptions extends Omit<
 }
 
 /**
- * `bind`, with the `locale` it needs. `true`: this call's locale is the one the server
- * `useI18n()`, `useLocale()` and `<T>` render in this request, and its namespaces are the only
- * ones they read. Bind only in the page or layout component itself, with that route's `[locale]`
- * param, before it returns its elements; never in `generateMetadata`, a shared component or a slot
- * that renders another locale. Calls without it never register a locale or a namespace for those
- * hooks. A binding of another locale or another helper in the same request throws.
- */
-type Bind = { locale: string; bind: boolean } | { bind?: false };
-
-/**
  * The options of `getI18n()`. `NS` is the namespace `t` is bound to: with generated catalogs, a
  * declared one, and `ns` is required unless it is `default` — so `GetI18nOptions<"shop">` names
  * `shop` in every value of it, and `{ locale: "en" } satisfies GetI18nOptions<"shop">` errs. Where
@@ -79,51 +69,59 @@ export type GetI18nOptions<NS extends string = "default"> = {
    * middleware's `x-comvi-locale` header (a dynamic read), else `defaultLocale`.
    */
   locale?: string;
-} & Bind &
-  ([NsOf] extends [never]
-    ? {
-        /**
-         * The namespaces this render needs, loaded before the call resolves (with the `namespaces`
-         * option's). `t` is bound to the first one (default: `default`).
-         */
-        ns?: NS | readonly [NS, ...string[]];
-      }
-    : [NS] extends ["default"]
-      ? "default" extends NsOf
-        ? {
-            /**
-             * The namespaces this render needs, loaded before the call resolves (with the
-             * `namespaces` option's). `t` is bound to the first one (default: `default`). Each
-             * name must be a declared namespace.
-             */
-            ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
-          }
-        : {
-            /**
-             * The namespaces this render needs, loaded before the call resolves (with the
-             * `namespaces` option's). `t` is bound to the first one. Required: the generated
-             * catalogs declare no `default`.
-             */
-            ns: NsArg<string> | readonly [NsArg<string>, ...NsArg<string>[]];
-          }
-      : [U2I<NS>] extends [never]
-        ? {
-            /**
-             * A union `NS` (`getI18n<"shop" | "admin">`) names the namespaces of a list, whose first
-             * name `t` is bound to: one name would not be the union.
-             */
-            ns:
-              | readonly [NsArg<NS>, ...NsArg<string>[]]
-              | { "a union type argument takes an ns list of those namespaces": never };
-          }
-        : {
-            /**
-             * The namespaces this render needs, loaded before the call resolves (with the
-             * `namespaces` option's). `t` is bound to the first one, `NS`. Each name must be a
-             * declared namespace.
-             */
-            ns: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
-          });
+  /**
+   * `true`: this call's locale is the one the server `useI18n()`, `useLocale()` and `<T>` render
+   * in this request, and its namespaces are the only ones they read. It needs `locale`. Bind only
+   * in the page or layout component itself, with that route's `[locale]` param, before it returns
+   * its elements; never in `generateMetadata`, a shared component or a slot that renders another
+   * locale. Calls without it never register a locale or a namespace for those hooks. A binding of
+   * another locale or another helper in the same request throws.
+   */
+  bind?: boolean;
+} & ([NsOf] extends [never]
+  ? {
+      /**
+       * The namespaces this render needs, loaded before the call resolves (with the `namespaces`
+       * option's). `t` is bound to the first one (default: `default`).
+       */
+      ns?: NS | readonly [NS, ...string[]];
+    }
+  : [NS] extends ["default"]
+    ? "default" extends NsOf
+      ? {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one (default: `default`). Each
+           * name must be a declared namespace.
+           */
+          ns?: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one. Required: the generated
+           * catalogs declare no `default`.
+           */
+          ns: NsArg<string> | readonly [NsArg<string>, ...NsArg<string>[]];
+        }
+    : [U2I<NS>] extends [never]
+      ? {
+          /**
+           * A union `NS` (`getI18n<"shop" | "admin">`) names the namespaces of a list, whose first
+           * name `t` is bound to: one name would not be the union.
+           */
+          ns:
+            | readonly [NsArg<NS>, ...NsArg<string>[]]
+            | { "a union type argument takes an ns list of those namespaces": never };
+        }
+      : {
+          /**
+           * The namespaces this render needs, loaded before the call resolves (with the
+           * `namespaces` option's). `t` is bound to the first one, `NS`. Each name must be a
+           * declared namespace.
+           */
+          ns: NsArg<NS> | readonly [NsArg<NS>, ...NsArg<string>[]];
+        });
 
 declare const SERVER: unique symbol;
 
@@ -170,7 +168,13 @@ export interface GetI18n {
         ? [options?: GetI18nOptions<ServerNs<NS>>]
         : [NotDeclared] extends [NS]
           ? // `ns` is no declared name: the message lists the declared ones.
-            [options: { locale?: string; ns: NsArg<string> | readonly NsArg<string>[] } & Bind]
+            [
+              options: {
+                locale?: string;
+                bind?: boolean;
+                ns: NsArg<string> | readonly NsArg<string>[];
+              },
+            ]
           : [options: [GetI18nOptions<ServerNs<NS>>][NS extends unknown ? 0 : never]]
   ): Promise<ServerI18n<ServerNs<NS>>>;
 }
@@ -241,13 +245,20 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
   };
 
   return (async (o: { locale?: string; bind?: boolean; ns?: string | readonly string[] } = {}) => {
-    // The one read of the binding option (`bind`).
+    // The one read of the binding option (`bind`), and of `locale`: a binding is `bind: true`
+    // with a locale string, checked before any request API is read (never the header's or the
+    // default locale); any other `bind` but `false` or none throws.
     const bound = o.bind;
-    if (bound && o.locale === undefined)
+    const given = o.locale;
+    if (
+      bound !== undefined &&
+      bound !== false &&
+      (bound !== true || typeof given != "string" || !given)
+    )
       throw Error(
-        "[@comvi/next] a binding needs the route's locale: getI18n({ locale, bind: true })",
+        "[@comvi/next] a binding is `bind: true` with the route's locale: getI18n({ locale, bind: true })",
       );
-    const locale = o.locale ?? (await requested());
+    const locale = given ?? (await requested());
     // Before any instance exists: an unsupported locale renders nothing.
     if (!locales.includes(locale)) notFound();
     const list: string[] = o.ns === undefined ? [] : typeof o.ns == "string" ? [o.ns] : [...o.ns];
