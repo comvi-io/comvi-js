@@ -5,7 +5,7 @@
 
 **BREAKING** — Locale routing follows one contract in both packages.
 
-- `localeDetection.redirectOn: "root" | "all"`, default `"root"`: under `localePrefix: "as-needed"` the cookie and `Accept-Language` act on `/` only, and `/about` is the default locale's URL and shows it (Next redirected `/about` by the cookie before; write `redirectOn: "all"` for that). A response for such a URL writes no cookie. A `query` source in `order` can choose the locale on every unprefixed path; a locale prefix in the path wins.
+- `localeDetection.redirectOn: "root" | "all"`, default `"root"`: under `localePrefix: "as-needed"` the cookie and `Accept-Language` act on `/` only, and `/about` is the default locale's URL and shows it (Next redirected `/about` by the cookie before; write `redirectOn: "all"` for that). A response for such a URL writes no cookie. A `query` source in `order` can choose the locale on every unprefixed path; a locale prefix in the path wins over it, and in Next a `detectLocale` result wins over both.
 - A switch to another locale (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`, `<NuxtLinkLocale locale>`) always goes to that locale's prefixed URL, the default locale's included: `useSwitchLocalePath()("en")` returns `/en/about` from another locale, which records the cookie and redirects to `/about`. For the locale on screen it returns the public path.
 - Nuxt's redirects default to 307 too (0.7: 302).
 - Unknown options are errors, at the top level and inside `localeCookie` and `localeDetection`, in both packages; `localePrefix` and `redirectOn` outside their values are errors. In Next, `alternateLinks: true` is an error that points to `use`.
