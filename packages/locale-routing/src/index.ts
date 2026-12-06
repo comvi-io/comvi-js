@@ -265,6 +265,7 @@ export function checkRequiredRouting(input: object, pkg: string): void {
  * THE option schema: each key's type and value domain, and the text of what
  * it takes. A nested key is `group.key`; a key absent from the input is not checked (a
  * required one is, in {@link checkRoutingOptions}). The `invalid_value` check walks this table.
+ * The `oneOf` calls are pure: a client bundle that never checks options drops the table (O6).
  */
 const OPTION_SCHEMA: Readonly<
   Record<string, readonly [(v: unknown) => boolean, string, ("invalid_type" | "invalid_value")?]>
@@ -279,9 +280,9 @@ const OPTION_SCHEMA: Readonly<
     (v) => typeof v === "number" && Number.isFinite(v) && v >= 0,
     " a number of seconds, 0 or more",
   ],
-  "localeCookie.secure": [oneOf(true, false), " true, false", "invalid_value"],
+  "localeCookie.secure": [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
   "localeCookie.sameSite": [
-    oneOf("lax", "strict", "none"),
+    /* @__PURE__ */ oneOf("lax", "strict", "none"),
     ' "lax", "strict", "none"',
     "invalid_value",
   ],
@@ -293,7 +294,11 @@ const OPTION_SCHEMA: Readonly<
   pathnames: [isObject, " an object of pages"],
   use: [Array.isArray, " a list of the imported plugins"],
   "localeDetection.order": [Array.isArray, " a list of sources"],
-  "localeDetection.redirectOn": [oneOf("root", "all"), ' "root", "all"', "invalid_value"],
+  "localeDetection.redirectOn": [
+    /* @__PURE__ */ oneOf("root", "all"),
+    ' "root", "all"',
+    "invalid_value",
+  ],
   "localeDetection.queryParam": [
     (v) => typeof v === "string" && /^[A-Za-z0-9_.~-]+$/.test(v),
     " a query parameter name (letters, digits and _.~-)",
@@ -301,8 +306,8 @@ const OPTION_SCHEMA: Readonly<
   "localeDetection.headerName": [isToken, " a header name"],
   "localeDetection.resolveAcceptLanguage": [isFunction, " a function"],
   detectLocale: [isFunction, " a function"],
-  trailingSlash: [oneOf(true, false), " true, false", "invalid_value"],
-  trustForwardedHost: [oneOf(true, false), " true, false", "invalid_value"],
+  trailingSlash: [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
+  trustForwardedHost: [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
 };
 
 /** A key one adapter has under another shape, and what to write there instead. */

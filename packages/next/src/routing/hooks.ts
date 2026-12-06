@@ -23,6 +23,8 @@ import {
 import type { Href, HrefPathname } from "./types";
 import { isAppNavigation, writeLocaleCookie } from "./localeSwitch";
 
+declare const __DEV__: boolean;
+
 /**
  * Get pathname without locale prefix.
  *
@@ -96,11 +98,16 @@ export interface LocalizedRouter {
   ) => void;
 }
 
-/** 0.7 took the locale as a second string argument; say where it went. */
+/**
+ * 0.7 took the locale as a second string argument; say where it went (the sentence in
+ * development, the code `router_options` in production: O6).
+ */
 function options<O extends object>(method: string, value: O | string | undefined): O {
   if (typeof value === "string") {
     throw new TypeError(
-      `[@comvi/next] router.${method}(href, "${value}") is not a signature: use router.${method}(href, { locale: "${value}" }).`,
+      __DEV__
+        ? `[@comvi/next] router.${method}(href, "${value}") is not a signature: use router.${method}(href, { locale: "${value}" }).`
+        : "[@comvi/next] router." + method + " (router_options).",
     );
   }
   return value ?? ({} as O);

@@ -501,7 +501,7 @@ export function unusableLocales(
             "@comvi/next",
             "param_unknown",
             '`pathname` "' + path + '"',
-            ' ("' + name + '"; its parameters: none)',
+            __DEV__ ? ' ("' + name + '"; its parameters: none)' : "",
           );
       }
     } catch (error) {

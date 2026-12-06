@@ -1,6 +1,13 @@
 import { routingError } from "./validate";
 
 /**
+ * Defined by `@comvi/next`'s two builds; absent elsewhere. An error's detail (the prose after its
+ * code) is written where it is unset (Nuxt, tests) or true; Next's production build folds every
+ * `(typeof __DEV__ === "undefined" || __DEV__)` to `false` and ships the code alone (O6).
+ */
+declare const __DEV__: boolean | undefined;
+
+/**
  * Locale-specific slug overrides per canonical path,
  * e.g. `{ "/about": { de: "/ueber-uns" } }`.
  */
@@ -69,7 +76,13 @@ export function parseTemplate(
   let t: Tail = 0;
   let n = "";
   for (const segment of path.split("/").slice(1)) {
-    if (t) return ["optional_not_last", ` ("${segment}" follows it)`];
+    if (t) {
+      let at = "";
+      if (typeof __DEV__ === "undefined" || __DEV__) {
+        at = ` ("${segment}" follows it)`;
+      }
+      return ["optional_not_last", at];
+    }
     if (!/[[\]]/.test(segment)) {
       f.push(encodeSegment(segment));
       continue;
@@ -83,13 +96,15 @@ export function parseTemplate(
       names.includes(m[3]!) ||
       (m[1] && (m[2] ? emptyRest : !emptyRest))
     ) {
-      return ["segment", ` ("${segment}")`];
+      return ["segment", typeof __DEV__ === "undefined" || __DEV__ ? ` ("${segment}")` : ""];
     }
     // Next and vue-router keep params in ordinary objects, which drop `__proto__`.
     if (m[3] === "__proto__")
       return [
         "segment",
-        ` ("${segment}": a parameter cannot be named __proto__, the routers drop it from the params)`,
+        typeof __DEV__ === "undefined" || __DEV__
+          ? ` ("${segment}": a parameter cannot be named __proto__, the routers drop it from the params)`
+          : "",
       ];
     names.push(m![3]!);
     if (!m![1] && !m![2]) f.push({ n: m![3]! });
@@ -288,8 +303,6 @@ interface Compiled {
  */
 export const routingWork = { compile: 0, tests: 0, capped: 0, pairs: 0 };
 
-/** Defined by `@comvi/next`'s two builds; absent elsewhere. */
-declare const __DEV__: boolean | undefined;
 /** Counting is development work: Next's production build folds the test to `false` and drops it. */
 
 const cache = new WeakMap<object, [Compiled?, Compiled?]>();
@@ -697,11 +710,13 @@ function encodeInto(
       if (has(params, n) && !names.some(([m]) => m === n))
         throw fail(
           "param_unknown",
-          ' ("' +
-            n +
-            '"; its parameters: ' +
-            (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
-            ")",
+          typeof __DEV__ === "undefined" || __DEV__
+            ? ' ("' +
+                n +
+                '"; its parameters: ' +
+                (names.map(([m]) => '"' + m + '"').join(", ") || "none") +
+                ")"
+            : "",
         );
   for (const [n, kind] of names) {
     // in an override, `undefined` keeps the current value
@@ -709,7 +724,13 @@ function encodeInto(
     if (!all && !given) continue;
     const v = has(params, n) ? (params as Record<string, unknown>)[n] : undefined;
     if (v == null || v === "" || (Array.isArray(v) && !v.length)) {
-      if (!(kind & 1)) throw fail("param_missing", ' "' + n + '"');
+      if (!(kind & 1)) {
+        let at = "";
+        if (typeof __DEV__ === "undefined" || __DEV__) {
+          at = ' "' + n + '"';
+        }
+        throw fail("param_missing", at);
+      }
       delete out[n];
       continue;
     }
@@ -719,16 +740,25 @@ function encodeInto(
       ? Array.from(v, (x) => (x === undefined ? "" : x))
       : [v];
     if (Array.isArray(v) !== list || parts.some((x) => typeof x !== "string"))
-      throw fail("param_kind", ' ("' + n + '")');
+      throw fail("param_kind", typeof __DEV__ === "undefined" || __DEV__ ? ' ("' + n + '")' : "");
     const bad = parts.find((x) => x === "" || x === "." || x === "..");
-    const value = ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")";
-    if (bad !== undefined) throw fail("param_value", value);
+    if (bad !== undefined)
+      throw fail(
+        "param_value",
+        typeof __DEV__ === "undefined" || __DEV__
+          ? ' ("' + n + '": ' + JSON.stringify(list ? parts : bad) + ")"
+          : "",
+      );
     let encoded: string[];
     try {
       encoded = (parts as string[]).map(encodeURIComponent);
     } catch {
       // a lone surrogate: no URL carries it
-      throw fail("param_value", ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")");
+      let at = "";
+      if (typeof __DEV__ === "undefined" || __DEV__) {
+        at = ' ("' + n + '": ' + JSON.stringify(list ? parts : v) + ")";
+      }
+      throw fail("param_value", at);
     }
     out[n] = list ? encoded : encoded[0]!;
   }
