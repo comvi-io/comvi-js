@@ -3652,3 +3652,22 @@ RISE, so the owner must approve them.
 `fw-next-plugin-node` is Node tooling, never bundled into an app. The app-level effect, measured
 on real builds (3 builds each, median), is lower than before: the prefix-only Parcel Desk is
 −1,193 B (Turbopack) and −2,670 B (webpack) against `00f2ff34`.
+
+## 2026-12-06 — opt-ins entry (`feat/next-routing-light-core`), Node v24.22.1
+
+`<CanonicalPath>`, `<MapCookieRule>` and `<LocaleParams>` moved to `@comvi/next/navigation/extras`,
+and `withComvi()` no longer sets `experimental.optimizePackageImports`. Only
+`fw-next-plugin-node` moved. Its ceiling is still above the one at `00f2ff34` (16,955), so the
+owner must approve it.
+
+| Row                   | Baseline | Measured | Budget before | Budget |
+| --------------------- | -------: | -------: | ------------: | -----: |
+| `fw-next-plugin-node` |   16,614 |   16,553 |        17,445 | 17,381 |
+
+Measured against `00f2ff34`, three ceilings rise:
+
+| Row                      | Ceiling at `00f2ff34` | Ceiling now | Cause                                                                                                                             |
+| ------------------------ | --------------------: | ----------: | --------------------------------------------------------------------------------------------------------------------------------- |
+| `fw-next-plugin-node`    |                16,955 |      17,381 | Selects the light core and aliases it; adds the table guard and the app-directory lookup; writes the build module without the map |
+| `fw-next-client-map`     |                10,932 |      10,945 | The off-origin href rule (`pathIn`) in the link helper; the routing-core seam                                                     |
+| `fw-next-client-domains` |                12,197 |      12,281 | The off-origin href rule (`pathIn`) in the link helper; the routing-core seam                                                     |
