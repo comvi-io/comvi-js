@@ -1,10 +1,12 @@
-// Framework size fixture: `next-client-default.ts` with domains on (lot D1, 5.4) and a `<Link>`:
+// Framework size fixture: `next-client-default.ts` with locale routing (the routed boundary of
+// `@comvi/next/navigation`, given the generated routing), domains on (lot D1, 5.4) and a `<Link>`:
 // the browser gets the request's destinations as DATA from the server provider (`dest`), so it
 // ships no domains code; the row measures the provider with that table and the link that reads
 // it (an absolute URL to another domain is a plain `<a>`).
 import { createElement } from "react";
-import { I18nProvider as Boundary } from "@comvi/next/dist/client/I18nProvider.js";
-import { I18nClientOptions, Link, useI18n } from "@comvi/next";
+import { RoutedProvider as Boundary } from "@comvi/next/dist/routing/Boundary.js";
+import { I18nClientOptions, useI18n } from "@comvi/next";
+import { Link } from "@comvi/next/navigation";
 
 const Cart = () => {
   const { t } = useI18n();

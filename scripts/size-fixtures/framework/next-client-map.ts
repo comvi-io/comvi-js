@@ -1,10 +1,12 @@
-// Framework size fixture: `next-client-default.ts` with a `pathnames` map and no `<Link>`: the
-// server `<I18nProvider>` then also renders the cookie rule's client reference
+// Framework size fixture: `next-client-default.ts` with locale routing and a `pathnames` map and
+// no `<Link>`: the routed boundary of `@comvi/next/navigation` (`routing/Boundary`, given here the
+// routing that `withComvi()` generates into the app) under the routing provider, and the routed
+// server `<I18nProvider>` also renders the cookie rule's client reference
 // (`client/MapCookieRule`: the core's `recordsLocale` and the pathnames matcher). The row
 // measures what a map costs an app that renders no link helper; an app with a `<Link>` already
 // ships the matcher (fw-next-client-domains).
 import { createElement, Fragment } from "react";
-import { I18nProvider as Boundary } from "@comvi/next/dist/client/I18nProvider.js";
+import { RoutedProvider as Boundary } from "@comvi/next/dist/routing/Boundary.js";
 import { MapCookieRule } from "@comvi/next/dist/client/MapCookieRule.js";
 import { I18nClientOptions, useI18n } from "@comvi/next";
 

@@ -357,13 +357,14 @@ function instanceCalls(text, pattern, { withArgument }) {
  * is inert. Core lost `/icu`, `/loader`, `/rich-text`, `/tags` and
  * `/editor-bridge` (`core-08-compile-foundation.md`); the three plugin
  * packages are gone; `@comvi/next` lost `/config` (`next-08-binding.md`) and, with
- * one package per framework, `/server`, `/client`, `/routing` and `/navigation`
- * (`next-08-one-package.md`: everything comes from its root); `@comvi/nuxt` lost
+ * one package per framework, `/server`, `/client` and `/routing`
+ * (`next-08-one-package.md`: everything comes from its root but the routing-aware client
+ * APIs, which `/navigation` exports, `next-08-navigation-entry.md`); `@comvi/nuxt` lost
  * its `/setup` (`nuxt-08-binding.md`). In this repo the same import is
  * also `banned/unresolved-comvi-import` (the surface knows the subpath is
  * missing); this rule is the half that needs no surface and says what replaced it.
  */
-const REMOVED_ENTRY_SOURCE = String.raw`@comvi\/(?:core\/(?:loader|icu|rich-text|tags|editor-bridge)|plugin-(?:fetch-loader|locale-detector|in-context-editor)|next\/(?:config|server|client|routing|navigation)|nuxt\/setup)(?![\w-])`;
+const REMOVED_ENTRY_SOURCE = String.raw`@comvi\/(?:core\/(?:loader|icu|rich-text|tags|editor-bridge)|plugin-(?:fetch-loader|locale-detector|in-context-editor)|next\/(?:config|server|client|routing)|nuxt\/setup)(?![\w-])`;
 const REMOVED_ENTRY = new RegExp(REMOVED_ENTRY_SOURCE, "g");
 
 /** The removed `icu` installer's imported name, `icuCompiler` deliberately excluded. */

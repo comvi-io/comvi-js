@@ -212,10 +212,18 @@ test("a `files` entry must be a client reference of the package's production ser
           },
           default: "./dist/index.js",
         },
+        // A second server root: its client references count too.
+        "./nav": { "react-server": "./dist/nav.server.js", default: "./dist/nav.js" },
+        // An entry without a server build: not walked.
+        "./plain": "./dist/plain.js",
       },
     }),
   );
   const w = (f, t) => fs.writeFileSync(path.join(dir, "dist", f), t);
+  w("nav.server.js", 'export { R } from "./client/routed.js";\n');
+  w("client/routed.js", '"use client";\nexport const R = 1;\n');
+  w("plain.js", 'export { X } from "./client/plain.js";\n');
+  w("client/plain.js", '"use client";\nexport const X = 1;\n');
   w("index.js", "export {};\n");
   w("index.server.dev.js", 'export { P } from "./server/old.js";\n');
   // The production server root renders the NEW boundary; an emitted module the root no longer
@@ -232,6 +240,7 @@ test("a `files` entry must be a client reference of the package's production ser
   const roots = { "@comvi/x": dir };
   assert.deepEqual(clientReferences("@comvi/x", roots), [
     path.join(dir, "dist/client/boundary.js"),
+    path.join(dir, "dist/client/routed.js"),
   ]);
   const rejected = (file) =>
     runSizeCheck({

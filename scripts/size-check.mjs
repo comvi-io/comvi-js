@@ -200,19 +200,30 @@ export function publishedFile(specifier, packageRoots, files = []) {
 export const SERVER_CONDITIONS = ["react-server", "production", "import", "module", "node"];
 
 /**
- * The client references of a package's PRODUCTION server root: the `"use client"` modules the
- * root's `react-server` production build renders, found by following its relative imports
- * through server modules (a `"use client"` module ends the server graph: what it imports is
- * client code). What a row may reach by path is one of these — not any file some emitted
- * module imports, which could be a stale boundary the provider no longer renders.
+ * The client references of a package's PRODUCTION server roots: the `"use client"` modules the
+ * `react-server` production builds of its entries render (the root's, and any other entry with
+ * a `react-server` condition, such as `@comvi/next/navigation`), found by following their
+ * relative imports through server modules (a `"use client"` module ends the server graph: what
+ * it imports is client code). What a row may reach by path is one of these — not any file some
+ * emitted module imports, which could be a stale boundary the provider no longer renders.
  */
 export function clientReferences(packageName, packageRoots) {
   const pkgDir = packageRoots[packageName];
   if (!pkgDir) throw new Error(`No package root configured for ${packageName}`);
-  const rel = resolvePackageExport(readPackageJson(pkgDir), ".", SERVER_CONDITIONS);
+  const pkgJson = readPackageJson(pkgDir);
+  const map = pkgJson.exports;
+  const serverEntries =
+    map && typeof map === "object" && Object.keys(map).every((k) => k.startsWith("."))
+      ? Object.keys(map).filter(
+          (k) => k === "." || JSON.stringify(map[k]).includes('"react-server"'),
+        )
+      : ["."];
   const refs = [];
   const seen = new Set();
-  const todo = [path.resolve(pkgDir, rel)];
+  const todo = serverEntries
+    .map((entry) => resolvePackageExport(pkgJson, entry, SERVER_CONDITIONS))
+    .filter((rel) => rel !== undefined)
+    .map((rel) => path.resolve(pkgDir, rel));
   while (todo.length) {
     const file = todo.pop();
     if (seen.has(file) || !fs.existsSync(file)) continue;

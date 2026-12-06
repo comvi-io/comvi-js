@@ -731,7 +731,6 @@ test("every removed entry point → banned/removed-entry, by specifier", () => {
     "@comvi/next/server",
     "@comvi/next/client",
     "@comvi/next/routing",
-    "@comvi/next/navigation",
     "@comvi/nuxt/setup",
   ]) {
     const findings = findingsOf(ts(`import { x } from "${specifier}";`));
@@ -755,7 +754,8 @@ test("the 0.8 entry points → clean", () => {
     "import { formatNumber } from '@comvi/core/format';",
     "import { devtools } from '@comvi/core/devtools';",
     "import { handover } from '@comvi/core/ssr';",
-    "import { createGetI18n, I18nProvider, defineRouting, Link } from '@comvi/next';",
+    "import { createGetI18n, I18nProvider, defineRouting } from '@comvi/next';",
+    "import { Link, useSwitchLocalePath } from '@comvi/next/navigation';",
     "import { createMiddleware } from '@comvi/next/middleware';",
     "import { defineI18nOptions } from '@comvi/nuxt/i18n';",
     "import { useI18n } from '@comvi/react';",
