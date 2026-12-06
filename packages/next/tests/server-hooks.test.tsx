@@ -203,7 +203,7 @@ describe("while the request's getI18n() is still loading", () => {
   it("a server hook names the call to await, with no namespace", async () => {
     const pending = getI18n.bindServerHooks({ locale: "en" });
     expect(() => useI18n()).toThrow(
-      "[@comvi/next] `useI18n()` in a Server Component: the binding call of this request has not loaded its catalogs before this component: `await getI18n.bindServerHooks({ locale })` in the page or layout that renders it",
+      "[@comvi/next] `useI18n()` in a Server Component: the binding call of this request has not loaded its catalogs before this component: the binding belongs in this page or layout, awaited before it renders the component: `await getI18n.bindServerHooks({ locale })`",
     );
     expect(() => T({ i18nKey: "hi" })).toThrow(
       "[@comvi/next] `<T>` in a Server Component: the binding call",

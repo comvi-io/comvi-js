@@ -69,7 +69,7 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
   throw Error(
     r.d.size
       ? `[@comvi/next] \`${call}\` in a Server Component: no binding call of this request has loaded the namespace "${m}" before this component: load it where the page or layout binds, \`await getI18n.bindServerHooks({ locale, ns: ["default", "${m}"] })\``
-      : `[@comvi/next] \`${call}\` in a Server Component: the binding call of this request has not loaded its catalogs before this component: \`await getI18n.bindServerHooks({ locale })\` in the page or layout that renders it`,
+      : `[@comvi/next] \`${call}\` in a Server Component: the binding call of this request has not loaded its catalogs before this component: the binding belongs in this page or layout, awaited before it renders the component: \`await getI18n.bindServerHooks({ locale })\``,
   );
 };
 
