@@ -3493,3 +3493,6 @@ Then with the binding as a method of the helper, `getI18n.bindServerHooks({ loca
 option on `getI18n()`): 7,443 B (16,311 B min), budget `ceil(7,443 × 1.05)` = 7,816. `fw-next-server-default-loader`
 measured 6,583 B in that sweep (6,285 at `7f58b7ac`): the helper carries the method and the
 request record it writes, which the plain call's module defines (numbers not edited).
+Final, with the two-binding message that names a plain `getI18n({ locale })` call: 7,470 B
+(16,365 B min), budget `ceil(7,470 × 1.05)` = 7,844, measured on the committed fixture (it binds
+with `getI18n.bindServerHooks({ locale: "en" })`); `fw-next-server-default-loader` 6,583 B.

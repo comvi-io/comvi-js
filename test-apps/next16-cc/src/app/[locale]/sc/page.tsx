@@ -3,7 +3,7 @@ import { getI18n } from "@/i18n/server";
 import { Shared } from "@/components/Shared";
 import { ClientWrap } from "@/components/ClientWrap";
 
-// useI18n(), useLocale() and <T> in Server Components, under the page's getI18n({ locale }).
+// useI18n(), useLocale() and <T> in Server Components, under the page's getI18n.bindServerHooks({ locale }).
 function SyncTitle() {
   const { t, T: BoundT, dir, isLoading, isFetching } = useI18n();
   return (
@@ -31,7 +31,7 @@ async function AsyncChild() {
   return <p data-testid="async">{t("hi", { name: "Async" })}</p>;
 }
 
-// A "use cache" function has a scope of its own: it names the locale with its own getI18n().
+// A "use cache" function has a scope of its own: it binds with its own getI18n.bindServerHooks().
 async function CachedTitle({ locale }: { locale: string }) {
   "use cache";
   await getI18n.bindServerHooks({ locale });
@@ -41,7 +41,7 @@ async function CachedTitle({ locale }: { locale: string }) {
 
 export default async function Page(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
-  // `account` too: the server hooks read only what a getI18n() call of the request loaded.
+  // `account` too: the server hooks read only what a binding of the request loaded.
   await getI18n.bindServerHooks({ locale, ns: ["default", "account"] });
   return (
     <main>

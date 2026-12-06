@@ -99,7 +99,7 @@ describe("before any getI18n() of the request", () => {
   });
 });
 
-describe("after getI18n({ locale })", () => {
+describe("after a binding", () => {
   it("useI18n(): t, locale, dir, i18n and the flags of a finished server render", async () => {
     const { i18n } = await getI18n.bindServerHooks({ locale: "uk" });
     const r = useI18n();
@@ -214,9 +214,9 @@ describe("while the request's getI18n() is still loading", () => {
 
 describe("only a binding feeds the hooks", () => {
   const TWO =
-    '[@comvi/next] getI18n.bindServerHooks({ locale: "en" }) in a request bound to "uk": the server useI18n(), useLocale() and <T> render one locale. Bind the URL\'s locale only (the [locale] param); read another locale with the t of getI18n({ locale }), without bind';
+    '[@comvi/next] getI18n.bindServerHooks({ locale: "en" }) in a request bound to "uk": the server useI18n(), useLocale() and <T> render one locale. Bind the URL\'s locale only (the [locale] param), in this page or layout; read another locale with the t of a plain getI18n({ locale }) call, which does not feed the hooks';
 
-  it("a call without bind does not feed the hooks: they throw, they never render its locale", async () => {
+  it("a plain getI18n() call does not feed the hooks: they throw, they never render its locale", async () => {
     await getI18n({ locale: "en" });
     expect(() => useI18n()).toThrow(`[@comvi/next] \`useI18n\` ${NONE}`);
     expect(() => useLocale()).toThrow(NONE);
@@ -238,7 +238,7 @@ describe("only a binding feeds the hooks", () => {
     expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
   });
 
-  it("a namespace only a call without bind loaded is not read: it throws, not the key", async () => {
+  it("a namespace only a plain getI18n() call loaded is not read: it throws, not the key", async () => {
     await getI18n.bindServerHooks({ locale: "uk" });
     await getI18n({ locale: "uk", ns: "admin" });
     expect(() => useI18n("admin")).toThrow(

@@ -12,7 +12,7 @@ function NoCall() {
   return <p>{t("hi", { name: "No call" })}</p>;
 }
 
-// An async component that reads a namespace no getI18n() call loaded, before its first await.
+// An async component that reads a namespace no binding loaded, before its first await.
 async function AsyncNs() {
   const { t } = useI18n("account");
   await Promise.resolve();

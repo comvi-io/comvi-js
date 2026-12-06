@@ -1446,7 +1446,7 @@ test("13e: 5.3 the one reselection in a real app (redirectOn all on /p/only): a 
 });
 
 // useI18n(), useLocale() and <T> in Server Components (app/[locale]/sc), under the page's
-// getI18n({ locale }).
+// getI18n.bindServerHooks({ locale }).
 const UK_ACCOUNT = catalog("uk", "account");
 const intro = (name: string) => UK["home.intro"].replace("{name}", name);
 
@@ -1526,7 +1526,7 @@ test("14c: a page that forgot getI18n(): a full load reads the layout's call (an
   errors.length = 0;
 });
 
-test("14d: an async Server Component that reads, before its first await, a namespace no getI18n() call loaded: a 500 that ends (the runner reads the Comvi message in the server's log)", async ({
+test("14d: an async Server Component that reads, before its first await, a namespace no binding loaded: a 500 that ends (the runner reads the Comvi message in the server's log)", async ({
   request,
 }) => {
   const response = await request.get("/uk/sc-async", { timeout: 10_000 });

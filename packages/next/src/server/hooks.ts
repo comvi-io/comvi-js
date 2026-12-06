@@ -1,12 +1,13 @@
 /**
  * The server build of `useI18n()`, `useLocale()` and `<T>`: what a Server Component that
  * imports them runs. No React context exists in a Server Component, so they read the request's
- * locale and instance from the request cell (`request.ts`), which `getI18n()` fills: the page or
- * layout that renders the component calls `await getI18n({ locale })` first. The types are the
+ * locale and instance from the request cell (`request.ts`), which only
+ * `getI18n.bindServerHooks({ locale })` fills: the page or layout that renders the component calls
+ * it first; a plain `getI18n()` call never does. The types are the
  * root's (one declaration file for both builds).
  *
  * Not hooks: they call no React hook, so an async Server Component may call them too. They read
- * only what a `getI18n()` call of the request loaded: a namespace none loaded throws, in every
+ * only what a binding of the request loaded: a namespace none loaded throws, in every
  * component (nothing loads during the render). Nothing here reaches the browser: the text is the
  * Server Component's output, and the handover is the server `<I18nProvider>`'s alone.
  */
@@ -42,7 +43,7 @@ const check = (r: RequestI18n, name: string): RequestI18n => {
   if (r.x !== undefined)
     throw Error(
       r.x
-        ? `[@comvi/next] getI18n.bindServerHooks({ locale: "${r.x}" }) in a request bound to "${r.l}": the server useI18n(), useLocale() and <T> render one locale. Bind the URL's locale only (the [locale] param); read another locale with the t of getI18n({ locale }), without bind`
+        ? `[@comvi/next] getI18n.bindServerHooks({ locale: "${r.x}" }) in a request bound to "${r.l}": the server useI18n(), useLocale() and <T> render one locale. Bind the URL's locale only (the [locale] param), in this page or layout; read another locale with the t of a plain getI18n({ locale }) call, which does not feed the hooks`
         : `[@comvi/next] getI18n.bindServerHooks() of a second createGetI18n() helper: the server useI18n(), useLocale() and <T> read one helper's catalogs. Bind with one helper; read with the other's t`,
     );
   if (r.l === undefined) none(name);
@@ -61,7 +62,8 @@ const find = (r: RequestI18n, m: string): I18n | undefined => {
 
 /**
  * The instance that holds namespace `m`, for the read `call` (`useI18n("shop")`, `<T ns="shop">`):
- * only what a getI18n() call of the request loaded; any other namespace throws.
+ * only what a binding of the request (`getI18n.bindServerHooks()`) loaded; any other namespace
+ * throws.
  */
 const holder = (r: RequestI18n, call: string, m: string): I18n => {
   const i = find(r, m);

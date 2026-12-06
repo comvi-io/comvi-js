@@ -9,7 +9,7 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-// useI18n(), useLocale() and <T> in Server Components, under the page's getI18n({ locale }).
+// useI18n(), useLocale() and <T> in Server Components, under the page's getI18n.bindServerHooks({ locale }).
 function SyncTitle() {
   const { t, T: BoundT, dir, isLoading, isFetching } = useI18n();
   return (
@@ -42,7 +42,7 @@ async function AsyncChild() {
 export default async function ServerHooksPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   // Names the locale for every useI18n(), useLocale() and <T> this page renders, and loads
-  // `account` beside `default`: the server hooks read only what a getI18n() call loaded.
+  // `account` beside `default`: the server hooks read only what a binding loaded.
   await getI18n.bindServerHooks({ locale, ns: ["default", "account"] });
   return (
     <section>

@@ -188,7 +188,7 @@ function nextChecks() {
     // (a 500, the message in the server's log), never React's own error or a response that does
     // not end.
     {
-      name: "the server useI18n() in an async component, before its first await, for a namespace no getI18n() call loaded: the Comvi message",
+      name: "the server useI18n() in an async component, before its first await, for a namespace no binding loaded: the Comvi message",
       path: "/uk/sc-async",
       status: 500,
       logHas: [NOT_LOADED_MESSAGE],
