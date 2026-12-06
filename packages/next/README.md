@@ -35,8 +35,9 @@ exactly its own version. A Server Component and a Client Component import the sa
 `@comvi/next` and get the build for their side (the `react-server` export condition). Locale
 routing's provider, `<Link>` and navigation hooks come from `@comvi/next/navigation`, so an app
 without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`,
-`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so only an app that imports one
-ships it. Code that runs elsewhere
+`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so an app that imports none of
+them ships none (under webpack, importing any one of them ships all three, about 140 B gzip).
+Code that runs elsewhere
 has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
 `next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
 `@comvi/next/routing-core/prefix` are internal: `withComvi()` points them at the app's routing,
@@ -547,8 +548,9 @@ configuration errors" below).
 
 ### Opt-in: `<MapCookieRule/>` and `<CanonicalPath/>`
 
-Two browser behaviours ship only when the app imports them from
-`@comvi/next/navigation/extras`, and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
+Two browser behaviours ship only when the app imports from `@comvi/next/navigation/extras`
+(with Turbopack, the ones it imports; with webpack, importing any one of the three opt-ins ships
+all three, about 140 B gzip), and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
 next to `{props.children}` in the `[locale]` layout:
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1

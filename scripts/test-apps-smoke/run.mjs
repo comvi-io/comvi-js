@@ -56,6 +56,7 @@ import {
   tempInstallEnv,
 } from "../examples-verify.mjs";
 import { startCatalogMock } from "./catalog-mock.mjs";
+import { NEXT_OPT_INS, nextOptInReferences } from "../examples-e2e/lib.mjs";
 import { isMain } from "../../tooling/is-main.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1235,6 +1236,9 @@ const APPS = {
     ],
     // The server hooks' pages stay static under Cache Components.
     prerendered: ["/en/sc", "/uk/sc", "/en/sc-sync", "/uk/sc-sync"],
+    // The opt-ins of `@comvi/next/navigation/extras` ship as a group under webpack: a copy of
+    // the app whose layout imports `<CanonicalPath />` alone (`optInGroup`).
+    optInGroup: true,
     // The server hooks' failures (app/[locale]/sc-failures, sc-cache): each fails `next build`
     // with the Comvi message, on the page it names.
     mustFail: [
@@ -2791,6 +2795,7 @@ async function main() {
           console.error(`test-apps-smoke: next build of ${name} failed (exit ${built.status})`);
           process.exit(1);
         }
+        if (APPS[name].optInGroup) await checkOptInGroup(name, dir, env);
         continue;
       }
       // `next build` fails on a bad `pathnames` map (the server `defineRouting` checks during
@@ -2920,6 +2925,74 @@ async function main() {
     process.exit(1);
   }
   console.log(`\ntest-apps-smoke: all checks passed for ${args.only.join(", ")}`);
+}
+
+/**
+ * What an app that imports ONE opt-in of `@comvi/next/navigation/extras` ships, on a real build
+ * of both bundlers (the README's group rule): a copy of the app (`.opt-in-one`, inside it, so
+ * it resolves the app's `node_modules`) whose layout imports and renders `<CanonicalPath />`
+ * alone. webpack follows every re-export of the extras entry a Server Component imports: all
+ * three opt-ins are client references. Turbopack keeps the one imported. Exits on a mismatch.
+ */
+async function checkOptInGroup(name, dir, env) {
+  const copy = path.join(dir, ".opt-in-one");
+  fs.rmSync(copy, { recursive: true, force: true });
+  try {
+    for (const entry of ["src", "next.config.ts", "tsconfig.json", "next-env.d.ts", "package.json"])
+      fs.cpSync(path.join(dir, entry), path.join(copy, entry), { recursive: true });
+    const layout = path.join(copy, "src", "app", "[locale]", "layout.tsx");
+    const text = fs.readFileSync(layout, "utf8");
+    const one = text
+      .replace(
+        'import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";',
+        'import { CanonicalPath } from "@comvi/next/navigation/extras";',
+      )
+      .replace(/\n *<MapCookieRule \/>/, "");
+    if (one === text || one.includes("MapCookieRule"))
+      throw new Error(`the layout of ${name} no longer imports the two opt-ins this check edits`);
+    fs.writeFileSync(layout, one);
+    // one directory deeper: the repository root stays the tracing (and Turbopack) root
+    const config = path.join(copy, "next.config.ts");
+    const rooted = fs
+      .readFileSync(config, "utf8")
+      .replace('path.resolve(__dirname, "../../")', 'path.resolve(__dirname, "../../../")');
+    if (!rooted.includes('"../../../"'))
+      throw new Error(`the next.config of ${name} no longer sets the root this check moves`);
+    fs.writeFileSync(config, rooted);
+    const want = {
+      webpack: [...NEXT_OPT_INS].sort(),
+      turbopack: ["routing/CanonicalPath"],
+    };
+    for (const [bundler, flags] of [
+      ["webpack", ["--webpack"]],
+      ["turbopack", []],
+    ]) {
+      fs.rmSync(path.join(copy, ".next"), { recursive: true, force: true });
+      const built = await run(
+        process.execPath,
+        ["../node_modules/next/dist/bin/next", "build", ...flags],
+        { cwd: copy, env },
+      );
+      if (built.status !== 0) {
+        console.error(
+          `test-apps-smoke: next build of ${name} with one opt-in (${bundler}) failed (exit ${built.status})\n${(built.stdout + built.stderr).slice(-2000)}`,
+        );
+        process.exit(1);
+      }
+      const shipped = nextOptInReferences(copy);
+      if (JSON.stringify(shipped) !== JSON.stringify(want[bundler])) {
+        console.error(
+          `test-apps-smoke: ${name} importing <CanonicalPath /> alone, ${bundler}: shipped ${JSON.stringify(shipped)}, the README says ${JSON.stringify(want[bundler])}`,
+        );
+        process.exit(1);
+      }
+      console.log(
+        `test-apps-smoke: ${name} importing <CanonicalPath /> alone, ${bundler}: ships ${shipped.join(", ")}, as the README says`,
+      );
+    }
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
 }
 
 if (isMain(import.meta.url)) {
