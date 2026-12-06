@@ -533,9 +533,9 @@ configuration errors" below).
 
 ### Opt-in: `<MapCookieRule/>` and `<CanonicalPath/>`
 
-Two browser behaviours ship only when the app imports them from `@comvi/next/navigation` and
-renders them once under the routed `<I18nProvider>`, next to `{props.children}` in the
-`[locale]` layout:
+Two browser behaviours ship only when the app imports them from `@comvi/next/navigation`, and
+take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
+next to `{props.children}` in the `[locale]` layout:
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
 import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation";

@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { extractLocaleFromPath, prefixAt, stripLocalePrefix } from "@comvi/locale-routing";
-import { noteCanonical, setCanonicalPath } from "./context";
+import { addCanonicalPath, noteCanonical, type CanonicalReplace } from "./context";
 
 /**
  * Keep the public URL in the address bar. A locale switch navigates to the locale-prefixed URL
@@ -14,7 +15,7 @@ import { noteCanonical, setCanonicalPath } from "./context";
  * domain's mode (its own `localePrefix`). The
  * deployment base path is put back exactly once.
  */
-setCanonicalPath((routing, dest, base, pathname) => {
+export const canonicalReplace: CanonicalReplace = (routing, dest, base, pathname) => {
   const { locales, localePrefixes } = routing;
   const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
   if (
@@ -29,15 +30,16 @@ setCanonicalPath((routing, dest, base, pathname) => {
     "",
     (base && stripped === "/" ? base : base + stripped) + location.search + location.hash,
   );
-});
+};
 
 /**
  * Opt-in (render it once, under the routed `<I18nProvider>` of `@comvi/next/navigation`): after
  * a client navigation lands on a locale's prefixed URL that the mode serves without the prefix,
  * the address bar shows the public URL (`/en/about` → `/about` under `as-needed`), as the
- * middleware's redirect does for a document load. Importing the module sets the replace; it
- * renders nothing.
+ * middleware's redirect does for a document load. It takes effect only while mounted; it renders
+ * nothing.
  */
 export function CanonicalPath(): null {
+  useEffect(() => addCanonicalPath(canonicalReplace), []);
   return null;
 }

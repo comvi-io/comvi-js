@@ -20,8 +20,9 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { resetCommittedLocale } from "../src/routing/context";
 import type { RoutingConfig } from "../src/routing/types";
-// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
-import "../src/routing/CanonicalPath";
+// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
+import { withCanonicalPath } from "./helpers/opt-ins";
+withCanonicalPath();
 
 const ROUTING: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
 

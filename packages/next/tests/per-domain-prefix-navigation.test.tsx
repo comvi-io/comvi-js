@@ -15,8 +15,8 @@ import { Link } from "../src/routing/Link";
 import { usePathname, useLocalizedRouter, useSwitchLocalePath } from "../src/routing/hooks";
 import { domains } from "../src/routing/domains";
 import { destProps } from "../src/server/destProps";
-// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
-import "../src/routing/CanonicalPath";
+// O10: the canonical replace is opt-in: in effect only while `<CanonicalPath/>` is mounted.
+import { CanonicalPath } from "../src/routing/CanonicalPath";
 
 const nav = vi.hoisted(() => ({
   pathname: "/",
@@ -167,21 +167,39 @@ describe("<CanonicalPath> keeps the domain's public URL", () => {
   it("on a `never` domain a prefixed URL is replaced with the unprefixed one", () => {
     window.history.replaceState(null, "", "/it/chi-siamo");
     const replaced = vi.spyOn(window.history, "replaceState");
+
     render(
       <Tree origin="c.test" locale="it">
+        <CanonicalPath />
         <p>x</p>
       </Tree>,
     );
+
     expect(replaced).toHaveBeenCalledWith(null, "", "/chi-siamo");
   });
   it("on an `always` domain its default's prefix stays", () => {
     window.history.replaceState(null, "", "/en/about");
     const replaced = vi.spyOn(window.history, "replaceState");
+
     render(
       <Tree origin="a.test" locale="en">
+        <CanonicalPath />
         <p>x</p>
       </Tree>,
     );
+
+    expect(replaced).not.toHaveBeenCalled();
+  });
+  it("without <CanonicalPath/> mounted, a prefixed URL on a `never` domain stays", () => {
+    window.history.replaceState(null, "", "/it/chi-siamo");
+    const replaced = vi.spyOn(window.history, "replaceState");
+
+    render(
+      <Tree origin="c.test" locale="it">
+        <p>x</p>
+      </Tree>,
+    );
+
     expect(replaced).not.toHaveBeenCalled();
   });
 });

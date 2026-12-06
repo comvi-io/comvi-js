@@ -9,7 +9,7 @@ import {
   type LocaleValues,
   type Table,
 } from "../routing/core";
-import { setMapCookieRule, trackPath } from "../routing/context";
+import { addMapCookieRule, trackPath, type MapCookieRule as Rule } from "../routing/context";
 import { currentPage } from "../routing/switch";
 
 /**
@@ -22,7 +22,16 @@ import { currentPage } from "../routing/switch";
  * an app renders `<MapCookieRule/>` of `@comvi/next/navigation` under the routed provider;
  * without it a landed navigation records its locale whatever page the cookie's locale has.
  */
-setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, given, dest) => {
+export const mapCookieRule: Rule = (
+  routing,
+  locale,
+  pathname,
+  cookie,
+  previous,
+  previousPath,
+  given,
+  dest,
+) => {
   const unprefixed = dest ? dest.unprefixed : undefined;
   const page = currentPage(routing, pathname, locale, unprefixed);
   const compiled = page.compiled as Table | undefined;
@@ -53,7 +62,7 @@ setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, giv
       : undefined,
     dest ? dest.destOf : undefined,
   );
-});
+};
 
 /** Tracks the path of every navigation (a same-locale one included). */
 function Tracker(): null {
@@ -65,12 +74,13 @@ function Tracker(): null {
 }
 
 /**
- * Opt-in: the map's cookie rule (above). Importing this module sets the rule; rendered (once,
- * under the routed `<I18nProvider>`), it tracks the path of every navigation, so a switch is
- * judged against the page it actually leaves. It reads `usePathname()`, a dynamic hole under
+ * Opt-in: the map's cookie rule (above), in effect only while mounted (once, under the routed
+ * `<I18nProvider>`); it tracks the path of every navigation, so a switch is judged against the
+ * page it actually leaves. It reads `usePathname()`, a dynamic hole under
  * Cache Components on a page without `generateStaticParams`: inside its own `<Suspense>` (it
  * renders nothing, so no fallback) the prerender of such a page passes.
  */
 export function MapCookieRule(): ReactElement {
+  useEffect(() => addMapCookieRule(mapCookieRule), []);
   return createElement(Suspense, null, createElement(Tracker));
 }

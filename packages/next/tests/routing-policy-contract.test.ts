@@ -30,7 +30,9 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { cookieAfterNavigation } from "../src/routing/context";
 import { withTable } from "./helpers/table";
 // The server provider renders this client reference for a routing with a map: the cookie rule.
-import "../src/client/MapCookieRule";
+// O10: the map's cookie rule is opt-in: `<MapCookieRule/>` mounted for every test.
+import { withMapCookieRule } from "./helpers/opt-ins";
+withMapCookieRule();
 import { isAppNavigation } from "../src/routing/localeSwitch";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";

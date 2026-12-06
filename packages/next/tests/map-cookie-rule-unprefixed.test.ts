@@ -5,7 +5,9 @@
  * to the German post would not record German.
  */
 import { describe, expect, it } from "vitest";
-import "../src/client/MapCookieRule";
+// O10: the map's cookie rule is opt-in: `<MapCookieRule/>` mounted for every test.
+import { withMapCookieRule } from "./helpers/opt-ins";
+withMapCookieRule();
 import { cookieAfterNavigation } from "../src/routing/context";
 import { defineRouting } from "../src/routing/defineRouting";
 import { domains } from "../src/routing/domains";

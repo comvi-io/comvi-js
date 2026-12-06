@@ -118,9 +118,17 @@ export type MapCookieRule = (
   dest: RoutingDest | null | undefined,
 ) => boolean;
 let mapRule: MapCookieRule | undefined;
-/** Set by `client/MapCookieRule` when it is imported. */
-export function setMapCookieRule(rule: MapCookieRule): void {
+let mapRuleUsers = 0;
+/**
+ * Registered by a mounted `<MapCookieRule/>` (its effect); the cleanup unregisters, and the
+ * rule ends when the last mounted one does.
+ */
+export function addMapCookieRule(rule: MapCookieRule): () => void {
   mapRule = rule;
+  mapRuleUsers++;
+  return () => {
+    if (!--mapRuleUsers) mapRule = undefined;
+  };
 }
 
 /**
@@ -215,8 +223,8 @@ let live: LocaleParamsEntry | undefined;
 let canonical: { from: string; to: string } | undefined;
 
 /**
- * The canonical replace `routing/CanonicalPath` sets on import (O10: opt-in by rendering
- * `<CanonicalPath/>`). The provider calls it after a landed navigation is recorded, with the
+ * The canonical replace a mounted `<CanonicalPath/>` registers (O10: opt-in by rendering
+ * it). The provider calls it after a landed navigation is recorded, with the
  * page's path (base path off), so the cookie is read from the URL as it landed.
  */
 export type CanonicalReplace = (
@@ -226,9 +234,17 @@ export type CanonicalReplace = (
   pathname: string,
 ) => void;
 let canonicalPath: CanonicalReplace | undefined;
-/** Set by `routing/CanonicalPath` when it is imported. */
-export function setCanonicalPath(replace: CanonicalReplace): void {
+let canonicalUsers = 0;
+/**
+ * Registered by a mounted `<CanonicalPath/>` (its effect); the cleanup unregisters, and the
+ * replace ends when the last mounted one does.
+ */
+export function addCanonicalPath(replace: CanonicalReplace): () => void {
   canonicalPath = replace;
+  canonicalUsers++;
+  return () => {
+    if (!--canonicalUsers) canonicalPath = undefined;
+  };
 }
 /** `routing/CanonicalPath`: its replace, from `from` to `to`, is the visit on screen (`trackPath`). */
 export function noteCanonical(from: string, to: string): void {

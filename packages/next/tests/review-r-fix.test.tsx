@@ -10,7 +10,9 @@ import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { cookieAfterNavigation } from "../src/routing/context";
 // The server provider renders this client reference for a routing with a map: the cookie rule.
-import "../src/client/MapCookieRule";
+// O10: the map's cookie rule is opt-in: `<MapCookieRule/>` mounted for every test.
+import { withMapCookieRule } from "./helpers/opt-ins";
+withMapCookieRule();
 import { domains } from "../src/routing/domains";
 import { switchLocalePath, urlOf, withTable } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";

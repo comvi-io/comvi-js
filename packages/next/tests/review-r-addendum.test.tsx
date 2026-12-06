@@ -13,8 +13,9 @@ import { useSwitchLocalePath } from "../src/routing/hooks";
 import { isAppNavigation } from "../src/routing/localeSwitch";
 import { urlOf } from "./helpers/table";
 import type { RoutingConfig } from "../src/routing/types";
-// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
-import "../src/routing/CanonicalPath";
+// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
+import { withCanonicalPath } from "./helpers/opt-ins";
+withCanonicalPath();
 
 vi.mock("next/navigation.js", () => ({ usePathname: () => "/de/about", useRouter: () => ({}) }));
 vi.mock("next/link.js", async () => {

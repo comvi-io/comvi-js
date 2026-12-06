@@ -16,8 +16,9 @@ import { MapCookieRule } from "../src/client/MapCookieRule";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { resetCommittedLocale } from "../src/routing/context";
 import type { RoutingConfig } from "../src/routing/types";
-// O10: the canonical replace is opt-in (`<CanonicalPath/>`); importing its module sets it.
-import "../src/routing/CanonicalPath";
+// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
+import { withCanonicalPath } from "./helpers/opt-ins";
+withCanonicalPath();
 
 const ROUTING: RoutingConfig = {
   locales: ["en", "de", "uk"],
