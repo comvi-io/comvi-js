@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NextConfig } from "next";
 import { withComvi } from "../src/plugin";
-import { DEV_OUT } from "../src/pluginRouting";
+import { DEV_OUT, withRoutingAlias } from "../src/pluginRouting";
 
 const require = createRequire(import.meta.url);
 const DEV = "phase-development-server";
@@ -391,5 +391,119 @@ describe("@comvi/next/routing-data without withComvi()", () => {
     await expect(importStub()).rejects.toThrow(
       "[@comvi/next] COMVI_ROUTING_PLUGIN: the routed <I18nProvider> of @comvi/next/navigation reads the routing that withComvi() generates.",
     );
+  });
+});
+
+const CORE = "@comvi/next/routing-core";
+const PREFIX_CORE = "@comvi/next/routing-core/prefix";
+
+/** The webpack aliases of the config, for the browser (`isServer` false) or the server. */
+const webpackAliases = (config: NextConfig, isServer: boolean) =>
+  (
+    config.webpack!({ resolve: { alias: {} } }, { isServer } as never) as {
+      resolve: { alias: Record<string, unknown> };
+    }
+  ).resolve.alias;
+
+/** A routing file with these extra options (no `pathnames` unless given). */
+const routingWith = (extra: string) =>
+  `export const routing = { locales: ["en", "uk"], defaultLocale: "en", localePrefix: "as-needed"${extra} };\n`;
+
+describe("withComvi(): the prefix-only browser core (@comvi/next/routing-core)", () => {
+  it.each([
+    ["no pathnames option", routingWith("")],
+    ["pathnames: {}", routingWith(", pathnames: {}")],
+    ["domains: []", routingWith(", domains: []")],
+  ])(
+    "next build, %s → the browser's core is the prefix-only one, the server's the full one",
+    async (_, file) => {
+      project({ "i18n/routing.ts": file });
+
+      const config = await load(BUILD);
+
+      expect(config.turbopack?.resolveAlias?.[CORE]).toEqual({ browser: PREFIX_CORE });
+      expect(webpackAliases(config, false)[CORE + "$"]).toBe(PREFIX_CORE);
+      expect(webpackAliases(config, true)[CORE + "$"]).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["an identity pathnames entry", routingWith(', pathnames: { "/about": {} }')],
+    ["an identity entry written out", routingWith(', pathnames: { "/about": "/about" }')],
+    ["a page outside i18n (false)", routingWith(', pathnames: { "/admin": false }')],
+    ["a locale's page false", routingWith(', pathnames: { "/about": { uk: false } }')],
+    ["a localized page", routingWith(', pathnames: { "/about": { uk: "/pro-nas" } }')],
+    [
+      "domains",
+      routingWith(
+        ', domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en"] }, { domain: "b.test", defaultLocale: "uk", locales: ["uk"] }]',
+      ),
+    ],
+  ])("next build, %s → the full core everywhere (no alias)", async (_, file) => {
+    project({ "i18n/routing.ts": file });
+
+    const config = await load(BUILD);
+
+    expect(config.turbopack?.resolveAlias?.[CORE]).toBeUndefined();
+    expect(webpackAliases(config, false)[CORE + "$"]).toBeUndefined();
+  });
+
+  it.each([
+    ["next dev", DEV],
+    ["next start", START],
+  ])("%s, no pathnames → the full core (no alias)", async (_, phase) => {
+    project({ "i18n/routing.ts": routingWith("") });
+
+    const config = await load(phase);
+
+    expect(config.turbopack?.resolveAlias?.[CORE]).toBeUndefined();
+    expect(webpackAliases(config, false)[CORE + "$"]).toBeUndefined();
+  });
+
+  it("a map removed between next dev and next build (one process) → the build re-evaluates: prefix-only", async () => {
+    const root = project({
+      "i18n/routing.ts": routingWith(', pathnames: { "/about": { uk: "/pro" } }'),
+    });
+    await load(DEV);
+    write(root, { "i18n/routing.ts": routingWith("") });
+
+    const config = await load(BUILD);
+
+    expect(config.turbopack?.resolveAlias?.[CORE]).toEqual({ browser: PREFIX_CORE });
+  });
+
+  it("a map added between next dev and next build (one process) → the build re-evaluates: the full core", async () => {
+    const root = project({ "i18n/routing.ts": routingWith("") });
+    await load(DEV);
+    write(root, { "i18n/routing.ts": routingWith(', pathnames: { "/about": { uk: "/pro" } }') });
+
+    const config = await load(BUILD);
+
+    expect(config.turbopack?.resolveAlias?.[CORE]).toBeUndefined();
+    expect(readAliased(root, config)).toContain('"t":');
+  });
+
+  it("a map added between two next builds (one process) → the second build: the full core", async () => {
+    const root = project({ "i18n/routing.ts": routingWith("") });
+    await load(BUILD);
+    write(root, { "i18n/routing.ts": routingWith(', pathnames: { "/about": { uk: "/pro" } }') });
+    // a new stamp even within the file system's timestamp resolution: the size changes too
+
+    const config = await load(BUILD);
+
+    expect(config.turbopack?.resolveAlias?.[CORE]).toBeUndefined();
+  });
+
+  it("the prefix-only core selected for a generated module with a table → the build throws COMVI_PREFIX_CORE_TABLE", () => {
+    const root = project({});
+    const out = path.join(root, ".comvi/routing.x.js");
+    write(root, {
+      ".comvi/routing.x.js":
+        HEADER + 'export default {"locales":["en"],"pathnames":{"/a":{}},"t":{}};\n',
+    });
+
+    const run = () => withRoutingAlias({}, root, out, true);
+
+    expect(run).toThrow("[@comvi/next] COMVI_PREFIX_CORE_TABLE:");
   });
 });
