@@ -3470,7 +3470,10 @@ when the hooks stopped loading a namespace on demand through React's `use()` (th
 `getI18n()` call loaded): 7,154 B (15,311 B min); then with the longer two-locale message, which
 names what a request can do: 7,216 B (15,490 B min); then with every read checked against a
 switched instance and resolved per namespace, a per-call `ns` too: 7,325 B (15,958 B min), budget
-`ceil(7,325 × 1.05)` = 7,692. `fw-next-server-default-loader` measured 6,426 B in that sweep (the
+`ceil(7,325 × 1.05)` = 7,692. Then with the hooks fed by `getI18n({ locale, bind: true })` only (the
+binding's errors worded in the hooks' module, the rejection short): 7,294 B (15,917 B min), budget
+`ceil(7,294 × 1.05)` = 7,659; `fw-next-server-default-loader` measured 6,541 B in that sweep (the
+binding option and its short rejection; numbers not edited). `fw-next-server-default-loader` measured 6,426 B in that sweep (the
 request record keeps the helper's namespaces and the instances' locale; its numbers not edited); every other
 row of that sweep is as listed below.
 
