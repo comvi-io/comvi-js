@@ -2,4 +2,4 @@
 "@comvi/react": minor
 ---
 
-Production throws `[@comvi/react] two copies? (no_provider)` for a hook with no provider of its own copy above (two copies of `@comvi/react`, or no `<I18nProvider>`), instead of React's `TypeError: c is not iterable`.
+Without a provider of the same copy of `@comvi/react` above them (two copies of `@comvi/react`, or no `<I18nProvider>`), production `useI18n()`, `<T>` and `useFormat()` throw `Error` with the message `[@comvi/react] two copies? (no_provider)`.
