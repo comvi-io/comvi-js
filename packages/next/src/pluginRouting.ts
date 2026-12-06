@@ -35,6 +35,8 @@ export const ROUTING_DATA = "@comvi/next/routing-data";
  */
 export const ROUTING_CORE = "@comvi/next/routing-core";
 export const ROUTING_CORE_PREFIX = "@comvi/next/routing-core/prefix";
+/** The routed client API's entry, whose server barrel re-exports the opt-in client components. */
+const NAVIGATION = "@comvi/next/navigation";
 /** Where the routing file is looked for when the option names none, in this order. */
 export const DEFAULT_ROUTING = ["i18n/routing.ts", "src/i18n/routing.ts"];
 /** The module `next dev` writes (and every phase that does not generate aliases), from the app's root. */
@@ -381,7 +383,11 @@ function checkNoTable(out: string): void {
  * The config with `@comvi/next/routing-data` aliased to `out` (absolute), both bundlers:
  * Turbopack's alias from the app's root, webpack's absolute. `prefixOnly` (`next build` of a
  * routing without `pathnames`): the BROWSER's `@comvi/next/routing-core` is the prefix-only core
- * (the server keeps the full one: a server helper may be handed another routing).
+ * (the server keeps the full one: a server helper may be handed another routing). And
+ * `@comvi/next/navigation` in `experimental.optimizePackageImports`: webpack's walk of the client
+ * references visits every re-export of the server's barrel, so the opt-ins an app does not
+ * import (`<MapCookieRule>`, `<CanonicalPath>`, `<LocaleParams>`) would ship unrendered; Next's
+ * barrel optimization keeps only the names the app imports.
  */
 export function withRoutingAlias(
   nextConfig: NextConfig,
@@ -404,8 +410,15 @@ export function withRoutingAlias(
     };
     return resolved;
   };
+  const optimized = nextConfig.experimental?.optimizePackageImports ?? [];
   return {
     ...nextConfig,
+    experimental: {
+      ...nextConfig.experimental,
+      optimizePackageImports: optimized.includes(NAVIGATION)
+        ? optimized
+        : [...optimized, NAVIGATION],
+    },
     turbopack: {
       ...nextConfig.turbopack,
       resolveAlias: {

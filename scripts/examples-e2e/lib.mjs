@@ -617,6 +617,40 @@ export function nuxtCatalogChunks(manifest) {
 }
 
 /**
+ * The opt-in client components of `@comvi/next/navigation`: a build ships one only where the
+ * app imports it. The example imports none of them.
+ */
+export const NEXT_OPT_INS = [
+  "client/MapCookieRule",
+  "routing/CanonicalPath",
+  "routing/LocaleParams",
+];
+
+/**
+ * The opt-ins a Next build made client references (so shipped them to the browser), read off
+ * every `*_client-reference-manifest.js` under `.next/server/app` of `appDir`: webpack's walk
+ * of the client references visits every re-export of the server barrel, which ships the opt-ins
+ * unless `withComvi()` keeps the barrel optimized. Sorted, each once.
+ */
+export function nextOptInReferences(appDir) {
+  const found = new Set();
+  const visit = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (entry.name.endsWith("_client-reference-manifest.js")) {
+        const text = fs.readFileSync(file, "utf8");
+        for (const name of NEXT_OPT_INS)
+          if (new RegExp(`@comvi/next/dist/(?:esm/)?${name}(?:\\.dev)?\\.js`).test(text))
+            found.add(name);
+      }
+    }
+  };
+  visit(path.join(appDir, ".next", "server", "app"));
+  return [...found].sort();
+}
+
+/**
  * Where the scenario starts: the feature gallery (`/` is a start page without
  * the tested UI), behind the locale for SSR examples. `homePath` in
  * scenario.spec.ts builds the same path for any locale. The SSR recipes have

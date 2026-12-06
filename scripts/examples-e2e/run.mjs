@@ -139,6 +139,7 @@ import {
   startPath,
   stepFindings,
   stepResults,
+  nextOptInReferences,
 } from "./lib.mjs";
 import { scopeRegistryLine, startCandidateRegistry } from "./candidate-registry.mjs";
 
@@ -440,6 +441,14 @@ async function buildServeRun(ctx, phase, cdnUrl) {
     cwd: target,
     env: childEnv(kind, cdnUrl ? cdnEnv(kind, cdnUrl) : {}),
   });
+  if (kind === "next") {
+    // the opt-in isolation on a real (webpack) build: the example imports no opt-in
+    const shipped = nextOptInReferences(target);
+    if (shipped.length > 0)
+      throw new Error(
+        `next build shipped opt-in client components the example does not import: ${shipped.join(", ")}`,
+      );
+  }
   return serveRun(ctx, phase, cdnUrl);
 }
 

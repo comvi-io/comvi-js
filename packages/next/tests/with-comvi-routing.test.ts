@@ -507,3 +507,32 @@ describe("withComvi(): the prefix-only browser core (@comvi/next/routing-core)",
     expect(run).toThrow("[@comvi/next] COMVI_PREFIX_CORE_TABLE:");
   });
 });
+
+describe("withComvi(): the navigation barrel is optimized (the opt-ins ship only when imported)", () => {
+  it.each([
+    ["next dev", DEV],
+    ["next build", BUILD],
+  ])(
+    "%s → @comvi/next/navigation in optimizePackageImports, the app's own kept",
+    async (_, phase) => {
+      project({ "i18n/routing.ts": routingFile("{}") });
+
+      const config = await load(phase, { experimental: { optimizePackageImports: ["lodash-es"] } });
+
+      expect(config.experimental?.optimizePackageImports).toEqual([
+        "lodash-es",
+        "@comvi/next/navigation",
+      ]);
+    },
+  );
+
+  it("an app that lists it already → listed once", async () => {
+    project({ "i18n/routing.ts": routingFile("{}") });
+
+    const config = await load(BUILD, {
+      experimental: { optimizePackageImports: ["@comvi/next/navigation"] },
+    });
+
+    expect(config.experimental?.optimizePackageImports).toEqual(["@comvi/next/navigation"]);
+  });
+});

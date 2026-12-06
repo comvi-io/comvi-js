@@ -38,6 +38,7 @@ import {
   enforceSkipMatrix,
   freePort,
   nuxtCatalogChunks,
+  nextOptInReferences,
   parseArgs,
   renderFindings,
   renderTable,
@@ -1184,4 +1185,42 @@ test("startCandidateRegistry: serves only the candidate's versions, and 404s the
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A `.next` build dir with these client reference manifests (path under `server/app` → text). */
+function nextBuild(manifests) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-optins-"));
+  for (const [rel, text] of Object.entries(manifests)) {
+    const file = path.join(dir, ".next", "server", "app", rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  return dir;
+}
+
+test("nextOptInReferences: a manifest naming an opt-in's module → that opt-in, each once, sorted", () => {
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"[project]/node_modules/@comvi/next/dist/routing/LocaleParams.js":{},"[project]/node_modules/@comvi/next/dist/client/MapCookieRule.js":{}}',
+    "[locale]/about/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"/app/node_modules/@comvi/next/dist/esm/client/MapCookieRule.dev.js":{}}',
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, ["client/MapCookieRule", "routing/LocaleParams"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("nextOptInReferences: manifests with the default client path only → none", () => {
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"/app/node_modules/@comvi/next/dist/routing/Link.js":{},"/app/node_modules/@comvi/next/dist/routing/Boundary.js":{}}',
+    "[locale]/page.js": "@comvi/next/dist/routing/CanonicalPath.js",
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, []);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
