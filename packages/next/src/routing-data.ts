@@ -6,7 +6,7 @@
  * `next dev` and in `next build`.
  */
 throw new Error(
-  '[@comvi/next] COMVI_ROUTING_PLUGIN: the routed <I18nProvider> of @comvi/next/navigation reads the routing that withComvi() generates. Wrap next.config in withComvi() from @comvi/next/plugin (`export default withComvi()(nextConfig)`); with the routing elsewhere than i18n/routing.ts or src/i18n/routing.ts, name it: withComvi({ routing: "./path/to/routing.ts" }).',
+  "[@comvi/next] COMVI_ROUTING_PLUGIN: the routed <I18nProvider> of @comvi/next/navigation reads the routing that withComvi() generates. Either next.config does not use withComvi() from @comvi/next/plugin (`export default withComvi()(nextConfig)`), or withComvi() found no routing file: it reads i18n/routing.ts or src/i18n/routing.ts in the app's directory (that of next.config; when withComvi() is called in a module next.config imports, the directory the next command names, else the working directory). Name the file: withComvi({ routing: \"./path/to/routing.ts\" }), or an absolute path when withComvi() is called outside the app's directory.",
 );
 
 /**

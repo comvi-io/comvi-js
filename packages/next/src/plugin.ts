@@ -8,6 +8,7 @@
  */
 import type { NextConfig } from "next";
 import { runTypes, validateTypes, type WithComviTypes } from "./pluginTypes";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEV_OUT, findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
@@ -56,8 +57,34 @@ const DEV = "phase-development-server";
 const BUILD = "phase-production-build";
 
 /**
+ * A Next config file's name: `next.config.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts`, and
+ * `next.config.compiled.js` (the name Next loads a TypeScript config under); not
+ * `next.config.base.mjs`, a shared module of another directory.
+ */
+const NEXT_CONFIG = /(^|[\\/])next\.config\.(?:compiled\.)?[cm]?[jt]s$/;
+
+/**
+ * The directory a `next` command names (`next build apps/web`), when it holds a next.config:
+ * the first argument after the command that is such a directory (a flag's value is not).
+ */
+function namedDir(): string | undefined {
+  const [, bin, ...args] = process.argv;
+  if (!bin || !/[\\/]next(?:[\\/]dist[\\/]bin[\\/]next(?:\.js)?)?$/.test(bin)) return;
+  for (const arg of args.slice(1)) {
+    if (arg.startsWith("-")) continue;
+    const dir = path.resolve(arg);
+    try {
+      if (fs.readdirSync(dir).some((name) => NEXT_CONFIG.test(name))) return dir;
+    } catch {
+      // not a directory
+    }
+  }
+}
+
+/**
  * The Next app's directory: that of the `next.config` file on the stack (Next loads it from the
- * app's directory, which `next build apps/web` names), else `process.cwd()`.
+ * app's directory, which `next build apps/web` names); else (`withComvi()` called from a module
+ * next.config imports) the directory the `next` command names; else `process.cwd()`.
  */
 function appDir(): string {
   const prepare = Error.prepareStackTrace;
@@ -68,14 +95,14 @@ function appDir(): string {
     const sites = new Error().stack as unknown as { getFileName(): string | null | undefined }[];
     for (const site of sites) {
       const name = site.getFileName();
-      if (!name || !/(^|[\\/])next\.config\.[^\\/]+$/.test(name)) continue;
+      if (!name || !NEXT_CONFIG.test(name)) continue;
       return path.dirname(name.startsWith("file:") ? fileURLToPath(name) : name);
     }
   } finally {
     Error.prepareStackTrace = prepare;
     Error.stackTraceLimit = limit;
   }
-  return process.cwd();
+  return namedDir() ?? process.cwd();
 }
 
 /**

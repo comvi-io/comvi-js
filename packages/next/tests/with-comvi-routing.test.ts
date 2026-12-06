@@ -68,7 +68,10 @@ type Watched = Map<string, { watchers?: fs.FSWatcher[] }>;
 const state = () =>
   (globalThis as Record<symbol, unknown>)[Symbol.for("comvi.next.routing")] as Watched | undefined;
 
+const ARGV = process.argv;
+
 afterEach(() => {
+  process.argv = ARGV;
   for (const entry of state()?.values() ?? []) for (const w of entry.watchers ?? []) w.close();
   state()?.clear();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -330,6 +333,56 @@ describe("withComvi(): next dev's watcher", () => {
 });
 
 describe("withComvi(): the Next app's directory", () => {
+  it("withComvi() in a module next.config imports, next build apps/web from the root → apps/web's routing", async () => {
+    const parent = project({});
+    const app = path.join(parent, "apps/web");
+    write(app, {
+      "i18n/routing.ts": routingFile("{}"),
+      "next.config.mjs": 'export { default } from "./config/shared.mjs";\n',
+      // no next.config on the stack while withComvi() runs here
+      "config/shared.mjs": "export const make = (withComvi) => withComvi()({});\n",
+    });
+    process.argv = [
+      ARGV[0]!,
+      path.join(parent, "node_modules/next/dist/bin/next"),
+      "build",
+      "apps/web",
+    ];
+    const { make } = (await import(path.join(app, "config/shared.mjs"))) as {
+      make: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>>;
+    };
+
+    const config = await make(withComvi)(BUILD, { defaultConfig: {} });
+
+    expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
+    expect(comviFiles(parent)).toEqual([]);
+  });
+
+  it("withComvi() in a shared next.config.base.mjs → not that file's directory: the app's", async () => {
+    const parent = project({});
+    const app = path.join(parent, "apps/web");
+    write(app, { "i18n/routing.ts": routingFile("{}"), "next.config.mjs": "export default {};\n" });
+    write(parent, {
+      "packages/config/next.config.base.mjs":
+        "export const make = (withComvi) => withComvi()({});\n",
+      "packages/config/i18n/routing.ts": BROKEN,
+    });
+    process.argv = [
+      ARGV[0]!,
+      path.join(parent, "node_modules/.bin/next"),
+      "build",
+      "--webpack",
+      "apps/web",
+    ];
+    const { make } = (await import(path.join(parent, "packages/config/next.config.base.mjs"))) as {
+      make: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>>;
+    };
+
+    const config = await make(withComvi)(BUILD, { defaultConfig: {} });
+
+    expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
+  });
+
   it("next build apps/web from the parent directory: discovery, output and alias in apps/web", async () => {
     const parent = project({});
     const app = path.join(parent, "apps/web");

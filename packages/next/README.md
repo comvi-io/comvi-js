@@ -92,7 +92,8 @@ only when the browser extension asks, so it can stay in the deployed app.
 
 `withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`, from
 `src/i18n/routing.ts` or `i18n/routing.ts` next to `next.config.ts` (another file is
-`withComvi({ routing: "./path.ts" })`). It returns the function form of the config, which Next
+`withComvi({ routing: "./path.ts" })`; called in a shared module outside the app's directory,
+`withComvi()` takes the directory the `next` command names, or an absolute `routing` path). It returns the function form of the config, which Next
 calls with the phase: `next dev` writes `.comvi/routing.js` and rewrites it when the routing file
 or a file it imports changes; `next build` writes `.comvi/routing.<hash>.js`, one file per routing,
 and keeps the ten most recent; `next start` reads nothing. The routing file runs in plain Node, its
