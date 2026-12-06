@@ -631,17 +631,34 @@ describe("withComvi(): the prefix-only browser core (@comvi/next/routing-core)",
     expect(config.turbopack?.resolveAlias?.[CORE]).toBeUndefined();
   });
 
-  it("the prefix-only core selected for a generated module with a table → the build throws COMVI_PREFIX_CORE_TABLE", () => {
+  // each field on its own: removing either check turns one of these red
+  it.each([
+    ["a table alone", '{"locales":["en"],"t":{}}'],
+    ["a non-empty pathnames alone", '{"locales":["en"],"pathnames":{"/a":{}}}'],
+  ])(
+    "the prefix-only core selected for a generated module with %s → the build throws COMVI_PREFIX_CORE_TABLE",
+    (_, data) => {
+      const root = project({});
+      const out = path.join(root, ".comvi/routing.x.js");
+      write(root, { ".comvi/routing.x.js": HEADER + `export default ${data};\n` });
+
+      const run = () => withRoutingAlias({}, root, out, true);
+
+      expect(run).toThrow("[@comvi/next] COMVI_PREFIX_CORE_TABLE:");
+    },
+  );
+
+  it.each([
+    ["neither", '{"locales":["en"]}'],
+    ["pathnames {}", '{"locales":["en"],"pathnames":{}}'],
+  ])("the prefix-only core selected for a generated module with %s → no throw", (_, data) => {
     const root = project({});
     const out = path.join(root, ".comvi/routing.x.js");
-    write(root, {
-      ".comvi/routing.x.js":
-        HEADER + 'export default {"locales":["en"],"pathnames":{"/a":{}},"t":{}};\n',
-    });
+    write(root, { ".comvi/routing.x.js": HEADER + `export default ${data};\n` });
 
     const run = () => withRoutingAlias({}, root, out, true);
 
-    expect(run).toThrow("[@comvi/next] COMVI_PREFIX_CORE_TABLE:");
+    expect(run).not.toThrow();
   });
 });
 
