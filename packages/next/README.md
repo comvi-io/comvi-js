@@ -116,8 +116,8 @@ export default async function Layout(props: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await props.params;
-  // `bind`: the locale of the server useI18n() and <T> under this layout (each page binds too).
-  const { i18n, dir } = await getI18n({ locale, bind: true });
+  // Binds the locale of the server useI18n() and <T> under this layout (each page binds too).
+  const { i18n, dir } = await getI18n.bindServerHooks({ locale });
   return (
     <html lang={locale} dir={dir}>
       <body>
@@ -204,7 +204,7 @@ server, so a clock given there would be every request's.
 ## Use in components
 
 A Server Component calls `const { t } = await getI18n({ locale, ns: "account" })` for the namespaces
-it needs, or reads with `useI18n()`, `<T>` and `useLocale()` under its page's `getI18n({ locale, bind: true })`
+it needs, or reads with `useI18n()`, `<T>` and `useLocale()` under its page's `getI18n.bindServerHooks({ locale })`
 ([below](#in-a-server-component-usei18n-and-t)); a tag handler goes to `t()` as a param,
 `t("terms", { link: (chunks) => <a href="/terms">{chunks}</a> })`. The handler receives the
 tag's content as a React node, not a string. A page that needs more namespaces
@@ -237,13 +237,17 @@ export function Title() {
 
 ### In a Server Component: `useI18n()` and `<T>`
 
-`useI18n()`, `useLocale()` and `<T>` work in a Server Component too, with the same arguments and
-props as in a Client Component. They render the locale of `getI18n({ locale, bind: true })`, which
-each page and layout that renders them calls with its `[locale]` param, and read only the
-namespaces such binding calls loaded. Other `getI18n()` calls (a preview, a switcher's labels,
-`generateMetadata`, another locale) never register a locale or a namespace for them. A component
-file without `"use client"` is then a Server Component under a Server Component and a Client
-Component under a Client Component, and renders the same text on both sides:
+**The rule: in every page and layout under `[locale]`, call
+`await getI18n.bindServerHooks({ locale })` instead of `getI18n({ locale })`.**
+
+`useI18n()`, `useLocale()` and `<T>` then work in a Server Component too, with the same arguments
+and props as in a Client Component. `getI18n.bindServerHooks({ locale, ns? })` is `getI18n()` that
+also binds: it returns what `getI18n()` returns, and its locale is the one those hooks render in
+this request, its namespaces the only ones they read. `locale` is required, the route's
+`[locale]` param. Plain `getI18n()` calls (a preview, a switcher's labels, `generateMetadata`,
+another locale) never register a locale or a namespace for the hooks. A component file without
+`"use client"` is then a Server Component under a Server Component and a Client Component under a
+Client Component, and renders the same text on both sides:
 
 ```tsx title="src/app/[locale]/about/Heading.tsx" check=group=next-1
 import { T, useI18n } from "@comvi/next";
@@ -265,38 +269,33 @@ import { Heading } from "./Heading";
 
 export default async function About(props: { params: Promise<{ locale: string }> }) {
   const { locale } = await props.params;
-  await getI18n({ locale, bind: true }); // the locale of useI18n() and <T> below
+  await getI18n.bindServerHooks({ locale }); // the locale of useI18n() and <T> below
   return <Heading />;
 }
 ```
 
-A page that is not async calls `use(getI18n({ locale: use(props.params).locale, bind: true }))`.
+A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.params).locale }))`.
 
 - **Bind in the page or layout component itself**, with that route's `[locale]` param, before it
-  returns its elements: never in `generateMetadata`, a shared component or a parallel slot that
-  renders another locale. The hooks render only the bound locale, and the library cannot check
-  a binding against the URL: a binding of a locale that is not the route's, or one made outside
-  the page or layout, renders that locale (a binding of another locale in the same render throws
-  only when it comes second). A binding is `bind: true` with a `locale` string; without one, or
-  with any other `bind` than `true`, `false` or none, the call throws (before any request API is
-  read).
-- **Every page binds**, even when its layout does: Next.js renders a page and its layout
-  independently, and a client navigation renders the page without its layout. A page that does
-  not bind renders its layout's binding or throws:
-  - static: it builds through its layout's binding when that binding runs first (as when the page
-    awaits its `params` before it renders), which is an order, not a rule; one whose component
-    renders before that binding fails `next build`;
-  - dynamic, on a full load: it renders the layout's locale or throws, by the same order;
-  - on a client navigation: it throws (Next.js shows its error page, the server's log has the
-    message).
-
-  With no binding before the component, the server hooks throw
-  ``[@comvi/next] `useI18n` in a Server Component renders the locale bound by getI18n({ locale, bind: true }), and nothing has bound one before this component: …``.
-
+  returns its elements. The hooks render only the bound locale, and the library cannot check a
+  binding against the URL: a binding of a locale that is not the route's, or one made outside the
+  page or layout, renders that locale. `locale` must be a non-empty string; anything else throws
+  before any request API is read.
+- **A page or layout that uses the server hooks without its own binding is unsupported.** Next.js
+  renders a page and its layout independently, and a client navigation renders the page without
+  its layout. Without its own binding such a page may build, render or throw, differently per
+  request and between `next dev` and `next start`. With no binding before the component, the
+  server hooks throw
+  ``[@comvi/next] `useI18n` in a Server Component renders the locale bound by getI18n.bindServerHooks({ locale }), and nothing has bound one before this component: …``.
+- **Do not bind in `generateMetadata`.** Read there with `getI18n({ locale })`. A binding in
+  `generateMetadata` can feed a page that does not bind and hide its missing binding, and a wrong
+  locale bound there shows on a client navigation. `bindServerHooks()` in a Route Handler or a
+  Server Action binds for no reader (no server hook renders there): use `getI18n()`.
 - **A second binding of another locale or another `createGetI18n()` helper** in the same render
-  rejects, and every server hook read after it throws. To render another locale beside the
-  hooks, read it with the `t` of `getI18n({ locale })` without `bind` (a preview, a switcher's
-  labels, `generateMetadata`), or in a Client Component.
+  rejects, and every server hook read after it throws. A binding of the same locale and helper
+  adds its namespaces. To render another locale beside the hooks, read it with the `t` of
+  `getI18n({ locale })` (a preview, a switcher's labels, `generateMetadata`), or in a Client
+  Component.
 - **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the binding's; `isLoading` and
   `isFetching` are `false` (nothing loads after a server render). `isReady` is `true` when a
   catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
@@ -306,24 +305,26 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale, 
   bound instance's locale differs from the binding (a `setLocale()` through any handle: a plain
   `getI18n()` call of the same locale and namespaces returns the same instance), every read
   throws, a `t` kept from the hook included; once it is switched back, reads render again. A `t`
-  kept past its render (a module-level callback) throws in any other render. `i18n` is the instance itself: its `i18n.t()`, `add()` and
-  `load()` are not checked by the hooks, and a per-call `locale` or the fallback chain renders
-  another language on purpose, as in the browser.
-- **Only what a binding call loaded.** The hook's namespace, `<T ns>` and a per-call
-  `t(key, { ns })` read the namespaces binding calls loaded (with the `namespaces` option's);
-  nothing loads during the render, and `i18n.load(ns)` does not count. A page that renders
-  `useI18n("account")` binds with `await getI18n({ locale, ns: ["default", "account"], bind: true })`.
-  Any other namespace throws, in an async component and in one that is not:
+  kept past its render (a module-level callback) throws in any other render. `i18n` is the
+  instance itself: its `i18n.t()`, `add()` and `load()` are not checked by the hooks (an `add()`
+  through a plain call that returns the same instance changes their text), and a per-call
+  `locale` or the fallback chain renders another language on purpose, as in the browser.
+- **Only what a binding loaded.** The hook's namespace, `<T ns>` and a per-call
+  `t(key, { ns })` (the params' own `ns`) read the namespaces bindings loaded (with the
+  `namespaces` option's); nothing loads during the render, and `i18n.load(ns)` does not count. A
+  page that renders `useI18n("account")` binds with
+  `await getI18n.bindServerHooks({ locale, ns: ["default", "account"] })`. Any other namespace
+  throws, in an async component and in one that is not:
   ``[@comvi/next] `useI18n("account")` in a Server Component: no binding call of this request has loaded the namespace "account" before this component: …``.
   What reaches Client Components does not change: the catalogs of the instance a server
   `<I18nProvider i18n>` hands over (the layout's, or a page's own provider).
 - **`not-found.tsx`** gets no `params` and renders in a scope of its own: it reads with the `t`
   of its own `await getI18n()` (the middleware's locale), not with the server hooks.
 - **A `"use cache"` function** has a scope of its own: it binds itself,
-  `await getI18n({ locale, bind: true })`, with `locale` among its arguments (part of the cache
+  `await getI18n.bindServerHooks({ locale })`, with `locale` among its arguments (part of the cache
   key), before the server hooks read.
-- **`getI18n()` stays the form** for an async component (its `t` waits for the catalogs),
-  `generateMetadata`, Route Handlers and Server Actions.
+- **`getI18n()` stays the form** for an async component that reads nothing else (its `t` waits
+  for the catalogs), `generateMetadata`, Route Handlers and Server Actions.
 - `useFormat()` and the routing hooks stay client-only: in a Server Component, format with the
   root's functions and the `i18n` of `getI18n()`.
 
