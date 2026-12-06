@@ -3,7 +3,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { extractLocaleFromPath, normalizeLocaleCookie } from "@comvi/locale-routing";
 import type { LocaleParamsValue, Pathnames, Routing, RoutingConfig } from "./types";
-import { defineRouting, makeRouting } from "./defineRouting";
+import { defineRouting } from "./defineRouting";
+import { makeRouting } from "./makeRouting";
 import { writeLocaleCookie } from "./localeSwitch";
 import { basePath } from "./headers";
 

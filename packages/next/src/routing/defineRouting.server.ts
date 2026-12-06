@@ -1,5 +1,5 @@
 import type { Pathnames, Routing, RoutingConfig, RoutingPlugin } from "./types";
-import { makeRouting } from "./defineRouting";
+import { makeRouting } from "./makeRouting";
 import { checkRouting } from "./checkRouting";
 import { checkRequiredRouting } from "@comvi/locale-routing";
 
