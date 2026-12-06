@@ -456,7 +456,7 @@
       "files": ["@comvi/next/dist/client/I18nProvider.js"],
       "fixture": "framework/next-client-default.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "absentText": ["name:\"domains\"", "name:\"alternateLinks\"", "\"segment\""],
+      "absentText": ["name:\"domains\"", "name:\"alternateLinks\"", "\"param_unknown\""],
       "gzipBudgetBytes": 7583,
       "ceilingBytes": 7583,
       "baseline": {
@@ -476,29 +476,30 @@
       "files": ["@comvi/next/dist/routing/Boundary.js", "@comvi/next/dist/client/MapCookieRule.js"],
       "fixture": "framework/next-client-map.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "presentText": ["\"segment\""],
-      "gzipBudgetBytes": 12015,
-      "ceilingBytes": 12015,
+      "presentText": ["\"param_unknown\""],
+      "absentText": ["optional_not_last"],
+      "gzipBudgetBytes": 11716,
+      "ceilingBytes": 11716,
       "baseline": {
-        "minBytes": 25683,
-        "gzipBytes": 11442,
+        "minBytes": 24938,
+        "gzipBytes": 11158,
         "measuredAt": "2026-12-06"
       },
-      "note": "Gated Next client graph with a `pathnames` map and no `<Link>`: `next-client-default` plus the cookie rule's client reference (`client/MapCookieRule`: `recordsLocale` and the pathnames matcher), which the server provider renders beside the boundary for a routing with a map. Review R merge (2026-12-02, Node v24.22.1): measured 11,151 B (+2,082 over the no-map row: the matcher and the rule); `\"segment\"` is its present text (the control of the no-map row's absent text); budget = ceil(11,151 × 1.05) = 11,709, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge. Fix round 3 (2026-12-03, Node v24.22.1): measured 11,913 B (11,151 at cb569030), +762 B: MapCookieRule tracks the path of every navigation (usePathname, an effect, the provider's two-entry path memory) and names the previous page's switch target with its <LocaleParams> values (the core's localizedRef and parameter encoder now reach this graph); the unreadable-cookie guard; the core's element-wise page identity and cleanPath's trailing-control encoding; budget 11,709 → 12,509 = ceil(11,913 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03 fix round 3. Release sweep (2026-12-06, Node v24.22.1): measured 12,304 B (was 11,913), budget 12,509 → 12,920 = ceil(12,304 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 11,442 B (was 12,315): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 12,931 → 12,015 = ceil(11,442 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2."
+      "note": "Gated Next client graph with a `pathnames` map and no `<Link>`: `next-client-default` plus the cookie rule's client reference (`client/MapCookieRule`: `recordsLocale` and the pathnames matcher), which the server provider renders beside the boundary for a routing with a map. Review R merge (2026-12-02, Node v24.22.1): measured 11,151 B (+2,082 over the no-map row: the matcher and the rule); `\"segment\"` is its present text (the control of the no-map row's absent text); budget = ceil(11,151 × 1.05) = 11,709, ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-02 review R merge. Fix round 3 (2026-12-03, Node v24.22.1): measured 11,913 B (11,151 at cb569030), +762 B: MapCookieRule tracks the path of every navigation (usePathname, an effect, the provider's two-entry path memory) and names the previous page's switch target with its <LocaleParams> values (the core's localizedRef and parameter encoder now reach this graph); the unreadable-cookie guard; the core's element-wise page identity and cleanPath's trailing-control encoding; budget 11,709 → 12,509 = ceil(11,913 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-03 fix round 3. Release sweep (2026-12-06, Node v24.22.1): measured 12,304 B (was 11,913), budget 12,509 → 12,920 = ceil(12,304 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 11,442 B (was 12,315): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 12,931 → 12,015 = ceil(11,442 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2. Lot 2 thin client (2026-12-06, Node v24.22.1): measured 11,158 B (was 11,442): the routing core replaces the engine in the browser (B1); the matcher marker moves from the engine's `\"segment\"` to the core's `\"param_unknown\"` (absent in fw-next-client-default), and the absent text `optional_not_last` (the engine's template parser) gates an engine leak; budget 12,015 → 11,716 = ceil(11,158 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 thin client."
     },
     {
       "name": "fw-next-plugin-node",
       "entry": ["@comvi/next/plugin"],
       "fixture": "framework/next-plugin-node.ts",
       "external": ["next", "next/*", "node:*"],
-      "gzipBudgetBytes": 15076,
-      "ceilingBytes": 15076,
+      "gzipBudgetBytes": 14577,
+      "ceilingBytes": 14577,
       "baseline": {
-        "minBytes": 35959,
-        "gzipBytes": 14358,
+        "minBytes": 34843,
+        "gzipBytes": 13882,
         "measuredAt": "2026-12-06"
       },
-      "note": "Node tooling, not shipped to a browser: `withComvi` from `@comvi/next/plugin` runs from next.config and is never bundled into an app; the graph is the whole plugin with the inlined typegen of `withComvi({ types })`, and the row guards against an accidental core or React import. Lot 6b owner decision (2026-11-10): the weight of a Node tool is accepted, no code splitting for the row; ceiling = ceil(11,720 × 1.02) = 11,955 from the final measurement under Node v24.22.1 (on lot 6a's nested-catalog typegen; 11,557 → ceiling 11,789 before it), budget = min(ceiling, ceil(11,720 × 1.05)) = 11,955; size-budgets.md 2026-11-10 lot 6b. Routing integration re-measure (2026-12-01, Node v24.22.1): measured 12,403 B, budget 11,955 → 13,024 = ceil(12,403 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 integration re-measure. Release sweep (2026-12-06, Node v24.22.1): measured 12,722 B (was 12,403), budget 13,024 → 13,359 = ceil(12,722 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 14,358 B (was 14,923): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,670 → 15,076 = ceil(14,358 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2."
+      "note": "Node tooling, not shipped to a browser: `withComvi` from `@comvi/next/plugin` runs from next.config and is never bundled into an app; the graph is the whole plugin with the inlined typegen of `withComvi({ types })`, and the row guards against an accidental core or React import. Lot 6b owner decision (2026-11-10): the weight of a Node tool is accepted, no code splitting for the row; ceiling = ceil(11,720 × 1.02) = 11,955 from the final measurement under Node v24.22.1 (on lot 6a's nested-catalog typegen; 11,557 → ceiling 11,789 before it), budget = min(ceiling, ceil(11,720 × 1.05)) = 11,955; size-budgets.md 2026-11-10 lot 6b. Routing integration re-measure (2026-12-01, Node v24.22.1): measured 12,403 B, budget 11,955 → 13,024 = ceil(12,403 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 integration re-measure. Release sweep (2026-12-06, Node v24.22.1): measured 12,722 B (was 12,403), budget 13,024 → 13,359 = ceil(12,722 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 14,358 B (was 14,923): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,670 → 15,076 = ceil(14,358 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2. Lot 2 thin client (2026-12-06, Node v24.22.1): measured 13,882 B (was 14,358): withComvi() writes the map as written, the client table (clientTable) removed; budget 15,076 → 14,577 = ceil(13,882 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 thin client."
     },
     {
       "name": "fw-next-middleware-edge",
@@ -563,15 +564,20 @@
       "files": ["@comvi/next/dist/routing/Boundary.js"],
       "fixture": "framework/next-client-domains.ts",
       "external": ["next", "next/*", "react", "react/*"],
-      "absentText": ["name:\"domains\"", "name:\"alternateLinks\"", "replaceState"],
-      "gzipBudgetBytes": 14303,
-      "ceilingBytes": 14303,
+      "absentText": [
+        "name:\"domains\"",
+        "name:\"alternateLinks\"",
+        "replaceState",
+        "optional_not_last"
+      ],
+      "gzipBudgetBytes": 14030,
+      "ceilingBytes": 14030,
       "baseline": {
-        "minBytes": 31467,
-        "gzipBytes": 13621,
+        "minBytes": 30758,
+        "gzipBytes": 13361,
         "measuredAt": "2026-12-06"
       },
-      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 13,481 B (new: the client boundary with the destination table and a <Link>); budget 14,156 = ceil(13,481 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next. Release sweep (2026-12-06, Node v24.22.1): measured 14,477 B (was 14,229), budget 14,941 → 15,201 = ceil(14,477 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 13,621 B (was 14,484): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,209 → 14,303 = ceil(13,621 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2."
+      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 13,481 B (new: the client boundary with the destination table and a <Link>); budget 14,156 = ceil(13,481 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next. Release sweep (2026-12-06, Node v24.22.1): measured 14,477 B (was 14,229), budget 14,941 → 15,201 = ceil(14,477 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 13,621 B (was 14,484): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,209 → 14,303 = ceil(13,621 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2. Lot 2 thin client (2026-12-06, Node v24.22.1): measured 13,361 B (was 13,621): the routing core replaces the engine in the browser (B1); the absent text `optional_not_last` gates an engine leak; budget 14,303 → 14,030 = ceil(13,361 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 thin client."
     },
     {
       "name": "fw-nuxt-client",

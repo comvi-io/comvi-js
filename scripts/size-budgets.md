@@ -3528,3 +3528,24 @@ ship it (seen failing with `CanonicalPath` imported by the fixture). Moved but n
 `fw-nuxt-module` 34,966 → 35,017 (the Node module, within its budget; a ceiling is never raised
 here) and `fw-next-server-default-loader` 6,581 (6,583 in the 2026-12-06 server hooks sweep: base
 drift, its graph has no routing code).
+
+## 2026-12-06 — lot 2 thin client (`feat/next-routing-navigation`), Node v24.22.1
+
+The browser resolves `pathnames` with the routing core of `@comvi/next` (`src/routing/core.ts`,
+B1), held to the engine by `tests/core-oracle.test.ts`; `withComvi()` writes the map as written
+(the precomputed client table `clientTable` removed). One `node scripts/size-check.mjs` sweep,
+gzip baseline → measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                      | Baseline | Measured | Budget before | Budget |
+| ------------------------ | -------: | -------: | ------------: | -----: |
+| `fw-next-client-map`     |   11,442 |   11,158 |        12,015 | 11,716 |
+| `fw-next-client-domains` |   13,621 |   13,361 |        14,303 | 14,030 |
+| `fw-next-plugin-node`    |   14,358 |   13,882 |        15,076 | 14,577 |
+
+The matcher marker of the map row moves from the engine's `"segment"` to the core's
+`"param_unknown"` (present in `fw-next-client-map`, absent in `fw-next-client-default`). Both
+client rows gain `absentText: ["optional_not_last"]`, the code of the engine's template parser that
+`compilePathnames` always brings: seen failing with `compilePathnames` imported by
+`client/MapCookieRule`. Moved but not re-baselined: `fw-nuxt-module` 35,017 and
+`fw-next-server-default-loader` 6,581, as in the lot 2 section above; other rows within ±4 B of
+their baselines (base drift).
