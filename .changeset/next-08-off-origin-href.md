@@ -2,6 +2,10 @@
 "@comvi/next": minor
 ---
 
-An href without an origin that a browser reads as `//host` is a path of the app, never another site. That covers a string such as `"\\evil.com"` or `" //evil.com"` (a browser drops leading spaces and control characters, ignores tabs and newlines, and reads `\` as `/`), and an object without `protocol`, `host` or `hostname` whose `pathname` starts with `//`. `<Link>`, `useLocalizedRouter().push`/`replace`, `getPathname` and `redirect` clean it to one local path under the locale's prefix: `/de/evil.com`. An object's `slashes` without an origin is ignored. A string written `//host` is still an external URL and goes as written.
+One rule decides every URL that `<Link>`, `useLocalizedRouter()` (`push`, `replace`, `prefetch`), `getPathname`, `redirect` and `useSwitchLocalePath` write. An explicit external URL goes as written: a string that is an absolute URL with the scheme `http:`, `https:`, `mailto:` or `tel:`, or an object with such a `protocol` and a `host` or `hostname`. Any other scheme has no URL, even written explicitly. Every other href stays on the site: its final URL is resolved as a browser resolves it, on an `http:` and on an `https:` page, and a URL that would leave the page's origin has no URL. That covers `"//evil.com"`, `"\\evil.com"`, `" //evil.com"`, `{ pathname: "https:\\evil.com" }`, `{ pathname: "http:evil.com" }`, `{ pathname: "ftp:evil.com" }`, and an object with a `host` but no `protocol`. An object whose `pathname` is not a string has no URL too. No URL means the inert link, no navigation, `""` from `getPathname` and the switch, and `no_url` from `redirect`. A development build warns once with `COMVI_OFF_ORIGIN_HREF`.
 
-A navigation that names its locale writes the cookie based on that normalised destination. `<Link locale="de" href={{ pathname: "//catalog" }}>` goes to `/de/catalog` and records `de`.
+Write an external URL with its scheme: a string written `//host` has no URL.
+
+A navigation that names its locale writes the cookie based on its destination.
+
+`redirect()` percent-encodes the non-ASCII characters of the URL it sends, for example in a path such as `/über`.

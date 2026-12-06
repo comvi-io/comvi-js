@@ -122,7 +122,8 @@ describe("B7 (R2c S4): an object href with an origin is external for every URL p
       { protocol: "https", hostname: "x.com", pathname: "/a", query: { q: "1" } },
       "https://x.com/a?q=1",
     ],
-    [{ host: "x.com", pathname: "/a", hash: "h" }, "//x.com/a#h"],
+    // a host without a protocol is no explicit origin: it leaves the site, no URL (the href rule)
+    [{ host: "x.com", pathname: "/a", hash: "h" }, ""],
   ])("%j → %s (never localized)", (href, want) => {
     expect(urlOf(routing, href as never, "de")).toBe(want);
     expect(getPathname({ locale: "de", href: href as never })).toBe(want);

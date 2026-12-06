@@ -464,9 +464,10 @@ export function compareHrefs(
               run(() => E.finishUrl(s, p, l, { op, dest })),
             );
           }
+          // a string written `//host` leaves the site without an explicit origin: no URL
+          both("a string written //host: no URL", "//cdn.example.com/x", "");
           for (const ext of [
             "https://example.com/a?x=1#y",
-            "//cdn.example.com/x",
             "mailto:a@b.c",
             "#top",
             "?page=2",
@@ -557,8 +558,9 @@ export function compareSwitch(
                       slash: rest.length > 1 && rest.endsWith("/"),
                       dest,
                     })
-                  : rest.startsWith("//")
-                    ? rest
+                  : // a request path read as `//host` leaves the site: no URL (the href rule)
+                    rest.startsWith("//")
+                    ? ""
                     : E.finishUrl(routing, rest, target, { op, dest });
               });
               if (engine === "skip") continue;

@@ -39,18 +39,47 @@ describe("4. <LocaleParams> values that development rejects: the switch writes a
   });
 });
 
-describe("an origin-less href a browser reads as //host: one local path (production)", () => {
+describe("an origin-less href that leaves the site: no URL (production)", () => {
   it.each([
-    ["\\\\evil.com", "/de/evil.com"],
-    [" //evil.com", "/de/evil.com"],
-    [{ pathname: "//evil.com" }, "/de/evil.com"],
-    [{ pathname: "\\\\evil.com", query: { a: "1" } }, "/de/evil.com?a=1"],
-    [{ pathname: "/blog/[slug]", params: { slug: "x" }, slashes: true }, "/de/artikel/x"],
-  ])("href %j -> %j", (href, want) => {
+    ["\\\\evil.com"],
+    [" //evil.com"],
+    ["//evil.com"],
+    [{ pathname: "//evil.com" }],
+    [{ pathname: "\\\\evil.com", query: { a: "1" } }],
+    [{ pathname: "https:\\\\evil.com" }],
+    [{ pathname: "https:/\\evil.com", query: { a: "1" } }],
+    [{ pathname: "http:evil.com" }],
+    [{ pathname: "ftp:evil.com" }],
+    [{ pathname: "file:///etc/passwd" }],
+    [{ pathname: ["//evil.com"] }],
+  ])('href %j -> ""', (href) => {
     const url = getPathname({ locale: "de", href: href as never });
 
-    expect(url).toBe(want);
+    expect(url).toBe("");
   });
+
+  it("an object with slashes and no origin: slashes dropped, the template filled", () => {
+    const url = getPathname({
+      locale: "de",
+      href: { pathname: "/blog/[slug]", params: { slug: "x" }, slashes: true } as never,
+    });
+
+    expect(url).toBe("/de/artikel/x");
+  });
+});
+
+describe("a template's parameters that a browser would read off the site: one local URL (production)", () => {
+  it.each([[{ slug: ".." }], [{ slug: "//evil.com" }], [{ slug: "\\evil.com" }]])(
+    "params %j -> a URL on this site",
+    (params) => {
+      const url = getPathname({
+        locale: "de",
+        href: { pathname: "/blog/[slug]", params } as never,
+      });
+
+      expect(new URL(url, "http://page.test/fr").origin).toBe("http://page.test");
+    },
+  );
 });
 
 describe("a blocked scheme behind `slashes` without an origin: no URL (production)", () => {

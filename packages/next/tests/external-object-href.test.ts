@@ -19,7 +19,6 @@ const ROWS: HrefObject[] = [
   { protocol: "https:", hostname: "example.org", port: "8443", pathname: "/docs" },
   { protocol: "https", hostname: "example.org", port: 8443, pathname: "docs", query: { q: "1" } },
   { protocol: "http", hostname: "::1", port: "3000", pathname: "/a" },
-  { host: "example.org", pathname: "/a", hash: "h" },
   { protocol: "https", host: "example.org", pathname: "/a?b#c", search: "x=1" },
   { protocol: "https", auth: "u:p", hostname: "example.org", pathname: "/a" },
   { protocol: "https", host: "example.org:9000", hostname: "ignored", port: "1", pathname: "/a" },
@@ -36,7 +35,12 @@ describe("an external object href is Next's own URL", () => {
     { protocol: "javascript", pathname: "alert(1)" },
     { protocol: "data:", pathname: "text/html,x" },
     { protocol: "mailto", pathname: "a@example.org" },
-  ])("a protocol other than http(s) is no URL: %j", (href) => {
+    // no protocol: protocol-relative, no explicit origin (the href rule)
+    { host: "example.org", pathname: "/a", hash: "h" },
+    { hostname: "example.org", pathname: "/a" },
+    // a protocol without a host
+    { protocol: "https", pathname: "/a" },
+  ])("a protocol other than http(s), or no explicit origin, is no URL: %j", (href) => {
     expect(urlOf(routing, href, "de")).toBe("");
     expect(createGetPathname(routing)({ locale: "de", href })).toBe("");
   });

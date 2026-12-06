@@ -71,8 +71,17 @@ export function createRedirect<T extends string>(config: Routing<T>) {
       const destOf = helperDestOf(routing, domain);
       const url = urlOf(routing, href, locale, forcePrefix ? 1 : 0, destOf);
       // The href is not printed: a refused one may carry an address or a token.
+      const location = requireUrl(
+        "@comvi/next",
+        url,
+        "`redirect` href in " + JSON.stringify(locale),
+      );
+      // A `Location` header takes no character above U+00FF (a Route Handler answers 500): the
+      // written path's non-ASCII text percent-encoded as UTF-8, as a browser sends it.
       return nextRedirect(
-        requireUrl("@comvi/next", url, "`redirect` href in " + JSON.stringify(locale)),
+        location.replace(/[^\0-\x7f]/gu, (c) =>
+          c.length > 1 || !/[\ud800-\udfff]/.test(c) ? encodeURI(c) : "%EF%BF%BD",
+        ),
         type as Parameters<typeof nextRedirect>[1],
       );
     },

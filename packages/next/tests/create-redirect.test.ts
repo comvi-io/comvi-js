@@ -159,16 +159,42 @@ describe("createRedirect", () => {
   });
 });
 
-describe("createRedirect: an origin-less href a browser reads as //host", () => {
+describe("createRedirect: an origin-less href that leaves the site (the href rule)", () => {
   it.each([
-    ["\\\\evil.com", "/de/evil.com"],
-    [{ pathname: "//evil.com" }, "/de/evil.com"],
-  ])("href %j → one local path %j", (href, want) => {
+    ["\\\\evil.com"],
+    ["//evil.com"],
+    [{ pathname: "//evil.com" }],
+    [{ pathname: "https:\\\\evil.com" }],
+    [{ pathname: "https:/\\evil.com", query: { a: "1" } }],
+    [{ pathname: "http:evil.com" }],
+    [{ pathname: "ftp:evil.com" }],
+    [{ host: "evil.com", pathname: "/x" }],
+  ])("href %j → no URL: throws no_url, no Location", (href) => {
+    calls.length = 0;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { redirect } = createRedirect(routing);
 
-    const call = target(() => redirect({ href: href as never, locale: "de" }));
+    expect(() => redirect({ href: href as never, locale: "de" })).toThrow(
+      expect.objectContaining({ code: "no_url" }),
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("createRedirect: the Location is percent-encoded (B4: no 500 from a Route Handler)", () => {
+  it.each([
+    ["/∕x", "/de/%E2%88%95x"],
+    ["/／／evil.com", "/de/%EF%BC%8F%EF%BC%8Fevil.com"],
+    ["/über?q=ä#ö", "/de/%C3%BCber?q=%C3%A4#%C3%B6"],
+    ["/a\ud800b", "/de/a%EF%BF%BDb"],
+  ])("href %j → %j", (href, want) => {
+    const { redirect } = createRedirect(routing);
+
+    const call = target(() => redirect({ href, locale: "de" }));
 
     expect(call![0]).toBe(want);
+    // every character a header value takes
+    expect(call![0]).toMatch(/^[\x21-\x7e]*$/);
   });
 });
 

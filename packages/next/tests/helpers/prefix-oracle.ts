@@ -224,7 +224,10 @@ export async function prefixOracle(
                 href,
                 local && E.cleanPath(p) === p
                   ? undefined
-                  : run(() => E.formatUrl(undefined, s, href, l, { op, dest })),
+                  : // a path a browser reads as another host has no URL (the href rule)
+                    p.startsWith("//")
+                    ? ""
+                    : run(() => E.formatUrl(undefined, s, href, l, { op, dest })),
               );
             }
             both("{ pathname, query, hash }", {
@@ -287,8 +290,9 @@ export async function prefixOracle(
                 (v as Record<string, Record<string, unknown>>)[target];
               if (!prod && given && Object.keys(given).some((n) => given[n] !== undefined))
                 return "";
+              // a request path read as `//host` leaves the site: no URL (the href rule)
               return rest.startsWith("//")
-                ? rest
+                ? ""
                 : E.finishUrl(s, rest, target, {
                     op,
                     dest: destOf && destOf(target, op),

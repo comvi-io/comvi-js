@@ -86,9 +86,27 @@ const own = (o: object, n: string) => Object.prototype.hasOwnProperty.call(o, n)
 export const at = <T>(o: Readonly<Record<string, T>> | undefined, n: string): T | undefined =>
   o && own(o, n) ? o[n] : undefined;
 
-/** The table of a routing: the data `withComvi()` generated (`t`); none without `pathnames`. */
-export const tableOf = (routing: Routing | null | undefined): Table | undefined =>
-  routing ? (routing as { t?: Table }).t : undefined;
+/**
+ * The table of a routing: the data `withComvi()` generated (`t`); none without `pathnames`.
+ *
+ * Development, in the browser: where the app's routing (the module `withComvi()` generates) is
+ * prefix-only (`comvi.next.prefixOnly`, which the routed boundary sets), `next build` gives the
+ * browser the prefix-only core (`./core.prefix`), which throws `COMVI_PREFIX_CORE_TABLE` on a
+ * mapped routing. `next dev` takes this core: it throws the same, in development already.
+ */
+export const tableOf = (routing: Routing | null | undefined): Table | undefined => {
+  const table = routing ? (routing as { t?: Table }).t : undefined;
+  if (
+    __DEV__ &&
+    table &&
+    typeof window !== "undefined" &&
+    (globalThis as Record<symbol, unknown>)[Symbol.for("comvi.next.prefixOnly")]
+  )
+    throw new Error(
+      "[@comvi/next] COMVI_PREFIX_CORE_TABLE: the app's routing has no `pathnames`, so `next build` gives the browser the prefix-only routing core (withComvi() selects it), and a routing with `pathnames` is used in the browser: in production this page fails here. Give the app's routing file those `pathnames` (the browser then takes the full core), or use the mapped routing on the server only.",
+    );
+  return table;
+};
 
 interface Split {
   r: string[];

@@ -1,8 +1,9 @@
 /**
  * A navigation that names its locale records it in the cookie when it goes to a page of this
- * app, judged on the DESTINATION, after normalisation: an origin-less href a browser reads as
- * `//host` (`{ pathname: "//catalog" }`, `\\catalog`) is the local path `/de/catalog`, so the
- * switch records `de`; a string written `//host` stays the contract's external URL: no cookie.
+ * app, judged on the DESTINATION, after normalisation: `/..//catalog` is the local path
+ * `/de/catalog`, so the switch records `de`. An origin-less href a browser reads as `//host`
+ * (`{ pathname: "//catalog" }`, `\\catalog`, a string written `//host`) leaves the site: no
+ * URL (the href rule), no navigation and no cookie.
  */
 import React from "react";
 import { fireEvent, render, renderHook, screen } from "@testing-library/react";
@@ -56,9 +57,14 @@ beforeEach(() => {
 });
 
 const LOCAL: [string, Href][] = [
+  ["an object whose pathname is /..//catalog", { pathname: "/..//catalog" }],
+  ["a string /x/..//catalog", "/x/..//catalog"],
+];
+const OFF: [string, Href][] = [
   ["an object whose pathname is //catalog", { pathname: "//catalog" }],
   ["a string of two backslashes", "\\\\catalog"],
   ["a string with a leading space", " //catalog"],
+  ["a string written //host", "//cdn.example.com/x"],
 ];
 
 describe("the switch's cookie follows the normalised destination", () => {
@@ -87,18 +93,24 @@ describe("the switch's cookie follows the normalised destination", () => {
     expect(cookie()).toBe("de");
   });
 
-  it("a string written //host is external: no cookie, from the link or the router", () => {
+  it.each(OFF)("%s leaves the site: no URL, no navigation, no cookie", (_, href) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    router.push.mockClear();
     render(
-      <Link href="//cdn.example.com/x" locale="de" data-testid="l">
+      <Link href={href} locale="de" data-testid="l">
         x
       </Link>,
       { wrapper },
     );
-    fireEvent.click(screen.getByTestId("l"));
+    const a = screen.getByTestId("l");
+    fireEvent.click(a);
     const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
-    result.current.push("//cdn.example.com/x", { locale: "de" });
+    result.current.push(href, { locale: "de" });
 
+    expect(a.hasAttribute("href")).toBe(false);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
     expect(cookie()).toBe(undefined);
     assign.mockRestore();
   });

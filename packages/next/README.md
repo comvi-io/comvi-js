@@ -113,8 +113,9 @@ browser a smaller routing core; any entry, even `{ "/about": {} }`, keeps the fu
 `next build` decides this again from the routing it reads. That core cannot resolve `pathnames`:
 in such a build, a second routing with `pathnames` used in the browser (`createGetPathname()` of
 another `defineRouting()` in a Client Component) throws `COMVI_PREFIX_CORE_TABLE` instead of
-returning a URL without its slug. Use such a routing on the server, or give the app's routing
-file the `pathnames`. Add `.comvi/` to `.gitignore`:
+returning a URL without its slug. `next dev` throws the same error in the browser, so you see it
+before you build. Use such a routing on the server, or give the app's routing file the
+`pathnames`. Add `.comvi/` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";
@@ -652,19 +653,28 @@ canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
   query and hash): the page's path in the link's locale;
 - `{ pathname, params, query, hash }`: a `pathname` that is a key with brackets is a template
   (below); `query` and `hash` are written by Next.js (`{ q: "a b" }` is `?q=a+b`);
-- anything else goes to Next.js as written: an external URL (a string with a scheme, or written
-  `//host`), a relative href (`about`), and a URL that already has a locale's prefix
-  (`/de/über-uns`). An href a browser would read as `//host` (`\\evil.com`, ` //evil.com`) and an
-  object without an origin whose `pathname` starts with `//` are paths: one local path
-  (`/de/evil.com`).
+- anything else goes to Next.js as written: an explicit external URL (below), a relative href
+  (`about`), and a URL that already has a locale's prefix (`/de/über-uns`).
   A development build warns when that prefix is another locale's than the link's, and when a
   path is another locale's path of a page (`/über-uns` from English is prefixed as written).
 
-An href whose URL has the scheme `javascript:`, `vbscript:` or `data:` has no URL: a string href,
-an object's `href`, the URL an object without an origin formats to (`{ pathname: "javascript:…" }`),
-as a browser reads it (leading spaces and controls, tabs and newlines inside ignored). `<Link>`
-renders the inert link, `push`, `replace` and `prefetch` do nothing, `getPathname` returns `""`
-and `redirect` throws `no_url`. Dot segments are resolved as a browser resolves them, `%2e%2e` included, and
+One rule decides every URL that `<Link>`, the router, `getPathname`, `redirect` and
+`useSwitchLocalePath` write:
+
+- **Explicit external URLs go as written**: a string that is an absolute URL with the scheme
+  `http:`, `https:`, `mailto:` or `tel:` (`"https://example.com/a"`), and an object with such a
+  `protocol` and a `host` or `hostname`. Any other scheme (`javascript:`, `data:`, `ftp:`,
+  `file:`, a custom one) has no URL, even written explicitly.
+- **Everything else stays on your site.** Its final URL is resolved as a browser resolves it
+  (leading spaces and controls dropped, tabs and newlines ignored, `\` read as `/`), on an `http:`
+  and on an `https:` page. A URL that would leave the page's origin has no URL: `"//evil.com"`,
+  `"\\evil.com"`, `{ pathname: "https:\\evil.com" }`, `{ pathname: "http:evil.com" }`, and
+  an object with a `host` but no `protocol`. An object whose `pathname` is not a string has no
+  URL either.
+
+No URL means: `<Link>` renders the inert link, `push`, `replace` and `prefetch` do nothing,
+`getPathname` and `useSwitchLocalePath` return `""`, and `redirect` throws `no_url`. A
+development build warns once with `COMVI_OFF_ORIGIN_HREF` (never printing the href). Dot segments are resolved as a browser resolves them, `%2e%2e` included, and
 a leading run of slashes left after them is one slash, so `/..//evil.com` is `/de/evil.com` and no
 `..` leaves the locale's prefix. A string href is text: `[` and `]` in it are characters, never
 parameters.
@@ -1392,14 +1402,13 @@ argument; pass `{ locale }`.
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
   routing's own 404 that the cookie or `Accept-Language` decided carries
   `Cache-Control: private, no-store`.
-- **Untrusted paths.** An href that starts with one `/`, one a browser reads as `//host`
-  (`\\evil.com`, a leading space), and an object without an origin whose `pathname` starts with
-  `/` are normalised to a same-origin path under the locale's prefix in every link and redirect
-  helper (`<Link>`, the router, `getPathname`, `redirect`):
-  `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`. A string absolute URL
-  (`https://evil.com`) or a string written protocol-relative (`//evil.com`) is an external href
-  and goes as written, to the other site. Check untrusted input (a `?next=` parameter) before you
-  pass it: one leading `/`, not two, and a page you expect.
+- **Untrusted paths.** An href without an explicit origin never leaves your site in any link
+  or redirect helper (`<Link>`, the router, `getPathname`, `redirect`, the switch): a path is
+  normalised under the locale's prefix (`redirect({ href: "/..//evil.com", locale })` goes to
+  `/de/evil.com`), and one a browser would read as another site (`//evil.com`, `\\evil.com`,
+  `{ pathname: "https:\\evil.com" }`) has no URL. A string absolute URL (`https://evil.com`)
+  is an explicit external href and goes as written, to the other site. Check untrusted input (a
+  `?next=` parameter) before you pass it as a string: one leading `/`, and a page you expect.
 
 ## Troubleshooting
 

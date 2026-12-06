@@ -118,7 +118,7 @@ describe("withComvi(): the routing module", () => {
     );
   });
 
-  it("next dev: the stable module, with the routing's hash (`h`) for the staleness check", async () => {
+  it("next dev: the stable module, with the routing's hash (`h`) for the staleness check and `p` for a prefix-only routing (the browser's check of a mapped routing)", async () => {
     const root = project({ "i18n/routing.ts": routingFile("{}") });
 
     const config = await load(DEV);
@@ -126,7 +126,7 @@ describe("withComvi(): the routing module", () => {
     expect(config.turbopack?.resolveAlias?.[ALIAS]).toBe("./.comvi/routing.js");
     expect(readAliased(root, config)).toBe(
       HEADER +
-        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","h":"tig4ct"};\n',
+        'export default {"locales":["en","uk"],"defaultLocale":"en","localePrefix":"as-needed","localeCookie":"comvi_locale","h":"tig4ct","p":1};\n',
     );
   });
 
@@ -437,6 +437,36 @@ describe("withComvi(): the Next app's directory", () => {
 
     expect(readAliased(app, config)).toContain('"locales":["en","uk"]');
   });
+
+  it.each([
+    ["analyze", ["analyze"]],
+    ["experimental-analyze", ["experimental-analyze"]],
+    ["typegen", ["typegen"]],
+    ["upgrade", ["upgrade"]],
+    ["analyze --port 4000 (a value flag the list does not know)", ["analyze", "--port", "4000"]],
+    ["build apps/web (no next.config there)", ["build", "apps/web"]],
+  ])(
+    "next %s: no argument is a directory with a next.config → the working directory",
+    async (_, args) => {
+      const root = project({
+        "i18n/routing.ts": routingFile("{}"),
+        "next.config.mjs": "export default {};\n",
+        "apps/web/i18n/routing.ts": BROKEN,
+        "packages/config/next.config.mjs": "export default {};\n",
+        "packages/config/i18n/routing.ts": BROKEN,
+        "packages/config/shared.mjs": "export const make = (withComvi) => withComvi()({});\n",
+      });
+      process.argv = [ARGV[0]!, path.join(root, "node_modules/.bin/next"), ...args];
+      const { make } = (await import(path.join(root, "packages/config/shared.mjs"))) as {
+        make: (w: typeof withComvi) => ReturnType<ReturnType<typeof withComvi>>;
+      };
+
+      const config = await make(withComvi)(BUILD, { defaultConfig: {} });
+
+      expect(readAliased(root, config)).toContain('"locales":["en","uk"]');
+      expect(process.env.COMVI_NEXT_APP_DIR).toBe(root);
+    },
+  );
 
   it("a worker process of next build (no command line, a shared next.config on the stack) → the directory the command named, from the environment", async () => {
     const parent = project({});
