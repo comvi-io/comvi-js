@@ -105,11 +105,11 @@ export function withComvi(options: WithComviOptions = {}): WithComvi {
     if (!routing) return nextConfig;
     // Only `next dev` and `next build` bundle: every other phase (`next start` among them)
     // gets the alias and never reads the routing file.
-    const out =
+    const { out, prefixOnly } =
       phase === DEV || phase === BUILD
         ? prepareRouting(root, routing, phase === DEV)
-        : path.resolve(root, DEV_OUT);
-    return withRoutingAlias(nextConfig, root, out);
+        : { out: path.resolve(root, DEV_OUT), prefixOnly: false };
+    return withRoutingAlias(nextConfig, root, out, prefixOnly);
   };
 
   return (nextConfig = {}) =>

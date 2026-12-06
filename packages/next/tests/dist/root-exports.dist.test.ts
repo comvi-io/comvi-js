@@ -2,10 +2,11 @@
  * One package: an app imports everything from the `@comvi/next` root (lot 0a, COM-220), and the
  * routing-aware client APIs from `./navigation`. The other entries are for code that runs
  * elsewhere: `./middleware`, `./proxy` (the Edge / proxy layer) and `./plugin` (next.config), and
- * `./routing-data`, the specifier `withComvi()` aliases to the app's generated routing. Read from
+ * `./routing-data`, the specifier `withComvi()` aliases to the app's generated routing, and the
+ * internal `./routing-core` pair (the browser routing core `withComvi()` picks). Read from
  * the package's own `exports` map and the BUILT entries, never from a list of names:
  *
- * - the public entries are exactly the root, `./navigation` and those four;
+ * - the entries are exactly the root, `./navigation` and those six;
  * - the root's one `types` target declares exactly what its builds export, and EACH build
  *   exports every declared value but the ones only the other build has: the hooks and `<T>`
  *   (default build only) and `createGetI18n` (`react-server` build only). A shared export
@@ -30,7 +31,17 @@ const require = createRequire(path.join(ROOT, "package.json"));
 const ts = require("typescript") as typeof import("typescript");
 
 /** Entries for code that runs in another environment: not part of the app's root. */
-const OTHER_ENVIRONMENT = new Set(["./middleware", "./proxy", "./plugin", "./routing-data"]);
+const OTHER_ENVIRONMENT = new Set([
+  "./middleware",
+  "./proxy",
+  "./plugin",
+  "./routing-data",
+  // INTERNAL (no public API, undocumented): the browser routing core's map seam, which
+  // `withComvi()` aliases to `./routing-core/prefix` in the browser build of a routing without
+  // `pathnames` (`src/types/routing-core.d.ts`)
+  "./routing-core",
+  "./routing-core/prefix",
+]);
 /** The routing-aware client APIs: `./navigation`'s, a development tombstone in the root. */
 const NAVIGATION = [
   "CanonicalPath",
@@ -190,7 +201,7 @@ describe("the @comvi/next root", () => {
     );
   });
 
-  it("has exactly six entries: the root, ./navigation, ./middleware, ./proxy, ./plugin and ./routing-data", () => {
+  it("has exactly eight entries: the root, ./navigation, ./middleware, ./proxy, ./plugin, ./routing-data and the two internal ./routing-core entries", () => {
     expect(Object.keys(pkg.exports).sort()).toEqual(
       [".", "./navigation", ...OTHER_ENVIRONMENT].sort(),
     );

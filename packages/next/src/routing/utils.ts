@@ -9,16 +9,13 @@ import {
   stripLocalePrefix as stripLocalePrefixShared,
 } from "@comvi/locale-routing";
 import {
-  at,
-  canonicalOf,
-  pageHref,
-  resolvePath,
-  split,
+  foreignPage,
+  hrefPage,
+  matchHref,
   tableOf,
-  templateRef,
+  templateHref,
   toCanonical,
-  winner,
-} from "./core";
+} from "@comvi/next/routing-core";
 import type { Href, HrefObject, Routing } from "./types";
 import type { Dest, DestOf } from "./context";
 import { basePath, helperProtocol } from "./headers";
@@ -176,19 +173,9 @@ function pathUrl(
 ): string | undefined {
   // Without routing: every locale prefixed
   if (!routing) return finishUrl({ defaultLocale: "", localePrefix: "always" }, path, locale);
-  const c = tableOf(routing);
-  const slash = path.length > 1 && path.endsWith("/");
-  const key = slash ? path.slice(0, -1) : path;
-  const page = c && at(c.P, key);
-  if (template && page && !(page[2] & 1))
-    return pageHref(
-      c!,
-      routing,
-      templateRef(c!, key, template.params || {}),
-      locale,
-      { op, dest, slash },
-      true,
-    );
+  // A template href of a pattern key (the map's; none without one)
+  const filled = template && templateHref(routing, path, locale, op, dest, template.params || {});
+  if (filled !== undefined) return filled;
   // A localized URL goes as written, but only a clean one: a dot segment, a backslash or a
   // control byte would let the browser read it off the prefix (`/de/..//evil.com` is
   // `//evil.com`), so such a path is cleaned and prefixed as any other (the engine's `cleanPath`).
@@ -203,11 +190,11 @@ function pathUrl(
     );
     return;
   }
-  // A path that is not clean is never read as a key, nor matched against a pattern
-  // (`/archive/../about` is no capture of `/archive/[...rest]`): cleaned and prefixed.
-  const s = c && cleanPath(path) === path && split(path);
-  const hit = s && winner(c!, "", s);
-  if (hit) return pageHref(c!, routing, hit, locale, { op, dest, slash }, false);
+  // A key or a pattern's concrete path (the map's). A path that is not clean is never read as a
+  // key, nor matched against a pattern (`/archive/../about` is no capture of `/archive/[...rest]`):
+  // cleaned and prefixed.
+  const hit = matchHref(routing, path, locale, op, dest);
+  if (hit !== undefined) return hit;
   if (__DEV__) {
     warnOnce(
       "[" + path,
@@ -215,17 +202,12 @@ function pathUrl(
       !!template && path.includes("["),
     );
     // another locale's path of a page (its slug, or its pattern filled): not that page
-    if (c)
-      for (const l of routing.locales) {
-        const own = resolvePath(c, path, l);
-        if (own && own.t === 0 && own.via === 1) {
-          warnOnce(
-            path,
-            `"${path}" is the "${l}" path of the page "${own.key}"; a link reads the page's canonical path ("${canonicalOf(c, own)}") and uses any other path as written.`,
-          );
-          break;
-        }
-      }
+    const own = foreignPage(routing, path);
+    if (own)
+      warnOnce(
+        path,
+        `"${path}" is the "${own.locale}" path of the page "${own.key}"; a link reads the page's canonical path ("${own.canonical}") and uses any other path as written.`,
+      );
   }
   return finishUrl(routing, path, locale, { op, dest });
 }
@@ -343,14 +325,11 @@ export function warnNoUrl(routing: Routing | null, href: Href | UrlObject, local
     return;
   }
   const path = typeof href === "string" ? href : String(href.pathname);
-  const c = tableOf(routing);
-  const s = c && split(path.replace(/[?#][\s\S]*$/, ""));
-  const key = c && (at(c.P, path) && typeof href !== "string" ? path : s && winner(c, "", s)?.key);
-  const page = key !== undefined && c ? c.P[key] : undefined;
-  if (page && (page[2] & 2 || at(page[1], locale) === 0)) return;
+  const page = routing && hrefPage(routing, path, typeof href !== "string", locale);
+  if (page && page.quiet) return;
   // The page is named by its key in the map, never by the href (it may carry a query).
   warnOnce(
     locale + "\n" + path,
-    `${page ? `An href to \`pathnames["${key}"]\`` : "The href"} has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
+    `${page ? `An href to \`pathnames["${page.key}"]\`` : "The href"} has no URL in "${locale}": its URL there is another page's. The link is inert and a navigation does nothing.`,
   );
 }

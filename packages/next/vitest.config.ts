@@ -30,9 +30,17 @@ export default defineConfig({
         find: /^@comvi\/next\/routing-data$/,
         replacement: resolve(__dirname, "./tests/helpers/routing-data.ts"),
       },
+      // The map seam: the full core (`withComvi()` swaps it only in an app's browser build).
+      {
+        find: /^@comvi\/next\/routing-core$/,
+        replacement: resolve(__dirname, "./src/routing/core.ts"),
+      },
       { find: /^@comvi\/react$/, replacement: REACT_SRC },
       // Its internal entry and `/format` from source too: one binding module, one context.
-      { find: /^@comvi\/react\/(internal|format)$/, replacement: resolve(REACT_SRC, "../$1.ts") },
+      {
+        find: /^@comvi\/react\/(internal|format)$/,
+        replacement: resolve(REACT_SRC, "../$1.ts"),
+      },
     ],
   },
   test: {

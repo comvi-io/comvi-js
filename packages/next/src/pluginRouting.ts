@@ -28,6 +28,13 @@ import { routingHash } from "./routing/routingHash";
 const PREFIX = "[@comvi/next]";
 /** The specifier `routing/Boundary` imports; the package's own export of it throws. */
 export const ROUTING_DATA = "@comvi/next/routing-data";
+/**
+ * INTERNAL specifiers (no public API): the map seam of the browser's href contract
+ * (`routing/core`), and its prefix-only core (`routing/core.prefix`: no table, every map answer
+ * "not the map's"), which the browser build of a prefix-only routing takes ({@link isPrefixOnly}).
+ */
+export const ROUTING_CORE = "@comvi/next/routing-core";
+export const ROUTING_CORE_PREFIX = "@comvi/next/routing-core/prefix";
 /** Where the routing file is looked for when the option names none, in this order. */
 export const DEFAULT_ROUTING = ["i18n/routing.ts", "src/i18n/routing.ts"];
 /** The module `next dev` writes (and every phase that does not generate aliases), from the app's root. */
@@ -225,7 +232,23 @@ function prune(dir: string, keep: string): void {
 export interface Generated {
   out: string;
   deps: string[];
+  /** {@link isPrefixOnly}: the browser build may take the prefix-only core. */
+  prefixOnly: boolean;
 }
+
+/**
+ * A PREFIX-ONLY routing, whose production browser build takes the prefix-only core: no
+ * `pathnames` entry (the option absent or `{}`), so the generated module carries no table (`t`),
+ * and no `domains` entry. Any `pathnames` entry makes the routing a map, even an identity one
+ * (`{ "/about": {} }`) or a page `false` (a key is a template `<Link>` fills, a page outside
+ * i18n has one URL): the full core. The one condition {@link routingModule}'s table follows.
+ */
+export const isPrefixOnly = (routing: {
+  pathnames?: Record<string, unknown>;
+  domains?: unknown;
+}): boolean =>
+  !(routing.pathnames && Object.keys(routing.pathnames).length) &&
+  !(Array.isArray(routing.domains) && routing.domains.length);
 
 /**
  * Writes the module of `file`'s routing. `next dev`: `.comvi/routing.js`, rewritten when its
@@ -235,10 +258,11 @@ export interface Generated {
 export function generateRouting(root: string, file: string, dev: boolean): Generated {
   const { routing, deps } = evaluate(root, file);
   const source = routingModule(routing, dev);
+  const prefixOnly = isPrefixOnly(routing);
   if (dev) {
     const out = path.resolve(root, DEV_OUT);
     if (!fs.existsSync(out) || fs.readFileSync(out, "utf8") !== source) writeAtomic(out, source);
-    return { out, deps };
+    return { out, deps, prefixOnly };
   }
   const hash = crypto.createHash("sha256").update(source).digest("hex").slice(0, 16);
   const out = path.resolve(root, `.comvi/routing.${hash}.js`);
@@ -247,7 +271,7 @@ export function generateRouting(root: string, file: string, dev: boolean): Gener
     fs.utimesSync(out, now, now);
   } else writeAtomic(out, source);
   prune(path.dirname(out), out);
-  return { out, deps };
+  return { out, deps, prefixOnly };
 }
 
 /**
@@ -260,6 +284,7 @@ interface Entry {
   dev?: boolean;
   stamps?: Map<string, string>;
   out?: string;
+  prefixOnly?: boolean;
   watchers?: fs.FSWatcher[];
 }
 const state: Map<string, Entry> = ((globalThis as Record<symbol, unknown>)[
@@ -279,9 +304,10 @@ const changed = (entry: Entry): boolean =>
   !entry.stamps || [...entry.stamps].some(([file, stamp]) => stampOf(file) !== stamp);
 
 function generate(root: string, file: string, dev: boolean, entry: Entry): void {
-  const { out, deps } = generateRouting(root, file, dev);
+  const { out, deps, prefixOnly } = generateRouting(root, file, dev);
   entry.dev = dev;
   entry.out = out;
+  entry.prefixOnly = prefixOnly;
   entry.stamps = new Map(deps.map((dep) => [dep, stampOf(dep)]));
 }
 
@@ -321,29 +347,61 @@ function watch(root: string, file: string, entry: Entry): void {
  * evaluate throws: the config does not load, so `next build` and `next dev` stop with the
  * reason. In the watcher an error is reported and the last module stays.
  */
-export function prepareRouting(root: string, file: string, dev: boolean): string {
+export function prepareRouting(
+  root: string,
+  file: string,
+  dev: boolean,
+): { out: string; prefixOnly: boolean } {
   const entry = state.get(file) ?? {};
   state.set(file, entry);
   if (entry.dev !== dev || changed(entry) || !entry.out || !fs.existsSync(entry.out))
     generate(root, file, dev, entry);
   if (dev && !entry.watchers) watch(root, file, entry);
-  return entry.out!;
+  // `next dev` regenerates the routing while the config (and its aliases) stays: always the full core
+  return { out: entry.out!, prefixOnly: !dev && !!entry.prefixOnly };
 }
 
 type Webpack = NonNullable<NextConfig["webpack"]>;
 
 /**
- * The config with `@comvi/next/routing-data` aliased to `out` (absolute), both bundlers:
- * Turbopack's alias from the app's root, webpack's absolute.
+ * The prefix-only core reads no table: a generated module that has one (`t`) or a map, under
+ * the prefix-only alias, would ship links that ignore the map. Never silent: the build stops.
  */
-export function withRoutingAlias(nextConfig: NextConfig, root: string, out: string): NextConfig {
+function checkNoTable(out: string): void {
+  const source = fs.readFileSync(out, "utf8");
+  const json = source.slice(source.indexOf("export default ") + 15).replace(/;\s*$/, "");
+  const data = JSON.parse(json) as { t?: unknown; pathnames?: Record<string, unknown> };
+  if (data.t !== undefined || !isPrefixOnly(data))
+    throw new Error(
+      `${PREFIX} COMVI_PREFIX_CORE_TABLE: withComvi selected the prefix-only browser core, but the generated routing ${out} has a pathnames table. This is a bug in @comvi/next: please report it.`,
+    );
+}
+
+/**
+ * The config with `@comvi/next/routing-data` aliased to `out` (absolute), both bundlers:
+ * Turbopack's alias from the app's root, webpack's absolute. `prefixOnly` (`next build` of a
+ * routing without `pathnames`): the BROWSER's `@comvi/next/routing-core` is the prefix-only core
+ * (the server keeps the full one: a server helper may be handed another routing).
+ */
+export function withRoutingAlias(
+  nextConfig: NextConfig,
+  root: string,
+  out: string,
+  prefixOnly = false,
+): NextConfig {
+  if (prefixOnly) checkNoTable(out);
   const own = nextConfig.webpack;
   const webpack: Webpack = (config, context) => {
     const resolved = (own ? own(config, context) : config) as {
       resolve?: { alias?: Record<string, unknown> };
     };
     resolved.resolve = resolved.resolve ?? {};
-    resolved.resolve.alias = { ...resolved.resolve.alias, [ROUTING_DATA]: out };
+    resolved.resolve.alias = {
+      ...resolved.resolve.alias,
+      [ROUTING_DATA]: out,
+      // exact (`$`): the target's own specifier starts with this one
+      ...(prefixOnly && !context.isServer && { [ROUTING_CORE + "$"]: ROUTING_CORE_PREFIX }),
+    };
     return resolved;
   };
   return {
@@ -353,6 +411,7 @@ export function withRoutingAlias(nextConfig: NextConfig, root: string, out: stri
       resolveAlias: {
         ...nextConfig.turbopack?.resolveAlias,
         [ROUTING_DATA]: "./" + path.relative(root, out).split(path.sep).join("/"),
+        ...(prefixOnly && { [ROUTING_CORE]: { browser: ROUTING_CORE_PREFIX } }),
       },
     },
     webpack,

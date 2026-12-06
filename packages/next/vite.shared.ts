@@ -76,6 +76,10 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       navigation: resolve(dir, "src/navigation.ts"),
       "navigation.server": resolve(dir, "src/navigation.server.ts"),
       middleware: resolve(dir, "src/middleware.ts"),
+      // The two cores behind `@comvi/next/routing-core` (an external specifier: entries, so each
+      // is emitted whoever imports it).
+      "routing/core": resolve(dir, "src/routing/core.ts"),
+      "routing/core.prefix": resolve(dir, "src/routing/core.prefix.ts"),
       proxy: resolve(dir, "src/proxy.ts"),
       // Prod family only: neither has a "development" export condition, so a
       // `.dev.js` twin would ship unreachable.
@@ -132,6 +136,9 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       // The app's generated routing (`withComvi()` aliases it), read by `routing/Boundary`:
       // kept as written, for the app's bundler to resolve.
       "@comvi/next/routing-data",
+      // The map seam of the href contract and the switch (`routing/core`, or `routing/core.prefix`
+      // where `withComvi()` aliases it for a routing without `pathnames`): kept as written.
+      "@comvi/next/routing-core",
     ],
     output: {
       globals: {

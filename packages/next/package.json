@@ -68,6 +68,16 @@
       "import": "./dist/plugin.js",
       "require": "./dist/plugin.cjs"
     },
+    "./routing-core": {
+      "types": "./dist/routing/core.d.ts",
+      "development": "./dist/routing/core.dev.js",
+      "default": "./dist/routing/core.js"
+    },
+    "./routing-core/prefix": {
+      "types": "./dist/routing/core.prefix.d.ts",
+      "development": "./dist/routing/core.prefix.dev.js",
+      "default": "./dist/routing/core.prefix.js"
+    },
     "./routing-data": {
       "types": "./dist/routing-data.d.ts",
       "default": "./dist/routing-data.js"

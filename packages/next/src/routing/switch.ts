@@ -1,7 +1,8 @@
-import { finishUrl, routingError, unprefixedLocales } from "@comvi/locale-routing";
+import { finishUrl, routingError } from "@comvi/locale-routing";
 import type { LocaleParamsValue, Routing } from "./types";
 import type { DestOf } from "./context";
-import { localizedRef, pageUrl, resolvePath, tableOf, type Table } from "./core";
+import { localizedRef, pageAt, pageUrl } from "@comvi/next/routing-core";
+import type { Table } from "./core";
 import { pathWithoutLocale } from "./utils";
 
 declare const __DEV__: boolean;
@@ -64,16 +65,7 @@ export function currentPage(
   unprefixed?: readonly string[],
 ): { rest: string; compiled: Table | undefined; ref: Identity | undefined } {
   const rest = pathWithoutLocale(routing, pathname, locale);
-  const compiled = tableOf(routing);
-  const found =
-    compiled &&
-    resolvePath(
-      compiled,
-      rest,
-      locale,
-      unprefixed || unprefixedLocales(routing.localePrefix, routing.locales),
-    );
-  return { rest, compiled, ref: found ? { key: found.key, captures: found.captures } : undefined };
+  return { rest, ...pageAt(routing, rest, locale, unprefixed) };
 }
 
 /**

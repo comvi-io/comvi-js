@@ -1,4 +1,11 @@
-import { finishUrl, localeOf, prefixAt, routingError } from "@comvi/locale-routing";
+import {
+  cleanPath,
+  finishUrl,
+  localeOf,
+  prefixAt,
+  routingError,
+  unprefixedLocales,
+} from "@comvi/locale-routing";
 import type { Dest, DestOf } from "./context";
 import type { Routing } from "./types";
 
@@ -63,7 +70,12 @@ export interface UrlOptions {
 }
 /** As the engine reads a URL: 0 the locale's record, 1 a page `false` there, 2 outside i18n. */
 export type Resolved =
-  | { readonly t: 0; readonly key: string; readonly captures: Captures; readonly via: 1 | 2 | 3 }
+  | {
+      readonly t: 0;
+      readonly key: string;
+      readonly captures: Captures;
+      readonly via: 1 | 2 | 3;
+    }
   | { readonly t: 1 | 2; readonly key: string; readonly captures: Captures }
   | undefined;
 
@@ -449,4 +461,107 @@ function samePage(a: PageRef, b: PageRef): boolean {
         : !!x && !!y && x.length === y.length && x.every((s, i) => s === y[i]);
     })
   );
+}
+
+/*
+ * The map seam: what the href contract (`./utils`) and the switch (`./switch`) ask the map,
+ * through `@comvi/next/routing-core`. An app without `pathnames` has no table, and `withComvi()`
+ * aliases the specifier in its production browser build to `./core.prefix`, where every one of
+ * these answers "not the map's" (as this core does without a table).
+ */
+
+/** A template href (`{ pathname: key, params }`) of a pattern key: its URL; `undefined`: not the map's. */
+export function templateHref(
+  routing: Routing,
+  path: string,
+  locale: string,
+  op: 0 | 1 | 2,
+  dest: Dest | undefined,
+  params: ParamValues,
+): string | undefined {
+  const c = tableOf(routing);
+  const slash = path.length > 1 && path.endsWith("/");
+  const key = slash ? path.slice(0, -1) : path;
+  const page = c && at(c.P, key);
+  return page && !(page[2] & 1)
+    ? pageHref(c!, routing, templateRef(c!, key, params), locale, { op, dest, slash }, true)
+    : undefined;
+}
+
+/** A path the app wrote that is a key or a pattern's concrete path: its URL; `undefined`: not the map's. */
+export function matchHref(
+  routing: Routing,
+  path: string,
+  locale: string,
+  op: 0 | 1 | 2,
+  dest: Dest | undefined,
+): string | undefined {
+  const c = tableOf(routing);
+  // a path that is not clean is never read as a key, nor matched against a pattern
+  const s = c && cleanPath(path) === path && split(path);
+  const hit = s && winner(c!, "", s);
+  return hit
+    ? pageHref(
+        c!,
+        routing,
+        hit,
+        locale,
+        { op, dest, slash: path.length > 1 && path.endsWith("/") },
+        false,
+      )
+    : undefined;
+}
+
+/** Development: the locale and page whose own path in that locale `path` is (another locale's slug); none off the map. */
+export function foreignPage(
+  routing: Routing,
+  path: string,
+): { locale: string; key: string; canonical: string } | undefined {
+  const c = tableOf(routing);
+  if (c)
+    for (const l of routing.locales) {
+      const own = resolvePath(c, path, l);
+      if (own && own.t === 0 && own.via === 1)
+        return { locale: l, key: own.key, canonical: canonicalOf(c, own) };
+    }
+}
+
+/** The page a locale-free path is in `locale` (the switch's reading); `compiled`: the table. */
+export function pageAt(
+  routing: Routing,
+  rest: string,
+  locale: string,
+  unprefixed?: readonly string[],
+): { compiled: Table | undefined; ref: PageRef | undefined } {
+  const compiled = tableOf(routing);
+  const found =
+    compiled &&
+    resolvePath(
+      compiled,
+      rest,
+      locale,
+      unprefixed || unprefixedLocales(routing.localePrefix, routing.locales),
+    );
+  return {
+    compiled,
+    ref: found ? { key: found.key, captures: found.captures } : undefined,
+  };
+}
+
+/**
+ * Development (`warnNoUrl`): the map's page of an href with no URL (`object`: an object href,
+ * whose `pathname` may be a key as written), and whether that is the app's own configuration
+ * (`quiet`: outside i18n, or `false` in `locale`); none off the map.
+ */
+export function hrefPage(
+  routing: Routing,
+  path: string,
+  object: boolean,
+  locale: string,
+): { key: string; quiet: boolean } | undefined {
+  const c = tableOf(routing);
+  const s = c && split(path.replace(/[?#][\s\S]*$/, ""));
+  const key = c && (at(c.P, path) && object ? path : s && winner(c, "", s)?.key);
+  const page = key !== undefined && c ? c.P[key] : undefined;
+  return page && { key: key!, quiet: !!(page[2] & 2) || at(page[1], locale) === 0 };
 }

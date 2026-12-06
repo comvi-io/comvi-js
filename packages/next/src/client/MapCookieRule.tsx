@@ -2,13 +2,8 @@
 
 import { createElement, Suspense, useEffect, type ReactElement } from "react";
 import { usePathname } from "next/navigation.js";
-import {
-  localizedRef,
-  recordsLocale,
-  usableValues,
-  type LocaleValues,
-  type Table,
-} from "../routing/core";
+import { localizedRef, recordsLocale, usableValues } from "@comvi/next/routing-core";
+import type { LocaleValues, Table } from "../routing/core";
 import { addMapCookieRule, trackPath, type MapCookieRule as Rule } from "../routing/context";
 import { currentPage } from "../routing/switch";
 
