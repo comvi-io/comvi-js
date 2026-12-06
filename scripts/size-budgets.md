@@ -3470,14 +3470,13 @@ when the hooks stopped loading a namespace on demand through React's `use()` (th
 `getI18n()` call loaded): 7,154 B (15,311 B min); then with the longer two-locale message, which
 names what a request can do: 7,216 B (15,490 B min); then with every read checked against a
 switched instance and resolved per namespace, a per-call `ns` too: 7,325 B (15,958 B min), budget
-`ceil(7,325 × 1.05)` = 7,692. Then with the hooks fed by `getI18n({ locale, bind: true })` only (the
+`ceil(7,325 × 1.05)` = 7,692. Then with the hooks fed by a binding call only (the
 binding's errors worded in the hooks' module, the rejection short): 7,294 B (15,917 B min), budget
 `ceil(7,294 × 1.05)` = 7,659; `fw-next-server-default-loader` measured 6,541 B in that sweep (the
 binding option and its short rejection; numbers not edited). Then with the fixture binding
-(`getI18n({ locale: "en", bind: true })`: the path a page renders; before, it measured a plain call)
+(the path a page renders; before, it measured a plain call)
 and a kept translator checked against the active render: 7,401 B (16,194 B min), budget
-`ceil(7,401 × 1.05)` = 7,772; `fw-next-server-default-loader` 6,566 B in that sweep (the stricter
-`bind` / `locale` check; 270 B of it is the binding path, which the plain call's module imports). `fw-next-server-default-loader` measured 6,426 B in that sweep (the
+`ceil(7,401 × 1.05)` = 7,772; `fw-next-server-default-loader` 6,566 B in that sweep. `fw-next-server-default-loader` measured 6,426 B in that sweep (the
 request record keeps the helper's namespaces and the instances' locale; its numbers not edited); every other
 row of that sweep is as listed below.
 
@@ -3490,3 +3489,7 @@ moved into `@comvi/core/internal`, shared with the server `<T>`), `fw-next-clien
 gzip with the core's `internal` module: `fw-solid-default` 6,344 → 6,340, `fw-svelte-full-composite`
 9,682 → 9,678, `fw-vue-default` 6,212 → 6,213, `fw-vue-full-composite` 9,019 → 9,021. Every row is
 within its budget.
+Then with the binding as a method of the helper, `getI18n.bindServerHooks({ locale, ns? })` (no
+option on `getI18n()`): 7,443 B (16,311 B min), budget `ceil(7,443 × 1.05)` = 7,816. `fw-next-server-default-loader`
+measured 6,583 B in that sweep (6,285 at `7f58b7ac`): the helper carries the method and the
+request record it writes, which the plain call's module defines (numbers not edited).
