@@ -32,10 +32,9 @@
 
 ---
 
-Comvi i18n renders translated text from a catalog in your source or from the
-[Comvi platform](https://comvi.io) over a CDN. Install the package for your framework, create one
-i18n instance and call `t()` in components. `@comvi/next` and `@comvi/nuxt` also route by
-locale: a locale prefix in the URL (`/de/about`), translated pathnames (`/de/ueber-uns`), detection
+Comvi i18n renders translated text from a catalog in your source or one it loads on demand.
+Install the package for your framework, create one i18n instance and call `t()` in components.
+`@comvi/next` and `@comvi/nuxt` also route by locale: a locale prefix in the URL (`/de/about`), translated pathnames (`/de/ueber-uns`), detection
 from the cookie and `Accept-Language`, a domain per locale, and canonical and hreflang links; each
 package's README shows how. Coming from 0.7: [MIGRATION.md](MIGRATION.md).
 
@@ -125,19 +124,22 @@ a `loader` for catalogs that arrive later, and `plugins` for locale detection an
 editor. What you never import never enters your bundle. What the library does not do is listed on
 [Limitations](https://comvi.io/docs/i18n/limitations).
 
-## Connect to Comvi
+## Load catalogs
 
-The CDN loader is `cdn()`, from your framework's package (vanilla: `@comvi/core/cdn`). Pass it as
-the instance's `loader`, in `src/main.tsx`:
+A catalog that arrives later comes from the instance's `loader`, in `src/main.tsx`:
 
-```tsx title="src/main.tsx" check=group=connect-comvi-react-1
+```tsx title="src/main.tsx" check=group=load-catalogs-react-1
 import { createRoot } from "react-dom/client";
-import { createI18n, I18nProvider, cdn, useI18n } from "@comvi/react";
+import { createI18n, I18nProvider, useI18n } from "@comvi/react";
 
 const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
-  loader: cdn("https://cdn.comvi.io/<project-token>"),
+  loader: (locale, ns) =>
+    (ns === "default"
+      ? import(`./locales/${locale}.json`)
+      : import(`./locales/${ns}/${locale}.json`)
+    ).then((module) => module.default),
 });
 
 function App() {
@@ -152,16 +154,18 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-`cdn(url)` fetches each locale's catalog from the CDN when the instance needs it, and `loading` is
-what the provider renders until a catalog is usable or the initial loads have all failed. The CDN
-URL comes from **Settings → Content Deploy** in the Comvi project; the walkthrough is
-[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). A server that renders per request
-passes one `createCatalogStore()` to every instance's loader (`cdn(url, { store })`), so requests
-share the fetched catalogs.
+The loader receives a locale and a namespace and returns that catalog when the instance needs it,
+and `loading` is what the provider renders until a catalog is usable or the initial loads have all
+failed. For JSON files on a server or a CDN, `cdn(url)` from your framework's package (vanilla:
+`@comvi/core/cdn`) fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). A server that
+renders per request passes one `createCatalogStore()` to every instance's loader
+(`cdn(url, { store })`), so requests share the fetched catalogs. The Comvi platform serves its
+catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
 
-Do not add `messages` for a catalog the loader should fetch. An inline catalog switches off
+Do not add `messages` for a catalog the loader should load. An inline catalog switches off
 loading for its pair of locale and namespace: with `messages: { en }` beside this loader, `en`
-is never fetched for the `default` namespace, while the other namespaces of `en` and every other
+is never loaded for the `default` namespace, while the other namespaces of `en` and every other
 locale still are. To bundle a catalog for when the CDN does not answer, pass
 `cdn(url, { fallback: { en: () => catalog } })`. It is a bundled copy, not a base the CDN lays over:
 while the CDN answers, a key that only the copy has renders as a key
@@ -171,7 +175,7 @@ while the CDN answers, a key that only the copy has renders as a key
 
 | Package                                      | What it does                                                                     | Docs                                                                      |
 | -------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`@comvi/core/cdn`](packages/core)           | Load catalogs from the Comvi CDN, with a bundled copy                            | [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)              |
+| [`@comvi/core/cdn`](packages/core)           | Load JSON catalogs from any URL, with a bundled copy                             | [Load translations](https://comvi.io/docs/i18n/loading-translations)      |
 | [`@comvi/core/plugins`](packages/core)       | Detect the locale from query, cookie, storage, browser, and remember a switch    | [Plugins API](https://comvi.io/docs/i18n/api/core-plugins)                |
 | [`@comvi/core/format`](packages/core)        | Format numbers, currency, dates, lists and relative time for the locale          | [Formatting](https://comvi.io/docs/i18n/formatting)                       |
 | [`@comvi/editor`](packages/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |

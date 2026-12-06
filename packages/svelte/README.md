@@ -154,18 +154,18 @@ Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# 
 `t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
 and `selectordinal` work the same way; `#` is the number in the locale's format.
 
-## Load your own catalogs
+## Load catalogs
 
 ```ts title="src/i18n.ts"
 import { createI18n } from "@comvi/svelte";
 
 export const i18n = createI18n({
   locale: "en",
-  loader: async (locale, ns) =>
+  loader: (locale, ns) =>
     (ns === "default"
-      ? await import(`./locales/${locale}.json`)
-      : await import(`./locales/${ns}/${locale}.json`)
-    ).default,
+      ? import(`./locales/${locale}.json`)
+      : import(`./locales/${ns}/${locale}.json`)
+    ).then((module) => module.default),
 });
 ```
 
@@ -176,10 +176,14 @@ The loader receives `(locale, ns, signal)` and returns the catalog itself: retur
 `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
 the others, as the type generator reads them.
 
-## Load from Comvi
+For JSON files on a server or a CDN, `cdn(url)` from `@comvi/svelte` fetches `<url>/<locale>.json`
+and `<url>/<ns>/<locale>.json`
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
+platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
 
-`cdn()` from `@comvi/svelte` is a `loader` that reads the catalogs your Comvi project published to
-its CDN. Nothing gates the first paint: mount the app after `i18n.ready` resolves
+## First paint
+
+With a `loader`, nothing gates the first paint: mount the app after `i18n.ready` resolves
 (`i18n.ready.then(() => mount(App, { target: document.body }))`), or branch on `isReady` in the root
 component.
 
@@ -188,8 +192,8 @@ component.
 An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
 locale and namespace, and for nothing else: the loader is never asked for that pair, while other
 namespaces of that locale and the same namespace in other locales still load. So do not inline a
-catalog the CDN should serve. For a bundled catalog that is used when the CDN does not answer, pass
-`fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
+catalog the loader should load. For a bundled catalog that is used when the CDN does not answer, pass
+`cdn()` a `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
 ([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ### Report errors with `onError`
@@ -205,7 +209,7 @@ import { createI18n, cdn } from "@comvi/svelte";
 
 export const i18n = createI18n({
   locale: "en",
-  loader: cdn("https://cdn.comvi.io/<project-token>", {
+  loader: cdn("https://cdn.example.com/i18n", {
     // keys: "<locale>", or "<locale>:<namespace>"
     fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
   }),
@@ -287,12 +291,14 @@ and the loader is asked for nothing the server sent.
 In SvelteKit the options live in one module that the server `load` and the layout share:
 
 ```ts title="src/lib/i18n.ts" check=group=svelte-kit
-import { cdn } from "@comvi/svelte";
-
 export const options = {
   fallbackLocale: "en",
   timeZone: "UTC",
-  loader: cdn("https://cdn.comvi.io/<project-token>"),
+  loader: (locale: string, ns: string) =>
+    (ns === "default"
+      ? import(`../locales/${locale}.json`)
+      : import(`../locales/${ns}/${locale}.json`)
+    ).then((module) => module.default),
 };
 ```
 

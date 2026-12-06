@@ -83,27 +83,16 @@ export const getI18n = createGetI18n({
 
 The browser instance's own functions — its `onError`, `plugins`, `loader` and `missing`, apart from
 the server's above — go into `<I18nClientOptions>` in a `"use client"` module,
-`src/i18n/client.tsx` (a hook may compute them there):
-
-```tsx title="src/i18n/client.tsx" check=group=next-1
-"use client";
-import { I18nClientOptions, devtools } from "@comvi/next";
-
-export function ClientOptions({ children }: { children: React.ReactNode }) {
-  return <I18nClientOptions plugins={[devtools()]}>{children}</I18nClientOptions>;
-}
-```
-
-`devtools()` is the hook of the in-context editor: it loads the editor only when the browser
-extension asks, so it can stay in the deployed app. An app that does not want it in production adds
-it under `process.env.NODE_ENV === "development"`.
+rendered above the outermost `<I18nProvider>` (a hook may compute them there). With a Comvi
+project, `devtools()` in its `plugins` is the hook of the
+[in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
+only when the browser extension asks, so it can stay in the deployed app.
 
 The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`:
 
 ```tsx title="src/app/[locale]/layout.tsx" check=group=next-1
 import { I18nProvider } from "@comvi/next";
 import { getI18n } from "@/i18n/server";
-import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 
 // Every locale's pages are prerendered (required under `cacheComponents`, which create-next-app 16 turns on).
@@ -120,11 +109,9 @@ export default async function Layout(props: {
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <ClientOptions>
-          <I18nProvider i18n={i18n} routing={routing}>
-            {props.children}
-          </I18nProvider>
-        </ClientOptions>
+        <I18nProvider i18n={i18n} routing={routing}>
+          {props.children}
+        </I18nProvider>
       </body>
     </html>
   );
@@ -192,7 +179,7 @@ renders at once, and a namespace still loading shows its own placeholder through
 under it as written: its `[locale]` layout lists the locales with `generateStaticParams`, as Next
 requires of a root parameter. A `cdn()` loader also needs the `next: { revalidate }` option, or
 `next build` fails with "uncached or runtime data during prerendering"
-([Load from Comvi](#load-from-comvi)).
+([Load catalogs](#load-catalogs)).
 
 A server-rendered relative time is the request's time. The request's instance takes that clock
 from `performance` (`timeOrigin + now()`), not `Date.now()`, which a prerender under
@@ -369,25 +356,27 @@ of the `namespaces` array. A name held in a `string` passes `load()`, `add()`, `
 calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `getI18n<"shop">(options)`.
 A wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns.
 
-## Load from Comvi
+## Load catalogs
 
-`cdn()` from `@comvi/next` is a `loader` that reads the catalogs your Comvi project published to
-its CDN.
+The loader in Setup imports the catalogs bundled with the app. For JSON files on a server or a CDN,
+`cdn(url)` from `@comvi/next` fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
+platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
 
 ### `messages` beside `loader`
 
 An inline catalog (`messages`, or `add()` on an instance) switches off loading for its own pair of
 locale and namespace, and for nothing else: the loader is never asked for that pair, while other
 namespaces of that locale and the same namespace in other locales still load. So do not inline a
-catalog the CDN should serve. For a bundled catalog that is used when the CDN does not answer, pass
-`fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
+catalog the loader should load. For a bundled catalog that is used when the CDN does not answer, pass
+`cdn()` a `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
 ([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ```ts check=group=next-1
-// In src/i18n/server.ts, the CDN loader in place of the import() one:
+// In src/i18n/server.ts, a cdn() loader in place of the import() one:
 import { cdn } from "@comvi/next";
 
-export const loader = cdn("https://cdn.comvi.io/<project-token>", {
+export const loader = cdn("https://cdn.example.com/i18n", {
   // Next's fetch cache: ask the CDN again after 60 seconds.
   next: { revalidate: 60 },
   // keys: "<locale>", or "<locale>:<namespace>"

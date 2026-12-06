@@ -167,7 +167,7 @@ Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# 
 `t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
 and `selectordinal` work the same way; `#` is the number in the locale's format.
 
-## Load your own catalogs
+## Load catalogs
 
 From here on the instance is in its own module: delete `createI18n(…)` from `src/index.tsx` and
 import the instance there, `import { i18n } from "./i18n";`.
@@ -177,11 +177,11 @@ import { createI18n } from "@comvi/solid";
 
 export const i18n = createI18n({
   locale: "en",
-  loader: async (locale, ns) =>
+  loader: (locale, ns) =>
     (ns === "default"
-      ? await import(`./locales/${locale}.json`)
-      : await import(`./locales/${ns}/${locale}.json`)
-    ).default,
+      ? import(`./locales/${locale}.json`)
+      : import(`./locales/${ns}/${locale}.json`)
+    ).then((module) => module.default),
 });
 ```
 
@@ -192,10 +192,14 @@ The loader receives `(locale, ns, signal)` and returns the catalog itself: retur
 `src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
 the others, as the type generator reads them.
 
-## Load from Comvi
+For JSON files on a server or a CDN, `cdn(url)` from `@comvi/solid` fetches `<url>/<locale>.json`
+and `<url>/<ns>/<locale>.json`
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
+platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
 
-`cdn()` from `@comvi/solid` is a `loader` that reads the catalogs your Comvi project published to
-its CDN. Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
+## First paint
+
+Pass `loading` to `<I18nProvider>` to paint a placeholder until a catalog is usable or the
 initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>`). With
 `detect()`, or any plugin that switches the locale at creation, it also waits until the detected
 locale's catalogs are in or have failed: the
@@ -206,8 +210,8 @@ first paint is in the detected locale, or, when its load failed, in the `locale`
 An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
 locale and namespace, and for nothing else: the loader is never asked for that pair, while other
 namespaces of that locale and the same namespace in other locales still load. So do not inline a
-catalog the CDN should serve. For a bundled catalog that is used when the CDN does not answer, pass
-`fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
+catalog the loader should load. For a bundled catalog that is used when the CDN does not answer, pass
+`cdn()` a `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
 ([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ### Report errors with `onError`
@@ -223,7 +227,7 @@ import { createI18n, cdn } from "@comvi/solid";
 
 export const i18n = createI18n({
   locale: "en",
-  loader: cdn("https://cdn.comvi.io/<project-token>", {
+  loader: cdn("https://cdn.example.com/i18n", {
     // keys: "<locale>", or "<locale>:<namespace>"
     fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
   }),

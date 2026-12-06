@@ -63,7 +63,7 @@ nested (`{ account: { title } }`); both are the key `account.title`. A key with 
 locale or its fallback locales renders the key. `onError` receives `missing_key` for it once a
 catalog of its namespace is in place and, with a `loader`, no catalog the read looks in is still
 loading or was never requested ([Errors](https://comvi.io/docs/i18n/errors)). Without a `loader`
-the instance makes no request, so this file runs with no Comvi project and no account.
+the instance makes no request.
 
 ## Write messages
 
@@ -185,7 +185,7 @@ once `uk` is on screen: a refused switch resolves with an `Error`. An overtaken 
 `undefined`. Read `i18n.locale` to see which locale is on screen.
 `t()` and `has()` only read: they never start a request.
 
-## Load from Comvi
+## Load from a server or CDN
 
 ```ts title="src/i18n.ts" check=group=core-3
 import { createI18n } from "@comvi/core";
@@ -194,19 +194,23 @@ import { cdn } from "@comvi/core/cdn";
 export const i18n = createI18n({
   locale: "en",
   fallbackLocale: "en",
-  loader: cdn("https://cdn.comvi.io/<project-token>", {
+  loader: cdn("https://cdn.example.com/i18n", {
     fallback: { en: () => import("./locales/en.json").then((module) => module.default) },
   }),
 });
 ```
 
 `cdn(base)` fetches `<base>/<locale>.json` for the `default` namespace and
-`<base>/<ns>/<locale>.json` for the others. The URL comes from **Settings → Content Deploy** in
-the Comvi project; the walkthrough is [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi).
+`<base>/<ns>/<locale>.json` for the others, from any server or CDN
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)).
 `fallback` is a bundled copy for when the CDN does not answer, keyed by `"<locale>"` or
 `"<locale>:<ns>"`. It is not a base the CDN lays over: while the CDN answers, a key that only the
 copy has renders as a key. A server that creates an instance per request passes one
 `createCatalogStore()` to every loader (`cdn(base, { store })`), so the requests share one fetch.
+
+The Comvi platform serves its catalogs in this layout, and `api(base, { key })` reads them from its
+API with a project API key, for a server or a script
+([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
 
 Do not put `messages` beside `loader` for the same catalog. An inline catalog switches off loading
 for its pair of locale and namespace: with `messages: { en }`, the loader is never called for

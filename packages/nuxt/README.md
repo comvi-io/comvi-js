@@ -222,10 +222,14 @@ is for a busy indicator next to text that stays on screen, or for waiting before
 `i18n.ready` is something else: a promise that resolves when the loads in flight have settled, the
 failed ones too.
 
-## Load from Comvi
+## Load catalogs
 
-`cdn()` from `@comvi/nuxt/i18n` is a `loader` that reads the catalogs your Comvi project published
-to its CDN. On the server every request has its own instance, and without a `store` each one
+The loader in Setup imports the catalogs bundled with the app. For JSON files on a server or a CDN,
+`cdn(url)` from `@comvi/nuxt/i18n` fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
+([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
+platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
+
+On the server every request has its own instance, and without a `store` each `cdn()` loader
 fetches its catalogs again: make one store above the factory (`const store = createCatalogStore()`)
 and pass it, `cdn(url, { store, fallback })`. A stored catalog is answered for 60 s without a
 request, then revalidated behind the answer.
@@ -235,8 +239,8 @@ request, then revalidated behind the answer.
 An inline catalog (`comvi.messages` in `nuxt.config.ts`, or `add()`) switches off loading for its
 own pair of locale and namespace, and for nothing else: the loader is never asked for that pair,
 while other namespaces of that locale and the same namespace in other locales still load. So do not
-inline a catalog the CDN should serve. For a bundled catalog that is used when the CDN does not
-answer, pass `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
+inline a catalog the loader should load. For a bundled catalog that is used when the CDN does not
+answer, pass `cdn()` a `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
 ([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ### Report errors with `onError`
@@ -253,7 +257,7 @@ import { cdn, createCatalogStore, defineI18nOptions } from "@comvi/nuxt/i18n";
 const store = createCatalogStore();
 
 export default defineI18nOptions(() => ({
-  loader: cdn("https://cdn.comvi.io/<project-token>", {
+  loader: cdn("https://cdn.example.com/i18n", {
     store,
     // keys: "<locale>", or "<locale>:<namespace>"
     fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
@@ -273,7 +277,7 @@ as a page, and without the header the module cannot tell a catalog request from 
 page render calls the loader, which requests the URL again, and the server render nests without
 end. With
 it, the module answers a request that no server route answers with a 404, and the load fails with
-`load_failed`. A loader that reads an outside URL, such as the CDN, does not send it. The header is
+`load_failed`. A loader that reads an outside URL, such as a CDN, does not send it. The header is
 reserved: a request that carries it to a server-rendered page URL gets a 404
 ([limit](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header)).
 
