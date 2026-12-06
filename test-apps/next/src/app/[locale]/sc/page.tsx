@@ -43,7 +43,7 @@ export default async function ServerHooksPage({ params }: { params: Promise<{ lo
   const { locale } = await params;
   // Names the locale for every useI18n(), useLocale() and <T> this page renders, and loads
   // `account` beside `default`: the server hooks read only what a getI18n() call loaded.
-  await getI18n({ locale, ns: ["default", "account"] });
+  await getI18n({ locale, ns: ["default", "account"], bind: true });
   return (
     <section>
       <SyncTitle />
@@ -66,6 +66,9 @@ export default async function ServerHooksPage({ params }: { params: Promise<{ lo
       {/* The page that forgot getI18n(), reached by a client navigation. */}
       <Link href="/sc-late" prefetch={false} data-testid="to-sc-late">
         late
+      </Link>
+      <Link href="/sc-wrong" prefetch={false} data-testid="to-sc-wrong">
+        wrong
       </Link>
     </section>
   );

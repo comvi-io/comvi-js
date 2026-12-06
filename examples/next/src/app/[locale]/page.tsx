@@ -6,8 +6,8 @@ import { StartGreeting } from "./StartGreeting";
 /** The whole integration on one screen: a title, a switcher, one translated line. */
 export default async function StartPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  // A Server Component has no hooks: `getI18n({ locale })` returns a `t` bound
-  // to this request's locale.
+  // An async Server Component reads with `getI18n({ locale })`: it returns a `t`
+  // bound to this request's locale.
   const { t } = await getI18n({ locale });
 
   return (

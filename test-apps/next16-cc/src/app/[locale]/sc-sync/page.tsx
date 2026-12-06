@@ -9,7 +9,7 @@ function Title() {
 
 // A page that is not async names its locale with use(getI18n(...)).
 export default function Page(props: { params: Promise<{ locale: string }> }) {
-  use(getI18n({ locale: use(props.params).locale }));
+  use(getI18n({ locale: use(props.params).locale, bind: true }));
   return (
     <main>
       <Title />

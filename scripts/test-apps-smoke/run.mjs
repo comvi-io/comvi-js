@@ -107,10 +107,10 @@ const D1M_ENV = { NEXT_PUBLIC_COMVI_E2E_D1M: "1", NEXT_PUBLIC_COMVI_E2E_D1_PORT:
  * as the server's log and `next build` print them.
  */
 const NO_CALL_MESSAGE =
-  "in a Server Component reads the locale of this request's getI18n() call, and none has run before this component";
+  "in a Server Component renders the locale bound by getI18n({ locale, bind: true }), and nothing has bound one before this component";
 const NOT_LOADED_MESSAGE =
-  '`useI18n("account")` in a Server Component: no getI18n() call of this request has loaded the namespace "account"';
-const USE_CACHE_MESSAGE = 'In a "use cache" function, call it in that function';
+  '`useI18n("account")` in a Server Component: no binding call of this request has loaded the namespace "account"';
+const USE_CACHE_MESSAGE = 'In a "use cache" function, bind in that function';
 
 /**
  * Lot D1 fix round 5: the prerendered routes of a build (`prerender-manifest.json`). The domains

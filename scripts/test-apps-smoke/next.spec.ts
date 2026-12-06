@@ -66,6 +66,16 @@ const testText = (html: string, id: string) =>
   new RegExp(`data-testid="${id}"[^>]*>([^<]*)`).exec(markup(html))?.[1];
 const browserAsked = async () => (await mock.log()).filter((e) => e.from === "browser");
 
+/**
+ * An error a scenario saw on Next's error page, by its digest: the runner finds the same digest
+ * under `message` in the server's log (`server-errors.json`, appended per scenario).
+ */
+const seenError = (digest: string, message: string) => {
+  const file = path.join(env("E2E_OUTPUT_DIR"), "server-errors.json");
+  const seen = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+  fs.writeFileSync(file, JSON.stringify([...seen, { digest, message }]));
+};
+
 const UK = catalog("uk");
 const UK_ADMIN = catalog("uk", "admin");
 const EN_ADMIN = catalog("en", "admin");
@@ -1510,10 +1520,7 @@ test("14c: a page that forgot getI18n(): a full load reads the layout's call (an
   const digest = /\d+/.exec((await shown.textContent())!)![0];
   // The runner finds this digest under the Comvi message in the server's log: the error of
   // this navigation, not one any other check provoked.
-  fs.writeFileSync(
-    path.join(env("E2E_OUTPUT_DIR"), "server-errors.json"),
-    JSON.stringify([{ digest, message: "and none has run before this component" }]),
-  );
+  seenError(digest, "and nothing has bound one before this component");
   // The failed navigation's own console errors are this test's subject.
   errors.length = 0;
 });
@@ -1527,7 +1534,7 @@ test("14d: an async Server Component that reads, before its first await, a names
   await response.body();
 });
 
-test("14e: a not-found boundary is a scope of its own: with its own getI18n() the server hooks render its locale", async ({
+test("14e: a not-found boundary is a scope of its own: it reads with the t of its own getI18n(), in its locale", async ({
   page,
   errors,
 }) => {
@@ -1562,4 +1569,46 @@ test("14f: overlapping streamed requests in two locales: every response reads th
     expect(bodies[i], `request ${i} (${locale})`).toContain(`data-testid="sc-stream">${own}`);
     expect(bodies[i]).not.toContain(other);
   });
+});
+
+test("14g: the wrong-locale sequence: a preview's getI18n({ locale: \"en\" }) never sets the hooks' locale; a full load renders the layout's binding (uk), a client navigation throws", async ({
+  page,
+  request,
+  errors,
+}) => {
+  const html = await (await request.get("/uk/sc-wrong")).text();
+  expect(testText(html, "sc-wrong-preview")).toBe(
+    catalog("en")["home.intro"].replace("{name}", "Preview"),
+  );
+  // Late: the layout's binding (uk) has run on a full load. Never the preview's English.
+  expect(testText(html, "sc-wrong")).toBe(intro("Wrong"));
+  await page.goto("/uk/sc");
+  await hydrated(page);
+  await text(page, "to-sc-wrong").click();
+  const shown = page.getByText(/^(Digest: |ERROR )\d+$/);
+  await expect(shown).toBeVisible();
+  await expect(text(page, "sc-wrong")).toHaveCount(0);
+  // this navigation's error is the missing binding, not any error of the run
+  seenError(
+    /\d+/.exec((await shown.textContent())!)![0],
+    "and nothing has bound one before this component",
+  );
+  expect(await page.content()).not.toContain(
+    catalog("en")["home.intro"].replace("{name}", "Wrong"),
+  );
+  errors.length = 0;
+});
+
+test("14h: plain getI18n() calls of other locales beside the bound hooks: a preview, a switcher's labels, generateMetadata", async ({
+  request,
+}) => {
+  const html = await (await request.get("/uk/sc-preview")).text();
+  expect(testText(html, "sc-preview-bound")).toBe(`uk ${intro("Bound")}`);
+  expect(testText(html, "sc-preview-en")).toBe(
+    catalog("en")["home.intro"].replace("{name}", "Preview"),
+  );
+  expect(testText(html, "sc-preview-switcher")).toContain(
+    catalog("en")["home.intro"].replace("{name}", "en"),
+  );
+  expect(html).toContain(`<title>${catalog("en")["home.intro"].replace("{name}", "Meta")}</title>`);
 });

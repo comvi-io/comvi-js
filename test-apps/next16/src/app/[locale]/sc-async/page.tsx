@@ -13,6 +13,6 @@ async function AsyncAccount() {
 
 export default async function AsyncNsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  await getI18n({ locale });
+  await getI18n({ locale, bind: true });
   return <AsyncAccount />;
 }
