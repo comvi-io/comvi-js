@@ -36,8 +36,17 @@ export type ClientI18nProviderProps = ReactI18nProviderProps & { i18n: NotServer
  * other's keys, so a spread of the wrong combination does not compile.
  */
 export type I18nProviderProps =
-  | (ServerI18nProviderProps & { loading?: never; suspense?: never; routing?: never })
-  | (ClientI18nProviderProps & { routing?: never });
+  | (ServerI18nProviderProps & { loading?: never; suspense?: never } & NoRouting)
+  | (ClientI18nProviderProps & NoRouting);
+
+/** Neither provider of this root takes `routing`. */
+interface NoRouting {
+  /**
+   * @deprecated The routed `<I18nProvider>` is `@comvi/next/navigation`'s:
+   * `import { I18nProvider } from "@comvi/next/navigation"`.
+   */
+  routing?: never;
+}
 
 /**
  * Hands the i18n instance to the components below it. In a Server Component it takes the
