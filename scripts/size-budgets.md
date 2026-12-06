@@ -3671,3 +3671,15 @@ Measured against `00f2ff34`, three ceilings rise:
 | `fw-next-plugin-node`    |                16,955 |      17,381 | Selects the light core and aliases it; adds the table guard and the app-directory lookup; writes the build module without the map |
 | `fw-next-client-map`     |                10,932 |      10,945 | The off-origin href rule (`pathIn`) in the link helper; the routing-core seam                                                     |
 | `fw-next-client-domains` |                12,197 |      12,281 | The off-origin href rule (`pathIn`) in the link helper; the routing-core seam                                                     |
+
+## 2026-12-06 — review fixes 2 (`feat/next-routing-light-core`), Node v24.22.1
+
+The second review fixed four things: it checks each href's effective URL last, makes the
+prefix-only core throw `COMVI_PREFIX_CORE_TABLE` for a mapped routing, takes the app directory
+from the `next` command first, and judges the switch cookie on its destination. Two rows moved,
+and both ceilings are now above the ones the owner approved, so the owner must sign them off.
+
+| Row                      | Baseline | Measured | Budget before | Budget | Cause                                                                                                                |
+| ------------------------ | -------: | -------: | ------------: | -----: | -------------------------------------------------------------------------------------------------------------------- |
+| `fw-next-plugin-node`    |   16,553 |   16,776 |        17,381 | 17,615 | The app directory comes from the `next` command: value flags are skipped, and the directory reaches worker processes |
+| `fw-next-client-domains` |   11,696 |   11,727 |        12,281 | 12,314 | Each href's effective URL is checked for a blocked scheme last                                                       |
