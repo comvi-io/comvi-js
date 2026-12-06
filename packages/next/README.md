@@ -274,12 +274,15 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale, 
 
 - **Bind in the page or layout component itself**, with that route's `[locale]` param, before it
   returns its elements: never in `generateMetadata`, a shared component or a parallel slot that
-  renders another locale. Nothing checks a binding against the URL; a binding of another locale
-  in the same render throws only when it comes second. `bind` needs `locale` (a type error
-  without it, and the call throws).
+  renders another locale. The hooks render only the bound locale, and the library cannot check
+  a binding against the URL: a binding of a locale that is not the route's, or one made outside
+  the page or layout, renders that locale (a binding of another locale in the same render throws
+  only when it comes second). A binding is `bind: true` with a `locale` string; without one, or
+  with any other `bind` than `true`, `false` or none, the call throws (before any request API is
+  read).
 - **Every page binds**, even when its layout does: Next.js renders a page and its layout
   independently, and a client navigation renders the page without its layout. A page that does
-  not bind never renders another locale's text, but:
+  not bind renders its layout's binding or throws:
   - static: it builds through its layout's binding when that binding runs first (as when the page
     awaits its `params` before it renders), which is an order, not a rule; one whose component
     renders before that binding fails `next build`;
@@ -299,9 +302,11 @@ A page that is not async calls `use(getI18n({ locale: use(props.params).locale, 
   catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
   after a failed load with no fallback catalog: then, as in the browser, `t` renders the key.
   `setLocale()` throws synchronously (it returns no promise there): navigate to switch the
-  locale. A `setLocale()` on the bound instance, through any handle (a plain `getI18n()` call of
-  the same locale and namespaces returns the same instance), makes every later read throw,
-  including a `t` kept from the hook. `i18n` is the instance itself: its `i18n.t()`, `add()` and
+  locale; a component shared with the client must not call it during a server render. While a
+  bound instance's locale differs from the binding (a `setLocale()` through any handle: a plain
+  `getI18n()` call of the same locale and namespaces returns the same instance), every read
+  throws, a `t` kept from the hook included; once it is switched back, reads render again. A `t`
+  kept past its render (a module-level callback) throws in any other render. `i18n` is the instance itself: its `i18n.t()`, `add()` and
   `load()` are not checked by the hooks, and a per-call `locale` or the fallback chain renders
   another language on purpose, as in the browser.
 - **Only what a binding call loaded.** The hook's namespace, `<T ns>` and a per-call
