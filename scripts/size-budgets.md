@@ -3496,3 +3496,35 @@ request record it writes, which the plain call's module defines (numbers not edi
 Final, with the two-binding message that names a plain `getI18n({ locale })` call: 7,470 B
 (16,365 B min), budget `ceil(7,470 × 1.05)` = 7,844, measured on the committed fixture (it binds
 with `getI18n.bindServerHooks({ locale: "en" })`); `fw-next-server-default-loader` 6,583 B.
+
+## 2026-12-06 — lot 2 of the Next routing bundle (`feat/next-routing-navigation`), Node v24.22.1
+
+One `node scripts/size-check.mjs` sweep after the routing opt-ins (O10: `<MapCookieRule/>` and
+`<CanonicalPath/>` reached only when the app imports them), the production error codes (O6: the
+pathnames engine's and `router_options`' development detail dropped) and the option schema's pure
+`oneOf` calls (a bundle that never checks options drops the table). Rows re-baselined, gzip
+baseline → measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                               | Baseline | Measured | Budget before | Budget |
+| --------------------------------- | -------: | -------: | ------------: | -----: |
+| `fw-next-client-map`              |   12,315 |   11,442 |        12,931 | 12,015 |
+| `fw-next-client-domains`          |   14,484 |   13,621 |        15,209 | 14,303 |
+| `fw-next-plugin-node`             |   14,923 |   14,358 |        15,670 | 15,076 |
+| `fw-next-middleware-edge`         |    6,589 |    6,050 |         6,919 |  6,353 |
+| `fw-next-middleware-edge-plugins` |    7,765 |    7,223 |         8,154 |  7,585 |
+| `fw-next-proxy-node`              |   11,924 |   11,867 |        12,521 | 12,461 |
+| `fw-nuxt-client`                  |   15,439 |   14,941 |        16,211 | 15,689 |
+| `fw-nuxt-client-map`              |   19,491 |   18,863 |        20,466 | 19,807 |
+| `fw-nuxt-client-domains`          |   20,334 |   19,733 |        21,351 | 20,720 |
+| `fw-nuxt-client-domains-nomap`    |   16,382 |   15,895 |        17,202 | 16,690 |
+| `fw-nuxt-server`                  |   15,955 |   15,470 |        16,753 | 16,244 |
+| `fw-nuxt-server-map`              |   20,032 |   19,395 |        21,034 | 20,365 |
+| `fw-nuxt-server-domains`          |   21,542 |   20,895 |        22,620 | 21,940 |
+| `fw-nuxt-server-domains-nomap`    |   18,584 |   18,117 |        19,514 | 19,023 |
+
+`fw-next-client-domains` also gains `absentText: ["replaceState"]`: the canonical replace is
+`<CanonicalPath/>`'s, so a page that only imports `<Link>` from `@comvi/next/navigation` must not
+ship it (seen failing with `CanonicalPath` imported by the fixture). Moved but not re-baselined:
+`fw-nuxt-module` 34,966 → 35,017 (the Node module, within its budget; a ceiling is never raised
+here) and `fw-next-server-default-loader` 6,581 (6,583 in the 2026-12-06 server hooks sweep: base
+drift, its graph has no routing code).
