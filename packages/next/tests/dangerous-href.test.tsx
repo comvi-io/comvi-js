@@ -114,3 +114,99 @@ describe("a dangerous protocol in the effective URL", () => {
     expect(url).toBe("/de/search?q=javascript:x");
   });
 });
+
+/**
+ * An href without an origin that a browser reads as `//host` (protocol-relative): a URL parser
+ * drops leading C0 controls and spaces, ignores tabs and newlines, and reads `\` as `/`. Such an
+ * href is a path of this app, cleaned to one local path; only a string written `//host` is the
+ * external URL of the contract. An object without `protocol`, `host` or `hostname` is never
+ * external, whatever its `pathname` or `slashes`.
+ */
+const OFF_ORIGIN: [string, Href, string, string][] = [
+  // name, href, URL in "en" (unprefixed), URL in "de"
+  ["a string of two backslashes", "\\\\evil.com", "/evil.com", "/de/evil.com"],
+  ["a string of a backslash and a slash", "\\/evil.com", "/evil.com", "/de/evil.com"],
+  ["a string with a leading space", " //evil.com", "/evil.com", "/de/evil.com"],
+  ["a string with a leading tab and backslashes", "\t\\\\evil.com", "/evil.com", "/de/evil.com"],
+  // the tab and the later backslash are text after the first segment (`cleanPath`)
+  [
+    "a string with a tab between the backslashes",
+    "\\\t\\evil.com",
+    "/%09%5Cevil.com",
+    "/de/%09%5Cevil.com",
+  ],
+  ["a string of two backslashes, a query", "\\\\evil.com?a=1", "/evil.com?a=1", "/de/evil.com?a=1"],
+  ["an object whose pathname is //host", { pathname: "//evil.com" }, "/evil.com", "/de/evil.com"],
+  [
+    "an object whose pathname is \\\\host",
+    { pathname: "\\\\evil.com" },
+    "/evil.com",
+    "/de/evil.com",
+  ],
+  [
+    "an object whose pathname has a leading space",
+    { pathname: " //evil.com" },
+    "/evil.com",
+    "/de/evil.com",
+  ],
+  [
+    "an object whose pathname is //host, a query",
+    { pathname: "//evil.com", query: { a: "1" } },
+    "/evil.com?a=1",
+    "/de/evil.com?a=1",
+  ],
+  [
+    "an object with slashes and no origin",
+    { pathname: "/about", slashes: true } as Href,
+    "/about",
+    "/de/about",
+  ],
+];
+
+describe("an origin-less href a browser reads as //host → one local path", () => {
+  it.each(OFF_ORIGIN)("<Link>: %s → the local path", (_, href, en) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    render(
+      <Link href={href} data-testid="l">
+        x
+      </Link>,
+      { wrapper },
+    );
+
+    expect(screen.getByTestId("l").getAttribute("href")).toBe(en);
+  });
+
+  it.each(OFF_ORIGIN)("push and replace: %s → the local path", (_, href, en) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    router.push.mockClear();
+    router.replace.mockClear();
+    const { result } = renderHook(() => useLocalizedRouter(), { wrapper });
+
+    result.current.push(href);
+    result.current.replace(href);
+
+    expect(router.push.mock.calls.map((c) => c[0])).toEqual([en]);
+    expect(router.replace.mock.calls.map((c) => c[0])).toEqual([en]);
+  });
+
+  it.each(OFF_ORIGIN)(
+    'getPathname: %s, locale "de" → the prefixed local path',
+    (_, href, _en, de) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const getPathname = createGetPathname(defineRouting(MAP));
+
+      const url = getPathname({ href, locale: "de" });
+
+      expect(url).toBe(de);
+    },
+  );
+
+  it("a string written //host is the external URL of the contract, as written", () => {
+    const getPathname = createGetPathname(defineRouting(MAP));
+
+    const url = getPathname({ href: "//cdn.example.com/x", locale: "de" });
+
+    expect(url).toBe("//cdn.example.com/x");
+  });
+});

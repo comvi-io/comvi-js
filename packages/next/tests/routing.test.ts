@@ -205,11 +205,15 @@ describe("routing helpers", () => {
       });
     });
 
-    it("leaves a protocol-relative UrlObject pathname alone instead of prefixing it twice", () => {
+    it("a UrlObject without an origin whose pathname starts with // → a local path, cleaned and prefixed", () => {
+      // An object without protocol, host or hostname is never external: `//de/about` would be
+      // the host `de` (an open redirect). Cleaned like `/..//de/about`, then prefixed.
       expect(linkHref(ROUTING_DE_ONLY, { pathname: "//de/about" }, "de")).toEqual({
-        pathname: "//de/about",
+        pathname: "/de/de/about",
       });
-      // …matching the string href, which has always treated `//` as external.
+    });
+
+    it("a string written // → the external URL of the contract, as written", () => {
       expect(urlOf(ROUTING_DE_ONLY, "//de/about", "de")).toBe("//de/about");
     });
 

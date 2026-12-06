@@ -29,8 +29,10 @@ declare const __DEV__: boolean;
  *   the locale. A concrete path a key's pattern matches (`"/blog/hello"`) is that page too;
  * - an object `{ pathname: key, params?, query?, hash? }`: a bracketed key is a template filled
  *   with `params`. Next formats the object (`<Link>` hands it to Next's link);
- * - an external URL, a `?`/`#`-only or relative href, an object with an origin: passed through
- *   to Next as written. An href whose URL has a dangerous scheme (`javascript:`, `vbscript:`,
+ * - an external URL (a scheme, or a string written `//host`), a `?`/`#`-only or relative href, an
+ *   object with an origin: passed through to Next as written. An href a browser reads as
+ *   `//host` otherwise (`\\host`, a leading space) and an object without an origin whose
+ *   `pathname` starts with `//` are paths (`pathIn`), so never another origin. An href whose URL has a dangerous scheme (`javascript:`, `vbscript:`,
  *   `data:`: a string, an object's `href`, or the URL an object without an origin formats to)
  *   or an object whose protocol is not http(s) has no URL: the inert link, no navigation;
  * - a localized URL (a path whose first segment is a locale's prefix, `"/uk/posylky"`) is
@@ -50,6 +52,19 @@ export const isExternalHref = (href: string): boolean =>
  */
 const isDangerous = (url: string): boolean =>
   /^[\0-\x20]*(javascript|vbscript|data):/i.test(url.replace(/[\t\n\r]/g, ""));
+
+/**
+ * The path of an href without an origin, as a browser reads it (a URL parser drops leading C0
+ * controls and spaces, ignores tabs and newlines, and reads `\` as `/`): an href that starts with
+ * `/`, or one the browser reads as `//host` (`\\evil.com`, ` //evil.com`), which is a path too,
+ * so `cleanPath` makes it one local path (`/de/evil.com`), never another origin. `undefined`: a
+ * relative href. A string written `//host` is the contract's external URL; the caller decides.
+ */
+const pathIn = (href: string): string | undefined => {
+  if (href[0] === "/") return href;
+  const lead = href.replace(/^[\0-\x20]+/, "");
+  return /^[/\\]{2}/.test(lead.replace(/[\t\n\r]/g, "")) ? "/" + lead : undefined;
+};
 
 /** An object href without an origin whose URL (as Next formats it, or its `href`) is dangerous. */
 const isDangerousObject = (href: UrlObject): boolean =>
@@ -229,17 +244,20 @@ export function linkHref(
   const dest = destOf && destOf(locale, op);
   if (typeof href === "string") {
     if (isDangerous(href)) return "";
-    if (href[0] !== "/" || href[1] === "/") return href;
-    const end = href.search(/[?#]/);
-    const url = pathUrl(routing, end < 0 ? href : href.slice(0, end), locale, op, dest);
-    return url === undefined ? href : url && url + (end < 0 || op === 2 ? "" : href.slice(end));
+    const path = href.startsWith("//") ? undefined : pathIn(href);
+    if (path === undefined) return href;
+    const end = path.search(/[?#]/);
+    const url = pathUrl(routing, end < 0 ? path : path.slice(0, end), locale, op, dest);
+    return url === undefined ? path : url && url + (end < 0 || op === 2 ? "" : path.slice(end));
   }
   const { params, ...rest } = href as HrefObject;
   if (isExternalObject(href))
     return /^(https?:?)?$/i.test((href as UrlObject).protocol || "") ? rest : "";
   if (isDangerousObject(rest)) return "";
-  const pathname = rest.pathname;
-  if (typeof pathname !== "string" || pathname[0] !== "/" || pathname[1] === "/") return rest;
+  // Without an origin, `slashes` would only make the formatted URL protocol-relative.
+  delete (rest as UrlObject).slashes;
+  const pathname = typeof rest.pathname === "string" ? pathIn(rest.pathname) : undefined;
+  if (pathname === undefined) return rest;
   const url = pathUrl(routing, pathname, locale, op, dest, { params });
   if (url === undefined) return rest;
   if (!url) return "";

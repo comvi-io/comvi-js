@@ -38,3 +38,17 @@ describe("4. <LocaleParams> values that development rejects: the switch writes a
     expect(url).toBe(want);
   });
 });
+
+describe("an origin-less href a browser reads as //host: one local path (production)", () => {
+  it.each([
+    ["\\\\evil.com", "/de/evil.com"],
+    [" //evil.com", "/de/evil.com"],
+    [{ pathname: "//evil.com" }, "/de/evil.com"],
+    [{ pathname: "\\\\evil.com", query: { a: "1" } }, "/de/evil.com?a=1"],
+    [{ pathname: "/blog/[slug]", params: { slug: "x" }, slashes: true }, "/de/artikel/x"],
+  ])("href %j -> %j", (href, want) => {
+    const url = getPathname({ locale: "de", href: href as never });
+
+    expect(url).toBe(want);
+  });
+});

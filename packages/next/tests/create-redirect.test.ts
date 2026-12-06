@@ -158,3 +158,16 @@ describe("createRedirect", () => {
     );
   });
 });
+
+describe("createRedirect: an origin-less href a browser reads as //host", () => {
+  it.each([
+    ["\\\\evil.com", "/de/evil.com"],
+    [{ pathname: "//evil.com" }, "/de/evil.com"],
+  ])("href %j → one local path %j", (href, want) => {
+    const { redirect } = createRedirect(routing);
+
+    const call = target(() => redirect({ href: href as never, locale: "de" }));
+
+    expect(call![0]).toBe(want);
+  });
+});

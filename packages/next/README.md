@@ -634,8 +634,11 @@ canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
   query and hash): the page's path in the link's locale;
 - `{ pathname, params, query, hash }`: a `pathname` that is a key with brackets is a template
   (below); `query` and `hash` are written by Next.js (`{ q: "a b" }` is `?q=a+b`);
-- anything else goes to Next.js as written: an external URL, a relative href (`about`), an href
-  that does not start with `/`, and a URL that already has a locale's prefix (`/de/über-uns`).
+- anything else goes to Next.js as written: an external URL (a string with a scheme, or written
+  `//host`), a relative href (`about`), and a URL that already has a locale's prefix
+  (`/de/über-uns`). An href a browser would read as `//host` (`\\evil.com`, ` //evil.com`) and an
+  object without an origin whose `pathname` starts with `//` are paths: one local path
+  (`/de/evil.com`).
   A development build warns when that prefix is another locale's than the link's, and when a
   path is another locale's path of a page (`/über-uns` from English is prefixed as written).
 
@@ -1371,12 +1374,14 @@ argument; pass `{ locale }`.
   `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
   routing's own 404 that the cookie or `Accept-Language` decided carries
   `Cache-Control: private, no-store`.
-- **Untrusted paths.** An href that starts with one `/` is normalised to a same-origin path under
-  the locale's prefix in every link and redirect helper (`<Link>`, the router, `getPathname`,
-  `redirect`): `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`. An absolute
-  URL (`https://evil.com`) and a protocol-relative one (`//evil.com`) are external hrefs and go as
-  written, to the other site. Check untrusted input (a `?next=` parameter) before you pass it: one
-  leading `/`, not two, and a page you expect.
+- **Untrusted paths.** An href that starts with one `/`, one a browser reads as `//host`
+  (`\\evil.com`, a leading space), and an object without an origin whose `pathname` starts with
+  `/` are normalised to a same-origin path under the locale's prefix in every link and redirect
+  helper (`<Link>`, the router, `getPathname`, `redirect`):
+  `redirect({ href: "/..//evil.com", locale })` goes to `/de/evil.com`. A string absolute URL
+  (`https://evil.com`) or a string written protocol-relative (`//evil.com`) is an external href
+  and goes as written, to the other site. Check untrusted input (a `?next=` parameter) before you
+  pass it: one leading `/`, not two, and a page you expect.
 
 ## Troubleshooting
 
