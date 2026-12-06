@@ -3549,3 +3549,18 @@ client rows gain `absentText: ["optional_not_last"]`, the code of the engine's t
 `client/MapCookieRule`. Moved but not re-baselined: `fw-nuxt-module` 35,017 and
 `fw-next-server-default-loader` 6,581, as in the lot 2 section above; other rows within ±4 B of
 their baselines (base drift).
+
+## 2026-12-06 — lot 2 size cuts (`feat/next-routing-navigation`), Node v24.22.1
+
+Cuts that change no URL (the core oracle and the routing A/B unchanged): the browser helpers keep
+or drop the suffix themselves (no helper passes a query parameter, so `suffixFor` and
+`setQueryParamInSuffix` are no longer reached), `makeRouting` has its own module (the routing
+provider no longer reaches `checkRequiredRouting` and `helperDestOf`), and `appPath` parses the
+locale prefix once. Gzip baseline → measured, budget = `ceil(measured × 1.05)`, ceiling = budget:
+
+| Row                      | Baseline | Measured | Budget before | Budget |
+| ------------------------ | -------: | -------: | ------------: | -----: |
+| `fw-next-client-domains` |   13,361 |   13,150 |        14,030 | 13,808 |
+
+Other rows within ±2 B of their baselines (`fw-next-client-map` 11,157, no `<Link>` in its
+graph); `fw-nuxt-module` and `fw-next-server-default-loader` left as in the lot 2 section.

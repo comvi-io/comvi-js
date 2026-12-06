@@ -570,14 +570,14 @@
         "replaceState",
         "optional_not_last"
       ],
-      "gzipBudgetBytes": 14030,
-      "ceilingBytes": 14030,
+      "gzipBudgetBytes": 13808,
+      "ceilingBytes": 13808,
       "baseline": {
-        "minBytes": 30758,
-        "gzipBytes": 13361,
+        "minBytes": 30169,
+        "gzipBytes": 13150,
         "measuredAt": "2026-12-06"
       },
-      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 13,481 B (new: the client boundary with the destination table and a <Link>); budget 14,156 = ceil(13,481 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next. Release sweep (2026-12-06, Node v24.22.1): measured 14,477 B (was 14,229), budget 14,941 → 15,201 = ceil(14,477 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 13,621 B (was 14,484): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,209 → 14,303 = ceil(13,621 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2. Lot 2 thin client (2026-12-06, Node v24.22.1): measured 13,361 B (was 13,621): the routing core replaces the engine in the browser (B1); the absent text `optional_not_last` gates an engine leak; budget 14,303 → 14,030 = ceil(13,361 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 thin client."
+      "note": "Lot D1-Next (2026-12-01, Node v24.22.1): measured 13,481 B (new: the client boundary with the destination table and a <Link>); budget 14,156 = ceil(13,481 × 1.05), ceiling = budget; provisional, owner 30.11.2026 — final ceilings are set by the owner at release; size-budgets.md 2026-12-01 lot D1-Next. Release sweep (2026-12-06, Node v24.22.1): measured 14,477 B (was 14,229), budget 14,941 → 15,201 = ceil(14,477 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 release sweep. Lot 2 (2026-12-06, Node v24.22.1): measured 13,621 B (was 14,484): the routing opt-ins (O10) and production error codes (O6), the option schema dropped from bundles that never check options; budget 15,209 → 14,303 = ceil(13,621 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2. Lot 2 thin client (2026-12-06, Node v24.22.1): measured 13,361 B (was 13,621): the routing core replaces the engine in the browser (B1); the absent text `optional_not_last` gates an engine leak; budget 14,303 → 14,030 = ceil(13,361 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 thin client. Lot 2 size cuts (2026-12-06, Node v24.22.1): measured 13,150 B (was 13,361): the query-parameter writer no longer reached, makeRouting in its own module, one prefix parse in appPath; budget 14,030 → 13,808 = ceil(13,150 × 1.05), ceiling = budget; size-budgets.md 2026-12-06 lot 2 size cuts."
     },
     {
       "name": "fw-nuxt-client",
