@@ -14,6 +14,7 @@ import { renderToString } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { createI18n } from "@comvi/core";
 import type { ServerInstance } from "../src/server/getI18n";
+import type { RoutedBoundaryProps } from "../src/routing/Boundary";
 
 const reads = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("next/headers", () => ({
@@ -36,8 +37,9 @@ vi.mock("next/link.js", async () => {
   };
 });
 
-const { I18nProvider } = await import("../src/server/I18nProvider");
-const { I18nProvider: Boundary } = await import("../src/client/I18nProvider");
+const { I18nProvider } = await import("../src/server/RoutedProvider");
+const { RoutedBoundary: Boundary, RoutedProvider } = await import("../src/routing/Boundary");
+const { destProps } = await import("../src/server/destProps");
 const { defineRouting } = await import("../src/routing/defineRouting");
 const { domains } = await import("../src/routing/domains");
 const { Link } = await import("../src/routing/Link");
@@ -91,7 +93,14 @@ async function render(value: string | null, locale: string) {
   // With a map the provider renders the cookie rule's client reference beside the boundary.
   if (el.type === Fragment) el = ([] as El[]).concat(el.props.children as El[]).at(-1)!;
   if (el.type !== Boundary) el = (await (el.type as (p: unknown) => Promise<El>)(el.props)) as El;
-  return renderToString(el);
+  // The browser's routing is the generated module's: the routing as data (what `withComvi()`
+  // writes for this file), here given directly.
+  return renderToString(
+    <RoutedProvider
+      {...(el.props as object as RoutedBoundaryProps)}
+      routing={destProps(routing, undefined).routing}
+    />,
+  );
 }
 
 describe("the domain header: only a configured domain, whatever a client sends", () => {

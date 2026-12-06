@@ -19,8 +19,9 @@ import { render, screen } from "@testing-library/react";
 import { formatUrl } from "next/dist/shared/lib/router/utils/format-url.js";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { createGetPathname, defineRouting, getAlternates, Link, usePathname } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { createGetPathname, defineRouting, getAlternates } from "../src/index";
+import { Link, usePathname } from "../src/navigation";
 import { localizeHref } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
 

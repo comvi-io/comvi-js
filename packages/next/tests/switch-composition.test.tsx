@@ -10,8 +10,8 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { Link, useLocalizedRouter, useSwitchLocalePath } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { Link, useLocalizedRouter, useSwitchLocalePath } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

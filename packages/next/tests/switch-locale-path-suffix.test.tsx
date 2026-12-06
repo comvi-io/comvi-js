@@ -12,8 +12,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { useSwitchLocalePath } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { useSwitchLocalePath } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/about", useRouter: () => ({}) }));

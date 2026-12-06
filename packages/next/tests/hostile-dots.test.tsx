@@ -36,9 +36,9 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { I18nProvider } = await import("../src/client/I18nProvider");
-const { createGetPathname, defineRouting, getAlternates, Link, useLocalizedRouter } =
-  await import("../src/index");
+const { RoutedProvider: I18nProvider } = await import("../src/routing/Boundary");
+const { createGetPathname, defineRouting, getAlternates } = await import("../src/index");
+const { Link, useLocalizedRouter } = await import("../src/navigation");
 const { useSwitchLocalePath } = await import("../src/routing/hooks");
 const { createRedirect } = await import("../src/routing/redirect");
 const { domains } = await import("../src/routing/domains");

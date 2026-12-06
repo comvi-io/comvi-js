@@ -2,14 +2,19 @@
 // `<Link>` and of the router is typed with `LocalizedLinkProps` and `Href`; the translated
 // values with `LocaleParamsValue` (one name), the component's props with `LocaleParamsProps`;
 // `getAlternates`'s `params` take the routing's locales only.
-import { defineRouting, getAlternates, Link, LocaleParams, useLocalizedRouter } from "@comvi/next";
-import type {
-  AlternatesOptions,
-  Href,
-  LocaleParamsProps,
-  LocaleParamsValue,
-  LocalizedLinkProps,
-} from "@comvi/next";
+import { defineRouting, getAlternates } from "@comvi/next";
+import type { AlternatesOptions, Href, LocaleParamsValue } from "@comvi/next";
+import { Link, LocaleParams, useLocalizedRouter } from "@comvi/next/navigation";
+import type { LocaleParamsProps, LocalizedLinkProps } from "@comvi/next/navigation";
+// The routing-aware client APIs are `@comvi/next/navigation`'s only: no alias in the root.
+// @ts-expect-error -- `Link` is not exported by the root
+import { Link as _RootLink } from "@comvi/next";
+// @ts-expect-error -- nor `LocaleParams`
+import { LocaleParams as _RootLocaleParams } from "@comvi/next";
+// @ts-expect-error -- nor a navigation hook
+import { useSwitchLocalePath as _RootSwitch } from "@comvi/next";
+// @ts-expect-error -- nor their prop types
+import type { LocalizedLinkProps as _RootLinkProps } from "@comvi/next";
 // The internal names are not exported from the root.
 // @ts-expect-error -- not a public name
 import type { ParamValues as _ParamValues } from "@comvi/next";

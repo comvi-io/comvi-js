@@ -8,8 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { useLocalizedRouter } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { useLocalizedRouter } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }));

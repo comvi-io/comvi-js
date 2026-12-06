@@ -12,15 +12,10 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createMiddleware } from "../src/middleware/createMiddleware";
-import {
-  createGetPathname,
-  defineRouting,
-  getAlternates,
-  Link,
-  useLocalizedRouter,
-} from "../src/index";
+import { createGetPathname, defineRouting, getAlternates } from "../src/index";
+import { Link, useLocalizedRouter } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

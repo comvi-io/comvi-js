@@ -1,15 +1,18 @@
 /**
- * One package: an app imports everything from the `@comvi/next` root (lot 0a, COM-220). The
- * only other entries are for code that runs elsewhere: `./middleware`, `./proxy` (the Edge /
- * proxy layer) and `./plugin` (next.config). Read from the package's own `exports` map and the
- * BUILT entries, never from a list of names:
+ * One package: an app imports everything from the `@comvi/next` root (lot 0a, COM-220), and the
+ * routing-aware client APIs from `./navigation`. The other entries are for code that runs
+ * elsewhere: `./middleware`, `./proxy` (the Edge / proxy layer) and `./plugin` (next.config), and
+ * `./routing-data`, the specifier `withComvi()` aliases to the app's generated routing. Read from
+ * the package's own `exports` map and the BUILT entries, never from a list of names:
  *
- * - the public entries are exactly the root and those three;
+ * - the public entries are exactly the root, `./navigation` and those four;
  * - the root's one `types` target declares exactly what its builds export, and EACH build
  *   exports every declared value but the ones only the other build has: the hooks and `<T>`
  *   (default build only) and `createGetI18n` (`react-server` build only). A shared export
  *   missing from one build fails;
- * - the development twin of each build exports what the production one does;
+ * - the development twin of each build exports what the production one does, and the root's
+ *   also the tombstones of the names `./navigation` exports (they throw where to import from);
+ *   the production root has none of them;
  * - under each of the four condition combinations an app's bundler or Node uses (react-server
  *   or not, development or not) the map RESOLVES — first matching key, in its order — to a build
  *   of its own that exports that build's contract (lot 0e: a `default` above `development`
@@ -27,7 +30,17 @@ const require = createRequire(path.join(ROOT, "package.json"));
 const ts = require("typescript") as typeof import("typescript");
 
 /** Entries for code that runs in another environment: not part of the app's root. */
-const OTHER_ENVIRONMENT = new Set(["./middleware", "./proxy", "./plugin"]);
+const OTHER_ENVIRONMENT = new Set(["./middleware", "./proxy", "./plugin", "./routing-data"]);
+/** The routing-aware client APIs: `./navigation`'s, a development tombstone in the root. */
+const NAVIGATION = [
+  "I18nProvider",
+  "Link",
+  "LocaleParams",
+  "useLocalizedRouter",
+  "usePathname",
+  "useSwitchLocalePath",
+];
+const TOMBSTONES = NAVIGATION.filter((n) => n !== "I18nProvider");
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   exports: Record<string, unknown>;
@@ -48,10 +61,15 @@ const file = (rel: string) => {
   return f;
 };
 
-/** The names a built preserved-module ESM file exports (its `export { … }` lists). */
+/**
+ * The names a built preserved-module ESM file exports (its `export { … }` lists, and what an
+ * `export * from` re-exports).
+ */
 const runtime = (rel: string): string[] => {
   const src = fs.readFileSync(file(rel), "utf8");
   const names = new Set<string>();
+  for (const m of src.matchAll(/^export\s*\*\s*from\s*"(\.[^"]+)"/gm))
+    for (const n of runtime(path.join(path.dirname(rel), m[1]))) names.add(n);
   for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm))
     for (const part of m[1].split(",")) {
       const name = part
@@ -129,8 +147,6 @@ const PINNED = {
   both: [
     "I18nClientOptions",
     "I18nProvider",
-    "Link",
-    "LocaleParams",
     "api",
     "cdn",
     "createCatalogStore",
@@ -152,15 +168,7 @@ const PINNED = {
     "negotiate",
     "persist",
   ],
-  client: [
-    "T",
-    "useFormat",
-    "useI18n",
-    "useLocale",
-    "useLocalizedRouter",
-    "usePathname",
-    "useSwitchLocalePath",
-  ],
+  client: ["T", "useFormat", "useI18n", "useLocale"],
   server: ["createGetI18n", "createRedirect"],
 };
 
@@ -177,19 +185,22 @@ describe("the @comvi/next root", () => {
     );
   });
 
-  it("has exactly four public entries: the root, ./middleware, ./proxy and ./plugin", () => {
-    expect(Object.keys(pkg.exports).sort()).toEqual([".", ...OTHER_ENVIRONMENT].sort());
+  it("has exactly six entries: the root, ./navigation, ./middleware, ./proxy, ./plugin and ./routing-data", () => {
+    expect(Object.keys(pkg.exports).sort()).toEqual(
+      [".", "./navigation", ...OTHER_ENVIRONMENT].sort(),
+    );
   });
 
-  it("declares exactly the values its builds export", () => {
-    expect(rootTypes.values).toEqual(rootRuntime);
+  it("declares exactly the values its builds export, the development tombstones apart", () => {
+    expect(rootTypes.values).toEqual(rootRuntime.filter((n) => !TOMBSTONES.includes(n)));
   });
 
   it.each(["react-server.default", "react-server.development", "default", "development"])(
     "the %s build exports exactly its contract",
     (cond) => {
       const want = cond.startsWith("react-server") ? contract["react-server"] : contract.default;
-      expect(runtime(root[cond]), cond).toEqual(want);
+      const dev = cond.endsWith("development") ? TOMBSTONES : [];
+      expect(runtime(root[cond]), cond).toEqual([...want, ...dev].sort());
     },
   );
 
@@ -209,7 +220,8 @@ describe("the @comvi/next root", () => {
       expect(new Set(files).size).toBe(4);
       const f = resolve(pkg.exports["."], new Set(conds))!;
       const want = conds.includes("react-server") ? contract["react-server"] : contract.default;
-      expect(runtime(f)).toEqual(want);
+      const dev = conds.includes("development") ? TOMBSTONES : [];
+      expect(runtime(f)).toEqual([...want, ...dev].sort());
     },
   );
 
@@ -220,10 +232,41 @@ describe("the @comvi/next root", () => {
     );
   });
 
-  it("each development build exports what its production build does", () => {
-    expect(runtime(root.development)).toEqual(runtime(root.default));
+  it("each development build exports what its production build does, and the tombstones", () => {
+    expect(runtime(root.development)).toEqual([...runtime(root.default), ...TOMBSTONES].sort());
     expect(runtime(root["react-server.development"])).toEqual(
-      runtime(root["react-server.default"]),
+      [...runtime(root["react-server.default"]), ...TOMBSTONES].sort(),
     );
   });
+
+  it("the production builds have no tombstone, nor a module of them", () => {
+    for (const cond of ["default", "react-server.default"]) {
+      expect(
+        runtime(root[cond]).filter((n) => TOMBSTONES.includes(n)),
+        cond,
+      ).toEqual([]);
+      expect(fs.readFileSync(file(root[cond]), "utf8"), cond).not.toContain("tombstones");
+    }
+  });
+});
+
+describe("@comvi/next/navigation", () => {
+  const nav = targets(pkg.exports["./navigation"]);
+
+  it("has the root's conditions: a types target, react-server and default builds, each with a development twin", () => {
+    expect(Object.keys(nav).sort()).toEqual(Object.keys(root).sort());
+  });
+
+  it("declares exactly the routing-aware client APIs", () => {
+    expect(declared(nav.types).values).toEqual(NAVIGATION);
+  });
+
+  it.each(COMBINATIONS)(
+    "under %s it resolves to a build of its own exporting all of them",
+    (_, conds) => {
+      const files = COMBINATIONS.map(([, c]) => resolve(pkg.exports["./navigation"], new Set(c)));
+      expect(new Set(files).size).toBe(4);
+      expect(runtime(resolve(pkg.exports["./navigation"], new Set(conds))!)).toEqual(NAVIGATION);
+    },
+  );
 });

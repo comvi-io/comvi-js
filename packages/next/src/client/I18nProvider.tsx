@@ -12,8 +12,6 @@ import {
 import { reporter, VER } from "@comvi/core/internal";
 import { useCommit, useOuterI18n } from "@comvi/react/internal";
 import type { Handover } from "@comvi/core/ssr";
-import { RoutingProvider, type DestTable } from "../routing/context";
-import type { RoutingConfig } from "../routing/types";
 import { BrowserOptionsContext } from "./context";
 // Every report (the core's too) names the package the app installed: set by the modules a
 // Next.js app runs (the client provider and options, the server helper), never by the root,
@@ -33,9 +31,6 @@ export interface BoundaryProps {
   /** `handover(i18n)` of the request's instance. */
   payload: Handover;
   settings?: ServerSettings;
-  routing?: RoutingConfig;
-  /** With domains: the destinations for the request's domain (`destProps`). */
-  dest?: DestTable;
   children?: ReactNode;
 }
 
@@ -134,15 +129,12 @@ const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => 
  * locale now, it JOINS that instance (hands its catalogs in, never a locale); otherwise it owns
  * an instance, isolated, created from `{ onError, missing, loader }` of an `<I18nClientOptions>`
  * above with the server's settings and payload. The two are different components, so a change
- * of mode remounts the subtree; `RoutingProvider` stays outside it. A later payload of the
- * same mode (`router.refresh()`, a whole-app switch) reaches the instance through
- * `<I18nHandover>`: nothing remounts.
+ * of mode remounts the subtree; the routed boundary (`routing/Boundary`) keeps its
+ * `RoutingProvider` outside it. A later payload of the same mode (`router.refresh()`, a
+ * whole-app switch) reaches the instance through `<I18nHandover>`: nothing remounts. It holds
+ * no routing: an app without locale routing loads none of it.
  */
 export function I18nProvider(props: BoundaryProps): ReactElement {
-  const { payload, routing, dest } = props;
   const outer = useOuterI18n();
-  const tree = createElement(outer && outer[1] === payload.locale ? Joined : Owner, props);
-  return routing
-    ? createElement(RoutingProvider, { routing, dest, locale: payload.locale, children: tree })
-    : tree;
+  return createElement(outer && outer[1] === props.payload.locale ? Joined : Owner, props);
 }

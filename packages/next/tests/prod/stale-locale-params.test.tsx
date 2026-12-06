@@ -11,7 +11,7 @@ import { payloadFor } from "../helpers/payload";
 vi.mock("next/navigation.js", () => ({ usePathname: () => window.location.pathname }));
 vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
-import { I18nProvider } from "../../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../../src/routing/Boundary";
 import { MapCookieRule } from "../../src/client/MapCookieRule";
 import { LocaleParams } from "../../src/routing/LocaleParams";
 import { resetCommittedLocale } from "../../src/routing/context";

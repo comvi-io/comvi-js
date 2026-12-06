@@ -6,7 +6,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, renderHook } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting } from "../src/routing/defineRouting";
 import { Link } from "../src/routing/Link";
 import { useSwitchLocalePath } from "../src/routing/hooks";

@@ -8,7 +8,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { payloadFor } from "./helpers/payload";
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { defineRouting } from "../src/routing/defineRouting";
 import { usePathname, useSwitchLocalePath } from "../src/routing/hooks";
 import { currentPage, pathWithoutLocale } from "../src/routing/utils";

@@ -6,13 +6,14 @@
  * Client Component likewise.
  *
  * `I18nProvider` differs per build, so its props are a union: the server provider takes the
- * request's instance (`getI18n()`'s `i18n`, a `ServerInstance`) and `routing`; the client one,
- * `@comvi/react`'s, takes a browser instance (not the request's) and no `routing`. One
+ * request's instance (`getI18n()`'s `i18n`, a `ServerInstance`); the client one,
+ * `@comvi/react`'s, takes a browser instance (not the request's). Neither takes `routing`: the
+ * routed provider, `<Link>` and the navigation hooks are `@comvi/next/navigation`'s
+ * (`navigationRoot.ts`). One
  * signature, not two overloads, so `ComponentProps<typeof I18nProvider>` and a wrapper typed
  * with `I18nProviderProps` accept both. The named arms carry exactly their own keys; only the
  * union adds each arm the other's keys as `?: never`, so a spread (which skips the
- * excess-property check) is rejected too: a browser instance with `routing`, the request's
- * instance with `loading` or `suspense`.
+ * excess-property check) is rejected too: the request's instance with `loading` or `suspense`.
  */
 import type { ReactElement } from "react";
 import type { I18n } from "@comvi/core";
@@ -35,13 +36,14 @@ export type ClientI18nProviderProps = ReactI18nProviderProps & { i18n: NotServer
  * other's keys, so a spread of the wrong combination does not compile.
  */
 export type I18nProviderProps =
-  | (ServerI18nProviderProps & { loading?: never; suspense?: never })
+  | (ServerI18nProviderProps & { loading?: never; suspense?: never; routing?: never })
   | (ClientI18nProviderProps & { routing?: never });
 
 /**
  * Hands the i18n instance to the components below it. In a Server Component it takes the
- * request's instance (from `getI18n()`) and the `routing`, and hands the browser its catalogs;
- * in a Client Component it takes a browser instance.
+ * request's instance (from `getI18n()`) and hands the browser its catalogs; in a Client
+ * Component it takes a browser instance. With locale routing, render the one of
+ * `@comvi/next/navigation`.
  */
 export declare const I18nProvider: (props: I18nProviderProps) => ReactElement;
 export {
@@ -55,11 +57,6 @@ export {
   hasLocale,
   createGetPathname,
   getAlternates,
-  Link,
-  usePathname,
-  useLocalizedRouter,
-  useSwitchLocalePath,
-  LocaleParams,
   domains,
   negotiate,
   cdn,
@@ -103,13 +100,6 @@ export type {
   RoutingPlugin,
 } from "./routing/types";
 export type { LocaleCookieConfig, LocaleCookieOptions } from "./middleware/types";
-export type { LocalizedLinkProps } from "./routing/Link";
-export type { LocaleParamsProps } from "./routing/LocaleParams";
-export type {
-  LocalizedRouter,
-  LocalizedNavigateOptions,
-  LocalizedPrefetchOptions,
-} from "./routing/hooks";
 export type { BoundT, TagComponent, TComponent, UntypedParams, UseI18n } from "@comvi/react";
 export type { Formatters } from "@comvi/react/format";
 export type {

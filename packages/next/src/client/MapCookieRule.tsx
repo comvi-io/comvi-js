@@ -18,9 +18,11 @@ import { currentPage } from "../routing/utils";
  * locale, or the navigation came from another locale of the same page (a switch): the page
  * the previous page's own switch names for the new locale, with the translated parameter values
  * it gave (`<LocaleParams>`). With domains the cookie locale's URL is read at its destination
- * and the page with the shared unprefixed locales, as the middleware reads them. The server
- * `<I18nProvider>` renders this client reference only
- * when the routing has a map, so an app without one loads none of the matcher.
+ * and the page with the shared unprefixed locales, as the middleware reads them. The routed
+ * server `<I18nProvider>` (`@comvi/next/navigation`) renders this client reference when the
+ * routing has a map; Next ships a client reference its server module imports whatever the
+ * render branch, so every app that renders the routed provider loads it, and an app on the
+ * root's provider (no locale routing) none of it.
  */
 setMapCookieRule((routing, locale, pathname, cookie, previous, previousPath, given, dest) => {
   const unprefixed = dest ? dest.unprefixed : undefined;

@@ -23,8 +23,8 @@ import { render, renderHook, screen, act, fireEvent } from "@testing-library/rea
 import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { Link, useLocalizedRouter } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { Link, useLocalizedRouter } from "../src/navigation";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
 import type { RoutingConfig } from "../src/routing/types";

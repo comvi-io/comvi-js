@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { formatUrl } from "next/dist/shared/lib/router/utils/format-url.js";
 import { payloadFor } from "../helpers/payload";
 
-import { I18nProvider } from "../../src/client/I18nProvider";
-import { Link } from "../../src/index";
+import { RoutedProvider as I18nProvider } from "../../src/routing/Boundary";
+import { Link } from "../../src/navigation";
 import { urlOf } from "../../src/routing/utils";
 import { defineRouting } from "../../src/routing/defineRouting";
 import type { HrefObject, RoutingConfig } from "../../src/routing/types";

@@ -9,14 +9,9 @@ import { render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import {
-  createGetPathname,
-  defineRouting,
-  getAlternates,
-  Link,
-  useLocalizedRouter,
-} from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { createGetPathname, defineRouting, getAlternates } from "../src/index";
+import { Link, useLocalizedRouter } from "../src/navigation";
 import { switchLocalePath } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
 

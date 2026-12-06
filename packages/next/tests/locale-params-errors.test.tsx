@@ -11,8 +11,9 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { defineRouting, getAlternates, LocaleParams } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { defineRouting, getAlternates } from "../src/index";
+import { LocaleParams } from "../src/navigation";
 import { switchLocalePath } from "../src/routing/utils";
 import type { RoutingConfig } from "../src/routing/types";
 

@@ -12,6 +12,7 @@
     "baseUrl": ".",
     "paths": {
       "@comvi/next": ["./dist/root.d.ts"],
+      "@comvi/next/navigation": ["./dist/navigationRoot.d.ts"],
       "next": ["../../test-apps/next/node_modules/next"],
       "next/*": ["../../test-apps/next/node_modules/next/*"]
     }

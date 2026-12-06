@@ -44,6 +44,15 @@
       "development": "./dist/index.dev.js",
       "default": "./dist/index.js"
     },
+    "./navigation": {
+      "types": "./dist/navigationRoot.d.ts",
+      "react-server": {
+        "development": "./dist/navigation.server.dev.js",
+        "default": "./dist/navigation.server.js"
+      },
+      "development": "./dist/navigation.dev.js",
+      "default": "./dist/navigation.js"
+    },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
       "development": "./dist/middleware.dev.js",
@@ -58,6 +67,10 @@
       "types": "./dist/plugin.d.ts",
       "import": "./dist/plugin.js",
       "require": "./dist/plugin.cjs"
+    },
+    "./routing-data": {
+      "types": "./dist/routing-data.d.ts",
+      "default": "./dist/routing-data.js"
     }
   },
   "engines": {

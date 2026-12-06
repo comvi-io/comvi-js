@@ -15,7 +15,7 @@ import { act, render, renderHook } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { payloadFor } from "./helpers/payload";
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { Link } from "../src/routing/Link";

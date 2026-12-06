@@ -165,7 +165,11 @@ describe("routing configuration checks in the built files", () => {
     ["domain_missing", (p: Plugins) => ({ domains: [DOMAINS[0]], use: [p.domains()] })],
     [
       "domain_default_false",
-      (p: Plugins) => ({ domains: DOMAINS, use: [p.domains()], pathnames: { "/x": { de: false } } }),
+      (p: Plugins) => ({
+        domains: DOMAINS,
+        use: [p.domains()],
+        pathnames: { "/x": { de: false } },
+      }),
     ],
     ["use_missing", (_: Plugins) => ({ domains: DOMAINS })],
     ["reserved_segment", (_: Plugins) => ({ localePrefixes: { de: "/api" } })],

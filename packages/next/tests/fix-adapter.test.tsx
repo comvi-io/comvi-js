@@ -16,9 +16,10 @@ import { render, screen } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createMiddleware } from "../src/middleware/createMiddleware";
-import { createGetPathname, defineRouting, Link } from "../src/index";
+import { createGetPathname, defineRouting } from "../src/index";
+import { Link } from "../src/navigation";
 import type { MiddlewareConfig } from "../src/middleware/types";
 import type { RoutingConfig } from "../src/routing/types";
 

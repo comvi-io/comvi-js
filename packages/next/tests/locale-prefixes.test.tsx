@@ -12,7 +12,7 @@ import { render, renderHook } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import type { MiddlewareConfig } from "../src/middleware/types";
 import { createGetPathname, defineRouting } from "../src/routing/defineRouting";

@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import * as server from "../src/index.server";
 import * as client from "../src/index";
+import * as navServer from "../src/navigation.server";
 import { detect } from "@comvi/core/plugins";
 
 // The call each message shows must compile as written.
@@ -44,10 +45,16 @@ describe("the client-only names in the server build (release review R, B8)", () 
   // createI18n?", webpack "(0, d.useI18n) is not a function". The server build has every
   // client-only name as a stub that says what to do.
   // useI18n, useLocale and <T> work in a Server Component now (server-hooks.test.tsx).
-  it.each(["useFormat", "useLocalizedRouter", "usePathname", "useSwitchLocalePath"] as const)(
-    "%s throws: a Client Component hook, with the fix",
+  it("useFormat throws: a Client Component hook, with the fix", () => {
+    expect(() => server.useFormat()).toThrow(
+      '[@comvi/next] `useFormat` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component',
+    );
+  });
+
+  it.each(["useLocalizedRouter", "usePathname", "useSwitchLocalePath"] as const)(
+    "@comvi/next/navigation's %s throws in the server build: a Client Component hook, with the fix",
     (name) => {
-      expect(() => (server as unknown as Record<string, () => unknown>)[name]()).toThrow(
+      expect(() => (navServer as unknown as Record<string, () => unknown>)[name]()).toThrow(
         `[@comvi/next] \`${name}\` is a Client Component hook: add "use client" at the top of this file, or read with getI18n() in a Server Component`,
       );
     },

@@ -11,8 +11,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { usePathname, useLocalizedRouter } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { usePathname, useLocalizedRouter } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nextNavigation = vi.hoisted(() => ({

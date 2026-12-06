@@ -1,7 +1,8 @@
 // Routing contract 2.1 / F5: `Routing<T, P>` is what `defineRouting` returns and what
 // every public function takes, instead of `Required<RoutingConfig<T>>` (whose every new
 // optional option would have become a required field for a hand-built object).
-import { createGetPathname, defineRouting, getAlternates, useLocalizedRouter } from "@comvi/next";
+import { createGetPathname, defineRouting, getAlternates } from "@comvi/next";
+import { useLocalizedRouter } from "@comvi/next/navigation";
 import type { Pathnames, Routing } from "@comvi/next";
 import { createMiddleware } from "../../src/middleware/createMiddleware";
 

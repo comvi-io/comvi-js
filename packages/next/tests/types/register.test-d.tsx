@@ -3,13 +3,8 @@
 // key; any other string is still accepted (non-strict). Its own tsconfig
 // (tsconfig.test-types-register.json): the augmentation is program-wide, and the other
 // type tests pin the untyped project.
-import {
-  createGetPathname,
-  defineRouting,
-  getAlternates,
-  Link,
-  useLocalizedRouter,
-} from "@comvi/next";
+import { createGetPathname, defineRouting, getAlternates } from "@comvi/next";
+import { Link, useLocalizedRouter } from "@comvi/next/navigation";
 import type { HrefObject, HrefPathname, ParamsOf } from "../../src/routing/types";
 
 const routing = defineRouting({

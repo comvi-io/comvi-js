@@ -25,6 +25,11 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: resolve(__dirname, "./src") },
       { find: /^server-only$/, replacement: SERVER_ONLY },
+      // What `withComvi()` generates in an app: the tests' own routing module.
+      {
+        find: /^@comvi\/next\/routing-data$/,
+        replacement: resolve(__dirname, "./tests/helpers/routing-data.ts"),
+      },
       { find: /^@comvi\/react$/, replacement: REACT_SRC },
       // Its internal entry and `/format` from source too: one binding module, one context.
       { find: /^@comvi\/react\/(internal|format)$/, replacement: resolve(REACT_SRC, "../$1.ts") },

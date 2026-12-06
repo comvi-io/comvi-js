@@ -11,8 +11,8 @@ import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { LocaleParams, useSwitchLocalePath } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { LocaleParams, useSwitchLocalePath } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 const nav = vi.hoisted(() => {

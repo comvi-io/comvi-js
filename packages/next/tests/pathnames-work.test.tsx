@@ -14,18 +14,16 @@ import { NextRequest } from "next/server";
 import { routingWork } from "@comvi/locale-routing";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { createMiddleware } from "../src/middleware/createMiddleware";
+import { createGetPathname, defineRouting, getAlternates } from "../src/index";
 import {
-  createGetPathname,
-  defineRouting,
-  getAlternates,
   Link,
   LocaleParams,
   useLocalizedRouter,
   usePathname,
   useSwitchLocalePath,
-} from "../src/index";
+} from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

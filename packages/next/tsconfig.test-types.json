@@ -9,7 +9,8 @@
     "rootDir": ".",
     "noEmit": true,
     "paths": {
-      "@comvi/next": ["./src/root.ts"]
+      "@comvi/next": ["./src/root.ts"],
+      "@comvi/next/navigation": ["./src/navigationRoot.ts"]
     }
   },
   "include": ["src/**/*", "tests/types/**/*.test-d.ts", "tests/types/**/*.test-d.tsx"],

@@ -5,16 +5,18 @@
  * `root.ts` declares both for TypeScript, which reads one `types` target.
  *
  * `I18nProvider` here is `@comvi/react`'s `{ i18n }` provider; the server one renders the
- * payload boundary (`client/I18nProvider.tsx`), which no entry exports.
+ * payload boundary (`client/I18nProvider.tsx`), which no entry exports. The routing-aware
+ * client APIs (`<Link>`, the navigation hooks, `<LocaleParams>`, the routed provider) are
+ * `@comvi/next/navigation`'s.
  */
 export { createI18n, I18nProvider, T, useI18n, useLocale } from "@comvi/react";
 export { useFormat } from "@comvi/react/format";
 export { I18nClientOptions } from "./client/I18nClientOptions";
 export { defineRouting, hasLocale, createGetPathname } from "./routing/defineRouting";
 export { getAlternates } from "./routing/alternates";
-export { Link } from "./routing/Link";
-export { usePathname, useLocalizedRouter, useSwitchLocalePath } from "./routing/hooks";
-export { LocaleParams } from "./routing/LocaleParams";
+// Development only (empty in production): `Link`, `LocaleParams` and the navigation hooks
+// throw "import from @comvi/next/navigation".
+export * from "./routing/tombstones";
 export { domains } from "./routing/domains";
 export { negotiate } from "@comvi/core";
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";

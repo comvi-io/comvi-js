@@ -3,8 +3,8 @@
  * Routing contract 5.4, the server side of the links (lot D1-Next C): with domains the server
  * `<I18nProvider routing>` reads the request's domain from the middleware's request header and
  * hands the browser's provider a table of destinations (data); without domains it reads no
- * header (no dynamic read for an app that does not use them). The routing it hands over never
- * carries `use` (functions a Client Component cannot receive).
+ * header (no dynamic read for an app that does not use them). It hands over no routing at all:
+ * the browser reads the module `withComvi()` generates.
  */
 import { Fragment, Suspense, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -19,8 +19,8 @@ vi.mock("next/headers", () => ({
   },
 }));
 
-const { I18nProvider } = await import("../src/server/I18nProvider");
-const { I18nProvider: Boundary } = await import("../src/client/I18nProvider");
+const { I18nProvider } = await import("../src/server/RoutedProvider");
+const { RoutedBoundary: Boundary } = await import("../src/routing/Boundary");
 const { defineRouting } = await import("../src/routing/defineRouting");
 const { MapCookieRule } = await import("../src/client/MapCookieRule");
 const { domains } = await import("../src/routing/domains");
@@ -49,13 +49,13 @@ describe("the server provider with domains", () => {
     use: [domains()],
   });
 
-  it("reads the request's domain and hands over the destinations, the routing as data", async () => {
+  it("reads the request's domain and hands over the destinations, no routing", async () => {
     reads.n = 0;
     const el = await unwrap(I18nProvider({ i18n, routing, children: "x" }) as El);
     expect(reads.n).toBe(1);
     expect(el.type).toBe(Boundary);
-    const props = el.props as { routing: object; dest: { t: Record<string, unknown> } };
-    expect(props.routing).not.toHaveProperty("use");
+    const props = el.props as { routing?: object; dest: { t: Record<string, unknown> } };
+    expect(props.routing).toBeUndefined();
     expect(props.dest.t.de).toEqual({ d: "de" });
     expect(props.dest.t.en).toEqual({ d: "en", o: "https://a.test" });
   });

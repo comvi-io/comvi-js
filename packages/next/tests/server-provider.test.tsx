@@ -1,11 +1,13 @@
 // @vitest-environment node
 /**
- * The SERVER `<I18nProvider i18n routing>` of the `@comvi/next` root (`react-server` build; lot
+ * The SERVER `<I18nProvider i18n>` of the `@comvi/next` root (`react-server` build; lot
  * 6a, D2/D3, lot 0a): it hands the internal payload boundary the existing `handover()` and a
  * DEFINED set of serializable settings from the request's instance — `fallbackLocale`,
  * `formats` — and nothing else: no loader, no callback, no credential, no other option. It takes
  * no `client` component: the browser options come from `<I18nClientOptions>` above it; and no
- * `loading` / `suspense` (lot 0d): its payload renders at once.
+ * `loading` / `suspense` (lot 0d): its payload renders at once; and no `routing`: the routed
+ * provider is `@comvi/next/navigation`'s, which hands the browser no routing either (the browser
+ * reads the module `withComvi()` generates).
  */
 import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -15,6 +17,8 @@ import { useI18n } from "@comvi/react";
 import { renderToString } from "react-dom/server";
 import { I18nProvider } from "../src/index.server";
 import { I18nProvider as Boundary } from "../src/client/I18nProvider";
+import { I18nProvider as RoutedI18nProvider } from "../src/navigation.server";
+import { RoutedBoundary } from "../src/routing/Boundary";
 import type { ServerInstance } from "../src/server/getI18n";
 
 const routing = { locales: ["en", "uk"], defaultLocale: "en" };
@@ -37,12 +41,10 @@ const server = (o: Parameters<typeof createI18n>[0]) => createI18n(o) as ServerI
 
 const json = (v: unknown) => JSON.parse(JSON.stringify(v));
 
-describe("server <I18nProvider i18n routing>", () => {
+describe("server <I18nProvider i18n>", () => {
   it("renders the client provider with handover() and the defined settings only", () => {
     const i18n = instance();
-    const el = I18nProvider({ i18n, routing, children: "x" }) as ReactElement<
-      Record<string, unknown>
-    >;
+    const el = I18nProvider({ i18n, children: "x" }) as ReactElement<Record<string, unknown>>;
     expect(isValidElement(el)).toBe(true);
     expect(el.type).toBe(Boundary);
     expect(el.props.payload).toEqual(handover(i18n));
@@ -50,7 +52,6 @@ describe("server <I18nProvider i18n routing>", () => {
       fallbackLocale: ["en"],
       formats: { number: { price: { style: "currency", currency: "EUR" } } },
     });
-    expect(el.props.routing).toBe(routing);
     expect(el.props.children).toBe("x");
     // Everything it hands over is data: it survives a JSON round trip unchanged.
     expect(json(el.props.settings)).toEqual(el.props.settings);
@@ -64,18 +65,41 @@ describe("server <I18nProvider i18n routing>", () => {
     expect("routing" in el.props && el.props.routing !== undefined).toBe(false);
   });
 
-  it("hands the boundary exactly payload, settings, routing and children", () => {
+  it("hands the boundary exactly payload, settings and children", () => {
     const i18n = instance();
     const el = I18nProvider({
       i18n,
-      routing,
       children: "x",
       // An option the server provider does not take never reaches the browser.
       ...({ other: () => null } as object),
     }) as ReactElement<Record<string, unknown>>;
-    expect(Object.keys(el.props).sort()).toEqual(
-      ["children", "payload", "routing", "settings"].sort(),
+    expect(Object.keys(el.props).sort()).toEqual(["children", "payload", "settings"]);
+  });
+
+  it("development: a `routing` prop throws COMVI_ROUTED_PROVIDER, naming @comvi/next/navigation", () => {
+    const i18n = instance();
+
+    const render = () => I18nProvider({ i18n, children: "x", ...({ routing } as object) });
+
+    expect(render).toThrow(
+      new TypeError(
+        '[@comvi/next] COMVI_ROUTED_PROVIDER: the <I18nProvider> of @comvi/next takes no `routing`. With locale routing, import the provider (and <Link>, the navigation hooks) from @comvi/next/navigation: `import { I18nProvider } from "@comvi/next/navigation"`',
+      ),
     );
+  });
+});
+
+describe("server <I18nProvider i18n routing> of @comvi/next/navigation", () => {
+  it("renders the routed boundary with payload, settings and children: no routing in the props", () => {
+    const i18n = instance();
+
+    const el = RoutedI18nProvider({ i18n, routing, children: "x" }) as ReactElement<
+      Record<string, unknown>
+    >;
+
+    expect(el.type).toBe(RoutedBoundary);
+    expect(Object.keys(el.props).sort()).toEqual(["children", "payload", "settings"]);
+    expect(el.props.payload).toEqual(handover(i18n));
   });
 
   it.each([

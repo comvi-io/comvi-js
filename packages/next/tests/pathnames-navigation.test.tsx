@@ -10,14 +10,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import {
-  createGetPathname,
-  defineRouting,
-  Link,
-  useLocalizedRouter,
-  usePathname,
-} from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { createGetPathname, defineRouting } from "../src/index";
+import { Link, useLocalizedRouter, usePathname } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

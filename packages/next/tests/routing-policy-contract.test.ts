@@ -33,8 +33,8 @@ import "../src/client/MapCookieRule";
 import { isAppNavigation } from "../src/routing/localeSwitch";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { I18nProvider } from "../src/client/I18nProvider";
-import { Link, useLocalizedRouter, usePathname } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { Link, useLocalizedRouter, usePathname } from "../src/navigation";
 import { payloadFor } from "./helpers/payload";
 
 const nav = vi.hoisted(() => ({

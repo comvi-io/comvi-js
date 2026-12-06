@@ -268,7 +268,8 @@ const shippedText = async (entry: Entry, conditions: string[]): Promise<string> 
 
 /** A client app that uses every routing function with a pathnames map. */
 const CLIENT = app(
-  'import { defineRouting, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates } from "@comvi/next";',
+  'import { defineRouting, createGetPathname, getAlternates } from "@comvi/next";',
+  'import { Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath } from "@comvi/next/navigation";',
   'const routing = defineRouting({ locales: ["en", "de"], defaultLocale: "en", pathnames: { "/blog/[slug]": { de: "/artikel/[slug]" }, "/admin": false } });',
   "export { routing, Link, LocaleParams, usePathname, useLocalizedRouter, useSwitchLocalePath, createGetPathname, getAlternates };",
 );

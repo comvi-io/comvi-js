@@ -96,8 +96,8 @@ export interface RoutingProviderProps {
  * The core's cookie rule for an app WITH `pathnames` (`recordsLocale`: a page with no URL in
  * the cookie's locale keeps it, unless the navigation came from another locale of the same
  * page). Its module (`client/MapCookieRule`, the pathnames matcher with it) is a client
- * reference the server provider renders only when the routing has a map, and sets this on
- * import: an app without `pathnames` ships none of it. With domains it reads the cookie locale
+ * reference the routed server provider renders when the routing has a map, and sets this on
+ * import: an app without locale routing (the root's provider) ships none of it. With domains it reads the cookie locale
  * at its destination and the page with the shared unprefixed locales (`dest`), as the
  * middleware does.
  */

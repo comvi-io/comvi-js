@@ -11,8 +11,8 @@ import { describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen } from "@testing-library/react";
 import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
-import { Link, useLocalizedRouter } from "../src/index";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { Link, useLocalizedRouter } from "../src/navigation";
 import type { HrefObject, RoutingConfig } from "../src/routing/types";
 
 vi.mock("next/link", async () => {

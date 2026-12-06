@@ -38,6 +38,7 @@ const CLIENT_MODULES = [
   "client/context",
   "routing/Link",
   "routing/hooks",
+  "routing/Boundary",
 ];
 
 /**
@@ -70,6 +71,9 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       // The root's two builds, one per export condition (`react-server` / default).
       index: resolve(dir, "src/index.ts"),
       "index.server": resolve(dir, "src/index.server.ts"),
+      // `@comvi/next/navigation`'s two builds, the same pair.
+      navigation: resolve(dir, "src/navigation.ts"),
+      "navigation.server": resolve(dir, "src/navigation.server.ts"),
       middleware: resolve(dir, "src/middleware.ts"),
       proxy: resolve(dir, "src/proxy.ts"),
       // Prod family only: neither has a "development" export condition, so a
@@ -78,6 +82,8 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
         ? {
             // Node only: next.config imports it, no bundle ever does.
             plugin: resolve(dir, "src/plugin.ts"),
+            // `@comvi/next/routing-data` without `withComvi()`: the stub that throws.
+            "routing-data": resolve(dir, "src/routing-data.ts"),
           }
         : {}),
     },
@@ -119,6 +125,9 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       // emitted module shared by the entries that import it (routing, middleware,
       // navigation, root), not a copy per entry.
       /^@comvi\/react($|\/)/,
+      // The app's generated routing (`withComvi()` aliases it), read by `routing/Boundary`:
+      // kept as written, for the app's bundler to resolve.
+      "@comvi/next/routing-data",
     ],
     output: {
       globals: {
