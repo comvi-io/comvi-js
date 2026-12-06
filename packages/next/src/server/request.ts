@@ -45,7 +45,7 @@ export const bind = (
   } else if (r.l !== locale || r.g !== g) {
     r.x = r.l !== locale ? locale : "";
     throw Error(
-      `[@comvi/next] getI18n({ bind: true }) ${r.x ? `for "${locale}"` : "of a second createGetI18n() helper"} in a request bound to "${r.l}": bind the URL's locale only, with one helper; read others with the t of getI18n() without bind`,
+      `[@comvi/next] getI18n({ bind: true }) ${r.x ? `for "${locale}"` : "of a second createGetI18n() helper"} in a request bound to "${r.l}": bind the route's locale only, with one helper`,
     );
   }
   return r;

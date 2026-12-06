@@ -258,7 +258,7 @@ describe("only a binding feeds the hooks", () => {
     await getI18n({ locale: "uk", bind: true });
     expect(useI18n().t("hi", { name: "A" })).toBe("Привіт, A!");
     await expect(getI18n({ locale: "en", bind: true })).rejects.toThrow(
-      '[@comvi/next] getI18n({ bind: true }) for "en" in a request bound to "uk": bind the URL\'s locale only, with one helper; read others with the t of getI18n() without bind',
+      '[@comvi/next] getI18n({ bind: true }) for "en" in a request bound to "uk": bind the route\'s locale only, with one helper',
     );
     expect(() => useI18n()).toThrow(TWO);
     expect(() => useLocale()).toThrow(TWO);
@@ -341,5 +341,46 @@ describe("every read resolves its namespace against what the request's calls loa
     await getI18n({ locale: "uk", ns: ["default", "missing"], bind: true });
     expect(useI18n().isReady).toBe(true);
     expect(useI18n("missing").isReady).toBe(false);
+  });
+});
+
+describe("a translator kept from the hook checks the binding on every call", () => {
+  it("after setLocale() through a plain call's i18n (the same instance): the kept t, the bound T and <T> throw", async () => {
+    await getI18n({ locale: "uk", bind: true });
+    const { t, T: BoundT } = useI18n();
+    expect(t("hi", { name: "A" })).toBe("Привіт, A!");
+    const plain = await getI18n({ locale: "uk" });
+    await plain.i18n.setLocale("en");
+    expect(() => t("hi", { name: "A" })).toThrow('was switched to "en" with setLocale()');
+    expect(() => BoundT({ i18nKey: "hi", name: "A" })).toThrow('was switched to "en"');
+    expect(() => T({ i18nKey: "hi", name: "A" })).toThrow('was switched to "en"');
+  });
+
+  it("after a conflicting binding the caller caught: the kept t throws", async () => {
+    await getI18n({ locale: "uk", bind: true });
+    const { t } = useI18n();
+    await getI18n({ locale: "en", bind: true }).catch(() => {});
+    expect(() => t("hi", { name: "A" })).toThrow(
+      'getI18n({ locale: "en", bind: true }) in a request bound to "uk"',
+    );
+  });
+});
+
+describe("a binding needs the route's locale", () => {
+  it("a conflicting binding before any hook read: it rejects, and the first hook read throws", async () => {
+    await getI18n({ locale: "uk", bind: true });
+    await expect(getI18n({ locale: "en", bind: true })).rejects.toThrow(
+      'for "en" in a request bound to "uk"',
+    );
+    expect(() => useLocale()).toThrow(
+      'getI18n({ locale: "en", bind: true }) in a request bound to "uk"',
+    );
+  });
+
+  it("bind: true without locale throws, binding nothing", async () => {
+    await expect((getI18n as (o: object) => Promise<unknown>)({ bind: true })).rejects.toThrow(
+      "[@comvi/next] a binding needs the route's locale: getI18n({ locale, bind: true })",
+    );
+    expect(() => useLocale()).toThrow("nothing has bound one before this component");
   });
 });

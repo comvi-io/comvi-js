@@ -31,8 +31,14 @@ const none = (name: string): never => {
 };
 
 /** The request's binding, read by a server hook: bound, once, and not switched since. */
-const cell = (name: string): RequestI18n => {
-  const r = request();
+const cell = (name: string): RequestI18n => check(request(), name);
+
+/**
+ * The binding is still the one a read began with: checked on every read and on every call of a
+ * translator kept from one (`t`, the bound `T`), since a conflicting binding or a `setLocale()`
+ * on the shared instance may come between.
+ */
+const check = (r: RequestI18n, name: string): RequestI18n => {
   if (r.x !== undefined)
     throw Error(
       r.x
@@ -71,7 +77,7 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
 const tr =
   (r: RequestI18n, call: string, n: string) =>
   (k: string, p?: Record<string, unknown>): any => {
-    const x = core(holder(r, call, (p?.ns as string | undefined) || n));
+    const x = core(holder(check(r, call), call, (p?.ns as string | undefined) || n));
     return node(x.tr(x.s(), k, p as never, n, node));
   };
 

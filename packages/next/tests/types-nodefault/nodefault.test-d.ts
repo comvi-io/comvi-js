@@ -49,8 +49,10 @@ export const named: GetI18nOptions = { ns: "shop", locale: "en" };
 export async function bound(): Promise<string> {
   await getI18n({ locale: "en", bind: true }); // error: TS2684 BareCall<"no default namespace: call getI18n({ ns:
   // A misspelt namespace with `bind` (the NotDeclared arm takes `bind` too).
-  await getI18n({ ns: "acount", bind: true }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
+  await getI18n({ locale: "en", ns: "acount", bind: true }); // error: TS2322 Type '"acount"' is not assignable to type '"shop" | "admin"
   // @ts-expect-error `bind` is a boolean
-  await getI18n({ ns: "shop", bind: "yes" });
-  return (await getI18n({ ns: "shop", bind: true })).t("title");
+  await getI18n({ locale: "en", ns: "shop", bind: "yes" });
+  // @ts-expect-error `bind` needs `locale`
+  await getI18n({ ns: "shop", bind: true });
+  return (await getI18n({ locale: "en", ns: "shop", bind: true })).t("title");
 }
