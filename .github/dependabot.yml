@@ -32,6 +32,35 @@ updates:
     rebase-strategy: disabled
     cooldown:
       default-days: 2
+    # Majors that need their own lot. Minor and patch updates still flow.
+    ignore:
+      # A new framework major is a deliberate lot: a test app and the peer
+      # range. test-apps/next (Next 15) and test-apps/nuxt (Nuxt 3) pin the
+      # older majors on purpose for the compatibility matrix.
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@next/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nuxt"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@nuxt/*"
+        update-types: ["version-update:semver-major"]
+      # Solid 2 changes the reactive core @comvi/solid is built on. Lift in the
+      # lot that adds Solid 2 support.
+      - dependency-name: "solid-js"
+        update-types: ["version-update:semver-major"]
+      # @comvi/nuxt uses the h3 that Nuxt 3 and 4 ship (h3 1). Lift when a
+      # supported Nuxt major ships h3 2.
+      - dependency-name: "h3"
+        update-types: ["version-update:semver-major"]
+      # TypeScript 7 removes `baseUrl`, which the packages'
+      # tsconfig.test-types.json files set. Lift in the lot that migrates them.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Types stay on the oldest supported Node line, so code cannot use APIs
+      # newer runtimes have and Node 22 lacks. Lift with the engines floor.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       major-updates:
         update-types: ["major"]
