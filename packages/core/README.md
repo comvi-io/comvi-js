@@ -203,9 +203,9 @@ export const i18n = createI18n({
 `cdn(base)` fetches `<base>/<locale>.json` for the `default` namespace and
 `<base>/<ns>/<locale>.json` for the others. The URL comes from **Settings → Content Deploy** in
 the Comvi project; the walkthrough is [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi).
-`fallback` is a spare for when the CDN does not answer, keyed by `"<locale>"` or
+`fallback` is a bundled copy for when the CDN does not answer, keyed by `"<locale>"` or
 `"<locale>:<ns>"`. It is not a base the CDN lays over: while the CDN answers, a key that only the
-spare has renders as a key. A server that creates an instance per request passes one
+copy has renders as a key. A server that creates an instance per request passes one
 `createCatalogStore()` to every loader (`cdn(base, { store })`), so the requests share one fetch.
 
 Do not put `messages` beside `loader` for the same catalog. An inline catalog switches off loading

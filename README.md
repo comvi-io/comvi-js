@@ -163,15 +163,15 @@ Do not add `messages` for a catalog the loader should fetch. An inline catalog s
 loading for its pair of locale and namespace: with `messages: { en }` beside this loader, `en`
 is never fetched for the `default` namespace, while the other namespaces of `en` and every other
 locale still are. To bundle a catalog for when the CDN does not answer, pass
-`cdn(url, { fallback: { en: () => catalog } })`. It is a spare, not a base the CDN lays over:
-while the CDN answers, a key that only the spare has renders as a key
+`cdn(url, { fallback: { en: () => catalog } })`. It is a bundled copy, not a base the CDN lays over:
+while the CDN answers, a key that only the copy has renders as a key
 ([`messages` and `loader`](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ## Subpaths and tooling
 
 | Package                                      | What it does                                                                     | Docs                                                                      |
 | -------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`@comvi/core/cdn`](packages/core)           | Load catalogs from the Comvi CDN, with a bundled spare                           | [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)              |
+| [`@comvi/core/cdn`](packages/core)           | Load catalogs from the Comvi CDN, with a bundled copy                            | [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)              |
 | [`@comvi/core/plugins`](packages/core)       | Detect the locale from query, cookie, storage, browser, and remember a switch    | [Plugins API](https://comvi.io/docs/i18n/api/core-plugins)                |
 | [`@comvi/core/format`](packages/core)        | Format numbers, currency, dates, lists and relative time for the locale          | [Formatting](https://comvi.io/docs/i18n/formatting)                       |
 | [`@comvi/editor`](packages/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |

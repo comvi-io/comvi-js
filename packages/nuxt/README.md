@@ -236,7 +236,7 @@ An inline catalog (`comvi.messages` in `nuxt.config.ts`, or `add()`) switches of
 own pair of locale and namespace, and for nothing else: the loader is never asked for that pair,
 while other namespaces of that locale and the same namespace in other locales still load. So do not
 inline a catalog the CDN should serve. For a bundled catalog that is used when the CDN does not
-answer, pass `fallback`: it is a spare, not a base that the CDN's catalog is laid over
+answer, pass `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
 ([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
 
 ### Report errors with `onError`
