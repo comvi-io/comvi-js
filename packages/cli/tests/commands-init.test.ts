@@ -287,6 +287,13 @@ describe("comvi init", () => {
       expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://flag.example.com" });
     });
 
+    it("--force without a key says nothing about validating one", async () => {
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+      expect(output.stderr).not.toContain("not validated");
+      expect(output.stdout).toContain("API key not found");
+    });
+
     it("--force with a key: never sends it to the file's apiBaseUrl, nor to the default", async () => {
       vi.stubEnv("COMVI_API_KEY", "env-key");
 

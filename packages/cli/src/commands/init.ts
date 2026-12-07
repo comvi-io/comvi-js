@@ -131,7 +131,8 @@ export function createInitCommand(): Command {
           const keySource: ApiSource = options.apiKey ? "flag" : envSource("COMVI_API_KEY");
           // The file's own origin, as every other command treats it: the key is not sent
           // there; the file is written and the key left unvalidated.
-          const unchecked = urlSource === "file" && !keyMayGo(keySource, urlSource, apiUrl);
+          const unchecked =
+            Boolean(apiKey) && urlSource === "file" && !keyMayGo(keySource, urlSource, apiUrl);
           if (unchecked) {
             console.error(
               `⚠  API key not validated: apiBaseUrl ${apiUrl} comes from the replaced ${configPath}. ` +
