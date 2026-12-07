@@ -778,9 +778,10 @@ export const routing = defineRouting({
   is your configuration. A page `false` in every locale is an error (`all_false`): write `false`
   for the page instead. Under `localePrefix: "never"` a locale cannot be `false`
   (`unprefixed_false`): one URL serves every locale.
-- The 404 is Next.js's own not-found route (`/_not-found`): your `app/not-found.tsx` with its root
-  layout when you have one, otherwise Next.js's default, with status 404 for a page load, an RSC
-  request and a prefetch, also beside a root catch-all.
+- The 404 is Next.js's own not-found route (`/_not-found`): your `app/global-not-found.tsx` (with
+  `experimental: { globalNotFound: true }`, see the root not-found under Limits) or, without
+  Cache Components, an `app/not-found.tsx` with its root layout; otherwise Next.js's default,
+  with status 404 for a page load, an RSC request and a prefetch, also beside a root catch-all.
 
 ### Template hrefs and typed hrefs
 
@@ -936,11 +937,16 @@ Limits:
   (with a catch-all page under `[locale]` every URL of a locale matches, and its `notFound()`
   renders `app/[locale]/not-found.tsx`). The root one renders outside `[locale]/layout.tsx`,
   so it brings its own `<html>`: `app/global-not-found.tsx`, with
-  `experimental: { globalNotFound: true }` in `next.config.ts`. Its `getI18n()` reads the
-  middleware's locale, request data, so the page is rendered per request (`instant = false`).
-  Under Cache Components an `app/not-found.tsx` of this shape fails `next build`, and so does
-  one that reads `headers()`:
+  `experimental: { globalNotFound: true }` in `next.config.ts`. `next build` with Turbopack uses
+  the file even without the flag, but webpack (and Next.js 15.5, where webpack is the default)
+  ignores it without it: set the flag. Its `getI18n()` reads the middleware's locale, request
+  data, so the page is rendered per request: `instant = false`, a Next.js 16 option needed under
+  Cache Components (without it `next build` fails). Under Cache Components an
+  `app/not-found.tsx` of this shape fails `next build`, and so does one that reads `headers()`:
   `Route "/_not-found": Next.js encountered uncached or runtime data during prerendering`.
+  Under Cache Components the first request of a never-rendered URL that calls `notFound()` can
+  answer 200, later requests answer 404; in both the server HTML is Next.js's empty error page
+  and the not-found is drawn in the browser.
 
   ```tsx title="src/app/global-not-found.tsx" check=group=next-1
   import { getI18n } from "@/i18n/server";

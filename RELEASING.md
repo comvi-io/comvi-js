@@ -37,7 +37,7 @@ that path today.
       strict consumer, the typegen e2e, the README links and the website guides' snippets (against
       the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
-      Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). The examples in both modes (`examples:e2e:all`) run last.
+      Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). Then the examples in both modes (`examples:e2e:all`), and last the browser coverage check on the two reports they wrote (`check:browser-coverage`: the check `release.yml`'s `verify` runs before it publishes).
       `pnpm test:release --list --node22 <dir> --www <dir>` prints the plan. Every step runs with
       `TURBO_FORCE=true`, so no gate passes on a result turbo replays from its cache. A root
       script that checks something by its name (`check:*`, `test:*`, `audit:*`, `docs:*`,
