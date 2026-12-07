@@ -32,7 +32,7 @@ export const setI18n = (i18n: I18n): void => {
   if (DEV && !BROWSER) {
     if (served.has(i18n) && getContext<Cell>(K)?.i !== i18n)
       throw Error(
-        `[${named("@comvi/svelte")}] an instance is set in a second server render: create the i18n instance per request`,
+        `[${named("@comvi/svelte")}] an instance is set in a second server render or by sibling components: create the i18n instance per request, set it once above both`,
       );
     served.add(i18n);
   }

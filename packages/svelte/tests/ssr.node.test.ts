@@ -8,6 +8,7 @@ import { core } from "../../core/src/internal";
 import { createI18n, handover, T, type Catalog, type I18nOptions } from "../src";
 import ConsumerApp from "./fixtures/ConsumerApp.svelte";
 import RichApp from "./fixtures/RichApp.svelte";
+import Siblings from "./fixtures/Siblings.svelte";
 import Twice from "./fixtures/Twice.svelte";
 import With from "./fixtures/With.svelte";
 
@@ -83,6 +84,13 @@ describe("server render", () => {
   it("the same instance set again below it in one server render renders (development)", () => {
     const i18n = createI18n({ locale: "en", timeZone: "UTC", catalogs });
     expect(strip(render(Twice, { props: { i18n } }).body)).toContain("<h1>Hello</h1>");
+  });
+
+  it("the same instance set by two components side by side throws, naming that cause too (development)", () => {
+    const i18n = createI18n({ locale: "en", timeZone: "UTC", catalogs });
+    expect(() => render(Siblings, { props: { i18n } }).body).toThrow(
+      /second server render or by sibling components: create the i18n instance per request, set it once above both/,
+    );
   });
 
   it("<T> reads only, on the server too", () => {
