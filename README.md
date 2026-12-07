@@ -12,12 +12,14 @@
   Components in every framework read translations with the same <code>useI18n()</code>.
 </p>
 
-<p align="center">5.27 KB min+gzip with ICU · <code>@comvi/core</code> has no dependencies · MIT</p>
-
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
   <a href="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml"><img src="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.27%20KB-blue" alt="5.27 KB min+gzip"></a>
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
 <p align="center">
