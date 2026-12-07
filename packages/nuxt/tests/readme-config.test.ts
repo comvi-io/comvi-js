@@ -24,7 +24,10 @@ vi.mock("@nuxt/kit", () => ({
   updateTemplates: vi.fn(),
 }));
 
-const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
+// The README and the reference it hands to the docs site (REFERENCE.md): every block of both.
+const README = ["../README.md", "../REFERENCE.md"]
+  .map((file) => readFileSync(resolve(__dirname, file), "utf8"))
+  .join("\n");
 /** The object literal after `comvi:` in a block (balanced braces). */
 function comviOf(code: string): Record<string, unknown> {
   const start = code.indexOf("{", code.indexOf("comvi:"));
@@ -63,6 +66,8 @@ describe("README comvi snippets build", () => {
             runtimeConfig: { public: {} },
             srcDir: "/absent-src",
             rootDir: "/absent-root",
+            // A block with `types` sets up the type generator, which writes under the build dir.
+            buildDir: "/absent-root/.nuxt",
             build: { transpile: [] },
             vite: { optimizeDeps: { include: [] } },
             _layers: [{ cwd: "/absent-root", config: {} }],

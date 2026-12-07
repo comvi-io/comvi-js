@@ -1370,7 +1370,7 @@ const APPS = {
   // from packed tarballs of the workspace packages (`FLOORS_ROOT`, see `buildFloors`). Neither
   // sets `comvi.types`, which needs Nuxt 3.21.11 / 4.6.0. `nuxt4-floor` is "Nuxt 4.0.0 with a
   // pinned Nitro override": Nuxt 4.0.0 as installed resolves nitropack 2.12.0, which answers
-  // every `/_nuxt/` asset with a 500 (packages/nuxt/README.md, Version notes).
+  // every `/_nuxt/` asset with a 500 (packages/nuxt/REFERENCE.md, Compatibility).
   "nuxt-floor": {
     kind: "nuxt",
     framework: "nuxt",

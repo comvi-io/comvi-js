@@ -15,7 +15,7 @@ import { mockRuntimeConfig, resetMocks, setMockRoute, setRouterOverride } from "
 import { setPathnames } from "./mocks/comvi-pathnames";
 import { useState } from "#app";
 
-const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
+const README = readFileSync(resolve(__dirname, "../REFERENCE.md"), "utf8");
 const block = /```vue title="app\/pages\/blog\/\[slug\]\.vue"\n([\s\S]*?)```/.exec(README)![1]!;
 const script = /<script setup lang="ts">([\s\S]*?)<\/script>/.exec(block)![1]!;
 

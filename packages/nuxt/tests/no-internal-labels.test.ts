@@ -17,6 +17,7 @@ const files = [
     .filter((f) => f.endsWith(".ts"))
     .map((f) => join(SRC, f)),
   join(__dirname, "../README.md"),
+  join(__dirname, "../REFERENCE.md"),
 ];
 const LABEL =
   /routing contract [0-9]|design note|\b[Ll]ot [A-Z0-9]|[Ff]ix round|\b[Ff]ix [A-Z]-?[0-9]|\([0-9]\.[0-9]+[,);:]|(?:^|\/\/ |(?<!\b(?:Nuxt|nuxi|Nitro|Vue|vue-router|TypeScript|Node|Vite|Next))\s)[0-9]\.[0-9]+: |\breview [A-Z][0-9a-z]+\b|\b[Oo]wner(?: decision)?,? [0-9]{2}\.[0-9]{2}|\borchestrator\b|plan rev|\b(?:R[0-9][a-z]?|[SNXBCDK][0-9]+)(?:\/[SNXBCDK][0-9]+)?: |\bcritic\b|\bthe owner's\b|\brev(?:ision)? [0-9]+\b|[(,]\s*[SNMLRXHE][0-9]{1,2}[a-z]?\s*[):]|(?<![\w.])[A-E]\.[0-9](?![\w.])|\b(?:of )?the design\b|\brouting contract\b|\bthe plan says\b|\bprobe\s+[A-Z#0-9]|\bthe (?:first|second|third) review\b|\bexecutor\b|\bREV[0-9]|\bFIX-r[0-9]|\b[0-3][0-9]\.[01][0-9]\.[0-9]{4}\b/m;
