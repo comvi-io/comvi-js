@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/vue</h1>
 
-<p align="center">ICU messages and typed keys in Vue 3: <code>app.use(i18n)</code>, <code>useI18n()</code>, <code>$t</code> and <code>&lt;T&gt;</code>. 6.11 KB min+gzip with ICU, Vue not counted.</p>
+<p align="center">i18n for Vue 3 with type-checked translation keys, links inside translated sentences, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/vue"><img src="https://img.shields.io/npm/v/@comvi/vue?color=blue" alt="npm"></a>
@@ -23,14 +23,20 @@
 
 ## Why use it
 
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
+  ```
+
+- **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
+  in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **Plurals come out right in every language.** You pass a number; the message and the
   language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
-- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
-  key, and every value a message needs, against your JSON files
-  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)).
-- **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
-  in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **It is small.** 6.11 KB min+gzip for `app.use(i18n)`, `useI18n()` and `t()`, plurals
   included, Vue not counted.
 
@@ -163,44 +169,14 @@ src/Greeting.vue(8,12): error TS2345: Argument of type '"greting"' is not assign
 Correct the key and the error is gone. A call that leaves out `name` does not compile either.
 Setup details are in [Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
 
-## Plurals
-
-A message can choose its wording by a number. Add a `cart` message to each catalog, next to `greeting`:
-
-```json title="src/locales/en.json"
-{
-  "greeting": "Hello, {name}!",
-  "cart": "{count, plural, one {# item} other {# items}}"
-}
-```
-
-```json title="src/locales/uk.json"
-{
-  "greeting": "Привіт, {name}!",
-  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
-}
-```
-
-`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In a template, `{{ t("cart", { count }) }}` renders, for
-each count:
-
-| `t("cart", { count })` | 1       | 3        | 5         | 21       |
-| ---------------------- | ------- | -------- | --------- | -------- |
-| English                | 1 item  | 3 items  | 5 items   | 21 items |
-| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
-
-The library picks the form by the rules of the language, so your code passes only the number.
-[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
-values such as `=0`.
-
 ## A link or bold text inside a sentence
 
-Keep the sentence whole in the catalog and mark its parts with tags. Add one more message to each catalog:
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog, next to `greeting`:
 
 ```json title="src/locales/en.json"
 {
   "greeting": "Hello, {name}!",
-  "cart": "{count, plural, one {# item} other {# items}}",
   "terms": "Read the <link>terms</link> <b>in full</b>."
 }
 ```
@@ -208,7 +184,6 @@ Keep the sentence whole in the catalog and mark its parts with tags. Add one mor
 ```json title="src/locales/uk.json"
 {
   "greeting": "Привіт, {name}!",
-  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}",
   "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
 }
 ```
@@ -237,6 +212,38 @@ Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
 
 A translator can move the link to another place in the sentence. The HTML stays in your template.
+
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In a template, `{{ t("cart", { count }) }}` renders, for
+each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+The library picks the form by the rules of the language, so your code passes only the number.
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
+values such as `=0`.
 
 ## When the app grows
 
