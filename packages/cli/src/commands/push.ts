@@ -170,22 +170,6 @@ export async function runPush(
     defaultNamespace,
   });
 
-  // A message core renders as its key (a syntax error, a plural without `other`): refused
-  // before anything is sent. A never-closed tag renders as text and passes.
-  const broken = syntaxErrors(localTranslations.translations);
-  if (broken.length > 0) {
-    const lines = await Promise.all(
-      broken.map(
-        async ({ locale, namespace, key, message }) =>
-          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
-      ),
-    );
-    throw new TypegenError(
-      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
-      ErrorCodes.VALIDATION_FAILED,
-    );
-  }
-
   // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
   // `default` namespace.
   if (!deps.layoutChecked) {
@@ -233,6 +217,25 @@ export async function runPush(
         delete translations[locale];
       }
     }
+  }
+
+  // A message core renders as its key (a syntax error, a plural without `other`), among what
+  // would be sent: refused before anything is. A never-closed tag renders as text and passes.
+  const broken = syntaxErrors(translations);
+  if (broken.length > 0) {
+    const lines = await Promise.all(
+      broken.map(
+        async ({ locale, namespace, key, message }) =>
+          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
+      ),
+    );
+    throw new TypegenError(
+      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
+      ErrorCodes.VALIDATION_FAILED,
+    );
+  }
+
+  if (projectLocales !== undefined) {
     for (const [local, project] of resolution.spelling) {
       if (local !== project) {
         translations[project] = translations[local];

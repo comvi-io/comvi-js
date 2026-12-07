@@ -359,7 +359,7 @@ describe("comvi push", () => {
       await writeTranslationFile("en.json", { greeting: "Hello" });
       await writeTranslationFile("shop/de.json", { "cart.items": "{count, plural, one {# item}" });
       await writeTranslationFile("shop/en.json", { "cart.total": "{n, plural, one {# item}}" });
-      const http = stubFetch({});
+      const http = stubFetch(DEFAULT_NAMESPACE_ROUTES);
 
       const exitCode = await runPush(["-c", configPath, "--force-mode", "override", ...extra]);
 
@@ -369,9 +369,29 @@ describe("comvi push", () => {
       expect(output.stderr).toContain("never closed");
       expect(output.stderr).toContain(join(localesDir, "shop", "en.json"));
       expect(output.stderr).toContain("cart.total: a plural without `other`");
-      expect(http.requests).toEqual([]);
+      // Read-only requests only: the locales it may write, before it judges what it sends.
+      expect(http.paths()).not.toContain(PATHS.importCommit);
+      expect(http.paths()).not.toContain(PATHS.translations);
     },
   );
+
+  it("--skip-unknown-locales: a broken message in a skipped locale does not block the push", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { greeting: "Hello" });
+    await writeTranslationFile("xx.json", { greeting: "{broken" });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    const exitCode = await runPush([
+      "-c",
+      configPath,
+      "--force-mode",
+      "override",
+      "--skip-unknown-locales",
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(commitBody().namespaces).toEqual({ default: { en: { greeting: "Hello" } } });
+  });
 
   it("pushes a never-closed tag and an argument type core does not compile (check warns, core renders)", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
