@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/vite-plugin</h1>
 
-<p align="center">Vite plugin that writes the typed-translations declaration from local translation JSON.</p>
+<p align="center">A Vite plugin that writes the typed-keys declaration from your translation JSON, at dev and build time.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/vite-plugin"><img src="https://img.shields.io/npm/v/@comvi/vite-plugin?color=blue" alt="npm"></a>
@@ -17,6 +17,14 @@
 <p align="center">
   <a href="https://comvi.io/docs/i18n/plugins/vite-plugin">Documentation</a> · <a href="https://comvi.io/docs/i18n/type-safety">Type safety</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vite-plugin">GitHub</a>
 </p>
+
+## What it does
+
+- **Typed keys and params.** An unknown key or a missing param in `t()` is a type error, from
+  plain JSON catalogs ([What gets generated](#what-gets-generated)).
+- **Up to date in dev.** `vite dev` rewrites the declaration when a catalog changes; `vite build`
+  writes it once and fails on a broken catalog ([How it works](#how-it-works)).
+- **The same file as the CLI.** `comvi typegen` writes it byte for byte, for CI or without Vite.
 
 `@comvi/vite-plugin` reads your translation JSON and writes the declaration that makes `t()`
 check keys and parameters: once per `vite build`, and on every change during `vite dev`. For
@@ -32,7 +40,10 @@ npm install -D @comvi/vite-plugin
 
 ## Configure
 
-In `vite.config.ts`:
+The app's `package.json` lists the Comvi package it imports `t()` from (`@comvi/core` or a
+framework binding) in `dependencies` or `devDependencies`: the declaration augments that package,
+and the build fails when it finds none (`augment` names another module). With catalogs in
+`src/locales`, such as `src/locales/en.json`, add the plugin to `vite.config.ts`:
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
