@@ -1,26 +1,22 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/next</h1>
 
-<p align="center">Next.js App Router bindings for Comvi i18n, in one package: a server helper with an instance per render, the server-to-browser handover, hooks, locale routing.</p>
+<p align="center">The Next.js App Router binding of Comvi i18n: a server helper with an i18n instance per render, the server-to-browser handover, hooks and locale routing.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/next"><img src="https://img.shields.io/npm/v/@comvi/next?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
-
-`@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with an i18n instance
-per render, never shared between requests, a provider that hands the server's catalogs to Client Components, the hooks those
-components read with, and locale routing. Define the routing, create `getI18n()`, and wrap the
-layout in `<I18nProvider>`.
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/next">Next.js guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/next">GitHub</a>
+</p>
 
 ## Install
 
@@ -30,26 +26,12 @@ npm install @comvi/next
 # Node 22 or newer
 ```
 
-`@comvi/next` is the one package the app installs: it brings the React binding and the core at
-exactly its own version. A Server Component and a Client Component import the same names from
-`@comvi/next` and get the build for their side (the `react-server` export condition). Locale
-routing's provider, `<Link>` and navigation hooks come from `@comvi/next/navigation`, so an app
-without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`,
-`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so an app that imports none of
-them ships none (under webpack, importing any one of them ships all three, about 140 B gzip).
-Code that runs elsewhere
-has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
-`next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
-`@comvi/next/routing-core/prefix` are internal: `withComvi()` points them at the app's routing,
-and an app does not import them.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
 ## Setup
 
-From a new `create-next-app` project (Next.js 16 or 15, App Router, `src/` directory): the
-scaffold's root layout and home page are replaced by the ones below under `src/app/[locale]` (to
-keep the scaffold's styles, import `../globals.css` in the new layout):
+Define the routing, create `getI18n()`, and wrap the layout in `<I18nProvider>`. From a new
+`create-next-app` project (Next.js 16 or 15, App Router, `src/` directory): the scaffold's root
+layout and home page are replaced by the ones below under `src/app/[locale]` (to keep the
+scaffold's styles, import `../globals.css` in the new layout):
 
 ```bash title="Terminal"
 npx create-next-app@latest my-app --ts --app --src-dir
@@ -95,27 +77,8 @@ project, `devtools()` in its `plugins` is the hook of the
 [in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
 only when the browser extension asks, so it can stay in the deployed app.
 
-`withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`, from
-`src/i18n/routing.ts` or `i18n/routing.ts` next to `next.config.ts` (another file is
-`withComvi({ routing: "./path.ts" })`). The app's directory is the one the `next` command runs
-(`next build apps/web`, else the working directory), even when `withComvi()` is called in a
-shared config module elsewhere. It returns the function form of the config, which Next
-calls with the phase: `next dev` writes `.comvi/routing.js` and rewrites it when the routing file
-or a file it imports changes; `next build` writes `.comvi/routing.<hash>.js`, one file per routing,
-and keeps the ten most recent; `next start` reads nothing. The routing file runs in plain Node, its
-TypeScript compiled with the app's `typescript`: it imports `@comvi/next` and the app's own files
-by relative path, without a path alias. A routing that reads `process.env` gets the values when
-`next build` or `next dev` starts; the development build warns when the browser's routing differs
-from the server's. With `pathnames`, `next build` writes the map as a lookup table that the first
-page load downloads, and it grows with the map. Without
-a `pathnames` entry (`pathnames` absent or `{}`) and without `domains`, `next build` gives the
-browser a smaller routing core; any entry, even `{ "/about": {} }`, keeps the full one. Each
-`next build` decides this again from the routing it reads. That core cannot resolve `pathnames`:
-in such a build, a second routing with `pathnames` used in the browser (`createGetPathname()` of
-another `defineRouting()` in a Client Component) throws `COMVI_PREFIX_CORE_TABLE` instead of
-returning a URL without its slug. `next dev` throws the same error in the browser, so you see it
-before you build. Use such a routing on the server, or give the app's routing file the
-`pathnames`. Add `.comvi/` to `.gitignore`:
+`withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`
+([how](#withcomvi-and-comvi)). Add `.comvi/` to `.gitignore`:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";
@@ -227,6 +190,40 @@ from `performance` (`timeOrigin + now()`), not `Date.now()`, which a prerender u
 `cacheComponents` may not read; under it a relative time rendered on the server is the
 prerender's time until the page hydrates. `createGetI18n` takes no `now`: it runs once per
 server, so a clock given there would be every request's.
+
+### `withComvi()` and `.comvi/`
+
+`withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`, from
+`src/i18n/routing.ts` or `i18n/routing.ts` next to `next.config.ts` (another file is
+`withComvi({ routing: "./path.ts" })`). The app's directory is the one the `next` command runs
+(`next build apps/web`, else the working directory), even when `withComvi()` is called in a
+shared config module elsewhere. It returns the function form of the config, which Next
+calls with the phase: `next dev` writes `.comvi/routing.js` and rewrites it when the routing file
+or a file it imports changes; `next build` writes `.comvi/routing.<hash>.js`, one file per routing,
+and keeps the ten most recent; `next start` reads nothing. The routing file runs in plain Node, its
+TypeScript compiled with the app's `typescript`: it imports `@comvi/next` and the app's own files
+by relative path, without a path alias. A routing that reads `process.env` gets the values when
+`next build` or `next dev` starts; the development build warns when the browser's routing differs
+from the server's. With `pathnames`, `next build` writes the map as a lookup table that the first
+page load downloads, and it grows with the map. Without
+a `pathnames` entry (`pathnames` absent or `{}`) and without `domains`, `next build` gives the
+browser a smaller routing core; any entry, even `{ "/about": {} }`, keeps the full one. Each
+`next build` decides this again from the routing it reads. That core cannot resolve `pathnames`:
+in such a build, a second routing with `pathnames` used in the browser (`createGetPathname()` of
+another `defineRouting()` in a Client Component) throws `COMVI_PREFIX_CORE_TABLE` instead of
+returning a URL without its slug. `next dev` throws the same error in the browser, so you see it
+before you build. Use such a routing on the server, or give the app's routing file the
+`pathnames`.
+
+## What it does
+
+- [Server Components](#in-a-server-component-usei18n-and-t) read with `useI18n()` and `<T>`, and
+  Client Components get the server's catalogs through `<I18nProvider>`.
+- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
+- [Locale routing](#locale-routing-navigate-not-setlocale) in a proxy, with
+  [canonical and hreflang](#seo-canonical-and-hreflang),
+  [localized pathnames](#localized-pathnames) and [domains](#domains).
+- [Catalogs loaded on demand](#load-catalogs), from local JSON or a CDN.
 
 ## Use in components
 
@@ -557,7 +554,7 @@ configuration errors" below).
 
 Two browser behaviours ship only when the app imports from `@comvi/next/navigation/extras`
 (with Turbopack, the ones it imports; with webpack, importing any one of the three opt-ins ships
-all three, about 140 B gzip), and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
+all three), and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
 next to `{props.children}` in the `[locale]` layout:
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
@@ -1415,6 +1412,23 @@ argument; pass `{ locale }`.
   `{ pathname: "https:\\evil.com" }`) has no URL. A string absolute URL (`https://evil.com`)
   is an explicit external href and goes as written, to the other site. Check untrusted input (a
   `?next=` parameter) before you pass it as a string: one leading `/`, and a page you expect.
+
+## Notes
+
+`@comvi/next` is the one package the app installs: it brings the React binding and the core at
+exactly its own version. A Server Component and a Client Component import the same names from
+`@comvi/next` and get the build for their side (the `react-server` export condition). Locale
+routing's provider, `<Link>` and navigation hooks come from `@comvi/next/navigation`, so an app
+without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`,
+`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so an app that imports none of
+them ships none (under webpack, importing any one of them ships all three).
+Code that runs elsewhere
+has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
+`next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
+`@comvi/next/routing-core/prefix` are internal: `withComvi()` points them at the app's routing,
+and an app does not import them.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Troubleshooting
 
