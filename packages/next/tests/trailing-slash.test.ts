@@ -136,6 +136,23 @@ describe("getAlternates gives what getPathname gives for an href written with a 
     });
   }
 
+  it("trailingSlash: true and a last segment with a dot: no slash, as getPathname gives", () => {
+    const routing = defineRouting({
+      ...BASE,
+      pathnames: { ...BASE.pathnames, "/feed.xml": { de: "/feed-de.xml" } },
+      trailingSlash: true,
+    } as never);
+    const getPathname = createGetPathname(routing);
+    for (const [href, de] of [
+      ["/feed.xml/", "/de/feed-de.xml"],
+      [{ pathname: "/feed.xml/" }, "/de/feed-de.xml"],
+      [{ pathname: "/news/[id]/", params: { id: "a.xml" } }, "/de/neu/a.xml"],
+    ] as const) {
+      expect(getPathname({ locale: "de", href } as never)).toBe(de);
+      expect(getAlternates(routing, { locale: "de", href } as never).canonical).toBe(de);
+    }
+  });
+
   it("trailingSlash: false gives no slash; unset keeps the one written", () => {
     const off = defineRouting({ ...BASE, trailingSlash: false } as never);
     expect(getAlternates(off, { locale: "de", href: "/about/" }).canonical).toBe("/de/ueber-uns");

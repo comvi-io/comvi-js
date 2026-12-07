@@ -145,6 +145,24 @@ describe("useSwitchLocalePath", () => {
     });
   });
 
+  it("<LocaleParams> in an <Activity> hidden, then visible again: the values come back", () => {
+    nav.pathname = "/shop/books/hello";
+    const ui = (mode: "visible" | "hidden") => (
+      <>
+        <Switcher />
+        <React.Activity mode={mode}>
+          <LocaleParams value={{ de: { item: "hallo" } }} />
+        </React.Activity>
+      </>
+    );
+    const { rerender } = render(ui("visible"), { wrapper: wrap("en") });
+    expect(shown().de).toBe("/de/laden/books/hallo");
+    act(() => rerender(ui("hidden")));
+    expect(shown().de).toBe("/de/laden/books/hello");
+    act(() => rerender(ui("visible")));
+    expect(shown().de).toBe("/de/laden/books/hallo");
+  });
+
   it("values are dropped when the page goes", () => {
     const Page = ({ withParams }: { withParams: boolean }) => (
       <>
