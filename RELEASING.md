@@ -54,6 +54,14 @@ that path today.
       `cancel-in-progress` concurrency can cancel the run of an earlier push to the same branch.
       Only the local aggregate runs every gate on one commit.
 - [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).
+- [ ] **Both publishing jobs run in the GitHub environment `npm-publish`.** Its rules: it runs
+      from `main` and `release/*` only, the owner approves every run in the Actions UI before the
+      job starts, and administrators cannot bypass it. On npmjs.com every one of the 10 published
+      packages' trusted publisher names the same environment (**Environment name**:
+      `npm-publish`), so npm refuses a token from any run outside it: a changed `release.yml`
+      dispatched from another branch publishes nothing. A release candidate is therefore
+      dispatched from `main` or a `release/*` branch. Tags are protected by a ruleset of their
+      own: they can be created, not moved or deleted.
 - [ ] On npmjs.com, every one of the 10 published packages' trusted publisher (this repository,
       `release.yml`) has **Allow npm dist-tag** enabled. It is off by default, and without it the
       promotion step cannot move `latest` or `next`: the run then ends with everything on npm

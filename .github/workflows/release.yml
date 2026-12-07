@@ -242,6 +242,10 @@ jobs:
     # The publish step waits up to 10 min for npm to show each accepted
     # version (see the GA publish job); setup and 12 publishes take ~5 min.
     timeout-minutes: 25
+    # The environment npm's trusted publisher names: its rules (the refs it runs from and the
+    # owner's approval) stand between a dispatch and a publish, and a run without it gets a
+    # token npm refuses.
+    environment: npm-publish
     permissions:
       contents: read
       id-token: write
@@ -506,6 +510,8 @@ jobs:
     # accepted version up to 10 min after its publish: 30 leaves room for
     # promotion, tags and the GitHub Release.
     timeout-minutes: 30
+    # The same environment as rc-publish: see there.
+    environment: npm-publish
     permissions:
       contents: write
       id-token: write

@@ -323,3 +323,21 @@ test("both publishing jobs wait for a green CI run of the SAME commit (release r
   assert.match(gate.text, /success/);
   assert.match(gate.text, /exit 1/);
 });
+
+test("both jobs that hold npm's OIDC token run in the npm-publish environment, and no other job does", () => {
+  const jobs = [...workflow.matchAll(/^ {2}([a-z-]+):\n((?: {4}.*\n|\n)+)/gm)].map(
+    ([, name, body]) => ({
+      name,
+      idToken: /^ {6}id-token: write$/m.test(body),
+      environment: /^ {4}environment: (\S+)$/m.exec(body)?.[1],
+    }),
+  );
+  const holders = jobs.filter((job) => job.idToken).map((job) => job.name);
+  assert.deepEqual(holders.sort(), ["publish", "rc-publish"]);
+  for (const job of jobs)
+    assert.equal(
+      job.environment,
+      job.idToken ? "npm-publish" : undefined,
+      `${job.name}: environment ${job.environment}`,
+    );
+});
