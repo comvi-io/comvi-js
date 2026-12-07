@@ -5,8 +5,8 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import App from "../src/App.vue";
 import { initApiConfig, resetApiConfig } from "../src/config/api";
 
-// The real translation service, behind the extension's transport: a key the platform lets
-// read but not write answers the save with 403.
+// The real translation service, behind the extension's transport: the platform answers the
+// save with a 403 that carries no message of its own.
 vi.mock("../src/services/languageService", () => ({
   getLanguages: async () => [
     {
@@ -62,7 +62,7 @@ function toastText(): string {
   return document.body.querySelector(".fixed.bottom-4")?.textContent ?? "";
 }
 
-describe("saving with a key that may not write", () => {
+describe("a save the platform refuses with 403", () => {
   let wrapper: VueWrapper;
   let consoleError: MockInstance<typeof console.error>;
 
@@ -96,8 +96,20 @@ describe("saving with a key that may not write", () => {
     resetApiConfig();
   });
 
-  it("the toast says the API key may not write translations", () => {
-    expect(toastText()).toContain("This API key may not write translations");
+  it("the toast names the refusal without claiming a single cause", () => {
+    expect(toastText()).toContain(
+      "The platform refused this save (HTTP 403): the API key or its owner may not write here, or the organization is read-only.",
+    );
+  });
+
+  it("the edit stays in the field and can be saved again", () => {
+    const saveButton = [...document.body.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Save",
+    )!;
+    expect({
+      field: document.body.querySelector("textarea")!.value,
+      saveEnabled: !saveButton.disabled,
+    }).toEqual({ field: "Fresh coffee, weekly", saveEnabled: true });
   });
 
   // A refusal is an answer, not a crash: no stack trace in the page's console.

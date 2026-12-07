@@ -8,6 +8,7 @@ vi.mock("../src/Core", mocks.mockCoreI18nLookupModule);
 import { ref } from "vue";
 import { useTranslations } from "../src/composables/useTranslations";
 import type { TranslationData } from "../src/types";
+import { SaveRefusedError } from "../src/services/translationService";
 import {
   LANGUAGES,
   RUSSIAN,
@@ -212,6 +213,35 @@ describe("useTranslations — saving", () => {
     expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
       "[@comvi/editor] Error saving translation:",
       "offline",
+    );
+  });
+
+  // A refusal is an answer: one line. Anything else is a fault: logged whole, with its stack.
+  it.each([
+    [
+      "a refusal of the platform → one line, its message",
+      () => new SaveRefusedError("Denied (HTTP 403)"),
+      "Denied (HTTP 403)",
+    ],
+    [
+      "any other error → the error itself, stack included",
+      () => new Error("Failed to save translation"),
+      "error",
+    ],
+  ])("logs %s", async (_label, makeError, logged) => {
+    const manager = createManager();
+    getTranslationMock.mockResolvedValue(createSingularTranslationData("home.title", "Initial"));
+    await manager.loadTranslation("home.title", "default");
+    const error = makeError();
+    saveTranslationMock.mockRejectedValueOnce(error);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await manager.saveTranslation();
+
+    expect(manager.state.value.error).toBe(error.message);
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
+      "[@comvi/editor] Error saving translation:",
+      logged === "error" ? error : logged,
     );
   });
 

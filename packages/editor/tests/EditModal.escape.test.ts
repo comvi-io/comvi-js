@@ -4,7 +4,8 @@ import { nextTick, ref } from "vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import App from "../src/App.vue";
 
-vi.mock("../src/services/translationService", () => ({
+vi.mock("../src/services/translationService", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getTranslation: async (key: string) => ({
     key,
     isPlural: false,

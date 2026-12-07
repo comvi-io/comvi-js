@@ -9,6 +9,7 @@ import type {
 import {
   getTranslation,
   saveTranslation as saveTranslationService,
+  SaveRefusedError,
 } from "../services/translationService";
 import { validateTranslations } from "../utils/validation";
 import {
@@ -324,10 +325,10 @@ export function useTranslations(
 
       return savedData;
     } catch (error) {
-      // The service logged anything unexpected with its stack; this is the one line of the outcome.
+      // A refusal of the platform is an answer: one line. Anything else is logged whole.
       console.error(
         "[@comvi/editor] Error saving translation:",
-        error instanceof Error ? error.message : error,
+        error instanceof SaveRefusedError ? error.message : error,
       );
       if (saveSession !== session.value) {
         return null;

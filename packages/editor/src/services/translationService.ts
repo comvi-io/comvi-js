@@ -23,6 +23,31 @@ export class DemoModeError extends Error {
   }
 }
 
+/** The platform answered a save with a refusal: reported in one line, never with a stack. */
+export class SaveRefusedError extends Error {}
+
+/**
+ * The refusal's own `message`, from the first 2 KB of its body: a larger or non-JSON body
+ * gives "". Shown as text only, cut to 200 characters.
+ */
+async function refusalMessage(response: Response): Promise<string> {
+  try {
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (text.length <= 2048) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    void reader.cancel().catch(() => {});
+    const message: unknown = text.length > 2048 ? undefined : JSON.parse(text).message;
+    return typeof message === "string" ? message.trim().slice(0, 200) : "";
+  } catch {
+    return "";
+  }
+}
+
 interface ApiTranslationResponse {
   id: number;
   key: string;
@@ -336,11 +361,18 @@ export async function saveTranslation(
     console.error("[@comvi/editor] Error saving translation:", error);
     throw new Error("Failed to save translation");
   }
-  // The platform refused: an answer, not a crash, so the modal reports it with no stack trace.
-  throw new Error(
-    response.status === 403
-      ? "This API key may not write translations"
-      : `Failed to save translation (HTTP ${response.status})`,
+  // The platform refused: an answer, not a crash. Its own message names the cause; a 403 has
+  // several (key scope, the owner's access, a read-only organization, the plan's key limit).
+  const { status } = response;
+  const message = await refusalMessage(response);
+  throw new SaveRefusedError(
+    message
+      ? `${message} (HTTP ${status})`
+      : status === 401
+        ? "The platform no longer accepts this API key (HTTP 401)"
+        : status === 403
+          ? "The platform refused this save (HTTP 403): the API key or its owner may not write here, or the organization is read-only."
+          : `Failed to save translation (HTTP ${status})`,
   );
 }
 

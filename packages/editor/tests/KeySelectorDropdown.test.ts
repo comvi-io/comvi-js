@@ -5,7 +5,8 @@ import KeySelectorDropdown from "../src/components/KeySelectorDropdown.vue";
 
 const getTranslationMock = vi.fn();
 
-vi.mock("../src/services/translationService", () => ({
+vi.mock("../src/services/translationService", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getTranslation: (...args: unknown[]) => getTranslationMock(...args),
 }));
 

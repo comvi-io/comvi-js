@@ -246,13 +246,66 @@ describe("translationService", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it("saveTranslation refused with 403 → rejects saying the API key may not write, logs nothing", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(mockErrorResponse(403, "Forbidden"));
+  describe("a save the platform refuses", () => {
+    const save = () => saveTranslation("home.title", "default", { en: { other: "Hello" } }, false);
+    const refusal = (status: number, body: string) =>
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(body, { status }));
 
-    await expect(
-      saveTranslation("home.title", "default", { en: { other: "Hello" } }, false),
-    ).rejects.toThrow(new Error("This API key may not write translations"));
-    expect(console.error).not.toHaveBeenCalled();
+    // 403 has several causes on the platform (key scope, the owner's role or project access,
+    // a read-only organization, the plan's key limit): its own message names the one it was.
+    it("403 with the platform's message → that message and the status, logs nothing", async () => {
+      refusal(403, JSON.stringify({ message: "  Organization is read-only  " }));
+
+      await expect(save()).rejects.toThrow(new Error("Organization is read-only (HTTP 403)"));
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("403 without a message → a text that claims no single cause", async () => {
+      refusal(403, "");
+
+      await expect(save()).rejects.toThrow(
+        new Error(
+          "The platform refused this save (HTTP 403): the API key or its owner may not write here, or the organization is read-only.",
+        ),
+      );
+    });
+
+    it("401 without a message → the platform no longer accepts the key", async () => {
+      refusal(401, "{}");
+
+      await expect(save()).rejects.toThrow(
+        new Error("The platform no longer accepts this API key (HTTP 401)"),
+      );
+    });
+
+    it("422 with the platform's message → that message and the status", async () => {
+      refusal(422, JSON.stringify({ message: "Key name is too long" }));
+
+      await expect(save()).rejects.toThrow(new Error("Key name is too long (HTTP 422)"));
+    });
+
+    it("a body that is not JSON → the editor's own text", async () => {
+      refusal(502, "<html>Bad gateway</html>");
+
+      await expect(save()).rejects.toThrow(new Error("Failed to save translation (HTTP 502)"));
+    });
+
+    it("a message longer than 200 characters is cut to 200", async () => {
+      refusal(422, JSON.stringify({ message: "x".repeat(500) }));
+
+      await expect(save()).rejects.toThrow(new Error(`${"x".repeat(200)} (HTTP 422)`));
+    });
+
+    // Only the first 2 KB are read: a larger body is not parsed, whatever it holds.
+    it("a body over 2 KB → the editor's own text", async () => {
+      refusal(403, JSON.stringify({ message: "Denied", padding: "y".repeat(10_000) }));
+
+      await expect(save()).rejects.toThrow(
+        new Error(
+          "The platform refused this save (HTTP 403): the API key or its owner may not write here, or the organization is read-only.",
+        ),
+      );
+    });
   });
 
   it("saveTranslation that cannot reach the API → logs the cause and rejects generically", async () => {
