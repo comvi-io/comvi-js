@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/cli</h1>
 
-<p align="center">Generate the typed-keys declaration and check catalogs from the terminal; pull and push translations to a Comvi project.</p>
+<p align="center">Generate the typed-keys declaration and check catalogs from the terminal. Pull translations from a Comvi project and push local changes to it.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/cli"><img src="https://img.shields.io/npm/v/@comvi/cli?color=blue" alt="npm"></a>
@@ -17,6 +17,16 @@
 <p align="center">
   <a href="https://comvi.io/docs/cli">Documentation</a> · <a href="https://comvi.io/docs/cli/typegen">comvi typegen</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/cli">GitHub</a>
 </p>
+
+## What it does
+
+- **Typed keys and params.** `comvi typegen` writes the declaration that types the keys and params
+  of `t()`, from local JSON (`--from`) or from a Comvi project.
+- **Catalog checks in CI.** `comvi check` compares every catalog with the source locale: missing
+  keys, params that differ, plurals without `other`, syntax errors.
+- **Sync with a Comvi project.** `comvi pull` downloads the translations, `comvi push` uploads
+  local files, and `comvi translate` fills empty values with machine translation.
+- **Exit codes CI can act on.** The same [codes](#exit-codes) for every command.
 
 ## Install
 
@@ -30,17 +40,21 @@ Run it as `npx comvi <command>` once it is a dev dependency, or as
 
 ## Types and checks, offline
 
-With JSON catalogs in `src/locales` (`<locale>.json` for the `default` namespace,
-`<ns>/<locale>.json` for the others), these two commands need no account and no key:
+Run these in an app whose `package.json` lists a Comvi package in `dependencies` or
+`devDependencies` (`@comvi/core` or the framework binding the app imports `t()` from), or set
+`augment` in `.comvirc.json`: the declaration augments that package. With JSON catalogs in
+`src/locales` (`<locale>.json` for the `default` namespace, `<ns>/<locale>.json` for the others),
+the two commands need no account and no key:
 
 ```bash title="Terminal"
 npx comvi typegen --from ./src/locales --source-locale en
 npx comvi check --path ./src/locales --source en
 ```
 
-`typegen --from` writes `src/types/i18n.d.ts`, the declaration that types the keys and params of
-`t()`. `check` compares every other catalog with the source locale and exits `1` on an error, so
-CI can run it. [`@comvi/vite-plugin`](https://comvi.io/docs/i18n/plugins/vite-plugin) writes the
+By default `typegen --from` writes `src/types/i18n.d.ts` (`--out` or `outputPath` names another
+file), the declaration that types the keys and params of `t()`. `check` compares the other
+catalogs with the source locale. Errors in the catalogs exit `1`; invalid input, such as a source
+locale with no catalog or an app that declares no Comvi package, exits `4`. [`@comvi/vite-plugin`](https://comvi.io/docs/i18n/plugins/vite-plugin) writes the
 same declaration from a Vite app, byte for byte. Both commands are described under
 [Commands](#commands).
 
