@@ -1,26 +1,22 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/nuxt</h1>
 
-<p align="center">Nuxt module for Comvi i18n: auto-imports, SSR, and locale-prefixed routes.</p>
+<p align="center">The Nuxt module of Comvi i18n: an i18n instance per request, server-rendered translations the browser starts from, and locale-prefixed routes.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/nuxt"><img src="https://img.shields.io/npm/v/@comvi/nuxt?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
-
-`@comvi/nuxt` is the Nuxt module of Comvi i18n: it creates an i18n instance per request, renders the
-page's translations on the server, starts the browser from that render, and clones your pages into
-locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, and put the loader in
-`comvi.i18n.ts`; `useI18n()`, `useFormat()`, `<T>` and `$t` are auto-imported.
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/nuxt">Nuxt guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/nuxt">GitHub</a>
+</p>
 
 ## Install
 
@@ -28,33 +24,13 @@ locale-prefixed routes. Add the module, list your locales in `nuxt.config.ts`, a
 npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 22 or newer
 ```
 
-The server side is verified on Nitro's Node presets (`node-server`, and `nuxt generate`); edge
-presets are not verified.
-
-`@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
-version. `@comvi/vue` needs Vue 3.5: an app whose lockfile still holds Vue 3.4 updates `vue` first.
-It has two entry points:
-
-- `@comvi/nuxt`, the Nuxt module: `modules: ["@comvi/nuxt"]` in `nuxt.config.ts`, run at build
-  time in Node;
-- `@comvi/nuxt/i18n`, the runtime entry for the app's `comvi.i18n.ts`: `defineI18nOptions`,
-  `cdn`, `api`, `createCatalogStore`, `devtools` and the formatters.
-
-A component imports nothing: `useI18n()`, `useFormat()`, the routing composables, `<T>` and
-`<NuxtLinkLocale>` are auto-imported. The package exports no other path; the files the module
-registers with Nuxt are internal.
-
-With two copies of the core in one app (two versions, or one version installed twice) nothing fails
-at import: an error that names both versions is thrown when an instance created by one copy
-reaches code of the other.
-
-Nuxt 3 starts at Nuxt 3.12.3. Earlier Nuxt 3 releases render no page with a current Rollup (Rollup 4.22 or newer, which Nitro installs today), and 3.12.0–3.12.2 send a percent-encoded URL written in lower case to a double-encoded one.
-
-On Nuxt 4.0.0, add a `nitropack` override first (`pnpm.overrides`, npm `overrides` or Yarn
-`resolutions`): `"nitropack": "2.12.9"`. That is the configuration the module is tested with on Nuxt
-4.0.0 ([Compatibility](https://comvi.io/docs/i18n/compatibility)).
+Nuxt 4.0.0 needs a `nitropack` override, and edge presets are not verified: see
+[Compatibility](#compatibility).
 
 ## Setup
+
+Add the module, list your locales in `nuxt.config.ts`, and put the loader in `comvi.i18n.ts`;
+`useI18n()`, `useFormat()`, `<T>` and `$t` are auto-imported.
 
 The data go to `nuxt.config.ts` (`timeZone` is required: the server and the browser format dates in
 one zone):
@@ -147,6 +123,16 @@ navigation: when it ends the URL, the text, the cookie and `<html lang dir>` are
 locale's, and the old text stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
 translates with the same options; a namespace that fails to load there throws (the route answers
 500 with the loader's error), in production too.
+
+## What it does
+
+- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
+- [Catalogs loaded per locale and namespace](#load-catalogs), from local JSON or a CDN.
+- [Locale routing](#routing): a locale prefix in the URL, detection from the cookie and
+  `Accept-Language`, canonical and hreflang from `useLocaleHead()`, and
+  [localized pathnames](#localized-pathnames).
+- [Domains, custom prefixes and the `Link` header](#domains-custom-prefixes-prefix-and-default-and-the-link-header).
+- An i18n instance per request, and `useTranslation(event)` for a Nitro route.
 
 ## Typed keys
 
@@ -965,6 +951,18 @@ every build check above sees them.
 
 ## What is public
 
+`@comvi/nuxt` is the one package the app installs: it brings the core and `@comvi/vue` at its own
+version. It has two entry points:
+
+- `@comvi/nuxt`, the Nuxt module: `modules: ["@comvi/nuxt"]` in `nuxt.config.ts`, run at build
+  time in Node;
+- `@comvi/nuxt/i18n`, the runtime entry for the app's `comvi.i18n.ts`: `defineI18nOptions`,
+  `cdn`, `api`, `createCatalogStore`, `devtools` and the formatters.
+
+A component imports nothing: `useI18n()`, `useFormat()`, the routing composables, `<T>` and
+`<NuxtLinkLocale>` are auto-imported. The package exports no other path; the files the module
+registers with Nuxt are internal.
+
 Public: the `comvi` options, `comvi.i18n.ts` with `@comvi/nuxt/i18n`, the
 auto-imports (`useI18n`, `useFormat`, `useLocalePath`, `useSwitchLocalePath`, `useLocaleRoute`,
 `useLocaleHead`, `useLocaleParams`, `useLocales`, `useTranslation` in Nitro routes), `<T>`,
@@ -975,6 +973,23 @@ module generates, and its two global route middleware, `comvi-start` and `comvi`
 names them, and gives neither name to a middleware of its own. The module puts `comvi-start`
 first, before Nuxt's `validate` and the app's own global middleware: a middleware of the app
 cannot run before it.
+
+## Compatibility
+
+The server side is verified on Nitro's Node presets (`node-server`, and `nuxt generate`); edge
+presets are not verified.
+
+`@comvi/vue` needs Vue 3.5: an app whose lockfile still holds Vue 3.4 updates `vue` first.
+
+Nuxt 3 starts at Nuxt 3.12.3. Earlier Nuxt 3 releases render no page with a current Rollup (Rollup 4.22 or newer, which Nitro installs today), and 3.12.0–3.12.2 send a percent-encoded URL written in lower case to a double-encoded one.
+
+On Nuxt 4.0.0, add a `nitropack` override first (`pnpm.overrides`, npm `overrides` or Yarn
+`resolutions`): `"nitropack": "2.12.9"`. That is the configuration the module is tested with on Nuxt
+4.0.0 ([Compatibility](https://comvi.io/docs/i18n/compatibility)).
+
+With two copies of the core in one app (two versions, or one version installed twice) nothing fails
+at import: an error that names both versions is thrown when an instance created by one copy
+reaches code of the other.
 
 ## Limits
 
