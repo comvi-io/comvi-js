@@ -59,7 +59,7 @@ export interface LocalizedLinkProps<K extends string = string> extends Omit<
  *
  * @example
  * ```tsx
- * import { Link } from '@comvi/next';
+ * import { Link } from '@comvi/next/navigation';
  *
  * // Uses current locale
  * <Link href="/about">About</Link>

@@ -29,7 +29,7 @@ declare const __DEV__: boolean;
  *
  * @example
  * ```tsx
- * import { usePathname } from '@comvi/next';
+ * import { usePathname } from '@comvi/next/navigation';
  *
  * function MyComponent() {
  *   const pathname = usePathname();
@@ -130,7 +130,7 @@ function options<O extends object>(method: string, value: O | string | undefined
  *
  * @example
  * ```tsx
- * import { useLocalizedRouter } from '@comvi/next';
+ * import { useLocalizedRouter } from '@comvi/next/navigation';
  *
  * function MyComponent() {
  *   const router = useLocalizedRouter();
