@@ -352,6 +352,35 @@ describe("comvi push", () => {
     );
   });
 
+  it.each([[[]], [["--dry-run"]]])(
+    "exits 4 naming file and key for a message core cannot compile, and sends nothing (%j)",
+    async (extra) => {
+      const configPath = await writeConfig({ translationsPath: localesDir });
+      await writeTranslationFile("en.json", { greeting: "Hello" });
+      await writeTranslationFile("shop/de.json", { "cart.items": "{count, plural, one {# item}" });
+      const http = stubFetch({});
+
+      const exitCode = await runPush(["-c", configPath, "--force-mode", "override", ...extra]);
+
+      expect(exitCode).toBe(4);
+      expect(output.stderr).toContain(join(localesDir, "shop", "de.json"));
+      expect(output.stderr).toContain("cart.items");
+      expect(output.stderr).toContain("never closed");
+      expect(http.requests).toEqual([]);
+    },
+  );
+
+  it("pushes a never-closed tag and an argument type core does not compile (check warns, core renders)", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { line: "One<br>two", price: "{n, number}" });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    const exitCode = await runPush(["-c", configPath, "--force-mode", "override"]);
+
+    expect(exitCode).toBe(0);
+    expect(http.paths()).toContain(PATHS.importCommit);
+  });
+
   it("exits 4 when there are no local translation files", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch(DEFAULT_NAMESPACE_ROUTES);

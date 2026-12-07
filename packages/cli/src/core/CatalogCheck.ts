@@ -461,6 +461,24 @@ export class CatalogCheck {
   }
 }
 
+/**
+ * Every message of `translations` that `check` reports under `syntax`: one `@comvi/core`
+ * cannot compile, so it renders the key. Locale, namespace and key sorted.
+ */
+export function syntaxErrors(
+  translations: TranslationData,
+): { locale: string; namespace: string; key: string; message: string }[] {
+  const found = [];
+  for (const locale of sorted(Object.keys(translations)))
+    for (const namespace of sorted(Object.keys(translations[locale])))
+      for (const key of Object.keys(translations[locale][namespace]).sort()) {
+        const value = translations[locale][namespace][key];
+        const message = isBlank(value) ? undefined : shapeOf(value).syntax;
+        if (message !== undefined) found.push({ locale, namespace, key, message });
+      }
+  return found;
+}
+
 /** The names a message may not use: reserved ones, and one both a param and a tag. */
 function judgeNames(
   key: string,

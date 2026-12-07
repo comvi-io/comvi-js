@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { syntaxErrors } from "../core/CatalogCheck";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
@@ -168,6 +169,22 @@ export async function runPush(
     namespaces,
     defaultNamespace,
   });
+
+  // A message core cannot compile renders its key: refused before anything is sent, as
+  // `comvi check` reports it (`syntax`). A never-closed tag renders as text and passes.
+  const broken = syntaxErrors(localTranslations.translations);
+  if (broken.length > 0) {
+    const lines = await Promise.all(
+      broken.map(
+        async ({ locale, namespace, key, message }) =>
+          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
+      ),
+    );
+    throw new TypegenError(
+      `Messages @comvi/core cannot compile (comvi check reports them as syntax errors); nothing was pushed:${lines.join("")}`,
+      ErrorCodes.VALIDATION_FAILED,
+    );
+  }
 
   // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
   // `default` namespace.

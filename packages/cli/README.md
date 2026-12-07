@@ -125,7 +125,8 @@ it, and none writes it. When a root `<locale>.json` exists and the project has n
 final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and
 `push` accepts either shape: nested objects are
 flattened to dotted keys on push. Every leaf must be a string; a number, boolean, null or array
-fails the push with exit code `4` and names the file and key. `push --force-mode` takes
+fails the push with exit code `4` and names the file and key, and so does a message `@comvi/core` cannot
+compile (what `comvi check` reports as `syntax`; it would render its key), in `--dry-run` too. `push --force-mode` takes
 `override`, `keep`, `ask` (the default) or `abort` for keys whose local value differs from the
 project's.
 
@@ -178,13 +179,13 @@ the opt-in `mt:use` scope. Details and a CI recipe:
 
 Every command uses the same codes, so CI can act on the code alone.
 
-| Code | Meaning                                                                                                                                                                                                                                                                       | What to do              |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `0`  | Done                                                                                                                                                                                                                                                                          | —                       |
-| `1`  | The command ran and found a problem: a conflict under `--force-mode abort`, outdated types under `typegen --check`, errors under `comvi check` (warnings too with `--strict`), a value `comvi translate` could not translate; also a local failure such as an unwritable file | Fix the content         |
-| `2`  | The platform was unreachable, timed out, answered 5xx, 429 or another retryable status, or sent an unexpected response                                                                                                                                                        | Retry                   |
-| `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                           | Fix the key or the plan |
-| `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl`                  | Fix the input           |
+| Code | Meaning                                                                                                                                                                                                                                                                                     | What to do              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `0`  | Done                                                                                                                                                                                                                                                                                        | —                       |
+| `1`  | The command ran and found a problem: a conflict under `--force-mode abort`, outdated types under `typegen --check`, errors under `comvi check` (warnings too with `--strict`), a value `comvi translate` could not translate; also a local failure such as an unwritable file               | Fix the content         |
+| `2`  | The platform was unreachable, timed out, answered 5xx, 429 or another retryable status, or sent an unexpected response                                                                                                                                                                      | Retry                   |
+| `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                                         | Fix the key or the plan |
+| `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, a message core cannot compile, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl` | Fix the input           |
 
 `comvi init` still writes the config and only warns when the key cannot be validated. A
 `comvi translate` run that met several outcomes exits with the first of `3`, `4`, `1`, `2`: what
