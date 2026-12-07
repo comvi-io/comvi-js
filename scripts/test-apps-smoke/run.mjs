@@ -3079,6 +3079,19 @@ async function checkOptInGroup(name, dir, env) {
         throw new Error(
           `next build of ${name} with one opt-in (${bundler}) failed (exit ${built.status})\n${(built.stdout + built.stderr).slice(-2000)}`,
         );
+      // webpack ignores `app/global-not-found.tsx` without `experimental.globalNotFound`
+      // (Turbopack uses it anyway) and prerenders Next's default 404 as a static page instead
+      if (bundler === "webpack") {
+        const manifest = path.join(copy, ".next", "prerender-manifest.json");
+        const nf = JSON.parse(fs.readFileSync(manifest, "utf8")).routes?.["/_not-found"];
+        if (nf?.compute === "static")
+          throw new Error(
+            `${name}, webpack: /_not-found is prerendered static, so it is not app/global-not-found.tsx (is experimental.globalNotFound set?)`,
+          );
+        console.log(
+          `test-apps-smoke: ${name}, webpack: /_not-found is app/global-not-found.tsx, rendered per request`,
+        );
+      }
       const shipped = nextOptInReferences(copy);
       if (JSON.stringify(shipped) !== JSON.stringify(want[bundler]))
         throw new Error(

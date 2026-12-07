@@ -706,6 +706,9 @@ test("staticRoutes: only the routes Next prerendered whole (○), not the partia
           "/uk": route("static", "complete"),
           "/en": route("static", "complete"),
           "/uk/cookie": route("resuming", "initial"),
+          "/uk/half": route("static", "initial"),
+          "/_not-found": route("blocking", "empty"),
+          "/uk/blocking": route("blocking", "complete"),
         },
       }),
     );

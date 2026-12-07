@@ -62,16 +62,25 @@ for (const [url, lang, title] of [
 
 test("notFound() inside [locale]: the segment's client not-found, in the page's locale", async ({
   page,
+  request,
 }) => {
   // An id no build or earlier request rendered. Next's own behaviour under Cache Components
-  // (16.4.5 and 16.5): the first request of such a URL answers 200 with an empty error shell
-  // (`<html id="__next_error__">`) and the browser renders the not-found; later requests of
-  // the same URL answer 404 with it in the server HTML.
-  const response = await page.goto(`/uk/items/x${Date.now()}`);
+  // (16.4.5; the cold pass saw it on 16.5): the server HTML of such a URL is an empty error
+  // shell (`<html id="__next_error__">`), 200 on the first request and 404 on later ones, and
+  // the browser draws the not-found.
+  const url = `/uk/items/x${Date.now()}`;
+  const response = await page.goto(url);
   expect([200, 404]).toContain(response?.status());
   await expect(page.getByTestId("locale-not-found")).toHaveText(UK);
   await expect(page.locator("html")).toHaveAttribute("lang", "uk");
   await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  // the same URL again: a 404, and the same not-found in the browser
+  expect((await request.get(url)).status()).toBe(404);
+  const reload = await page.goto(url);
+  expect(reload?.status()).toBe(404);
+  await expect(page.getByTestId("locale-not-found")).toHaveText(UK);
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
   await page.waitForTimeout(500);
 });
 
@@ -80,7 +89,14 @@ test("a client navigation to notFound() inside [locale] shows the segment's not-
 }) => {
   await page.goto("/uk/items/1");
   await expect(page.getByTestId("item")).toHaveText("Товар 1");
+  await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+  // a full page load would drop this
+  await page.evaluate(() => ((window as unknown as { __spa: number }).__spa = 1));
   await page.getByTestId("missing-link").click();
   await expect(page.getByTestId("locale-not-found")).toHaveText(UK);
   await expect(page).toHaveURL(/\/uk\/items\/missing$/);
+  expect(
+    await page.evaluate(() => (window as unknown as { __spa?: number }).__spa),
+    "a client navigation, not a page load",
+  ).toBe(1);
 });

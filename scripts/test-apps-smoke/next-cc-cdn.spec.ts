@@ -83,9 +83,15 @@ async function load(page: Page, errors: string[], url: string, id: string) {
 /** From `/uk/cookie`, a client navigation to `/uk/items/1`: the text it shows. */
 async function navigate(page: Page, errors: string[]) {
   await load(page, errors, "/uk/cookie", "cookie");
+  // a full page load would drop this
+  await page.evaluate(() => ((window as unknown as { __spa: number }).__spa = 1));
   await page.getByTestId("item-link").click();
   await expect(page).toHaveURL(/\/uk\/items\/1$/);
   const shown = await page.getByTestId("item").textContent();
+  expect(
+    await page.evaluate(() => (window as unknown as { __spa?: number }).__spa),
+    "a client navigation, not a page load",
+  ).toBe(1);
   expect(errors, "client navigation: no error").toEqual([]);
   return shown;
 }
@@ -108,6 +114,7 @@ test("a translation edited on the CDN: after revalidate, the first load is old o
   page,
   errors,
 }) => {
+  test.setTimeout(60_000);
   await cdn({ patch: PATCH });
   await pastRevalidate(page);
   for (const p of PAGES) {
@@ -115,6 +122,9 @@ test("a translation edited on the CDN: after revalidate, the first load is old o
     // the regeneration the first load started has answered
     await page.waitForTimeout(1000);
     expect(await load(page, errors, p.url, p.id), `${p.url}, second load`).toBe(p.now);
+    // the Client Component reads the catalog the server handed over: the new one too
+    if (p.url === "/uk")
+      await expect(page.getByTestId("client")).toContainText("Привіт (v2), Client!");
   }
   expect([OLD_ITEM, NEW_ITEM]).toContain(await navigate(page, errors));
   expect(await navigate(page, errors), "client navigation, second time").toBe(NEW_ITEM);
@@ -124,6 +134,7 @@ test("the CDN answers 500 at request time: the last good text stays, no error", 
   page,
   errors,
 }) => {
+  test.setTimeout(60_000);
   await fetch(`${CDN}/__reset`, { method: "POST" });
   await cdn({ patch: PATCH, fail: ["uk:default", "en:default"] });
   await pastRevalidate(page);
