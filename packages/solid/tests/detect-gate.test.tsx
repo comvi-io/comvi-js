@@ -105,3 +105,49 @@ describe("<I18nProvider loading> with detect() and a loader", () => {
     expect(container.textContent).toBe("en:hi");
   });
 });
+
+describe("<I18nProvider loading> whose component calls useI18n()", () => {
+  /** A loading component that translates its own text; counts how often it is created. */
+  const spinner = () => {
+    let created = 0;
+    const Spinner = () => {
+      created++;
+      const { t } = useI18n();
+      return <i>{t("wait") as string}</i>;
+    };
+    return { Spinner, created: () => created };
+  };
+
+  it("is never created when every catalog is inline: the children render, nothing throws", () => {
+    const { i18n } = make({ locale: "en", catalogs: { default: { en: { hi: "Hello" } } } });
+    const s = spinner();
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={<s.Spinner />}>
+        <p>{useI18n().t("hi") as string}</p>
+      </I18nProvider>
+    ));
+    expect([container.textContent, s.created()]).toEqual(["Hello", 0]);
+  });
+
+  it("renders inside the provider while a load holds the first paint, in the catalog on screen", async () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["uk"]);
+    const l = manualLoader(TABLE);
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "en",
+      catalogs: { default: { en: { hi: "Hello", wait: "Loading" } } },
+      loader: l.load,
+      plugins: [detect({ locales: ["en", "uk"], order: ["navigator"] })],
+    });
+    const s = spinner();
+    const Text = () => <p>{useI18n().t("hi") as string}</p>;
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={<s.Spinner />}>
+        <Text />
+      </I18nProvider>
+    ));
+    expect([container.textContent, s.created()]).toEqual(["Loading", 1]);
+    await l.answer("uk:default");
+    expect([container.textContent, s.created()]).toEqual(["Привіт", 1]);
+  });
+});
