@@ -178,6 +178,18 @@ export const ACCEPT_LANGUAGE_CASES: readonly AcceptLanguageCase[] = [
     why: "a refusal is dropped before the base-language fallback can rescue it",
   },
   {
+    header: "en, en-US;q=0, de;q=0.5",
+    locales: ["de", "en-US", "en-GB"],
+    expected: "en-GB",
+    why: "a refused tag is no candidate for a broader range: en reaches en-GB, not en-US",
+  },
+  {
+    header: "en-US;q=0, en",
+    locales: ["de", "en-US"],
+    expected: undefined,
+    why: "the broader range cannot bring back the one tag it would match",
+  },
+  {
     header: "fr;q=0.000",
     locales: BASE,
     expected: undefined,

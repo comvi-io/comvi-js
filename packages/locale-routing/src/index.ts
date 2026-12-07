@@ -56,8 +56,10 @@ export * from "./plugin-checks";
  * 2. **Refusals are dropped, not ranked last.** `q=0` means "not acceptable"
  *    (RFC 9110, section 12.4.2), so a refused entry is removed before matching; sorting
  *    alone still let `fr;q=0` win when it was the only entry matching a
- *    configured locale. Negative q is refused the same way. An entry with an
- *    empty tag (a stray comma) can match nothing and goes too.
+ *    configured locale. Negative q is refused the same way. The refused tag also
+ *    leaves the candidates of every other entry: with `en-US` and `en-GB`
+ *    configured, `en, en-US;q=0` gives `en-GB`. An entry with an empty tag (a
+ *    stray comma) can match nothing and goes too.
  * 3. **Order.** Remaining entries are sorted by descending q with a stable
  *    sort, so ties keep the order the client wrote them in.
  * 4. **Matching.** Each tag in that order is tried against `locales` IN
@@ -89,18 +91,20 @@ export function resolveAcceptLanguage(
   acceptLanguage: string,
   locales: readonly string[],
 ): string | undefined {
-  const entries = acceptLanguage
-    .split(",")
-    .map((entry) => {
-      const [tag, firstParam] = entry.trim().split(";");
-      // `String()` is what carries an absent parameter into the `isNaN`
-      // backstop below, so that backstop is the single source of the
-      // "most preferred" default rather than one of two fallbacks.
-      const quality = parseFloat(String(firstParam?.split("=")[1]));
-      return { tag: tag.trim(), quality: isNaN(quality) ? 1 : quality };
-    })
+  const parsed = acceptLanguage.split(",").map((entry) => {
+    const [tag, firstParam] = entry.trim().split(";");
+    // `String()` is what carries an absent parameter into the `isNaN`
+    // backstop below, so that backstop is the single source of the
+    // "most preferred" default rather than one of two fallbacks.
+    const quality = parseFloat(String(firstParam?.split("=")[1]));
+    return { tag: tag.trim(), quality: isNaN(quality) ? 1 : quality };
+  });
+  const entries = parsed
     .filter(({ tag, quality }) => tag.length > 0 && quality > 0)
     .sort((a, b) => b.quality - a.quality);
+  // A refused tag is no candidate for any range: `en` does not reach `en-US;q=0`.
+  const refused = parsed.filter(({ quality }) => quality <= 0).map(({ tag }) => tag.toLowerCase());
+  locales = locales.filter((locale) => !refused.includes(locale.toLowerCase()));
 
   for (const { tag } of entries) {
     const normalizedTag = tag.toLowerCase();
