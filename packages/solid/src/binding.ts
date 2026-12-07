@@ -372,7 +372,19 @@ export const useI18n: {
       // boundary finds this resource.
       const c = sharedConfig.context!;
       sharedConfig.context = { ...c, id: `${c.id}${n}-`, count: 0 };
-      const [wait] = createResource(() => i.ready, { deferStream: true });
+      // Until none of them loads, not until `i.ready`, which a load of another namespace (a
+      // prefetch nothing here reads) holds too; `i.ready` still ends it on a `destroy()`, which
+      // tells no listener.
+      const [wait] = createResource(
+        () =>
+          new Promise<void>((y) => {
+            const c = () => isFetching() || (d(), y());
+            const d = i.on(c);
+            c();
+            void i.ready.then(y);
+          }),
+        { deferStream: true },
+      );
       sharedConfig.context = c;
       // Read here: `isReady` branches and an exported `<T ns>` wait too.
       wait();
