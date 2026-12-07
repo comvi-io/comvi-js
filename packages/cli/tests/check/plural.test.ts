@@ -225,6 +225,18 @@ describe("check rule: plural (Intl.PluralRules of this Node)", () => {
     ]);
   });
 
+  it("reports a source plural the target flattened to a plain {count}: its categories are missing", () => {
+    const entry = run("pl", "{n} elementów");
+    expect(entry.params).toEqual([]);
+    expect(entry.plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["few", "many", "one"] },
+    ]);
+  });
+
+  it("finds nothing missing when the flattened locale has only `other`", () => {
+    expect(run("ja", "{n} 個").plural).toEqual([]);
+  });
+
   it("knows that ja has only `other`", () => {
     expect(run("ja", "{n, plural, one {#} other {#}}").plural).toEqual([
       { key: "a", argument: "n", problem: "invalid-selector", categories: ["one"] },

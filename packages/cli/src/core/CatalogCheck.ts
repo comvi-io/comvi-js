@@ -575,6 +575,16 @@ function compareMessages(
   report.plural.push(
     ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
   );
+
+  // A source plural the target wrote as a plain `{count}`: the param still matches, and no
+  // plural is left to judge, so every category the locale has but `other` is missing.
+  for (const { argument, type } of source.plurals) {
+    if (target.plurals.some((p) => p.argument === argument && p.type === type)) continue;
+    const categories = report.localeUnknown ? undefined : context.pluralCategories(locale, type);
+    const absent = sorted((categories ?? []).filter((category) => category !== "other"));
+    if (absent.length > 0)
+      report.plural.push({ key, argument, problem: "missing-category", categories: absent });
+  }
 }
 
 /**
