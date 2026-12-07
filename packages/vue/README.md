@@ -172,13 +172,11 @@ More in [Type safety](https://comvi.io/docs/i18n/type-safety).
 A message chooses its wording by a number. Write the forms in the catalog:
 
 ```json title="src/locales/en.json"
-{ "cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}" }
+{ "cart": "{count, plural, one {# item} other {# items}}" }
 ```
 
 ```json title="src/locales/uk.json"
-{
-  "cart": "{count, plural, =0 {Кошик порожній} one {# товар} few {# товари} many {# товарів} other {# товару}}"
-}
+{ "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}" }
 ```
 
 `t("cart", { count: 3 })` renders "3 items" in English and "3 товари" in Ukrainian: each
@@ -296,11 +294,14 @@ const f = useFormat();
 </script>
 
 <template>
-  <p>{{ f.currency(9.5, "EUR") }} · {{ f.date(Date.now(), { dateStyle: "long" }) }}</p>
+  <p>
+    {{ f.currency(9.5, "EUR") }} ·
+    {{ f.date(new Date(2026, 11, 8), { month: "long", day: "numeric" }) }}
+  </p>
 </template>
 ```
 
-In English this reads "€9.50 · December 8, 2026". To put a formatted value inside a message, pass
+In English this reads "€9.50 · December 8"; in Ukrainian the date reads "8 грудня". To put a formatted value inside a message, pass
 it as a param: `t("total", { amount: f.currency(9.5, "EUR") })`.
 [Formatting](https://comvi.io/docs/i18n/formatting) lists the formatters.
 
@@ -322,7 +323,7 @@ and loads nothing the server already sent. The steps, with code, are in
 
 ## Read next
 
-- The [Vue guide](https://comvi.io/docs/i18n/vue): every option and return value of `useI18n()`.
+- The [Vue guide](https://comvi.io/docs/i18n/vue) on the docs site, with the API reference beside it.
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do.
 - Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
