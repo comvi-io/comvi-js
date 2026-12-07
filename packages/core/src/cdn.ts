@@ -274,6 +274,8 @@ const own = (o: unknown, k: string): any =>
 
 /** A loader that reads the platform API under `base` (e.g. `https://api.comvi.io`) with a project API key. */
 export const api = (base: string, o: ApiOptions): Loader => {
+  // In both builds: without it every request would carry `Bearer undefined`.
+  if (!o?.key) throw TypeError(P + "api(base, { key }): `key` is required");
   const s = o.store as unknown as Store | undefined;
   // The store partition of this key: its SHA-256, never the key itself, so neither a store
   // nor its map holds the credential; two keys behind one URL never share a catalog. Without

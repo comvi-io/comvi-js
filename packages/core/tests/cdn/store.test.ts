@@ -366,6 +366,14 @@ describe("api(base, { key })", () => {
     await expect(load("en", "default", sig())).rejects.toThrow("HTTP 401");
   });
 
+  it("without the options object or without `key` it throws a TypeError naming api(base, { key })", () => {
+    const call = api as (base: string, o?: unknown) => unknown;
+    for (const o of [undefined, {}])
+      expect(() => call("https://api.example", o)).toThrow(
+        new TypeError("[@comvi/core/cdn] api(base, { key }): `key` is required"),
+      );
+  });
+
   it("refuses an invalid locale or namespace before any request", async () => {
     const { f, calls } = fake();
     await expect(
