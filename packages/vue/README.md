@@ -32,15 +32,13 @@
 - **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
   in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **It is small.** 6.11 KB min+gzip for `app.use(i18n)`, `useI18n()` and `t()`, plurals
-  included, Vue not counted.
+  included, Vue not counted.\n\nIt works on its own, from JSON files in your repository: no account and no service is needed.\n
 
 ## Install
 
 ```bash
 npm install @comvi/vue # peer: vue ^3.5.0
 ```
-
-Vue 3.5 or later is the only other thing the package needs.
 
 ## Quick start
 
@@ -106,7 +104,11 @@ createApp(App).use(i18n).mount("#app");
 
 ## Catch a wrong key before the app runs
 
-The Vite plugin `@comvi/vite-plugin` reads the catalogs and writes a type declaration for them:
+The Vite plugin reads the catalogs and writes a type declaration for them:
+
+```bash
+npm install -D @comvi/vite-plugin
+```
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
@@ -156,8 +158,8 @@ Your editor underlines it, and `vue-tsc` reports:
 src/Greeting.vue(8,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
 ```
 
-A call that leaves out `name` does not compile either. Setup details are in
-[Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
+Correct the key and the error is gone. A call that leaves out `name` does not compile either.
+Setup details are in [Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
 
 ## Plurals
 
@@ -193,11 +195,19 @@ values such as `=0`.
 Keep the sentence whole in the catalog and mark its parts with tags. Add one more message to each catalog:
 
 ```json title="src/locales/en.json"
-"terms": "Read the <link>terms</link> <b>in full</b>."
+{
+  "greeting": "Hello, {name}!",
+  "cart": "{count, plural, one {# item} other {# items}}",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
 ```
 
 ```json title="src/locales/uk.json"
-"terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+{
+  "greeting": "Привіт, {name}!",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
 ```
 
 The `<T>` component renders such a message. `components` maps a tag to an element, and a slot
@@ -231,10 +241,10 @@ The guides on the docs site continue from here, each with its code:
 
 | You want to                                                       | You use                                                    | Guide                                                                          |
 | ----------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins                     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Load a locale's catalog only when a visitor needs it              | a `loader` in place of `messages`                          | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Split the messages into namespaces and load each where it is used | `useI18n("account")`                                       | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Show a placeholder while a catalog loads, and retry a failed load | the `isLoading` and `isReady` flags                        | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins of `createI18n()`   | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a locale's catalog only when a visitor needs it          | a `loader` function in place of `messages`                 | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Load a part of the messages only on the pages that use it         | a namespace: `useI18n("account")`                          | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
+| Show a placeholder while a catalog loads, and retry a failed load | `isLoading`, `isReady` and `i18n.load()`                   | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
 | Show the English message when a translation is missing            | the `fallbackLocale` option                                | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
 | Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/vue/format`                     | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
 | Render on the server                                              | `createSSRApp` and `handover()`                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
