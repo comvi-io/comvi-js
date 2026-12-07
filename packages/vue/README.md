@@ -45,10 +45,10 @@
 npm install @comvi/vue # peer: vue ^3.5.0
 ```
 
-## Setup
+## Quick start
 
-Create the i18n instance, install it with `app.use(i18n)`, and read translations in any
-component. `index.html` needs `<div id="app"></div>`:
+Create an i18n instance with your messages, install it in the app, and call `t()` in a component.
+`index.html` needs `<div id="app"></div>`.
 
 ```ts title="src/main.ts" check=group=vue-app
 import { createApp } from "vue";
@@ -75,26 +75,65 @@ const { t, locale, setLocale } = useI18n();
 </template>
 ```
 
-`t()` fills `{name}` from its second argument. `$t` is the same `t()` in every template. `locale`,
-`dir`, `isReady`, `isLoading` and `isFetching` are refs: a template unwraps them, a script reads
-`.value` (`locale.value`). Both
-catalogs are inline, so the switch loads nothing; with a `loader`, `setLocale()` can fail: see
-[A failed `setLocale()`](#a-failed-setlocale).
-A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
-it renders the `en` message.
+The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
+the language, and everything rendered with `t()` followed.
 
-## Typed keys
+Each section below adds one thing to this app.
 
-Typed keys come from JSON catalogs: `src/locales/<locale>.json` is the `default` namespace,
-`src/locales/<namespace>/<locale>.json` the others. Install `@comvi/vite-plugin` as a dev dependency
-and add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` to the `plugins` of
-`vite.config.ts`. `vite dev` and `vite build` then write `src/types/i18n.d.ts`; keep it inside the
-`include` of your `tsconfig.json`. Commit the file: a type check that runs before Vite
-(`vue-tsc -b` in the scaffold's `vue-tsc -b && vite build`, or CI on a fresh clone) finds none,
-and without the file `t()` accepts any key. To keep it out of git, install
-`@comvi/cli` as a dev dependency and write it before the check: `npx comvi typegen --from ./src/locales --source-locale en`. For
-`{ "greeting": "Hello, {name}!" }` in `src/locales/en.json` the file reads, after a header
-comment:
+## Keep the messages in JSON files
+
+A _catalog_ is a JSON file with the messages of one locale. Move the messages out of `main.ts`,
+one file per locale:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
+```
+
+Then give the instance a `loader` in place of `messages`. It is called with a locale the first
+time that locale is needed, so a visitor downloads only the language they read:
+
+```ts title="src/i18n.ts" check=group=vue-files
+import { createI18n } from "@comvi/vue";
+
+export const i18n = createI18n({
+  locale: "en",
+  loader: (locale) => import(`./locales/${locale}.json`).then((module) => module.default),
+});
+```
+
+In `main.ts`, import that instance and mount once the first catalog has arrived, so the first
+paint already has its text:
+
+```ts title="src/main.ts" check=group=vue-files
+import { createApp } from "vue";
+import App from "./App.vue";
+import { i18n } from "./i18n";
+
+i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
+```
+
+For catalogs on a server or a CDN, and for other file layouts, see
+[Load translations on demand](https://comvi.io/docs/i18n/loading-translations).
+
+## Catch a wrong key before the app runs
+
+The Vite plugin reads your JSON files and writes a type declaration for them:
+
+```bash
+npm install -D @comvi/vite-plugin
+```
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
+import { comviTypes } from "@comvi/vite-plugin";
+
+export default defineConfig({
+  plugins: [vue(), comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+});
+```
+
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalog above it contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vue-typed
@@ -111,8 +150,8 @@ declare module '@comvi/vue' {
 export {};
 ```
 
-From then on, a key that is not in the catalog, here `greting`, is a type error that `vue-tsc`
-reports:
+From then on `vue-tsc` and your editor reject a key that is not in the catalog, and a call
+without the `name` param:
 
 ```vue title="src/Greeting.vue" check=group=vue-typed check=expect-error
 <script setup lang="ts">
@@ -125,47 +164,78 @@ const { t } = useI18n();
 </template>
 ```
 
-A param the message uses is required too. A misspelt namespace literal is an error in
-`useI18n(ns)`, `t(key, { ns })`, `i18n.load()`, `add()`, `has()` and each entry of the
-`namespaces` array. A name held in a `string` (a URL, a route param) passes `load()`, `add()`,
-`has()` and `namespaces` unchecked, and so do options typed `I18nOptions` before the call
-([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). Catalogs with no
-`default` namespace take `useI18n("<namespace>")`: a bare `useI18n()` is a type error there. The check is on a direct call: the hook passed itself as a callback typed `() => …` is not checked. A
-wrapper hook types its namespace with `NsArg`: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns. Without Vite, see
-[Type safety](https://comvi.io/docs/i18n/type-safety).
+Commit the generated file, so a type check that runs before Vite (CI on a fresh clone) has it.
+More in [Type safety](https://comvi.io/docs/i18n/type-safety).
 
-## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
+## Plurals
 
-`useI18n("account")` binds `t` and its `T` to the `account` namespace (only the exported `<T>` takes
-an `ns` prop: the bound one always reads `account`, and a development build warns when it is
-given one) and holds the namespace while the
-component is mounted: it loads for the locale on screen and for every locale a switch goes to.
-`isReady` is `true` when a catalog of the namespace is usable for the locale on screen. `isLoading`
-is `true` when none is usable yet and one is loading: render the placeholder. It is `false` during a
-switch beside usable text, which stays on screen. `isReady` and `isLoading` both `false` means the
-text is unavailable and nothing is loading (a failed load, or no loader): render fallback content, a
-retry button for example. `isReady` and `isLoading` are never both `true`, so either can be tested
-first, but `!isReady` alone is also `true` while a catalog loads. `isFetching` is `true` while a
-load of the namespace is in flight or about to start, beside usable text too: it is for a busy
-indicator next to text that stays on screen, or for waiting before a render. `i18n.ready` is
-something else: a promise that resolves when the loads in flight have settled, the failed ones too.
-After a failed first load, `ready` has resolved, and `isReady` is `false` only when no usable
-catalog exists in the locale's lookup chain (the locale, its parents, the `fallbackLocale`). With
-no argument, `useI18n()` reads `default`, and its three flags cover `default` and every namespace of
-the `namespaces` option.
+A message chooses its wording by a number. Write the forms in the catalog:
 
-## Plurals and selects
+```json title="src/locales/en.json"
+{ "cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}" }
+```
 
-Messages are ICU: with `"cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}"`,
-`t("cart", { count })` renders `Your cart is empty`, `1 item` and `3 items` for a `count` of 0, 1 and 3. `select`
-and `selectordinal` work the same way; `#` is the number in the locale's format.
+```json title="src/locales/uk.json"
+{
+  "cart": "{count, plural, =0 {Кошик порожній} one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
 
-## Load catalogs
+`t("cart", { count: 3 })` renders "3 items" in English and "3 товари" in Ukrainian: each
+language has its own set of forms, and its plural rules pick one. `#` is the number.
+[Pluralization](https://comvi.io/docs/i18n/pluralization) covers `select`, ordinals and nesting.
 
-From here on the instance is in its own module: delete `createI18n(…)` from `src/main.ts` and
-import the instance there, `import { i18n } from "./i18n";`.
+## A link or bold text inside a sentence
 
-```ts title="src/i18n.ts"
+Keep the sentence whole in the catalog and mark the parts with tags:
+
+```json title="src/locales/en.json"
+{ "terms": "Read the <link>terms</link> <b>in full</b>." }
+```
+
+`<T>` renders it. Import the component where you use it, and say what each tag becomes:
+
+```vue title="src/Terms.vue" check=group=vue-app
+<script setup lang="ts">
+import { T } from "@comvi/vue";
+</script>
+
+<template>
+  <T i18n-key="terms" :components="{ b: 'strong' }">
+    <template #link="{ children }">
+      <a href="/terms">{{ children }}</a>
+    </template>
+  </T>
+</template>
+```
+
+The translator can move the link inside the sentence; the markup stays in your template. More in
+[Tags in messages](https://comvi.io/docs/i18n/tag-interpolation).
+
+## Start in the visitor's language
+
+Two plugins choose the first language and remember a switch:
+
+```ts title="src/i18n.ts" check=group=vue-detect
+import { createI18n, detect, persist } from "@comvi/vue";
+
+export const i18n = createI18n({
+  locale: "en",
+  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
+  plugins: [detect({ locales: ["en", "uk"] }), persist()],
+});
+```
+
+A first-time visitor whose browser prefers Ukrainian gets Ukrainian. After a `setLocale()` the
+choice is stored in a cookie and wins on the next visit.
+[Language switching](https://comvi.io/docs/i18n/language-switching) has the options.
+
+## Load one area's messages when it opens
+
+A _namespace_ is a second catalog for one part of the app, in its own file:
+`src/locales/account/en.json`. Give the loader its second argument, so it can find that file:
+
+```ts title="src/i18n.ts" check=group=vue-ns
 import { createI18n } from "@comvi/vue";
 
 export const i18n = createI18n({
@@ -178,167 +248,83 @@ export const i18n = createI18n({
 });
 ```
 
-The loader receives `(locale, ns, signal)` and returns the catalog itself: return
-`module.default`. A JSON module returned whole is not the catalog: its messages are under
-`default`, so `t()` renders the key. In Vite a top-level key that is a legal identifier, such as
-`greeting`, still renders, because Vite also exports it by name; `"sign-in"` does not.
-`src/locales/<locale>.json` is the `default` namespace, `src/locales/<ns>/<locale>.json`
-the others, as the type generator reads them.
-
-For JSON files on a server or a CDN, `cdn(url)` from `@comvi/vue` fetches `<url>/<locale>.json`
-and `<url>/<ns>/<locale>.json`
-([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
-platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
-
-## First paint
-
-With a `loader`, nothing gates the first paint: mount the app after `i18n.ready` resolves
-(`i18n.ready.then(() => createApp(App).use(i18n).mount("#app"))`), or branch on `isReady` in the
-root component.
-
-With `detect()` and a `loader`, waiting for `i18n.ready` also lets the detection finish: on the
-line after `createI18n()` `i18n.locale` is still the `locale` option, and it becomes the detected
-locale once that locale's catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
-with that value cancels the detection.
-
-### `messages` beside `loader`
-
-An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
-locale and namespace, and for nothing else: the loader is never asked for that pair, while other
-namespaces of that locale and the same namespace in other locales still load. So do not inline a
-catalog the loader should load. For a bundled catalog that is used when the CDN does not answer, pass
-`cdn()` a `fallback`: it is a bundled copy, not a base that the CDN's catalog is laid over
-([limit](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
-
-### Report errors with `onError`
-
-`onError` receives every problem as an object with a `code` (`load_failed`, `missing_key` and
-others) and the `locale`, `ns` and `key` it concerns. Without it, a development build prints
-problems to the console and a production build prints nothing. `onError` reports and changes nothing
-else: after a failed first load `i18n.ready` still resolves and `t()` renders the lookup chain's
-text or the key: what the user sees is your `isReady` branch.
-
-```ts title="src/i18n.ts" check=group=vue-cdn
-import { createI18n, cdn } from "@comvi/vue";
-
-export const i18n = createI18n({
-  locale: "en",
-  loader: cdn("https://cdn.example.com/i18n", {
-    // keys: "<locale>", or "<locale>:<namespace>"
-    fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
-  }),
-  onError(error) {
-    if (error.code === "load_failed")
-      console.error(`No catalog for ${error.locale}/${error.ns}`, error.cause);
-  },
-});
-```
-
-## A failed `setLocale()`
-
-With a `loader`, `setLocale()` loads the catalogs of the new locale and its parents (`de` for
-`de-AT`) before it switches. It keeps the locale and the text on screen, and resolves with an
-`Error`, only when the new locale's own load failed in every namespace it waited for and none of
-them has a catalog of the new locale or its parents in place, a cached one included. The `Error` is
-the loader's own when the loader rejected with an `Error`, else one whose `cause` is the rejection;
-an `Error` from another realm or with a `then` property is wrapped too. Calling `setLocale()` again
-calls the loader again. A code that is not a locale tag (`""`, `"!!"`) keeps the locale too and
-resolves with a `RangeError`.
-
-`setLocale()` and `i18n.load()` do not reject for a failed load: they resolve with the failure or
-with `undefined`. A call that a newer `setLocale()` overtook resolves `undefined` too, and `locale`
-is what is on screen. Write `const failure = await setLocale(code)` and test
-`failure !== undefined`.
-
-## Retry with `load()`
-
-A namespace whose load failed renders its "not available" branch, and mounting the component again
-does not call the loader. `i18n.load(ns)` does: it calls the loader again for the catalogs of `ns`
-that failed, and it resolves with an `Error` only when the locale's own catalog fails again
-and no catalog of its parents (`de` for `de-AT`) is usable; a `fallbackLocale`'s does not count.
+`useI18n("account")` loads the namespace when the component mounts, and tells you where the load
+stands:
 
 ```vue title="src/Account.vue" check=group=vue-app
 <script setup lang="ts">
-import { ref } from "vue";
 import { useI18n } from "@comvi/vue";
-const { t, locale, setLocale, isReady, isLoading, i18n } = useI18n("account");
-const failed = ref(false);
-async function toggle() {
-  failed.value = false;
-  const failure = await setLocale(locale.value === "en" ? "uk" : "en");
-  if (failure !== undefined) failed.value = true;
-}
-const retry = () => void i18n.load("account"); // isReady and isLoading follow the retry
+const { t, isLoading, isReady, i18n } = useI18n("account");
 </script>
 
 <template>
-  <p v-if="isLoading" class="spinner" />
-  <button v-else-if="!isReady" @click="retry">Not available. Retry</button>
+  <p v-if="isLoading">…</p>
+  <button v-else-if="!isReady" @click="i18n.load('account')">Not available. Retry</button>
   <h2 v-else>{{ t("title") }}</h2>
-  <button @click="toggle">{{ failed ? "Could not switch. Try again" : locale }}</button>
 </template>
 ```
 
-## Markup in a translation
+`isLoading` is true while the first catalog is on its way. If both flags are false, the load
+failed, and `i18n.load("account")` tries again. More in
+[Namespaces](https://comvi.io/docs/i18n/namespaces).
 
-`<T>` renders a message that has tags. `app.use(i18n)` does not register it: import it where it is
-used (`import { T } from "@comvi/vue"` in `<script setup>`), or the template renders an unknown
-`<t>` element. For `"terms": "Read the <link>terms</link> <b>in full</b>."`,
-write `<T i18n-key="terms" :components="{ b: 'strong' }">` with a slot for the link inside it,
-`<template #link="{ children }"><a href="/terms">{{ children }}</a></template>`. A tag renders
-through an attribute of its name (a function that gets the tag's content), else through its
-`components` entry (a tag name, a component, or `{ component, props }`), else through a slot of its
-name (`children` is the tag's text), else as its inner text. Every attribute but `i18n-key`,
-`components`, `ns`, `locale` and `markers` is a param, and a param is always text, a VNode too
-([limit](https://comvi.io/docs/i18n/limitations#params-are-text)). A param or a tag
-cannot be named `default`, `key` or `ref` either: the type generator refuses them. `t()` takes the
-same handlers and returns the list of parts, for a render function; in a template use `<T>`.
+## When a language cannot be loaded
+
+`setLocale()` does not throw. If the new language's catalog cannot be loaded, the page keeps the
+language it had, and the call resolves with the error:
+
+```ts title="src/switch.ts" check=group=vue-detect
+import { i18n } from "./i18n";
+
+export async function switchTo(locale: string) {
+  const failure = await i18n.setLocale(locale);
+  if (failure) console.error("Could not switch to", locale, failure);
+}
+```
+
+To log every problem in one place, missing keys included, pass `onError` to `createI18n()`:
+[Handle errors](https://comvi.io/docs/i18n/error-handling).
+
+## Numbers, money and dates
+
+`useFormat()` formats values for the language on screen:
+
+```vue title="src/Total.vue" check=group=vue-app
+<script setup lang="ts">
+import { useFormat } from "@comvi/vue/format";
+const f = useFormat();
+</script>
+
+<template>
+  <p>{{ f.currency(9.5, "EUR") }} · {{ f.date(Date.now(), { dateStyle: "long" }) }}</p>
+</template>
+```
+
+In English this reads "€9.50 · December 8, 2026". To put a formatted value inside a message, pass
+it as a param: `t("total", { amount: f.currency(9.5, "EUR") })`.
+[Formatting](https://comvi.io/docs/i18n/formatting) lists the formatters.
 
 ## Server rendering
 
-Create an i18n instance per request with the options the browser uses (`timeZone` is required),
-`await i18n.ready`, render with `createSSRApp(App).use(i18n)`, and embed `handover(i18n)` (an export
-of `@comvi/vue`) in the page as JSON. `useI18n(ns)` loads its namespace before the component renders
-on the server. A load that fails there does not fail the render: it goes on with fallback text, keys
-or the component's own not-available branch, and `onError` has the report. To fail the request
-instead, check before the render:
-`const failure = await i18n.load("account"); if (failure !== undefined) throw failure;`. In the browser, `createI18n({ ...options, ...payload })` starts from the server's
-state: hydration matches, and the loader is asked for nothing the server sent
-([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
+On the server, create an instance per request, wait for `i18n.ready`, render, and send
+`handover(i18n)` with the page. In the browser, start from it:
+`createI18n({ ...options, ...payload })`. The browser then renders the same text as the server
+and loads nothing the server already sent. The steps, with code, are in
+[Server-side rendering](https://comvi.io/docs/i18n/ssr). For Nuxt, use
+[`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt).
 
-`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
-data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
-fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+## Requirements
 
-## Notes
+- Vue 3.5 or a later 3.x release.
+- Node 22 or later for the build. The package is an ES module.
+- `@comvi/vue` is the only Comvi package the app installs: every import in the examples is from
+  it.
 
-`@comvi/vue` is the one package the app installs: it brings the core at its own version and
-re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so the examples import Comvi APIs from `@comvi/vue`, except `useFormat()`, which is in
-`@comvi/vue/format`. `detect`, `persist` and `devtools` are plugins of `createI18n`:
-`plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+## Read next
 
-`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
-requested ones, most preferred first (`navigator.languages`).
-
-With two copies of the core in one app (two versions, or one version installed twice) nothing
-fails at import: an error that names both versions is thrown when an instance created by one copy
-reaches code of the other.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
-## Limits
-
-[Limits](https://comvi.io/docs/i18n/limitations) lists what Comvi i18n does not do. Among its
-entries:
-
-- [`{count, number}` and `{when, date}` are not message syntax](https://comvi.io/docs/i18n/limitations#no-number-date-args): format the value with `useFormat()` from `@comvi/vue/format` (`const f = useFormat()`, then `t("total", { amount: f.currency(9.5, "EUR") })`) and pass the result as a plain param.
-- [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot).
-- [A server payload carries every catalog the server instance holds, inline catalogs included](https://comvi.io/docs/i18n/limitations#handover-size).
-- [After a switch, a component inside a deactivated `<KeepAlive>` loads its namespace when it is activated again](https://comvi.io/docs/i18n/limitations#vue-keepalive).
-
-Read next: the [Vue guide](https://comvi.io/docs/i18n/vue) and
-[Loading translations](https://comvi.io/docs/i18n/loading-translations).
+- The [Vue guide](https://comvi.io/docs/i18n/vue): every option and return value of `useI18n()`.
+- [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do.
+- Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## License
 
