@@ -126,6 +126,19 @@ export function prerenderedRoutes(nextDir) {
     ? Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).routes ?? {}).sort()
     : null;
 }
+/**
+ * The routes of a Cache Components build that Next prerendered as fully static (`○`: in
+ * `prerender-manifest.json` with `compute: "static"`; a `◐` partial one resumes per request).
+ * `null` without a manifest.
+ */
+export function staticRoutes(nextDir) {
+  const file = path.join(nextDir, "prerender-manifest.json");
+  if (!fs.existsSync(file)) return null;
+  const { routes = {} } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return Object.keys(routes)
+    .filter((r) => routes[r].compute === "static" && routes[r].response === "complete")
+    .sort();
+}
 /** `createRedirect` (5.1) in the main build: a Server Component and a Route Handler. */
 function nextChecks() {
   return [
@@ -1162,6 +1175,43 @@ const d2Stand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
   checks: d2Checks(),
 });
 
+/**
+ * The loader's `revalidate` on the `cdn()` stands, in seconds: short, so that their browser
+ * scenarios wait past it (each waits it out twice).
+ */
+const CDN_REVALIDATE = 3;
+/** A `next16-cc` stand with its loader on `cdn()` (`COMVI_E2E_CDN`), built into `distDir`. */
+const cdnStand = (distDir, { env = {}, ...extra } = {}) => ({
+  kind: "next",
+  framework: "next",
+  major: 16,
+  scaffold: true,
+  dir: "next16-cc",
+  distDir,
+  cdnLocales: "test-apps/next16-cc/src/locales",
+  env: { COMVI_E2E_CDN_REVALIDATE: String(CDN_REVALIDATE), ...env },
+  requireFiles: ["src/proxy.ts", "next.config.ts"],
+  // Next revalidates these prerendered pages after the loader's `revalidate`
+  // (`initialRevalidateSeconds`; `false` keeps the build's text until the next deploy).
+  revalidate: { seconds: CDN_REVALIDATE, routes: ["/uk", "/en", "/uk/items/1", "/en/items/1"] },
+  spec: "next-cc-cdn.spec.ts",
+  checks: [
+    {
+      name: "Cache Components with cdn() and next.revalidate: the prerendered page, server and client text",
+      path: "/uk",
+      status: 200,
+      has: ['lang="uk"', "Привіт, Server!", "Привіт, Client!"],
+    },
+    {
+      name: "Cache Components with cdn(): a dynamic segment streamed inside <Suspense>",
+      path: "/uk/blog/hello",
+      status: 200,
+      has: ["Допис hello"],
+    },
+  ],
+  ...extra,
+});
+
 const APPS = {
   next: {
     kind: "next",
@@ -1191,7 +1241,8 @@ const APPS = {
   },
   // Release review R: a fresh create-next-app@16 enables Cache Components, under which a
   // prerender that reads `Date.now()` (or request data outside `<Suspense>`) fails `next build`.
-  // Built once, served, read over HTTP; no browser spec and no variants.
+  // Built once, served, read over HTTP, then its not-found pages in Chromium (`next-cc.spec.ts`);
+  // no variants.
   "next16-cc": {
     kind: "next",
     framework: "next",
@@ -1235,9 +1286,40 @@ const APPS = {
         status: 200,
         has: ['<h1 data-testid="sync-page">Привіт, Sync page!</h1>', "Кошик порожній"],
       },
+      // The root 404 (`app/global-not-found.tsx`, `experimental.globalNotFound`): its own
+      // `<html lang dir>`, the text of its own getI18n().
+      {
+        name: "Cache Components: the root 404 under a locale, in that locale",
+        path: "/uk/nope",
+        status: 404,
+        has: [
+          '<html lang="uk" dir="ltr">',
+          '<h1 data-testid="not-found">Сторінку не знайдено</h1>',
+        ],
+      },
+      {
+        name: "Cache Components: the root 404 outside every locale, in the default locale",
+        path: "/nope",
+        status: 404,
+        has: ['<html lang="en" dir="ltr">', '<h1 data-testid="not-found">Page not found</h1>'],
+      },
     ],
     // The server hooks' pages stay static under Cache Components.
     prerendered: ["/en/sc", "/uk/sc", "/en/sc-sync", "/uk/sc-sync"],
+    // ...fully static (`○`), beside the segment's `[locale]/not-found.tsx` (a Client Component:
+    // a server one's `getI18n()` reads the request and turns each of them partial).
+    static: [
+      "/en",
+      "/uk",
+      "/en/sc",
+      "/uk/sc",
+      "/en/sc-sync",
+      "/uk/sc-sync",
+      "/en/items/1",
+      "/uk/items/1",
+    ],
+    // The not-found pages in Chromium (`next-cc.spec.ts`).
+    spec: "next-cc.spec.ts",
     // The opt-ins of `@comvi/next/navigation/extras` ship as a group under webpack: a copy of
     // the app whose layout imports `<CanonicalPath />` alone (`optInGroup`).
     optInGroup: true,
@@ -1261,37 +1343,20 @@ const APPS = {
   },
   // The README's `cdn()` under Cache Components: test-apps/next16-cc with its loader on `cdn()`
   // (`COMVI_E2E_CDN`, the app's own catalogs served by a second `catalog-mock.mjs`) and
-  // `next: { revalidate: 60 }` builds and serves; without `next` the build must fail.
-  "next16-cc-cdn": {
-    kind: "next",
-    framework: "next",
-    major: 16,
-    scaffold: true,
-    dir: "next16-cc",
-    distDir: ".next-cdn",
-    cdnLocales: "test-apps/next16-cc/src/locales",
-    requireFiles: ["src/proxy.ts", "next.config.ts"],
+  // `next: { revalidate }` builds and serves; without `next` the build must fail. Then
+  // `next-cc-cdn.spec.ts`: a translation edited on the CDN after the build reaches every kind of
+  // page after `revalidate`, with no hydration error; a CDN answering 500 keeps the last text.
+  "next16-cc-cdn": cdnStand(".next-cdn", {
     mustFail: [
       {
         env: { COMVI_E2E_CDN_BARE: "1" },
         text: "uncached or runtime data during prerendering",
       },
     ],
-    checks: [
-      {
-        name: "Cache Components with cdn() and next.revalidate: the prerendered page, server and client text",
-        path: "/uk",
-        status: 200,
-        has: ['lang="uk"', "Привіт, Server!", "Привіт, Client!"],
-      },
-      {
-        name: "Cache Components with cdn(): a dynamic segment streamed inside <Suspense>",
-        path: "/uk/blog/hello",
-        status: 200,
-        has: ["Допис hello"],
-      },
-    ],
-  },
+  }),
+  // The same with a `createCatalogStore()` beside `next: { revalidate }`: the loader leaves the
+  // store out, so Next's fetch cache revalidates the prerendered pages as without one.
+  "next16-cc-cdn-store": cdnStand(".next-cdn-store", { env: { COMVI_E2E_CDN_STORE: "1" } }),
   nuxt: {
     kind: "nuxt",
     framework: "nuxt",
@@ -1587,7 +1652,10 @@ const appDir = (name) =>
  * that directory (`COMVI_E2E_CDN`), started by `main` for the build and the server alike.
  */
 let cdnMock;
-const standEnv = (app) => (app.cdnLocales ? { COMVI_E2E_CDN: cdnMock.url } : {});
+const standEnv = (app) => ({
+  ...(app.cdnLocales ? { COMVI_E2E_CDN: cdnMock.url } : {}),
+  ...app.env,
+});
 
 function parseArgs(argv) {
   // The floor stands run only when named: they need Node 22 (their own CI job).
@@ -2474,6 +2542,8 @@ async function browserScenarios(name, app, dir, base, spec = app.spec ?? `${app.
         E2E_LOCALES_DIR: LOCALES,
         E2E_OUTPUT_DIR: path.join(ROOT, "test-results/test-apps-smoke", name),
         E2E_SPEC: spec,
+        E2E_CDN_URL: cdnMock?.url ?? "",
+        E2E_CDN_REVALIDATE: app.env?.COMVI_E2E_CDN_REVALIDATE ?? "",
       },
     },
   );
@@ -2554,6 +2624,28 @@ async function smoke(name) {
       problems: app.prerendered.filter((r) => !routes.includes(r)).map((r) => `${r} is not`),
     });
   }
+  if (app.revalidate) {
+    const file = path.join(dir, app.distDir ?? ".next", "prerender-manifest.json");
+    const routes = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).routes : {};
+    results.push({
+      name: `revalidated after ${app.revalidate.seconds} s (initialRevalidateSeconds): ${app.revalidate.routes.join(", ")}`,
+      problems: app.revalidate.routes
+        .filter((r) => routes[r]?.initialRevalidateSeconds !== app.revalidate.seconds)
+        .map(
+          (r) =>
+            `${r}: ${r in routes ? JSON.stringify(routes[r].initialRevalidateSeconds) : "not prerendered"}`,
+        ),
+    });
+  }
+  if (app.static) {
+    const routes = staticRoutes(path.join(dir, app.distDir ?? ".next")) ?? [];
+    results.push({
+      name: `fully static at build (○): ${app.static.join(", ")}`,
+      problems: app.static
+        .filter((r) => !routes.includes(r))
+        .map((r) => `${r} is not (static: ${routes.join(", ") || "none"})`),
+    });
+  }
 
   let server;
   try {
@@ -2609,7 +2701,15 @@ async function smoke(name) {
       }
       results.push({ name: `${check.name} (${check.path})`, problems });
     }
-    if (app.scaffold) return results;
+    if (app.scaffold) {
+      // a scaffold stand with a spec of its own runs it, and nothing after
+      if (app.spec)
+        results.push({
+          name: `${app.spec} (Chromium)`,
+          problems: await browserScenarios(name, app, dir, `http://localhost:${server.port}`),
+        });
+      return results;
+    }
     results.push({
       name:
         app.kind === "next"
@@ -2979,6 +3079,19 @@ async function checkOptInGroup(name, dir, env) {
         throw new Error(
           `next build of ${name} with one opt-in (${bundler}) failed (exit ${built.status})\n${(built.stdout + built.stderr).slice(-2000)}`,
         );
+      // webpack ignores `app/global-not-found.tsx` without `experimental.globalNotFound`
+      // (Turbopack uses it anyway) and prerenders Next's default 404 as a static page instead
+      if (bundler === "webpack") {
+        const manifest = path.join(copy, ".next", "prerender-manifest.json");
+        const nf = JSON.parse(fs.readFileSync(manifest, "utf8")).routes?.["/_not-found"];
+        if (nf?.compute === "static")
+          throw new Error(
+            `${name}, webpack: /_not-found is prerendered static, so it is not app/global-not-found.tsx (is experimental.globalNotFound set?)`,
+          );
+        console.log(
+          `test-apps-smoke: ${name}, webpack: /_not-found is app/global-not-found.tsx, rendered per request`,
+        );
+      }
       const shipped = nextOptInReferences(copy);
       if (JSON.stringify(shipped) !== JSON.stringify(want[bundler]))
         throw new Error(

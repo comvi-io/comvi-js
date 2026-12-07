@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
+  COVERAGE,
   GATES,
   LAST,
   NOT_RELEASE_GATES,
@@ -19,6 +20,7 @@ test("every check-like root script is a release gate or says why it is not", () 
   const named = new Set([
     ...GATES.filter((g) => !g.filter).map((g) => g.script),
     LAST.script,
+    COVERAGE.script,
     ...Object.keys(NOT_RELEASE_GATES),
   ]);
   const missing = Object.keys(scripts).filter((name) => RELEASE_NET.test(name) && !named.has(name));
@@ -96,7 +98,21 @@ test("what the old shell aggregate ran is still in it: node entries, Vue's brows
   const steps = plan({ node22: "/n", www: "/w" });
   assert.ok(steps.some((s) => s.script === "check:node-entries"));
   assert.ok(steps.some((s) => s.script === "test:e2e" && s.filter === "@comvi/vue"));
-  assert.equal(steps.at(-1).script, "examples:e2e:all");
+  assert.equal(steps.at(-2).script, "examples:e2e:all");
+});
+
+test("the browser coverage of the release workflow's verify runs right after the examples, on their reports", () => {
+  const steps = plan({ node22: "/n", www: "/w" });
+  assert.deepEqual(
+    steps.slice(-2).map((s) => s.script),
+    ["examples:e2e:all", "check:browser-coverage"],
+  );
+  assert.equal(scripts["check:browser-coverage"], "node scripts/publish-candidate.mjs coverage");
+  // both modes: the reports it reads are the two runs of examples:e2e:all
+  assert.match(
+    scripts["examples:e2e:all"],
+    /run\.mjs && node scripts\/examples-e2e\/run\.mjs --cdn/,
+  );
 });
 
 test("the Node 22 stands run their script with node, not through pnpm (pnpm checks the root's engines, which a 22.20 floor does not meet)", () => {

@@ -2,5 +2,7 @@
   "hi": "Привіт, {name}!",
   "post": "Допис {slug}",
   "terms": "Прочитайте <link><b>умови</b></link>.",
-  "cart": "{count, plural, =0 {Кошик порожній} one {# товар} few {# товари} many {# товарів} other {# товару}}"
+  "cart": "{count, plural, =0 {Кошик порожній} one {# товар} few {# товари} many {# товарів} other {# товару}}",
+  "notFound": "Сторінку не знайдено",
+  "item": "Товар {id}"
 }
