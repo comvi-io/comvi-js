@@ -40,7 +40,8 @@ Keep the messages of each language in one JSON file, a _catalog_:
 { "greeting": "Привіт, {name}!" }
 ```
 
-Add the plugin to `vite.config.ts` and name the folder and the language the types come from:
+Add the plugin to the `plugins` you already have in `vite.config.ts`, and name the folder and the
+language the types come from:
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
@@ -103,14 +104,14 @@ A call that leaves out `name` is an error too.
 | Option         | Default                            | What it sets                                                                  |
 | -------------- | ---------------------------------- | ----------------------------------------------------------------------------- |
 | `from`         | required                           | The folder of catalogs.                                                       |
-| `sourceLocale` | the only language                  | The language the types come from, when the folder has more than one.          |
+| `sourceLocale` | the only language                  | The language the types come from. Required when the folder has more than one. |
 | `out`          | `'./src/types/i18n.d.ts'`          | Where the file is written.                                                    |
-| `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder: which file holds which language.                    |
-| `augment`      | from `package.json`                | The package the types are for: the Comvi package your app imports `t()` from. |
+| `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder. `en.json` at its top level is read as well.         |
+| `augment`      | from `package.json`                | The Comvi package your app imports `t()` from.                                |
 
 ## Read next
 
-- [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin): setup, dev and build.
+- [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin): each option in detail.
 - [Type-check translation keys](https://comvi.io/docs/i18n/type-safety): what the file checks in
   each framework.
 - [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli): `comvi typegen` writes the same file

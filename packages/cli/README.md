@@ -116,7 +116,7 @@ It exits with code `1`, so a script that runs it stops there.
 
 ## With a Comvi project
 
-The CLI finds the project from its API key:
+Create an API key in your Comvi project. The CLI finds the project from that key:
 
 ```bash title="Terminal"
 export COMVI_API_KEY=comvi_xxxxxxxxxxxxxxxx
@@ -125,17 +125,19 @@ npx comvi push   # your local catalogs go to the project
 npx comvi pull   # the project's translations come back into src/locales
 ```
 
+`.comvirc.json` holds the paths and is meant to be committed. The key is never written to it.
+
 ## Commands
 
 | Command                       | What it does                                                                  |
 | ----------------------------- | ----------------------------------------------------------------------------- |
 | `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.            |
+| `comvi typegen`               | Writes the same types from the Comvi project.                                 |
 | `comvi check`                 | Compares local catalogs with the source language, offline.                    |
 | `comvi init`                  | Writes `.comvirc.json`, the settings of the commands below.                   |
 | `comvi pull`                  | Downloads the project's translations into local JSON files.                   |
 | `comvi push`                  | Uploads local JSON files to the project.                                      |
 | `comvi translate`             | Machine-translates the values the project is missing and writes them locally. |
-| `comvi typegen`               | Writes the types of `t()` from the project.                                   |
 
 ## When you need more
 

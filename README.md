@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="examples/README.md">Examples</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
 </p>
 
 A typo in a translation key does not compile: TypeScript checks every key, and every value a
@@ -70,14 +70,20 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and its
-plural rules pick one for each number. The [examples in StackBlitz](#install) are one feature gallery in six frameworks and plain JavaScript.
+This renders "3 items". The button switches to Ukrainian and the text becomes "3 товари":
+Ukrainian has four plural forms, and its plural rules pick one for each number.
+
+The messages are inline here to keep the example in one file. In an app they are JSON files, one
+for each language, that you import into `messages`. Each framework in the [table below](#install)
+has an example that opens in StackBlitz.
 
 ## Typed keys
 
-In a Vite app, add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` from
-`@comvi/vite-plugin` to `vite.config.ts`. `vite dev` and `vite build` then write
-`src/types/i18n.d.ts`. For `{ "greeting": "Hello, {name}!" }` it contains:
+The types come from the JSON files. In a Vite app, with the messages in `src/locales/en.json`
+and `src/locales/uk.json`, install `@comvi/vite-plugin` and add
+`comviTypes({ from: "./src/locales", sourceLocale: "en" })` to the `plugins` in `vite.config.ts`.
+`vite dev` and `vite build` then write `src/types/i18n.d.ts`. When `en.json` is
+`{ "greeting": "Hello, {name}!" }`, the file contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=index-typed
@@ -132,7 +138,6 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
   only when a visitor needs it.
 - **The server and the browser render the same text**, and the browser does not download again
   what the server already used.
-- **One API in six frameworks.** Install your framework's package and call `useI18n()`.
 
 ### When the app grows
 
@@ -158,8 +163,8 @@ npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/sve
 | Solid              | [`@comvi/solid`](packages/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
 | Vanilla JavaScript | [`@comvi/core`](packages/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
 
-The seven examples are the same feature gallery, in four languages, one of them right-to-left ([examples](examples/README.md)). The packages are ES
-modules and need Node 22 or later.
+Each example is the same feature gallery in four languages, one of them right-to-left
+([examples](examples/README.md)). The packages are ES modules and need Node 22 or later.
 
 ## Next.js and Nuxt
 

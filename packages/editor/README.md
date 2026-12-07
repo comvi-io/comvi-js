@@ -19,7 +19,8 @@
   <a href="https://comvi.io/docs/i18n/plugins/in-context-editor">Documentation</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/editor">GitHub</a>
 </p>
 
-A translator holds `Alt`, clicks the text in your running app and edits it in place.
+A translator changes a text where it appears on the page, and does not have to find its key in a
+list first.
 
 ## Turn it on
 
@@ -46,8 +47,9 @@ key. `Alt` + click opens it for editing, and a save goes to your Comvi project.
 
 ## What it needs
 
-A [Comvi](https://comvi.io) project, and an API key for it that may write translations. The rest of
-the library works with no account. The editor needs one because it saves to the platform. The key goes into the extension, never into your app.
+A [Comvi](https://comvi.io) project, and an API key of that project that is allowed to write
+translations. The key goes into the extension, never into your app. The rest of the library works
+with no account.
 
 ## What it loads, and from where
 
@@ -58,9 +60,12 @@ script to the page:
 https://cdn.jsdelivr.net/npm/@comvi/editor@<version>/dist/standalone.iife.js
 ```
 
-`<version>` is the exact version the extension was built for. Until that click `devtools()`
-requests nothing. A visitor without the extension never gets the script. Without `devtools()` the
-extension cannot find the app, and the library never loads the editor.
+The host and the path are fixed in the library. The extension chooses only `<version>`, an exact
+version number such as `0.8.0`, and nothing else in the address can be changed from outside.
+
+Until that click `devtools()` requests nothing, in a development build and in a production build
+alike, so a visitor without the extension never gets the script. Without `devtools()` the
+extension cannot find the app.
 
 ## Read next
 
