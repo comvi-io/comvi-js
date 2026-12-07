@@ -264,6 +264,28 @@ describe("check rule: plural (Intl.PluralRules of this Node)", () => {
     expect(run(locale, message).plural).toEqual([]);
   });
 
+  it("does not take `=0` for ar `zero` under `offset:1`: the category is picked from n - 1", () => {
+    expect(
+      run("ar", "{n, plural, offset:1 =0 {#} one {#} two {#} few {#} many {#} other {#}}").plural,
+    ).toEqual([{ key: "a", argument: "n", problem: "missing-category", categories: ["zero"] }]);
+  });
+
+  it("takes no `=N` exemption under injected plural rules", () => {
+    const report = CatalogCheck.run({
+      translations: {
+        en: { default: { a: "{n, plural, one {#} other {#}}" } },
+        ar: { default: { a: "{n, plural, =0 {#} other {#}}" } },
+      },
+      source: "en",
+      targets: ["ar"],
+      namespaces: ["default"],
+      pluralCategories: () => ["zero", "other"],
+    });
+    expect(report.locales.ar.plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["zero"] },
+    ]);
+  });
+
   it("still reports lv `zero` beside `=0`: it selects 10-20, 30… too", () => {
     expect(run("lv", "{n, plural, =0 {#} one {#} other {#}}").plural).toEqual([
       { key: "a", argument: "n", problem: "missing-category", categories: ["zero"] },

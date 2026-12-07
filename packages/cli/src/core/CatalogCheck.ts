@@ -188,7 +188,7 @@ interface Shape {
   /** `select` argument → its selectors, merged over every use of the name. */
   selects: Record<string, string[]>;
   /** Every plural and selectordinal argument as written, one entry per use. */
-  plurals: { argument: string; type: PluralRuleType; selectors: string[] }[];
+  plurals: { argument: string; type: PluralRuleType; selectors: string[]; offset?: number }[];
   /** Opening tags never closed, which core renders as text. */
   unclosed: string[];
   /** The argument type core refuses. */
@@ -217,6 +217,7 @@ function shapeOf(text: string): Shape {
         argument: choice.name,
         type: choice.kind === "selectordinal" ? "ordinal" : "cardinal",
         selectors: choice.selectors,
+        offset: choice.offset,
       });
     }
   }
@@ -318,6 +319,8 @@ export class CatalogCheck {
   static run(options: CatalogCheckOptions): CatalogCheckReport {
     const { translations, source, identical = false, strict = false } = options;
     const pluralCategories = options.pluralCategories ?? intlPluralCategories();
+    // Injected rules name categories, not the numbers they select: no `=N` stands for one.
+    const only = options.pluralCategories ? () => false : selectsOnly;
     const namespaces = sorted(options.namespaces);
     const targets = sorted(options.targets).filter((target) => target !== source);
 
@@ -355,7 +358,7 @@ export class CatalogCheck {
           sourceReport.unsupportedIcu.push({ key: id, argumentType: shape.unsupported });
         } else {
           sourceReport.plural.push(
-            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories),
+            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories, only),
           );
         }
         if (shape.syntax !== undefined) {
@@ -444,6 +447,7 @@ export class CatalogCheck {
 
           compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
+            only,
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -536,7 +540,10 @@ function compareMessages(
   target: Shape,
   locale: string,
   report: CatalogCheckLocaleReport,
-  context: { pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]> },
+  context: {
+    pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
+    only: typeof selectsOnly;
+  },
 ): void {
   if (target.unsupported !== undefined) {
     report.unsupportedIcu.push({ key, argumentType: target.unsupported });
@@ -561,7 +568,14 @@ function compareMessages(
   if (source.broken || target.broken) {
     if (source.unsupported === undefined && target.unsupported === undefined)
       report.plural.push(
-        ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
+        ...judgePlurals(
+          key,
+          target,
+          locale,
+          report.localeUnknown,
+          context.pluralCategories,
+          context.only,
+        ),
       );
     return;
   }
@@ -581,7 +595,14 @@ function compareMessages(
   }
 
   report.plural.push(
-    ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
+    ...judgePlurals(
+      key,
+      target,
+      locale,
+      report.localeUnknown,
+      context.pluralCategories,
+      context.only,
+    ),
   );
 
   // A source plural the target wrote as a plain `{count}`: the param still matches, and no
@@ -605,9 +626,10 @@ function judgePlurals(
   locale: string,
   localeUnknown: boolean,
   pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>,
+  only: typeof selectsOnly,
 ): CatalogCheckPluralFinding[] {
   const findings: CatalogCheckPluralFinding[] = [];
-  for (const { argument, type, selectors } of shape.plurals) {
+  for (const { argument, type, selectors, offset } of shape.plurals) {
     if (!selectors.includes("other")) {
       findings.push({ key, argument, problem: "missing-other", categories: ["other"] });
     }
@@ -624,14 +646,17 @@ function judgePlurals(
       findings.push({ key, argument, problem: "invalid-selector", categories: invalid });
     }
 
-    // `=0` writes ar `zero` out: that category selects 0 and nothing else.
-    const exact = selectors.filter((s) => s.startsWith("=")).map((s) => Number(s.slice(1)));
+    // `=0` writes ar `zero` out: that category selects 0 and nothing else. Not under an
+    // `offset:`, which picks the category from the value minus the offset.
+    const exact = offset
+      ? []
+      : selectors.filter((s) => s.startsWith("=")).map((s) => Number(s.slice(1)));
     const absent = sorted(
       categories.filter(
         (category) =>
           category !== "other" &&
           !selectors.includes(category) &&
-          !exact.some((n) => selectsOnly(locale, type, category, n)),
+          !exact.some((n) => only(locale, type, category, n)),
       ),
     );
     if (absent.length > 0) {
