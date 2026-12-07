@@ -39,7 +39,10 @@ import type { NsArg, NsName, RichParts, TFor } from "./types";
 declare const __DEV__: boolean;
 declare const __VERSION__: string;
 
-/** Loads one catalog: flat keys → ICU messages. Rejects to report `load_failed`. */
+/**
+ * Loads one catalog: flat keys → ICU messages. Rejects to report `load_failed`; a result that is
+ * not a catalog (`null`, an array) fails the same way.
+ */
 export type Loader = (
   locale: string,
   ns: string,
@@ -791,7 +794,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             a.signal.addEventListener("abort", (x = v));
           })
             // Under what `add()` put in the pair meanwhile: a saved edit survives.
-            .then((m) => no() || drop(k, f!, ing(S.c, l, m, n, 1)))
+            // An array is no catalog: it fails as `null` does.
+            .then((m) => no() || drop(k, f!, ing(S.c, l, Array.isArray(m) ? null! : m, n, 1)))
             // Also takes what layering a value that is not a catalog throws.
             // A parent's failure waits for `p`'s own load of `n` and is reported only if
             // that failed too. Detached before the report: a `load(ns)` from `onError` starts a
