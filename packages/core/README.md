@@ -36,8 +36,8 @@ With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@c
   error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
   ```
 
-- **Plurals come out right in every language.** You pass a number; the message and the
-  language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
+- **Plurals come out right in every language.** Pass a number and the wording follows that
+  language's rules: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
 - **Prices and dates follow the locale.** The same call gives "$9.50" in English and "9,50 USD"
   in Ukrainian

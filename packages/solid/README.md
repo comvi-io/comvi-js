@@ -32,10 +32,10 @@
   error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
   ```
 
-- **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
-  in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
-- **Plurals come out right in every language.** You pass a number; the message and the
-  language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
+- **A sentence with a link stays one sentence.** The translator sees it whole and can move the
+  link, and the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals come out right in every language.** Pass a number and the wording follows that
+  language's rules: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
 - **It is small.** 6.10 KB min+gzip for `<I18nProvider>`, `useI18n()` and `t()`, plurals
   included, Solid not counted.
