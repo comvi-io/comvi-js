@@ -9,7 +9,8 @@ A SvelteKit app that renders translated HTML on the server with [`@comvi/svelte`
 ## What it shows
 
 - **Locale in the URL**: `/` is English, `/uk`, `/de` and `/ar` are the others. The switcher is a set of links, so a reload or a shared link keeps the locale.
-- **One instance per request**: `load` builds an instance, loads the catalogs and returns `handover()`, plain data, so two visitors in two languages never share one.
+- **One instance per request**: `src/hooks.server.ts` builds this request's instance, and the layout's `load` loads its catalogs and returns `handover()`, plain data, so two visitors in two languages never share one.
+- **`<html lang dir>` and `<title>` in the HTML**: the same hook writes the locale into `%lang%` and `%dir%` of `src/app.html` with `transformPageChunk`, and each page sets a translated `<title>` in `<svelte:head>`.
 - **No flash on hydration**: the browser's instance starts from that data, so the first paint is already translated.
 - **Client navigation**: a link to `/uk` hands the new data to the same instance, and `<html lang dir>` follows. Arabic turns the page right-to-left.
 - **ICU plurals, `<T>` markup and fallback**: the counter, the documentation link, and an English sentence where Ukrainian has no translation.

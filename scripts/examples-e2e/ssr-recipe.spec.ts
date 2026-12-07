@@ -108,6 +108,15 @@ function visibleText(html: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** Each page's translated `<title>`: the app's name, or the page's name and then the app's. */
+const titleFor = (locale: Locale, about = false) =>
+  about ? `${flat[locale]["nav.about"]} · ${flat[locale]["app.title"]}` : flat[locale]["app.title"];
+
+/** The text of the first `<title>` in server HTML. */
+function titleText(html: string): string | undefined {
+  return /<title\b[^>]*>([^<]*)<\/title>/.exec(html)?.[1];
+}
+
 function htmlAttribute(html: string, name: string): string | undefined {
   return new RegExp(`<html\\b[^>]*\\b${name}="([^"]*)"`).exec(html)?.[1];
 }
@@ -160,12 +169,14 @@ async function expectPage(page: Page, locale: Locale): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("html")).toHaveAttribute("dir", DIR[locale]);
   await expect(page.getByTestId(`locale-${locale}`)).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveTitle(titleFor(locale));
 }
 
 async function expectAbout(page: Page, locale: Locale): Promise<void> {
   await expect(page.getByTestId("about")).toHaveText(flat[locale]["about.body"]);
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("html")).toHaveAttribute("dir", DIR[locale]);
+  await expect(page).toHaveTitle(titleFor(locale, true));
 }
 
 /**
@@ -223,6 +234,7 @@ test("a: the server HTML is translated, with <html lang dir>, and readable witho
     const html = await response.text();
     expect(htmlAttribute(html, "lang"), `${locale}: <html lang>`).toBe(locale);
     expect(htmlAttribute(html, "dir"), `${locale}: <html dir>`).toBe(DIR[locale]);
+    expect(titleText(html), `${locale}: <title>`).toBe(titleFor(locale));
     expect(testIdText(html, "greeting"), `${locale}: greeting`).toBe(GREETING[locale]);
     expect(testIdText(html, "read-more"), `${locale}: <T>`).toBe(READ_MORE[locale]);
     expect(testIdText(html, "only-en"), `${locale}: fallback`).toBe(ONLY_EN[locale]);
@@ -236,6 +248,7 @@ test("a: the server HTML is translated, with <html lang dir>, and readable witho
     const about = await response.text();
     expect(htmlAttribute(about, "lang"), `${locale}: about <html lang>`).toBe(locale);
     expect(testIdText(about, "about"), `${locale}: about`).toBe(flat[locale]["about.body"]);
+    expect(titleText(about), `${locale}: about <title>`).toBe(titleFor(locale, true));
   }
 
   // A link preview or a reader with scripts off gets the server HTML only.
