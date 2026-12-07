@@ -31,7 +31,9 @@ describe("the development binding on the production core", () => {
     const { default: DistApp } = await import("../fixtures/DistApp.svelte");
     const i18n = createI18n({ locale: "en", timeZone: "UTC", messages: { en: { hi: "Hi" } } });
     expect(render(DistApp, { props: { i18n } }).body.replace(/<!--.*?-->/g, "")).toBe("<p>Hi</p>");
-  });
+    // The first import compiles the fixture and loads seven built core entries: on a CI runner
+    // that shares its cores with the other packages' suites this alone has taken over 5 s.
+  }, 60_000);
 
   it("applyHandover() replaces a slot whole", async () => {
     const { createI18n } = await import("@comvi/core");
