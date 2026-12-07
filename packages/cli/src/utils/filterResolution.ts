@@ -70,7 +70,12 @@ export async function assertAllReturned(
   const returnedSet = new Set(returned.map(key));
   const missing = requested.filter((item) => !returnedSet.has(key(item)));
   if (missing.length === 0) return;
-  const all = (await available?.()) ?? returned;
+  let all = returned;
+  try {
+    all = (await available?.()) ?? returned;
+  } catch {
+    // A key that may not list them, or a platform that fails now: the typo is still the error.
+  }
 
   throw new TypegenError(
     `Unknown ${fieldName}: ${missing.join(", ")}. ` +

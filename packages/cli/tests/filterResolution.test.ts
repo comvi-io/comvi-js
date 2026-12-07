@@ -103,6 +103,20 @@ describe("assertAllReturned", () => {
     );
   });
 
+  it("keeps the typo error, with the returned list, when `available` fails", async () => {
+    const available = async (): Promise<string[]> => {
+      throw new TypegenError("Access denied to project namespaces", ErrorCodes.API_AUTH_FAILED);
+    };
+    const error = await assertAllReturned("namespaces", ["nope"], ["default"], available).catch(
+      (e: unknown) => e,
+    );
+
+    expect((error as TypegenError).message).toBe(
+      "Unknown namespaces: nope. Available in project: default.",
+    );
+    expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
+  });
+
   it("lists `available` on a miss, and asks for it only then", async () => {
     let asked = 0;
     const available = async () => (asked++, ["forest", "share"]);

@@ -596,6 +596,20 @@ describe("comvi pull", () => {
     );
   });
 
+  it("exits 4 for an unknown --ns when the namespace list is refused (a pull-only key)", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [`/v1/projects/${PROJECT_ID}/namespaces`]: { status: 403, statusText: "Forbidden" },
+      [PATHS.translations]: { body: { locales: [], namespaces: {} } },
+    });
+
+    expect(await runPull(["-c", configPath, "-n", "nope"])).toBe(4);
+    expect(output.error[0]).toBe(
+      "✗ Pull failed: Unknown namespaces: nope. Available in project: (none).",
+    );
+  });
+
   it("lists every locale the key may read when --locale names one it may not", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch({
