@@ -76,9 +76,10 @@ export interface I18nHandoverProps {
    * The locale to render in (a route parameter, matched against the supported locales first).
    * The subtree renders in it at once and the instance switches at commit; a later
    * `setLocale()` wins until this prop changes. A switch that fails (no catalog of the locale
-   * loads) gives the target up: the subtree renders the instance's locale again. One that is
-   * not a tag (`""`, `"!!"`) is a configuration error: the render throws a `RangeError` before
-   * the children render, and nothing reaches the instance. Absent: no target.
+   * loads) gives the target up: the subtree renders the instance's locale again; so does one a
+   * `setLocale()` overtook when, once nothing loads, the instance's locale has not moved. A
+   * target that is not a tag (`""`, `"!!"`) is a configuration error: the render throws a
+   * `RangeError` before the children render, and nothing reaches the instance. Absent: no target.
    */
   locale?: string;
   children?: ReactNode;
@@ -166,12 +167,21 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
       let p = catalogs;
       for (const c of x) for (const n of Object.keys(c)) (p = N(p))[n] = N(p[n], c[n]);
       const r = (q.current = core(i).L(target!, p));
+      // Gives the target up for this payload, so the subtree renders the instance's locale
+      // instead of keys in the target.
+      const out = () =>
+        setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h));
+      // Overtaken by a switch of another caller (`setLocale()`): the target waits while anything
+      // loads, and is given up when everything settled and the published locale never moved —
+      // nobody pursues it any more. A newer switch of this handover decides for itself.
+      const w = (): unknown =>
+        q.current || core(i).s().lrev != h[3] || (core(i).s().ld.length ? i.ready.then(w) : out());
       void r.then((f) => {
         if (q.current == r) q.current = 0;
         // Refused (reported through onError already: load_failed; the render refused an
-        // invalid tag): give the target up for this payload, so the subtree renders the
-        // instance's locale instead of keys in the target. Overtaken: nothing to give up.
-        if (f) setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h));
+        // invalid tag): given up at once.
+        if (f) out();
+        else w();
       });
     }
   }, [i, target, catalogs]);
