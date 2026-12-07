@@ -1,4 +1,4 @@
-import { Match, Switch } from "solid-js";
+import { Show } from "solid-js";
 import { A } from "@solidjs/router";
 import { useI18n } from "@comvi/solid";
 import { Card } from "../components/Card";
@@ -28,35 +28,26 @@ export function Account() {
       </Card>
 
       <Card title={t("demo.lazy.title")} body={t("demo.lazy.body")}>
-        <Switch
-          fallback={
-            <>
-              <p class="widget" data-testid="account-signed-in">
-                {tAccount("profile.signed_in", { name: name() })}
-              </p>
-              <p class="widget" data-testid="account-devices">
-                {tAccount("profile.devices", { count: 3 })}
-              </p>
-              {/* Only the English account catalog has this key, so every locale shows it in English. */}
-              <p class="widget" data-testid="account-only-en">
-                {tAccount("profile.only_en")}
-              </p>
-              <p class="network">
-                <span>
-                  {t("demo.lazy.namespaces", { namespaces: fetched().namespaces.join(", ") })}
-                </span>
-              </p>
-            </>
-          }
-        >
-          <Match when={isLoading()}>
-            <p class="widget">{t("app.loading")}</p>
-          </Match>
+        <Show when={!isLoading()} fallback={<p class="widget">{t("app.loading")}</p>}>
           {/* Not loading and not ready: the load failed. */}
-          <Match when={!isReady()}>
-            <LoadError onRetry={retry} />
-          </Match>
-        </Switch>
+          <Show when={isReady()} fallback={<LoadError onRetry={retry} />}>
+            <p class="widget" data-testid="account-signed-in">
+              {tAccount("profile.signed_in", { name: name() })}
+            </p>
+            <p class="widget" data-testid="account-devices">
+              {tAccount("profile.devices", { count: 3 })}
+            </p>
+            {/* Only the English account catalog has this key, so every locale shows it in English. */}
+            <p class="widget" data-testid="account-only-en">
+              {tAccount("profile.only_en")}
+            </p>
+            <p class="network">
+              <span>
+                {t("demo.lazy.namespaces", { namespaces: fetched().namespaces.join(", ") })}
+              </span>
+            </p>
+          </Show>
+        </Show>
       </Card>
     </div>
   );
