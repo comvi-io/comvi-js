@@ -963,7 +963,7 @@ const HAS_CATCH_ALL = !fs
  * Nuxt versions that print their own `[nuxt] error caught during app initialization … Page not
  * found` when a 404 page that NO route matches hydrates: a plain Nuxt app without Comvi prints it
  * on exactly these (the floors of the peer range; Nuxt 4.0.0 with nitropack 2.12.9), not on
- * 3.21.11 or 4.6.2 (packages/nuxt/README.md, Version notes). Test 18 lets that one message
+ * 3.21.11 or 4.6.2 (packages/nuxt/REFERENCE.md, Compatibility). Test 18 lets that one message
  * through on them, and requires it, so the exclusion cannot outlive the defect unnoticed. With
  * the root catch-all a route always matches and no version prints it.
  */

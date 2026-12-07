@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { defineRouting } from "../src/routing/defineRouting";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 
-const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+const readme = fs.readFileSync(path.resolve(__dirname, "../REFERENCE.md"), "utf8");
 const SECTIONS = ["## Trailing slash", "## Redirect status", "## Redirects on the server"];
 const section = (title: string) => {
   const at = readme.indexOf(title);
@@ -27,7 +27,7 @@ const literals = (call: string) =>
     .map((b) => b.slice(b.indexOf(call + "(") + call.length + 1, b.lastIndexOf(");")))
     .map((src) => src.replace(/\.\.\.routing,?/, ""));
 
-describe("README: lot D2 sections", () => {
+describe("REFERENCE.md: lot D2 sections", () => {
   it("the sections exist and have configurations to walk", () => {
     for (const t of SECTIONS) expect(readme).toContain(t);
     expect(literals("defineRouting").length + literals("createMiddleware").length).toBeGreaterThan(

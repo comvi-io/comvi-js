@@ -12,7 +12,7 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { getAlternates } from "../src/routing/alternates";
 import { switchLocalePath } from "./helpers/table";
 
-const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+const readme = fs.readFileSync(path.resolve(__dirname, "../REFERENCE.md"), "utf8");
 const group = [...readme.matchAll(/```tsx?[^\n]*check=group=next-c1[^\n]*\n([\s\S]*?)```/g)].map(
   (m) => m[1]!,
 );
@@ -23,7 +23,7 @@ const config = new Function(
 const pageBlock = group.find((b) => b.includes("<LocaleParams value={slugs}"))!;
 const slugs = new Function(`return ${/const slugs = (\{[^\n]*\});/.exec(pageBlock)![1]};`)();
 
-describe("README: Translated slugs", () => {
+describe("REFERENCE.md: Translated slugs", () => {
   const routing = defineRouting(config);
 
   it("on the German page: each locale's own slug in hreflang and x-default", () => {

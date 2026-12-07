@@ -7,7 +7,10 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { unprefixedLocales, validatePathnames } from "../src/runtime/_vendor/locale-routing";
 
-const README = readFileSync(resolve(__dirname, "../README.md"), "utf8");
+// The README and the reference it hands to the docs site (REFERENCE.md): every block of both.
+const README = ["../README.md", "../REFERENCE.md"]
+  .map((file) => readFileSync(resolve(__dirname, file), "utf8"))
+  .join("\n");
 const blocks = [
   ...README.matchAll(/```(?:ts|js|vue|typescript|javascript)\b[^\n]*\n([\s\S]*?)```/g),
 ]

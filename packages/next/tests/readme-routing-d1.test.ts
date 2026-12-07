@@ -12,7 +12,7 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { createMiddleware, alternateLinks } from "../src/middleware";
 import { domains } from "../src/routing/domains";
 
-const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+const readme = fs.readFileSync(path.resolve(__dirname, "../REFERENCE.md"), "utf8");
 const SECTIONS = [
   "## Both URLs for the default locale",
   "## Custom prefixes",
@@ -53,7 +53,7 @@ function routingFor(group: string | undefined) {
   return defineRouting(evaluate(own!.source));
 }
 
-describe("README: lot D1 sections", () => {
+describe("REFERENCE.md: lot D1 sections", () => {
   it("the sections exist and have configurations to walk", () => {
     for (const t of SECTIONS) expect(readme).toContain(t);
     expect(cases.filter((c) => c.call === "defineRouting").length).toBeGreaterThanOrEqual(3);

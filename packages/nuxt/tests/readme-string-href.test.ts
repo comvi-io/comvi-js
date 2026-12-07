@@ -60,7 +60,7 @@ it("a string href's written prefix is dropped: the README states what each helpe
     switch: useSwitchLocalePath()("en"),
   };
   expect(got).toEqual({ localePath: "/de/help", link: "/en/de/help", switch: "" });
-  const readme = readFileSync(join(__dirname, "../README.md"), "utf8").replace(/\s+/g, " ");
+  const readme = readFileSync(join(__dirname, "../REFERENCE.md"), "utf8").replace(/\s+/g, " ");
   expect(readme).toContain('`localePath("/de/de/help", "en")` is `/de/help`');
   expect(readme).toContain(
     '`<NuxtLinkLocale to="/de/de/help" locale="en">` links to `/en/de/help`',
