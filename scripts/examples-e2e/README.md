@@ -9,8 +9,8 @@ before a release. The reader-facing description of the examples is
 The examples are not pnpm workspace members, so a plain `pnpm install` at the repository root
 ignores them. `examples:verify` builds the workspace, packs every package, copies each example to a
 temp directory, pins every `@comvi/*` to a local tarball through `pnpm.overrides`, and runs
-`pnpm install`, `pnpm build` and the example's own `typecheck` there. The committed `^0.5.0` ranges
-are never rewritten.
+`pnpm install`, `pnpm build` and the example's own `typecheck` there. The committed ranges,
+which name the last published minor, are never rewritten.
 
 ```bash
 pnpm examples:verify                               # all nine
@@ -18,7 +18,7 @@ pnpm examples:verify --only next                   # one
 pnpm examples:verify --no-build --no-pack --keep   # re-run against the tarballs on disk
 ```
 
-A green run says the source compiles under these manifests, not that `^0.5.0` is satisfiable;
+A green run says the source compiles under these manifests, not that the committed ranges are satisfiable;
 only publishing settles that. Re-run the gate after the version bump.
 
 | example      | typecheck        |
@@ -35,7 +35,7 @@ only publishing settles that. Re-run the gate after the version bump.
 
 ## How each example is composed
 
-The setup is one file per example. `react`, `vue` and `vanilla` are on the 0.8 API: `createI18n()` takes
+The setup is one file per example, and all nine are on the 0.8 API. In the five Vite gallery examples `createI18n()` takes
 the loader (`cdn()` from `@comvi/core/cdn` when the "Connect your Comvi project" variable is set,
 the bundled catalogs otherwise) and the plugins (`detect()` and `persist()` from
 `@comvi/core/plugins`, `devtools()` from `@comvi/core/devtools`) as options. Here is
@@ -81,22 +81,21 @@ export const i18n = createI18n({
 });
 ```
 
-**Vue** builds the same instance with `createI18n` from `@comvi/vue` (`app.use(i18n)` in
-`main.ts`, which mounts after `i18n.ready`). **Vanilla** composes it from `@comvi/core` and its
-subpaths; plain `t()` parses `<tag>…</tag>` itself (rich text is always on in 0.8).
+**Vue**, **Svelte** and **Solid** build the same instance with `createI18n` from their binding
+(Vue: `app.use(i18n)` in `main.ts`, which mounts after `i18n.ready`; Svelte: `setI18n(i18n)` in
+`App.svelte`, mounted after `i18n.ready`; Solid: `<I18nProvider i18n loading>`). **Vanilla**
+composes it from `@comvi/core` and its subpaths; plain `t()` parses `<tag>…</tag>` itself (rich
+text is always on in 0.8). The two server-rendered gallery examples:
 
-The other examples are still on the 0.7 API until their binding moves to the 0.8 core (Svelte and
-Solid lot 5, Next lot 6, Nuxt lot 7): ICU
-through the constructor's `compiler`, then `.use(loader({…}))` (or `cdnLoader`), then
-`.use(localeDetector({…}))`. Of those:
-
-- **Next** (0.8 since lot 6a) creates an instance per request with `createGetI18n` in
-  `examples/next/src/i18n/server.ts`, the routing in a separate `routing.ts` (the middleware runs
-  on the Edge). The layout calls `getI18n({ locale })` and renders the server `<I18nProvider i18n>`
-  of the `@comvi/next` root, which hands the browser the request's payload; the browser options
+- **Next** creates an instance per request with `createGetI18n` in
+  `examples/next/src/i18n/server.ts` (with a server `onError`), the routing in a separate
+  `routing.ts` (the middleware runs on the Edge). The layout and every page call
+  `getI18n.bindServerHooks({ locale })`, so `Header` and `Footer` read with `useI18n()` as Server
+  Components; the layout renders the routed `<I18nProvider i18n routing>` of
+  `@comvi/next/navigation`, which hands the browser the request's payload; the browser options
   (`devtools()`, `onError`) come from `<I18nClientOptions>` above it; the browser fetches no
-  catalog.
-- **Nuxt** (0.8 since lot 7) names a Comvi package in one file only,
+  catalog. Each page's `generateMetadata` reads with a plain `getI18n({ locale })`.
+- **Nuxt** names a Comvi package in one file only,
   `examples/nuxt/src/comvi.i18n.ts`: `defineI18nOptions(() => ({ loader, plugins, onError }))`
   from `@comvi/nuxt/i18n`; the data (locales, `fallbackLocale`, `timeZone`) are `comvi` in
   `nuxt.config.ts`. The module creates the instance per request and hands the first render
@@ -117,13 +116,13 @@ The second page renders three rows from a namespace of its own, `account`: a par
 (`profile.only_en`). The import map names each catalog by its `locale:namespace` key, and nothing
 lists `account` in `ns`, so the first page never loads it.
 
-| example       | how the second page gets `account`                                                                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| react, vue    | the `/about` route loads `account` before the page renders (React Router `loader`, Vue Router `beforeEnter`: `i18n.load("account")`); `useI18n("account")` scopes `t()` |
-| svelte, solid | `src/Account.*`: `useI18n("account")` scopes `t()`, `useI18nLoader().addActiveNamespace("account")` loads it, and the rows wait for that to settle                      |
-| vanilla       | `i18n.addActiveNamespace("account")` when the view is first shown, then `t(key, { ns: "account" })` on every call                                                       |
-| next          | the page calls `getI18n({ locale, ns: "account" })` and hands its payload to its own `<I18nProvider payload>`; the client component `useI18n("account")`                |
-| nuxt          | `pages/about.vue` holds it with `useI18n("account")`; on a client navigation, while it is loading, `await i18n.load("account")` keeps the previous page on screen       |
+| example       | how the second page gets `account`                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| react, vue    | the `/about` route loads `account` before the page renders (React Router `loader`, Vue Router `beforeEnter`: `i18n.load("account")`); `useI18n("account")` scopes `t()`              |
+| svelte, solid | `src/pages/Account.*`: `useI18n("account")` holds it while the page shows; the rows wait on `isLoading`, and `!isReady` shows the error with Try again (`i18n.load`)                 |
+| vanilla       | `i18n.addActiveNamespace("account")` when the view is first shown, then `t(key, { ns: "account" })` on every call                                                                    |
+| next          | the page binds `getI18n.bindServerHooks({ locale, ns: ["default", "account"] })` and hands that instance to its own `<I18nProvider i18n>`; the client component `useI18n("account")` |
+| nuxt          | `pages/about.vue` holds it with `useI18n("account")`; on a client navigation, while it is loading, `await i18n.load("account")` keeps the previous page on screen                    |
 
 An activated namespace stays active: a locale switch on the second page fetches `account` for the
 new locale together with the default namespace, and applies the locale only when both are in.
@@ -148,51 +147,51 @@ pnpm examples:e2e --cdn                 # the seven gallery examples, catalogs f
 pnpm examples:e2e --only react,next --no-build --no-pack --keep
 ```
 
-The scenario relies on a few rows that exist mainly for the suite: a link to a **second page**
-(`/about`, a real route in `next` and `nuxt`, a `history.pushState` view in the other five), a
-**fallback** row (`fallback.only_en` is missing from `uk.json` on purpose, `fallback.nowhere` is in
-no catalog), a **missing parameter** row (`t("greeting.hello", {})`), and `?name=…` in the address
-overriding the greeting's parameter (`?name=<b>Grace</b>` must render as text, never as markup).
-The catalogs also hold `ar`, a right-to-left locale.
+The scenario reads rows every example shows as a feature: a link to a **second page** (`/about`, a
+route of each example's router), a **fallback** row (`fallback.only_en` is missing from `uk.json`
+on purpose, `fallback.nowhere` is in no catalog and renders as its own key), a **missing
+parameter** row (`t("greeting.hello", {})`), and the **Parameters** field, whose value fills the
+greeting (`<b>Grace</b>` typed there must render as text, never as markup). The catalogs also hold
+`ar`, a right-to-left locale.
 
 The steps, each a column in the report. A step that cannot apply to an
 example is `skip`, and the reason is printed under the table:
 
-| step | asserts                                                                                                    |
-| ---- | ---------------------------------------------------------------------------------------------------------- |
-| a    | the first render is real text, and no catalog key appears anywhere in the page                             |
-| b    | the switcher goes en → uk → de and the greeting follows                                                    |
-| c    | the counter at 0, 1, 2 and 5 renders the catalog's plural branch in en, uk and de                          |
-| d    | `<T>` renders `docs.read_more` with a real `<a href>` around the translated link text                      |
-| e    | the "catalogs fetched so far" line starts at `en` and grows by one per visited locale                      |
-| f    | next, nuxt: plain-HTTP `GET /uk` is already Ukrainian, and the hydrated page shows no key                  |
-| g    | no `console.error` and no uncaught exception during a full pass of its own                                 |
-| g2   | `--cdn`: g again in the dead-CDN build, past an allowlist of the refused-connection messages               |
-| h    | the second page is translated, and the locale survives the link there, the link back and Back              |
-| i    | next, nuxt: `/de` renders German, switching navigates to `/uk`, Back restores `/de`                        |
-| j    | uk's catalog is requested only when uk is chosen (a Nuxt `<link rel="prefetch">` hint is not a load)       |
-| j2   | uk's catalog refused (CDN and bundle): the page stays en with the error and Try again; `--cdn`: retry → uk |
-| k    | `--cdn`: the mock CDN served en, uk and de to this example, and nothing 404'd                              |
-| k2   | `--cdn`: rebuilt against a CDN where nothing listens, the bundled `fallback` imports serve the catalogs    |
-| k3   | `--cdn`: the CDN's uk bundle lacks `fallback.only_en`, and the en value renders instead of the key         |
-| l    | the en value fills the key uk lacks; `fallback.nowhere` renders as itself                                  |
-| m    | reload keeps uk (and next, nuxt: `/` returns to `/uk`); a fresh `de-DE` browser starts in German           |
-| n    | `<html lang>` follows the locale and `dir` becomes `rtl` for `ar`                                          |
-| o    | next, nuxt: from first paint through hydration the greeting is only ever the Ukrainian text                |
-| p    | a missing parameter renders as its own placeholder, `{name}`                                               |
-| q    | `?name=<img src=x onerror=…>` renders as text: no element is created and the handler never runs            |
-| r    | every DOM state during en → uk → de is one whole language matching `<html lang>`, never a key              |
-| s    | next, nuxt: a build with `defaultLocale: "uk"` serves `/uk` with the en value of an en-only key            |
-| t    | `--cdn`, next, nuxt: `/uk` and `/de` rendered at once, both catalogs held, uk released first               |
-| t2   | `--cdn`, next, nuxt: the same race, de released first                                                      |
-| u    | `--cdn`: en → uk → de with uk's catalog answered last (the 0.8 core aborts it); the page stays German      |
-| v    | `--cdn`: uk's catalog request hangs; after the loader's timeout the bundled uk renders                     |
-| v2   | `--cdn`: uk's catalog is corrupt JSON; the bundled uk renders                                              |
-| w    | the first page never requests the `account` namespace; opening the second page loads it once               |
-| w3   | `account` refused: the second page shows the error and Try again in place of its rows; `--cdn`: retry      |
-| x    | every DOM state of the second page during en → uk → de is one whole language, `account` rows included      |
-| y    | next, nuxt: plain-HTTP `GET /uk/about` carries the `account` text and hydrates without refetching it       |
-| z    | `--cdn`: in the dead-CDN build the bundled `locale:account` imports serve the namespace                    |
+| step | asserts                                                                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a    | the first render is real text, and no catalog key appears anywhere in the page                                                                                                                                                                                      |
+| b    | the switcher goes en → uk → de and the greeting follows                                                                                                                                                                                                             |
+| c    | the counter at 0, 1, 2 and 5 renders the catalog's plural branch in en, uk and de                                                                                                                                                                                   |
+| d    | `<T>` renders `docs.read_more` with a real `<a href>` around the translated link text                                                                                                                                                                               |
+| e    | the "catalogs fetched so far" line starts at `en` and grows by one per visited locale                                                                                                                                                                               |
+| f    | next, nuxt: plain-HTTP `GET /uk` is already Ukrainian, and the hydrated page shows no key                                                                                                                                                                           |
+| g    | no `console.error` and no uncaught exception during a full pass of its own                                                                                                                                                                                          |
+| g2   | `--cdn`: g again in the dead-CDN build, past an allowlist of the refused-connection messages                                                                                                                                                                        |
+| h    | the second page is translated, and the locale survives the link there, the link back and Back                                                                                                                                                                       |
+| i    | next, nuxt: `/de` renders German, switching navigates to `/uk`, Back restores `/de`                                                                                                                                                                                 |
+| j    | uk's catalog is requested only when uk is chosen (a Nuxt `<link rel="prefetch">` hint is not a load)                                                                                                                                                                |
+| j2   | uk's catalog refused (CDN and bundle): the page stays en with the error and Try again; `--cdn`: retry → uk                                                                                                                                                          |
+| k    | `--cdn`: the mock CDN served en, uk and de to this example, and nothing 404'd                                                                                                                                                                                       |
+| k2   | `--cdn`: rebuilt against a CDN where nothing listens, the bundled `fallback` imports serve the catalogs                                                                                                                                                             |
+| k3   | `--cdn`: the CDN's uk bundle lacks `fallback.only_en`, and the en value renders instead of the key                                                                                                                                                                  |
+| l    | the en value fills the key uk lacks; `fallback.nowhere` renders as itself                                                                                                                                                                                           |
+| m    | reload keeps uk (and next, nuxt: `/` returns to `/uk`); a fresh `de-DE` browser starts in German                                                                                                                                                                    |
+| n    | `<html lang>` follows the locale and `dir` becomes `rtl` for `ar`; next, nuxt: the page's `<title>` too                                                                                                                                                             |
+| o    | next, nuxt: from first paint through hydration the greeting is only ever the Ukrainian text                                                                                                                                                                         |
+| p    | a missing parameter renders as its own placeholder, `{name}`                                                                                                                                                                                                        |
+| q    | `<img src=x onerror=…>` typed into the Parameters field renders as text: no element, the handler never runs; nuxt: also sent as `?name=` to the server render (the runner's copy reads it, `NUXT_QUERY_NAME_VARIANT`), whose HTML and hydrated page show it as text |
+| r    | every DOM state during en → uk → de is one whole language matching `<html lang>`, never a key                                                                                                                                                                       |
+| s    | next, nuxt: a build with `defaultLocale: "uk"` serves `/uk` with the en value of an en-only key                                                                                                                                                                     |
+| t    | `--cdn`, next, nuxt: `/uk` and `/de` rendered at once, both catalogs held, uk released first                                                                                                                                                                        |
+| t2   | `--cdn`, next, nuxt: the same race, de released first                                                                                                                                                                                                               |
+| u    | `--cdn`: en → uk → de with uk's catalog answered last (the 0.8 core aborts it); the page stays German                                                                                                                                                               |
+| v    | `--cdn`: uk's catalog request hangs; after the loader's timeout the bundled uk renders                                                                                                                                                                              |
+| v2   | `--cdn`: uk's catalog is corrupt JSON; the bundled uk renders                                                                                                                                                                                                       |
+| w    | the first page never requests the `account` namespace; opening the second page loads it once                                                                                                                                                                        |
+| w3   | `account` refused: the second page shows the error and Try again in place of its rows; `--cdn`: retry                                                                                                                                                               |
+| x    | every DOM state of the second page during en → uk → de is one whole language, `account` rows included                                                                                                                                                               |
+| y    | next, nuxt: plain-HTTP `GET /uk/about` carries the `account` text and hydrates without refetching it                                                                                                                                                                |
+| z    | `--cdn`: in the dead-CDN build the bundled `locale:account` imports serve the namespace                                                                                                                                                                             |
 
 The critical texts (the greeting, the plural branches, `<T>`, the fallback row and
 the placeholder) are written out literally in the spec, so a catalog that goes
@@ -236,7 +235,9 @@ body that is not JSON. In t and t2 both server renders are provably waiting on
 their catalogs before either is released. Every response must carry its own
 `<html lang>`, plural and en-only key, and must hydrate in that locale. Next's
 `[locale]` pages are prerendered, so these steps use `/<locale>/live`, the
-same page under `force-dynamic`. Nuxt renders `/<locale>` per request already.
+features page under `force-dynamic`, which the runner adds to its own copy of
+`next` under `--cdn` (`NEXT_LIVE_VARIANT` in `lib.mjs`): the example as
+published has no test route. Nuxt renders `/<locale>` per request already.
 
 The server names a catalog as an import map does: `uk` is the default
 namespace's file and `uk:account` the namespace's, so a step can hold one and
@@ -290,24 +291,24 @@ Each example is built four times from the same copy:
 | `pressure` | 10 ms where a deployed app waits on the network: catalog loading, and data between switch and render | a2, e |
 | `shared`   | `pressure` with one module-level instance rendering every request                                    | e2    |
 
-| step | asserts                                                                                                                                            |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a    | plain-HTTP `/`, `/uk`, `/de`, `/ar`, `/about`, `/uk/about`: translated text, `<html lang dir>`, the en fallback row; JavaScript off still shows it |
-| a2   | a, on `pressure`: with slow catalogs the text is in the HTML, not in a streamed `<template>`                                                       |
-| b    | from first paint through hydration `/uk` is one state, then the plural counter answers a click                                                     |
-| c    | after hydration, `/` → `/about` → `/` → `/uk` → `/uk/about` → `/ar/about` → `/ar` → `/de` → `/` and Back twice, none a page load                   |
-| d    | `/xx`, `/xx/about`, `/en-US` and `/uk/xx` answer 404; `/about`, `/en`, `/en/about` are English                                                     |
-| e    | on `pressure`, 100 concurrent requests across four locales each render their own                                                                   |
-| e2   | `shared` renders each locale right alone, then the burst mixes them; without this, a green e could mean the burst never overlapped                 |
-| g    | on `failed`, `/uk` renders the en fallback, its payload holds `uk` as `null`, and the hydrated page asks the loader for nothing                    |
-| h    | on `failed`, `/uk` → `/uk/about` → `/about` asks for nothing; back on `/uk/about` the layout's `setLocale()` retries `uk` once, which then renders |
-| h2   | on `failed`, `/` → `/uk` with the browser's `uk` load held, then `/` before it lands: once released and the `uk` switch settled, `/` is English    |
-| h3   | on `failed`, `/` → `/uk` with the browser's `uk` load failing stays English; `/uk/about` asks for nothing, `/about` → `/uk/about` retries once     |
-| h4   | SvelteKit, on `failed`: after a failed `/` → `/uk`, the `uk` link again reruns the layout's load, which retries `uk` once; SolidStart skips        |
-| h5   | on `failed`, `/` → `/uk` with the browser's `uk` load failing shows the error in English; its Try again button retries `uk` once, which renders    |
-| h6   | SvelteKit, on `failed`: `/de` → `/` → `/de` after the server's `de` catalog lost a key; the later payload replaces it, the en fallback renders     |
-| dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): a request for `/uk` answers 200 in Ukrainian                 |
-| f    | the example's own `typecheck`                                                                                                                      |
+| step | asserts                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a    | plain-HTTP `/`, `/uk`, `/de`, `/ar`, `/about`, `/uk/about`: translated text and `<title>`, `<html lang dir>`, the en fallback row; JavaScript off still shows it |
+| a2   | a, on `pressure`: with slow catalogs the text is in the HTML, not in a streamed `<template>`                                                                     |
+| b    | from first paint through hydration `/uk` is one state, then the plural counter answers a click                                                                   |
+| c    | after hydration, `/` → `/about` → `/` → `/uk` → `/uk/about` → `/ar/about` → `/ar` → `/de` → `/` and Back twice, none a page load                                 |
+| d    | `/xx`, `/xx/about`, `/en-US` and `/uk/xx` answer 404; `/about`, `/en`, `/en/about` are English                                                                   |
+| e    | on `pressure`, 100 concurrent requests across four locales each render their own                                                                                 |
+| e2   | `shared` renders each locale right alone, then the burst mixes them; without this, a green e could mean the burst never overlapped                               |
+| g    | on `failed`, `/uk` renders the en fallback, its payload holds `uk` as `null`, and the hydrated page asks the loader for nothing                                  |
+| h    | on `failed`, `/uk` → `/uk/about` → `/about` asks for nothing; back on `/uk/about` the layout's `setLocale()` retries `uk` once, which then renders               |
+| h2   | on `failed`, `/` → `/uk` with the browser's `uk` load held, then `/` before it lands: once released and the `uk` switch settled, `/` is English                  |
+| h3   | on `failed`, `/` → `/uk` with the browser's `uk` load failing stays English; `/uk/about` asks for nothing, `/about` → `/uk/about` retries once                   |
+| h4   | SvelteKit, on `failed`: after a failed `/` → `/uk`, the `uk` link again reruns the layout's load, which retries `uk` once; SolidStart skips                      |
+| h5   | on `failed`, `/` → `/uk` with the browser's `uk` load failing shows the error in English; its Try again button retries `uk` once, which renders                  |
+| h6   | SvelteKit, on `failed`: `/de` → `/` → `/de` after the server's `de` catalog lost a key; the later payload replaces it, the en fallback renders                   |
+| dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): a request for `/uk` answers 200 in Ukrainian                               |
+| f    | the example's own `typecheck`                                                                                                                                    |
 
 Step dev runs the example's own dev server (not a build) and requests `/uk` once: a binding in development meets a core in production there, a pairing no built app has, and a crash while rendering it is a 500.
 

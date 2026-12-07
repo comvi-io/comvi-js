@@ -6,7 +6,7 @@ catalogs in `src/locales`.
 
 ## What it shows
 
-- **Parameters**: `{name}` in a sentence; try `?name=Grace` in the address bar.
+- **Parameters**: `{name}` in a sentence; type `<b>Grace</b>` into the field and it stays text.
 - **Plurals, select and ordinals**: ICU messages that follow each language's rules.
 - **Markup inside a translation**: `<T>` turns `<link>…</link>` into a real anchor.
 - **Dates, numbers and currency**: formatted for the current locale.

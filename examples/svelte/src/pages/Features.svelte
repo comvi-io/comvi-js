@@ -13,7 +13,7 @@
   import MissingParamCard from '../cards/MissingParamCard.svelte';
   import ErrorsCard from '../cards/ErrorsCard.svelte';
   import NavigationCard from '../cards/NavigationCard.svelte';
-  import { link } from '../router';
+  import { p } from '../router';
 
   const { t } = useI18n();
 
@@ -21,7 +21,7 @@
   let count = $state(2);
 </script>
 
-<p class="back"><a href="/" use:link>{t('demo.start.back')}</a></p>
+<p class="back"><a href={p('/')}>{t('demo.start.back')}</a></p>
 
 <div class="cards">
   <GreetingCard />

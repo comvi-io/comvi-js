@@ -10,7 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/svelte": "^0.7.1"
+    "@comvi/svelte": "^0.7.1",
+    "sv-router": "^0.20.0"
   },
   "devDependencies": {
     "@comvi/cli": "^0.7.1",
@@ -19,6 +20,6 @@
     "svelte": "^5.55.1",
     "svelte-check": "^4.4.6",
     "typescript": "~6.0.2",
-    "vite": "^8.0.3"
+    "vite": "^8.3.8"
   }
 }

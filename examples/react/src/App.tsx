@@ -8,9 +8,6 @@ import { Features } from "./pages/Features";
 import { Start } from "./pages/Start";
 import { i18n } from "./i18n";
 
-// Try `?name=<b>Grace</b>`: a parameter is always rendered as text.
-const initialName = new URLSearchParams(location.search).get("name") ?? "Ada";
-
 /** What every page reads from the layout: the one name of the whole app. */
 export type Shared = { name: string; setName: (name: string) => void };
 
@@ -20,7 +17,7 @@ export const Boot = () => <div className="boot" role="status" aria-busy="true" /
 export function App() {
   const { t, locale, dir } = useI18n();
   // One name for the whole app: the greeting edits it, the Account page reads it.
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState("Ada");
   // The start page stays minimal: its own one-line intro and no footer.
   const isStart = useLocation().pathname === "/";
 

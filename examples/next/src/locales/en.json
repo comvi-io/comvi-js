@@ -67,5 +67,8 @@
   "demo.formality.informal": "informal",
   "demo.start.intro": "One package, one translated line, one switcher. This is the whole integration.",
   "demo.start.cta": "Explore all features",
-  "demo.start.back": "Back to the start"
+  "demo.start.back": "Back to the start",
+  "page.features.title": "All features",
+  "page.not_found.title": "Page not found",
+  "page.not_found.body": "There is no page at this address."
 }

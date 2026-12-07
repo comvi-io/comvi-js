@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { Title } from "@solidjs/meta";
 import { T, useI18n } from "@comvi/solid";
 import { localePath } from "~/lib/i18n";
 
@@ -14,6 +15,7 @@ export default function Home() {
 
   return (
     <>
+      <Title>{t("app.title")}</Title>
       <p data-testid="greeting">{t("greeting.hello", { name: "Ada" })}</p>
       <section class="card">
         <div class="counter">

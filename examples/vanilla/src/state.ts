@@ -4,7 +4,7 @@ export const formalities = ["formal", "informal"] as const;
 export type Formality = (typeof formalities)[number];
 
 interface State {
-  /** The greeting's `{name}`: `?name=…` from the address bar, else "Ada". */
+  /** The greeting's `{name}`, edited in the Parameters card. */
   name: string;
   count: number;
   gender: Gender;
@@ -16,7 +16,7 @@ interface State {
 }
 
 export const state: State = {
-  name: new URLSearchParams(location.search).get("name") ?? "Ada",
+  name: "Ada",
   count: 2,
   gender: "female",
   formality: "formal",

@@ -115,6 +115,8 @@ import {
   CDN_MARK,
   DEV_SSR,
   F15_VARIANT,
+  NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_VARIANTS,
   STEPS,
   allPassed,
@@ -131,6 +133,7 @@ import {
   freePort,
   isRecipe,
   nuxtCatalogChunks,
+  nuxtClientManifest,
   parseArgs,
   renderFindings,
   renderTable,
@@ -385,13 +388,8 @@ async function runScenario(
   const chunks =
     kind === "nuxt"
       ? nuxtCatalogChunks(
-          (
-            await import(
-              url.pathToFileURL(
-                path.join(workDir, ".nuxt", "dist", "server", "client.manifest.mjs"),
-              ).href + `?t=${Date.now()}`
-            )
-          ).default,
+          (await import(url.pathToFileURL(nuxtClientManifest(workDir)).href + `?t=${Date.now()}`))
+            .default,
         )
       : {};
   const { status, output } = await run(PLAYWRIGHT, args, {
@@ -603,6 +601,11 @@ async function e2eExample(example, packages, options, cdn) {
       await recipePhases(ctx, result);
       return result;
     }
+
+    // The steered steps need a page the server renders per request (NEXT_LIVE_VARIANT).
+    if (cdn && kind === "next") applyVariant(target, NEXT_LIVE_VARIANT);
+    // Step q's server render of an HTML-shaped `?name=` (NUXT_QUERY_NAME_VARIANT).
+    if (kind === "nuxt") applyVariant(target, NUXT_QUERY_NAME_VARIANT);
 
     // Phase 1: everything but k2, z, s and (under --cdn) the steered steps.
     const mainName = cdn ? "main-cdn" : "main";

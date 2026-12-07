@@ -525,6 +525,12 @@ test("f: SSR — plain-HTTP /uk is already translated, then hydrates", async ({ 
 });
 
 test("h: a second page is translated and the locale survives navigation", async ({ page }) => {
+  if (env("E2E_FRAMEWORK") === "svelte") {
+    // sv-router shows the start page for a path no route has: its body, header and footer agree.
+    await page.goto("/nope");
+    await expect(page.locator(".intro")).toHaveText(message("en", "demo.start.intro"));
+    await expect(page.locator("footer")).toHaveCount(0);
+  }
   await open(page);
   await switchTo(page, "uk");
   await page.getByTestId("nav-about").click();
@@ -766,6 +772,12 @@ test("n: <html lang> and dir follow the locale, rtl for ar", async ({ page }) =>
   await switchTo(page, "uk");
   await expect(html).toHaveAttribute("lang", "uk");
   await expect(html).toHaveAttribute("dir", "ltr");
+  if (SSR) {
+    // The page's translated <title> follows the locale too (Next: generateMetadata; Nuxt: useHead).
+    await expect(page).toHaveTitle(
+      `${message("uk", "page.features.title")} · ${message("uk", "app.title")}`,
+    );
+  }
   await switchTo(page, "ar");
   await expect(html).toHaveAttribute("lang", "ar");
   await expect(html).toHaveAttribute("dir", "rtl");
@@ -812,23 +824,23 @@ test("q: an HTML-like parameter renders as text, creates no element, runs nothin
   page,
   request,
 }) => {
-  const target = `${START}?name=${encodeURIComponent(PAYLOAD)}`;
-  if (SSR) {
-    // The HTML that leaves the server holds no tag made from the parameter.
-    // Nuxt renders the query on the server, so its server HTML must ALSO show
-    // the payload as text — otherwise "no <img>" would pass just because the
-    // server ignored ?name=. Next prerenders these pages and never sees the
-    // query, so for Next the server check is inherently vacuous; its client
-    // render below is the real test.
+  if (KIND === "nuxt") {
+    // The runner's copy of nuxt starts the name from `?name=` (NUXT_QUERY_NAME_VARIANT): the
+    // server renders the payload, and its HTML must show it as text and hold no tag made from it.
+    const target = `${START}?name=${encodeURIComponent(PAYLOAD)}`;
     const html = await (await request.get(target)).text();
     const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, "");
     expect(markup, "an <img> made from the parameter in the server HTML").not.toMatch(/<img\b/i);
-    if (KIND === "nuxt") {
-      expect(visibleText(html), "the payload as text in Nuxt's server HTML").toContain(
-        greeting(localeOf(START), PAYLOAD),
-      );
-    }
+    expect(visibleText(html), "the payload as text in Nuxt's server HTML").toContain(
+      greeting(localeOf(START), PAYLOAD),
+    );
+    // The browser hydrates from the state payload: still the text, still no element.
+    await page.goto(target);
+    await ready(page);
+    await expect(page.getByTestId("greeting")).toHaveText(greeting(localeOf(START), PAYLOAD));
+    await expect(page.locator("img")).toHaveCount(0);
   }
+  // The value comes from where a visitor types it: the Parameters card's input.
   // Every request for the payload's `src` is answered here, in arrival order,
   // with a body no browser decodes as an image: an <img> made from the
   // parameter would fire its `onerror`, and nothing reaches the app's server
@@ -841,12 +853,13 @@ test("q: an HTML-like parameter renders as text, creates no element, runs nothin
       return route.fulfill({ status: 200, contentType: "text/plain", body: "" });
     },
   );
-  await page.goto(target);
+  await page.goto(START);
+  await ready(page);
   const locale = localeOf(START);
   const line = page.getByTestId("greeting");
+  await page.getByTestId("name-input").fill(PAYLOAD);
   // 1. The literal text, angle brackets and all.
   await expect(line).toHaveText(greeting(locale, PAYLOAD));
-  await ready(page);
   // 2. No element from the parameter, in the greeting or anywhere else.
   await expect(line.locator("*")).toHaveCount(0);
   await expect(page.locator("img")).toHaveCount(0);
@@ -1179,7 +1192,8 @@ const cdn = {
 /**
  * Where the CDN-steering steps run: a page the SERVER renders per request.
  * Next's `[locale]` pages are prerendered, so its runtime server never loads a
- * catalog for them; `/<locale>/live` is the same page under `force-dynamic`.
+ * catalog for them; `/<locale>/live` is the same page under `force-dynamic`,
+ * added to the runner's copy under `--cdn` only (`NEXT_LIVE_VARIANT` in lib.mjs).
  * Nuxt renders every request (nothing in the example is prerendered), so its
  * own `/<locale>` is that page. The five Vite examples have one page, `/`.
  */

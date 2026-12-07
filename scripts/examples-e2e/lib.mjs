@@ -617,6 +617,22 @@ export function nuxtCatalogChunks(manifest) {
 }
 
 /**
+ * Nuxt's client manifest in a built example. pnpm leaves the build in `.nuxt/`; an npm
+ * install puts it under `node_modules/.cache/nuxt/.nuxt/` (Nuxt's `buildDir` when a
+ * `node_modules` exists and no `.nuxt` does), so both are looked at, `.nuxt` first.
+ */
+export function nuxtClientManifest(dir) {
+  const file = path.join("dist", "server", "client.manifest.mjs");
+  const candidates = [".nuxt", path.join("node_modules", ".cache", "nuxt", ".nuxt")].map((base) =>
+    path.join(dir, base, file),
+  );
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found)
+    throw new Error(`no client.manifest.mjs in ${dir}: looked at ${candidates.join(", ")}`);
+  return found;
+}
+
+/**
  * The opt-in client components of `@comvi/next/navigation/extras`: a build ships one only where
  * the app imports it. The example imports none of them.
  */
@@ -1016,6 +1032,40 @@ export const F15_VARIANT = {
 };
 
 /**
+ * The `--cdn` run of next: `/<locale>/live`, the features page rendered on every
+ * request (`force-dynamic`). The example prerenders its `[locale]` pages, so its
+ * running server loads no catalog for them, and the CDN-steering steps (r, x, t,
+ * t2, u, v, v2) need a server render that waits on the mock CDN. The route lives
+ * in the runner's copy only: the example a visitor opens has no test page.
+ */
+export const NEXT_LIVE_VARIANT = {
+  files: {
+    "src/app/[locale]/live/page.tsx":
+      'export { default, generateMetadata } from "../features/page";\n\n' +
+      'export const dynamic = "force-dynamic";\n',
+  },
+  edits: [],
+  requires: [{ file: "src/app/[locale]/features/page.tsx", text: "export default async function" }],
+};
+
+/**
+ * The nuxt run's `?name=`: the runner's copy starts the visitor's name from the query, so
+ * step q can send an HTML-shaped parameter to the SERVER render (and its state payload) and
+ * check it arrives as text. The example a visitor opens reads no query.
+ */
+export const NUXT_QUERY_NAME_VARIANT = {
+  edits: [
+    {
+      file: "src/composables/useVisitorName.ts",
+      from: '  return useState("name", () => "Ada");',
+      to:
+        "  const route = useRoute();\n" +
+        '  return useState("name", () => (typeof route.query.name === "string" ? route.query.name : "Ada"));',
+    },
+  ],
+};
+
+/**
  * The `failed` build's record of how each browser `setLocale()` settled, in
  * `window.__settled` (`uk:resolved`; `uk:failed` when it resolved with an
  * `Error`): a plugin wraps the instance's method and hands the app a promise
@@ -1257,6 +1307,7 @@ export function applyVariant(dir, variant) {
     if (!source.includes(text)) throw new Error(`variant: ${file} no longer contains ${text}`);
   }
   for (const [file, content] of Object.entries(variant.files ?? {})) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   }
   for (const { file, from, to } of variant.edits) {

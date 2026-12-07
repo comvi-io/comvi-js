@@ -13,6 +13,8 @@ import {
   CORRUPT_BODY,
   EXPECTED_FAILURES,
   F15_VARIANT,
+  NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_KINDS,
   RECIPE_LEGEND,
   RECIPE_STEPS,
@@ -38,6 +40,7 @@ import {
   enforceSkipMatrix,
   freePort,
   nuxtCatalogChunks,
+  nuxtClientManifest,
   nextOptInReferences,
   parseArgs,
   renderFindings,
@@ -877,6 +880,56 @@ test("F15_VARIANT matches the committed next and nuxt examples", () => {
   }
 });
 
+test("NEXT_LIVE_VARIANT adds /<locale>/live to a copy of the committed next example only", () => {
+  const committed = path.join(REPO, "examples", "next");
+  assert.equal(fs.existsSync(path.join(committed, "src/app/[locale]/live")), false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-next-live-"));
+  try {
+    fs.cpSync(committed, dir, {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    applyVariant(dir, NEXT_LIVE_VARIANT);
+    assert.match(
+      fs.readFileSync(path.join(dir, "src/app/[locale]/live/page.tsx"), "utf8"),
+      /from "\.\.\/features\/page";\n\nexport const dynamic = "force-dynamic";/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("no committed example reads ?name=; NUXT_QUERY_NAME_VARIANT adds it to a copy of nuxt", () => {
+  const readsQuery = /searchParams|URLSearchParams|query\.name/;
+  const sources = (dir) =>
+    fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(ts|tsx|vue|svelte)$/.test(entry.name))
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => !file.includes("node_modules"));
+  for (const name of fs.readdirSync(path.join(REPO, "examples"))) {
+    const src = path.join(REPO, "examples", name, "src");
+    if (!fs.existsSync(src)) continue;
+    for (const file of sources(src)) {
+      assert.doesNotMatch(fs.readFileSync(file, "utf8"), readsQuery, path.relative(REPO, file));
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-nuxt-name-"));
+  try {
+    fs.cpSync(path.join(REPO, "examples", "nuxt"), dir, {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    applyVariant(dir, NUXT_QUERY_NAME_VARIANT);
+    assert.match(
+      fs.readFileSync(path.join(dir, "src/composables/useVisitorName.ts"), "utf8"),
+      /route\.query\.name/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("applyVariant: writes `files` whole before the edits", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-variant-"));
   try {
@@ -1236,4 +1289,22 @@ test("nextOptInReferences: manifests with the default client path only → none"
 
   assert.deepEqual(found, []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("nuxtClientManifest finds the build under .nuxt or, after an npm install, under node_modules/.cache", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-nuxt-manifest-"));
+  const file = "dist/server/client.manifest.mjs";
+  try {
+    assert.throws(() => nuxtClientManifest(dir), /no client\.manifest\.mjs/);
+    const cached = path.join(dir, "node_modules/.cache/nuxt/.nuxt", file);
+    fs.mkdirSync(path.dirname(cached), { recursive: true });
+    fs.writeFileSync(cached, "export default {};");
+    assert.equal(nuxtClientManifest(dir), cached);
+    const local = path.join(dir, ".nuxt", file);
+    fs.mkdirSync(path.dirname(local), { recursive: true });
+    fs.writeFileSync(local, "export default {};");
+    assert.equal(nuxtClientManifest(dir), local);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

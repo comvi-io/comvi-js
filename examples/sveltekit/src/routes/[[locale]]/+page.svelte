@@ -14,6 +14,10 @@
   };
 </script>
 
+<svelte:head>
+  <title>{t("app.title")}</title>
+</svelte:head>
+
 <p data-testid="greeting">{t("greeting.hello", { name: "Ada" })}</p>
 <section class="card">
   <div class="counter">

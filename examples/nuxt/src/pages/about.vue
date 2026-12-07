@@ -4,6 +4,8 @@
 // it explicitly and wait, so the page appears with its text. A failed load resolves with
 // the Error (and is reported through `onError`); the page then offers to load it again.
 const { isFetching, i18n } = useI18n("account");
+const { t } = useI18n();
+useHead({ title: () => t("nav.about") });
 const failed = ref(false);
 async function loadAccount() {
   const failure = await i18n.load("account");

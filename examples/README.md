@@ -5,8 +5,7 @@ English, Ukrainian, German and Arabic and watch plurals, dates, markup, lazy loa
 right-to-left layout follow. Every one of the seven renders the same showcase page, one card per
 feature, from the same catalogs in [`locales`](./locales). Two more, [`sveltekit`](./sveltekit)
 and [`solidstart`](./solidstart), are the [server-rendering recipes](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart)
-from the docs as apps. The pages you run here are the pages our end-to-end suite runs, so what you
-see in the browser is what the release was tested on.
+from the docs as apps. Open one on StackBlitz from the table, or run it locally in one command.
 
 ## The seven
 
@@ -14,14 +13,18 @@ see in the browser is what the release was tested on.
 | ---------------------- | --------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [`react`](./react)     | `@comvi/react`              | client, React Router, locale in memory                    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)   |
 | [`vue`](./vue)         | `@comvi/vue`                | client, Vue Router, locale in memory                      | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)     |
-| [`svelte`](./svelte)   | `@comvi/svelte`             | client, History API, locale in memory                     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)  |
+| [`svelte`](./svelte)   | `@comvi/svelte`             | client, sv-router, locale in memory                       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)  |
 | [`solid`](./solid)     | `@comvi/solid`              | client, Solid Router, locale in memory                    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
 | [`vanilla`](./vanilla) | `@comvi/core`, no framework | client, History API, locale in memory                     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
 | [`next`](./next)       | `@comvi/next`               | server-rendered, then hydrated; locale in the URL (`/uk`) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next)    |
 | [`nuxt`](./nuxt)       | `@comvi/nuxt`               | server-rendered, then hydrated; locale in the URL (`/uk`) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)    |
 
-In `next` and `nuxt`, `/en`, `/uk` and `/de` are three real addresses: the switcher navigates, and
-the HTML that comes back over the wire is already in that language. Next.js 15.5 may not start in
+In the five client examples the locale lives in memory: `detect()` picks the first one from
+`?lang=`, the `comvi_locale` cookie or the browser's languages, `persist()` writes every switch to
+that cookie, and the app renders once `i18n.ready` has the catalogs. In `next` and `nuxt`, `/en`,
+`/uk` and `/de` are three real addresses: the switcher navigates, the HTML that comes back over the
+wire is already in that language, and every page has a translated `<title>`, a canonical link and
+one hreflang link per locale. Next.js 15.5 may not start in
 StackBlitz WebContainers ([vercel/next.js#84026](https://github.com/vercel/next.js/issues/84026));
 if the `next` example does not open there, run it locally.
 
@@ -43,12 +46,13 @@ Each card on the page is one feature, in the same order in all seven:
   of only the catalogs loaded so far.
 - **Fallback and a missing key:** a key missing from `uk` shows its English value; a key in no
   catalog renders as itself.
-- **A missing parameter** renders as its own placeholder, `{name}`.
+- **A missing parameter** stays visible as its own placeholder, `{name}`, instead of disappearing.
 - **The `onError` hook**, wired to a counter of distinct missing keys you could send to your
   tracker.
 - **A failed load:** a language whose catalog cannot be loaded leaves the page in the language it
   shows, with an error and a **Try again** button; so does the Account page when its namespace
-  cannot be loaded. The button calls `setLocale()` or `load()` again, which asks the loader again.
+  cannot be loaded. The button calls `setLocale()` or `i18n.load("account")` again, which asks the
+  loader again.
 - **A second page**, Account, that loads the `account` namespace and keeps the chosen language on
   the way there and back.
 - **Right-to-left:** pick Arabic in the switcher and the page turns RTL through the library's
@@ -129,11 +133,13 @@ The file is generated, so it is not committed. Outside Nuxt, `npm run typecheck`
 `setLocale()` resolves with an `Error` when no catalog of the new locale or its parents (`de` for
 `de-AT`) can be loaded and keeps the current locale on screen; `load("account")` resolves with an
 `Error` when the namespace's catalog of the locale on screen fails and no parent's is usable. Both
-report the error through `onError` first; every other call resolves with nothing. The examples
-read that value (`const failure = await setLocale(code)`), show `app.load_failed` with an
-`app.retry` button when it is an `Error`, and call the same function again on a click. With the CDN variable set, the retry fetches
-the catalog again. A bundled catalog is a dynamic `import()`, and Chromium keeps a failed `import()`
-failed until the page reloads, so there the retry fails again until then.
+report the error through `onError` first; every other call resolves with nothing. The switchers
+read that value (`const failure = await setLocale(code)`) and show `app.load_failed` with an
+`app.retry` button when it is an `Error`. The Account page shows the same error where
+`useI18n("account")` is neither loading nor ready (React and Vue read the result of the route's
+`load("account")` instead), and its button calls `i18n.load("account")`. With the CDN variable
+set, the retry fetches the catalog again. A bundled catalog is a dynamic `import()`, and Chromium
+keeps a failed `import()` failed until the page reloads, so there the retry fails again until then.
 
 ## Run locally
 
@@ -145,17 +151,8 @@ npm install
 npm run dev
 ```
 
-The examples depend on the published names, never on `workspace:*`, at the range of the latest
-release (`"@comvi/react": "^0.7.1"`). The release commit moves the manifests and this page to the
-new version, so a StackBlitz link works once that version is published. Before that commit, the
-examples of a development branch can use API that range does not have: run them against a release
-candidate by pointing the manifests at the `next` tag:
-
-```sh
-pnpm examples:use-tag next      # "@comvi/react": "next"
-pnpm examples:use-tag ^0.7.1    # back to the release range
-pnpm examples:use-tag --print   # what each example asks for right now
-```
+The examples depend on the published packages, never on `workspace:*`, so each directory works on
+its own, the way StackBlitz opens it.
 
 ## Connect your Comvi project
 
@@ -191,5 +188,8 @@ node scripts/examples-sync-locales.mjs --check    # fail if a copy drifted
 
 ## Maintainers
 
-The build-and-typecheck gate and the Playwright suites that run these nine are documented in
+The manifests ask for the latest release's range; the release commit moves them. To run a
+development branch's examples against a release candidate, point them at the `next` tag with
+`pnpm examples:use-tag next` (`pnpm examples:use-tag --print` shows what each asks for). The
+build-and-typecheck gate and the browser suite that drive these nine are documented in
 [`scripts/examples-e2e/README.md`](../scripts/examples-e2e/README.md).

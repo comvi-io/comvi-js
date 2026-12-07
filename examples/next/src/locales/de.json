@@ -67,5 +67,8 @@
   "demo.formality.informal": "du",
   "demo.start.intro": "Ein Paket, eine übersetzte Zeile, ein Umschalter. Das ist die ganze Integration.",
   "demo.start.cta": "Alle Funktionen ansehen",
-  "demo.start.back": "Zurück zum Anfang"
+  "demo.start.back": "Zurück zum Anfang",
+  "page.features.title": "Alle Funktionen",
+  "page.not_found.title": "Seite nicht gefunden",
+  "page.not_found.body": "Unter dieser Adresse gibt es keine Seite."
 }

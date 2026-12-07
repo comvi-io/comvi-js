@@ -12,6 +12,7 @@ A SolidStart app that renders translated HTML on the server with [`@comvi/solid`
 - **One instance per request**: the layout creates the instance on the request event from the route's locale, so two visitors in two languages never share one.
 - **Text in the HTML**: `useI18n()` waits through `createResource` under the `<Suspense>` of `src/app.tsx`, and holds the response until the catalogs are in, so a reader without JavaScript and a link preview get the text, not a placeholder.
 - **The handover**: `src/entry-server.tsx` writes `handover(i18n)` into a script, and the browser's `createI18n({ ...options, ...window.__I18N__ })` starts from it: the same text, no mismatch, none of it fetched again.
+- **`<title>`**: each page sets a translated `<Title>` of `@solidjs/meta`, in the server HTML and after every navigation.
 - **Client navigation**: a link to `/uk` calls `setLocale("uk")` in the layout's effect, and `<html lang dir>` follows. Arabic turns the page right-to-left.
 - **ICU plurals, `<T>` markup and fallback**: the counter, the documentation link, and an English sentence where Ukrainian has no translation.
 - **404** for an unknown first or second segment: `/xx`, `/xx/about`, `/en-US`, `/uk/xx`. `/about`, `/en` and `/en/about` are English.

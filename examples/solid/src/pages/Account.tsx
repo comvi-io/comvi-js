@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { A } from "@solidjs/router";
 import { useI18n } from "@comvi/solid";
 import { Card } from "../components/Card";
@@ -10,17 +10,9 @@ export function Account() {
   const { t } = useI18n();
   // Loads the `account` namespace and holds it while this page shows, so a language
   // switch loads it too; once the page closes it stays cached and a switch skips it.
-  const { t: tAccount, isLoading, i18n } = useI18n("account");
-
-  // `load()` settles with that load: it resolves with the Error when the catalog could not
-  // be loaded (onError has the details), and calling it again asks the loader again.
-  const [failed, setFailed] = createSignal(false);
-  const loadAccount = async () => {
-    setFailed(false);
-    const failure = await i18n.load("account");
-    setFailed(failure !== undefined);
-  };
-  loadAccount();
+  const { t: tAccount, isReady, isLoading, i18n } = useI18n("account");
+  // After a failed load (onError has the details), `load()` asks the loader again.
+  const retry = () => void i18n.load("account");
 
   return (
     <div class="cards">
@@ -36,8 +28,9 @@ export function Account() {
       </Card>
 
       <Card title={t("demo.lazy.title")} body={t("demo.lazy.body")}>
-        <Show when={!failed()} fallback={<LoadError onRetry={loadAccount} />}>
-          <Show when={!isLoading()} fallback={<p class="widget">{t("app.loading")}</p>}>
+        <Show when={!isLoading()} fallback={<p class="widget">{t("app.loading")}</p>}>
+          {/* Not loading and not ready: the load failed. */}
+          <Show when={isReady()} fallback={<LoadError onRetry={retry} />}>
             <p class="widget" data-testid="account-signed-in">
               {tAccount("profile.signed_in", { name: name() })}
             </p>

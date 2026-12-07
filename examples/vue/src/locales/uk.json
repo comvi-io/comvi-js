@@ -66,5 +66,8 @@
   "demo.formality.informal": "на ти",
   "demo.start.intro": "Один пакет, один перекладений рядок, один перемикач. Це вся інтеграція.",
   "demo.start.cta": "Переглянути всі можливості",
-  "demo.start.back": "На початок"
+  "demo.start.back": "На початок",
+  "page.features.title": "Усі можливості",
+  "page.not_found.title": "Сторінку не знайдено",
+  "page.not_found.body": "За цією адресою сторінки немає."
 }
