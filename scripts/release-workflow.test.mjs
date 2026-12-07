@@ -280,10 +280,11 @@ test("every action in every workflow is pinned to a commit, with its version in 
     for (const line of uses)
       assert.match(
         line,
-        /uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
+        /^\s*(- )?uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
         `${name}: a tag can be moved to other code; pin the commit: ${line.trim()}`,
       );
     assert.match(text, /^permissions:/m, `${name}: no top-level permissions block`);
+    assert.doesNotMatch(text, /^permissions: *write-all/m, `${name}: write-all at the top level`);
   }
 });
 

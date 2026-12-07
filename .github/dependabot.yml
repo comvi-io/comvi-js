@@ -135,6 +135,9 @@ updates:
       timezone: Europe/Kyiv
     open-pull-requests-limit: 5
     rebase-strategy: disabled
+    # A release of an action is proposed a week after it appears, not at once.
+    cooldown:
+      default-days: 7
     groups:
       actions-minor-patch:
         update-types: ["minor", "patch"]
