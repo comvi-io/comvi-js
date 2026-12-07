@@ -438,3 +438,55 @@ test("a row whose note records ceiling = budget declares that ceiling", async ()
     .map((r) => `${r.name}: budget ${r.gzipBudgetBytes}, ceiling ${r.ceilingBytes}`);
   assert.deepEqual(missing, []);
 });
+
+test("readmeSizeFindings: a README's KB figures are its rows' current figures", async () => {
+  const { readmeSizeFindings } = await import("./size-check.mjs");
+  const results = [
+    { name: "a", gzipBytes: 5398 },
+    { name: "b", gzipBytes: 6123 },
+  ];
+  const rows = { "R.md": ["a", "b"], "P.md": ["a"] };
+  const files = {
+    "R.md": "badge min%2Bgzip-5.27%20KB and text 5.27 KB, React 5.98 KB",
+    "P.md": "5.27 KB min+gzip",
+  };
+  assert.deepEqual(
+    readmeSizeFindings(results, (f) => files[f], rows),
+    [],
+  );
+  // A row grew: the old figure is reported, and so is the new one the file does not print.
+  const grown = [{ name: "a", gzipBytes: 5500 }, results[1]];
+  assert.deepEqual(
+    readmeSizeFindings(grown, (f) => files[f], rows),
+    [
+      { file: "R.md", figure: "5.27", expected: ["5.37", "5.98"] },
+      { file: "R.md", figure: "5.27", expected: ["5.37", "5.98"] },
+      { file: "R.md", figure: null, expected: ["5.37"] },
+      { file: "P.md", figure: "5.27", expected: ["5.37"] },
+      { file: "P.md", figure: null, expected: ["5.37"] },
+    ],
+  );
+  // A figure of a row the file does not name is refused, and a missing row is an error.
+  assert.equal(
+    readmeSizeFindings(results, () => "6.50 KB and 5.27 KB", { "P.md": ["a"] }).length,
+    1,
+  );
+  assert.throws(
+    () => readmeSizeFindings(results, () => "", { "P.md": ["nope"] }),
+    /no measured row/,
+  );
+});
+
+test("README_SIZE_ROWS: the READMEs that print a size are the ones the gate checks", async () => {
+  const { README_SIZE_ROWS } = await import("./size-check.mjs");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+  const printing = [
+    "README.md",
+    ...fs.readdirSync(path.join(root, "packages")).map((p) => `packages/${p}/README.md`),
+  ]
+    .filter((f) => fs.existsSync(path.join(root, f)))
+    .filter((f) => /\d+\.\d\d(?:%20| )KB\b/.test(fs.readFileSync(path.join(root, f), "utf8")));
+  assert.deepEqual(printing.sort(), Object.keys(README_SIZE_ROWS).sort());
+});
