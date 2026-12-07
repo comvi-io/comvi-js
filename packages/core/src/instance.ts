@@ -935,9 +935,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     },
     // Fast path: a message already compiled in the primary record (default
     // namespace at the locale), called without per-call options. An empty
-    // string is untranslated and takes the full path (the fallback chain).
-    t: ((key: string, p?: Params, f = S.pr?.[key]) =>
-      f && !(p && (p.ns || p.locale)) ? render(f, p, S.tg, env) : tr(S, key, p)) as I18n["t"],
+    // string is untranslated and takes the full path (the fallback chain). `f` is a local, never
+    // an argument: `keys.map(i18n.t)` passes an index and the array after the key.
+    t: ((key: string, p?: Params, f?: Compiled) =>
+      (f = S.pr?.[key]) && !(p && (p.ns || p.locale))
+        ? render(f, p, S.tg, env)
+        : tr(S, key, p)) as I18n["t"],
     ns: ((n: string) => (key: string, p?: Params) => tr(S, key, p, n)) as I18n["ns"],
     setLocale: (l) => sw(l),
     load(n) {

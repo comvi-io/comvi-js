@@ -76,6 +76,41 @@ describe("t()", () => {
   });
 });
 
+describe("t() and ns() as callbacks: arguments after the params are ignored", () => {
+  const { i18n } = make({
+    locale: "en",
+    messages: { en: { a: "A", b: "B", hi: "Hi {name}!" } },
+    catalogs: { shop: { en: { a: "Shop A", b: "Shop B" } } },
+  });
+
+  // As JavaScript passes them: `map` and `forEach` give (key, index, array). The type of `t()`
+  // takes params second, so TypeScript asks for `(k) => i18n.t(k)`; the cast stands for a JS app.
+  const cb = (t: unknown) => t as (key: string, index: number, all: string[]) => string;
+
+  it("keys.map(i18n.t) and keys.forEach(i18n.t)", () => {
+    expect(["a", "b"].map(cb(i18n.t))).toEqual(["A", "B"]);
+    const seen: string[] = [];
+    ["a", "b"].forEach((k, i, all) => seen.push(cb(i18n.t)(k, i, all)));
+    expect(seen).toEqual(["A", "B"]);
+  });
+
+  it("a detached t, with and without params, and with a third argument", () => {
+    const t = i18n.t;
+    expect(t("a")).toBe("A");
+    expect(t("hi", { name: "Ann" })).toBe("Hi Ann!");
+    const t3 = t as (key: string, params?: object, extra?: unknown) => string;
+    expect(t3("a", undefined, "x")).toBe("A");
+    expect(t3("hi", { name: "Ann" }, () => "compiled")).toBe("Hi Ann!");
+  });
+
+  it("i18n.ns('shop') as a callback", () => {
+    const shop = i18n.ns("shop");
+    expect(["a", "b"].map(cb(shop))).toEqual(["Shop A", "Shop B"]);
+    const s3 = shop as (key: string, params?: object, extra?: unknown) => string;
+    expect(s3("a", {}, "x")).toBe("Shop A");
+  });
+});
+
 describe("missing keys", () => {
   it("render the key and report missing_key with locale and namespace", () => {
     const { i18n, errors } = make({ locale: "de", messages: { de: {} } });
