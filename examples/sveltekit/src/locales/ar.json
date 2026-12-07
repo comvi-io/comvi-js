@@ -66,5 +66,8 @@
   "demo.formality.informal": "غير رسمي",
   "demo.start.intro": "حزمة واحدة، سطر مترجم واحد، مبدّل واحد. هذا هو التكامل كله.",
   "demo.start.cta": "استعرض كل الميزات",
-  "demo.start.back": "العودة إلى البداية"
+  "demo.start.back": "العودة إلى البداية",
+  "page.features.title": "كل الميزات",
+  "page.not_found.title": "الصفحة غير موجودة",
+  "page.not_found.body": "لا توجد صفحة على هذا العنوان."
 }

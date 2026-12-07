@@ -32,4 +32,10 @@ export const getI18n = createGetI18n({
   // The server and the browser format dates in this zone.
   timeZone: "UTC",
   loader: cdnUrl ? cdn(cdnUrl, { fallback: bundled }) : fromBundle,
+  // t() never throws on the server either: a catalog that fails here still renders the
+  // fallback text, and the failure is reported to this hook (send it to your logs).
+  onError(error) {
+    if (error.code === "load_failed")
+      console.error(`No catalog for ${error.locale}/${error.ns}`, error.cause);
+  },
 });

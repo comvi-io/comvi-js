@@ -1,11 +1,12 @@
-import { getI18n } from "@/i18n/server";
+import { useI18n } from "@comvi/next";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
-/** The title, one sentence about the page, and the switcher: shared by both pages. */
-export async function Header({ locale }: { locale: string }) {
-  // An async Server Component reads with `getI18n({ locale })`: it returns this
-  // request's instance and a `t` bound to it.
-  const { t } = await getI18n({ locale });
+/**
+ * The title, one sentence about the page, and the switcher: shared by both pages.
+ * A Server Component that reads with `useI18n()`, in the locale its page bound.
+ */
+export function Header() {
+  const { t } = useI18n();
   return (
     <header>
       <h1>{t("app.title")}</h1>

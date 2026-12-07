@@ -389,7 +389,8 @@ export function exampleKind(manifest, name = "an example") {
  * and its own built-in `/_not-found`. The examples have a second page (the
  * e2e suite navigates to it), so "first load" is reported for the landing
  * page: the one route whose path is nothing but dynamic segments
- * (`/page` or `/[locale]/page`). Zero or several such routes is a question
+ * (`/page` or `/[locale]/page`), a catch-all (`[...rest]`, which answers unknown
+ * paths) not counted. Zero or several such routes is a question
  * this cannot answer, and it refuses rather than reporting whichever key
  * happened to come first.
  */
@@ -408,7 +409,7 @@ export function nextPageRoute(manifest) {
       .slice(0, -"/page".length)
       .split("/")
       .filter(Boolean)
-      .every((segment) => /^\[.+\]$/.test(segment)),
+      .every((segment) => /^\[(?!\.\.\.|\[)[^\]]+\]$/.test(segment)),
   );
   if (landing.length !== 1) {
     throw new Error(
