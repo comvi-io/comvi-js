@@ -26,8 +26,8 @@
 - **Plurals come out right in every language.** You pass a number; the message and the
   language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
-- **A typo in a translation key does not compile.** TypeScript checks every key, and every value
-  a message needs, against your JSON files
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
   ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)).
 - **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
   in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
@@ -179,7 +179,8 @@ A message can choose its wording by a number. Add a `cart` message to each catal
 }
 ```
 
-`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In a template, `{{ t("cart", { count: 3 }) }}` renders:
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In a template, `{{ t("cart", { count }) }}` renders, for
+each count:
 
 | `t("cart", { count })` | 1       | 3        | 5         | 21       |
 | ---------------------- | ------- | -------- | --------- | -------- |
@@ -250,11 +251,11 @@ The guides on the docs site continue from here, each with its code:
 | Render on the server                                              | `createSSRApp` and `handover()`                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 | Use Nuxt                                                          | [`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt) | [Nuxt](https://comvi.io/docs/i18n/nuxt)                                        |
 
-The [Vue guide](https://comvi.io/docs/i18n/vue) walks through all of it in one app.
+The [Vue guide](https://comvi.io/docs/i18n/vue) starts where this page ends.
 
 ## Read next
 
-- The [API reference](https://comvi.io/docs/i18n/api/) of `createI18n()` and `useI18n()`.
+- The [API reference](https://comvi.io/docs/i18n/api/vue) of `createI18n()` and `useI18n()`.
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do.
 - Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
