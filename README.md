@@ -8,11 +8,11 @@
 <h1 align="center">Comvi i18n</h1>
 
 <p align="center">
-  ICU messages and typed keys for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript,<br>
-  with the same <code>createI18n()</code> and <code>useI18n()</code> in each.
+  ICU messages and typed keys for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript.<br>
+  Components in every framework read translations with the same <code>useI18n()</code>.
 </p>
 
-<p align="center">5.27 KB min+gzip with ICU · no dependencies · MIT</p>
+<p align="center">5.27 KB min+gzip with ICU · <code>@comvi/core</code> has no dependencies · MIT</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
@@ -65,8 +65,8 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and the
-message decides which one a number takes.
+This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and its
+plural rules pick one for each number.
 
 ## Typed keys
 
@@ -112,8 +112,8 @@ in Nuxt, or by `comvi typegen --from ./src/locales --source-locale en`
   gets `one`, `few`, `many` and `other`.
 - **Rich text without HTML strings.** `<link>terms</link>` in a message renders through a function
   or a component you pass to `<T>`. A `{param}` is always inserted as text.
-- **Typed keys and params.** A misspelt key, a missing param or an unknown namespace is a compile
-  error, from plain JSON catalogs.
+- **Typed keys and params.** Types generated from plain JSON catalogs make a misspelt key, a
+  missing param or an unknown namespace a compile error.
 - **Small.** `createI18n()` with `t()`, a param and a plural, ICU included: 5.27 KB min+gzip. With
   React's provider and hook: 5.98 KB. With Vue: 6.11 KB. The framework is not counted.
   `@comvi/core` has no dependencies, and CDN loading, detection and formatting are separate
@@ -177,9 +177,10 @@ canonical and hreflang links from `getAlternates()` in Next.js and `useLocaleHea
 
 What the library does not do is on [Limitations](https://comvi.io/docs/i18n/limitations): for
 example `{x, number}` in a message (format the value in code and pass it as a param). Handle
-errors by `error.code`, not by the message text. Changes between versions are in
-[MIGRATION.md](MIGRATION.md). The docs as plain text for coding agents:
-[llms.txt](https://comvi.io/llms.txt).
+errors by `error.code`, not by the message text. Upgrading from 0.7: [MIGRATION.md](MIGRATION.md).
+
+Docs for coding agents:
+[the library docs as plain text](https://comvi.io/_llms-txt/i18n-library-docs.txt).
 
 ## Contributing
 
