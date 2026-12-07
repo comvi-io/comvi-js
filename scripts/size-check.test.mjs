@@ -351,6 +351,84 @@ test("zero bytes (routing 5.12): `absentText` fails a row whose bundle has the t
   fs.rmSync(dir, { recursive: true });
 });
 
+test("a browser row folds esm-env and Solid's isServer as a production bundler does: the dev and server branches are not measured", async () => {
+  // esbuild inlines an imported constant but keeps the branch it guards; Rollup and Rolldown
+  // drop it. A dev-only message behind `DEV && !BROWSER` and a server-only branch behind
+  // `isServer` (solid-js/web, left external) must not reach a browser row's bundle.
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "size-check-"));
+  const pkg = path.join(dir, "node_modules/@comvi/x");
+  fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
+  fs.writeFileSync(
+    path.join(pkg, "package.json"),
+    JSON.stringify({ name: "@comvi/x", files: ["dist"], exports: { ".": "./dist/index.js" } }),
+  );
+  fs.writeFileSync(
+    path.join(pkg, "dist/index.js"),
+    [
+      'import { BROWSER, DEV as D } from "esm-env";',
+      'import { Dynamic, isServer } from "solid-js/web";',
+      "export const set = (i) => {",
+      '  if (D && !BROWSER) throw Error("dev-only message: set once per request");',
+      '  if (isServer) i.wait = () => "server-only branch";',
+      "  return [i, Dynamic];",
+      "};",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(path.join(dir, "entry.js"), 'export { set } from "@comvi/x";\n');
+  // The real esm-env, so an unfolded import resolves (to `false` for DEV) as it did before.
+  const esmEnv = fs.realpathSync(
+    new URL("../packages/svelte/node_modules/esm-env", import.meta.url),
+  );
+  fs.cpSync(esmEnv, path.join(dir, "node_modules/esm-env"), { recursive: true });
+  const fixture = (name, over) => ({
+    name,
+    entry: ["@comvi/x"],
+    fixture: "entry.js",
+    gzipBudgetBytes: 1000,
+    external: ["solid-js", "solid-js/*"],
+    ...over,
+  });
+  const results = await runSizeCheck({
+    budgets: {
+      fixtures: [
+        fixture("browser", { absentText: ["dev-only message", "server-only branch"] }),
+        // The control: a row without the browser condition keeps both branches, so the
+        // assertion above is seen to read what the fold removes.
+        fixture("node", {
+          conditions: ["production", "import", "module", "node"],
+          presentText: ["server-only branch"],
+        }),
+        fixture("dev", {
+          conditions: ["development", "import", "module", "node"],
+          presentText: ["dev-only message"],
+        }),
+      ],
+    },
+    fixturesDir: dir,
+    packageRoots: { "@comvi/x": pkg },
+  });
+  for (const r of results) assert.equal(r.status, "pass", JSON.stringify(r));
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("the Svelte and Solid browser rows gate the dev and server text the fold removes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const budgets = JSON.parse(readFileSync(new URL("./size-budgets.json", import.meta.url), "utf8"));
+  const absent = (name) => budgets.fixtures.find((r) => r.name === name)?.absentText ?? [];
+  for (const name of [
+    "svelte-icu-cdn",
+    "fw-svelte-default",
+    "fw-svelte-full-composite",
+    "fw-svelte-format",
+  ])
+    assert.ok(absent(name).includes("second server render"), name);
+  for (const name of ["solid-icu-cdn", "fw-solid-default", "fw-solid-full-composite"])
+    assert.ok(absent(name).includes("deferStream"), name);
+});
+
 test("a row whose note records ceiling = budget declares that ceiling", async () => {
   const { readFileSync } = await import("node:fs");
   const budgets = JSON.parse(readFileSync(new URL("./size-budgets.json", import.meta.url), "utf8"));

@@ -89,7 +89,7 @@ describe("server render", () => {
   it("the same instance set by two components side by side throws, naming that cause too (development)", () => {
     const i18n = createI18n({ locale: "en", timeZone: "UTC", catalogs });
     expect(() => render(Siblings, { props: { i18n } }).body).toThrow(
-      /second server render or by sibling components: create the i18n instance per request, set it once above both/,
+      /^\[@comvi\/svelte\] an instance is set in a second server render \(create the i18n instance per request\) or by two sibling components \(set it once above both\)$/,
     );
   });
 

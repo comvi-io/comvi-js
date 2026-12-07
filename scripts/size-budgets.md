@@ -20,6 +20,16 @@ exports target that falls outside the package's `files` allowlist.
 Framework peer deps (`react`, `vue`, `solid-js`, `svelte`, `next`, `nuxt`) are marked `external` per
 fixture, so a framework row measures **the comvi graph only**.
 
+Imported constants that a production bundler folds are folded before esbuild sees the module
+(`productionFolds` and `foldImports` in `size-check.mjs`, since 2026-12-07): `esm-env`'s `BROWSER`,
+`DEV` and `NODE` take the values its exports map gives under the row's conditions (`true`, `false`,
+`false` for a browser row), and on a browser row Solid's `isServer` is `false`, the value of the
+browser build of `solid-js/web` (which the rows leave external). Rollup 4 and Rolldown propagate
+such a constant across modules and drop the branch it guards; esbuild inlines the value but keeps the
+branch and its text, so without the fold the Svelte rows counted the development messages behind
+`DEV && !BROWSER` and the Solid rows the server render behind `isServer`. The Svelte and Solid
+browser rows carry that text in `absentText`, so it cannot return unseen.
+
 A row may carry its own `define`, merged over the run's. The two Nuxt runtime rows
 (`fw-nuxt-client-default`, `fw-nuxt-full-composite`) set `import.meta.server` to `false` and
 `import.meta.client` to `true` and `import.meta.dev` to `false`, as Nuxt's production client build
@@ -3683,3 +3693,116 @@ and both ceilings are now above the ones the owner approved, so the owner must s
 | ------------------------ | -------: | -------: | ------------: | -----: | -------------------------------------------------------------------------------------------------------------------- |
 | `fw-next-plugin-node`    |   16,553 |   16,776 |        17,381 | 17,615 | The app directory comes from the `next` command: value flags are skipped, and the directory reaches worker processes |
 | `fw-next-client-domains` |   11,696 |   11,727 |        12,281 | 12,314 | Each href's effective URL is checked for a blocked scheme last                                                       |
+
+## 2026-12-07 — two increment caps (`fix/rc1-size`, the rc.1 candidate `e6c7e931`), Node v24.22.1
+
+One sweep of every row on the rc.1 candidate (all six rc.1 fix lots merged; `pnpm install
+--frozen-lockfile`, `pnpm build`, Node v24.22.1). Two rows failed, both on their increment cap over
+`core-icu-cdn` and nowhere else; every other row was green on its budget and cap.
+
+| Row             | Measured | `core-icu-cdn` | Increment | Cap before | Cap now                 |
+| --------------- | -------: | -------------: | --------: | ---------: | ----------------------- |
+| `react-icu-cdn` |    6,651 |          5,896 |      +755 |       +753 | +771 = ceil(755 × 1.02) |
+| `vue-icu-cdn`   |    6,787 |          5,896 |      +891 |       +878 | +909 = ceil(891 × 1.02) |
+
+The owner accepted both on 2026-12-07 ("raise these two increment caps"); each cap follows the
+owner-accepted-growth rule. No ceiling, budget or baseline moves: both rows are under their budgets
+(6,957 and 7,067).
+
+What moved them, by `git log 4b026354..HEAD -- packages/core/src/cdn.ts packages/vue/src/binding.ts
+packages/react/src`: in core, `caccdabb` (`cdn()` with `next` does not use the store), `c158398c`
+(`cdn()` and `api()` keep a query string of the base at the end) and `09514fd6` (`api()` without a
+key throws a `TypeError`); in Vue, `09353c65` (a server render waits for its own namespaces only)
+and `3c2aa1c3` (a server render's wait ends when the instance is destroyed); in React, `81bd8580`
+(a handover target overtaken by a `setLocale()` that does not land is given up).
+
+- `react-icu-cdn`: the React part did not grow. Over `core-icu-cdn` it is 1,530 B minified, against
+  1,540 B in the 2026-12-06 release sweep; the gzip increment rose from +749 to +755 because the
+  core `cdn()` change re-frames the shared gzip stream.
+- `vue-icu-cdn`: the Vue part grew by 100 B minified over `core-icu-cdn` (1,706 → 1,806 B), the
+  server-render wait that is scoped to the render's namespaces and ends when the instance is
+  destroyed; +854 → +891 B gzip.
+
+## 2026-12-07 — harness fold of `esm-env` and `isServer` (`fix/rc1-size`), Node v24.22.1
+
+The harness now folds the imported constants a production bundler folds (see "What the gate
+measures"): `esm-env`'s `DEV`, `BROWSER` and `NODE` under the row's conditions, and Solid's
+`isServer` (`false`) on a browser row. Before, esbuild inlined their values but kept the branches,
+so the Svelte rows counted the development messages behind `DEV && !BROWSER` (and the other `DEV`
+checks) and the Solid rows the server render behind `isServer`. A reviewer of the rc.1 candidate
+found it; React and Vue were not affected (`__DEV__` is a `define`), nor the Next, Nuxt or core rows
+(below). The seven rows that moved were re-baselined from ONE run of `node scripts/size-check.mjs` on
+`5ef68166` (the fold, Node v24.22.1). Their figures go down, so ceilings and caps go down with them:
+budget = ceiling = `ceil(measured × 1.05)` (each row had ceiling = budget), and the two binding
+caps over `core-icu-cdn` = `ceil(increment × 1.05)`, the formula of the 2026-12-02 round.
+
+| Row                        | Recorded baseline | Merged, old harness | Measured | Budget = ceiling | Cap over `core-icu-cdn`  |
+| -------------------------- | ----------------: | ------------------: | -------: | ---------------: | ------------------------ |
+| `svelte-icu-cdn`           |             7,452 |               7,504 |    7,054 |    7,825 → 7,407 | +1,613 → +1,216 (+1,158) |
+| `fw-svelte-default`        |             6,933 |               6,974 |    6,518 |    7,280 → 6,844 |                          |
+| `fw-svelte-full-composite` |             9,682 |               9,750 |    9,309 |   10,167 → 9,775 |                          |
+| `fw-svelte-format`         |             6,491 |               6,531 |    6,350 |    6,816 → 6,668 |                          |
+| `solid-icu-cdn`            |             6,859 |               6,924 |    6,791 |    7,202 → 7,131 | +1,029 → +940 (+895)     |
+| `fw-solid-default`         |             6,344 |               6,389 |    6,251 |    6,662 → 6,564 |                          |
+| `fw-solid-full-composite`  |             9,067 |               9,147 |    9,004 |    9,521 → 9,455 |                          |
+
+"Merged, old harness" is the first sweep of the 2026-12-07 entry above; "Measured" differs from it
+only by the fold: −450, −456, −441, −181 B on the Svelte rows and −133, −138, −143 B on the Solid
+rows (minified: −940 to −942 B on the Svelte rows with a binding, −384 on `fw-svelte-format`,
+−269 to −315 on the Solid rows). The `fw-*-root-create-only` rows import no binding code and did
+not move. The Svelte and Solid rows now list the folded text in `absentText` (`second server
+render`, `no setI18n`; `deferStream`), and `scripts/size-check.test.mjs` proves the fold on a
+synthetic package, with a node and a development row as the controls that keep the text.
+
+Cross-check against real bundlers (`rollup@4.65.0` with `@rollup/plugin-node-resolve`, and
+`rolldown@1.2.15`, the Vite 8 bundler; the same fixture, conditions, externals and defines; Svelte
+files compiled with the package's own compiler; `solid-js/web` answered by its browser build's
+`isServer = false`). Rollup's tree-shaken output, minified by esbuild with the gate's settings and
+gzipped at level 9, against the gate:
+
+| Row                        |  Gate | Rollup + esbuild minify | Diff | Rolldown (own minifier) |
+| -------------------------- | ----: | ----------------------: | ---: | ----------------------: |
+| `fw-svelte-default`        | 6,518 |                   6,486 |  −32 |                   6,129 |
+| `svelte-icu-cdn`           | 7,054 |                   7,017 |  −37 |                   6,634 |
+| `fw-svelte-full-composite` | 9,309 |                   9,266 |  −43 |                   8,770 |
+| `fw-svelte-format`         | 6,350 |                   6,370 |  +20 |                   6,033 |
+| `fw-solid-default`         | 6,251 |                   6,247 |   −4 |                   6,151 |
+| `solid-icu-cdn`            | 6,791 |                   6,770 |  −21 |                   6,647 |
+| `fw-solid-full-composite`  | 9,004 |                   8,982 |  −22 |                   8,735 |
+| controls (not affected)    |       |                         |      |                         |
+| `core-icu-cdn`             | 5,896 |                   5,928 |  +32 |                   5,600 |
+| `react-icu-cdn`            | 6,651 |                   6,638 |  −13 |                   6,286 |
+| `vue-icu-cdn`              | 6,787 |                   6,772 |  −15 |                   6,431 |
+| `fw-react-default`         | 6,123 |                   6,113 |  −10 |                   5,800 |
+| `fw-vue-default`           | 6,260 |                   6,247 |  −13 |                   5,930 |
+
+The affected rows now sit within the band of the unaffected controls (−15…+37 B: the two
+bundlers hoist and order modules differently); before the fold `fw-svelte-default` was +488 B over
+Rollup's figure. Neither bundler's output has the folded text. Rolldown minifies with its own
+minifier and comes out 300–490 B under the gate on every row, affected or not.
+
+Other rows checked for the same blind spot: `@comvi/next`'s production files have no
+`typeof window` (only its `.dev.js` builds do, which no production row resolves) and `typeof
+document`, which neither Next nor Vite folds; the Nuxt rows already define `import.meta.server`,
+`client` and `dev`, and the one `import.meta.prerender` sits behind `import.meta.server`; core's
+`typeof window` / `typeof document` (devtools, `detect()`, the clock) and Vue's and React's
+`typeof document` are runtime checks that no production bundler folds; `import.meta.env.DEV`
+appears only in `@comvi/editor`, which no row measures. None of them is affected.
+
+## 2026-12-07 — `core-icu-devtools` like for like (`fix/rc1-size`), Node v24.22.1
+
+The fixture said "core-icu + the devtools delta" but was not: `core-icu.ts` has a plural message
+and a second `t()` call, and `core-icu-devtools.ts` had only `hi`. So the increment over
+`core-icu` that the docs quote as what `devtools()` adds (462 B in the 2026-12-06 release sweep)
+subtracted a graph without the plural call from one with it. The fixture is now exactly
+`core-icu.ts` plus `plugins: [devtools()]`. One run on the tree of this change (Node v24.22.1):
+
+| Row                 | Before (old fixture) | Measured | Over `core-icu` | Budget = ceiling | Increment cap                  |
+| ------------------- | -------------------: | -------: | --------------: | ---------------: | ------------------------------ |
+| `core-icu-devtools` |                5,862 |    5,907 | +464 → **+509** |    6,146 (stays) | +491 → +520 = ceil(509 × 1.02) |
+
+`core-icu` measured 5,398 B in the same run. Baseline 5,853 (2026-12-06) → 5,907 B, 12,144 B
+minified. The budget stays the ceiling, 6,146 B (`ceil(5,907 × 1.05)` = 6,203 is over it). No code
+grew: the cap rises because the old fixture under-measured what `devtools()` adds, and
+`ceil(× 1.02)` is the owner-accepted-growth formula; the raise awaits the owner's sign-off.
+`docs/design/editor-loader.md` now quotes 509 B.

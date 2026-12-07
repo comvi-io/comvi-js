@@ -102,9 +102,10 @@ to every visitor of a site that composes it, the editor only to the translator w
   0.8 site, and the protocol-2 extension does not drive a 0.7 site. When the store extension
   and the npm packages are published, and how current users move, is decided by the owner
   before the 0.8 release (`RELEASING.md`).
-- **Bytes.** `devtools()` adds about 440 B min+gz to `core-icu` (it was about 1.1 kB); the
-  marking hook adds about 40 B to the base, and keeping a save under a landing load (H8) with
-  its compiled messages (H3) about 20 B more (`scripts/size-budgets.md`, 2026-10-27 lot 1e).
+- **Bytes.** `devtools()` adds 509 B min+gz to `core-icu` (the `core-icu-devtools` row,
+  `scripts/size-budgets.md` 2026-12-07; it was about 1.1 kB); the marking hook adds about 40 B to
+  the base, and keeping a save under a landing load (H8) with its compiled messages (H3) about
+  20 B more (`scripts/size-budgets.md`, 2026-10-27 lot 1e).
 - **A site with a Content Security Policy must allow `https://cdn.jsdelivr.net` in `script-src`**,
   and a site that enforces Trusted Types needs a `default` policy whose `createScriptURL` accepts
   that URL, since `x.load` assigns `script.src` as a plain string. A site that cannot allow the

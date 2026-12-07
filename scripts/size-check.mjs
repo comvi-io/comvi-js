@@ -333,7 +333,7 @@ export function exportsMapPlugin(packageRoots, conditions = PRODUCTION_CONDITION
  * resolved from the @comvi/svelte package itself — the same version the
  * package is built and tested against.
  */
-export function svelteComponentPlugin(packageRoots) {
+export function svelteComponentPlugin(packageRoots, folds = {}) {
   return {
     name: "svelte-component",
     setup(build) {
@@ -354,7 +354,78 @@ export function svelteComponentPlugin(packageRoots) {
           generate: "client",
           dev: false,
         });
-        return { contents: js.code, loader: "js" };
+        return { contents: await foldImports(js.code, folds), loader: "js" };
+      });
+    },
+  };
+}
+
+/**
+ * The named imports a production bundler folds to literals: `esm-env`'s flags under the row's
+ * conditions (what its exports map resolves `BROWSER`, `DEV` and `NODE` to) and, for a browser
+ * row, Solid's `isServer` (`false` in the browser build of `solid-js/web`, which rows leave
+ * external). Rollup and Rolldown propagate such a constant across modules and drop the branch it
+ * guards; esbuild inlines the value but keeps the branch and its text, so the gate counted code
+ * no production bundle ships.
+ */
+export function productionFolds(conditions) {
+  const browser = conditions.includes("browser");
+  return {
+    "esm-env": {
+      BROWSER: String(browser),
+      DEV: String(conditions.includes("development")),
+      NODE: String(conditions.includes("node")),
+    },
+    ...(browser && { "solid-js/web": { isServer: "false" } }),
+  };
+}
+
+/**
+ * Folds the imports `folds` names in one module, as Rollup does across modules: each
+ * `import { a, b as c } from "<specifier>"` loses the folded names (an import left with none
+ * goes), and the module's own references to them become the literals, through esbuild's
+ * `define` on this module alone. The literal then folds with the branch it guards in the
+ * minified bundle. (A module-level `const` would not: esbuild inlines none in a module that
+ * imports.)
+ */
+export async function foldImports(code, folds) {
+  const define = {};
+  const rest = code.replace(
+    /import\s*\{([^}]*)\}\s*from\s*(["'])([^"']+)\2;?/g,
+    (statement, names, _q, specifier) => {
+      const values = folds[specifier];
+      if (!values) return statement;
+      const kept = [];
+      for (const part of names
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean)) {
+        const [name, local = name] = part.split(/\s+as\s+/);
+        if (Object.hasOwn(values, name)) define[local] = values[name];
+        else kept.push(part);
+      }
+      return kept.length ? `import { ${kept.join(", ")} } from "${specifier}";` : "";
+    },
+  );
+  if (Object.keys(define).length === 0) return code;
+  const esbuild = requireFromRoot("esbuild");
+  return (await esbuild.transform(rest, { loader: "js", format: "esm", define })).code;
+}
+
+/** esbuild plugin that applies `foldImports` to every JS module that names a folded specifier. */
+export function foldImportsPlugin(folds) {
+  const specifiers = Object.keys(folds);
+  return {
+    name: "fold-imports",
+    setup(build) {
+      build.onLoad({ filter: /\.m?js$/ }, async (args) => {
+        const source = await fs.promises.readFile(args.path, "utf8");
+        if (!specifiers.some((specifier) => source.includes(specifier))) return undefined;
+        return {
+          contents: await foldImports(source, folds),
+          loader: "js",
+          resolveDir: path.dirname(args.path),
+        };
       });
     },
   };
@@ -370,6 +441,7 @@ export async function measureFixture({
   files = [],
 }) {
   const esbuild = requireFromRoot("esbuild");
+  const folds = productionFolds(conditions);
   const result = await esbuild.build({
     entryPoints: [entryFile],
     bundle: true,
@@ -381,8 +453,8 @@ export async function measureFixture({
     logLevel: "silent",
     external,
     // The row's conditions, for what esbuild resolves itself too (a transitive dependency:
-    // `server-only` under `react-server`, `esm-env` for @comvi/svelte's DEV and BROWSER).
-    // `import`/`require`/`default` esbuild sets on its own.
+    // `server-only` under `react-server`). `esm-env` is folded before it resolves: see
+    // `productionFolds`. `import`/`require`/`default` esbuild sets on its own.
     conditions: conditions.filter((c) => !["import", "require", "default"].includes(c)),
     define: {
       __DEV__: "false",
@@ -391,7 +463,8 @@ export async function measureFixture({
     },
     plugins: [
       exportsMapPlugin(packageRoots, conditions, files),
-      svelteComponentPlugin(packageRoots),
+      svelteComponentPlugin(packageRoots, folds),
+      foldImportsPlugin(folds),
     ],
   });
   const code = result.outputFiles[0].contents;
