@@ -5,7 +5,8 @@ A small Nuxt 4 app that translates every string with [`@comvi/nuxt`](https://com
 ## What it shows
 
 - **Locale in the URL**: `/en`, `/uk`, `/de` and right-to-left `/ar`, with a switcher that navigates between them.
-- **Parameters**: `t("greeting.hello", { name })`. Try `?name=Grace` in the address bar.
+- **Head tags**: `useLocaleHead()` in `src/app.vue` adds the canonical and one hreflang link per locale, the module writes `<html lang dir>`, and every page has a translated `<title>`.
+- **Parameters**: `t("greeting.hello", { name })`. Type `<b>Grace</b>` into the field: it stays text.
 - **ICU plurals, ordinals and select**: one counter, rendered with each language's own rules.
 - **Markup inside a translation**: `<T>` maps `<link>` in the catalog to a real `<a>`.
 - **Dates, numbers and currency** formatted for the active locale.

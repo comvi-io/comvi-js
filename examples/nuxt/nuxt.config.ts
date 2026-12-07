@@ -3,7 +3,7 @@ import { defineNuxtConfig } from "nuxt/config";
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   srcDir: "src/",
-  compatibilityDate: "2024-11-01",
+  compatibilityDate: "2026-12-01",
 
   runtimeConfig: {
     public: {
