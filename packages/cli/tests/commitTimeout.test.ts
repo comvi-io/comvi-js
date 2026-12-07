@@ -128,16 +128,23 @@ describe("COMVI_TIMEOUT_MS", () => {
     expect(timeoutsFromEnv({})).toEqual({});
   });
 
-  it("sets the read timeout and never shortens the commit below five minutes", () => {
-    expect(timeoutsFromEnv({ COMVI_TIMEOUT_MS: "120000" })).toEqual({
-      timeout: 120_000,
+  it("sets the read timeout and never shortens writes below 150 s or the commit below five minutes", () => {
+    expect(timeoutsFromEnv({ COMVI_TIMEOUT_MS: "5000" })).toEqual({
+      timeout: 5_000,
+      writeTimeout: 150_000,
       commitTimeout: 300_000,
     });
   });
 
-  it("lengthens the commit when it is above five minutes", () => {
+  it("lengthens writes and the commit when it is above their defaults", () => {
+    expect(timeoutsFromEnv({ COMVI_TIMEOUT_MS: "180000" })).toEqual({
+      timeout: 180_000,
+      writeTimeout: 180_000,
+      commitTimeout: 300_000,
+    });
     expect(timeoutsFromEnv({ COMVI_TIMEOUT_MS: "600000" })).toEqual({
       timeout: 600_000,
+      writeTimeout: 600_000,
       commitTimeout: 600_000,
     });
   });

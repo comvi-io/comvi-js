@@ -19,7 +19,13 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
-import { DEFAULT_COMMIT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS } from "./timeouts";
+import {
+  DEFAULT_COMMIT_TIMEOUT_MS,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_WRITE_TIMEOUT_MS,
+  MAX_TIMER_MS,
+  isValidTimeoutMs,
+} from "./timeouts";
 import {
   isMtFillResponse,
   isMtJobStatus,
@@ -34,6 +40,11 @@ export interface ApiClientOptions {
   apiBaseUrl: string;
   /** Milliseconds for each read request. */
   timeout?: number;
+  /**
+   * Milliseconds for each write other than the push commit. Defaults to
+   * `timeout` when that is given, else 150 s.
+   */
+  writeTimeout?: number;
   /**
    * Milliseconds for the push commit, which can take minutes on a large
    * catalog. Defaults to `timeout` when that is given, else five minutes.
@@ -322,6 +333,7 @@ export class ApiClient {
   private apiKey: string;
   private apiBaseUrl: string;
   private timeout: number;
+  private writeTimeout: number;
   private commitTimeout: number;
   private projectInfo?: ProjectInfo;
   private projectInfoPromise?: Promise<ProjectInfo>;
@@ -348,15 +360,20 @@ export class ApiClient {
       );
     }
 
-    for (const timeout of [options.timeout, options.commitTimeout]) {
-      if (timeout !== undefined && (typeof timeout !== "number" || timeout <= 0)) {
-        throw new TypegenError("Timeout must be a positive number", ErrorCodes.INVALID_INPUT);
+    for (const name of ["timeout", "writeTimeout", "commitTimeout"] as const) {
+      const value: unknown = options[name];
+      if (value !== undefined && !isValidTimeoutMs(value)) {
+        throw new TypegenError(
+          `Timeout must be a positive number of milliseconds up to ${MAX_TIMER_MS}: ${name} is ${String(value)}`,
+          ErrorCodes.INVALID_INPUT,
+        );
       }
     }
 
     this.apiKey = options.apiKey.trim();
     this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, ""); // Remove trailing slash
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
+    this.writeTimeout = options.writeTimeout ?? options.timeout ?? DEFAULT_WRITE_TIMEOUT_MS;
     this.commitTimeout = options.commitTimeout ?? options.timeout ?? DEFAULT_COMMIT_TIMEOUT_MS;
   }
 
@@ -367,6 +384,8 @@ export class ApiClient {
    * out. Retries 429, 5xx, and network errors only when `retryTransient` is
    * set. Mutation requests opt out because a failed-after-send commit may
    * already have been applied server-side. A timeout is never retried.
+   * Without `timeoutMs`, a GET gets the read timeout and any other method the
+   * write timeout.
    */
   private async requestJson<T>(
     url: string,
@@ -374,7 +393,7 @@ export class ApiClient {
     opts: RequestJsonOptions,
   ): Promise<T> {
     const retryTransient = opts.retryTransient ?? true;
-    const timeoutMs = opts.timeoutMs ?? this.timeout;
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutFor(init.method);
     let attempt = 0;
 
     for (;;) {
@@ -421,6 +440,10 @@ export class ApiClient {
       attempt++;
       await delay(retryAfterMs ?? 0);
     }
+  }
+
+  private defaultTimeoutFor(method = "GET"): number {
+    return method.toUpperCase() === "GET" ? this.timeout : this.writeTimeout;
   }
 
   private authHeaders(): Record<string, string> {
@@ -747,12 +770,18 @@ export class ApiClient {
   async fillMissing(body: MtFillRequest): Promise<MtFillResponse> {
     const project = await this.getProjectInfo();
     const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectMtFill(project.id)}`;
+    // A dry run only counts, so it keeps the read budget; an enqueue is a write.
+    const timeoutMs = body.dryRun === true ? this.timeout : this.writeTimeout;
 
     const request = () =>
       this.requestJson<unknown>(
         url,
         { method: "POST", headers: this.authHeaders(), body: JSON.stringify(body) },
-        { retryTransient: body.dryRun === true, failure: "Failed to request machine translation" },
+        {
+          retryTransient: body.dryRun === true,
+          failure: "Failed to request machine translation",
+          timeoutMs,
+        },
       );
 
     let response: unknown;
@@ -783,7 +812,7 @@ export class ApiClient {
       }
       if (error instanceof Error && error.name === "AbortError") {
         throw new TypegenError(
-          `Request timeout after ${this.timeout}ms`,
+          `Request timeout after ${timeoutMs}ms`,
           ErrorCodes.API_TIMEOUT,
           error,
         );
