@@ -637,7 +637,7 @@ describe("comvi check", () => {
       expect(
         await run("-p", "cat", "--file-template", "{languageTag}/{namespace}.{extension}"),
       ).toBe(0);
-      expect(output.stdout).toContain("1 keys");
+      expect(output.stdout).toContain("1 key");
     });
 
     it("--file-template with a prefix and no {namespace}", async () => {
@@ -645,7 +645,7 @@ describe("comvi check", () => {
       await write("i18n/messages.de.json", { a: "A2" });
 
       expect(await run("-p", "i18n", "--file-template", "messages.{languageTag}.json")).toBe(0);
-      expect(output.stdout).toContain("2 locales  1 keys");
+      expect(output.stdout).toContain("2 locales  1 key");
     });
   });
 

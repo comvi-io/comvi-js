@@ -1,3 +1,4 @@
+import { counted } from "../utils/count";
 import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
@@ -170,6 +171,26 @@ export async function runPush(
     defaultNamespace,
   });
 
+  // A message core renders as its key (a syntax error, a plural without `other`) is refused
+  // before anything is sent. A never-closed tag renders as text and passes. It runs before any
+  // request, so offline it is still exit 4; with --skip-unknown-locales it waits for the
+  // project's locales, because a broken message in a skipped locale does not block the push.
+  const refuseBroken = async (): Promise<void> => {
+    const broken = syntaxErrors(localTranslations.translations);
+    if (broken.length === 0) return;
+    const lines = await Promise.all(
+      broken.map(
+        async ({ locale, namespace, key, message }) =>
+          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
+      ),
+    );
+    throw new TypegenError(
+      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
+      ErrorCodes.VALIDATION_FAILED,
+    );
+  };
+  if (!options.skipUnknownLocales) await refuseBroken();
+
   // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
   // `default` namespace.
   if (!deps.layoutChecked) {
@@ -219,21 +240,7 @@ export async function runPush(
     }
   }
 
-  // A message core renders as its key (a syntax error, a plural without `other`), among what
-  // would be sent: refused before anything is. A never-closed tag renders as text and passes.
-  const broken = syntaxErrors(translations);
-  if (broken.length > 0) {
-    const lines = await Promise.all(
-      broken.map(
-        async ({ locale, namespace, key, message }) =>
-          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
-      ),
-    );
-    throw new TypegenError(
-      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
-      ErrorCodes.VALIDATION_FAILED,
-    );
-  }
+  if (options.skipUnknownLocales) await refuseBroken();
 
   if (projectLocales !== undefined) {
     for (const [local, project] of resolution.spelling) {
@@ -359,7 +366,7 @@ async function promptConflictResolution(conflictCount: number): Promise<ApiPushF
     while (true) {
       const answer = (
         await rl.question(
-          `Found ${conflictCount} conflicting translations. Choose: [o]verride, [k]eep, [a]bort: `,
+          `Found ${counted(conflictCount, "conflicting translation")}. Choose: [o]verride, [k]eep, [a]bort: `,
         )
       )
         .trim()

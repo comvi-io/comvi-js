@@ -1,3 +1,4 @@
+import { counted } from "../utils/count";
 import { reservedReason } from "@comvi/typegen";
 import { Command } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
@@ -294,7 +295,7 @@ function formatText(
   );
   const sourceUnknown = source.localeUnknown ? " (no Intl plural rules: only `other` checked)" : "";
   const lines = [
-    `comvi check  ${translationsPath}  source=${source.locale}  ${targets.length + 1} locales  ${report.keys} keys`,
+    `comvi check  ${translationsPath}  source=${source.locale}  ${counted(targets.length + 1, "locale")}  ${counted(report.keys, "key")}`,
     `${source.locale.padEnd(width)}source: ${sourceCounts || "ok"}${sourceUnknown}`,
   ];
   const details: string[] = [];

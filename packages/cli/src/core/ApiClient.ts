@@ -640,7 +640,7 @@ export class ApiClient {
 
     if (options.forceMode === "abort" && conflictCount > 0) {
       throw new TypegenError(
-        `Conflict detected for ${conflictCount} translations. Use --force-mode override or keep.`,
+        `Conflict detected for ${conflictCount === 1 ? "1 translation" : `${conflictCount} translations`}. Use --force-mode override or keep.`,
         ErrorCodes.CONFLICT,
       );
     }

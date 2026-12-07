@@ -1,0 +1,5 @@
+---
+"@comvi/cli": patch
+---
+
+`comvi push` refuses a message that renders as its key before it sends any request, so offline, or with the platform down, it exits 4 naming the file and key instead of 2 "Failed to validate API key" (`--dry-run` too). With `--skip-unknown-locales` the check still waits for the project's locales, because a broken message in a skipped locale does not block the push. The `comvi typegen --check` hint now repeats the flags you passed (`--from`, `--source-locale`, `--out`, `-c`), so copying it works. Counts read "1 key", "1 namespace", "1 locale" and "1 file" in the singular; JSON output is unchanged.

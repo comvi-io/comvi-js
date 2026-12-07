@@ -934,7 +934,7 @@ describe("comvi pull", () => {
 
       expect(await runPull(["-c", configPath, "--empty-dir", "--dry-run"])).toBe(0);
 
-      expect(output.log).toContain("\n🗑️  [dry-run] Would remove 1 files:");
+      expect(output.log).toContain("\n🗑️  [dry-run] Would remove 1 file:");
       expect(output.log).toContain(`  ${join(localesDir, "old", "en.json")}`);
     });
   });

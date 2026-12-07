@@ -556,7 +556,7 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(0);
     expect(question).toHaveBeenCalledWith(
-      "Found 1 conflicting translations. Choose: [o]verride, [k]eep, [a]bort: ",
+      "Found 1 conflicting translation. Choose: [o]verride, [k]eep, [a]bort: ",
     );
     expect(close).toHaveBeenCalledTimes(1);
     expect(createInterface).toHaveBeenCalledWith({ input: process.stdin, output: process.stdout });
@@ -598,7 +598,7 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(1);
     expect(output.error[0]).toBe(
-      "✗ Push failed: Conflict detected for 1 translations. Use --force-mode override or keep.",
+      "✗ Push failed: Conflict detected for 1 translation. Use --force-mode override or keep.",
     );
     expect(http.paths()).not.toContain(PATHS.importCommit);
   });
@@ -858,7 +858,7 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(1);
     expect(output.error[0]).toBe(
-      "✗ Push failed: Conflict detected for 1 translations. Use --force-mode override or keep.",
+      "✗ Push failed: Conflict detected for 1 translation. Use --force-mode override or keep.",
     );
     expect(http.paths()).not.toContain(PATHS.importCommit);
   });

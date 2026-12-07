@@ -573,7 +573,7 @@ describe("ApiClient", () => {
           translations: { en: { common: { greeting: "Local" } } },
           forceMode: "abort",
         }),
-      ).rejects.toThrow("Conflict detected for 1 translations");
+      ).rejects.toThrow("Conflict detected for 1 translation");
 
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });

@@ -62,7 +62,7 @@ npx comvi typegen --from ./src/locales --source-locale en
 
 ```text
 🔄 Reading the schema from src/locales...
-✓ Generated 2 keys, 1 namespaces → src/types/i18n.d.ts
+✓ Generated 2 keys, 1 namespace → src/types/i18n.d.ts
 ```
 
 The file it writes:

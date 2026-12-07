@@ -1,3 +1,4 @@
+import { counted } from "../utils/count";
 import path, { join } from "node:path";
 import { Command } from "commander";
 import { promises as fs } from "node:fs";
@@ -148,13 +149,13 @@ export function createPullCommand(): Command {
         if (options.dryRun) {
           if (emptyDir) {
             const removable = await sync.previewClear(scope);
-            console.log(`\n🗑️  [dry-run] Would remove ${removable.length} files:`);
+            console.log(`\n🗑️  [dry-run] Would remove ${counted(removable.length, "file")}:`);
             for (const file of removable) {
               console.log(`  ${file}`);
             }
           }
           const diffs = await sync.diffPull(translations, { defaultNamespace });
-          console.log(`\n✓ [dry-run] Would write ${diffs.length} files:`);
+          console.log(`\n✓ [dry-run] Would write ${counted(diffs.length, "file")}:`);
           for (const diff of diffs) {
             console.log(`  ${diff.filePath} (${describeFileDiff(diff)})`);
             for (const key of diff.removed.slice(0, LISTED_KEYS)) {
