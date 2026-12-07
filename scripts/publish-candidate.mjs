@@ -744,8 +744,12 @@ export function testedPackages(reports) {
   return reports[0].tarballs.map((t) => t.name).sort();
 }
 
-/** `verify`'s coverage check (`coverageGaps`) with its messages: 1 on a gap, else 0. */
-function browserCoverage(candidates, reports) {
+/**
+ * `verify`'s coverage check (`coverageGaps`) with its messages: 1 on a gap, else 0. `local`:
+ * the local gate's run, which publishes nothing either way.
+ */
+function browserCoverage(candidates, reports, local = false) {
+  const outcome = local ? "" : "; nothing was published";
   const { uncovered, stale } = coverageGaps(candidates, reports);
   for (const [name, reason] of Object.entries(BROWSER_UNCOVERED)) {
     if (!stale.includes(name)) console.log(`no browser check, by design: ${name} (${reason})`);
@@ -753,7 +757,7 @@ function browserCoverage(candidates, reports) {
   if (uncovered.length > 0) {
     console.error(
       `not installed by any example and not in BROWSER_UNCOVERED, so it would be published ` +
-        `without a browser check: ${uncovered.join(", ")}; nothing was published`,
+        `without a browser check: ${uncovered.join(", ")}${outcome}`,
     );
   }
   if (stale.length > 0) {
@@ -767,7 +771,7 @@ function browserCoverage(candidates, reports) {
 
 function coverage() {
   const reports = examplesReports();
-  return browserCoverage(testedPackages(reports), reports);
+  return browserCoverage(testedPackages(reports), reports, true);
 }
 
 function publish(options) {
