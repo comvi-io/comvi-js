@@ -233,7 +233,8 @@ describe("persist() writes the locale detect() switched to", () => {
   const locales = ["en", "de"];
   const stored = (to: "cookie" | "storage") =>
     to == "cookie"
-      ? document.cookie.match(new RegExp(`${LOCALE_KEY}=([^;]*)`))?.[1]
+      ? // A cleared cookie may linger as `comvi_locale=` (empty).
+        document.cookie.match(new RegExp(`${LOCALE_KEY}=([^;]*)`))?.[1] || undefined
       : (localStorage.getItem(LOCALE_KEY) ?? undefined);
   const setups = {
     "inline catalogs": { messages: { en: { a: "A" }, de: { a: "Ä" } } },
