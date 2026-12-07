@@ -8,8 +8,8 @@
 <h1 align="center">Comvi i18n</h1>
 
 <p align="center">
-  ICU messages and typed keys for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript.<br>
-  Components in every framework read translations with the same <code>useI18n()</code>.
+  i18n for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript,<br>
+  with type-checked translation keys and plurals for every language.
 </p>
 
 <p align="center">
@@ -26,13 +26,13 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
 </p>
 
-Plurals, choices by value (`select`) and `<tag>` markup work in every message, with nothing to enable, and plural forms
-follow each language's rules. Types generated from your JSON catalogs (one file of messages per language) turn a misspelt key or a
-missing param into a compile error. `createI18n()` is synchronous: inline catalogs are ready on the
-next line.
+A typo in a translation key does not compile: TypeScript checks every key, and every value a
+message needs, against your JSON files. A sentence with a link stays one sentence for the
+translator. Plurals follow each language's own rules. Components read translations with the same
+`useI18n()` in every framework.
 
-Catalogs are plain JSON, read as they are: no macros, no extraction step and no build plugin are needed to render a message. Type generation is optional and reads the same files, and a translator
-or a translation tool can edit them directly.
+Translations are plain JSON files in your repository: no macros, no extraction step, no account
+and no service.
 
 ```tsx title="src/main.tsx" check=group=index-1
 import { createRoot } from "react-dom/client";
