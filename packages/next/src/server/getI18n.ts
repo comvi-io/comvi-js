@@ -227,14 +227,14 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     );
   const { locales, defaultLocale, loader, ...rest } = options;
   /**
-   * One load per (request, locale, namespace), shared by the request's instances. Its own
+   * One load per (render, locale, namespace), shared by the render's instances. Its own
    * signal, never aborted (nothing switches a server instance) and collected with the load: a
-   * loader's listener on it does not outlive the request.
+   * loader's listener on it does not outlive the render.
    */
   const fetch = cache((locale: string, ns: string) =>
     loader!(locale, ns, new AbortController().signal),
   );
-  /** One instance per (request, locale, namespace set), its namespaces loaded. */
+  /** One instance per (render, locale, namespace set), its namespaces loaded. */
   const instance = cache((locale: string, nss: string): Promise<I18n> => {
     const i18n = createI18n({
       // The request's clock, taken without `Date.now()`: Next 16 `cacheComponents` stops a

@@ -6,6 +6,6 @@ One rule decides every URL that `<Link>`, `useLocalizedRouter()` (`push`, `repla
 
 Write an external URL with its scheme: a string written `//host` has no URL.
 
-A navigation that names its locale writes the cookie only when it goes to a page of this site: an external URL and a target that is only a query or a hash (`"#details"`, `"?tab=2"`, `{ hash: "details" }`, `{ query: { tab: 2 } }`) write none.
+A navigation that names its locale writes the cookie only when it goes to a page of this site on this domain (a `domains` link to another domain's page writes none): an external URL and a target that is only a query or a hash (`"#details"`, `"?tab=2"`, `{ hash: "details" }`, `{ query: { tab: 2 } }`) write none.
 
 `redirect()` percent-encodes the non-ASCII characters of the URL it sends, for example in a path such as `/über`.

@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/next</h1>
 
-<p align="center">Next.js App Router bindings for Comvi i18n, in one package: a request-scoped server helper, the server-to-browser handover, hooks, locale routing.</p>
+<p align="center">Next.js App Router bindings for Comvi i18n, in one package: a server helper with an instance per render, the server-to-browser handover, hooks, locale routing.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/next"><img src="https://img.shields.io/npm/v/@comvi/next?color=blue" alt="npm"></a>
@@ -17,8 +17,8 @@
 
 ---
 
-`@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with request-scoped
-i18n instances, a provider that hands the server's catalogs to Client Components, the hooks those
+`@comvi/next` is the Next.js App Router binding of Comvi i18n: a server helper with an i18n instance
+per render, never shared between requests, a provider that hands the server's catalogs to Client Components, the hooks those
 components read with, and locale routing. Define the routing, create `getI18n()`, and wrap the
 layout in `<I18nProvider>`.
 
@@ -196,8 +196,9 @@ With `cacheComponents` (on in a create-next-app 16 project), a Client Component 
 rendered per request goes inside `<Suspense>`; Next.js names the component when it is missing.
 
 `getI18n({ locale })` answers `notFound()` for a locale outside `locales`, reads no request API and
-returns this request's i18n instance for that locale and set of namespaces, its catalogs loaded: a
-call with other namespaces in the same request gets another instance. The server `<I18nProvider>` hands the
+returns the render's i18n instance for that locale and set of namespaces, its catalogs loaded: a
+call with other namespaces in the same render gets another instance (in a Route Handler or a
+Server Action, every call creates its own). The server `<I18nProvider>` hands the
 browser data only: the catalogs, the locale, the time zone and the `fallbackLocale` and `formats`
 settings, which win over the browser's. The server's loader and `onError` stay on the server.
 `<I18nClientOptions>` goes ABOVE the outermost `<I18nProvider>` and takes exactly `onError`,
@@ -350,9 +351,11 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   `await getI18n.bindServerHooks({ locale })`, with `locale` among its arguments (part of the cache
   key), before the server hooks read.
 - **`getI18n()` stays the form** for an async component that reads nothing else (its `t` waits
-  for the catalogs), `generateMetadata`, Route Handlers and Server Actions. In a Route Handler and
-  a Server Action, which run outside React's render, every `getI18n()` call creates its own
-  instance and loads its catalogs again: call it once per request and pass its result along.
+  for the catalogs), `generateMetadata`, Route Handlers and Server Actions. In a Route Handler, a
+  Server Action, a metadata route (`sitemap.ts`, `robots.ts`), `generateStaticParams` and the
+  middleware, which run outside React's render, every `getI18n()` call creates its own instance
+  and loads its catalogs again: call it once per request and pass its result along. A
+  `"use cache"` function is a render of its own: it does not share the page's instance.
 - `useFormat()` and the routing hooks stay client-only: in a Server Component, format with the
   root's functions and the `i18n` of `getI18n()`.
 
@@ -526,8 +529,9 @@ export const loader = cdn("https://cdn.example.com/i18n", {
 ```
 
 `next` is passed to Next's `fetch()`. `revalidate` is for how many seconds Next keeps a fetched
-catalog; `false` sets no time limit. Under Cache Components the build needs one of the
-two, also when the loader has a `store`.
+catalog; `false` sets no time limit. Under Cache Components the build needs one of the two. With
+`next` the loader does not use a `store`: each load is a `fetch()` that Next's fetch cache answers
+as `next` says.
 
 ## Locale routing: navigate, not `setLocale()`
 
