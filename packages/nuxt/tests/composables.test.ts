@@ -5,6 +5,7 @@ import {
   setMockRoute,
   mockRuntimeConfig,
   setRouterResolveOverride,
+  setRouterOverride,
 } from "./mocks/nuxt-app";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
@@ -12,7 +13,7 @@ import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
 import { htmlAttrsOf } from "../src/runtime/utils/html-attrs";
 import { useState } from "#app";
-import type { RouteLocationRaw } from "vue-router";
+import { createMemoryHistory, createRouter, type RouteLocationRaw } from "vue-router";
 
 describe("useLocalePath", () => {
   beforeEach(() => {
@@ -345,6 +346,32 @@ describe("useLocaleRoute", () => {
     const resolved = localeRoute("/about", "de");
 
     expect(resolved).toBeUndefined();
+  });
+
+  it("returns undefined for a path no page matches; a catch-all page matches", () => {
+    // vue-router resolves an unmatched path without throwing, to a route with no records
+    const pages = [
+      { path: "/about", name: "about", component: {} },
+      { path: "/de/about", name: "about___de", component: {} },
+    ];
+    const withRouter = (routes: typeof pages) => {
+      setRouterOverride(createRouter({ history: createMemoryHistory(), routes }));
+      return useLocaleRoute();
+    };
+    try {
+      const localeRoute = withRouter(pages);
+      expect(localeRoute("/about", "de")?.fullPath).toBe("/de/about");
+      expect(localeRoute("/missing", "de")).toBeUndefined();
+      expect(localeRoute({ path: "/missing", query: { a: "1" } }, "de")).toBeUndefined();
+
+      const withCatchAll = withRouter([
+        ...pages,
+        { path: "/de/:slug(.*)*", name: "slug___de", component: {} },
+      ]);
+      expect(withCatchAll("/missing", "de")?.fullPath).toBe("/de/missing");
+    } finally {
+      setRouterOverride(null);
+    }
   });
 });
 
