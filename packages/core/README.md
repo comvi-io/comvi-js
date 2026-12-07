@@ -249,7 +249,8 @@ changes the sources). The query is a source by default here; locale routing in `
 `@comvi/nuxt` reads a query parameter only when you name one. With the detected locale's catalog
 inline the instance starts in it, and when a `loader` has to fetch the catalog, `i18n.locale` is still the `locale`
 option on the line after `createI18n()` and becomes the detected locale once the catalog is in, so
-await `i18n.ready` first. `persist()` writes every switch to that cookie. `destroy()` aborts the
+await `i18n.ready` first. `persist()` writes every switch to that cookie, the one `detect()` makes
+included, whichever plugin comes first; a visit that stays on the `locale` option writes nothing. `destroy()` aborts the
 loads and drops the subscribers; a loaded catalog stays in the instance until then.
 
 A plugin is `{ name, setup(i18n) }`, and `setup` may return its teardown. A binding may set a plugin

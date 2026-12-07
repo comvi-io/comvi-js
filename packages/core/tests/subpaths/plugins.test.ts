@@ -229,6 +229,50 @@ describe("persist()", () => {
   });
 });
 
+describe("persist() writes the locale detect() switched to", () => {
+  const locales = ["en", "de"];
+  const stored = (to: "cookie" | "storage") =>
+    to == "cookie"
+      ? document.cookie.match(new RegExp(`${LOCALE_KEY}=([^;]*)`))?.[1]
+      : (localStorage.getItem(LOCALE_KEY) ?? undefined);
+  const setups = {
+    "inline catalogs": { messages: { en: { a: "A" }, de: { a: "Ä" } } },
+    "a loader": { loader: async (l: string) => ({ a: l }) },
+  };
+  for (const to of ["cookie", "storage"] as const)
+    for (const [source, opts] of Object.entries(setups))
+      for (const first of ["detect", "persist"] as const)
+        it(`${first}() first, ${source}, to the ${to}`, async () => {
+          history.replaceState(null, "", "/?lang=de");
+          const plugins = [detect({ locales }), persist({ to })];
+          const i18n = createI18n({
+            locale: "en",
+            ...opts,
+            plugins: first == "detect" ? plugins : plugins.reverse(),
+          });
+          await i18n.ready;
+          await flush();
+          expect(i18n.locale).toBe("de");
+          expect(stored(to)).toBe("de");
+          i18n.destroy();
+        });
+
+  it("nothing detected: no cookie and no storage entry", async () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["fr"]);
+    for (const to of ["cookie", "storage"] as const) {
+      const i18n = createI18n({
+        locale: "en",
+        messages: { en: { a: "A" } },
+        plugins: [detect({ locales }), persist({ to })],
+      });
+      await flush();
+      expect(i18n.locale).toBe("en");
+      expect(stored(to)).toBeUndefined();
+      i18n.destroy();
+    }
+  });
+});
+
 describe("option names that are not detect()'s are rejected", () => {
   it.each([
     ["supportedLocales", "locales"],

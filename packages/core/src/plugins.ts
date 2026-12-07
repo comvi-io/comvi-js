@@ -21,7 +21,7 @@
  * `persist()` writes every locale switch back (cookie by default, or localStorage).
  * Outside a browser both read and write nothing.
  */
-import { VER, type Plugin } from "./instance";
+import { CORE, VER, type Plugin } from "./instance";
 import { negotiate } from "./locale";
 
 declare const __DEV__: boolean;
@@ -142,8 +142,10 @@ export const persist = ({
 }: PersistOptions = {}): Plugin => ({
   name: "persist",
   setup(i18n) {
-    let last = i18n.locale;
-    return i18n.on(() => {
+    // From the `locale` option, not the locale now: a switch `detect()` made in its own setup,
+    // before this one, is written too; an instance that never switches writes nothing.
+    let last = CORE.get(i18n)!.o.locale;
+    const w = () => {
       if (i18n.locale == last || typeof document == "undefined") return;
       last = i18n.locale;
       try {
@@ -156,6 +158,8 @@ export const persist = ({
       } catch {
         /* blocked storage: nothing to persist into */
       }
-    });
+    };
+    w();
+    return i18n.on(w);
   },
 });
