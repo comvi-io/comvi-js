@@ -1,210 +1,184 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.svg">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.svg" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.svg" width="420">
   </picture>
 </p>
 
 <h1 align="center">Comvi i18n</h1>
 
 <p align="center">
-  A small, framework-agnostic i18n library with bindings for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b> and <b>Solid</b>.
+  ICU messages and typed keys for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript.<br>
+  Components in every framework read translations with the same <code>useI18n()</code>.
 </p>
+
+<p align="center">5.27 KB min+gzip with ICU · <code>@comvi/core</code> has no dependencies · MIT</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
-  <a href="https://bundlejs.com/?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D"><img src="https://deno.bundlejs.com/badge?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D" alt="Bundle size"></a>
   <a href="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml"><img src="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
 <p align="center">
-  <b><a href="https://comvi.io/docs/i18n">Documentation</a></b>
-  &nbsp;·&nbsp;
-  <b><a href="https://comvi.io/docs/i18n/quick-start">Quick start</a></b>
-  &nbsp;·&nbsp;
-  <b><a href="examples/README.md">Live examples</a></b>
-  &nbsp;·&nbsp;
-  <b><a href="https://comvi.io">Comvi Platform</a></b>
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
 </p>
 
----
+Plurals, selects and `<tag>` markup work in every message, with nothing to enable, and plural forms
+follow each language's rules. Types generated from your JSON catalogs turn a misspelt key or a
+missing param into a compile error. `createI18n()` is synchronous: inline catalogs are ready on the
+next line.
 
-Comvi i18n renders translated text from a catalog in your source or one it loads on demand.
-Install the package for your framework, create one i18n instance and call `t()` in components.
-`@comvi/next` and `@comvi/nuxt` also route by locale: a locale prefix in the URL (`/de/about`), translated pathnames (`/de/ueber-uns`), detection
-from the cookie and `Accept-Language`, a domain per locale, and canonical and hreflang links; each
-package's README shows how. Coming from 0.7: [MIGRATION.md](MIGRATION.md).
-
-## Install
-
-Pick the line for your framework: a framework app installs that one package, and `@comvi/core`
-comes with it. Vanilla JavaScript installs `@comvi/core` and imports its subpaths.
-
-Where a framework app imports from:
-
-- **React, Vue, Svelte, Solid:** the package root (`createI18n`, `cdn`, `detect`, `persist`,
-  `devtools`, the formatters); the formatter hook `useFormat` is at `/format`
-  (`@comvi/react/format`).
-- **Next.js:** `@comvi/next`, `useFormat` included; the middleware from `@comvi/next/middleware`
-  (`/proxy` on Next 16), the config plugin from `@comvi/next/plugin`.
-- **Nuxt:** the module `@comvi/nuxt` goes into `modules` of `nuxt.config`; the options file
-  `comvi.i18n.ts` imports `cdn`, `devtools` and the formatters from `@comvi/nuxt/i18n`.
-
-```bash
-npm install @comvi/react
-npm install @comvi/next
-npm install @comvi/vue
-npm install @comvi/nuxt
-npm install @comvi/svelte
-npm install @comvi/solid
-npm install @comvi/core
-```
-
-| Framework          | Package         | Peer dependencies | Guide                                         | Try it                                                                                   |
-| ------------------ | --------------- | ----------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| React              | `@comvi/react`  | `react`           | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)   |
-| Next.js            | `@comvi/next`   | `next`, `react`   | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next)    |
-| Vue                | `@comvi/vue`    | `vue`             | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)     |
-| Nuxt               | `@comvi/nuxt`   | `nuxt`            | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)    |
-| Svelte             | `@comvi/svelte` | `svelte`          | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)  |
-| Solid              | `@comvi/solid`  | `solid-js`        | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
-| Vanilla JavaScript | `@comvi/core`   | none              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
-
-The packages are ESM-only (`@comvi/next/plugin` also has a CommonJS build for `next.config.js`) and released together, so install the same version of every
-`@comvi/*` package. With two copies of `@comvi/core` in one app nothing fails at import: an error
-that names both versions is thrown when an instance created by one copy reaches code of the other
-(a binding, or `@comvi/core/format`). Every package needs Node 22 or newer. An example that does not open in StackBlitz
-runs locally: [examples](examples/README.md).
-
-## Quick start
-
-Create the i18n instance and hand it to React, in `src/main.tsx`:
+Catalogs are plain JSON, read as they are: no macros, no extraction step and no build plugin are needed to render a message (locale routing in Next.js has one, `withComvi()`). Type generation is optional and reads the same files, and a translator
+or a translation tool can edit them directly.
 
 ```tsx title="src/main.tsx" check=group=index-1
 import { createRoot } from "react-dom/client";
-import { createI18n, I18nProvider, useI18n } from "@comvi/react";
+import { createI18n, I18nProvider, T, useI18n } from "@comvi/react";
 
 const i18n = createI18n({
   locale: "en",
-  fallbackLocale: "en",
   messages: {
-    en: { greeting: "Hello, {name}!" },
-    uk: { greeting: "Привіт, {name}!" },
+    en: {
+      cart: "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}",
+      terms: "Read the <link>terms</link> before you pay.",
+    },
+    uk: {
+      cart: "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}",
+      terms: "Прочитайте <link>умови</link> перед оплатою.",
+    },
   },
 });
 
-function App() {
-  const { t } = useI18n();
-  return <h1>{t("greeting", { name: "Alice" })}</h1>;
+function Cart({ count }: { count: number }) {
+  const { t, setLocale } = useI18n();
+  return (
+    <main>
+      <p>{t("cart", { count })}</p>
+      <T i18nKey="terms" link={(text) => <a href="/terms">{text}</a>} />
+      <button onClick={() => setLocale("uk")}>Українська</button>
+    </main>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n}>
-    <App />
+    <Cart count={3} />
   </I18nProvider>,
 );
 ```
 
-`<I18nProvider>` hands the i18n instance to the tree, and `useI18n()` gives your components
-`t()`, the current locale and `setLocale()`. Every binding has the same shape: create the
-instance, hand it to the framework, call `useI18n()` in components. The other frameworks are on
-[Quick start](https://comvi.io/docs/i18n/quick-start).
+This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and its
+plural rules pick one for each number. Components read translations with `useI18n()` in React,
+Next.js, Vue, Nuxt, Svelte and Solid; without a framework it is `i18n.t()`. The [examples in StackBlitz](#install) are one feature gallery in six frameworks and plain JavaScript, and the pages the end-to-end suite runs.
 
-### How it works
+## Typed keys
 
-`createI18n()` returns the i18n instance, ready on the next line: it holds the catalogs, the
-current locale and `t()`. A binding hands the instance to your framework and re-renders what reads
-it when the locale or a catalog changes. ICU `plural`, `select` and `selectordinal` and `<tag>`
-markup are part of every message, with nothing to turn on. Everything else is an option of
-`createI18n()` that you import from your framework's package (vanilla: a subpath of `@comvi/core`):
-a `loader` for catalogs that arrive later, and `plugins` for locale detection and the in-context
-editor. What you never import never enters your bundle. What the library does not do is listed on
-[Limitations](https://comvi.io/docs/i18n/limitations).
+A declaration generated from your JSON catalogs types the keys and params of `t()`. For
+`{ "greeting": "Hello, {name}!" }` it contains:
 
-## Load catalogs
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=index-typed
+import '@comvi/react';
 
-A catalog that arrives later comes from the instance's `loader`, in `src/main.tsx`:
-
-```tsx title="src/main.tsx" check=group=load-catalogs-react-1
-import { createRoot } from "react-dom/client";
-import { createI18n, I18nProvider, useI18n } from "@comvi/react";
-
-const i18n = createI18n({
-  locale: "en",
-  fallbackLocale: "en",
-  loader: (locale, ns) =>
-    (ns === "default"
-      ? import(`./locales/${locale}.json`)
-      : import(`./locales/${ns}/${locale}.json`)
-    ).then((module) => module.default),
-});
-
-function App() {
-  const { t } = useI18n();
-  return <h1>{t("greeting", { name: "Alice" })}</h1>;
+declare module '@comvi/react' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
 }
 
-createRoot(document.getElementById("root")!).render(
-  <I18nProvider i18n={i18n} loading={<div className="spinner" />}>
-    <App />
-  </I18nProvider>,
-);
+export {};
 ```
 
-The loader receives a locale and a namespace and returns that catalog when the instance needs it,
-and `loading` is what the provider renders until a catalog is usable or the initial loads have all
-failed. For JSON files on a server or a CDN, `cdn(url)` from your framework's package (vanilla:
-`@comvi/core/cdn`) fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
-([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). A server that
-renders per request passes one `createCatalogStore()` to every instance's loader
-(`cdn(url, { store })`), so requests share the fetched catalogs. The Comvi platform serves its
-catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
+With it in the TypeScript project, a key that is not in the catalog does not compile, and neither
+does `t("greeting")` without the `name` param:
 
-Do not add `messages` for a catalog the loader should load. An inline catalog switches off
-loading for its pair of locale and namespace: with `messages: { en }` beside this loader, `en`
-is never loaded for the `default` namespace, while the other namespaces of `en` and every other
-locale still are. To bundle a catalog for when the CDN does not answer, pass
-`cdn(url, { fallback: { en: () => catalog } })`. It is a bundled copy, not a base the CDN lays over:
-while the CDN answers, a key that only the copy has renders as a key
-([`messages` and `loader`](https://comvi.io/docs/i18n/limitations#messages-and-loader)).
+```tsx title="src/Greeting.tsx" check=group=index-typed check=expect-error=TS2345
+import { useI18n } from "@comvi/react";
 
-## Subpaths and tooling
+export function Greeting() {
+  const { t } = useI18n();
+  return <h1>{t("greting", { name: "Alice" })}</h1>; // error: "greting" is not a key
+}
+```
+
+The declaration is written at dev and build time by `comviTypes({ from: "./src/locales", sourceLocale: "en" })` from `@comvi/vite-plugin`, by the same `types` option of `withComvi()` in Next.js and `comvi.types` in Nuxt (Nuxt `^3.21.11` or `^4.6.0`), or once by `comvi typegen --from ./src/locales --source-locale en`
+([Type safety](https://comvi.io/docs/i18n/type-safety)).
+
+## What it does
+
+- **Plurals that follow the language.** ICU `plural` (with `=N`, `offset:` and `#`), `selectordinal`
+  and `select`, one inside another, in every message. English gets `one` and `other`; Ukrainian
+  gets `one`, `few`, `many` and `other`.
+- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through a function
+  or a component you pass to `<T>`. A `{param}` is always inserted as text.
+- **Typed keys and params.** Types generated from plain JSON catalogs make a misspelt key, a
+  missing param or an unknown namespace a compile error.
+- **Small.** `createI18n()` with `t()`, a param and a plural, ICU included: 5.27 KB min+gzip. With
+  React's provider and hook: 5.98 KB. With Vue: 6.11 KB. The framework is not counted.
+  `@comvi/core` has no dependencies, and CDN loading, detection and formatting are separate
+  imports: a bundler leaves out the ones an app does not import.
+- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(base)` for `<base>/<locale>.json` on any server or CDN, with `cdn(base, { fallback })` for a bundled copy when the request fails. In the browser, `useI18n("account")` loads a namespace where it is used.
+- **Server rendering without a second load.** `handover(i18n)` returns the catalogs the server instance holds, and the browser's instance starts from them. `@comvi/next` and `@comvi/nuxt` do
+  this themselves and keep each request's translations apart.
+- **One API in six frameworks.** Create the instance, hand it to the framework, call `useI18n()`; the Nuxt module creates it for you.
+  Each binding is the one package its app installs: it brings `@comvi/core` with it.
+
+Also: a missing key falls back to the locale's parent (`de` for `de-AT`) and then to
+`fallbackLocale`; problems reach `onError` with a code such as `missing_key` or `load_failed`;
+`useFormat()` formats numbers, currency, dates, relative time and lists with the runtime's `Intl`;
+in a browser app `detect({ locales })` picks the locale from the query, a cookie, storage or the browser's languages, and `persist()` remembers a switch.
+
+## Install
+
+```bash
+npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/svelte, @comvi/solid, @comvi/core
+```
+
+| Framework          | Package         | Peer dependencies                                 | Guide                                         | Try it                                                                                   |
+| ------------------ | --------------- | ------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| React              | `@comvi/react`  | `react` `^18.0.0 \|\| ^19.0.0`                    | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)   |
+| Next.js            | `@comvi/next`   | `next` `^15.5.29 \|\| ^16.4.5`, `react` `^19.0.0` | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next)    |
+| Vue                | `@comvi/vue`    | `vue` `^3.5.0`                                    | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)     |
+| Nuxt               | `@comvi/nuxt`   | `nuxt` `^3.12.3 \|\| ^4.0.0`                      | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)    |
+| Svelte             | `@comvi/svelte` | `svelte` `^5.14.3`                                | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)  |
+| Solid              | `@comvi/solid`  | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
+| Vanilla JavaScript | `@comvi/core`   | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
+
+The seven examples are the same feature gallery, in four languages, one of them right-to-left, and they are the pages the end-to-end suite runs ([examples](examples/README.md)). The packages are ES
+modules (`@comvi/next/plugin` also has a CommonJS build) and need Node 22 or later. Every
+`@comvi/*` package is released together: keep them on one version.
+
+## Next.js and Nuxt
+
+`@comvi/next` works with the App Router. A page or layout awaits
+`getI18n.bindServerHooks({ locale })`, and `useI18n()` and `<T>` then read the bound catalogs in its Server Components; Client Components read from `<I18nProvider>`. `@comvi/nuxt` is a module: `useI18n()`, `<T>` and `useFormat()`
+are auto-imported, and `useTranslation(event)` gives a Nitro route its `t`.
+
+Both route by locale: a prefix in the URL (`/uk/about`) in one of four modes, translated pathnames
+(`/de/ueber-uns`), a domain per locale, detection from the locale cookie and `Accept-Language`, and canonical and hreflang links: `getAlternates()` for a page's metadata in Next.js, `useLocaleHead()` with your site's origin in Nuxt. The
+[Next.js](packages/next/README.md) and [Nuxt](packages/nuxt/README.md) READMEs have the setup.
+
+## Tooling
 
 | Package                                      | What it does                                                                     | Docs                                                                      |
 | -------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`@comvi/core/cdn`](packages/core)           | Load JSON catalogs from any URL, with a bundled copy                             | [Load translations](https://comvi.io/docs/i18n/loading-translations)      |
-| [`@comvi/core/plugins`](packages/core)       | Detect the locale from query, cookie, storage, browser, and remember a switch    | [Plugins API](https://comvi.io/docs/i18n/api/core-plugins)                |
-| [`@comvi/core/format`](packages/core)        | Format numbers, currency, dates, lists and relative time for the locale          | [Formatting](https://comvi.io/docs/i18n/formatting)                       |
+| [`@comvi/vite-plugin`](packages/vite-plugin) | Generate the typed-keys declaration from local JSON at dev and build time        | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
+| [`@comvi/cli`](packages/cli)                 | Generate types and check catalogs from the terminal; pull and push translations  | [Comvi CLI](https://comvi.io/docs/cli)                                    |
 | [`@comvi/editor`](packages/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
-| [`@comvi/vite-plugin`](packages/vite-plugin) | Generate the `Catalogs` types from local JSON at dev/build                       | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
-| [`@comvi/cli`](packages/cli)                 | Pull, push, check and generate types from the terminal                           | [Comvi CLI](https://comvi.io/docs/cli)                                    |
 
-## Public API
+## Limits
 
-- **Public:** the names each package exports from its root and from the subpaths its README
-  documents, with their types; option names and the values they accept; error codes
-  (`error.code`, the codes the routing errors carry, the CLI's exit codes); the cookie name
-  `comvi_locale`, the query parameter, and the headers the READMEs document.
-- **Open unions:** a union of codes or values (`I18nErrorCode`, routing error codes, detection
-  sources, `localePrefix` modes, redirect statuses) is open: give an exhaustive
-  `switch` over one a `default` branch.
-- **Not public:** the text of an error or warning (match the code, not the sentence); the
-  `/internal` subpaths, which an app never imports; the browser extension's protocol
-  (`window.__COMVI__` and the types of `@comvi/core/devtools` other than `devtools()`); anything
-  the READMEs do not document.
-- **Supported versions:** Node 22 or newer; React 18 and 19 (`@comvi/next`: Next.js
-  `^15.5.29 || ^16.4.5` with React 19.0 or newer, App Router); Vue 3.5 or newer; Nuxt
-  `^3.12.3 || ^4.0.0`; Svelte 5.14.3 or newer; Solid 1.x from 1.8 (Solid 2 is not supported); Vite 5 to 8 for
-  `@comvi/vite-plugin`. The declarations are checked with TypeScript 6.0.
-
-Security reports: [SECURITY.md](SECURITY.md).
+What the library does not do is on [Limitations](https://comvi.io/docs/i18n/limitations): for
+example `{x, number}` in a message (format the value in code and pass it as a param). Handle
+errors by `error.code`, not by the message text. Upgrading from 0.7: [MIGRATION.md](MIGRATION.md).
 
 ## Contributing
 
-Bug reports, docs fixes and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains
-the repository layout, the setup and what CI checks.
+Bug reports, docs fixes and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security reports: [SECURITY.md](SECURITY.md).
 
 ## License
 
