@@ -125,15 +125,16 @@ export const I18nProvider = (p: I18nProviderProps): SolidElement => {
   const open = isServer || sharedConfig.context;
   const busy = slice(() => {
     const v = s();
-    return !open && !painted.has(i) && (x.g || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
+    return !open && (x.g || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
   });
   return createComponent(C.Provider, {
     value: [i, s, slice(() => s().locale), slice(() => s().dir)],
     get children() {
       // Reading `loading` creates it: so only while the gate would shut, and here, under the
-      // context, where its `useI18n()` finds the instance. `undefined` is no gate.
+      // context, where its `useI18n()` finds the instance. `undefined` is no gate. Painted, it
+      // reads nothing: no later `loading` or load shuts it again.
       const f = slice(() => {
-        const l = busy() ? p.loading : undefined;
+        const l = !painted.has(i) && busy() ? p.loading : undefined;
         if (l === undefined) painted.add(i);
         return l;
       });
