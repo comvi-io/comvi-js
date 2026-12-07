@@ -579,10 +579,11 @@ test("smokeSlot: two worktrees get different fixed ports and floors directories;
     for (const key of ["mock", "domains", "d1"]) assert.notEqual(x[key], y[key], key);
     assert.notEqual(x.floors, y.floors);
   }
-  // Within one worktree the three ports are distinct, and none is a well-known one.
+  // Within one worktree the three ports are distinct, none is a well-known one, and none is in
+  // the range an OS assigns by itself (Linux from 32768).
   for (const s of [a, b, main]) {
     assert.equal(new Set([s.mock, s.domains, s.d1]).size, 3);
-    for (const port of [s.mock, s.domains, s.d1]) assert.ok(port >= 40000 && port < 49152, port);
+    for (const port of [s.mock, s.domains, s.d1]) assert.ok(port >= 20000 && port < 29000, port);
   }
 });
 

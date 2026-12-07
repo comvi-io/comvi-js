@@ -109,8 +109,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # One suite per core: turbo's default of ten at once on a four-core runner made tests
+      # that take under a second alone pass vitest's 5 s limit.
       - name: Test
-        run: pnpm test:commit
+        run: pnpm test:commit --concurrency=4
 
       # Type-checking cost of the typed t() (reference-i18n R4-5): per-call instantiations
       # (300 calls - 2 calls @20k) <= 50K (a count), check at 2 ns x 20k keys x 300 calls

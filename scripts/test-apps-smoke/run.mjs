@@ -67,10 +67,12 @@ const LOCALES = path.join(ROOT, "test-apps/locales");
  * The fixed ports and the floors directory of one checkout, derived from its path: runs in two
  * worktrees at once (each executor has one) must not meet on a port or on the floor stands. A
  * port stays fixed per checkout because builds inline it (the mock's URL, the domains' hosts).
+ * 20000 to 28999 is below the range an OS hands out by itself (Linux from 32768, macOS from
+ * 49152): a port of that range can be taken by any other socket of the run (EADDRINUSE in CI).
  */
 export function smokeSlot(root) {
   const slot = createHash("sha256").update(root).digest().readUInt32BE(0) % 3000;
-  const base = 40000 + slot * 3;
+  const base = 20000 + slot * 3;
   return {
     mock: base,
     domains: base + 1,

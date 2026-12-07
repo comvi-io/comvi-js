@@ -330,7 +330,8 @@ describe("withComvi(): next dev's watcher", () => {
       'export const pathnames = { "/a": { uk: "/c" } };\n',
       '"/a":{"uk":"/c"}',
     );
-  });
+    // Waits on the file watcher: beside the other packages' suites on a CI runner it has passed 5 s.
+  }, 60_000);
 });
 
 describe("withComvi(): the Next app's directory", () => {
