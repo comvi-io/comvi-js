@@ -463,9 +463,11 @@ export const useI18n: {
         onServerPrefetch(
           () =>
             new Promise<void>((y) => {
-              const c = () => isFetching.value || (d(), y());
-              const d = i.on(c);
-              c();
+              const d = i.on(() => isFetching.value || r());
+              // `destroy()` tells no subscriber: the render also ends once nothing loads at all.
+              const r = (): unknown =>
+                isFetching.value && x.s().ld.length ? i.ready.then(r) : (d(), y());
+              r();
             }),
         );
     }
