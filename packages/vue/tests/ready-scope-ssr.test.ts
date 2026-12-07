@@ -61,4 +61,105 @@ describe("9: a server render of useI18n() waits for the namespaces its flags cov
       [],
     ]);
   });
+
+  it("a server render waits for its own namespace only, not for an unrelated load in flight", async () => {
+    const l = manualLoader();
+    const i18n = createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      messages: { en: {} },
+      loader: l.load,
+    });
+    await i18n.ready;
+    const help = i18n.load("help"); // a prefetch nothing on this page reads
+    const Page = defineComponent({
+      setup() {
+        const { t } = useI18n("shop");
+        return () => h("p", t("title"));
+      },
+    });
+    let html: string | undefined;
+    const page = renderToString(createSSRApp(Page).use(i18n)).then((v) => void (html = v));
+    await settle();
+    await l.answer("en:shop", { title: "Store" });
+    await settle();
+    expect([html, l.pending.has("en:help")]).toEqual(["<p>Store</p>", true]);
+    await l.answer("en:help");
+    await Promise.all([help, page]);
+    i18n.destroy();
+  });
+
+  /** A server render of a page reading `useI18n("shop")`; `html()` is undefined until it ends. */
+  const shop = (i18n: ReturnType<typeof createI18n>) => {
+    const Page = defineComponent({
+      setup() {
+        const { t } = useI18n("shop");
+        return () => h("p", t("title"));
+      },
+    });
+    let out: string | undefined;
+    void renderToString(createSSRApp(Page).use(i18n)).then((v) => void (out = v));
+    return () => out;
+  };
+  const server = (l: ReturnType<typeof manualLoader>) =>
+    createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      messages: { en: {} },
+      loader: l.load,
+      onError() {},
+    });
+
+  it("an instance destroyed while the render waits ends the render", async () => {
+    const l = manualLoader();
+    const i18n = server(l);
+    await i18n.ready;
+    const html = shop(i18n);
+    await settle();
+    expect(html()).toBeUndefined();
+    i18n.destroy(); // a server destroys the request's instance when the client disconnects
+    await settle();
+    expect(html()).toBe("<p>title</p>");
+  });
+
+  it("an instance destroyed before the render's wait starts ends the render", async () => {
+    const l = manualLoader();
+    const i18n = server(l);
+    await i18n.ready;
+    const html = shop(i18n);
+    i18n.destroy();
+    await settle();
+    expect(html()).toBe("<p>title</p>");
+  });
+
+  it("a load that fails ends the wait: the render shows the fallback", async () => {
+    const l = manualLoader();
+    const i18n = server(l);
+    await i18n.ready;
+    const html = shop(i18n);
+    await settle();
+    await l.fail("en:shop");
+    await settle();
+    expect(html()).toBe("<p>title</p>");
+    i18n.destroy();
+  });
+
+  it("a load of its own a failed switch aborted is waited for again: the render shows the text", async () => {
+    const l = manualLoader();
+    const i18n = server(l);
+    await i18n.ready;
+    const html = shop(i18n);
+    await settle();
+    const de = i18n.setLocale("de"); // aborts en:shop; its failure loads en:shop again
+    await settle();
+    await l.fail("de:default");
+    await l.fail("de:shop");
+    expect(await de).toBeInstanceOf(Error);
+    await settle();
+    expect(html()).toBeUndefined();
+    await l.answer("en:shop", { title: "Store" });
+    await settle();
+    expect(html()).toBe("<p>Store</p>");
+    i18n.destroy();
+  });
 });
