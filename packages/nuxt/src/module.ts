@@ -854,15 +854,21 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           locale: string,
           clonedNames: ReadonlySet<string>,
         ): NuxtPage["redirect"] => {
+          // the pathname is re-prefixed, its `?query` and `#fragment` kept as written
+          const localizeTarget = (target: string): string => {
+            const cut = target.search(/[?#]/);
+            const path = cut < 0 ? target : target.slice(0, cut);
+            return (
+              withLocalePrefix(withoutLocalePrefix(path), locale) +
+              (cut < 0 ? "" : target.slice(cut))
+            );
+          };
           if (typeof redirect === "string") {
-            return withLocalePrefix(withoutLocalePrefix(redirect), locale);
+            return localizeTarget(redirect);
           }
           if (typeof redirect === "object" && redirect !== null) {
             if ("path" in redirect && typeof redirect.path === "string") {
-              return {
-                ...redirect,
-                path: withLocalePrefix(withoutLocalePrefix(redirect.path), locale),
-              };
+              return { ...redirect, path: localizeTarget(redirect.path) };
             }
             if (
               "name" in redirect &&
