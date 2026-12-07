@@ -18,7 +18,7 @@ import {
   exitFlushed,
   TypegenError,
 } from "../utils/errors";
-import { assertAllReturned, parseListFlag, resolveFilter } from "../utils/filterResolution";
+import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { localeKey } from "../utils/locales";
 import { guardConsole } from "../utils/printable";
 
@@ -96,13 +96,22 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
     local.locales.filter((locale) => localeKey(locale) === localeKey(name));
   let source: string;
   try {
-    // A filter typo first: it also hides the source catalog.
-    await assertAllReturned("namespaces", namespaces, local.namespaces);
-    const unknown = (targets ?? []).filter((name) => catalogsFor(name).length === 0);
-    if (unknown.length > 0) {
-      // Only the requested locales were read, so the others cannot be listed.
+    // A filter typo first: it also hides the source catalog. Only the requested catalogs were
+    // read, so what the directory has is listed from its file names.
+    const unknownNamespaces = (namespaces ?? []).filter((ns) => !local.namespaces.includes(ns));
+    const unknownLocales = (targets ?? []).filter((name) => catalogsFor(name).length === 0);
+    for (const [kind, unknown] of [
+      ["namespaces", unknownNamespaces],
+      ["locales", unknownLocales],
+    ] as const) {
+      if (unknown.length === 0) continue;
+      const files = await sync.listCatalogFiles();
+      const found = [
+        ...new Set(files.map((file) => (kind === "locales" ? file.locale : file.namespace))),
+      ].sort();
       throw inputError(
-        `Unknown locales: ${unknown.join(", ")}: no catalog for them in ${translationsPath}.`,
+        `Unknown ${kind}: ${unknown.join(", ")}: no catalog for them in ${translationsPath}` +
+          `${found.length > 0 ? ` (found ${found.join(", ")})` : ""}.`,
       );
     }
     const sources = catalogsFor(sourceName);
