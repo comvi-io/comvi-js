@@ -258,16 +258,16 @@ each count:
 
 ## When the app grows
 
-| You want to                                                       | You use                                                  | Guide                                                                          |
-| ----------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins of `createI18n()` | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a locale's catalog only when a visitor needs it          | a `loader` function in place of `messages`               | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Load a part of the messages only on the pages that use it         | a namespace: `useI18n("account")`                        | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Show a placeholder while a catalog loads, and retry a failed load | `isLoading`, `isReady` and `i18n.load()`                 | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Show the English message when a translation is missing            | the `fallbackLocale` option                              | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/solid/format`                 | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
-| XX                                                                | [Render on the server](https://comvi.io/docs/i18n/ssr)   |
-| Use SolidStart                                                    | `handover()` in the server entry                         | [SolidStart: server rendering](https://comvi.io/docs/i18n/guides/solidstart)   |
+| You want to                                                       | You use                                                    | Guide                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins of `createI18n()`   | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a locale's catalog only when a visitor needs it          | a `loader` function in place of `messages`                 | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Load a part of the messages only on the pages that use it         | a namespace: `useI18n("account")`                          | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
+| Show a placeholder while a catalog loads, and retry a failed load | `isLoading`, `isReady` and `i18n.load()`                   | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Show the English message when a translation is missing            | the `fallbackLocale` option                                | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/solid/format`                   | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                              | `renderToStringAsync` under `<Suspense>`, and `handover()` | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use SolidStart                                                    | `handover()` in the server entry                           | [SolidStart: server rendering](https://comvi.io/docs/i18n/guides/solidstart)   |
 
 The [Solid guide](https://comvi.io/docs/i18n/solid) starts where this page ends.
 
