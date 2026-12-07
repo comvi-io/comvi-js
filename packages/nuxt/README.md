@@ -363,7 +363,7 @@ async function toggle() {
 default locale's URL, cookie or not, and records nothing; `/`, and any unprefixed URL under `never`
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
-(what @nuxtjs/i18n calls `"no prefix"`; on a client navigation it reads the cookie and the query
+(on a client navigation it reads the cookie and the query
 only, not request headers). A query parameter named in `localeDetection.queryParam` is read on
 any unprefixed URL when `localeDetection.order` has `query`, and wins where it stands first in
 that order (the default). A redirect sets a locale query parameter the URL carries to the locale
@@ -743,8 +743,7 @@ build only when the key is set; an app without them ships none of it.
 
 ### `prefix-and-default`
 
-Moving from @nuxtjs/i18n: it spells this mode with underscores (`prefix_and_default`); here it is
-kebab-case like `as-needed`, and the old spelling stops the build with a message naming this one.
+The mode is spelled in kebab-case like `as-needed`; the spelling with underscores (`prefix_and_default`) stops the build with a message naming this one.
 
 ```ts title="nuxt.config.ts"
 export default defineNuxtConfig({

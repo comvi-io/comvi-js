@@ -10,4 +10,4 @@ Domains, custom prefixes, `prefix-and-default` and the `Link` header.
 - `alternateLinks` from `@comvi/next/middleware` (and `/proxy`): `createMiddleware({ ...routing, use: [...routing.use, alternateLinks({ origin })] })` adds the `Link` header (absolute, `x-default`, no locale where the page is `false`) to every page the middleware serves; with domains `alternateLinks()`. The header is never built from `Host` or `X-Forwarded-Host` (`link_origin`).
 - An app that uses none of these ships none of their code.
 
-Coming from next-intl: `X-Forwarded-Host` is read only with `trustForwardedHost: true`; with domains the `Link` header and `getAlternates()` carry `x-default` (the top default's home); a cross-domain redirect carries the page's localized path in its first response.
+Note: `X-Forwarded-Host` is read only with `trustForwardedHost: true`; with domains the `Link` header and `getAlternates()` carry `x-default` (the top default's home); a cross-domain redirect carries the page's localized path in its first response.

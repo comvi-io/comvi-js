@@ -290,8 +290,12 @@ Whatever the order, the store's extension and the sites move together. Once the 
 this extension, sites on 0.5 to 0.7 lose in-context editing, since the extension does not drive
 them; until it does, the store's previous extension does not load the editor on 0.8 sites.
 
-**OPEN: the order of the Chrome Web Store and npm, and how current users are told, is the owner's
-decision, not made yet.** This checklist states no order until it is. The options:
+**Decided by the owner on 2026-12-07: npm first, then the Chrome Web Store (option a).** The
+order: publish 0.8.0 to npm; check that npm and jsDelivr serve the 0.8.0 editor; build the
+extension from the tree that has 0.8.0 (the build bakes the editor version in); check that zip in
+a browser; upload it and publish it in the store. Until the store publishes it, the editor does
+not work on 0.8 sites, and if the store rejects the build, 0.8.0 is `latest` without a working
+editor until a fixed build passes. The options that were considered:
 
 - **a.** npm publish, then the check, the upload, and the store's publication. The zip is checked
   before it is uploaded. Between npm and the store's publication the editor does not work on 0.8
@@ -308,7 +312,7 @@ decision, not made yet.** This checklist states no order until it is. The option
   extension release, because the build with the 0.8.0 editor needs a larger manifest version than
   the one uploaded.
 
-Also to decide: where current users are told (the popup, the release notes, the store
+Still to decide: where current users are told (the popup, the release notes, the store
 description).
 
 ## 5. After GA
