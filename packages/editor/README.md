@@ -18,6 +18,14 @@
   <a href="https://comvi.io/docs/i18n/plugins/in-context-editor">Documentation</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/editor">GitHub</a>
 </p>
 
+## What it does
+
+- **Edit in place.** Hold `Alt` (`Option` on macOS), click a translated element, and edit its key
+  in a modal ([Use it](#use-it)).
+- **Nothing to install in the app.** The app adds `devtools()` to its i18n instance; the Comvi
+  browser extension loads the editor ([Set up the app](#set-up-the-app)).
+- **No API key in the app.** The key stays in the extension.
+
 `@comvi/editor` is the in-context editor the Comvi browser extension puts on a page: a translator
 clicks text the app rendered through `t()` and edits it in place. Saves go to the
 [Comvi platform](https://comvi.io). The app does not install this package; it composes
