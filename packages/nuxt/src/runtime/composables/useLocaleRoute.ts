@@ -48,7 +48,9 @@ export function useLocaleRoute() {
     }
 
     try {
-      return router.resolve(path);
+      // vue-router resolves a path no page matches without throwing: no route either
+      const resolved = router.resolve(path);
+      return resolved.matched.length ? resolved : undefined;
     } catch {
       // Route might not exist in the router
       return undefined;

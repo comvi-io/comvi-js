@@ -230,8 +230,9 @@ export function useRouter() {
     forward: () => {},
     resolve: (to: any) => {
       if (routerResolveOverride) return routerResolveOverride(to);
+      // every path is a page here (one matched record)
       if (typeof to === "string") {
-        return { fullPath: to, path: to, href: to };
+        return { fullPath: to, path: to, href: to, matched: [{}] };
       }
 
       const basePath =
@@ -250,7 +251,7 @@ export function useRouter() {
 
       const fullPath = `${basePath}${queryStr}${hashStr}`;
 
-      return { fullPath, path: basePath, href: fullPath };
+      return { fullPath, path: basePath, href: fullPath, matched: [{}] };
     },
     currentRoute: useRoute(),
   };
@@ -372,6 +373,8 @@ export function resetMocks() {
     "_comviCookie",
     "_comviShown",
     "_comviLocaleParams",
+    "_comviLocaleBound",
+    "_comviLocale",
     "_comviTargetEnds",
     "_processingMiddleware",
     "isHydrating",

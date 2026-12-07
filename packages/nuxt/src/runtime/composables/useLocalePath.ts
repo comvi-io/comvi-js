@@ -194,7 +194,18 @@ export function useLocaleUrl() {
         offMapPath(router, route, targetLocale, now.values, settings, (n, l) =>
           routeNameIn(n, l, settings),
         );
-      if (typeof off === "string") return off && switchPath(off, targetLocale, settings);
+      if (typeof off === "string") {
+        if (!off) return "";
+        // the target's own query and fragment
+        const q = typeof path === "string" ? path.search(/[?#]/) : -1;
+        return switchPath(
+          typeof path === "string"
+            ? off + (q < 0 ? "" : path.slice(q))
+            : appendQueryAndHash(off, path),
+          targetLocale,
+          settings,
+        );
+      }
     }
 
     // A named route: the route of the same page in the target locale (the module's name

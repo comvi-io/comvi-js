@@ -526,7 +526,7 @@ describe("nuxt module setup", () => {
   describe("cloned aliases and redirects", () => {
     const localizedPages = async (
       pages: NuxtPage[],
-      localePrefix: "always" | "as-needed" = "as-needed",
+      localePrefix: "always" | "as-needed" | "prefix-and-default" = "as-needed",
     ) => {
       const moduleDefinition = await importModule();
       const nuxt = createNuxtStub();
@@ -628,6 +628,43 @@ describe("nuxt module setup", () => {
         query: { a: "1" },
       });
     });
+
+    it.each(["always", "as-needed", "prefix-and-default"] as const)(
+      "keeps the query and fragment of a redirect while re-prefixing its path (%s)",
+      async (mode) => {
+        const targets = [
+          "/de?plan=pro#billing",
+          "/de?plan=pro",
+          "/de#billing",
+          "/?plan=pro",
+          "/de/pricing?plan=pro#billing",
+          "/pricing#billing",
+        ];
+        const pages = await localizedPages(
+          [
+            ...targets.map((redirect, i) => ({ name: `s${i}`, path: `/s${i}`, redirect })),
+            { name: "object", path: "/object", redirect: { path: "/de?plan=pro#billing" } },
+          ],
+          mode,
+        );
+
+        for (const locale of ["en", "de"]) {
+          const clone = (name: string) => byName(pages, `${name}___${locale}`);
+          // as-needed clones only the prefixed locale
+          if (!clone("s0")) continue;
+          expect(targets.map((_, i) => clone(`s${i}`)?.redirect)).toEqual([
+            `/${locale}?plan=pro#billing`,
+            `/${locale}?plan=pro`,
+            `/${locale}#billing`,
+            `/${locale}?plan=pro`,
+            `/${locale}/pricing?plan=pro#billing`,
+            `/${locale}/pricing#billing`,
+          ]);
+          expect(clone("object")?.redirect).toEqual({ path: `/${locale}?plan=pro#billing` });
+        }
+        expect(byName(pages, "s0___de")).toBeDefined();
+      },
+    );
 
     it("leaves an external string redirect alone", async () => {
       const pages = await localizedPages([
