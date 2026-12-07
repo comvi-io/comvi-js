@@ -25,6 +25,11 @@
  *     example installed is missing from `BROWSER_UNCOVERED`. Its only effect
  *     on publishing is its exit status.
  *
+ *   coverage (local; `pnpm check:browser-coverage`, a step of `pnpm test:release`)
+ *     the same check as `verify`'s last one, on the reports `examples:e2e:all`
+ *     just wrote (both modes), with the tarballs they tested as the candidates:
+ *     a stale `BROWSER_UNCOVERED` fails the local release gate, not `verify`.
+ *
  *   publish (id-token: write [+ contents: write for GA tags]; no install,
  *            no build; downloads PACK's artifact, never verify's)
  *     1. SHA256SUMS must hash to pack's `sums`; every listed file must be
@@ -79,6 +84,7 @@
  *
  *   node scripts/publish-candidate.mjs pack    --dir <dir>
  *   node scripts/publish-candidate.mjs verify  --dir <dir>
+ *   node scripts/publish-candidate.mjs coverage
  *   node scripts/publish-candidate.mjs publish --dir <dir> --expect-sums <sha256>
  *                                      [--tag latest|next] [--git-tag]
  *                                      [--push-tags] [--dry-run]
@@ -99,14 +105,14 @@ import {
 import { fileDigest, tarballName } from "./examples-e2e/lib.mjs";
 import { packedManifest } from "./examples-e2e/candidate-registry.mjs";
 
-const COMMANDS = ["pack", "verify", "publish"];
+const COMMANDS = ["pack", "verify", "coverage", "publish"];
 /** The files a candidate directory may hold besides its tarballs. */
 const BOOKKEEPING = new Set(["SHA256SUMS", "pending.json"]);
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
   if (!COMMANDS.includes(command)) {
-    throw new Error("usage: publish-candidate.mjs pack|verify|publish --dir <dir> […]");
+    throw new Error("usage: publish-candidate.mjs pack|verify|coverage|publish --dir <dir> […]");
   }
   const options = {
     command,
@@ -132,7 +138,7 @@ export function parseArgs(argv) {
     else if (arg === "--dry-run" && command === "publish") options.dryRun = true;
     else throw new Error(`unknown argument for ${command}: ${arg}`);
   }
-  if (!options.dir) throw new Error("--dir is required");
+  if (!options.dir && command !== "coverage") throw new Error("--dir is required");
   if (!/^[a-z][a-z0-9-]*$/.test(options.tag)) throw new Error(`not a dist-tag: ${options.tag}`);
   if (command === "publish" && !/^[0-9a-f]{64}$/.test(options.expectSums ?? "")) {
     throw new Error("publish needs --expect-sums <sha256 of SHA256SUMS>, from the pack job");
@@ -710,13 +716,37 @@ function verify(options) {
       return 1;
     }
   }
-  const reports = ["report.json", "report-cdn.json"].map((file) =>
+  return browserCoverage(
+    candidatesFromSums(dir, recorded).map((pkg) => pkg.name),
+    examplesReports(),
+  );
+}
+
+/** The reports of the last `examples:e2e` run in both modes (local catalogs, the CDN). */
+function examplesReports() {
+  return ["report.json", "report-cdn.json"].map((file) =>
     JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "test-results", "examples-e2e", file), "utf8")),
   );
-  const { uncovered, stale } = coverageGaps(
-    candidatesFromSums(dir, recorded).map((pkg) => pkg.name),
-    reports,
+}
+
+/**
+ * The candidates of a local run: the packages whose tarballs the two reports tested. Reports
+ * of two modes that tested other tarballs are of two runs: refused.
+ */
+export function testedPackages(reports) {
+  const [a, b] = reports.map((r) =>
+    JSON.stringify(r.tarballs.map(({ name, sha256 }) => [name, sha256]).sort()),
   );
+  if (a !== b)
+    throw new Error(
+      "the two examples:e2e reports tested different tarballs: run `pnpm examples:e2e:all` again",
+    );
+  return reports[0].tarballs.map((t) => t.name).sort();
+}
+
+/** `verify`'s coverage check (`coverageGaps`) with its messages: 1 on a gap, else 0. */
+function browserCoverage(candidates, reports) {
+  const { uncovered, stale } = coverageGaps(candidates, reports);
   for (const [name, reason] of Object.entries(BROWSER_UNCOVERED)) {
     if (!stale.includes(name)) console.log(`no browser check, by design: ${name} (${reason})`);
   }
@@ -733,6 +763,11 @@ function verify(options) {
     );
   }
   return uncovered.length > 0 || stale.length > 0 ? 1 : 0;
+}
+
+function coverage() {
+  const reports = examplesReports();
+  return browserCoverage(testedPackages(reports), reports);
 }
 
 function publish(options) {
@@ -1048,7 +1083,7 @@ function publish(options) {
 if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    process.exitCode = { pack, verify, publish }[options.command](options);
+    process.exitCode = { pack, verify, coverage, publish }[options.command](options);
   } catch (error) {
     console.error(`publish-candidate: ${error.message}`);
     process.exitCode = 1;

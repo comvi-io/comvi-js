@@ -38,6 +38,7 @@
     "check:public-wording": "node scripts/public-wording/check.mjs",
     "examples:e2e": "node scripts/examples-e2e/run.mjs",
     "examples:e2e:all": "node scripts/examples-e2e/run.mjs && node scripts/examples-e2e/run.mjs --cdn --no-build --no-pack",
+    "check:browser-coverage": "node scripts/publish-candidate.mjs coverage",
     "test-apps:smoke": "node scripts/test-apps-smoke/run.mjs",
     "check:next-readme-setup": "node scripts/next-readme-setup/run.mjs",
     "examples:sync-locales": "node scripts/examples-sync-locales.mjs",

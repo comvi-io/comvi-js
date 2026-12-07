@@ -72,8 +72,15 @@ export const GATES = [
   { script: "test-apps:smoke" },
 ];
 
-/** After the stands: the examples in both modes (local catalogs, then the CDN), the last gate. */
+/** After the stands: the examples in both modes (local catalogs, then the CDN). */
 export const LAST = { script: "examples:e2e:all" };
+
+/**
+ * Then, the last gate, on the two reports the examples just wrote: every package they tested is
+ * installed by an example or listed in `BROWSER_UNCOVERED`, and no entry there is stale (the
+ * check the Release workflow's `verify` runs before it publishes).
+ */
+export const COVERAGE = { script: "check:browser-coverage" };
 
 /** The root scripts that check something by their name: each is a gate or says why not. */
 export const RELEASE_NET =
@@ -135,6 +142,7 @@ export function plan({ node22, www } = {}) {
     env: { PATH: `${node22}${path.delimiter}${process.env.PATH ?? ""}` },
   });
   steps.push({ ...LAST, args: [], node: "current", env: {} });
+  steps.push({ ...COVERAGE, args: [], node: "current", env: {} });
   return steps;
 }
 
