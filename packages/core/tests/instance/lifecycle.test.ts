@@ -264,6 +264,32 @@ describe("plugins", () => {
     expect(log).toEqual(["setup a", "down a"]);
   });
 
+  it("an async setup (JS or a cast) throws at createI18n(), naming the plugin; earlier ones are torn down", async () => {
+    vi.useFakeTimers();
+    try {
+      const log: string[] = [];
+      const async = { name: "async", setup: async () => () => log.push("down async") };
+      expect(() =>
+        createI18n({
+          locale: "en",
+          messages: { en: {} },
+          plugins: [plugin("a", log), async as unknown as Plugin, plugin("c", log)],
+        }),
+      ).toThrow(
+        new TypeError(
+          '[@comvi/core] plugin "async": setup() returned a promise; it must return the teardown function (or nothing) synchronously',
+        ),
+      );
+      // The promise is not a teardown: tearing down calls nothing on it, so nothing is
+      // rethrown later.
+      expect(() => vi.runAllTimers()).not.toThrow();
+      await Promise.resolve();
+      expect(log).toEqual(["setup a", "down a"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a plugin that switches the locale in setup loads that locale only", async () => {
     const { load, loaded } = tableLoader({ "de:default": { a: "A-de" } });
     const i18n = createI18n({
