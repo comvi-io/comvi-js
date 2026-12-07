@@ -22,11 +22,11 @@
 ## Why use it
 
 - **A wrong translation key does not compile.** `comvi typegen` reads your JSON files and writes
-  the types that check every key and every value `t()` gets. No account needed.
+  the types that check every key and every value `t()` gets, with no account.
 - **A missing translation shows up before your users see it.** `comvi check` compares each
-  language with the source one and lists what is missing or incomplete. No account needed.
-- **Translators work in Comvi, you work in files.** With a Comvi project, `comvi pull` brings
-  their translations into your JSON files and `comvi push` sends your new keys to them.
+  language with the source one and lists what is missing or incomplete. It needs no account either.
+- **Your translators can work in Comvi.** With a Comvi project, `comvi pull` brings their
+  translations into your JSON files and `comvi push` sends them your new keys.
 
 ## Install
 
@@ -116,7 +116,7 @@ It exits with code `1`, so a script that runs it stops there.
 
 ## With a Comvi project
 
-An API key of the project is all the CLI needs; the key selects the project:
+The CLI finds the project from its API key:
 
 ```bash title="Terminal"
 export COMVI_API_KEY=comvi_xxxxxxxxxxxxxxxx
@@ -139,17 +139,14 @@ npx comvi pull   # the project's translations come back into src/locales
 
 ## When you need more
 
-| You want to                                                        | You use                                 | Guide                                                  |
-| ------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------ |
-| Regenerate the types every time a catalog changes                  | `comvi typegen --watch`                 | [comvi typegen](https://comvi.io/docs/cli/typegen)     |
-| Fail a build when the types on disk are out of date                | `comvi typegen --check`                 | [comvi typegen](https://comvi.io/docs/cli/typegen)     |
-| Fail on warnings too, or keep the report as JSON                   | `comvi check --strict`, `--format json` | [comvi check](https://comvi.io/docs/cli/check)         |
-| Pull or push only some languages                                   | `--locale en,uk`                        | [comvi pull](https://comvi.io/docs/cli/pull)           |
-| Choose what happens when a pushed value differs from the project's | `comvi push --force-mode`               | [comvi push](https://comvi.io/docs/cli/push)           |
-| Fill the missing translations with machine translation             | `comvi translate`                       | [comvi translate](https://comvi.io/docs/cli/translate) |
-| Keep the key in `.env`, or point the CLI at your own server        | `COMVI_API_KEY`, `COMVI_API_BASE_URL`   | [Comvi CLI](https://comvi.io/docs/cli)                 |
-| Set paths, file layout and the source language once                | `.comvirc.json`                         | [Comvi CLI](https://comvi.io/docs/cli)                 |
-| Act on the exit code in a script                                   | codes `0` to `4`                        | [Comvi CLI](https://comvi.io/docs/cli)                 |
+| You want to                                                                     | You use                                    | Guide                                                  |
+| ------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| Regenerate the types on every change, or fail a build when they are out of date | `comvi typegen --watch` and `--check`      | [comvi typegen](https://comvi.io/docs/cli/typegen)     |
+| Fail on warnings too, or keep the report as JSON                                | `comvi check --strict` and `--format json` | [comvi check](https://comvi.io/docs/cli/check)         |
+| Pull only some languages                                                        | `comvi pull --locale`                      | [comvi pull](https://comvi.io/docs/cli/pull)           |
+| Choose what happens when a pushed value differs from the project's              | `comvi push --force-mode`                  | [comvi push](https://comvi.io/docs/cli/push)           |
+| Fill the missing translations with machine translation                          | `comvi translate`                          | [comvi translate](https://comvi.io/docs/cli/translate) |
+| Keep the key in `.env`, set paths once, or act on the exit code in a script     | `.comvirc.json` and `COMVI_API_KEY`        | [Comvi CLI](https://comvi.io/docs/cli)                 |
 
 ## Read next
 
