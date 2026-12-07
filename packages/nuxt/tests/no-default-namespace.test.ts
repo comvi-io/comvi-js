@@ -4,7 +4,7 @@
  * loader is never asked for `default`.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createApp, defineComponent, h, type App } from "vue";
+import { createApp, defineComponent, h, nextTick, type App } from "vue";
 import type { Loader } from "@comvi/core";
 import type { VueI18n } from "@comvi/vue";
 import * as nuxtAppMocks from "./mocks/nuxt-app";
@@ -76,4 +76,59 @@ it("useLocalePath, useSwitchLocalePath, useLocaleHead and <NuxtLinkLocale> load 
   expect(host.textContent).toContain("/de/contact");
   expect(calls).toEqual(["en:common"]);
   expect(errors).toEqual([]);
+});
+
+/** The plugin on a fresh app with `root` mounted; its instance. */
+async function withPlugin(root: Parameters<typeof createApp>[0]) {
+  setComviOptions({ messages: { en: { hi: "Hi" }, de: { hi: "Hallo" } } });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  app = createApp(root);
+  const nuxtApp = Object.assign(nuxtAppMocks.useNuxtApp(), {
+    vueApp: app,
+    payload: {},
+    hook: vi.fn(),
+  });
+  const plugin = (await import("../src/runtime/plugin")).default;
+  const { provide } = (await plugin.setup(nuxtApp as never)) as { provide: { i18n: VueI18n } };
+  setMockI18n(provide.i18n);
+  app.mount(host);
+  return { i18n: provide.i18n, href: () => host.querySelector("a")?.getAttribute("href") };
+}
+
+const Link = defineComponent({
+  setup: () => () => h(NuxtLinkLocale, { to: "/contact", locale: "de" }, () => "Kontakt"),
+});
+
+it("a link follows the locale on screen after setLocale()", async () => {
+  nuxtAppMocks.mockRuntimeConfig.public.comvi.localePrefix = "never";
+  const { i18n, href } = await withPlugin(Link);
+  // a link to another locale is a named switch: its prefix
+  expect(href()).toBe("/de/contact");
+  await i18n.setLocale("de");
+  await nextTick();
+  expect(href()).toBe("/contact");
+});
+
+it("a link follows the locale on screen after a navigation", async () => {
+  const { href } = await withPlugin(
+    defineComponent({ setup: () => () => h(NuxtLinkLocale, { to: "/contact" }, () => "Contact") }),
+  );
+  expect(href()).toBe("/contact");
+  const middleware = (await import("../src/runtime/middleware/i18n.global")).default as (
+    to: unknown,
+  ) => Promise<unknown>;
+  await middleware({ path: "/de/about", fullPath: "/de/about", query: {} });
+  await nextTick();
+  expect(href()).toBe("/de/contact");
+  expect(nuxtAppMocks.useNuxtApp().$i18n.locale).toBe("de");
+});
+
+it("development: a routing helper before the Comvi plugin names the cause", () => {
+  vi.stubGlobal("__COMVI_TEST_DEV__", true);
+  try {
+    expect(() => useLocalePath()).toThrow(/^\[@comvi\/nuxt\] .*plugin/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

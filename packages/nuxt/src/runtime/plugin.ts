@@ -17,6 +17,7 @@ import { track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
+import type { LocaleOnApp } from "./utils/locale";
 import { hasPrefixes } from "./_vendor/locale-routing";
 import { isExternalTarget } from "./utils/locale-path";
 import { useSwitchPath } from "./composables/useSwitchLocalePath";
@@ -122,7 +123,7 @@ export default defineNuxtPlugin({
     // The binding's own reactive slices of the instance (no hold outside a component).
     const { locale: current } = nuxtApp.vueApp.runWithContext(() => useI18n());
     // the routing helpers' locale (`useLocale()`): a component's `useI18n()` would hold `default`
-    (nuxtApp as unknown as { _comviLocale: typeof current })._comviLocale = current;
+    (nuxtApp as unknown as LocaleOnApp)._comviLocale = current;
 
     // Registered before the first `await`, while the plugin still runs inside the Nuxt
     // app context `useHead` needs.
