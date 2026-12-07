@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
@@ -11,19 +11,17 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://deno.bundlejs.com/badge?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D" alt="Bundle size"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/vanilla">Vanilla guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/core">GitHub</a>
+</p>
 
-`@comvi/core` is the i18n instance every Comvi binding builds on: it holds the catalogs and the
-current locale, and `t()` renders ICU messages from them. Use it on its own in a server script, a
-static site or Web Components. With a framework, install the framework's package instead
-(`@comvi/react`, `@comvi/vue`, `@comvi/solid`, `@comvi/svelte`, `@comvi/next`, `@comvi/nuxt`): it
-brings this one at its own version and re-exports what an app needs. Coming from 0.7: see
-[MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+Use it on its own in a server script, a static site or Web Components. With a framework, install
+the framework's package instead (`@comvi/react`, `@comvi/vue`, `@comvi/solid`, `@comvi/svelte`,
+`@comvi/next`, `@comvi/nuxt`): it brings this one at its own version and re-exports what an app
+needs.
 
 ## Install
 
@@ -31,10 +29,6 @@ brings this one at its own version and re-exports what an app needs. Coming from
 npm install @comvi/core
 # Node 22 or newer. ESM only. No dependencies.
 ```
-
-`@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`
-nothing fails at import: an error that names both versions is thrown when an instance created by
-one copy reaches code of the other (a binding, or `@comvi/core/format`).
 
 ## Create the i18n instance
 
@@ -64,6 +58,19 @@ locale or its fallback locales renders the key. `onError` receives `missing_key`
 catalog of its namespace is in place and, with a `loader`, no catalog the read looks in is still
 loading or was never requested ([Errors](https://comvi.io/docs/i18n/errors)). Without a `loader`
 the instance makes no request.
+
+## What it does
+
+- [ICU messages](#write-messages): `plural`, `selectordinal`, `select` and tags, with nothing to
+  enable.
+- [Formatters](#write-messages) for numbers, currency, dates, relative time and lists, from
+  `@comvi/core/format`.
+- [A locale switch](#switch-the-locale) that keeps the current locale on screen until the new one
+  is loaded.
+- [Catalogs loaded on demand](#load-catalogs), and [from a server or CDN](#load-from-a-server-or-cdn)
+  with `cdn(base)`.
+- [Browser locale detection](#subpaths) with `detect()` and `persist()`, and `handover(i18n)` for a
+  server render.
 
 ## Write messages
 
@@ -257,6 +264,17 @@ A plugin is `{ name, setup(i18n) }`, and `setup` may return its teardown. A bind
 up after the instance exists and tear it down without destroying it, then call `setup` again on the
 same instance (`@comvi/next` does on React Strict Mode and `<Activity>`), so a plugin keeps its
 state per `setup` call and its teardown undoes everything that call did.
+
+## Notes
+
+`@comvi/core` is the i18n instance every Comvi binding builds on: it holds the catalogs and the
+current locale, and `t()` renders ICU messages from them.
+
+`@comvi/core` and every binding in an app must be on one version. With two copies of `@comvi/core`
+nothing fails at import: an error that names both versions is thrown when an instance created by
+one copy reaches code of the other (a binding, or `@comvi/core/format`).
+
+Coming from 0.7: see [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Read next
 
