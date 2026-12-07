@@ -90,7 +90,7 @@ the language, and everything rendered with `t()` followed.
 
 `locale` is a Solid accessor: call it, `locale()`.
 
-The next four sections build on this app, one step each. For a larger app with a router, see
+A larger app, with a router, is in
 [examples/solid](https://github.com/comvi-io/comvi-js/tree/main/examples/solid).
 
 ## Move the messages to JSON files
@@ -144,7 +144,7 @@ export default defineConfig({
 });
 ```
 
-For the catalogs above it writes `src/types/i18n.d.ts`:
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=solid-typed
@@ -180,8 +180,8 @@ Your editor underlines it, and `tsc -b` reports:
 src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
-Correct the key and the error is gone. A call that leaves out `name` does not compile either.
-Setup details are in [Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
+A call that leaves out `name` fails the same way. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
 
 ## A link or bold text inside a sentence
 
@@ -219,13 +219,11 @@ export function Terms() {
 }
 ```
 
-It renders:
+Put `<Terms />` in `App.tsx`. It renders:
 
 ```html
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
-
-A translator can move the link to another place in the sentence. The HTML stays in your component.
 
 ## Plurals
 
@@ -255,13 +253,10 @@ each count:
 | English                | 1 item  | 3 items  | 5 items   | 21 items |
 | Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
 
-The library picks the form by the rules of the language, so your code passes only the number.
-[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
-values such as `=0`.
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
 
 ## When the app grows
-
-The guides on the docs site continue from here, each with its code:
 
 | You want to                                                       | You use                                                  | Guide                                                                          |
 | ----------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -278,9 +273,9 @@ The [Solid guide](https://comvi.io/docs/i18n/solid) starts where this page ends.
 
 ## Read next
 
-- The [API reference](https://comvi.io/docs/i18n/api/solid) of `createI18n()`, `<I18nProvider>`, `useI18n()` and `<T>`.
-- [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do.
-- Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+[API reference](https://comvi.io/docs/i18n/api/solid) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 
