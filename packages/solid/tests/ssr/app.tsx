@@ -14,6 +14,9 @@ export const Global = () => {
   return <p>{isReady() ? (t("hi") as string) : isFetching() ? "loading" : "unavailable"}</p>;
 };
 
+/** A page that reads its own namespace only. */
+export const Shop = () => <p>{useI18n("shop").t("title") as string}</p>;
+
 /** A component with keys after its useI18n: a server-only id would shift them. */
 export const Keyed = () => {
   const { t } = useI18n("account");

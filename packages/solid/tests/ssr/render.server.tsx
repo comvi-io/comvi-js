@@ -15,6 +15,7 @@ import {
   Page,
   Price,
   Provide,
+  Shop,
 } from "./app";
 
 const views: Record<string, (q: Record<string, string>) => JSX.Element> = {
@@ -28,6 +29,7 @@ const views: Record<string, (q: Record<string, string>) => JSX.Element> = {
   lines: (q) => <Lines k={q.k!} />,
   node: () => <Node />,
   price: () => <Price />,
+  shop: () => <Shop />,
 };
 
 /** `renderToString` under a provider: nothing waits. */

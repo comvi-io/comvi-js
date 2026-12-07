@@ -5,7 +5,7 @@
  * first load does; a `setLocale()` of the app before the first paint overtakes the plugin's
  * switch and ends that wait: the gate then opens by its ordinary rule.
  */
-import { createEffect } from "solid-js";
+import { createEffect, createSignal, onCleanup, type JSX } from "solid-js";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { detect, I18nProvider, useI18n } from "../src";
@@ -103,5 +103,88 @@ describe("<I18nProvider loading> with detect() and a loader", () => {
       </I18nProvider>
     ));
     expect(container.textContent).toBe("en:hi");
+  });
+});
+
+describe("<I18nProvider loading> whose component calls useI18n()", () => {
+  /** A loading component that translates its own text; counts how often it is created. */
+  const spinner = () => {
+    let created = 0;
+    let disposed = 0;
+    const Spinner = () => {
+      created++;
+      onCleanup(() => disposed++);
+      const { t } = useI18n();
+      return <i>{t("wait") as string}</i>;
+    };
+    return { Spinner, created: () => created, disposed: () => disposed };
+  };
+
+  it("is never created when every catalog is inline: the children render, nothing throws", () => {
+    const { i18n } = make({ locale: "en", catalogs: { default: { en: { hi: "Hello" } } } });
+    const s = spinner();
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={<s.Spinner />}>
+        <p>{useI18n().t("hi") as string}</p>
+      </I18nProvider>
+    ));
+    expect([container.textContent, s.created()]).toEqual(["Hello", 0]);
+  });
+
+  it("renders inside the provider while a load holds the first paint, in the catalog on screen", async () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["uk"]);
+    const l = manualLoader(TABLE);
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "en",
+      catalogs: { default: { en: { hi: "Hello", wait: "Loading" } } },
+      loader: l.load,
+      plugins: [detect({ locales: ["en", "uk"], order: ["navigator"] })],
+    });
+    const s = spinner();
+    const Text = () => <p>{useI18n().t("hi") as string}</p>;
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={<s.Spinner />}>
+        <Text />
+      </I18nProvider>
+    ));
+    expect([container.textContent, s.created(), s.disposed()]).toEqual(["Loading", 1, 0]);
+    await l.answer("uk:default");
+    expect([container.textContent, s.created(), s.disposed()]).toEqual(["Привіт", 1, 1]);
+  });
+
+  it("never shuts again once painted: a loading set later, while a load is pending, does not show", async () => {
+    const l = manualLoader({ "en:default": { hi: "Hello" } });
+    const { i18n } = make({ locale: "en", loader: l.load });
+    const [loading, setLoading] = createSignal<JSX.Element>();
+    const Text = () => <p>{useI18n().t("hi") as string}</p>;
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={loading()}>
+        <Text />
+      </I18nProvider>
+    ));
+    const seen = [container.textContent];
+    setLoading("wait");
+    seen.push(container.textContent);
+    await l.answer("en:default");
+    expect([...seen, container.textContent]).toEqual(["hi", "hi", "Hello"]);
+  });
+
+  it("never shuts again once painted: loading set, unset (the children paint), set again", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", loader: l.load });
+    const [loading, setLoading] = createSignal<JSX.Element>("A");
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n} loading={loading()}>
+        <p>kid</p>
+      </I18nProvider>
+    ));
+    const seen = [container.textContent];
+    setLoading(undefined);
+    seen.push(container.textContent);
+    setLoading("B");
+    seen.push(container.textContent);
+    await l.answer("en:default");
+    expect([...seen, container.textContent]).toEqual(["A", "kid", "kid", "kid"]);
   });
 });

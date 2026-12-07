@@ -53,3 +53,60 @@ it("9: default inline, nav in flight: the server waits for nav, the browser hydr
   expect([container.textContent, errors, l.requested]).toEqual(["Hi", [], []]);
   dispose();
 });
+
+it("a server render waits for its own namespace only, not for an unrelated load in flight", async () => {
+  const l = manualLoader();
+  const { i18n } = make({ locale: "en", timeZone: "UTC", messages: { en: {} }, loader: l.load });
+  await i18n.ready;
+  const help = i18n.load("help"); // a prefetch nothing on this page reads
+  let html: string | undefined;
+  const page = server.page(i18n, "shop").then((v) => void (html = v));
+  await tick();
+  await l.answer("en:shop", { title: "Store" });
+  await tick();
+  await tick();
+  expect([html, l.requested.includes("en:help")]).toEqual([
+    '<p data-hk="00000000">Store</p>',
+    true,
+  ]);
+  await l.answer("en:help");
+  await Promise.all([help, page]);
+  i18n.destroy();
+});
+
+it("a server render waiting on its namespace ends when the instance is destroyed", async () => {
+  const l = manualLoader();
+  const { i18n } = make({ locale: "en", timeZone: "UTC", messages: { en: {} }, loader: l.load });
+  await i18n.ready;
+  let html: string | undefined;
+  const page = server.page(i18n, "shop").then((v) => void (html = v));
+  await tick();
+  i18n.destroy();
+  await page;
+  expect(html).toBe('<p data-hk="00000000">title</p>');
+});
+
+it("a server render's wait that i18n.ready ends leaves no listener on the instance", async () => {
+  const l = manualLoader();
+  const { i18n } = make({
+    locale: "en",
+    timeZone: "UTC",
+    messages: { en: {}, de: {} },
+    loader: l.load,
+  });
+  await i18n.ready;
+  let live = 0;
+  const on = i18n.on;
+  i18n.on = (f) => {
+    live++;
+    const off = on(f);
+    return () => (live--, off());
+  };
+  const page = server.page(i18n, "shop");
+  await tick();
+  // A switch aborts en:shop, the flight the wait's i18n.ready covered; de:shop still loads.
+  void i18n.setLocale("de");
+  await page;
+  expect([live, l.requested.includes("de:shop")]).toEqual([0, true]);
+  i18n.destroy();
+});
