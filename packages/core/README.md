@@ -22,10 +22,8 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/vanilla">Vanilla guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/core">GitHub</a>
 </p>
 
-Use it on its own in a server script, a static site or Web Components. With a framework, install
-the framework's package instead (`@comvi/react`, `@comvi/vue`, `@comvi/solid`, `@comvi/svelte`,
-`@comvi/next`, `@comvi/nuxt`): it brings this one at its own version and re-exports what an app
-needs.
+With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@comvi/svelte`,
+`@comvi/solid`, `@comvi/next` or `@comvi/nuxt`.
 
 ## Why use it
 
@@ -41,8 +39,8 @@ needs.
 - **Plurals come out right in every language.** You pass a number; the message and the
   language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
-- **Money and dates come out in the language on screen.** One call formats them for the locale:
-  "$9.50" in English, "9,50 USD" in Ukrainian
+- **Prices and dates follow the locale.** The same call gives "$9.50" in English and "9,50 USD"
+  in Ukrainian
   ([Numbers, money and dates](#numbers-money-and-dates)).
 - **It is small.** 5.27 KB min+gzip for `createI18n()` and `t()`, plurals included, with no
   dependencies.
@@ -87,7 +85,7 @@ i18n.on(render);
 The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
 the language, and `i18n.on()` ran `render()` again.
 
-The next four sections build on this app, one step each. For a larger app, see
+A larger app is in
 [examples/vanilla](https://github.com/comvi-io/comvi-js/tree/main/examples/vanilla).
 
 ## Move the messages to JSON files
@@ -130,7 +128,7 @@ export default defineConfig({
 });
 ```
 
-For the catalogs above it writes `src/types/i18n.d.ts`:
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=core-typed
@@ -163,8 +161,8 @@ Your editor underlines it, and `tsc` reports:
 src/greeting.ts(4,32): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
-Correct the key and the error is gone. A call that leaves out `name` does not compile either.
-Setup details are in [Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
+A call that leaves out `name` fails the same way. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
 
 ## Plurals
 
@@ -191,9 +189,8 @@ A message can choose its wording by a number. Add a `cart` message to each catal
 | English                | 1 item  | 3 items  | 5 items   | 21 items |
 | Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
 
-The library picks the form by the rules of the language, so your code passes only the number.
-[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
-values such as `=0`.
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
 
 ## Numbers, money and dates
 
@@ -223,13 +220,10 @@ The paragraph reads:
 | English   | $9.50 · December 8  |
 | Ukrainian | 9,50 USD · 8 грудня |
 
-The same code gives each language its own decimal mark, currency position and month name.
-[Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting) has numbers, date
-ranges, relative time and lists.
+Numbers, date ranges, relative time and lists are in
+[Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting).
 
 ## When the app grows
-
-The guides on the docs site continue from here, each with its code:
 
 | You want to                                               | You use                                                      | Guide                                                                          |
 | --------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -245,9 +239,9 @@ The [Vanilla guide](https://comvi.io/docs/i18n/vanilla) starts where this page e
 
 ## Read next
 
-- The [API reference](https://comvi.io/docs/i18n/api/core) of `createI18n()` and the i18n instance.
-- [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do.
-- Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+[API reference](https://comvi.io/docs/i18n/api/core) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 
