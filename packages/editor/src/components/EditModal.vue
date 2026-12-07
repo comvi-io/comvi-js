@@ -303,7 +303,7 @@ function handleInteractOutside(event: Event) {
         <Button class="w-full" @click="isOpenInternal = false"> Close </Button>
       </div>
 
-      <div v-else class="flex flex-col h-[90vh] max-h-[90vh]">
+      <div v-else class="flex flex-col h-[90vh] max-h-[90vh] min-w-0">
         <DialogHeader>
           <ModalHeader
             :translation-key="translationKey"

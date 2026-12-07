@@ -43,3 +43,17 @@ describe("ModalHeader key line", () => {
     );
   });
 });
+
+// A long key or namespace is cut with an ellipsis so the header's controls stay on screen; the
+// whole name is still one hover away.
+describe("ModalHeader long names", () => {
+  it("the key and the namespace carry their full text as a title", () => {
+    const key = "checkout.summary.".repeat(8) + "total";
+    const wrapper = header(key, "marketing-landing-pages-2026");
+
+    expect({
+      key: wrapper.find("code").attributes("title"),
+      namespace: wrapper.find("p > span > span:last-of-type").attributes("title"),
+    }).toEqual({ key, namespace: "marketing-landing-pages-2026" });
+  });
+});

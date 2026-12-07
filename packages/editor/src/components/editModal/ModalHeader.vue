@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { THEME_INJECTION_KEY } from "@/composables/useTheme";
+import { DEFAULT_NS } from "@/constants";
 import type { Language } from "@/types";
 
 const props = defineProps<{
@@ -72,11 +73,12 @@ const theme = inject(THEME_INJECTION_KEY);
 
 <template>
   <div class="flex items-center justify-between p-4 border-b sticky top-0 z-20 bg-background">
-    <div class="flex items-center gap-3">
+    <!-- min-w-0 lets a long key shrink here instead of pushing the controls off screen. -->
+    <div class="flex items-center gap-3 min-w-0">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 32 32"
-        class="h-8 w-8 text-foreground"
+        class="h-8 w-8 shrink-0 text-foreground"
         fill="none"
         aria-label="Comvi"
       >
@@ -86,25 +88,27 @@ const theme = inject(THEME_INJECTION_KEY);
         <path d="M28 21v7h-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
         <rect x="13" y="13" width="6" height="6" fill="#D97706" />
       </svg>
-      <div>
+      <div class="min-w-0">
         <DialogTitle class="text-base font-semibold">Translation Editor</DialogTitle>
         <DialogDescription class="text-sm">
           <!-- Its own direction on a right-to-left page: "Key:" stays before the key. -->
-          <span class="inline-flex items-center gap-1.5" dir="ltr">
-            <span class="text-muted-foreground">Key:</span>
+          <span class="inline-flex max-w-full items-center gap-1.5" dir="ltr">
+            <span class="shrink-0 text-muted-foreground">Key:</span>
             <code
-              class="bg-surface-2 border border-line-2 text-foreground px-1.5 py-0.5 font-mono text-xs"
+              class="truncate bg-surface-2 border border-line-2 text-foreground px-1.5 py-0.5 font-mono text-xs"
+              :title="String(translationKey.value)"
               >{{ translationKey }}</code
             >
             <!-- Unnamed when default, as in the hover label and the key picker. -->
             <span
-              v-if="translationNamespace.value && translationNamespace.value !== 'default'"
-              class="text-muted-foreground"
+              v-if="translationNamespace.value && translationNamespace.value !== DEFAULT_NS"
+              class="truncate text-muted-foreground"
+              :title="translationNamespace.value"
               >({{ translationNamespace }})</span
             >
             <button
               tabindex="-1"
-              class="inline-flex items-center justify-center h-5 w-5 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              class="inline-flex shrink-0 items-center justify-center h-5 w-5 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Copy key"
               @click="copyKey"
             >
@@ -116,7 +120,7 @@ const theme = inject(THEME_INJECTION_KEY);
       </div>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <Button
         v-if="theme"
         variant="outline"

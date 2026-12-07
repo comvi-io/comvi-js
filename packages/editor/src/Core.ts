@@ -7,7 +7,7 @@ import { Collector } from "./collector/Collector";
 import type { TranslationSystemOptions, TranslationSystemInnerOptions } from "./types";
 import type { NodeData } from "./types/translation";
 import type { Session, Target } from "./adapter";
-import { TAG_ATTRIBUTES } from "./constants";
+import { DEFAULT_NS, TAG_ATTRIBUTES } from "./constants";
 
 type EditModalModule = typeof import("./EditModal");
 type KeySelectorModule = typeof import("./KeySelector");
@@ -132,7 +132,7 @@ export class Core {
               if (!this.stopped && picked)
                 showModal(selectedKey, selectedNs, this.instanceId, picked.to);
             },
-            "default",
+            DEFAULT_NS,
             this.instanceId,
           );
         })
@@ -172,7 +172,7 @@ export class Core {
       debug: options?.debug,
       highlightStyle: options?.highlightStyle,
       // A frame names its namespace as core looked it up: `default` unless the app chose one.
-      defaultNs: "default",
+      defaultNs: DEFAULT_NS,
     });
 
     this.translationRegistry = new TranslationRegistry(this.eventBus);
