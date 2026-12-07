@@ -328,8 +328,8 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   after a failed load with no fallback catalog: then, as in the browser, `t` renders the key.
   `setLocale()` throws synchronously (it returns no promise there): navigate to switch the
   locale; a component shared with the client must not call it during a server render. While a
-  bound instance's locale differs from the binding (a `setLocale()` through any handle: a plain
-  `getI18n()` call of the same locale and namespaces returns the same instance), every read
+  bound instance's locale differs from the binding (a `setLocale()` through any handle: within one render a
+  plain `getI18n()` call of the same locale and namespaces returns the same instance), every read
   throws, a `t` kept from the hook included; once it is switched back, reads render again. A `t`
   kept past its render (a module-level callback) throws in any other render. `i18n` is the
   instance itself: its `i18n.t()`, `add()` and `load()` are not checked by the hooks (an `add()`
@@ -350,7 +350,9 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   `await getI18n.bindServerHooks({ locale })`, with `locale` among its arguments (part of the cache
   key), before the server hooks read.
 - **`getI18n()` stays the form** for an async component that reads nothing else (its `t` waits
-  for the catalogs), `generateMetadata`, Route Handlers and Server Actions.
+  for the catalogs), `generateMetadata`, Route Handlers and Server Actions. In a Route Handler and
+  a Server Action, which run outside React's render, every `getI18n()` call creates its own
+  instance and loads its catalogs again: call it once per request and pass its result along.
 - `useFormat()` and the routing hooks stay client-only: in a Server Component, format with the
   root's functions and the `i18n` of `getI18n()`.
 

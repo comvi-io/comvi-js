@@ -127,7 +127,7 @@ describe("createGetI18n", () => {
     expect(asked.sort()).toEqual(["en:admin", "en:default", "uk:admin", "uk:default"]);
   });
 
-  it("one request: the same call is the same instance, and a pair loads once across instances", async () => {
+  it("inside a render (React cache()): the same call is the same instance, and a pair loads once across instances", async () => {
     const get = getI18n();
     const [a, b, c] = await Promise.all([
       get({ locale: "uk" }),

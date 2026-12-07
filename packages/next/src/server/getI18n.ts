@@ -195,11 +195,14 @@ type ServerNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined
  * The server helper of an app: call it once, in a server-only module, and export what it
  * returns.
  *
- * Every call of the returned `getI18n` within one request and one locale, with the same set
+ * Every call of the returned `getI18n` within one render and one locale, with the same set
  * of namespaces, gets the same instance (React `cache()`); no instance is shared between
- * requests. Instances of one request share one load per (locale, namespace): a pair loads
- * once, and a pair that failed stays failed for the rest of the request (`null` in its
- * `handover()`, the fallback rendered). Loading, fallback and failure are the core's own.
+ * requests. Instances of one render share one load per (locale, namespace): a pair loads
+ * once, and a pair that failed stays failed for the rest of the render (`null` in its
+ * `handover()`, the fallback rendered). In a Route Handler and a Server Action, which run
+ * outside React's render, every call creates its own instance and loads its catalogs again:
+ * call it once per request and pass its result along. Loading, fallback and failure are the
+ * core's own.
  *
  * @example
  * ```ts
