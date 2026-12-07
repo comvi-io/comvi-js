@@ -10,6 +10,9 @@ export default defineNuxtConfig({
       // Empty: the app uses the bundled catalogs. NUXT_PUBLIC_COMVI_CDN_URL
       // fills it at runtime, and `src/comvi.i18n.ts` switches to the CDN.
       comviCdnUrl: "",
+      // Your site's address, for the canonical and hreflang links: NUXT_PUBLIC_SITE_URL
+      // fills it at runtime.
+      siteUrl: "http://localhost:3000",
     },
   },
 

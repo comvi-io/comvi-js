@@ -24,6 +24,12 @@ npm run dev
 
 The start page at `/` is the whole integration: a header, a translated line and the switcher. `/features` shows every feature as a card. The source to read first is `src/comvi.i18n.ts` (the i18n setup) and `nuxt.config.ts` (locales and routing). Each feature card is one component under `src/components/`.
 
+## Your site's address
+
+Set `NUXT_PUBLIC_SITE_URL` to your site's address (`https://example.com`): the canonical and
+hreflang links that `useLocaleHead()` writes are joined to it, and `http://localhost:3000` is used
+without it.
+
 ## Connect your own Comvi project
 
 The app reads its catalogs from `src/locales` by default. To load the translations published from your Comvi project instead, set your project's CDN URL:

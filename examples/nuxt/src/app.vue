@@ -1,15 +1,16 @@
 <script setup lang="ts">
 const { t } = useI18n();
 // The module writes <html lang dir> itself. This adds the canonical, one hreflang link per
-// locale and og:locale; `origin` is your site's address.
-useLocaleHead({ origin: "https://example.com" });
+// locale and og:locale; `origin` is your site's address (`siteUrl` in nuxt.config.ts).
+useLocaleHead({ origin: useRuntimeConfig().public.siteUrl as string });
 // Each page names itself with `useHead({ title })`; the app's name follows, in the locale on screen.
-useHead({
-  titleTemplate: computed(() => {
+// Computed, so the template is built again with the new app name after a locale switch.
+useHead(
+  computed(() => {
     const app = t("app.title");
-    return (title?: string) => (title ? `${title} · ${app}` : app);
+    return { titleTemplate: (title?: string) => (title ? `${title} · ${app}` : app) };
   }),
-});
+);
 </script>
 
 <template>
