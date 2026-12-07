@@ -127,7 +127,9 @@ it("a link follows the locale on screen after a navigation", async () => {
 it("development: a routing helper before the Comvi plugin names the cause", () => {
   vi.stubGlobal("__COMVI_TEST_DEV__", true);
   try {
-    expect(() => useLocalePath()).toThrow(/^\[@comvi\/nuxt\] .*plugin/);
+    expect(() => useLocalePath()).toThrow(
+      /^\[@comvi\/nuxt\] the Comvi plugin has not run, or failed, before this call/,
+    );
   } finally {
     vi.unstubAllGlobals();
   }

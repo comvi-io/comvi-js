@@ -272,6 +272,24 @@ describe("several callers: the page's own values win, whatever the order they we
     await nextTick();
     expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
   });
+
+  it("values set outside a component rank below a layout once the page is gone", async () => {
+    nested();
+    // a plugin or a route middleware: no component, never released
+    useLocaleParams(() => ({ de: { slug: "outside" } }));
+    const show = ref(true);
+    const Layout = defineComponent({
+      setup() {
+        useLocaleParams(() => ({ de: { slug: "layout" } }));
+        return () => h("div", [show.value ? h(Child) : null]);
+      },
+    });
+    mount(Layout);
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
+    show.value = false;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/layout");
+  });
 });
 
 describe("S2 in an app WITH a map: a page off the map", () => {

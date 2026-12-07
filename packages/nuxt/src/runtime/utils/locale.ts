@@ -12,7 +12,7 @@ export const useLocale = (): Ref<string> => {
   const locale = (useNuxtApp() as unknown as LocaleOnApp)._comviLocale;
   if (import.meta.dev && !locale)
     throw Error(
-      "[@comvi/nuxt] no Comvi plugin ran before this call (it sets the locale on screen)",
+      "[@comvi/nuxt] the Comvi plugin has not run, or failed, before this call (it sets the locale on screen)",
     );
   return locale!;
 };

@@ -27,6 +27,8 @@ interface Bound {
   live: boolean;
   /** Set by the page itself (the route's own component): a name it lacks is an error, not ignored. */
   page: boolean;
+  /** Set in a component: one made outside (never released) does not outrank a layout. */
+  own: boolean;
 }
 type State = { _comviLocaleParams?: ShallowRef<Bound | undefined>; _comviLocaleBound?: Bound[] };
 
@@ -117,13 +119,15 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
       live: isRef(value) || typeof value === "function",
       // Outside a component (a plugin, a test) there is no parent: it counts as the page.
       page: !instance || (!!own && toRaw(own) === toRaw(instance.type)),
+      own: !!instance,
     };
     list.push(mine);
     show();
   };
   // The page's own values, else the last set of a component still active (a layout, a parent
   // page): whatever order they were set in (`<KeepAlive>` activates a page before its parent).
-  const show = () => (slot.value = list.filter((b) => b.page).pop() ?? list[list.length - 1]);
+  const show = () =>
+    (slot.value = list.filter((b) => b.page && b.own).pop() ?? list[list.length - 1]);
   function release() {
     const i = mine ? list.indexOf(mine) : -1;
     if (i < 0) return;
