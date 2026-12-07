@@ -32,10 +32,10 @@ that path today.
       failure — the build first, then lint, typecheck, formatting, every package's unit and type
       tests, the release tooling's tests (among them the mutation registry, which may hold no
       stale entry, and the engines floor), export names on the fresh `dist`, the declarations'
-      process references, package contracts, publint, types-exports, the inlined version, the
-      Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the
+      process references, package contracts, the production-dependency audit (`audit:published`, which needs the network), the examples' catalogs (`examples:sync-locales --check`), publint, types-exports, the inlined version, the
+      Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the Next README's Setup on Next 16 (`check:next-readme-setup`), the public-wording check, the
       strict consumer, the typegen e2e, the README links and the website guides' snippets (against
-      the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
+      the `--www` app's build and sources), the type benches, the IDE type check (`check:types-ide`), the extension's tests, Vue's browser suite, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
       Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). Then the examples in both modes (`examples:e2e:all`), and last the browser coverage check on the two reports they wrote (`check:browser-coverage`: the check `release.yml`'s `verify` runs before it publishes).
       `pnpm test:release --list --node22 <dir> --www <dir>` prints the plan. Every step runs with
@@ -62,12 +62,10 @@ that path today.
       [docs.npmjs.com/trusted-publishers](https://docs.npmjs.com/trusted-publishers) before GA**:
       they were read there on 2026-10-04 and nothing in CI exercises them. A release candidate
       (section 2) uses the same staging-and-promotion code with `next`, so a published candidate
-      proves the OIDC dist-tag path before GA depends on it.
+      proves the OIDC dist-tag path before GA depends on it: 0.8.0-rc.0 was promoted to `next` this way on 2026-12-07.
 - [ ] **`@comvi/editor` is a new npm name in 0.8.** It replaces `@comvi/plugin-in-context-editor`
-      and has never been published, so npm has no trusted publisher for it yet. Before the first
-      publish of 0.8 (the first release candidate included), the owner creates the package on
-      npmjs.com and adds this repository's `release.yml` as its trusted publisher, with **Allow
-      npm dist-tag** on. Without it the train stops at `@comvi/editor`. If npm requires a first
+      and was created on npm with this repository's `release.yml` as its trusted publisher (**Allow
+      npm dist-tag** on) before 0.8.0-rc.0, which published it. Check the setting is still there before GA: without it the train stops at `@comvi/editor`. If npm requires a first
       publish by hand to create the name, decide its version and dist-tag beforehand: it cannot be
       a version the train will publish. The old name is no longer in the workspace or the `fixed`
       group and must never receive a 0.8 version.
