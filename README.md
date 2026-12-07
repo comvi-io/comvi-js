@@ -120,20 +120,19 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 
 ## What it does
 
-- **Plurals that follow the language.** ICU `plural` (with `=N`, `offset:` and `#`), `selectordinal`
-  and `select`, one inside another, in every message. English has the forms `one` and
-  `other`, Ukrainian `one`, `few`, `many` and `other`.
-- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through a function
-  or a component you pass to `<T>`. A `{param}` is always inserted as text.
-- **Small.** `createI18n()` with `t()`, a param and a plural, ICU included: 5.27 KB min+gzip. With
-  React's provider and hook: 5.98 KB. With Vue: 6.11 KB. The framework is not counted.
-  `@comvi/core` has no dependencies, and loading from a CDN, language detection and formatting are separate
-  imports: a bundler leaves out the ones an app does not import.
-- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(base)` for `<base>/<locale>.json` on any server or CDN. In the browser, `useI18n("account")` loads a namespace, a separate catalog for one part of the app, where it is used.
-- **Server rendering without a second load.** `handover(i18n)` returns the catalogs the server instance holds, and the browser's instance starts from them. `@comvi/next` and `@comvi/nuxt` do
-  this themselves and keep each request's translations apart.
-- **One API in six frameworks.** Create the instance, hand it to the framework, call `useI18n()`. In Nuxt the module creates the instance for you.
-  Install only your framework's package: it brings `@comvi/core` with it.
+- **Plurals follow each language's rules.** One message holds the forms a language has: two in
+  English, four in Ukrainian. Exact values such as `=0`, ordinals and choices by value (`select`)
+  are written the same way.
+- **A link or bold text stays inside the sentence.** `<link>terms</link>` in a message renders
+  through a component or a function you pass to `<T>`. A `{param}` is always inserted as text,
+  never as HTML.
+- **Small:** 5.27 KB min+gzip for the core with plurals, 5.98 KB with React's provider and hook,
+  6.11 KB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
+- **Translations from files, your server or a CDN.** Import the JSON files, or load a language
+  only when a visitor needs it.
+- **The server and the browser render the same text**, and the browser does not download again
+  what the server already used.
+- **One API in six frameworks.** Install your framework's package and call `useI18n()`.
 
 ### When the app grows
 
