@@ -24,6 +24,9 @@ const props = defineProps<{
 }>();
 
 const translationManager = inject<any>("translationManager");
+// A tooltip is a layer above the modal and takes Escape first, from the help icon it opened on
+// and while it fades out; the press goes on to close the modal as it does anywhere else.
+const tryClose = inject<() => void>("tryClose");
 const usePluralForms = computed(() => translationManager?.isPlural.value ?? false);
 
 const selectConfig = computed<LanguageSelectConfig | undefined>(() =>
@@ -206,7 +209,7 @@ const formChipClass =
               <TooltipTrigger as-child>
                 <HelpCircle class="h-3.5 w-3.5 text-muted-foreground cursor-help" />
               </TooltipTrigger>
-              <TooltipContent side="top" class="max-w-xs">
+              <TooltipContent side="top" class="max-w-xs" @escape-key-down="tryClose?.()">
                 Create different translations based on a variable like gender or formality level.
               </TooltipContent>
             </Tooltip>
@@ -349,7 +352,7 @@ const formChipClass =
                       class="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help"
                     />
                   </TooltipTrigger>
-                  <TooltipContent side="right" class="max-w-xs">
+                  <TooltipContent side="right" class="max-w-xs" @escape-key-down="tryClose?.()">
                     <div class="space-y-1.5">
                       <p class="leading-snug">
                         {{ pluralInfo.explanations[form] || "Used for specific numbers" }}

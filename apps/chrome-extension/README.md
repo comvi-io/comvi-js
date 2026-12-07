@@ -75,7 +75,7 @@ which does, so the package carries no script host for the MV3 review to find.
 | This site runs a newer Comvi i18n than this extension supports    | A handle with `x.p !== 2` or another `kind`: update the extension           |
 | This site's Content Security Policy blocked the editor            | `script-src` does not allow `https://cdn.jsdelivr.net`                      |
 | This site enforces Trusted Types, and no policy let the editor's… | No Trusted Types `default` policy accepts the editor URL                    |
-| The editor could not be downloaded from its CDN                   | Network, a filter, or a 404                                                 |
+| @comvi/editor X could not be downloaded from its CDN              | The version built in is not published (404), a filter, or the network       |
 | The editor did not finish loading … in time                       | The CDN did not answer within 12 seconds                                    |
 | The editor's CDN answered, but …                                  | The script ran and left no editor                                           |
 | The editor on this page is not the version this extension works…  | An editor of another version is on the page                                 |

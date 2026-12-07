@@ -30,8 +30,7 @@ const TEXT = {
   csp: "This site's Content Security Policy blocked the editor. Allow the editor's CDN in its script-src directive, then reload this page. comvi.io/docs/i18n/troubleshooting names the host.",
   trustedTypes:
     "This site enforces Trusted Types, and no policy let the editor's script through. Add a default policy that accepts the editor's script URL, then reload this page. comvi.io/docs/i18n/troubleshooting has the details.",
-  loadError:
-    "The editor could not be downloaded from its CDN. Check your connection and any filter that blocks it, then try again.",
+  loadError: `@comvi/editor ${EDITOR_VERSION} could not be downloaded from its CDN. That version may not be published, or a filter or the network blocked it.`,
   timeout:
     "The editor did not finish loading from its CDN in time. Check your connection and try again.",
   noGlobal:

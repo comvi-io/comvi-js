@@ -16,8 +16,10 @@ export const saveTranslationMock = vi.fn();
 export const getSessionMock = vi.fn();
 export const addMessagesMock = vi.fn();
 
-export function mockTranslationServiceModule() {
+export async function mockTranslationServiceModule(importOriginal: () => Promise<object>) {
   return {
+    // The real error classes: the composable tells a refusal from a failure by them.
+    ...(await importOriginal()),
     getTranslation: (...args: unknown[]) => getTranslationMock(...args),
     saveTranslation: (...args: unknown[]) => saveTranslationMock(...args),
   };

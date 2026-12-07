@@ -217,6 +217,8 @@ function tryClose() {
   }
 }
 
+provide("tryClose", tryClose);
+
 function forceClose() {
   if (translationManager.isSaving.value) return;
   showUnsavedWarning.value = false;
@@ -301,10 +303,11 @@ function handleInteractOutside(event: Event) {
         <Button class="w-full" @click="isOpenInternal = false"> Close </Button>
       </div>
 
-      <div v-else class="flex flex-col h-[90vh] max-h-[90vh]">
+      <div v-else class="flex flex-col h-[90vh] max-h-[90vh] min-w-0">
         <DialogHeader>
           <ModalHeader
             :translation-key="translationKey"
+            :translation-namespace="translationNamespace"
             :languages="languages"
             :selected-language-codes="selectedLanguageCodes"
             @update:selected-language-codes="selectedLanguageCodes = $event"

@@ -18,7 +18,8 @@ const { getTranslationMock, saveTranslationMock } = vi.hoisted(() => ({
   getTranslationMock: vi.fn(),
   saveTranslationMock: vi.fn(),
 }));
-vi.mock("../src/services/translationService", () => ({
+vi.mock("../src/services/translationService", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getTranslation: (...args: unknown[]) => getTranslationMock(...args),
   saveTranslation: (...args: unknown[]) => saveTranslationMock(...args),
 }));
