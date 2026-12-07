@@ -203,6 +203,77 @@ describe("S1: the values belong to the component that set them", () => {
   });
 });
 
+describe("several callers: the page's own values win, whatever the order they were set in", () => {
+  const Child = defineComponent({
+    setup() {
+      useLocaleParams(() => ({ de: { slug: "child" } }));
+      return () => h("i");
+    },
+  });
+  const Parent = defineComponent({
+    setup() {
+      useLocaleParams(() => ({ de: { slug: "parent" } }));
+      return () => h("div", [h(Child)]);
+    },
+  });
+  /** `/post/:slug` as a nested page: `Parent` the route's parent, `Child` the page itself. */
+  function nested() {
+    const routes: RouteRecordRaw[] = ["", "/de"].map((head) => ({
+      path: `${head}/post`,
+      component: Parent,
+      children: [{ path: ":slug()", name: `post-slug${head && "___de"}`, component: Child }],
+    }));
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    setRouterOverride(router);
+    const r = router.resolve("/post/hello");
+    setMockRoute({
+      name: String(r.name),
+      path: r.path,
+      fullPath: "/post/hello",
+      params: r.params as never,
+      matched: r.matched as never,
+    });
+  }
+
+  it("<KeepAlive> activates the page before its parent: the page's values stay", async () => {
+    nested();
+    const show = ref(true);
+    mount(
+      defineComponent({
+        setup: () => () => h(KeepAlive, null, [show.value ? h(Parent) : h("span")]),
+      }),
+    );
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
+    show.value = false;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hello");
+    show.value = true;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
+  });
+
+  it("a layout part mounted after the page does not override it", async () => {
+    nested();
+    const late = ref(false);
+    const LayoutPart = defineComponent({
+      setup() {
+        useLocaleParams(() => ({ de: { slug: "layout" } }));
+        return () => h("b");
+      },
+    });
+    mount(
+      defineComponent({
+        setup: () => () => h("div", [h(Child), late.value ? h(LayoutPart) : null]),
+      }),
+    );
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
+    late.value = true;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/child");
+  });
+});
+
 describe("S2 in an app WITH a map: a page off the map", () => {
   it("merges over its params through the router", () => {
     at("/post/hello");

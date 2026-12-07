@@ -111,7 +111,7 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
     release();
     const matched = (route.matched ?? []) as { components?: { default?: unknown } }[];
     const own = matched[matched.length - 1]?.components?.default;
-    slot.value = mine = {
+    mine = {
       path: route.path,
       value,
       live: isRef(value) || typeof value === "function",
@@ -119,13 +119,16 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
       page: !instance || (!!own && toRaw(own) === toRaw(instance.type)),
     };
     list.push(mine);
+    show();
   };
-  // Another component still active (a layout under a page) has its values back.
+  // The page's own values, else the last set of a component still active (a layout, a parent
+  // page): whatever order they were set in (`<KeepAlive>` activates a page before its parent).
+  const show = () => (slot.value = list.filter((b) => b.page).pop() ?? list[list.length - 1]);
   function release() {
     const i = mine ? list.indexOf(mine) : -1;
     if (i < 0) return;
     list.splice(i, 1);
-    if (slot.value === mine) slot.value = list[list.length - 1];
+    show();
   }
   bind();
   if (instance) {
