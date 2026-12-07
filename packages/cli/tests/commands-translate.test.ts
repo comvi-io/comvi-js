@@ -560,12 +560,14 @@ describe("comvi translate", () => {
     });
 
     it("a local message core cannot compile: exit 4 naming file and key, no push, no MT", async () => {
-      await writeLocale("de", { greeting: "Hallo", items: "{count, plural, one {# Artikel}" });
+      await writeLocale("de", { greeting: "Hallo", items: "{count, plural, one {# Artikel}}" });
       serve({ [PATHS.fill]: contract.fill.dryRun });
 
       expect(await translate(["--force-mode", "override"])).toBe(4);
 
-      expect(output.stderr).toContain(`${join(localesDir, "de.json")}  items:`);
+      expect(output.stderr).toContain(
+        `${join(localesDir, "de.json")}  items: a plural without \`other\``,
+      );
       expect(http.paths()).not.toContain(PATHS.commit);
       expect(fillBodies()).toEqual([{ dryRun: true }]);
     });

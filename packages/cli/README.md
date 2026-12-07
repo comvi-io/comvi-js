@@ -127,8 +127,9 @@ it, and none writes it. When a root `<locale>.json` exists and the project has n
 final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and
 `push` accepts either shape: nested objects are
 flattened to dotted keys on push. Every leaf must be a string; a number, boolean, null or array
-fails the push with exit code `4` and names the file and key, and so does a message `@comvi/core` cannot
-compile (what `comvi check` reports as `syntax`; it would render its key), in `--dry-run` too. `push --force-mode` takes
+fails the push with exit code `4` and names the file and key, and so does a message with a syntax error or a
+plural without `other` (`@comvi/core` would render its key), in `--dry-run` too; a `{x, number}` and a
+never-closed tag are pushed. `push --force-mode` takes
 `override`, `keep`, `ask` (the default) or `abort` for keys whose local value differs from the
 project's.
 
@@ -149,7 +150,7 @@ reads `pt-br.json`); a directory with no catalog is an error, and the declaratio
 is not rewritten, and a second `--watch` of the same file waits while the first one writes.
 
 `check` compares every other catalog with the source locale (`--source`, or `sourceLocale` in the
-config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, tag names that differ where the source uses tags, and a message `@comvi/core` cannot compile (a closing tag that closes nothing, a select without `other`, a `{x, number}`), a param or tag with a reserved name, and a name used both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`) — these two in every locale, the source's and each target's own messages, keys the source lacks included, since the type generator refuses them. Warnings: a key the source does not have, a plural
+config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, tag names that differ where the source uses tags, a message with a syntax error (a closing tag that closes nothing, a select without `other`), which `@comvi/core` renders as its key, an argument type core does not format (`{x, number}`), a param or tag with a reserved name, and a name used both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`) — these two in every locale, the source's and each target's own messages, keys the source lacks included, since the type generator refuses them. Warnings: a key the source does not have, a plural
 category the locale has and the message omits (a translation that writes a source plural as a
 plain `{count}` omits all of them; an exact selector `=0` writes out a category that selects 0
 alone, as Arabic and Welsh `zero`; not Latvian `zero`, which selects 10–20 too), an opening tag that is never closed (core renders it
@@ -184,13 +185,13 @@ the opt-in `mt:use` scope. Details and a CI recipe:
 
 Every command uses the same codes, so CI can act on the code alone.
 
-| Code | Meaning                                                                                                                                                                                                                                                                                     | What to do              |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `0`  | Done                                                                                                                                                                                                                                                                                        | —                       |
-| `1`  | The command ran and found a problem: a conflict under `--force-mode abort`, outdated types under `typegen --check`, errors under `comvi check` (warnings too with `--strict`), a value `comvi translate` could not translate; also a local failure such as an unwritable file               | Fix the content         |
-| `2`  | The platform was unreachable, timed out, answered 5xx, 429 or another retryable status, or sent an unexpected response                                                                                                                                                                      | Retry                   |
-| `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                                         | Fix the key or the plan |
-| `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, a message core cannot compile, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl` | Fix the input           |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                 | What to do              |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `0`  | Done                                                                                                                                                                                                                                                                                                                    | —                       |
+| `1`  | The command ran and found a problem: a conflict under `--force-mode abort`, outdated types under `typegen --check`, errors under `comvi check` (warnings too with `--strict`), a value `comvi translate` could not translate; also a local failure such as an unwritable file                                           | Fix the content         |
+| `2`  | The platform was unreachable, timed out, answered 5xx, 429 or another retryable status, or sent an unexpected response                                                                                                                                                                                                  | Retry                   |
+| `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                                                                     | Fix the key or the plan |
+| `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, a message with a syntax error or a plural without `other`, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl` | Fix the input           |
 
 `comvi init` still writes the config and only warns when the key cannot be validated. A
 `comvi translate` run that met several outcomes exits with the first of `3`, `4`, `1`, `2`: what

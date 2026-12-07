@@ -493,8 +493,10 @@ export class CatalogCheck {
 }
 
 /**
- * Every message of `translations` that `check` reports under `syntax`: one `@comvi/core`
- * cannot compile, so it renders the key. Locale, namespace and key sorted.
+ * Every message of `translations` that `@comvi/core` renders as its key: what `check` reports
+ * under `syntax`, and a plural or selectordinal without `other` (a `plural` error there). An
+ * argument type core does not compile (`unsupportedIcu`) is not one of them. Locale, namespace
+ * and key sorted.
  */
 export function syntaxErrors(
   translations: TranslationData,
@@ -504,7 +506,13 @@ export function syntaxErrors(
     for (const namespace of sorted(Object.keys(translations[locale])))
       for (const key of Object.keys(translations[locale][namespace]).sort()) {
         const value = translations[locale][namespace][key];
-        const message = isBlank(value) ? undefined : shapeOf(value).syntax;
+        const shape = isBlank(value) ? undefined : shapeOf(value);
+        const message =
+          shape?.syntax ??
+          (shape?.unsupported === undefined &&
+          shape?.plurals.some((p) => !p.selectors.includes("other"))
+            ? "a plural without `other`"
+            : undefined);
         if (message !== undefined) found.push({ locale, namespace, key, message });
       }
   return found;

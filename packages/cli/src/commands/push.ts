@@ -170,8 +170,8 @@ export async function runPush(
     defaultNamespace,
   });
 
-  // A message core cannot compile renders its key: refused before anything is sent, as
-  // `comvi check` reports it (`syntax`). A never-closed tag renders as text and passes.
+  // A message core renders as its key (a syntax error, a plural without `other`): refused
+  // before anything is sent. A never-closed tag renders as text and passes.
   const broken = syntaxErrors(localTranslations.translations);
   if (broken.length > 0) {
     const lines = await Promise.all(
@@ -181,7 +181,7 @@ export async function runPush(
       ),
     );
     throw new TypegenError(
-      `Messages @comvi/core cannot compile (comvi check reports them as syntax errors); nothing was pushed:${lines.join("")}`,
+      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
       ErrorCodes.VALIDATION_FAILED,
     );
   }

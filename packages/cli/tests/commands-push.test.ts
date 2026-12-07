@@ -358,6 +358,7 @@ describe("comvi push", () => {
       const configPath = await writeConfig({ translationsPath: localesDir });
       await writeTranslationFile("en.json", { greeting: "Hello" });
       await writeTranslationFile("shop/de.json", { "cart.items": "{count, plural, one {# item}" });
+      await writeTranslationFile("shop/en.json", { "cart.total": "{n, plural, one {# item}}" });
       const http = stubFetch({});
 
       const exitCode = await runPush(["-c", configPath, "--force-mode", "override", ...extra]);
@@ -366,6 +367,8 @@ describe("comvi push", () => {
       expect(output.stderr).toContain(join(localesDir, "shop", "de.json"));
       expect(output.stderr).toContain("cart.items");
       expect(output.stderr).toContain("never closed");
+      expect(output.stderr).toContain(join(localesDir, "shop", "en.json"));
+      expect(output.stderr).toContain("cart.total: a plural without `other`");
       expect(http.requests).toEqual([]);
     },
   );

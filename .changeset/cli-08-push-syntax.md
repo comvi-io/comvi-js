@@ -2,4 +2,4 @@
 "@comvi/cli": minor
 ---
 
-`comvi push` and the push of `comvi translate` refuse a message `@comvi/core` cannot compile, the messages `comvi check` reports as `syntax` (an unclosed `{`, a closing tag that closes nothing, a select without `other`): they exit `4`, name each file and key, and send nothing, `--dry-run` included. Such a message renders its key at run time. A never-closed opening tag (rendered as text) and an argument type core does not compile are pushed as before.
+`comvi push` and the push of `comvi translate` refuse a message with a syntax error or a plural without `other`, which `@comvi/core` renders as its key (an unclosed `{`, a closing tag that closes nothing, a select without `other`, `{n, plural, one {# item}}`; `comvi check` reports them as errors): they exit `4`, name each file and key, and send nothing, `--dry-run` included. A never-closed opening tag (rendered as text) and an argument type core does not format (`{x, number}`) are pushed as before.
