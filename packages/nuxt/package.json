@@ -10,7 +10,7 @@
     "url": "git+https://github.com/comvi-io/comvi-js.git",
     "directory": "packages/nuxt"
   },
-  "homepage": "https://comvi.io",
+  "homepage": "https://comvi.io/docs/i18n/nuxt",
   "bugs": {
     "url": "https://github.com/comvi-io/comvi-js/issues"
   },

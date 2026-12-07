@@ -10,7 +10,7 @@
     "url": "git+https://github.com/comvi-io/comvi-js.git",
     "directory": "packages/vite-plugin"
   },
-  "homepage": "https://comvi.io",
+  "homepage": "https://comvi.io/docs/i18n/plugins/vite-plugin",
   "bugs": {
     "url": "https://github.com/comvi-io/comvi-js/issues"
   },
