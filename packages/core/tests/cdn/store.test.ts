@@ -270,6 +270,29 @@ describe("fetch injection (R4-13d)", () => {
   });
 });
 
+describe("cdn({ store, next })", () => {
+  it("with `next` every load calls the given fetch with `next`, even when the store holds the catalog", async () => {
+    const { f, calls } = fake({}, {}, {});
+    const store = createCatalogStore();
+    // The store holds the catalog: a loader without `next` filled it.
+    await cdn("https://cdn.example", { fetch: f, store })("en", "default", sig());
+    const next = { revalidate: 60 };
+    const load = cdn("https://cdn.example", { fetch: f, store, next });
+    expect(await load("en", "default", sig())).toEqual(EN);
+    expect(await load("en", "default", sig())).toEqual(EN);
+    expect(calls).toHaveLength(3);
+    expect(calls.slice(1).map((c) => (c.init as { next?: unknown }).next)).toEqual([next, next]);
+  });
+
+  it("without `next` the store answers the second load without a request", async () => {
+    const { f, calls } = fake({}, {});
+    const load = cdn("https://cdn.example", { fetch: f, store: createCatalogStore() });
+    await load("en", "default", sig());
+    expect(await load("en", "default", sig())).toEqual(EN);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("api(base, { key })", () => {
   const body = (l: string, n: string, c: Catalog) => ({
     locales: [l],

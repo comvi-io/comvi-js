@@ -207,6 +207,7 @@ export const i18n = createI18n({
 `"<locale>:<ns>"`. It is not a base the CDN lays over: while the CDN answers, a key that only the
 copy has renders as a key. A server that creates an instance per request passes one
 `createCatalogStore()` to every loader (`cdn(base, { store })`), so the requests share one fetch.
+With `next` the loader does not use the store: Next.js caches each `fetch` and revalidates it.
 
 The Comvi platform serves its catalogs in this layout, and `api(base, { key })` reads them from its
 API with a project API key, for a server or a script

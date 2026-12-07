@@ -60,6 +60,9 @@
  *   request fetches again (the instance remembers its failed pairs itself).
  * - Every instance gets the catalog BY REFERENCE: catalogs are immutable once attached.
  *
+ * With `next` the store is not used: every load is a `fetch` with `next`, so Next.js caches it
+ * and a prerendered page revalidates with the catalog its request render reads.
+ *
  * A store has no module-wide default: a default costs about 165 B min+gz (size row `core-icu-cdn-store`) in
  * every bundle that loads from the CDN, over the core's size ceiling, so a server says which
  * process-level store its requests share (the SSR bindings create it). In a
@@ -133,7 +136,10 @@ export interface CdnOptions {
   fallback?: Readonly<Record<string, CdnFallback>>;
   /** The `fetch` to call (a keep-alive agent on a server, a test double). Default: the global one. */
   fetch?: typeof fetch;
-  /** A store to share fetches and keep catalogs in (a server: one per process). Default: none. */
+  /**
+   * A store to share fetches and keep catalogs in (a server: one per process). Default: none.
+   * Not used with `next`: every load is a `fetch` that Next.js caches and revalidates.
+   */
   store?: CatalogStore;
 }
 
@@ -236,7 +242,11 @@ const mk = (
         })().catch(no);
       });
     try {
-      return store ? await (store as unknown as Store).g(u, load) : (await load({}, signal))[0];
+      // With `next` the fetch is Next's to cache: a store would answer from process memory
+      // and a prerender would never revalidate.
+      return store && !next
+        ? await (store as unknown as Store).g(u, load)
+        : (await load({}, signal))[0];
     } catch (e) {
       if (signal?.aborted) throw e;
       const x = fb[l + ":" + n] || (n === root && fb[l]);
