@@ -205,7 +205,9 @@ export interface I18n {
    * locale's failure alone, a load a switch aborted before that locale's own load of `ns` failed,
    * a call made on a destroyed instance. A call made before `destroy()` resolves by the rule
    * above as its loads settle or are aborted. A fallback locale's catalog can make a binding's
-   * `isReady` true while this resolves with an `Error`.
+   * `isReady` true while this resolves with an `Error`. A `load(ns)` that `onError` makes for the
+   * pair whose failure it reports asks the loader again; the calls already waiting resolve with
+   * that failure.
    */
   load<N extends string>(ns: NsName<N>): Promise<Error | undefined>;
   /** Adds messages to (locale, ns) — by reference into an empty pair, else as a patch layer. */
@@ -382,8 +384,11 @@ const safe = (f: void | (() => void)) => {
   }
 };
 
-/** A load in flight: its promise, its abort, and whose parent it is now (see `get()`). */
-type Flight = [Promise<unknown>, AbortController, (string | 0 | false)?];
+/**
+ * A load in flight: its promise, its abort, whose parent it is now (see `get()`), and its
+ * failure once it failed (boxed: a loader may reject with `undefined`).
+ */
+type Flight = [Promise<unknown>, AbortController, (string | 0 | false)?, [unknown]?];
 
 export const createI18n = <const NS extends readonly string[] = readonly string[]>(
   o: I18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
@@ -789,13 +794,15 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             .then((m) => no() || drop(k, f!, ing(S.c, l, m, n, 1)))
             // Also takes what layering a value that is not a catalog throws.
             // A parent's failure waits for `p`'s own load of `n` and is reported only if
-            // that failed too.
+            // that failed too. Detached before the report: a `load(ns)` from `onError` starts a
+            // new flight, and the callers of this one keep its failure (`f[3]`).
             .catch(
               (e, c = f![2] && f![2] + K + n, r = () => err("load_failed", l, n, undefined, e)) =>
                 no() ||
                 (bad.set(k, e),
-                c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r(),
-                drop(k, f!)),
+                (f![3] = [e]),
+                drop(k, f!),
+                c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r()),
             ),
           a,
         ]),
@@ -851,13 +858,23 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
     const g = !(n in cnt);
     cnt[n] = (cnt[n] | 0) + y;
-    return dead
-      ? R
-      : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));
+    if (dead) return R;
+    const ps = ensure(l, [n], g);
+    // The flight of `l`'s own pair this call waits for: its failure is this call's, even when a
+    // retry from `onError` asked for the pair again (and maybe loaded it) meanwhile.
+    const f = fl.get(l + K + n);
+    return Promise.all(ps).then(() =>
+      x && lost(n, l, undefined, f?.[3]) ? fv(l, n, f?.[3]?.[0]) : undefined,
+    );
   };
 
-  const lost = (n: string, l: string, ch = chain(l)) =>
-    bad.has(l + K + n) && !ch.slice(0, ch.o).some((x) => S.c[n]?.[x[0]]);
+  /**
+   * `l`'s own load of `n` failed and no catalog of `l`'s own chain is in place. `e`: the failure
+   * of the flight a caller waited for — then a catalog of `l` itself came after it and is not
+   * counted.
+   */
+  const lost = (n: string, l: string, ch = chain(l), e?: unknown) =>
+    (e || bad.has(l + K + n)) && !ch.slice(e ? 1 : 0, ch.o).some((x) => S.c[n]?.[x[0]]);
 
   /**
    * `setLocale()`; with `p` (a binding's handover, `Core.L`: its current payload's catalogs) a

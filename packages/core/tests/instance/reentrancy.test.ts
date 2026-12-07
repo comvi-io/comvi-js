@@ -411,3 +411,46 @@ describe("outside the contract, not a promise: setLocale() from a loader or an a
     expect(state(i18n).ld).toEqual([]);
   });
 });
+
+describe("load(ns) from onError", () => {
+  it("a retry of the same pair from onError asks the loader again; the caller already waiting keeps the failure", async () => {
+    let calls = 0;
+    let retry: Promise<Error | undefined> | undefined;
+    const boom = Error("temporary");
+    const i18n = make({
+      locale: "en",
+      namespaces: [],
+      loader: async () => {
+        if (++calls == 1) throw boom;
+        return { total: "Total" };
+      },
+      onError: (e) => {
+        if (e.code == "load_failed" && !retry) retry = i18n.load("cart");
+      },
+    }).i18n;
+    const first = await i18n.load("cart");
+    expect(first).toBe(boom);
+    expect(await retry).toBeUndefined();
+    expect(calls).toBe(2);
+    expect(i18n.ns("cart")("total")).toBe("Total");
+  });
+
+  it("a retry from onError that fails again resolves with its own failure", async () => {
+    let calls = 0;
+    let retry: Promise<Error | undefined> | undefined;
+    const errors = [Error("one"), Error("two")];
+    const i18n = make({
+      locale: "en",
+      namespaces: [],
+      loader: async () => {
+        throw errors[calls++];
+      },
+      onError: (e) => {
+        if (e.code == "load_failed" && !retry) retry = i18n.load("cart");
+      },
+    }).i18n;
+    expect(await i18n.load("cart")).toBe(errors[0]);
+    expect(await retry).toBe(errors[1]);
+    expect(calls).toBe(2);
+  });
+});
