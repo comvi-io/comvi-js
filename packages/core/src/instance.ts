@@ -129,6 +129,8 @@ export interface I18nOptions {
    * `syntax`) reaches it once per instance and (code, locale, ns, key, param) — until a
    * catalog of that namespace is added, loaded or handed over; `load_failed` and
    * `invalid_locale` are reported per event. A key a fallback locale answers is no report.
+   * A `load(ns)` made inside `onError` for the pair whose `load_failed` it receives joins the
+   * request that is ending and does not ask the loader again: retry after the call has settled.
    */
   onError?: OnError;
   /**
