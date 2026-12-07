@@ -236,16 +236,33 @@ describe("translationService", () => {
     );
   });
 
-  it("should throw normalized error when saveTranslation receives non-ok response", async () => {
+  // A refusal is an answer: its status reaches the toast, and nothing is logged with a stack.
+  it("saveTranslation refused with 500 → rejects naming the status, logs nothing", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(mockErrorResponse(500, "Server Error"));
 
     await expect(
       saveTranslation("home.title", "default", { en: { other: "Hello" } }, false),
-    ).rejects.toThrow("Failed to save translation");
-    expect(console.error).toHaveBeenCalledWith(
-      "[@comvi/editor] Error saving translation:",
-      new Error("API error: 500 Server Error"),
-    );
+    ).rejects.toThrow(new Error("Failed to save translation (HTTP 500)"));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("saveTranslation refused with 403 → rejects saying the API key may not write, logs nothing", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(mockErrorResponse(403, "Forbidden"));
+
+    await expect(
+      saveTranslation("home.title", "default", { en: { other: "Hello" } }, false),
+    ).rejects.toThrow(new Error("This API key may not write translations"));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("saveTranslation that cannot reach the API → logs the cause and rejects generically", async () => {
+    const cause = new TypeError("Failed to fetch");
+    vi.mocked(fetch).mockRejectedValueOnce(cause);
+
+    await expect(
+      saveTranslation("home.title", "default", { en: { other: "Hello" } }, false),
+    ).rejects.toThrow(new Error("Failed to save translation"));
+    expect(console.error).toHaveBeenCalledWith("[@comvi/editor] Error saving translation:", cause);
   });
 
   it("should keep scoped API configs isolated across editor runtimes", async () => {

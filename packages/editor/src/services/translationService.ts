@@ -288,6 +288,7 @@ export async function saveTranslation(
     throw new DemoModeError("Saving translations");
   }
 
+  let response: Response;
   try {
     const apiTranslations: Record<string, { value: string; status: string }> = {};
     Object.entries(translations).forEach(([langCode, forms]) => {
@@ -322,22 +323,25 @@ export async function saveTranslation(
       translations: apiTranslations,
     };
 
-    const response = await apiFetch(scopeId, "/v1/keys", {
+    response = await apiFetch(scopeId, "/v1/keys", {
       method: "PUT",
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
+    if (response.ok) {
+      const apiData: ApiTranslationResponse = await response.json();
+      return transformApiResponse(apiData, key);
     }
-
-    const apiData: ApiTranslationResponse = await response.json();
-
-    return transformApiResponse(apiData, key);
   } catch (error) {
     console.error("[@comvi/editor] Error saving translation:", error);
     throw new Error("Failed to save translation");
   }
+  // The platform refused: an answer, not a crash, so the modal reports it with no stack trace.
+  throw new Error(
+    response.status === 403
+      ? "This API key may not write translations"
+      : `Failed to save translation (HTTP ${response.status})`,
+  );
 }
 
 /** @param scopeId - Optional runtime scope used to isolate editor instances */

@@ -324,7 +324,11 @@ export function useTranslations(
 
       return savedData;
     } catch (error) {
-      console.error("[@comvi/editor] Error saving translation:", error);
+      // The service logged anything unexpected with its stack; this is the one line of the outcome.
+      console.error(
+        "[@comvi/editor] Error saving translation:",
+        error instanceof Error ? error.message : error,
+      );
       if (saveSession !== session.value) {
         return null;
       }
