@@ -61,8 +61,10 @@
  *   request fetches again (the instance remembers its failed pairs itself).
  * - Every instance gets the catalog BY REFERENCE: catalogs are immutable once attached.
  *
- * With `next` the store is not used: every load is a `fetch` with `next`, so Next.js caches it
- * and a prerendered page revalidates with the catalog its request render reads.
+ * With `next` the store is not used: each load is a `fetch` that Next's fetch cache handles as
+ * `next` says (`revalidate: 0`: a request every time), so a prerendered page revalidates with the
+ * catalog its request render reads. Next's request memoization does not dedupe these requests:
+ * the loader passes a `signal`.
  *
  * A store has no module-wide default: a default costs about 165 B min+gz (size row `core-icu-cdn-store`) in
  * every bundle that loads from the CDN, over the core's size ceiling, so a server says which
@@ -139,7 +141,8 @@ export interface CdnOptions {
   fetch?: typeof fetch;
   /**
    * A store to share fetches and keep catalogs in (a server: one per process). Default: none.
-   * Not used with `next`: every load is a `fetch` that Next.js caches and revalidates.
+   * Not used with `next`: each load is a `fetch` that Next's fetch cache handles as `next` says
+   * (`revalidate: 0`: a request every time).
    */
   store?: CatalogStore;
 }
