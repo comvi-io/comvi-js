@@ -20,7 +20,7 @@ export function FeatureCards() {
   const [count, setCount] = useState(2);
   const change = (delta: number) => setCount((current) => Math.max(0, current + delta));
 
-  // Marks the document once React has hydrated it.
+  // A marker the end-to-end suite waits for (the page has hydrated); an app does not need it.
   useEffect(() => {
     document.documentElement.dataset.hydrated = "true";
   }, []);

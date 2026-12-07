@@ -18,8 +18,10 @@ the middleware sends `/` to the visitor's language, and the switcher navigates b
 - **Namespaces:** the `account` namespace is loaded only by the `/about` page, which hands it to its Client Components.
 - **Title, description, canonical and hreflang:** each page's `generateMetadata` translates its
   title and description and adds `getAlternates()`.
-- **A translated 404:** `/uk/nope` renders `[locale]/not-found.tsx` in Ukrainian, a Client
-  Component, so the pages stay prerendered; a path outside every locale renders `app/not-found.tsx`.
+- **A translated 404:** `/uk/nope` renders `[locale]/not-found.tsx` in Ukrainian: a Client
+  Component that reads the layout's provider with `useI18n()` (under Cache Components on Next.js
+  16, a Server Component not-found calling `getI18n()` would make every page of the segment
+  partially prerendered); a path outside every locale renders `app/not-found.tsx`.
 - **Fallback:** a key missing in Ukrainian shows the English text; a key missing everywhere shows its name.
 - **Errors:** a catalog that fails on the server reaches the `onError` of `src/i18n/server.ts`;
   every miss in the browser reaches the client options' `onError`.
@@ -51,6 +53,11 @@ be reached.
 ```bash
 NEXT_PUBLIC_COMVI_CDN_URL="<your project's CDN URL>" npm run build
 ```
+
+## Your site's address
+
+Set `NEXT_PUBLIC_SITE_URL` to your site's address (`https://example.com`) at build time: the
+canonical and hreflang links are joined to it, and `http://localhost:3000` is used without it.
 
 ## Where to look
 

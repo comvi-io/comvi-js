@@ -18,8 +18,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Metadata reads with a plain `getI18n({ locale })`, never with a binding.
   const { t } = await getI18n({ locale });
   return {
-    // Your site's address: the canonical and hreflang links of every page are joined to it.
-    metadataBase: new URL("https://example.com"),
+    // Your site's address (set NEXT_PUBLIC_SITE_URL when you deploy): the canonical and
+    // hreflang links of every page are joined to it.
+    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
     title: { template: `%s · ${t("app.title")}`, default: t("app.title") },
   };
 }

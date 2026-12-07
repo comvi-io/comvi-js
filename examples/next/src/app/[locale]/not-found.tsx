@@ -4,8 +4,10 @@ import { useI18n } from "@comvi/next";
 import { Link } from "@comvi/next/navigation";
 
 /**
- * The 404 of every URL under a locale (`/uk/nope`), inside the `[locale]` layout:
- * a Client Component that reads the layout's provider, so the pages stay static.
+ * The 404 of every URL under a locale (`/uk/nope`), inside the `[locale]` layout: a Client
+ * Component that reads the layout's provider with `useI18n()`. Under Cache Components on
+ * Next.js 16, a Server Component not-found calling `getI18n()` would make every page of the
+ * segment partially prerendered.
  */
 export default function NotFound() {
   const { t } = useI18n();

@@ -9,6 +9,9 @@ export default async function RootNotFound() {
   const { t, locale, dir } = await getI18n();
   return (
     <html lang={locale} dir={dir}>
+      <head>
+        <title>{t("page.not_found.title")}</title>
+      </head>
       <body>
         <main>
           <h1>{t("page.not_found.title")}</h1>
