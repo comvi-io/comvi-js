@@ -124,6 +124,27 @@ describe("useSwitchLocalePath", () => {
     });
   });
 
+  it("<LocaleParams> under <StrictMode> (Next's App Router in development): the values stay", () => {
+    nav.pathname = "/shop/books/hello";
+    // Around the provider, as the App Router puts it around the whole app
+    const Provider = wrap("en");
+    render(
+      <React.StrictMode>
+        <Provider>
+          <Switcher />
+          <LocaleParams
+            value={{ de: { item: "hallo" }, fr: { section: "livres", item: "bonjour" } }}
+          />
+        </Provider>
+      </React.StrictMode>,
+    );
+    expect(shown()).toStrictEqual({
+      en: "/shop/books/hello",
+      de: "/de/laden/books/hallo",
+      fr: "/fr/shop/livres/bonjour",
+    });
+  });
+
   it("values are dropped when the page goes", () => {
     const Page = ({ withParams }: { withParams: boolean }) => (
       <>
