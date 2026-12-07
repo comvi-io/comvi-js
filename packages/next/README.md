@@ -791,7 +791,7 @@ brackets included (`{ pathname: usePathname() }` on `/files/[x]`), and every str
 concrete path: brackets in them are characters, and a development build warns once for a
 bracketed pathname that is not a key. An object's `pathname` is path text (a `?` or `#` in it
 is encoded); `query` or `search` and `hash` combine the same way in all four APIs, and one
-trailing slash is kept. In development a missing, empty, `.`/`..` or wrongly shaped value throws
+trailing slash is kept where `trailingSlash` is unset. In development a missing, empty, `.`/`..` or wrongly shaped value throws
 `param_missing`, `param_value` or `param_kind`; a production build does not check values, and
 gives `""` (no URL) for a missing one.
 
