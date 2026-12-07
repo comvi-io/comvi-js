@@ -25,6 +25,18 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+/** The `apiBaseUrl` string of the config file `--force` replaces, if it has one. */
+async function keptApiUrl(configPath: string): Promise<string | undefined> {
+  try {
+    const value = (JSON.parse(await fs.readFile(configPath, "utf-8")) as { apiBaseUrl?: unknown })
+      ?.apiBaseUrl;
+    return typeof value === "string" && value !== "" ? value : undefined;
+  } catch {
+    // No file, or one that is no JSON: there is nothing to keep.
+    return undefined;
+  }
+}
+
 export function createInitCommand(): Command {
   return (
     new Command("init")
@@ -32,7 +44,7 @@ export function createInitCommand(): Command {
       .option("-k, --api-key <key>", "API key for TMS (prefer COMVI_API_KEY env var)")
       .option(
         "-u, --api-url <url>",
-        "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
+        "API base URL (default: $COMVI_API_BASE_URL, else the replaced file's with --force, else https://api.comvi.io)",
       )
       .option("-o, --out <file>", "Declaration file comvi typegen writes", DEFAULT_OUTPUT_PATH)
       // 0.7's spelling: refused with the new name (one flag for the declaration file).
@@ -52,13 +64,27 @@ export function createInitCommand(): Command {
         // written to the config anyway.
         // The environment the other commands read: without this, a staging key
         // was validated against production and the config pointed there.
+        // `--force` keeps the replaced file's apiBaseUrl: a self-hosted or staging config
+        // is not pointed at the public API by a re-run without -u.
+        const configPath = ConfigLoader.defaultConfigPath();
+        const kept = options.force ? await keptApiUrl(configPath) : undefined;
+        const urlSource: ApiSource = options.apiUrl
+          ? "flag"
+          : process.env.COMVI_API_BASE_URL
+            ? envSource("COMVI_API_BASE_URL")
+            : kept
+              ? "file"
+              : "shell";
         const apiUrl: string =
-          options.apiUrl || process.env.COMVI_API_BASE_URL || "https://api.comvi.io";
+          options.apiUrl || process.env.COMVI_API_BASE_URL || kept || "https://api.comvi.io";
         if (!isApiUrl(apiUrl)) {
-          const fromEnv = !options.apiUrl && process.env.COMVI_API_BASE_URL;
-          console.error(
-            `✗ Invalid API base URL${fromEnv ? " (from COMVI_API_BASE_URL)" : " (--api-url)"}: it must be ${API_URL_RULE}`,
-          );
+          const from =
+            urlSource === "flag"
+              ? "--api-url"
+              : urlSource === "file"
+                ? `apiBaseUrl in ${configPath}`
+                : "from COMVI_API_BASE_URL";
+          console.error(`✗ Invalid API base URL (${from}): it must be ${API_URL_RULE}`);
           process.exit(EXIT_VALIDATION);
         }
 
@@ -74,7 +100,6 @@ export function createInitCommand(): Command {
         // `create()` replaces the file wholesale, so re-running init without this
         // guard silently dropped a configured project's namespaces, locales and
         // push/pull settings.
-        const configPath = ConfigLoader.defaultConfigPath();
         if (!options.force && (await fileExists(configPath))) {
           console.error(`✗ Configuration already exists: ${configPath}`);
           console.error(
@@ -94,13 +119,16 @@ export function createInitCommand(): Command {
           const apiKey = options.apiKey || process.env.COMVI_API_KEY;
           // The same rule as every other command: an origin from a `.env` in the checkout
           // confirms only a key from that `.env`.
-          const urlSource: ApiSource = options.apiUrl
-            ? "flag"
-            : process.env.COMVI_API_BASE_URL
-              ? envSource("COMVI_API_BASE_URL")
-              : "shell";
           const keySource: ApiSource = options.apiKey ? "flag" : envSource("COMVI_API_KEY");
-          if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {
+          // The file's own origin, as every other command treats it: the key is not sent
+          // there; the file is written and the key left unvalidated.
+          const unchecked = urlSource === "file" && !keyMayGo(keySource, urlSource, apiUrl);
+          if (unchecked) {
+            console.error(
+              `⚠  API key not validated: apiBaseUrl ${apiUrl} comes from the replaced ${configPath}. ` +
+                `${KEY_DESTINATION_FIX}, or pass --api-url.`,
+            );
+          } else if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {
             console.error(
               `✗ COMVI_API_BASE_URL from a .env would receive the API key from ${options.apiKey ? "--api-key" : "COMVI_API_KEY"}. ` +
                 `${KEY_DESTINATION_FIX}, pass --api-url, or remove COMVI_API_BASE_URL from that .env.`,
@@ -116,7 +144,7 @@ export function createInitCommand(): Command {
             fileTemplate: options.fileTemplate,
           };
 
-          if (apiKey) {
+          if (apiKey && !unchecked) {
             console.log("🔄 Validating API key...");
             try {
               const apiClient = new ApiClient({

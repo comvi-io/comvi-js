@@ -268,12 +268,34 @@ describe("comvi init", () => {
       expect(http.paths()).toEqual([]);
     });
 
-    it("replaces the file when --force is given", async () => {
+    it("replaces the file when --force is given, keeping its apiBaseUrl", async () => {
       await createInitCommand().parseAsync(["--force"], { from: "user" });
 
       const written = await readConfig();
-      expect(written).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+      expect(written).toMatchObject({ apiBaseUrl: "https://existing.example.com" });
       expect(written).not.toHaveProperty("locales");
+    });
+
+    it("--force: -u, then COMVI_API_BASE_URL, replace the file's apiBaseUrl", async () => {
+      vi.stubEnv("COMVI_API_BASE_URL", "https://env.example.com");
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://env.example.com" });
+
+      await createInitCommand().parseAsync(["--force", "-u", "https://flag.example.com"], {
+        from: "user",
+      });
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://flag.example.com" });
+    });
+
+    it("--force with a key: never sends it to the file's apiBaseUrl, nor to the default", async () => {
+      vi.stubEnv("COMVI_API_KEY", "env-key");
+
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+      expect(http.paths()).toEqual([]);
+      expect(output.stderr).toContain("apiBaseUrl");
+      expect(output.stderr).toContain("COMVI_API_BASE_URL");
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://existing.example.com" });
     });
   });
 
@@ -325,7 +347,7 @@ describe("comvi init", () => {
       "-k, --api-key <key>",
       "API key for TMS (prefer COMVI_API_KEY env var)",
       "-u, --api-url <url>",
-      "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
+      "API base URL (default: $COMVI_API_BASE_URL, else the replaced file's with --force, else https://api.comvi.io)",
       "-o, --out <file>",
       "Declaration file comvi typegen writes",
       '(default: "src/types/i18n.d.ts")',
