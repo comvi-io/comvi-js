@@ -266,7 +266,25 @@ function releasePrStep() {
 test("the release PR step runs changesets/action v2", () => {
   const { step } = releasePrStep();
 
-  assert.match(step.text, /^ {8}uses: changesets\/action@v2$/m);
+  assert.match(step.text, /^ {8}uses: changesets\/action@[0-9a-f]{40} # v2\.\d+\.\d+$/m);
+});
+
+test("every action in every workflow is pinned to a commit, with its version in a comment, and every workflow declares its token's permissions", () => {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  const files = fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
+  assert.ok(files.length >= 4);
+  for (const name of files) {
+    const text = fs.readFileSync(dir + name, "utf8");
+    const uses = text.split("\n").filter((line) => /^\s*(- )?uses:/.test(line));
+    assert.ok(uses.length > 0, `${name}: no uses: line found`);
+    for (const line of uses)
+      assert.match(
+        line,
+        /uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
+        `${name}: a tag can be moved to other code; pin the commit: ${line.trim()}`,
+      );
+    assert.match(text, /^permissions:/m, `${name}: no top-level permissions block`);
+  }
 });
 
 test("the release PR step versions through `pnpm release:version` and has no publish script", () => {

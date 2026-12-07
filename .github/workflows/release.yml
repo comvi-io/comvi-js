@@ -110,16 +110,16 @@ jobs:
       sums: ${{ steps.pack.outputs.sums }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           # No `cache: pnpm`: verify and CI install untrusted examples into the pnpm store
@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload the candidate
         if: steps.pack.outputs.pending == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate
           path: release-candidate/
@@ -177,16 +177,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -198,7 +198,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Download the candidate
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: release-candidate
@@ -210,7 +210,7 @@ jobs:
       # sha256 of its SHA256SUMS), which tarballs, every step of every example.
       - name: Upload the e2e report (bundled catalogs)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-rc-e2e-report-default-${{ needs.rc-pack.outputs.sums }}
           path: test-results/examples-e2e/report.json
@@ -219,7 +219,7 @@ jobs:
 
       - name: Upload the e2e report (--cdn)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-rc-e2e-report-cdn-${{ needs.rc-pack.outputs.sums }}
           path: test-results/examples-e2e/report-cdn.json
@@ -228,7 +228,7 @@ jobs:
 
       - name: Upload e2e diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-rc-examples-e2e
           path: test-results/examples-e2e/
@@ -247,12 +247,12 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -268,7 +268,7 @@ jobs:
         run: npm install -g npm@11.21.0
 
       - name: Download the candidate (from rc-pack)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: release-candidate
@@ -311,16 +311,16 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # Since v6, setup-node caches automatically only for npm, so this
       # workflow names `cache: pnpm` explicitly
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -333,7 +333,7 @@ jobs:
       # commit through the GitHub API. Tags and releases are not its job here:
       # it gets no publish script.
       - name: Create or update the release PR
-        uses: changesets/action@v2
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           commit-message: "chore: release packages"
@@ -356,7 +356,7 @@ jobs:
       sums: ${{ steps.pack.outputs.sums }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -385,11 +385,11 @@ jobs:
       - name: Setup pnpm
         if: steps.changesets.outputs.pending == 'false'
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
         if: steps.changesets.outputs.pending == 'false'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           # No `cache: pnpm`: verify and CI install untrusted examples into the pnpm store
@@ -420,7 +420,7 @@ jobs:
 
       - name: Upload the candidate
         if: steps.pack.outputs.pending == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate
           path: release-candidate/
@@ -437,16 +437,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -458,7 +458,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Download the candidate
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: release-candidate
@@ -470,7 +470,7 @@ jobs:
       # sha256 of its SHA256SUMS), which tarballs, every step of every example.
       - name: Upload the e2e report (bundled catalogs)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ga-e2e-report-default-${{ needs.pack.outputs.sums }}
           path: test-results/examples-e2e/report.json
@@ -479,7 +479,7 @@ jobs:
 
       - name: Upload the e2e report (--cdn)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ga-e2e-report-cdn-${{ needs.pack.outputs.sums }}
           path: test-results/examples-e2e/report-cdn.json
@@ -488,7 +488,7 @@ jobs:
 
       - name: Upload e2e diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ga-examples-e2e
           path: test-results/examples-e2e/
@@ -514,10 +514,10 @@ jobs:
       # what it published. Nothing in this job installs or builds anything
       # beyond npm itself.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -533,7 +533,7 @@ jobs:
         run: npm install -g npm@11.21.0
 
       - name: Download the candidate (from pack)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: release-candidate
