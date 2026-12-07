@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/vue</h1>
 
-<p align="center">The Vue 3 binding of Comvi i18n: a plugin, the <code>useI18n()</code> composable, <code>$t</code> and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">ICU messages and typed keys in Vue 3: <code>app.use(i18n)</code>, <code>useI18n()</code>, <code>$t</code> and <code>&lt;T&gt;</code>. 6.11 KB min+gzip with ICU, Vue not counted.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/vue"><img src="https://img.shields.io/npm/v/@comvi/vue?color=blue" alt="npm"></a>
@@ -18,6 +18,24 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/vue">Vue guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vue">GitHub</a>
 </p>
 
+## What it does
+
+- **Plurals that follow the language.** ICU `plural`, `selectordinal` and `select` in every
+  message ([Plurals and selects](#plurals-and-selects)).
+- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through `<T>`
+  ([Markup in a translation](#markup-in-a-translation)).
+- **Typed keys and params.** With the [generated declaration](#typed-keys) in your TypeScript
+  project, an unknown key or a missing param is a type error.
+- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(url)`
+  for JSON on a server or CDN ([Load catalogs](#load-catalogs)).
+- **Server rendering without a second load.** The browser starts from the catalogs the server
+  rendered with ([Server rendering](#server-rendering)).
+- **Small.** `app.use(i18n)`, `useI18n()` and `t()` with a param, ICU included: 6.11 KB min+gzip, Vue
+  not counted. A bundler leaves out CDN loading, detection and formatting when the app does not
+  import them.
+- Numbers, currency, dates and lists formatted for the locale with `useFormat()` from
+  `@comvi/vue/format`.
+
 ## Install
 
 ```bash
@@ -27,7 +45,7 @@ npm install @comvi/vue # peer: vue ^3.5.0
 ## Setup
 
 Create the i18n instance, install it with `app.use(i18n)`, and read translations in any
-component:
+component. `index.html` needs `<div id="app"></div>`:
 
 ```ts title="src/main.ts" check=group=vue-app
 import { createApp } from "vue";
@@ -61,17 +79,6 @@ catalogs are inline, so the switch loads nothing; with a `loader`, `setLocale()`
 [A failed `setLocale()`](#a-failed-setlocale).
 A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
 it renders the `en` message.
-
-## What it does
-
-- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
-- [Plurals and selects](#plurals-and-selects) in ICU messages, and [markup](#markup-in-a-translation)
-  rendered through `<T>`.
-- [Catalogs loaded on demand](#load-catalogs), per locale and namespace, from your bundle or a CDN.
-- [Server rendering](#server-rendering) with `handover()`, so the browser starts from the server's
-  catalogs.
-- Numbers and currency formatted with `useFormat()` from `@comvi/vue/format`, passed to `t()` as
-  params ([Limits](#limits)).
 
 ## Typed keys
 
@@ -186,10 +193,9 @@ With a `loader`, nothing gates the first paint: mount the app after `i18n.ready`
 (`i18n.ready.then(() => createApp(App).use(i18n).mount("#app"))`), or branch on `isReady` in the
 root component.
 
-With `detect()` and a `loader`, render after `i18n.ready`
-(`i18n.ready.then(() => createApp(App).use(i18n).mount("#app"))`): on the line after `createI18n()`
-`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
-catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+With `detect()` and a `loader`, waiting for `i18n.ready` also lets the detection finish: on the
+line after `createI18n()` `i18n.locale` is still the `locale` option, and it becomes the detected
+locale once that locale's catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
 with that value cancels the detection.
 
 ### `messages` beside `loader`
@@ -305,7 +311,7 @@ fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`)
 
 `@comvi/vue` is the one package the app installs: it brings the core at its own version and
 re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import in this README is from `@comvi/vue`, except `useFormat()`, which is in
+the types), so the examples import Comvi APIs from `@comvi/vue`, except `useFormat()`, which is in
 `@comvi/vue/format`. `detect`, `persist` and `devtools` are plugins of `createI18n`:
 `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
 
