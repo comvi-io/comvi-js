@@ -121,6 +121,8 @@ export default defineNuxtPlugin({
     nuxtApp.vueApp.use(i18n);
     // The binding's own reactive slices of the instance (no hold outside a component).
     const { locale: current } = nuxtApp.vueApp.runWithContext(() => useI18n());
+    // the routing helpers' locale (`useLocale()`): a component's `useI18n()` would hold `default`
+    (nuxtApp as unknown as { _comviLocale: typeof current })._comviLocale = current;
 
     // Registered before the first `await`, while the plugin still runs inside the Nuxt
     // app context `useHead` needs.
