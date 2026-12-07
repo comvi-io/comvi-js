@@ -315,18 +315,21 @@ describe("a base with a query string", () => {
 });
 
 describe("cdn({ store, next })", () => {
-  it("with `next` every load calls the given fetch with `next`, even when the store holds the catalog", async () => {
-    const { f, calls } = fake({}, {}, {});
-    const store = createCatalogStore();
-    // The store holds the catalog: a loader without `next` filled it.
-    await cdn("https://cdn.example", { fetch: f, store })("en", "default", sig());
-    const next = { revalidate: 60 };
-    const load = cdn("https://cdn.example", { fetch: f, store, next });
-    expect(await load("en", "default", sig())).toEqual(EN);
-    expect(await load("en", "default", sig())).toEqual(EN);
-    expect(calls).toHaveLength(3);
-    expect(calls.slice(1).map((c) => (c.init as { next?: unknown }).next)).toEqual([next, next]);
-  });
+  // Any `next` object, whatever it holds.
+  it.each([[{ revalidate: 60 }], [{}], [{ revalidate: 0 }], [{ tags: ["x"] }]])(
+    "with `next: %j` every load calls the given fetch with `next`, even when the store holds the catalog",
+    async (next) => {
+      const { f, calls } = fake({}, {}, {});
+      const store = createCatalogStore();
+      // The store holds the catalog: a loader without `next` filled it.
+      await cdn("https://cdn.example", { fetch: f, store })("en", "default", sig());
+      const load = cdn("https://cdn.example", { fetch: f, store, next });
+      expect(await load("en", "default", sig())).toEqual(EN);
+      expect(await load("en", "default", sig())).toEqual(EN);
+      expect(calls).toHaveLength(3);
+      expect(calls.slice(1).map((c) => (c.init as { next?: unknown }).next)).toEqual([next, next]);
+    },
+  );
 
   it("without `next` the store answers the second load without a request", async () => {
     const { f, calls } = fake({}, {});
