@@ -91,7 +91,7 @@ messages of one language is called a _catalog_:
 { "greeting": "Привіт, {name}!" }
 ```
 
-Import them in `src/main.ts` in place of the inline object:
+Import them in `src/main.ts` in place of the inline object. Nothing else changes:
 
 ```ts title="src/main.ts" check=group=vue-json
 import { createApp } from "vue";
@@ -100,12 +100,9 @@ import App from "./App.vue";
 import en from "./locales/en.json";
 import uk from "./locales/uk.json";
 
-const i18n = createI18n({ locale: "en", fallbackLocale: "en", messages: { en, uk } });
+const i18n = createI18n({ locale: "en", messages: { en, uk } });
 createApp(App).use(i18n).mount("#app");
 ```
-
-`fallbackLocale` is new here: when a message is missing in the language on screen, the English
-one is shown in its place. Without it the visitor would see the key, `greeting`.
 
 ## Catch a wrong key before the app runs
 
@@ -241,6 +238,7 @@ The guides on the docs site continue from here, each with its code:
 | Load a locale's catalog only when a visitor needs it              | a `loader` in place of `messages`                          | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
 | Split the messages into namespaces and load each where it is used | `useI18n("account")`                                       | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
 | Show a placeholder while a catalog loads, and retry a failed load | the `isLoading` and `isReady` flags                        | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Show the English message when a translation is missing            | the `fallbackLocale` option                                | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
 | Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/vue/format`                     | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
 | Render on the server                                              | `createSSRApp` and `handover()`                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 | Use Nuxt                                                          | [`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt) | [Nuxt](https://comvi.io/docs/i18n/nuxt)                                        |
