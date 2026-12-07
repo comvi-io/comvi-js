@@ -16,7 +16,12 @@ describe("ModalHeader stacking", () => {
   // classes, not the painting.
   it("sits above the translation textareas", () => {
     const header = mount(ModalHeader, {
-      props: { translationKey: ref("key"), languages: [], selectedLanguageCodes: [] },
+      props: {
+        translationKey: ref("key"),
+        translationNamespace: ref("default"),
+        languages: [],
+        selectedLanguageCodes: [],
+      },
       global: { stubs: { DialogTitle: true, DialogDescription: true } },
     });
     const field = mount(HighlightedTextarea);

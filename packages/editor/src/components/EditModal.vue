@@ -305,6 +305,7 @@ function handleInteractOutside(event: Event) {
         <DialogHeader>
           <ModalHeader
             :translation-key="translationKey"
+            :translation-namespace="translationNamespace"
             :languages="languages"
             :selected-language-codes="selectedLanguageCodes"
             @update:selected-language-codes="selectedLanguageCodes = $event"

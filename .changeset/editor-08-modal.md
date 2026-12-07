@@ -1,0 +1,5 @@
+---
+"@comvi/editor": minor
+---
+
+The edit modal names the key's namespace next to the key, as the hover label and the key picker do: `greeting (account)`; a key of the default namespace shows its key alone.

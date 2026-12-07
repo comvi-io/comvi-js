@@ -16,6 +16,7 @@ import type { Language } from "@/types";
 
 const props = defineProps<{
   translationKey: Ref<string | number>;
+  translationNamespace: Ref<string>;
   languages: Language[];
   selectedLanguageCodes: string[];
 }>();
@@ -93,6 +94,12 @@ const theme = inject(THEME_INJECTION_KEY);
             <code
               class="bg-surface-2 border border-line-2 text-foreground px-1.5 py-0.5 font-mono text-xs"
               >{{ translationKey }}</code
+            >
+            <!-- Unnamed when default, as in the hover label and the key picker. -->
+            <span
+              v-if="translationNamespace.value && translationNamespace.value !== 'default'"
+              class="text-muted-foreground"
+              >({{ translationNamespace }})</span
             >
             <button
               tabindex="-1"
