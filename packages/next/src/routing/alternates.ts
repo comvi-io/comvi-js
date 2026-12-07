@@ -89,8 +89,8 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
       params,
       destOf,
     );
-    // One trailing slash, as written (what `getPathname` keeps).
-    return key !== pathname ? withSlash(found) : found;
+    // One trailing slash, as written, where `trailingSlash` is unset (what `getPathname` keeps).
+    return key !== pathname && routing.trailingSlash == null ? withSlash(found) : found;
   }
   // Not a path of this app (an external URL, a protocol-relative `//host/…`, a `?`/`#`-only or
   // relative href): no page, so no alternates.
@@ -106,8 +106,10 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
   // Under `never` there is no hreflang: no URL belongs to one locale for every visitor.
   const found = pageAlternates(routing, href, locale, langs, params, destOf);
   if (found) {
-    // One trailing slash, as written (what `getPathname` keeps).
-    return /.\/$/.test(splitPathAndSuffix(href).pathname) ? withSlash(found) : found;
+    // One trailing slash, as written, where `trailingSlash` is unset (what `getPathname` keeps).
+    return routing.trailingSlash == null && /.\/$/.test(splitPathAndSuffix(href).pathname)
+      ? withSlash(found)
+      : found;
   }
   // A path off the map: each locale's SEO URL once (no query, no hash). It has no parameters:
   // a translated value for it is `param_unknown` (thrown in development, the locale left out

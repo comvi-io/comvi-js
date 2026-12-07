@@ -308,6 +308,41 @@ describe("a named navigation that does not reach a page of this app writes nothi
     expect(readCookies()).toEqual({ comvi_locale: "en" });
   });
 
+  it.each([{ hash: "details" }, { query: { tab: 2 } }, { search: "?tab=2" }])(
+    "<Link href={%j} locale='de'>: a pathless object stays on this page, as its string does",
+    (href) => {
+      document.cookie = "comvi_locale=en; Path=/";
+      renderLink(
+        <Link href={href} locale="de">
+          Deutsch
+        </Link>,
+        AS_NEEDED,
+        "en",
+      );
+
+      fireEvent.click(screen.getByTestId("next-link"));
+
+      expect(readCookies()).toEqual({ comvi_locale: "en" });
+    },
+  );
+
+  it.each([{ hash: "details" }, { query: { tab: 2 } }])(
+    "push, replace and prefetch(%j, { locale: 'de' }) from untyped code (Href requires `pathname`)",
+    (object) => {
+      const href = object as never;
+      document.cookie = "comvi_locale=en; Path=/";
+      const { result } = renderRouter(AS_NEEDED, "en");
+
+      act(() => {
+        result.current.push(href, { locale: "de" });
+        result.current.replace(href, { locale: "de" });
+        result.current.prefetch(href, { locale: "de" });
+      });
+
+      expect(readCookies()).toEqual({ comvi_locale: "en" });
+    },
+  );
+
   it.each(["#top", "?tab=1", "https://example.de/"])("push(%j, { locale: 'de' })", (href) => {
     document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderRouter(AS_NEEDED, "en");
@@ -332,6 +367,57 @@ describe("a named navigation that does not reach a page of this app writes nothi
     fireEvent.click(screen.getByTestId("next-link"));
 
     expect(readCookies()).toEqual({ comvi_locale: "en" });
+  });
+});
+
+describe("the href rule, its three classes side by side (README: The <Link> contract)", () => {
+  // [href, what <Link locale='de'> hands to Next ("inert": no URL at all)]
+  const CLASSES: [string, string | object, unknown][] = [
+    ["an explicit external URL goes as written", "https://example.de/a", "https://example.de/a"],
+    [
+      "an explicit external object goes as written",
+      { protocol: "https:", host: "example.de", pathname: "/a" },
+      { protocol: "https:", host: "example.de", pathname: "/a" },
+    ],
+    ["an off-origin href has no URL", "//evil.example/a", "inert"],
+    ["an off-origin object has no URL", { host: "evil.example", pathname: "/a" }, "inert"],
+    ["a pathless hash stays on this page", "#details", "#details"],
+    ["a pathless hash object stays on this page", { hash: "details" }, { hash: "details" }],
+    ["a pathless query stays on this page", "?tab=2", "?tab=2"],
+    ["a pathless query object stays on this page", { query: { tab: 2 } }, { query: { tab: 2 } }],
+  ];
+
+  it.each(CLASSES)("%s, and none of them writes the locale cookie", (_, href, handed) => {
+    document.cookie = "comvi_locale=en; Path=/";
+    const { container } = renderLink(
+      <Link href={href as string} locale="de">
+        Deutsch
+      </Link>,
+      AS_NEEDED,
+      "en",
+    );
+    const a = container.querySelector("a")!;
+    if (handed === "inert") expect(a.getAttribute("aria-disabled")).toBe("true");
+    else expect(JSON.parse(a.getAttribute("data-href")!)).toEqual(handed);
+
+    fireEvent.click(a);
+
+    expect(readCookies()).toEqual({ comvi_locale: "en" });
+  });
+
+  it("the control: a path of this app is localized and the click records its locale", () => {
+    document.cookie = "comvi_locale=en; Path=/";
+    renderLink(
+      <Link href="/about" locale="de">
+        Deutsch
+      </Link>,
+      AS_NEEDED,
+      "en",
+    );
+
+    fireEvent.click(screen.getByTestId("next-link"));
+
+    expect(readCookies()).toEqual({ comvi_locale: "de" });
   });
 });
 

@@ -120,6 +120,49 @@ describe("navigation agrees with the middleware", () => {
   });
 });
 
+describe("getAlternates gives what getPathname gives for an href written with a slash", () => {
+  // A concrete translated path and a template object, both written with one trailing slash
+  for (const trailingSlash of [undefined, true, false]) {
+    it(`trailingSlash: ${trailingSlash}`, () => {
+      const routing = defineRouting({ ...BASE, trailingSlash } as never);
+      const getPathname = createGetPathname(routing);
+      for (const href of ["/about/", { pathname: "/news/[id]/", params: { id: "42" } }] as const) {
+        const url = (locale: string) => getPathname({ locale, href } as never);
+        expect(getAlternates(routing, { locale: "de", href } as never)).toEqual({
+          canonical: url("de"),
+          languages: { en: url("en"), de: url("de"), "x-default": url("en") },
+        });
+      }
+    });
+  }
+
+  it("trailingSlash: true and a last segment with a dot: no slash, as getPathname gives", () => {
+    const routing = defineRouting({
+      ...BASE,
+      pathnames: { ...BASE.pathnames, "/feed.xml": { de: "/feed-de.xml" } },
+      trailingSlash: true,
+    } as never);
+    const getPathname = createGetPathname(routing);
+    for (const [href, de] of [
+      ["/feed.xml/", "/de/feed-de.xml"],
+      [{ pathname: "/feed.xml/" }, "/de/feed-de.xml"],
+      [{ pathname: "/news/[id]/", params: { id: "a.xml" } }, "/de/neu/a.xml"],
+    ] as const) {
+      expect(getPathname({ locale: "de", href } as never)).toBe(de);
+      expect(getAlternates(routing, { locale: "de", href } as never).canonical).toBe(de);
+    }
+  });
+
+  it("trailingSlash: false gives no slash; unset keeps the one written", () => {
+    const off = defineRouting({ ...BASE, trailingSlash: false } as never);
+    expect(getAlternates(off, { locale: "de", href: "/about/" }).canonical).toBe("/de/ueber-uns");
+    const unset = defineRouting(BASE as never);
+    expect(getAlternates(unset, { locale: "de", href: "/about/" }).canonical).toBe(
+      "/de/ueber-uns/",
+    );
+  });
+});
+
 describe("Next's own trailingSlash must agree (slash_mismatch)", () => {
   it("throws where the two differ, naming both", () => {
     vi.stubEnv("__NEXT_TRAILING_SLASH", "false");

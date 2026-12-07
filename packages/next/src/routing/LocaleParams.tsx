@@ -69,6 +69,8 @@ export function LocaleParams({ value }: LocaleParamsProps): null {
     () => () => {
       const entry = bound.current && bound.current.entry;
       if (store && entry && store.get() === entry) store.set(undefined);
+      // Forgotten: a setup after this (Strict Mode's replay) gives the values again
+      bound.current = undefined;
     },
     [store],
   );

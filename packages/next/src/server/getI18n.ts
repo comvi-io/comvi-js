@@ -195,11 +195,14 @@ type ServerNs<NS> = [NS] extends [undefined] ? "default" : Exclude<NS, undefined
  * The server helper of an app: call it once, in a server-only module, and export what it
  * returns.
  *
- * Every call of the returned `getI18n` within one request and one locale, with the same set
+ * Every call of the returned `getI18n` within one render and one locale, with the same set
  * of namespaces, gets the same instance (React `cache()`); no instance is shared between
- * requests. Instances of one request share one load per (locale, namespace): a pair loads
- * once, and a pair that failed stays failed for the rest of the request (`null` in its
- * `handover()`, the fallback rendered). Loading, fallback and failure are the core's own.
+ * requests. Instances of one render share one load per (locale, namespace): a pair loads
+ * once, and a pair that failed stays failed for the rest of the render (`null` in its
+ * `handover()`, the fallback rendered). In a Route Handler and a Server Action, which run
+ * outside React's render, every call creates its own instance and loads its catalogs again:
+ * call it once per request and pass its result along. Loading, fallback and failure are the
+ * core's own.
  *
  * @example
  * ```ts
@@ -224,14 +227,14 @@ export function createGetI18n<const NS extends readonly string[] = readonly stri
     );
   const { locales, defaultLocale, loader, ...rest } = options;
   /**
-   * One load per (request, locale, namespace), shared by the request's instances. Its own
+   * One load per (render, locale, namespace), shared by the render's instances. Its own
    * signal, never aborted (nothing switches a server instance) and collected with the load: a
-   * loader's listener on it does not outlive the request.
+   * loader's listener on it does not outlive the render.
    */
   const fetch = cache((locale: string, ns: string) =>
     loader!(locale, ns, new AbortController().signal),
   );
-  /** One instance per (request, locale, namespace set), its namespaces loaded. */
+  /** One instance per (render, locale, namespace set), its namespaces loaded. */
   const instance = cache((locale: string, nss: string): Promise<I18n> => {
     const i18n = createI18n({
       // The request's clock, taken without `Date.now()`: Next 16 `cacheComponents` stops a

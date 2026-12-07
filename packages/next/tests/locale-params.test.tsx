@@ -124,6 +124,45 @@ describe("useSwitchLocalePath", () => {
     });
   });
 
+  it("<LocaleParams> under <StrictMode> (Next's App Router in development): the values stay", () => {
+    nav.pathname = "/shop/books/hello";
+    // Around the provider, as the App Router puts it around the whole app
+    const Provider = wrap("en");
+    render(
+      <React.StrictMode>
+        <Provider>
+          <Switcher />
+          <LocaleParams
+            value={{ de: { item: "hallo" }, fr: { section: "livres", item: "bonjour" } }}
+          />
+        </Provider>
+      </React.StrictMode>,
+    );
+    expect(shown()).toStrictEqual({
+      en: "/shop/books/hello",
+      de: "/de/laden/books/hallo",
+      fr: "/fr/shop/livres/bonjour",
+    });
+  });
+
+  it("<LocaleParams> in an <Activity> hidden, then visible again: the values come back", () => {
+    nav.pathname = "/shop/books/hello";
+    const ui = (mode: "visible" | "hidden") => (
+      <>
+        <Switcher />
+        <React.Activity mode={mode}>
+          <LocaleParams value={{ de: { item: "hallo" } }} />
+        </React.Activity>
+      </>
+    );
+    const { rerender } = render(ui("visible"), { wrapper: wrap("en") });
+    expect(shown().de).toBe("/de/laden/books/hallo");
+    act(() => rerender(ui("hidden")));
+    expect(shown().de).toBe("/de/laden/books/hello");
+    act(() => rerender(ui("visible")));
+    expect(shown().de).toBe("/de/laden/books/hallo");
+  });
+
   it("values are dropped when the page goes", () => {
     const Page = ({ withParams }: { withParams: boolean }) => (
       <>
