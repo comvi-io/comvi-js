@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/core</h1>
 
-<p align="center">The framework-agnostic runtime behind Comvi i18n: the i18n instance, <code>t()</code> and ICU messages.</p>
+<p align="center">ICU messages, plurals and markup for any JavaScript runtime: 5.27 KB min+gzip with ICU, no dependencies.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue" alt="npm"></a>
@@ -22,6 +22,25 @@ Use it on its own in a server script, a static site or Web Components. With a fr
 the framework's package instead (`@comvi/react`, `@comvi/vue`, `@comvi/solid`, `@comvi/svelte`,
 `@comvi/next`, `@comvi/nuxt`): it brings this one at its own version and re-exports what an app
 needs.
+
+## What it does
+
+- **Plurals that follow the language.** ICU `plural`, `selectordinal` and `select`, with nothing
+  to enable ([Write messages](#write-messages)).
+- **Rich text without HTML strings.** A tag in a message renders through a handler you pass to
+  `t()`; a `{param}` is always text.
+- **Typed keys and params.** With a declaration generated from your JSON catalogs
+  ([Type safety](https://comvi.io/docs/i18n/type-safety)), an unknown key or a missing param is a
+  type error.
+- **Catalogs from anywhere.** Inline `messages`, a [`loader`](#load-catalogs), or `cdn(base)` for
+  [JSON on a server or CDN](#load-from-a-server-or-cdn).
+- **Small.** `createI18n()` with `t()`, a param and a plural, ICU included: 5.27 KB min+gzip. CDN
+  loading, detection and formatting are separate imports ([Subpaths](#subpaths)).
+- A [locale switch](#switch-the-locale) keeps the current locale on screen while the requested
+  catalogs load.
+- Formatters for numbers, currency, dates, relative time and lists, from `@comvi/core/format`.
+- `detect({ locales })` picks the browser's locale and `persist()` saves each switch;
+  `handover(i18n)` builds the payload a server render passes to the browser.
 
 ## Install
 
@@ -58,19 +77,6 @@ locale or its fallback locales renders the key. `onError` receives `missing_key`
 catalog of its namespace is in place and, with a `loader`, no catalog the read looks in is still
 loading or was never requested ([Errors](https://comvi.io/docs/i18n/errors)). Without a `loader`
 the instance makes no request.
-
-## What it does
-
-- [ICU messages](#write-messages): `plural`, `selectordinal`, `select` and tags, with nothing to
-  enable.
-- [Formatters](#write-messages) for numbers, currency, dates, relative time and lists, from
-  `@comvi/core/format`.
-- [A locale switch](#switch-the-locale) that keeps the current locale on screen until the new one
-  is loaded.
-- [Catalogs loaded on demand](#load-catalogs), and [from a server or CDN](#load-from-a-server-or-cdn)
-  with `cdn(base)`.
-- [Browser locale detection](#subpaths) with `detect()` and `persist()`, and `handover(i18n)` for a
-  server render.
 
 ## Write messages
 
