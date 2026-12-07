@@ -8,8 +8,8 @@
 <h1 align="center">Comvi i18n</h1>
 
 <p align="center">
-  ICU messages and typed keys for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript.<br>
-  Components in every framework read translations with the same <code>useI18n()</code>.
+  i18n for <b>React</b>, <b>Next.js</b>, <b>Vue</b>, <b>Nuxt</b>, <b>Svelte</b>, <b>Solid</b> and plain JavaScript,<br>
+  with type-checked translation keys and plurals for every language.
 </p>
 
 <p align="center">
@@ -26,13 +26,13 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
 </p>
 
-Plurals, selects and `<tag>` markup work in every message, with nothing to enable, and plural forms
-follow each language's rules. Types generated from your JSON catalogs turn a misspelt key or a
-missing param into a compile error. `createI18n()` is synchronous: inline catalogs are ready on the
-next line.
+A typo in a translation key does not compile: TypeScript checks every key, and every value a
+message needs, against your JSON files. A sentence with a link stays one sentence for the
+translator. Plurals follow each language's own rules. Components read translations with the same
+`useI18n()` in every framework.
 
-Catalogs are plain JSON, read as they are: no macros, no extraction step and no build plugin are needed to render a message (locale routing in Next.js has one, `withComvi()`). Type generation is optional and reads the same files, and a translator
-or a translation tool can edit them directly.
+Translations are plain JSON files in your repository: no macros, no extraction step, no account
+and no service.
 
 ```tsx title="src/main.tsx" check=group=index-1
 import { createRoot } from "react-dom/client";
@@ -71,13 +71,13 @@ createRoot(document.getElementById("root")!).render(
 ```
 
 This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and its
-plural rules pick one for each number. Components read translations with `useI18n()` in React,
-Next.js, Vue, Nuxt, Svelte and Solid; without a framework it is `i18n.t()`. The [examples in StackBlitz](#install) are one feature gallery in six frameworks and plain JavaScript, and the pages the end-to-end suite runs.
+plural rules pick one for each number. The [examples in StackBlitz](#install) are one feature gallery in six frameworks and plain JavaScript.
 
 ## Typed keys
 
-A declaration generated from your JSON catalogs types the keys and params of `t()`. For
-`{ "greeting": "Hello, {name}!" }` it contains:
+In a Vite app, add `comviTypes({ from: "./src/locales", sourceLocale: "en" })` from
+`@comvi/vite-plugin` to `vite.config.ts`. `vite dev` and `vite build` then write
+`src/types/i18n.d.ts`. For `{ "greeting": "Hello, {name}!" }` it contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=index-typed
@@ -94,44 +94,53 @@ declare module '@comvi/react' {
 export {};
 ```
 
-With it in the TypeScript project, a key that is not in the catalog does not compile, and neither
-does `t("greeting")` without the `name` param:
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
 
 ```tsx title="src/Greeting.tsx" check=group=index-typed check=expect-error=TS2345
 import { useI18n } from "@comvi/react";
 
 export function Greeting() {
   const { t } = useI18n();
-  return <h1>{t("greting", { name: "Alice" })}</h1>; // error: "greting" is not a key
+  // A typo on purpose: "greting". The catalog has "greeting".
+  return <h1>{t("greting", { name: "Alice" })}</h1>;
 }
 ```
 
-The declaration is written at dev and build time by `comviTypes({ from: "./src/locales", sourceLocale: "en" })` from `@comvi/vite-plugin`, by the same `types` option of `withComvi()` in Next.js and `comvi.types` in Nuxt (Nuxt `^3.21.11` or `^4.6.0`), or once by `comvi typegen --from ./src/locales --source-locale en`
+Your editor underlines it, and `npx tsc -b` reports it until you correct the key:
+
+```text
+src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
+
+A call that leaves out `name` is an error too. In Next.js the `types` option of `withComvi()`
+writes the same file, in Nuxt `comvi.types`, and anywhere else
+`comvi typegen --from ./src/locales --source-locale en`
 ([Type safety](https://comvi.io/docs/i18n/type-safety)).
 
 ## What it does
 
-- **Plurals that follow the language.** ICU `plural` (with `=N`, `offset:` and `#`), `selectordinal`
-  and `select`, one inside another, in every message. English gets `one` and `other`; Ukrainian
-  gets `one`, `few`, `many` and `other`.
-- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through a function
-  or a component you pass to `<T>`. A `{param}` is always inserted as text.
-- **Typed keys and params.** Types generated from plain JSON catalogs make a misspelt key, a
-  missing param or an unknown namespace a compile error.
-- **Small.** `createI18n()` with `t()`, a param and a plural, ICU included: 5.27 KB min+gzip. With
-  React's provider and hook: 5.98 KB. With Vue: 6.11 KB. The framework is not counted.
-  `@comvi/core` has no dependencies, and CDN loading, detection and formatting are separate
-  imports: a bundler leaves out the ones an app does not import.
-- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(base)` for `<base>/<locale>.json` on any server or CDN, with `cdn(base, { fallback })` for a bundled copy when the request fails. In the browser, `useI18n("account")` loads a namespace where it is used.
-- **Server rendering without a second load.** `handover(i18n)` returns the catalogs the server instance holds, and the browser's instance starts from them. `@comvi/next` and `@comvi/nuxt` do
-  this themselves and keep each request's translations apart.
-- **One API in six frameworks.** Create the instance, hand it to the framework, call `useI18n()`; the Nuxt module creates it for you.
-  Each binding is the one package its app installs: it brings `@comvi/core` with it.
+- **Plurals follow each language's rules.** One message holds the forms a language has: two in
+  English, four in Ukrainian. Exact values such as `=0`, ordinals and choices by value (`select`)
+  are written the same way.
+- **A link or bold text stays inside the sentence.** `<link>terms</link>` in a message renders
+  through a component or a function you pass to `<T>`. A `{param}` is always inserted as text,
+  never as HTML.
+- **Small:** 5.27 KB min+gzip for the core with plurals, 5.98 KB with React's provider and hook,
+  6.11 KB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
+- **Translations from files, your server or a CDN.** Import the JSON files, or load a language
+  only when a visitor needs it.
+- **The server and the browser render the same text**, and the browser does not download again
+  what the server already used.
+- **One API in six frameworks.** Install your framework's package and call `useI18n()`.
 
-Also: a missing key falls back to the locale's parent (`de` for `de-AT`) and then to
-`fallbackLocale`; problems reach `onError` with a code such as `missing_key` or `load_failed`;
-`useFormat()` formats numbers, currency, dates, relative time and lists with the runtime's `Intl`;
-in a browser app `detect({ locales })` picks the locale from the query, a cookie, storage or the browser's languages, and `persist()` remembers a switch.
+### When the app grows
+
+| You want to                                                                   | You use                        | Guide                                                                       |
+| ----------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
+| Start in the visitor's language and remember a switch                         | `detect()` and `persist()`     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)          |
+| Show another language's text when a translation is missing, and hear about it | `fallbackLocale` and `onError` | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling) |
+| Format numbers, money and dates for the language on screen                    | `useFormat()`                  | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting) |
 
 ## Install
 
@@ -149,19 +158,15 @@ npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/sve
 | Solid              | [`@comvi/solid`](packages/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
 | Vanilla JavaScript | [`@comvi/core`](packages/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
 
-The seven examples are the same feature gallery, in four languages, one of them right-to-left, and they are the pages the end-to-end suite runs ([examples](examples/README.md)). The packages are ES
-modules (`@comvi/next/plugin` also has a CommonJS build) and need Node 22 or later. Every
-`@comvi/*` package is released together: keep them on one version.
+The seven examples are the same feature gallery, in four languages, one of them right-to-left ([examples](examples/README.md)). The packages are ES
+modules and need Node 22 or later.
 
 ## Next.js and Nuxt
 
-`@comvi/next` works with the App Router. A page or layout awaits
-`getI18n.bindServerHooks({ locale })`, and `useI18n()` and `<T>` then read the bound catalogs in its Server Components; Client Components read from `<I18nProvider>`. `@comvi/nuxt` is a module: `useI18n()`, `<T>` and `useFormat()`
-are auto-imported, and `useTranslation(event)` gives a Nitro route its `t`.
-
-Both route by locale: a prefix in the URL (`/uk/about`) in one of four modes, translated pathnames
-(`/de/ueber-uns`), a domain per locale, detection from the locale cookie and `Accept-Language`, and canonical and hreflang links: `getAlternates()` for a page's metadata in Next.js, `useLocaleHead()` with your site's origin in Nuxt. The
-[Next.js](packages/next/README.md) and [Nuxt](packages/nuxt/README.md) READMEs have the setup.
+`@comvi/next` (App Router) and `@comvi/nuxt` (a Nuxt module) render with the same `useI18n()` and
+`<T>` on the server as in the browser, and put the locale in the URL: `/uk/about`, or a translated
+path such as `/de/ueber-uns`. The [Next.js](packages/next/README.md) and
+[Nuxt](packages/nuxt/README.md) READMEs have the setup.
 
 ## Tooling
 
@@ -174,8 +179,7 @@ Both route by locale: a prefix in the URL (`/uk/about`) in one of four modes, tr
 ## Limits
 
 What the library does not do is on [Limitations](https://comvi.io/docs/i18n/limitations): for
-example `{x, number}` in a message (format the value in code and pass it as a param). Handle
-errors by `error.code`, not by the message text. Upgrading from 0.7: [MIGRATION.md](MIGRATION.md).
+example `{x, number}` in a message (format the value in code and pass it as a param). Upgrading from 0.7: [MIGRATION.md](MIGRATION.md).
 
 ## Contributing
 
