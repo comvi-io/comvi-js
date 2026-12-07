@@ -142,7 +142,8 @@ the nearest directory with a `package.json` from where the command runs, not the
 directory, so a workspace's shared config or `-c config/ci.json` does not change it (`augment` in
 `.comvirc.json` names another module); every param a message uses is required in `t()`. With
 `--from`, `sourceLocale` (or
-`--source-locale`) picks the locale the types come from. A file whose content would not change
+`--source-locale`) picks the locale the types come from, matched as `check` matches it (`pt-BR`
+reads `pt-br.json`); a directory with no catalog is an error, and the declaration stays as it was. A file whose content would not change
 is not rewritten, and a second `--watch` of the same file waits while the first one writes.
 
 `check` compares every other catalog with the source locale (`--source`, or `sourceLocale` in the

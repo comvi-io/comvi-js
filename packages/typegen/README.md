@@ -57,8 +57,9 @@ beside `<locale>.json` is the same catalog twice and an error.
 It throws, and leaves the file on disk as it was, for: broken JSON or a catalog on disk twice
 (`CatalogFileError`, naming the file), a param or tag with a reserved name or a tag named like a
 param of its message (`EmitError`, listing every key), an
-unreachable or refusing platform (`PlatformError`, with `status`), a missing directory or
-`sourceLocale`, an app that declares no Comvi package, and a declaration file that exists but
+unreachable or refusing platform (`PlatformError`, with `status`), a missing directory, a
+directory with no catalog, a `sourceLocale` with no catalog or with two (matched as the CLI
+matches locales: `pt-BR` reads `pt-br.json`), an app that declares no Comvi package, and a declaration file that exists but
 cannot be read. Writes are atomic (temporary file + rename) and skipped when the content is
 unchanged.
 

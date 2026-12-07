@@ -37,6 +37,13 @@ export interface LocalSourceOptions {
   fileTemplate?: string;
 }
 
+/** The CLI's locale comparison (`packages/cli/src/utils/locales.ts`): `pt_br`, `PT-BR`, `pt-BR` are one. */
+function localeKey(code: string): string {
+  const trimmed = code.trim();
+  const subtags = trimmed.split(/[-_]/).filter((subtag) => subtag.length > 0);
+  return (subtags.length > 0 ? subtags.join("-") : trimmed).toLowerCase();
+}
+
 /** A catalog file that cannot be read: the schema keeps its last good reading. */
 export class CatalogFileError extends Error {
   constructor(
@@ -257,19 +264,26 @@ export class LocalSource {
 
   sourceLocale(): string {
     const locales = this.locales();
+    // No catalog at all (moved, emptied): an error, not a declaration of zero keys.
+    if (locales.length === 0)
+      throw new Error(
+        `No catalogs found in ${this.dir} (expected <locale>.json or <namespace>/<locale>.json)`,
+      );
     if (this.configuredSource) {
-      // `en` against `en-US.json` would type every key from the other locales, silently.
-      if (locales.length && !locales.includes(this.configuredSource))
-        throw new Error(
-          `sourceLocale "${this.configuredSource}" has no catalog in ${this.dir} (found ${locales.join(", ")})`,
-        );
-      return this.configuredSource;
+      // Matched as the CLI matches locales (`pt-BR` is `pt-br.json`), read in the file's
+      // spelling. `en` against `en-US.json` would type every key from the other locales.
+      const key = localeKey(this.configuredSource);
+      const matches = locales.filter((locale) => localeKey(locale) === key);
+      if (matches.length === 1) return matches[0];
+      throw new Error(
+        matches.length
+          ? `sourceLocale "${this.configuredSource}" matches more than one catalog in ${this.dir}: ${matches.join(", ")}`
+          : `sourceLocale "${this.configuredSource}" has no catalog in ${this.dir} (found ${locales.join(", ")})`,
+      );
     }
     if (locales.length === 1) return locales[0];
     throw new Error(
-      locales.length === 0
-        ? `No catalogs found in ${this.dir} (expected <locale>.json or <namespace>/<locale>.json)`
-        : `Set sourceLocale: ${this.dir} has ${locales.join(", ")}, and the types come from one of them`,
+      `Set sourceLocale: ${this.dir} has ${locales.join(", ")}, and the types come from one of them`,
     );
   }
 

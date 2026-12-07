@@ -221,6 +221,44 @@ describe("generate()", () => {
     expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
   });
 
+  it.each([
+    [
+      "moved away",
+      (dir: string) => fs.renameSync(path.join(dir, "en.json"), path.join(dir, "en.json.bak")),
+    ],
+    ["an empty directory", (dir: string) => fs.rmSync(path.join(dir, "en.json"))],
+  ])(
+    "a configured sourceLocale whose last catalog is %s is an error, and the declaration stays",
+    async (_, remove) => {
+      const root = app({ "en.json": { greeting: "Hello, {name}!" } });
+      const options = { from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" };
+      await generate(options);
+      const before = out(root);
+      remove(path.join(root, "locales"));
+
+      await expect(generate(options)).rejects.toThrow(
+        `No catalogs found in ${path.join(root, "locales")}`,
+      );
+      await expect(generate({ ...options, check: true })).rejects.toThrow("No catalogs found");
+      expect(out(root)).toBe(before);
+    },
+  );
+
+  it("matches sourceLocale to its catalog as the CLI matches locales: pt-BR is pt-br.json", async () => {
+    const root = app({ "pt-br.json": { greeting: "Olá" } });
+    const r = await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "pt-BR" });
+    expect(r.keys).toBe(1);
+    expect(r.content).toContain('"greeting": never;');
+  });
+
+  it("a sourceLocale matching two catalogs is an error naming both", async () => {
+    const root = app({ "pt-br.json": { a: "A" }, "pt_BR.json": { a: "B" } });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "pt-BR" }),
+    ).rejects.toThrow('sourceLocale "pt-BR" matches more than one catalog');
+    expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
+  });
+
   it("every param is required, the removed `defaultParams` option included; nested groups are flat keys (lot 6a, D1; owner decision 2026-11-11)", async () => {
     const root = app({ "en.json": { hello: "Hi {name} from {brand}", nested: { a: "x {n}" } } });
     const m = messages();
