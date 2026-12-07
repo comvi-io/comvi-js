@@ -130,7 +130,8 @@ export interface I18nOptions {
    * catalog of that namespace is added, loaded or handed over; `load_failed` and
    * `invalid_locale` are reported per event. A key a fallback locale answers is no report.
    * A `load(ns)` made inside `onError` for the pair whose `load_failed` it receives joins the
-   * request that is ending and does not ask the loader again: retry after the call has settled.
+   * request that is ending, does not ask the loader again and resolves with that failure; to ask
+   * again, retry from a microtask or later.
    */
   onError?: OnError;
   /**
@@ -795,12 +796,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             .then((m) => no() || drop(k, f!, ing(S.c, l, Array.isArray(m) ? null! : m, n, 1)))
             // Also takes what layering a value that is not a catalog throws.
             // A parent's failure waits for `p`'s own load of `n` and is reported only if
-            // that failed too.
+            // that failed too. Reported before it is recorded: a `load(ns)` from `onError` clears
+            // the failures of `n` and joins this flight, which then records its own failure.
             .catch(
               (e, c = f![2] && f![2] + K + n, r = () => err("load_failed", l, n, undefined, e)) =>
                 no() ||
-                (bad.set(k, e),
-                c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r(),
+                (c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r(),
+                bad.set(k, e),
                 drop(k, f!)),
             ),
           a,
