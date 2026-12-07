@@ -11,6 +11,7 @@ import { mount } from "@vue/test-utils";
 import { useLocaleParams } from "../src/runtime/composables/useLocaleParams";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
+import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { mockRuntimeConfig, resetMocks, setMockRoute, setRouterOverride } from "./mocks/nuxt-app";
 import { setPathnames } from "./mocks/comvi-pathnames";
@@ -68,6 +69,31 @@ describe("S2: an app without comvi.pathnames", () => {
       ["uk", "https://x.test/uk/post/hello"],
       ["x-default", "https://x.test/post/hello"],
     ]);
+  });
+
+  it("a <NuxtLinkLocale> switch link keeps the query and fragment of its target", () => {
+    at("/post/hello?tab=reviews#last");
+    useLocaleParams({ de: { slug: "hallo" } });
+    const href = (to: string | Record<string, unknown>) =>
+      mount(NuxtLinkLocale, { props: { to, locale: "de" } })
+        .find("a")
+        .attributes("href");
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo?tab=reviews#last");
+    expect(href("/post/hello?tab=reviews#last")).toBe("/de/post/hallo?tab=reviews#last");
+    expect(
+      href({
+        name: "post-slug",
+        params: { slug: "hello" },
+        query: { tab: "reviews" },
+        hash: "#last",
+      }),
+    ).toBe("/de/post/hallo?tab=reviews#last");
+    expect(href({ name: "post-slug", params: { slug: "hello" } })).toBe("/de/post/hallo");
+    expect(href("/post/hello")).toBe("/de/post/hallo");
+    // not a switch: the path names its own page
+    expect(useLocalePath()("/post/hello?tab=reviews#last", "de")).toBe(
+      "/de/post/hello?tab=reviews#last",
+    );
   });
 
   it("a value the page cannot use: that locale has no URL (production)", () => {
