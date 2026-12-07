@@ -149,6 +149,31 @@ describe("S1: the values belong to the component that set them", () => {
     mount(Layout);
     expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
   });
+
+  it("a layout and a page: the layout's values apply again once the page is gone", async () => {
+    at("/post/hello");
+    const Page = defineComponent({
+      setup() {
+        useLocaleParams({ de: { slug: "seite" } });
+        return () => h("p");
+      },
+    });
+    const show = ref(false);
+    const Layout = defineComponent({
+      setup() {
+        useLocaleParams(() => ({ de: { slug: "hallo" } }));
+        return () => h("div", [show.value ? h(Page) : null]);
+      },
+    });
+    mount(Layout);
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+    show.value = true;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/seite");
+    show.value = false;
+    await nextTick();
+    expect(useSwitchLocalePath()("de")).toBe("/de/post/hallo");
+  });
 });
 
 describe("S2 in an app WITH a map: a page off the map", () => {

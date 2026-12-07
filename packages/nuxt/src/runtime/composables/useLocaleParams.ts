@@ -28,13 +28,16 @@ interface Bound {
   /** Set by the page itself (the route's own component): a name it lacks is an error, not ignored. */
   page: boolean;
 }
-type State = { _comviLocaleParams?: ShallowRef<Bound | undefined> };
+type State = { _comviLocaleParams?: ShallowRef<Bound | undefined>; _comviLocaleBound?: Bound[] };
 
 /** The slot of the component that set values, kept on the Nuxt app (one per request on the server). */
 function state(): ShallowRef<Bound | undefined> {
   const nuxtApp = useNuxtApp() as unknown as State;
   return (nuxtApp._comviLocaleParams ??= shallowRef<Bound | undefined>());
 }
+
+/** The values of every component active now, in the order they were set (the slot is the last). */
+const active = (): Bound[] => ((useNuxtApp() as unknown as State)._comviLocaleBound ??= []);
 
 const usable = (v: unknown) =>
   (typeof v === "string" && v !== "" && v !== "." && v !== "..") || typeof v === "number";
@@ -101,9 +104,11 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
 export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
   const route = useRoute();
   const slot = state();
+  const list = active();
   const instance = getCurrentInstance();
   let mine: Bound | undefined;
   const bind = () => {
+    release();
     const matched = (route.matched ?? []) as { components?: { default?: unknown } }[];
     const own = matched[matched.length - 1]?.components?.default;
     slot.value = mine = {
@@ -113,10 +118,15 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
       // Outside a component (a plugin, a test) there is no parent: it counts as the page.
       page: !instance || (!!own && toRaw(own) === toRaw(instance.type)),
     };
+    list.push(mine);
   };
-  const release = () => {
-    if (slot.value === mine) slot.value = undefined;
-  };
+  // Another component still active (a layout under a page) has its values back.
+  function release() {
+    const i = mine ? list.indexOf(mine) : -1;
+    if (i < 0) return;
+    list.splice(i, 1);
+    if (slot.value === mine) slot.value = list[list.length - 1];
+  }
   bind();
   if (instance) {
     onActivated(bind);
