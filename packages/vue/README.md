@@ -21,23 +21,18 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/vue">Vue guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vue">GitHub</a>
 </p>
 
-## What it does
+## Why use it
 
-- **Plurals that follow the language.** ICU `plural`, `selectordinal` and `select` in every
-  message ([Plurals and selects](#plurals-and-selects)).
-- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through `<T>`
-  ([Markup in a translation](#markup-in-a-translation)).
-- **Typed keys and params.** With the [generated declaration](#typed-keys) in your TypeScript
-  project, an unknown key or a missing param is a type error.
-- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(url)`
-  for JSON on a server or CDN ([Load catalogs](#load-catalogs)).
-- **Server rendering without a second load.** The browser starts from the catalogs the server
-  rendered with ([Server rendering](#server-rendering)).
-- **Small.** `app.use(i18n)`, `useI18n()` and `t()` with a param, ICU included: 6.11 KB min+gzip, Vue
-  not counted. A bundler leaves out CDN loading, detection and formatting when the app does not
-  import them.
-- Numbers, currency, dates and lists formatted for the locale with `useFormat()` from
-  `@comvi/vue/format`.
+- **Plurals come out right in every language.** You pass a number; the message and the
+  language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
+  ([Plurals](#plurals)).
+- **A typo in a translation key does not compile.** TypeScript checks every key, and every value
+  a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)).
+- **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
+  in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **It is small.** 6.11 KB min+gzip for `app.use(i18n)`, `useI18n()` and `t()`, plurals
+  included, Vue not counted.
 
 ## Install
 
@@ -96,7 +91,7 @@ messages of one language is called a _catalog_:
 { "greeting": "Привіт, {name}!" }
 ```
 
-Import them in `src/main.ts` in place of the inline object. Nothing else changes:
+Import them in `src/main.ts` in place of the inline object:
 
 ```ts title="src/main.ts" check=group=vue-json
 import { createApp } from "vue";
@@ -105,9 +100,12 @@ import App from "./App.vue";
 import en from "./locales/en.json";
 import uk from "./locales/uk.json";
 
-const i18n = createI18n({ locale: "en", messages: { en, uk } });
+const i18n = createI18n({ locale: "en", fallbackLocale: "en", messages: { en, uk } });
 createApp(App).use(i18n).mount("#app");
 ```
+
+`fallbackLocale` is new here: when a message is missing in the language on screen, the English
+one is shown in its place. Without it the visitor would see the key, `greeting`.
 
 ## Catch a wrong key before the app runs
 
@@ -128,8 +126,7 @@ export default defineConfig({
 });
 ```
 
-Start `vite dev` again. It writes `src/types/i18n.d.ts`, and rewrites it whenever a catalog
-changes. For the catalogs above the file contains:
+Start `vite dev` again. It writes `src/types/i18n.d.ts` and keeps it up to date while it runs; `vite build` writes it too. For the catalogs above the file contains, after a header comment:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vue-typed
@@ -174,18 +171,23 @@ Vite.
 
 ## Plurals
 
-A message can choose its wording by a number. Add a `cart` message to both catalogs:
+A message can choose its wording by a number. Add a `cart` message to each catalog, next to `greeting`:
 
 ```json title="src/locales/en.json"
-{ "cart": "{count, plural, one {# item} other {# items}}" }
+{
+  "greeting": "Hello, {name}!",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
 ```
 
 ```json title="src/locales/uk.json"
-{ "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}" }
+{
+  "greeting": "Привіт, {name}!",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
 ```
 
-`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the
-number. English has two forms, Ukrainian four:
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In a template, `{{ t("cart", { count: 3 }) }}` renders:
 
 | `t("cart", { count })` | 1       | 3        | 5         | 21       |
 | ---------------------- | ------- | -------- | --------- | -------- |
@@ -198,14 +200,14 @@ values such as `=0`.
 
 ## A link or bold text inside a sentence
 
-Keep the sentence whole in the catalog and mark its parts with tags. Add to both catalogs:
+Keep the sentence whole in the catalog and mark its parts with tags. Add one more message to each catalog:
 
 ```json title="src/locales/en.json"
-{ "terms": "Read the <link>terms</link> <b>in full</b>." }
+"terms": "Read the <link>terms</link> <b>in full</b>."
 ```
 
 ```json title="src/locales/uk.json"
-{ "terms": "Прочитайте <link>умови</link> <b>повністю</b>." }
+"terms": "Прочитайте <link>умови</link> <b>повністю</b>."
 ```
 
 The `<T>` component renders such a message. `components` maps a tag to an element, and a slot
@@ -225,7 +227,7 @@ import { T } from "@comvi/vue";
 </template>
 ```
 
-Put `<Terms />` in `App.vue`. It renders `Read the <a href="/terms">terms</a> <strong>in
+Import it in `App.vue` (`import Terms from "./Terms.vue"`) and put `<Terms />` in the template. It renders `Read the <a href="/terms">terms</a> <strong>in
 full</strong>.` A translator can move the link to another place in the sentence; the HTML stays
 in your template. More in [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation).
 
@@ -233,15 +235,15 @@ in your template. More in [Insert values and markup](https://comvi.io/docs/i18n/
 
 The guides on the docs site continue from here, each with its code:
 
-| You want to                                                 | You use                                                    | Guide                                                                          |
-| ----------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch       | the `detect()` and `persist()` plugins                     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a language only when a visitor needs it            | a `loader` in place of `messages`                          | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Load one area's messages when that area opens               | a namespace: `useI18n("account")`                          | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Show a placeholder while messages load, and retry a failure | the `isLoading` and `isReady` flags                        | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Format numbers, money and dates for the language on screen  | `useFormat()` from `@comvi/vue/format`                     | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
-| Render on the server                                        | `createSSRApp` and `handover()`                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
-| Use Nuxt                                                    | [`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt) | [Nuxt](https://comvi.io/docs/i18n/nuxt)                                        |
+| You want to                                                       | You use                                                    | Guide                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins                     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Load a locale's catalog only when a visitor needs it              | a `loader` in place of `messages`                          | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Split the messages into namespaces and load each where it is used | `useI18n("account")`                                       | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
+| Show a placeholder while a catalog loads, and retry a failed load | the `isLoading` and `isReady` flags                        | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/vue/format`                     | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                              | `createSSRApp` and `handover()`                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use Nuxt                                                          | [`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt) | [Nuxt](https://comvi.io/docs/i18n/nuxt)                                        |
 
 The [Vue guide](https://comvi.io/docs/i18n/vue) walks through all of it in one app.
 
