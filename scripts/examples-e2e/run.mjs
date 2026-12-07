@@ -116,6 +116,7 @@ import {
   DEV_SSR,
   F15_VARIANT,
   NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_VARIANTS,
   STEPS,
   allPassed,
@@ -603,6 +604,8 @@ async function e2eExample(example, packages, options, cdn) {
 
     // The steered steps need a page the server renders per request (NEXT_LIVE_VARIANT).
     if (cdn && kind === "next") applyVariant(target, NEXT_LIVE_VARIANT);
+    // Step q's server render of an HTML-shaped `?name=` (NUXT_QUERY_NAME_VARIANT).
+    if (kind === "nuxt") applyVariant(target, NUXT_QUERY_NAME_VARIANT);
 
     // Phase 1: everything but k2, z, s and (under --cdn) the steered steps.
     const mainName = cdn ? "main-cdn" : "main";

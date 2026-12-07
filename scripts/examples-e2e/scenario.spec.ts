@@ -525,6 +525,12 @@ test("f: SSR — plain-HTTP /uk is already translated, then hydrates", async ({ 
 });
 
 test("h: a second page is translated and the locale survives navigation", async ({ page }) => {
+  if (env("E2E_FRAMEWORK") === "svelte") {
+    // sv-router shows the start page for a path no route has: its body, header and footer agree.
+    await page.goto("/nope");
+    await expect(page.locator(".intro")).toHaveText(message("en", "demo.start.intro"));
+    await expect(page.locator("footer")).toHaveCount(0);
+  }
   await open(page);
   await switchTo(page, "uk");
   await page.getByTestId("nav-about").click();
@@ -816,7 +822,24 @@ const PAYLOAD = '<img src=x onerror="window.__pwned=1">';
 
 test("q: an HTML-like parameter renders as text, creates no element, runs nothing", async ({
   page,
+  request,
 }) => {
+  if (KIND === "nuxt") {
+    // The runner's copy of nuxt starts the name from `?name=` (NUXT_QUERY_NAME_VARIANT): the
+    // server renders the payload, and its HTML must show it as text and hold no tag made from it.
+    const target = `${START}?name=${encodeURIComponent(PAYLOAD)}`;
+    const html = await (await request.get(target)).text();
+    const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, "");
+    expect(markup, "an <img> made from the parameter in the server HTML").not.toMatch(/<img\b/i);
+    expect(visibleText(html), "the payload as text in Nuxt's server HTML").toContain(
+      greeting(localeOf(START), PAYLOAD),
+    );
+    // The browser hydrates from the state payload: still the text, still no element.
+    await page.goto(target);
+    await ready(page);
+    await expect(page.getByTestId("greeting")).toHaveText(greeting(localeOf(START), PAYLOAD));
+    await expect(page.locator("img")).toHaveCount(0);
+  }
   // The value comes from where a visitor types it: the Parameters card's input.
   // Every request for the payload's `src` is answered here, in arrival order,
   // with a body no browser decodes as an image: an <img> made from the

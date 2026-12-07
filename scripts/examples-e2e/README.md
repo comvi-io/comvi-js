@@ -9,8 +9,8 @@ before a release. The reader-facing description of the examples is
 The examples are not pnpm workspace members, so a plain `pnpm install` at the repository root
 ignores them. `examples:verify` builds the workspace, packs every package, copies each example to a
 temp directory, pins every `@comvi/*` to a local tarball through `pnpm.overrides`, and runs
-`pnpm install`, `pnpm build` and the example's own `typecheck` there. The committed `^0.5.0` ranges
-are never rewritten.
+`pnpm install`, `pnpm build` and the example's own `typecheck` there. The committed ranges,
+which name the last published minor, are never rewritten.
 
 ```bash
 pnpm examples:verify                               # all nine
@@ -18,7 +18,7 @@ pnpm examples:verify --only next                   # one
 pnpm examples:verify --no-build --no-pack --keep   # re-run against the tarballs on disk
 ```
 
-A green run says the source compiles under these manifests, not that `^0.5.0` is satisfiable;
+A green run says the source compiles under these manifests, not that the committed ranges are satisfiable;
 only publishing settles that. Re-run the gate after the version bump.
 
 | example      | typecheck        |
@@ -157,41 +157,41 @@ greeting (`<b>Grace</b>` typed there must render as text, never as markup). The 
 The steps, each a column in the report. A step that cannot apply to an
 example is `skip`, and the reason is printed under the table:
 
-| step | asserts                                                                                                     |
-| ---- | ----------------------------------------------------------------------------------------------------------- |
-| a    | the first render is real text, and no catalog key appears anywhere in the page                              |
-| b    | the switcher goes en → uk → de and the greeting follows                                                     |
-| c    | the counter at 0, 1, 2 and 5 renders the catalog's plural branch in en, uk and de                           |
-| d    | `<T>` renders `docs.read_more` with a real `<a href>` around the translated link text                       |
-| e    | the "catalogs fetched so far" line starts at `en` and grows by one per visited locale                       |
-| f    | next, nuxt: plain-HTTP `GET /uk` is already Ukrainian, and the hydrated page shows no key                   |
-| g    | no `console.error` and no uncaught exception during a full pass of its own                                  |
-| g2   | `--cdn`: g again in the dead-CDN build, past an allowlist of the refused-connection messages                |
-| h    | the second page is translated, and the locale survives the link there, the link back and Back               |
-| i    | next, nuxt: `/de` renders German, switching navigates to `/uk`, Back restores `/de`                         |
-| j    | uk's catalog is requested only when uk is chosen (a Nuxt `<link rel="prefetch">` hint is not a load)        |
-| j2   | uk's catalog refused (CDN and bundle): the page stays en with the error and Try again; `--cdn`: retry → uk  |
-| k    | `--cdn`: the mock CDN served en, uk and de to this example, and nothing 404'd                               |
-| k2   | `--cdn`: rebuilt against a CDN where nothing listens, the bundled `fallback` imports serve the catalogs     |
-| k3   | `--cdn`: the CDN's uk bundle lacks `fallback.only_en`, and the en value renders instead of the key          |
-| l    | the en value fills the key uk lacks; `fallback.nowhere` renders as itself                                   |
-| m    | reload keeps uk (and next, nuxt: `/` returns to `/uk`); a fresh `de-DE` browser starts in German            |
-| n    | `<html lang>` follows the locale and `dir` becomes `rtl` for `ar`; next, nuxt: the page's `<title>` too     |
-| o    | next, nuxt: from first paint through hydration the greeting is only ever the Ukrainian text                 |
-| p    | a missing parameter renders as its own placeholder, `{name}`                                                |
-| q    | `<img src=x onerror=…>` typed into the Parameters field renders as text: no element, the handler never runs |
-| r    | every DOM state during en → uk → de is one whole language matching `<html lang>`, never a key               |
-| s    | next, nuxt: a build with `defaultLocale: "uk"` serves `/uk` with the en value of an en-only key             |
-| t    | `--cdn`, next, nuxt: `/uk` and `/de` rendered at once, both catalogs held, uk released first                |
-| t2   | `--cdn`, next, nuxt: the same race, de released first                                                       |
-| u    | `--cdn`: en → uk → de with uk's catalog answered last (the 0.8 core aborts it); the page stays German       |
-| v    | `--cdn`: uk's catalog request hangs; after the loader's timeout the bundled uk renders                      |
-| v2   | `--cdn`: uk's catalog is corrupt JSON; the bundled uk renders                                               |
-| w    | the first page never requests the `account` namespace; opening the second page loads it once                |
-| w3   | `account` refused: the second page shows the error and Try again in place of its rows; `--cdn`: retry       |
-| x    | every DOM state of the second page during en → uk → de is one whole language, `account` rows included       |
-| y    | next, nuxt: plain-HTTP `GET /uk/about` carries the `account` text and hydrates without refetching it        |
-| z    | `--cdn`: in the dead-CDN build the bundled `locale:account` imports serve the namespace                     |
+| step | asserts                                                                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a    | the first render is real text, and no catalog key appears anywhere in the page                                                                                                                                                                                      |
+| b    | the switcher goes en → uk → de and the greeting follows                                                                                                                                                                                                             |
+| c    | the counter at 0, 1, 2 and 5 renders the catalog's plural branch in en, uk and de                                                                                                                                                                                   |
+| d    | `<T>` renders `docs.read_more` with a real `<a href>` around the translated link text                                                                                                                                                                               |
+| e    | the "catalogs fetched so far" line starts at `en` and grows by one per visited locale                                                                                                                                                                               |
+| f    | next, nuxt: plain-HTTP `GET /uk` is already Ukrainian, and the hydrated page shows no key                                                                                                                                                                           |
+| g    | no `console.error` and no uncaught exception during a full pass of its own                                                                                                                                                                                          |
+| g2   | `--cdn`: g again in the dead-CDN build, past an allowlist of the refused-connection messages                                                                                                                                                                        |
+| h    | the second page is translated, and the locale survives the link there, the link back and Back                                                                                                                                                                       |
+| i    | next, nuxt: `/de` renders German, switching navigates to `/uk`, Back restores `/de`                                                                                                                                                                                 |
+| j    | uk's catalog is requested only when uk is chosen (a Nuxt `<link rel="prefetch">` hint is not a load)                                                                                                                                                                |
+| j2   | uk's catalog refused (CDN and bundle): the page stays en with the error and Try again; `--cdn`: retry → uk                                                                                                                                                          |
+| k    | `--cdn`: the mock CDN served en, uk and de to this example, and nothing 404'd                                                                                                                                                                                       |
+| k2   | `--cdn`: rebuilt against a CDN where nothing listens, the bundled `fallback` imports serve the catalogs                                                                                                                                                             |
+| k3   | `--cdn`: the CDN's uk bundle lacks `fallback.only_en`, and the en value renders instead of the key                                                                                                                                                                  |
+| l    | the en value fills the key uk lacks; `fallback.nowhere` renders as itself                                                                                                                                                                                           |
+| m    | reload keeps uk (and next, nuxt: `/` returns to `/uk`); a fresh `de-DE` browser starts in German                                                                                                                                                                    |
+| n    | `<html lang>` follows the locale and `dir` becomes `rtl` for `ar`; next, nuxt: the page's `<title>` too                                                                                                                                                             |
+| o    | next, nuxt: from first paint through hydration the greeting is only ever the Ukrainian text                                                                                                                                                                         |
+| p    | a missing parameter renders as its own placeholder, `{name}`                                                                                                                                                                                                        |
+| q    | `<img src=x onerror=…>` typed into the Parameters field renders as text: no element, the handler never runs; nuxt: also sent as `?name=` to the server render (the runner's copy reads it, `NUXT_QUERY_NAME_VARIANT`), whose HTML and hydrated page show it as text |
+| r    | every DOM state during en → uk → de is one whole language matching `<html lang>`, never a key                                                                                                                                                                       |
+| s    | next, nuxt: a build with `defaultLocale: "uk"` serves `/uk` with the en value of an en-only key                                                                                                                                                                     |
+| t    | `--cdn`, next, nuxt: `/uk` and `/de` rendered at once, both catalogs held, uk released first                                                                                                                                                                        |
+| t2   | `--cdn`, next, nuxt: the same race, de released first                                                                                                                                                                                                               |
+| u    | `--cdn`: en → uk → de with uk's catalog answered last (the 0.8 core aborts it); the page stays German                                                                                                                                                               |
+| v    | `--cdn`: uk's catalog request hangs; after the loader's timeout the bundled uk renders                                                                                                                                                                              |
+| v2   | `--cdn`: uk's catalog is corrupt JSON; the bundled uk renders                                                                                                                                                                                                       |
+| w    | the first page never requests the `account` namespace; opening the second page loads it once                                                                                                                                                                        |
+| w3   | `account` refused: the second page shows the error and Try again in place of its rows; `--cdn`: retry                                                                                                                                                               |
+| x    | every DOM state of the second page during en → uk → de is one whole language, `account` rows included                                                                                                                                                               |
+| y    | next, nuxt: plain-HTTP `GET /uk/about` carries the `account` text and hydrates without refetching it                                                                                                                                                                |
+| z    | `--cdn`: in the dead-CDN build the bundled `locale:account` imports serve the namespace                                                                                                                                                                             |
 
 The critical texts (the greeting, the plural branches, `<T>`, the fallback row and
 the placeholder) are written out literally in the spec, so a catalog that goes

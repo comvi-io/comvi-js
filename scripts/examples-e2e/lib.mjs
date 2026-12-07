@@ -1049,6 +1049,23 @@ export const NEXT_LIVE_VARIANT = {
 };
 
 /**
+ * The nuxt run's `?name=`: the runner's copy starts the visitor's name from the query, so
+ * step q can send an HTML-shaped parameter to the SERVER render (and its state payload) and
+ * check it arrives as text. The example a visitor opens reads no query.
+ */
+export const NUXT_QUERY_NAME_VARIANT = {
+  edits: [
+    {
+      file: "src/composables/useVisitorName.ts",
+      from: '  return useState("name", () => "Ada");',
+      to:
+        "  const route = useRoute();\n" +
+        '  return useState("name", () => (typeof route.query.name === "string" ? route.query.name : "Ada"));',
+    },
+  ],
+};
+
+/**
  * The `failed` build's record of how each browser `setLocale()` settled, in
  * `window.__settled` (`uk:resolved`; `uk:failed` when it resolved with an
  * `Error`): a plugin wraps the instance's method and hands the app a promise

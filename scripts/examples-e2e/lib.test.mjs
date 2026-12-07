@@ -14,6 +14,7 @@ import {
   EXPECTED_FAILURES,
   F15_VARIANT,
   NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_KINDS,
   RECIPE_LEGEND,
   RECIPE_STEPS,
@@ -892,6 +893,37 @@ test("NEXT_LIVE_VARIANT adds /<locale>/live to a copy of the committed next exam
     assert.match(
       fs.readFileSync(path.join(dir, "src/app/[locale]/live/page.tsx"), "utf8"),
       /from "\.\.\/features\/page";\n\nexport const dynamic = "force-dynamic";/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("no committed example reads ?name=; NUXT_QUERY_NAME_VARIANT adds it to a copy of nuxt", () => {
+  const readsQuery = /searchParams|URLSearchParams|query\.name/;
+  const sources = (dir) =>
+    fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(ts|tsx|vue|svelte)$/.test(entry.name))
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => !file.includes("node_modules"));
+  for (const name of fs.readdirSync(path.join(REPO, "examples"))) {
+    const src = path.join(REPO, "examples", name, "src");
+    if (!fs.existsSync(src)) continue;
+    for (const file of sources(src)) {
+      assert.doesNotMatch(fs.readFileSync(file, "utf8"), readsQuery, path.relative(REPO, file));
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-nuxt-name-"));
+  try {
+    fs.cpSync(path.join(REPO, "examples", "nuxt"), dir, {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    applyVariant(dir, NUXT_QUERY_NAME_VARIANT);
+    assert.match(
+      fs.readFileSync(path.join(dir, "src/composables/useVisitorName.ts"), "utf8"),
+      /route\.query\.name/,
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
