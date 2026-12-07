@@ -32,10 +32,10 @@ that path today.
       failure — the build first, then lint, typecheck, formatting, every package's unit and type
       tests, the release tooling's tests (among them the mutation registry, which may hold no
       stale entry, and the engines floor), export names on the fresh `dist`, the declarations'
-      process references, package contracts, publint, types-exports, the inlined version, the
-      Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the
+      process references, package contracts, the production-dependency audit (`audit:published`, which needs the network), the examples' catalogs (`examples:sync-locales --check`), publint, types-exports, the inlined version, the
+      Node entries, `size`, the bundler matrix, the README snippets (lint, types, links), the Next README's Setup on Next 16 (`check:next-readme-setup`), the public-wording check, the
       strict consumer, the typegen e2e, the README links and the website guides' snippets (against
-      the `--www` app's build and sources), the type benches, the extension's tests, Vue's browser suite, and the test-app
+      the `--www` app's build and sources), the type benches, the IDE type check (`check:types-ide`), the extension's tests, Vue's browser suite, and the test-app
       stands: the default set and the floor stands on this Node (24), the Node 22 floor stands on
       Node 22 (`--node22` or `COMVI_NODE22`; without it the run refuses rather than skip them). Then the examples in both modes (`examples:e2e:all`), and last the browser coverage check on the two reports they wrote (`check:browser-coverage`: the check `release.yml`'s `verify` runs before it publishes).
       `pnpm test:release --list --node22 <dir> --www <dir>` prints the plan. Every step runs with
@@ -62,12 +62,10 @@ that path today.
       [docs.npmjs.com/trusted-publishers](https://docs.npmjs.com/trusted-publishers) before GA**:
       they were read there on 2026-10-04 and nothing in CI exercises them. A release candidate
       (section 2) uses the same staging-and-promotion code with `next`, so a published candidate
-      proves the OIDC dist-tag path before GA depends on it.
+      proves the OIDC dist-tag path before GA depends on it: 0.8.0-rc.0 was promoted to `next` this way on 2026-12-07.
 - [ ] **`@comvi/editor` is a new npm name in 0.8.** It replaces `@comvi/plugin-in-context-editor`
-      and has never been published, so npm has no trusted publisher for it yet. Before the first
-      publish of 0.8 (the first release candidate included), the owner creates the package on
-      npmjs.com and adds this repository's `release.yml` as its trusted publisher, with **Allow
-      npm dist-tag** on. Without it the train stops at `@comvi/editor`. If npm requires a first
+      and was created on npm with this repository's `release.yml` as its trusted publisher (**Allow
+      npm dist-tag** on) before 0.8.0-rc.0, which published it. Check the setting is still there before GA: without it the train stops at `@comvi/editor`. If npm requires a first
       publish by hand to create the name, decide its version and dist-tag beforehand: it cannot be
       a version the train will publish. The old name is no longer in the workspace or the `fixed`
       group and must never receive a 0.8 version.
@@ -292,8 +290,12 @@ Whatever the order, the store's extension and the sites move together. Once the 
 this extension, sites on 0.5 to 0.7 lose in-context editing, since the extension does not drive
 them; until it does, the store's previous extension does not load the editor on 0.8 sites.
 
-**OPEN: the order of the Chrome Web Store and npm, and how current users are told, is the owner's
-decision, not made yet.** This checklist states no order until it is. The options:
+**Decided by the owner on 2026-12-07: npm first, then the Chrome Web Store (option a).** The
+order: publish 0.8.0 to npm; check that npm and jsDelivr serve the 0.8.0 editor; build the
+extension from the tree that has 0.8.0 (the build bakes the editor version in); check that zip in
+a browser; upload it and publish it in the store. Until the store publishes it, the editor does
+not work on 0.8 sites, and if the store rejects the build, 0.8.0 is `latest` without a working
+editor until a fixed build passes. The options that were considered:
 
 - **a.** npm publish, then the check, the upload, and the store's publication. The zip is checked
   before it is uploaded. Between npm and the store's publication the editor does not work on 0.8
@@ -310,8 +312,8 @@ decision, not made yet.** This checklist states no order until it is. The option
   extension release, because the build with the 0.8.0 editor needs a larger manifest version than
   the one uploaded.
 
-Also to decide: where current users are told (the popup, the release notes, the store
-description).
+Current users of the extension are not told separately (the owner's decision, 2026-12-07): no
+notice in the popup, the release notes or the store description.
 
 ## 5. After GA
 

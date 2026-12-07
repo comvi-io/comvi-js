@@ -559,8 +559,7 @@ import is `@comvi/next/proxy`). `localeCookie` is the cookie's name,
 `comvi_locale` with `Path=/`, one year (`maxAge: 31536000`), `SameSite=Lax` and `Secure` (not on a
 development server).
 Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
-`localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`, as
-next-intl does. `localeDetection` is the middleware's option, not the routing's:
+`localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`. `localeDetection` is the middleware's option, not the routing's:
 `createMiddleware({ ...routing, localeDetection: { redirectOn: "all" } })` in the proxy (or
 middleware) file from Setup. An unknown option is an error (where it is checked: "Routing
 configuration errors" below).
@@ -665,7 +664,7 @@ canonical path with the values in it: `/blog/hello` on `/de/artikel/hello`.
 
 ### The `<Link>` contract
 
-`<Link>`, `useLocalizedRouter()` and `getPathname()` take what next-intl's take:
+`<Link>`, `useLocalizedRouter()` and `getPathname()` take the same `href`:
 
 - a key of `pathnames` or a path without a locale prefix (`"/about"`, `"/blog/hello"`, with its
   query and hash): the page's path in the link's locale;
@@ -933,7 +932,7 @@ Limits:
   in a layout or in the page, has the untranslated value (`/de/artikel/hello`), so a crawler or
   a visitor without JavaScript following it reaches the German page under the English slug.
   `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
-  current URL's query and hash (as `@nuxtjs/i18n` does), read from the browser after
+  current URL's query and hash, read from the browser after
   hydration: the server HTML has neither.
 - A page that has no URL in the visitor's language (it is `false` there) does not change their
   language: the reselection and the page it lands on keep the cookie, so the next page they open
@@ -976,9 +975,7 @@ Limits:
 - Next.js hands a page its params percent-encoded (`%C3%BC`, `a%2Fb`) and strips a leading
   `_NEXTSEP_` from a captured segment; decode them in the page.
 
-Coming from next-intl: an `href` of another locale's pattern is not read as its page (next-intl
-reads `/fr/artikel/x` as the blog page and redirects to `/fr/article/x`; here it is a 404 unless
-a page owns it), and a page's own records, a listed catch-all included, answer before another
+An `href` of another locale's pattern is not read as its page (`/fr/artikel/x` is not the French blog page and does not redirect to `/fr/article/x`: it is a 404 unless a page owns it), and a page's own records, a listed catch-all included, answer before another
 locale's templates. `@comvi/next` routes the App Router: do not set Next.js's own `i18n` option
 (the Pages Router's locale routing), which takes the prefix first; `withComvi()` throws on it.
 
