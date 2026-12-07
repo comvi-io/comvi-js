@@ -16,7 +16,9 @@ const RETRY_AFTER_CAP_MS = 30_000;
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function retryAfter(response: Response, attempt: number): number {
-  const header = Number(response.headers.get("retry-after"));
+  // No header is no wait asked for (`Number(null)` is 0): the backoff, as in ApiClient.
+  const value = response.headers.get("retry-after");
+  const header = value === null ? NaN : Number(value);
   return Number.isFinite(header) && header >= 0
     ? Math.min(header * 1000, RETRY_AFTER_CAP_MS)
     : RETRY_BASE_DELAY_MS * 2 ** attempt;
