@@ -341,6 +341,29 @@ describe("comvi init", () => {
     );
   });
 
+  it("--force with a key over an unusable apiBaseUrl: the key goes nowhere, and init says why", async () => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://staging"}');
+    vi.stubEnv("COMVI_API_KEY", "env-key");
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr).toContain("API key not validated");
+    expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+  });
+
+  it.each([
+    [["-u", "https://flag.example.com"], {}],
+    [[], { COMVI_API_BASE_URL: "https://env.example.com" }],
+  ])("--force over an unusable apiBaseUrl with %j %j: no 'not kept' warning", async (args, env) => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://broken"}');
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+
+    await createInitCommand().parseAsync(["--force", ...args], { from: "user" });
+
+    expect(output.stderr).not.toContain("not kept");
+  });
+
   it("exits 1 when the config file cannot be written", async () => {
     vi.spyOn(process, "cwd").mockReturnValue(join(cwd, "does-not-exist"));
 

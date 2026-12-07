@@ -70,9 +70,12 @@ export function createInitCommand(): Command {
         let kept = options.force ? await keptApiUrl(configPath) : undefined;
         // `--force` is how a broken file is replaced: an unusable address is not kept (and not
         // printed: it may carry a password).
+        // Dropped with nothing in its place: the key was meant for that server, not the default.
+        let dropped = false;
         if (kept !== undefined && !isApiUrl(kept)) {
           kept = undefined;
-          if (!options.apiUrl && !process.env.COMVI_API_BASE_URL)
+          dropped = !options.apiUrl && !process.env.COMVI_API_BASE_URL;
+          if (dropped)
             console.error(
               `⚠  The apiBaseUrl of ${configPath} is not ${API_URL_RULE}: not kept. Pass --api-url to set another.`,
             );
@@ -145,7 +148,11 @@ export function createInitCommand(): Command {
           // there; the file is written and the key left unvalidated.
           const unchecked =
             Boolean(apiKey) && urlSource === "file" && !keyMayGo(keySource, urlSource, apiUrl);
-          if (unchecked) {
+          if (apiKey && dropped) {
+            console.error(
+              "⚠  API key not validated: the replaced file named another server, so the key is not sent to the default. Pass --api-url to validate it there.",
+            );
+          } else if (unchecked) {
             console.error(
               `⚠  API key not validated: apiBaseUrl ${apiUrl} comes from the replaced ${configPath}. ` +
                 `${KEY_DESTINATION_FIX}, or pass --api-url.`,
@@ -166,7 +173,7 @@ export function createInitCommand(): Command {
             fileTemplate: options.fileTemplate,
           };
 
-          if (apiKey && !unchecked) {
+          if (apiKey && !unchecked && !dropped) {
             console.log("🔄 Validating API key...");
             try {
               const apiClient = new ApiClient({
