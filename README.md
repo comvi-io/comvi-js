@@ -21,13 +21,17 @@
 </p>
 
 <p align="center">
-  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io">Comvi Platform</a>
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/quick-start">Quick start</a> · <a href="#install">Examples in StackBlitz</a> · <a href="https://comvi.io/_llms-txt/i18n-library-docs.txt">Docs for agents</a> · <a href="https://comvi.io">Comvi Platform</a>
 </p>
 
 Plurals, selects and `<tag>` markup work in every message, with nothing to enable, and plural forms
 follow each language's rules. Types generated from your JSON catalogs turn a misspelt key or a
 missing param into a compile error. `createI18n()` is synchronous: inline catalogs are ready on the
 next line.
+
+Catalogs are plain JSON, read as they are: no macros, no extraction step and no build plugin are
+needed to render a message. Type generation is optional and reads the same files, and a translator
+or a translation tool can edit them directly.
 
 ```tsx title="src/main.tsx" check=group=index-1
 import { createRoot } from "react-dom/client";
@@ -66,7 +70,10 @@ createRoot(document.getElementById("root")!).render(
 ```
 
 This renders "3 items", and "3 товари" after the click: Ukrainian has four plural forms, and its
-plural rules pick one for each number.
+plural rules pick one for each number. Components read translations with `useI18n()` in React,
+Next.js, Vue, Nuxt, Svelte and Solid; without a framework it is `i18n.t()`. Each
+[example in StackBlitz](#install) is this kind of page in another framework, and a page the
+end-to-end suite runs.
 
 ## Typed keys
 
@@ -150,8 +157,8 @@ npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/sve
 
 Every example is the same page in another framework, in four languages, one of them right-to-left,
 and it is a page the end-to-end suite runs ([examples](examples/README.md)). The packages are ES
-modules (`@comvi/next/plugin` also has a CommonJS build) and need Node 22 or later. Install the
-same version of every `@comvi/*` package.
+modules (`@comvi/next/plugin` also has a CommonJS build) and need Node 22 or later. Every
+`@comvi/*` package is released together: keep them on one version.
 
 ## Next.js and Nuxt
 
@@ -178,9 +185,6 @@ canonical and hreflang links from `getAlternates()` in Next.js and `useLocaleHea
 What the library does not do is on [Limitations](https://comvi.io/docs/i18n/limitations): for
 example `{x, number}` in a message (format the value in code and pass it as a param). Handle
 errors by `error.code`, not by the message text. Upgrading from 0.7: [MIGRATION.md](MIGRATION.md).
-
-Docs for coding agents:
-[the library docs as plain text](https://comvi.io/_llms-txt/i18n-library-docs.txt).
 
 ## Contributing
 
