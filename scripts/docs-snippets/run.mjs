@@ -124,8 +124,9 @@ export function collectDocs(dir) {
 }
 
 /**
- * The js-sdk npm surface: every package README, the root README,
- * `examples/README.md`, and the design notes under `docs/design/`.
+ * The js-sdk npm surface: every package README (with the package's REFERENCE.md,
+ * when it has one), the root README, `examples/README.md`, and the design notes
+ * under `docs/design/`.
  *
  * `examples/README.md` is here because it was missing. It is a reader-facing
  * page — the index every example app is reached through — and no gate covered
@@ -147,6 +148,10 @@ export function collectReadmes(root) {
     for (const entry of fs.readdirSync(packagesDir).sort()) {
       const readme = path.join(packagesDir, entry, "README.md");
       if (fs.existsSync(readme)) out.push(readme);
+      // The reference a package README hands to the docs site keeps its fences in the repo
+      // (`packages/next/REFERENCE.md`): moved out of a gated page, it stays gated.
+      const reference = path.join(packagesDir, entry, "REFERENCE.md");
+      if (fs.existsSync(reference)) out.push(reference);
     }
   }
   for (const name of ["README.md", path.join("examples", "README.md")]) {

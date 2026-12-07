@@ -83,7 +83,7 @@ describe("B4 (R2b S5): never + domains + a translated value: hreflang only for t
 describe("B5 (R2c S2): forcePrefix from a Server Action does not switch the language: the limit is named", () => {
   const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
   it("in the README's createRedirect section and in the JSDoc of forcePrefix", () => {
-    expect(read("README.md")).toMatch(/Server Action's redirect with a client-router fetch/);
+    expect(read("REFERENCE.md")).toMatch(/Server Action's redirect with a client-router fetch/);
     expect(read("src/routing/redirect.ts")).toMatch(
       /Server Action's redirect[\s\S]*set the cookie/,
     );
@@ -133,7 +133,7 @@ describe("B7 (R2c S4): an object href with an origin is external for every URL p
 describe("B14 (R1 13.19): Next keeps the query as it is on a switch (the named limit)", () => {
   const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
   it("the README names it and the parity record no longer says both adapters rewrite it", () => {
-    expect(read("README.md")).toMatch(/`\?lang=en` stays on the `de` URL/);
+    expect(read("REFERENCE.md")).toMatch(/`\?lang=en` stays on the `de` URL/);
     const parity = read("../../docs/design/next-nuxt-parity.md");
     expect(parity).toMatch(/The locale query parameter after a switch/);
     expect(parity).not.toMatch(/and sets the locale query parameter when\s+the URL carries it\)/);
@@ -211,7 +211,7 @@ describe("owner 02.12 + orchestrator: the client's record of a landed navigation
 
 describe("C4 (R4, CRITIC): README statements a user relies on", () => {
   const read = (rel: string) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
-  const readme = read("README.md");
+  const readme = read("REFERENCE.md");
   it("names what an app may read (and what is internal), with no promise about a later release", () => {
     for (const name of ["x-comvi-locale", "x-comvi-domain", "data-comvi-disabled", "comvi_locale"])
       expect(readme).toMatch(new RegExp(`What an app may read[\\s\\S]*${name}`));

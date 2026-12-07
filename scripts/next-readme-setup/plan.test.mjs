@@ -47,5 +47,5 @@ test("a Terminal line the gate cannot run fails the plan (no unexecuted instruct
 });
 
 test("the section ends at the next heading", () => {
-  assert.ok(!setupSection(readme()).includes("## Use in components"));
+  assert.ok(!setupSection(readme()).includes("## Catch a wrong key before the app runs"));
 });

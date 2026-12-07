@@ -14,7 +14,7 @@ import { pathToRegexp as compile } from "next/dist/compiled/path-to-regexp/index
 const pathToRegexp = compile as (path: string) => RegExp;
 import { defineRouting } from "../src/routing/defineRouting";
 
-const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+const readme = fs.readFileSync(path.resolve(__dirname, "../REFERENCE.md"), "utf8");
 const section = readme.slice(
   readme.indexOf("## Localized pathnames"),
   readme.indexOf("\n## ", readme.indexOf("## Localized pathnames") + 3),
@@ -25,7 +25,7 @@ const configs = blocks
   .filter((b) => b.includes("defineRouting({"))
   .map((b) => b.slice(b.indexOf("defineRouting(") + "defineRouting(".length, b.lastIndexOf(");")));
 
-describe("README: Localized pathnames", () => {
+describe("REFERENCE.md: Localized pathnames", () => {
   it("has configuration blocks to walk", () => {
     expect(configs.length).toBeGreaterThanOrEqual(2);
   });

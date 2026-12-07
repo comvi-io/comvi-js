@@ -151,6 +151,24 @@ test("collectReadmes → every package README, then the root README", (t) => {
   assert.deepEqual(files, ["packages/cli/README.md", "packages/react/README.md", "README.md"]);
 });
 
+test("collectReadmes → a package's REFERENCE.md is gated right after its README", (t) => {
+  // The reference sections that left a package README keep their fences in the repo;
+  // a fence that moves from a gated page to an ungated one is un-checked, not tidied.
+  const root = makeFixtureRoot(t);
+  write(path.join(root, "packages/next/README.md"), "# @comvi/next\n\nNo code here.\n");
+  write(path.join(root, "packages/next/REFERENCE.md"), "# Reference\n\nNo code here.\n");
+
+  const files = collectReadmes(root).map((file) => path.relative(root, file));
+
+  assert.deepEqual(files, [
+    "packages/cli/README.md",
+    "packages/next/README.md",
+    "packages/next/REFERENCE.md",
+    "packages/react/README.md",
+    "README.md",
+  ]);
+});
+
 test("collectReadmes → examples/README.md is gated too", (t) => {
   // A reader-facing page no gate covered, which is how it drifted while the
   // pages beside it were migrated. Last in the list, after the root README.

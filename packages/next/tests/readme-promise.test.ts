@@ -13,7 +13,8 @@ import { expect, it } from "vitest";
 const flat = (f: string) => readFileSync(join(__dirname, f), "utf8").replace(/\s+/g, " ");
 
 it("the public names do not include the transport header or the DOM marker", () => {
-  const readme = flat("../README.md");
+  // The paragraph left the package README with the rest of the reference (rc.2).
+  const readme = flat("../REFERENCE.md");
   const start = readme.indexOf("**What an app may read.**");
   expect(start).toBeGreaterThan(-1);
   const paragraph = readme.slice(start, readme.indexOf("**Caching.**"));
@@ -29,9 +30,11 @@ it("the public names do not include the transport header or the DOM marker", () 
 });
 
 it("the page promises nothing about a later release", () => {
-  const readme = flat("../README.md");
-  for (const phrase of ["compatibility promise", "kept compatible", "a minor release"])
-    expect(readme).not.toContain(phrase);
+  for (const file of ["../README.md", "../REFERENCE.md"]) {
+    const readme = flat(file);
+    for (const phrase of ["compatibility promise", "kept compatible", "a minor release"])
+      expect(readme, file).not.toContain(phrase);
+  }
 });
 
 it("SECURITY.md says where a client's x-comvi-domain is removed, and what a skipped path reads", () => {

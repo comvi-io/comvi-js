@@ -1,13 +1,13 @@
 /**
  * The pure half of `pnpm check:next-readme-setup` (review R2c B2, R5 F-NEXT): from
- * `packages/next/README.md` to the app a reader ends up with after its "Setup" section, on a
+ * `packages/next/README.md` to the app a reader ends up with after its "Quick start" section, on a
  * new `create-next-app` project of Next.js 16. The fences are read with the snippet gate's
  * `extractFences`, so a fence the two gates disagree about cannot exist.
  */
 import { extractFences } from "../docs-snippets/extract.mjs";
 
 /** The section a reader follows from a new project to a running app. */
-export const SECTION = "## Setup";
+export const SECTION = "## Quick start";
 
 /**
  * What `create-next-app@16 --ts --app --src-dir` writes that the Setup depends on (the default

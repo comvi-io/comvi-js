@@ -52,6 +52,7 @@ describe("the documented matcher", () => {
 describe("every matcher the repository shows opens with the same exclusions", () => {
   const files = [
     "packages/next/README.md",
+    "packages/next/REFERENCE.md",
     "packages/next/src/middleware/createMiddleware.ts",
     "test-apps/next/src/middleware.ts",
     "test-apps/next16/src/proxy.ts",

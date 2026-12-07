@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm check:next-readme-setup` (review R2c B2, R5 F-NEXT): EXECUTES the "Setup" section of
+ * `pnpm check:next-readme-setup` (review R2c B2, R5 F-NEXT): EXECUTES the "Quick start" section of
  * `packages/next/README.md`. It writes the `create-next-app@16` scaffold files the Setup touches
  * (`cacheComponents: true`, the root layout and page, a `favicon.ico`, a file in `public/`),
  * runs the section's `rm` lines, writes every titled fence over it, then `next build` and
@@ -107,8 +107,8 @@ async function main() {
   try {
     await waitUp(server);
     const expect = [
-      ["/", 200, /<html lang="en"[^>]*>.*<h1>Hello<\/h1>/s],
-      ["/uk", 200, /<html lang="uk"[^>]*>.*<h1>Привіт<\/h1>/s],
+      ["/", 200, /<html lang="en"[^>]*>.*<h1>Hello, Alice!<\/h1>/s],
+      ["/uk", 200, /<html lang="uk"[^>]*>.*<h1>Привіт, Alice!<\/h1>/s],
       ["/favicon.ico", 200, null],
       ["/next.svg", 200, null],
     ];

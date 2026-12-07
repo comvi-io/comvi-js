@@ -12,9 +12,9 @@ import { RESERVED_SEGMENT } from "../src/routing/reserved";
  * as it renders: Markdown backslash escapes (Prettier writes "\\_" and "\\*", a table cell
  * needs "\\|") are removed first.
  */
-describe("README: routing configuration error codes", () => {
+describe("REFERENCE.md: routing configuration error codes", () => {
   it("lists exactly the codes of ROUTING_ERRORS, each with its sentence", () => {
-    const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+    const readme = fs.readFileSync(path.resolve(__dirname, "../REFERENCE.md"), "utf8");
     const matches = [...readme.matchAll(/^\| `([a-z_]+)` +\| (.+?) *\|$/gm)];
     const rows = Object.fromEntries(
       matches.map((m) => [m[1], m[2]!.trim().replace(/\\([!-/:-@[-`{-~])/g, "$1")]),
