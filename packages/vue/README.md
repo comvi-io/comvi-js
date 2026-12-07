@@ -32,7 +32,9 @@
 - **A sentence with a link stays one sentence.** The translator moves the link; the HTML stays
   in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **It is small.** 6.11 KB min+gzip for `app.use(i18n)`, `useI18n()` and `t()`, plurals
-  included, Vue not counted.\n\nIt works on its own, from JSON files in your repository: no account and no service is needed.\n
+  included, Vue not counted.
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
