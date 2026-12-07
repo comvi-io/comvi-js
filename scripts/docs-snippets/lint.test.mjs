@@ -932,7 +932,10 @@ test("classify: the Nuxt README is a binding's (one package: it never names @com
 const CLI = {
   global: new Set(["-h", "--help", "--dotenv", "--no-dotenv", "-V", "--version"]),
   commands: new Map([
-    ["check", new Set(["-h", "--help", "-s", "--source", "-l", "--locale", "--strict"])],
+    [
+      "check",
+      new Set(["-h", "--help", "-p", "--path", "--source-locale", "-l", "--locale", "--strict"]),
+    ],
     ["typegen", new Set(["-h", "--help", "--from", "-o", "--out", "-w", "--watch"])],
     ["sketch", null],
   ]),
@@ -955,10 +958,10 @@ test("cli/unknown-flag: a misspelt flag → flagged at its line and column, nami
 test("cli/unknown-flag: flags the CLI has, in every spelling a README writes → clean", () => {
   const body = [
     "```bash",
-    "npx comvi check --source en --strict",
+    "npx comvi check --source-locale en --strict",
     "pnpm exec comvi typegen --from=./src/locales -w",
     "comvi --dotenv .env.local typegen --watch",
-    "npx @comvi/cli@0.8.0 check -sl de",
+    "npx @comvi/cli@0.8.0 check -pl de",
     "comvi check --help",
     "```",
   ].join("\n");

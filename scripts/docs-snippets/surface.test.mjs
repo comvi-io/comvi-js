@@ -710,7 +710,7 @@ test("loadCliSurface on this repository → every command with the flags its --h
     "translate",
     "typegen",
   ]);
-  for (const flag of ["-s", "--source", "--strict", "--no-fail"]) {
+  for (const flag of ["--source-locale", "--strict", "--no-fail"]) {
     assert.ok(cli.commands.get("check").has(flag), flag);
   }
   // `init --output` is the refused 0.7 spelling, hidden from --help: not a documented flag.

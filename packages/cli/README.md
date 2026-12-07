@@ -99,7 +99,7 @@ the form Ukrainian uses for 5 (`many`, "5 товарів"). `comvi check` compar
 the English one:
 
 ```bash title="Terminal"
-npx comvi check --path ./src/locales --source en
+npx comvi check --path ./src/locales --source-locale en
 ```
 
 ```text

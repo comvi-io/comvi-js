@@ -44,7 +44,7 @@ export function createTypegenCommand(): Command {
     .option("-c, --config <path>", "Path to .comvirc.json file")
     .option(
       "--from <path>",
-      "Local catalogs instead of the platform: a directory of JSON files, or .comvi/schema.json",
+      "Offline source instead of the platform: a folder of catalogs (JSON files) or a schema file (.comvi/schema.json)",
     )
     .option(
       "-o, --out <file>",
