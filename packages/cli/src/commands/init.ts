@@ -88,6 +88,15 @@ export function createInitCommand(): Command {
           process.exit(EXIT_VALIDATION);
         }
 
+        // The template the next pull or push would refuse is refused here, before it is written.
+        try {
+          ConfigLoader.validateFileTemplate(options.fileTemplate, false);
+        } catch (error) {
+          if (!isTypegenError(error)) throw error;
+          console.error(`✗ ${error.message}`);
+          process.exit(EXIT_VALIDATION);
+        }
+
         let timeouts: Timeouts;
         try {
           timeouts = timeoutsFromEnv();

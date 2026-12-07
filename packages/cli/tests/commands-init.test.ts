@@ -299,6 +299,20 @@ describe("comvi init", () => {
     });
   });
 
+  it.each(["{languageTag}.yaml", "{namespace}.json", "{languageTag}.json"])(
+    "exits 4 on --file-template %j and writes no config",
+    async (template) => {
+      await expect(
+        createInitCommand().parseAsync(["--file-template", template], { from: "user" }),
+      ).rejects.toMatchObject({ exitCode: 4 });
+
+      expect(output.stderr).toContain('"fileTemplate" must contain');
+      await expect(nodeFs.access(join(cwd, ".comvirc.json"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    },
+  );
+
   it("exits 1 when the config file cannot be written", async () => {
     vi.spyOn(process, "cwd").mockReturnValue(join(cwd, "does-not-exist"));
 

@@ -375,10 +375,7 @@ export class ConfigLoader {
    * catalogs onto one file; one that does not end in `.json` is written but
    * never read, so a later push sees an empty catalog.
    */
-  private static validateFileTemplate(
-    template: string | undefined,
-    namespaceOptional: boolean,
-  ): void {
+  static validateFileTemplate(template: string | undefined, namespaceOptional: boolean): void {
     if (template === undefined || isValidFileTemplate(template, namespaceOptional)) return;
 
     const namespaceRule = namespaceOptional ? "at most one {namespace}" : "one {namespace}";
