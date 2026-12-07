@@ -1,13 +1,7 @@
-/**
- * The comparison key for a locale code: the platform matches `pt_br`, `PT-BR`
- * and `pt-BR` to one locale, so the CLI must too.
- */
-export function localeKey(code: string): string {
-  // The platform's normalizeLocaleCode: subtags split on - or _, empty ones dropped.
-  const trimmed = code.trim();
-  const subtags = trimmed.split(/[-_]/).filter((subtag) => subtag.length > 0);
-  return (subtags.length > 0 ? subtags.join("-") : trimmed).toLowerCase();
-}
+import { localeKey } from "@comvi/typegen";
+
+/** The comparison key for a locale code; one rule with the type generator's. */
+export { localeKey };
 
 /** The project's spelling of `code`, or undefined when the project lacks it. */
 export function findLocale(code: string, known: readonly string[]): string | undefined {

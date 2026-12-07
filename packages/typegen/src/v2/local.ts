@@ -37,8 +37,12 @@ export interface LocalSourceOptions {
   fileTemplate?: string;
 }
 
-/** The CLI's locale comparison (`packages/cli/src/utils/locales.ts`): `pt_br`, `PT-BR`, `pt-BR` are one. */
-function localeKey(code: string): string {
+/**
+ * The comparison key for a locale code: the platform matches `pt_br`, `PT-BR` and `pt-BR` to
+ * one locale (its normalizeLocaleCode: subtags split on - or _, empty ones dropped), so the CLI
+ * and the generator do too. The CLI imports this one.
+ */
+export function localeKey(code: string): string {
   const trimmed = code.trim();
   const subtags = trimmed.split(/[-_]/).filter((subtag) => subtag.length > 0);
   return (subtags.length > 0 ? subtags.join("-") : trimmed).toLowerCase();
