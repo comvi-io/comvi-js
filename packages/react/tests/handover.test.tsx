@@ -598,6 +598,9 @@ describe("the target locale across renders and instances (0.7 target-locale)", (
     expect(view.container.textContent).toBe("fr:greetingtrue/true");
     let de!: Promise<Error | undefined>;
     await act(async () => void (de = i18n.setLocale("de")));
+    await settle();
+    // Overtaken, but the newer switch still loads: the target stays on screen meanwhile.
+    expect(view.container.textContent).toBe("fr:greetingtrue/true");
     await l.fail("de:default");
     const failed = await de;
     await l.answer("fr:default", { greeting: "Bonjour" }); // the aborted request's late answer
@@ -605,6 +608,33 @@ describe("the target locale across renders and instances (0.7 target-locale)", (
     expect(failed).toBeInstanceOf(Error);
     expect(i18n.locale).toBe("en");
     expect(view.container.textContent).toBe("en:Hellofalse/false");
+  });
+
+  it("a target switch overtaken by a setLocale() that lands goes from the target to the new locale", async () => {
+    const l = manualLoader();
+    const i18n = createI18n({
+      locale: "en",
+      messages: { en: { greeting: "Hello" } },
+      loader: l.load,
+      onError: () => {},
+    });
+    const log: { text: string }[] = [];
+    render(
+      <I18nProvider i18n={i18n}>
+        <I18nHandover locale="fr">
+          <Probe log={log} />
+        </I18nHandover>
+      </I18nProvider>,
+    );
+    await settle();
+    let de!: Promise<Error | undefined>;
+    await act(async () => void (de = i18n.setLocale("de")));
+    await settle();
+    await l.answer("de:default", { greeting: "Hallo" });
+    expect(await de).toBeUndefined();
+    await settle();
+    const seen = log.map((e) => e.text).filter((t, k, a) => t != a[k - 1]);
+    expect(seen).toEqual(["fr:greeting", "de:Hallo"]);
   });
 
   it("a refreshed catalogs object with the same target does not undo the user's setLocale()", async () => {

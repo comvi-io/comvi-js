@@ -113,13 +113,14 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
   const keep = k || up;
   // Locale handover as DERIVED state, never a render-time write: render the target while
   // the published locale has not moved since the prop was given (`lrev`), then follow it.
-  // [instance, target, locale and `lrev` when the target was given, the payload a failed switch
-  // gave the target up for (0: none)].
+  // [instance, target, locale and `lrev` when the target was given, the payload the target was
+  // given up for (0: none)].
   const [given, setH] = useState<Given>(() => [i, target, base.locale, base.lrev, 0]);
   let h = given;
   if (h[0] != i || h[1] != target) setH((h = [i, target, base.locale, base.lrev, 0]));
   // The target is pursued until the published locale moves (it lands, or an explicit
-  // `setLocale()` wins); a failed switch gives it up for the payload it was decided on only.
+  // `setLocale()` wins); it is given up, for the payload it was decided on only, when its switch
+  // fails, or when a `setLocale()` overtook that switch and everything settled without a move.
   const go = target && target != h[2] && h[3] == base.lrev;
   const loc = go && h[4] !== catalogs ? target : base.locale;
   /** The [instance, catalogs] pair published last (written at commit only). */
@@ -172,10 +173,10 @@ export const I18nHandover: (props: I18nHandoverProps) => ReactElement = ({
       const out = () =>
         setH((h) => (h[0] == i && h[1] == target ? [i, target, h[2], h[3], catalogs] : h));
       // Overtaken by a switch of another caller (`setLocale()`): the target waits while anything
-      // loads, and is given up when everything settled and the published locale never moved —
-      // nobody pursues it any more. A newer switch of this handover decides for itself.
-      const w = (): unknown =>
-        q.current || core(i).s().lrev != h[3] || (core(i).s().ld.length ? i.ready.then(w) : out());
+      // loads, then is given up — nobody pursues it any more. Had the locale moved meanwhile, the
+      // target is no longer rendered (`go`), so giving it up changes nothing. A newer switch of
+      // this handover decides for itself.
+      const w = (): unknown => q.current || (core(i).s().ld.length ? i.ready.then(w) : out());
       void r.then((f) => {
         if (q.current == r) q.current = 0;
         // Refused (reported through onError already: load_failed; the render refused an
