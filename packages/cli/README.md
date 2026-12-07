@@ -147,7 +147,8 @@ is not rewritten, and a second `--watch` of the same file waits while the first 
 
 `check` compares every other catalog with the source locale (`--source`, or `sourceLocale` in the
 config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, tag names that differ where the source uses tags, and a message `@comvi/core` cannot compile (a closing tag that closes nothing, a select without `other`, a `{x, number}`), a param or tag with a reserved name, and a name used both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`) — these two in every locale, the source's and each target's own messages, keys the source lacks included, since the type generator refuses them. Warnings: a key the source does not have, a plural
-category the locale has and the message omits, an opening tag that is never closed (core renders it
+category the locale has and the message omits (an exact selector `=0` writes out a category that selects 0
+alone, as Arabic and Welsh `zero`; not Latvian `zero`, which selects 10–20 too), an opening tag that is never closed (core renders it
 as text: `<br>` where `<br/>` was meant), and a translation equal to its source with
 `--identical`. Errors exit `1`; warnings do too only with `--strict`; `--no-fail` exits `0`
 either way, and `--format json` prints the report as JSON.

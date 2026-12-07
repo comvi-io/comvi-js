@@ -245,6 +245,25 @@ describe("check rule: plural (Intl.PluralRules of this Node)", () => {
     expect(report.locales.fr.plural).toEqual([]);
   });
 
+  it.each([
+    ["ar", "{n, plural, =0 {#} one {#} two {#} few {#} many {#} other {#}}"],
+    ["cy", "{n, plural, =0 {#} one {#} two {#} few {#} many {#} other {#}}"],
+  ])("takes `=0` for %s `zero`, which selects 0 alone", (locale, message) => {
+    expect(run(locale, message).plural).toEqual([]);
+  });
+
+  it("still reports lv `zero` beside `=0`: it selects 10-20, 30… too", () => {
+    expect(run("lv", "{n, plural, =0 {#} one {#} other {#}}").plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["zero"] },
+    ]);
+  });
+
+  it("does not take `=1` for de `one`, which selects -1 too", () => {
+    expect(run("de", "{n, plural, =1 {#} other {#}}").plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["one"] },
+    ]);
+  });
+
   it.each(["qq", "not a locale!"])("marks %j unknown instead of using default rules", (locale) => {
     const entry = run(locale, "{n, plural, zzz {#}}");
 

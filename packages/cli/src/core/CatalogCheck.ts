@@ -276,6 +276,37 @@ function intlPluralCategories(): (locale: string, type: PluralRuleType) => strin
   };
 }
 
+/** Numbers probed for {@link selectsOnly}: ±0…200, with one and two fraction digits, and two large. */
+const PROBES = Array.from({ length: 201 }, (_, i) => [i, -i, i + 0.5, -i - 0.5, i + 0.25]).flat();
+PROBES.push(1e3, 1e6);
+const onlyCache = new Map<string, boolean>();
+
+/**
+ * Whether `category` of `locale`'s `Intl` rules selects `n` and no other probed number, so an
+ * exact selector `=n` renders every count of the category. False where `Intl` does not know the
+ * locale.
+ */
+function selectsOnly(locale: string, type: PluralRuleType, category: string, n: number): boolean {
+  const id = `${locale}\u0000${type}\u0000${category}\u0000${n}`;
+  let only = onlyCache.get(id);
+  if (only === undefined) {
+    only = false;
+    try {
+      const tag = locale.replace(/_/g, "-");
+      if (Intl.PluralRules.supportedLocalesOf(tag).length > 0) {
+        const rules = new Intl.PluralRules(tag, { type });
+        only =
+          rules.select(n) === category &&
+          PROBES.every((x) => x === n || rules.select(x) !== category);
+      }
+    } catch {
+      // A tag `Intl` cannot parse is a locale it does not know.
+    }
+    onlyCache.set(id, only);
+  }
+  return only;
+}
+
 /**
  * Offline validation of local catalogs against the source locale: what is
  * missing, stale or empty, and whether each translation asks for the same
@@ -575,8 +606,15 @@ function judgePlurals(
       findings.push({ key, argument, problem: "invalid-selector", categories: invalid });
     }
 
+    // `=0` writes ar `zero` out: that category selects 0 and nothing else.
+    const exact = selectors.filter((s) => s.startsWith("=")).map((s) => Number(s.slice(1)));
     const absent = sorted(
-      categories.filter((category) => category !== "other" && !selectors.includes(category)),
+      categories.filter(
+        (category) =>
+          category !== "other" &&
+          !selectors.includes(category) &&
+          !exact.some((n) => selectsOnly(locale, type, category, n)),
+      ),
     );
     if (absent.length > 0) {
       findings.push({ key, argument, problem: "missing-category", categories: absent });
