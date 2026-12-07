@@ -1,25 +1,22 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/solid</h1>
 
-<p align="center">SolidJS bindings for Comvi i18n: a provider, <code>useI18n()</code>, and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">The SolidJS binding of Comvi i18n: a provider, <code>useI18n()</code> and the <code>&lt;T&gt;</code> component.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/solid"><img src="https://img.shields.io/npm/v/@comvi/solid?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
-
-`@comvi/solid` is the SolidJS binding of Comvi i18n: a provider, `useI18n()` and the `<T>`
-component. Create the i18n instance, pass it to `<I18nProvider>`, and read translations in any
-component below it.
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/solid">Solid guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/solid">GitHub</a>
+</p>
 
 ## Install
 
@@ -27,41 +24,12 @@ component below it.
 npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
-Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported. `npm create vite@latest -- --template
-solid-ts` now scaffolds Solid 2 (`solid-js` ^2, `@solidjs/web`, `@solidjs/vite-plugin`); move the
-new app to Solid 1 before installing:
-
-```bash
-npm uninstall @solidjs/web @solidjs/vite-plugin
-npm install solid-js@^1.9 @comvi/solid
-npm install -D vite-plugin-solid@^2.11
-```
-
-Then import the plugin from `vite-plugin-solid` in `vite.config.ts`
-(`import solid from "vite-plugin-solid"`), set `"jsxImportSource": "solid-js"` in
-`tsconfig.app.json`, and replace the template's `src/index.tsx` (it imports `@solidjs/web`) with
-the one below.
-
-`@comvi/solid` is the one package the app installs: it brings the core at its own version and
-re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/solid`, except `useFormat()`, which is in
-`@comvi/solid/format`. `detect`, `persist` and `devtools`
-are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
-With `detect()` and a `loader`, render after `i18n.ready`
-(`i18n.ready.then(() => render(Root, el))`): on the line after `createI18n()`
-`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
-catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
-with that value cancels the detection.
-With two copies of the core in one app (two
-versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
-`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
-requested ones, most preferred first (`navigator.languages`).
+Needs Solid 1.8 or later in the 1.x line; see [Compatibility](#compatibility).
 
 ## Setup
+
+Create the i18n instance, pass it to `<I18nProvider>`, and read translations in any component
+below it:
 
 ```tsx title="src/index.tsx" check=group=solid-app
 import { render } from "solid-js/web";
@@ -92,6 +60,16 @@ nothing; with a `loader`, `setLocale()` can fail: see [A failed
 `setLocale()`](#a-failed-setlocale).
 A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
 it renders the `en` message.
+
+## What it does
+
+- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
+- [Plurals and selects](#plurals-and-selects) in ICU messages, and [markup](#markup-in-a-translation)
+  rendered through `<T>`.
+- [Catalogs loaded on demand](#load-catalogs), per locale and namespace, from your bundle or a CDN.
+- [Server rendering](#server-rendering) under `<Suspense>`, with `renderToStringAsync` or a stream.
+- Numbers and currency formatted with `useFormat()` from `@comvi/solid/format`, passed to `t()` as
+  params ([Limits](#limits)).
 
 ## Typed keys
 
@@ -205,6 +183,12 @@ initial loads have all failed (`<I18nProvider i18n={i18n} loading={<Spinner />}>
 locale's catalogs are in or have failed: the
 first paint is in the detected locale, or, when its load failed, in the `locale` option's. A custom `loader` that never settles keeps the placeholder up.
 
+With `detect()` and a `loader`, render after `i18n.ready`
+(`i18n.ready.then(() => render(Root, el))`): on the line after `createI18n()`
+`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
+catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+with that value cancels the detection.
+
 ### `messages` beside `loader`
 
 An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
@@ -315,6 +299,40 @@ loader is asked for nothing the server sent. A SolidStart app is in
 `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
 fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
+## Compatibility
+
+Solid 1.x (`solid-js` ^1.8). Solid 2 is not supported. `npm create vite@latest -- --template
+solid-ts` now scaffolds Solid 2 (`solid-js` ^2, `@solidjs/web`, `@solidjs/vite-plugin`); move the
+new app to Solid 1 before installing:
+
+```bash
+npm uninstall @solidjs/web @solidjs/vite-plugin
+npm install solid-js@^1.9 @comvi/solid
+npm install -D vite-plugin-solid@^2.11
+```
+
+Then import the plugin from `vite-plugin-solid` in `vite.config.ts`
+(`import solid from "vite-plugin-solid"`), set `"jsxImportSource": "solid-js"` in
+`tsconfig.app.json`, and replace the template's `src/index.tsx` (it imports `@solidjs/web`) with
+the one in [Setup](#setup).
+
+## Notes
+
+`@comvi/solid` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so every import in this README is from `@comvi/solid`, except `useFormat()`, which is
+in `@comvi/solid/format`. `detect`, `persist` and `devtools` are plugins of `createI18n`:
+`plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+
+`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
+requested ones, most preferred first (`navigator.languages`).
+
+With two copies of the core in one app (two versions, or one version installed twice) nothing
+fails at import: an error that names both versions is thrown when an instance created by one copy
+reaches code of the other.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Limits
 
