@@ -17,7 +17,8 @@
     document.documentElement.dir = r.dir;
   });
 
-  const isStart = $derived(route.pathname === '/');
+  // The start page is every path but the two inner pages (the router shows it for any other path).
+  const isStart = $derived(route.pathname !== '/features' && route.pathname !== '/about');
 </script>
 
 <main>
