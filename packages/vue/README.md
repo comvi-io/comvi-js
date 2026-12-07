@@ -140,8 +140,8 @@ declare module '@comvi/vue' {
 export {};
 ```
 
-Now a key that is not in the catalog is a type error. So is a call without the `name` value the
-message needs:
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
 
 ```vue title="src/Greeting.vue" check=group=vue-typed check=expect-error
 <script setup lang="ts">
@@ -150,6 +150,7 @@ const { t } = useI18n();
 </script>
 
 <template>
+  <!-- A typo on purpose: "greting". The catalog has "greeting". -->
   <h1>{{ t("greting", { name: "Alice" }) }}</h1>
 </template>
 ```
@@ -157,10 +158,11 @@ const { t } = useI18n();
 Your editor underlines it, and the type check of the Vite template, `npx vue-tsc -b`, reports:
 
 ```text
-src/Greeting.vue(7,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
+src/Greeting.vue(8,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
 ```
 
-A forgotten value, `t("greeting")`, is reported as `TS2554: Expected 2 arguments, but got 1`.
+A call that leaves out a value the message needs is an error too: `t("greeting")` without
+`name` is reported as `TS2554: Expected 2 arguments, but got 1`.
 
 Commit `src/types/i18n.d.ts`: a type check on a fresh clone runs before Vite has written it.
 [Type-check translation keys](https://comvi.io/docs/i18n/type-safety) covers projects without
