@@ -457,8 +457,17 @@ export const useI18n: {
     if (inject(ssrContextKey, null)) {
       on();
       // The render waits while what its flags cover loads (`a` holds `n`): else a no-argument
-      // `useI18n()` renders the loading branch the browser, handed the catalog, does not.
-      if (isFetching.value) onServerPrefetch(() => i.ready);
+      // `useI18n()` renders the loading branch the browser, handed the catalog, does not. Only
+      // for those: a load of another namespace in flight (a prefetch) never holds the page.
+      if (isFetching.value)
+        onServerPrefetch(
+          () =>
+            new Promise<void>((y) => {
+              const c = () => isFetching.value || (d(), y());
+              const d = i.on(c);
+              c();
+            }),
+        );
     }
     onMounted(on);
     onActivated(on);

@@ -61,4 +61,31 @@ describe("9: a server render of useI18n() waits for the namespaces its flags cov
       [],
     ]);
   });
+
+  it("a server render waits for its own namespace only, not for an unrelated load in flight", async () => {
+    const l = manualLoader();
+    const i18n = createI18n({
+      locale: "en",
+      timeZone: "UTC",
+      messages: { en: {} },
+      loader: l.load,
+    });
+    await i18n.ready;
+    const help = i18n.load("help"); // a prefetch nothing on this page reads
+    const Page = defineComponent({
+      setup() {
+        const { t } = useI18n("shop");
+        return () => h("p", t("title"));
+      },
+    });
+    let html: string | undefined;
+    const page = renderToString(createSSRApp(Page).use(i18n)).then((v) => void (html = v));
+    await settle();
+    await l.answer("en:shop", { title: "Store" });
+    await settle();
+    expect([html, l.pending.has("en:help")]).toEqual(["<p>Store</p>", true]);
+    await l.answer("en:help");
+    await Promise.all([help, page]);
+    i18n.destroy();
+  });
 });
