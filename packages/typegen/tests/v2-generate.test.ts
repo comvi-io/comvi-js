@@ -413,6 +413,18 @@ describe("watch()", { timeout: 60_000 }, () => {
     await w.idle();
   };
 
+  it("a directory with no catalog and no declaration yet: the error says nothing was written", async () => {
+    const root = app({});
+    fs.mkdirSync(path.join(root, "locales"));
+    const { w, m } = start(root);
+    await w.ready;
+    const errors = m.list.filter((x) => x.level === "error").map((x) => x.text);
+    expect(errors).toEqual([
+      `No catalogs found in ${path.join(root, "locales")} (expected <locale>.json or <namespace>/<locale>.json); comvi.d.ts is not written`,
+    ]);
+    expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
+  });
+
   it("a directory that cannot be watched is terminal: onFatal hears it once", async () => {
     const root = app(CATALOGS);
     const fatal: Error[] = [];

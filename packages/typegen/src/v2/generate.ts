@@ -431,7 +431,8 @@ export function watch(options: WatchOptions): Watcher {
       lastError = undefined;
     } catch (e) {
       if (closed) return;
-      const text = `${(e as Error).message}; ${where()} is kept as it was`;
+      const kept = fs.existsSync(ctx.out) ? "is kept as it was" : "is not written";
+      const text = `${(e as Error).message}; ${where()} ${kept}`;
       // One message per broken state, not one per save that leaves it broken (nor a
       // second one for a refused key the stream has reported already).
       if (text !== lastError && !(fatal && text.startsWith(fatal)))
