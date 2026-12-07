@@ -268,13 +268,100 @@ describe("comvi init", () => {
       expect(http.paths()).toEqual([]);
     });
 
-    it("replaces the file when --force is given", async () => {
+    it("replaces the file when --force is given, keeping its apiBaseUrl", async () => {
       await createInitCommand().parseAsync(["--force"], { from: "user" });
 
       const written = await readConfig();
-      expect(written).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+      expect(written).toMatchObject({ apiBaseUrl: "https://existing.example.com" });
       expect(written).not.toHaveProperty("locales");
     });
+
+    it("--force: -u, then COMVI_API_BASE_URL, replace the file's apiBaseUrl", async () => {
+      vi.stubEnv("COMVI_API_BASE_URL", "https://env.example.com");
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://env.example.com" });
+
+      await createInitCommand().parseAsync(["--force", "-u", "https://flag.example.com"], {
+        from: "user",
+      });
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://flag.example.com" });
+    });
+
+    it("--force without a key says nothing about validating one", async () => {
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+      expect(output.stderr).not.toContain("not validated");
+      expect(output.stdout).toContain("API key not found");
+    });
+
+    it("--force with a key: never sends it to the file's apiBaseUrl, nor to the default", async () => {
+      vi.stubEnv("COMVI_API_KEY", "env-key");
+
+      await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+      expect(http.paths()).toEqual([]);
+      expect(output.stderr).toContain("apiBaseUrl");
+      expect(output.stderr).toContain("COMVI_API_BASE_URL");
+      expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://existing.example.com" });
+    });
+  });
+
+  it.each(["{languageTag}.yaml", "{namespace}.json", "{languageTag}.json"])(
+    "exits 4 on --file-template %j and writes no config",
+    async (template) => {
+      await expect(
+        createInitCommand().parseAsync(["--file-template", template], { from: "user" }),
+      ).rejects.toMatchObject({ exitCode: 4 });
+
+      expect(output.stderr).toContain('"fileTemplate" must contain');
+      await expect(nodeFs.access(join(cwd, ".comvirc.json"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    },
+  );
+
+  it("--force replaces a file whose apiBaseUrl is invalid, with the default and a warning", async () => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://broken"}');
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+    expect(output.stderr).toContain("not kept");
+    expect(output.stderr).toContain("--api-url");
+    expect(output.stderr).not.toContain("ftp://broken");
+  });
+
+  it("a --file-template without {namespace} names how the default template reads root files", async () => {
+    await expect(
+      createInitCommand().parseAsync(["--file-template", "{languageTag}.json"], { from: "user" }),
+    ).rejects.toMatchObject({ exitCode: 4 });
+
+    expect(output.stderr).toContain(
+      "The default template reads a root <locale>.json as the namespace `default`.",
+    );
+  });
+
+  it("--force with a key over an unusable apiBaseUrl: the key goes nowhere, and init says why", async () => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://staging"}');
+    vi.stubEnv("COMVI_API_KEY", "env-key");
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr).toContain("API key not validated");
+    expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+  });
+
+  it.each([
+    [["-u", "https://flag.example.com"], {}],
+    [[], { COMVI_API_BASE_URL: "https://env.example.com" }],
+  ])("--force over an unusable apiBaseUrl with %j %j: no 'not kept' warning", async (args, env) => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://broken"}');
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+
+    await createInitCommand().parseAsync(["--force", ...args], { from: "user" });
+
+    expect(output.stderr).not.toContain("not kept");
   });
 
   it("exits 1 when the config file cannot be written", async () => {
@@ -325,7 +412,7 @@ describe("comvi init", () => {
       "-k, --api-key <key>",
       "API key for TMS (prefer COMVI_API_KEY env var)",
       "-u, --api-url <url>",
-      "API base URL (default: $COMVI_API_BASE_URL, else https://api.comvi.io)",
+      "API base URL (default: $COMVI_API_BASE_URL, else the replaced file's with --force, else https://api.comvi.io)",
       "-o, --out <file>",
       "Declaration file comvi typegen writes",
       '(default: "src/types/i18n.d.ts")',

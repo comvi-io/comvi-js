@@ -225,6 +225,18 @@ describe("check rule: plural (Intl.PluralRules of this Node)", () => {
     ]);
   });
 
+  it("reports a source plural the target flattened to a plain {count}: its categories are missing", () => {
+    const entry = run("pl", "{n} elementów");
+    expect(entry.params).toEqual([]);
+    expect(entry.plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["few", "many", "one"] },
+    ]);
+  });
+
+  it("finds nothing missing when the flattened locale has only `other`", () => {
+    expect(run("ja", "{n} 個").plural).toEqual([]);
+  });
+
   it("knows that ja has only `other`", () => {
     expect(run("ja", "{n, plural, one {#} other {#}}").plural).toEqual([
       { key: "a", argument: "n", problem: "invalid-selector", categories: ["one"] },
@@ -243,6 +255,47 @@ describe("check rule: plural (Intl.PluralRules of this Node)", () => {
     });
 
     expect(report.locales.fr.plural).toEqual([]);
+  });
+
+  it.each([
+    ["ar", "{n, plural, =0 {#} one {#} two {#} few {#} many {#} other {#}}"],
+    ["cy", "{n, plural, =0 {#} one {#} two {#} few {#} many {#} other {#}}"],
+  ])("takes `=0` for %s `zero`, which selects 0 alone", (locale, message) => {
+    expect(run(locale, message).plural).toEqual([]);
+  });
+
+  it("does not take `=0` for ar `zero` under `offset:1`: the category is picked from n - 1", () => {
+    expect(
+      run("ar", "{n, plural, offset:1 =0 {#} one {#} two {#} few {#} many {#} other {#}}").plural,
+    ).toEqual([{ key: "a", argument: "n", problem: "missing-category", categories: ["zero"] }]);
+  });
+
+  it("takes no `=N` exemption under injected plural rules", () => {
+    const report = CatalogCheck.run({
+      translations: {
+        en: { default: { a: "{n, plural, one {#} other {#}}" } },
+        ar: { default: { a: "{n, plural, =0 {#} other {#}}" } },
+      },
+      source: "en",
+      targets: ["ar"],
+      namespaces: ["default"],
+      pluralCategories: () => ["zero", "other"],
+    });
+    expect(report.locales.ar.plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["zero"] },
+    ]);
+  });
+
+  it("still reports lv `zero` beside `=0`: it selects 10-20, 30… too", () => {
+    expect(run("lv", "{n, plural, =0 {#} one {#} other {#}}").plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["zero"] },
+    ]);
+  });
+
+  it("does not take `=1` for de `one`, which selects -1 too", () => {
+    expect(run("de", "{n, plural, =1 {#} other {#}}").plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-category", categories: ["one"] },
+    ]);
   });
 
   it.each(["qq", "not a locale!"])("marks %j unknown instead of using default rules", (locale) => {

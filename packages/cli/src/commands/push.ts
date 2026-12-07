@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { syntaxErrors } from "../core/CatalogCheck";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
@@ -14,7 +15,7 @@ import type {
   TranslationData,
   TranslationDiff,
 } from "../types";
-import { ErrorCodes, exitCodeFor, TypegenError } from "../utils/errors";
+import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { guardConsole } from "../utils/printable";
@@ -39,14 +40,14 @@ export function createPushCommand(): Command {
       guardConsole(console);
       try {
         await runPush(options);
-        process.exit(0);
+        await exitFlushed(0);
       } catch (error) {
         if (isInvalidForceMode(error)) {
           console.error(`✗ ${error.message}`);
         } else if (error instanceof Error) {
           console.error(`✗ Push failed: ${error.message}`);
         }
-        process.exit(exitCodeFor(error));
+        await exitFlushed(exitCodeFor(error));
       }
     });
 }
@@ -216,6 +217,25 @@ export async function runPush(
         delete translations[locale];
       }
     }
+  }
+
+  // A message core renders as its key (a syntax error, a plural without `other`), among what
+  // would be sent: refused before anything is. A never-closed tag renders as text and passes.
+  const broken = syntaxErrors(translations);
+  if (broken.length > 0) {
+    const lines = await Promise.all(
+      broken.map(
+        async ({ locale, namespace, key, message }) =>
+          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
+      ),
+    );
+    throw new TypegenError(
+      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
+      ErrorCodes.VALIDATION_FAILED,
+    );
+  }
+
+  if (projectLocales !== undefined) {
     for (const [local, project] of resolution.spelling) {
       if (local !== project) {
         translations[project] = translations[local];

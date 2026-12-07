@@ -431,7 +431,8 @@ export function watch(options: WatchOptions): Watcher {
       lastError = undefined;
     } catch (e) {
       if (closed) return;
-      const text = `${(e as Error).message}; ${where()} is kept as it was`;
+      const kept = fs.existsSync(ctx.out) ? "is kept as it was" : "is not written";
+      const text = `${(e as Error).message}; ${where()} ${kept}`;
       // One message per broken state, not one per save that leaves it broken (nor a
       // second one for a refused key the stream has reported already).
       if (text !== lastError && !(fatal && text.startsWith(fatal)))
@@ -512,9 +513,12 @@ export function watch(options: WatchOptions): Watcher {
             if (filename && String(filename) !== base) return;
           } else if (!filename) everything = true;
           else {
-            const ref = local!.namespaceOf(String(filename));
-            if (!ref) return;
-            dirty.add(ref.ns);
+            const name = String(filename);
+            const ref = local!.namespaceOf(name);
+            if (ref) dirty.add(ref.ns);
+            // A directory renamed or moved is named alone, no file below it: read everything.
+            else if (!name.endsWith(".json")) everything = true;
+            else return;
           }
           schedule();
         });

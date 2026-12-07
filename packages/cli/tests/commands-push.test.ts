@@ -352,6 +352,75 @@ describe("comvi push", () => {
     );
   });
 
+  it.each([[[]], [["--dry-run"]]])(
+    "exits 4 naming file and key for a message core cannot compile, and sends nothing (%j)",
+    async (extra) => {
+      const configPath = await writeConfig({ translationsPath: localesDir });
+      await writeTranslationFile("en.json", { greeting: "Hello" });
+      await writeTranslationFile("shop/de.json", { "cart.items": "{count, plural, one {# item}" });
+      await writeTranslationFile("shop/en.json", { "cart.total": "{n, plural, one {# item}}" });
+      const http = stubFetch(DEFAULT_NAMESPACE_ROUTES);
+
+      const exitCode = await runPush(["-c", configPath, "--force-mode", "override", ...extra]);
+
+      expect(exitCode).toBe(4);
+      expect(output.stderr).toContain(join(localesDir, "shop", "de.json"));
+      expect(output.stderr).toContain("cart.items");
+      expect(output.stderr).toContain("never closed");
+      expect(output.stderr).toContain(join(localesDir, "shop", "en.json"));
+      expect(output.stderr).toContain("cart.total: a plural or selectordinal without `other`");
+      // Read-only requests only: the locales it may write, before it judges what it sends.
+      expect(http.paths()).not.toContain(PATHS.importCommit);
+      expect(http.paths()).not.toContain(PATHS.translations);
+    },
+  );
+
+  it("--skip-unknown-locales: a broken message in a skipped locale does not block the push", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { greeting: "Hello" });
+    await writeTranslationFile("xx.json", { greeting: "{broken" });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    const exitCode = await runPush([
+      "-c",
+      configPath,
+      "--force-mode",
+      "override",
+      "--skip-unknown-locales",
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(commitBody().namespaces).toEqual({ default: { en: { greeting: "Hello" } } });
+  });
+
+  it("pushes a never-closed tag and an argument type core does not compile (check warns, core renders)", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { line: "One<br>two", price: "{n, number}" });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    const exitCode = await runPush(["-c", configPath, "--force-mode", "override"]);
+
+    expect(exitCode).toBe(0);
+    expect(http.paths()).toContain(PATHS.importCommit);
+  });
+
+  it.each([
+    ["{x, number} {n, plural, one {#}}", 0],
+    ["{n, plural, one {{x, number}}}", 0],
+    ["{n, plural, one {#}} {x, number}", 4],
+    ["{n, selectordinal, one {#st}}", 4],
+  ])("judges %j beside an argument type core does not format: exit %i", async (message, code) => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { a: message });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    expect(await runPush(["-c", configPath, "--force-mode", "override"])).toBe(code);
+    if (code === 4) {
+      expect(output.stderr).toContain("a: a plural or selectordinal without `other`");
+      expect(http.paths()).not.toContain(PATHS.importCommit);
+    }
+  });
+
   it("exits 4 when there are no local translation files", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch(DEFAULT_NAMESPACE_ROUTES);

@@ -377,16 +377,19 @@ describe("comvi check", () => {
       expect(output.stderr).toContain(`${name} was given an empty value`);
     });
 
-    it("on a locale the catalogs do not have", async () => {
+    it("on a locale the catalogs do not have, listing the locales they have", async () => {
       expect(await run("-l", "dee,xx,de")).toBe(4);
-      expect(output.stderr).toContain(
-        "✗ Check failed: Unknown locales: dee, xx: no catalog for them in ./src/locales.",
+      expect(output.error[0]).toBe(
+        "✗ Check failed: Unknown locales: dee, xx: no catalog for them in ./src/locales (found de, en).",
       );
     });
 
-    it("on a namespace the catalogs do not have", async () => {
+    it("on a namespace the catalogs do not have, listing the namespaces they have", async () => {
+      await write("src/locales/shop/en.json", { cart: "Cart" });
       expect(await run("-n", "nope")).toBe(4);
-      expect(output.stderr).toContain("Unknown namespaces: nope");
+      expect(output.error[0]).toBe(
+        "✗ Check failed: Unknown namespaces: nope: no catalog for them in ./src/locales (found default, shop).",
+      );
     });
 
     it("on --config naming a file that does not exist", async () => {

@@ -357,7 +357,7 @@ describe("watch({ from: { platform } })", () => {
     await w.ready;
     expect(w.stats.runs).toBe(1);
     expect(list.find((m) => m.level === "error")?.text).toBe(
-      "Cannot reach https://tms.test for the project of the API key: fetch failed (ECONNREFUSED); comvi.d.ts is kept as it was",
+      "Cannot reach https://tms.test for the project of the API key: fetch failed (ECONNREFUSED); comvi.d.ts is not written",
     );
   });
 });

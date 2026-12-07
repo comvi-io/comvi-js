@@ -221,6 +221,44 @@ describe("generate()", () => {
     expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
   });
 
+  it.each([
+    [
+      "moved away",
+      (dir: string) => fs.renameSync(path.join(dir, "en.json"), path.join(dir, "en.json.bak")),
+    ],
+    ["an empty directory", (dir: string) => fs.rmSync(path.join(dir, "en.json"))],
+  ])(
+    "a configured sourceLocale whose last catalog is %s is an error, and the declaration stays",
+    async (_, remove) => {
+      const root = app({ "en.json": { greeting: "Hello, {name}!" } });
+      const options = { from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" };
+      await generate(options);
+      const before = out(root);
+      remove(path.join(root, "locales"));
+
+      await expect(generate(options)).rejects.toThrow(
+        `No catalogs found in ${path.join(root, "locales")}`,
+      );
+      await expect(generate({ ...options, check: true })).rejects.toThrow("No catalogs found");
+      expect(out(root)).toBe(before);
+    },
+  );
+
+  it("matches sourceLocale to its catalog as the CLI matches locales: pt-BR is pt-br.json", async () => {
+    const root = app({ "pt-br.json": { greeting: "Olá" } });
+    const r = await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "pt-BR" });
+    expect(r.keys).toBe(1);
+    expect(r.content).toContain('"greeting": never;');
+  });
+
+  it("a sourceLocale matching two catalogs is an error naming both", async () => {
+    const root = app({ "pt-br.json": { a: "A" }, "pt_BR.json": { a: "B" } });
+    await expect(
+      generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "pt-BR" }),
+    ).rejects.toThrow('sourceLocale "pt-BR" matches more than one catalog');
+    expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
+  });
+
   it("every param is required, the removed `defaultParams` option included; nested groups are flat keys (lot 6a, D1; owner decision 2026-11-11)", async () => {
     const root = app({ "en.json": { hello: "Hi {name} from {brand}", nested: { a: "x {n}" } } });
     const m = messages();
@@ -375,6 +413,18 @@ describe("watch()", { timeout: 60_000 }, () => {
     await w.idle();
   };
 
+  it("a directory with no catalog and no declaration yet: the error says nothing was written", async () => {
+    const root = app({});
+    fs.mkdirSync(path.join(root, "locales"));
+    const { w, m } = start(root);
+    await w.ready;
+    const errors = m.list.filter((x) => x.level === "error").map((x) => x.text);
+    expect(errors).toEqual([
+      `No catalogs found in ${path.join(root, "locales")} (expected <locale>.json or <namespace>/<locale>.json); comvi.d.ts is not written`,
+    ]);
+    expect(fs.existsSync(path.join(root, "comvi.d.ts"))).toBe(false);
+  });
+
   it("a directory that cannot be watched is terminal: onFatal hears it once", async () => {
     const root = app(CATALOGS);
     const fatal: Error[] = [];
@@ -454,6 +504,49 @@ describe("watch()", { timeout: 60_000 }, () => {
     await w.ready;
     write(root, "legal/en.json", { imprint: "Imprint" });
     await vi.waitFor(() => expect(out(root)).toContain('"legal": {'), {
+      timeout: 10_000,
+      interval: 20,
+    });
+  });
+
+  /** Past the last catch-up stat pass (2.5 s after the first run): only an event schedules a run. */
+  const afterCatchUp = () => new Promise((r) => setTimeout(r, 3000));
+
+  it("a namespace directory renamed: the event names the directory, and the run reads the new name", async () => {
+    // The event as macOS FSEvents delivers it (`rename shop`, `rename store`), through the
+    // listener itself: the OS seam differs by platform, the listener's rule does not.
+    let listener: ((event: string, filename: string | null) => void) | undefined;
+    const seam = vi.spyOn(fs, "watch").mockImplementation(((
+      _dir: string,
+      _options: unknown,
+      cb: typeof listener,
+    ) => {
+      listener = cb;
+      return { close() {}, on() {} };
+    }) as never);
+    try {
+      const root = app(CATALOGS);
+      const { w } = start(root);
+      await w.ready;
+      await afterCatchUp();
+      fs.renameSync(path.join(root, "locales", "shop"), path.join(root, "locales", "store"));
+      listener!("rename", "shop");
+      listener!("rename", "store");
+      await afterRuns(w, 2);
+      expect(out(root)).toContain('"store": {');
+      expect(out(root)).not.toContain('"shop": {');
+    } finally {
+      seam.mockRestore();
+    }
+  });
+
+  it("a namespace directory renamed, through the OS watcher", async () => {
+    const root = app(CATALOGS);
+    const { w } = start(root);
+    await w.ready;
+    await afterCatchUp();
+    fs.renameSync(path.join(root, "locales", "shop"), path.join(root, "locales", "store"));
+    await vi.waitFor(() => expect(out(root)).toContain('"store": {'), {
       timeout: 10_000,
       interval: 20,
     });

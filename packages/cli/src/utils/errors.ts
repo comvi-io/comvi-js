@@ -95,6 +95,23 @@ export function isTypegenError(error: unknown, code?: string): error is TypegenE
 /** Statuses after which the same request may succeed. */
 const TRANSIENT_STATUSES = new Set([408, 409, 425, 429]);
 
+/**
+ * `process.exit(code)` once stdout and stderr have flushed: exiting at once drops what a
+ * pipe has not taken yet (a JSON report read by a slow CI step).
+ */
+export async function exitFlushed(code: number): Promise<never> {
+  await Promise.all(
+    [process.stdout, process.stderr].map(
+      // Written in order: the callback of an empty write runs once what was queued is out.
+      (stream) =>
+        new Promise<void>((resolve) =>
+          stream.writableLength === 0 ? resolve() : stream.write("", () => resolve()),
+        ),
+    ),
+  );
+  return process.exit(code);
+}
+
 /** The exit code for an error that ended a command; see `EXIT_*`. */
 export function exitCodeFor(error: unknown): number {
   if (!(error instanceof TypegenError)) {

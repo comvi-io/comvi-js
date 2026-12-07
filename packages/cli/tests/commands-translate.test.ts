@@ -559,6 +559,19 @@ describe("comvi translate", () => {
       expect(await exists("uk")).toBe(false);
     });
 
+    it("a local message core cannot compile: exit 4 naming file and key, no push, no MT", async () => {
+      await writeLocale("de", { greeting: "Hallo", items: "{count, plural, one {# Artikel}}" });
+      serve({ [PATHS.fill]: contract.fill.dryRun });
+
+      expect(await translate(["--force-mode", "override"])).toBe(4);
+
+      expect(output.stderr).toContain(
+        `${join(localesDir, "de.json")}  items: a plural or selectordinal without \`other\``,
+      );
+      expect(http.paths()).not.toContain(PATHS.commit);
+      expect(fillBodies()).toEqual([{ dryRun: true }]);
+    });
+
     it("an unknown namespace: exit 4", async () => {
       serve({ [PATHS.fill]: contract.fill.unknownNamespace });
 

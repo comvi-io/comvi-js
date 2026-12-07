@@ -40,7 +40,16 @@ export interface ReadChoice {
   kind: "plural" | "selectordinal" | "select";
   /** Its selectors, each once, in message order; exact values as core matches them (`=01` → `=1`). */
   selectors: string[];
+  /**
+   * A plural's `offset:` when not 0: core matches `=N` against the value and picks the
+   * category from the value minus the offset.
+   */
+  offset?: number;
 }
+
+/** Core's `offset:` (`icu.ts`), after the choice list's `,` and its spaces. */
+const OFFSET =
+  /,[\t-\r \x85\u200e\u200f\u2028\u2029]*offset:[\t-\r \x85\u200e\u200f\u2028\u2029]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/y;
 
 export interface ReadMessage {
   params: ReadParam[];
@@ -134,6 +143,9 @@ export function readMessage(text: string): ReadMessage {
         } else if (kind === "plural" || kind === "selectordinal" || kind === "select") {
           const m = muted();
           const entry: ReadChoice | undefined = m ? undefined : { name, kind, selectors: [] };
+          OFFSET.lastIndex = P.i;
+          const offset = kind !== "select" && OFFSET.exec(text);
+          if (entry && offset && +offset[1] !== 0) entry.offset = +offset[1];
           if (entry) choices.push(entry);
           stack.push({ name, kind, selectors: [], entry, muted: m, current: m, added: false });
         } else add(name, kind);

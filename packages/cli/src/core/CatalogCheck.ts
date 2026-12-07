@@ -188,7 +188,7 @@ interface Shape {
   /** `select` argument → its selectors, merged over every use of the name. */
   selects: Record<string, string[]>;
   /** Every plural and selectordinal argument as written, one entry per use. */
-  plurals: { argument: string; type: PluralRuleType; selectors: string[] }[];
+  plurals: { argument: string; type: PluralRuleType; selectors: string[]; offset?: number }[];
   /** Opening tags never closed, which core renders as text. */
   unclosed: string[];
   /** The argument type core refuses. */
@@ -217,6 +217,7 @@ function shapeOf(text: string): Shape {
         argument: choice.name,
         type: choice.kind === "selectordinal" ? "ordinal" : "cardinal",
         selectors: choice.selectors,
+        offset: choice.offset,
       });
     }
   }
@@ -276,6 +277,37 @@ function intlPluralCategories(): (locale: string, type: PluralRuleType) => strin
   };
 }
 
+/** Numbers probed for {@link selectsOnly}: ±0…200, with one and two fraction digits, and two large. */
+const PROBES = Array.from({ length: 201 }, (_, i) => [i, -i, i + 0.5, -i - 0.5, i + 0.25]).flat();
+PROBES.push(1e3, 1e6);
+const onlyCache = new Map<string, boolean>();
+
+/**
+ * Whether `category` of `locale`'s `Intl` rules selects `n` and no other probed number, so an
+ * exact selector `=n` renders every count of the category. False where `Intl` does not know the
+ * locale.
+ */
+function selectsOnly(locale: string, type: PluralRuleType, category: string, n: number): boolean {
+  const id = `${locale}\u0000${type}\u0000${category}\u0000${n}`;
+  let only = onlyCache.get(id);
+  if (only === undefined) {
+    only = false;
+    try {
+      const tag = locale.replace(/_/g, "-");
+      if (Intl.PluralRules.supportedLocalesOf(tag).length > 0) {
+        const rules = new Intl.PluralRules(tag, { type });
+        only =
+          rules.select(n) === category &&
+          PROBES.every((x) => x === n || rules.select(x) !== category);
+      }
+    } catch {
+      // A tag `Intl` cannot parse is a locale it does not know.
+    }
+    onlyCache.set(id, only);
+  }
+  return only;
+}
+
 /**
  * Offline validation of local catalogs against the source locale: what is
  * missing, stale or empty, and whether each translation asks for the same
@@ -287,6 +319,8 @@ export class CatalogCheck {
   static run(options: CatalogCheckOptions): CatalogCheckReport {
     const { translations, source, identical = false, strict = false } = options;
     const pluralCategories = options.pluralCategories ?? intlPluralCategories();
+    // Injected rules name categories, not the numbers they select: no `=N` stands for one.
+    const only = options.pluralCategories ? () => false : selectsOnly;
     const namespaces = sorted(options.namespaces);
     const targets = sorted(options.targets).filter((target) => target !== source);
 
@@ -324,7 +358,7 @@ export class CatalogCheck {
           sourceReport.unsupportedIcu.push({ key: id, argumentType: shape.unsupported });
         } else {
           sourceReport.plural.push(
-            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories),
+            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories, only),
           );
         }
         if (shape.syntax !== undefined) {
@@ -413,6 +447,7 @@ export class CatalogCheck {
 
           compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
+            only,
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -461,6 +496,32 @@ export class CatalogCheck {
   }
 }
 
+/**
+ * Every message of `translations` that `@comvi/core` renders as its key: what `check` reports
+ * under `syntax`, and a plural or selectordinal without `other` (a `plural` error there). An
+ * argument type core does not compile (`unsupportedIcu`) is not one of them. Locale, namespace
+ * and key sorted.
+ */
+export function syntaxErrors(
+  translations: TranslationData,
+): { locale: string; namespace: string; key: string; message: string }[] {
+  const found = [];
+  for (const locale of sorted(Object.keys(translations)))
+    for (const namespace of sorted(Object.keys(translations[locale])))
+      for (const key of Object.keys(translations[locale][namespace]).sort()) {
+        const value = translations[locale][namespace][key];
+        const shape = isBlank(value) ? undefined : shapeOf(value);
+        const message =
+          shape?.syntax ??
+          (shape?.unsupported === undefined &&
+          shape?.plurals.some((p) => !p.selectors.includes("other"))
+            ? "a plural or selectordinal without `other`"
+            : undefined);
+        if (message !== undefined) found.push({ locale, namespace, key, message });
+      }
+  return found;
+}
+
 /** The names a message may not use: reserved ones, and one both a param and a tag. */
 function judgeNames(
   key: string,
@@ -479,7 +540,10 @@ function compareMessages(
   target: Shape,
   locale: string,
   report: CatalogCheckLocaleReport,
-  context: { pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]> },
+  context: {
+    pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
+    only: typeof selectsOnly;
+  },
 ): void {
   if (target.unsupported !== undefined) {
     report.unsupportedIcu.push({ key, argumentType: target.unsupported });
@@ -504,7 +568,14 @@ function compareMessages(
   if (source.broken || target.broken) {
     if (source.unsupported === undefined && target.unsupported === undefined)
       report.plural.push(
-        ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
+        ...judgePlurals(
+          key,
+          target,
+          locale,
+          report.localeUnknown,
+          context.pluralCategories,
+          context.only,
+        ),
       );
     return;
   }
@@ -524,8 +595,25 @@ function compareMessages(
   }
 
   report.plural.push(
-    ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
+    ...judgePlurals(
+      key,
+      target,
+      locale,
+      report.localeUnknown,
+      context.pluralCategories,
+      context.only,
+    ),
   );
+
+  // A source plural the target wrote as a plain `{count}`: the param still matches, and no
+  // plural is left to judge, so every category the locale has but `other` is missing.
+  for (const { argument, type } of source.plurals) {
+    if (target.plurals.some((p) => p.argument === argument && p.type === type)) continue;
+    const categories = report.localeUnknown ? undefined : context.pluralCategories(locale, type);
+    const absent = sorted((categories ?? []).filter((category) => category !== "other"));
+    if (absent.length > 0)
+      report.plural.push({ key, argument, problem: "missing-category", categories: absent });
+  }
 }
 
 /**
@@ -538,9 +626,10 @@ function judgePlurals(
   locale: string,
   localeUnknown: boolean,
   pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>,
+  only: typeof selectsOnly,
 ): CatalogCheckPluralFinding[] {
   const findings: CatalogCheckPluralFinding[] = [];
-  for (const { argument, type, selectors } of shape.plurals) {
+  for (const { argument, type, selectors, offset } of shape.plurals) {
     if (!selectors.includes("other")) {
       findings.push({ key, argument, problem: "missing-other", categories: ["other"] });
     }
@@ -557,8 +646,18 @@ function judgePlurals(
       findings.push({ key, argument, problem: "invalid-selector", categories: invalid });
     }
 
+    // `=0` writes ar `zero` out: that category selects 0 and nothing else. Not under an
+    // `offset:`, which picks the category from the value minus the offset.
+    const exact = offset
+      ? []
+      : selectors.filter((s) => s.startsWith("=")).map((s) => Number(s.slice(1)));
     const absent = sorted(
-      categories.filter((category) => category !== "other" && !selectors.includes(category)),
+      categories.filter(
+        (category) =>
+          category !== "other" &&
+          !selectors.includes(category) &&
+          !exact.some((n) => only(locale, type, category, n)),
+      ),
     );
     if (absent.length > 0) {
       findings.push({ key, argument, problem: "missing-category", categories: absent });

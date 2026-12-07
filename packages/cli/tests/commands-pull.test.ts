@@ -579,6 +579,53 @@ describe("comvi pull", () => {
     await expect(fs.access(localesDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("lists the project's namespaces when --ns names none of them", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [`/v1/projects/${PROJECT_ID}/namespaces`]: {
+        body: [{ namespace: "default", isDefault: true }, { namespace: "shop" }],
+      },
+      // Filtered by the request: no namespace named `nope`, so nothing at all.
+      [PATHS.translations]: { body: { locales: [], namespaces: {} } },
+    });
+
+    expect(await runPull(["-c", configPath, "-n", "nope"])).toBe(4);
+    expect(output.error[0]).toBe(
+      "✗ Pull failed: Unknown namespaces: nope. Available in project: default, shop.",
+    );
+  });
+
+  it("exits 4 for an unknown --ns when the namespace list is refused (a pull-only key)", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [`/v1/projects/${PROJECT_ID}/namespaces`]: { status: 403, statusText: "Forbidden" },
+      [PATHS.translations]: { body: { locales: [], namespaces: {} } },
+    });
+
+    expect(await runPull(["-c", configPath, "-n", "nope"])).toBe(4);
+    expect(output.error[0]).toBe(
+      "✗ Pull failed: Unknown namespaces: nope. Available in project: (none).",
+    );
+  });
+
+  it("lists every locale the key may read when --locale names one it may not", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    http = stubFetch({
+      "/v1/project/locales": { body: { locales: [{ code: "en" }, { code: "de" }] } },
+      // Rows only for the locales asked for.
+      [PATHS.translations]: {
+        body: { locales: ["en", "de"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath, "-l", "en,xx"])).toBe(4);
+    expect(output.error[0]).toBe(
+      "✗ Pull failed: Unknown locales: xx. Available with this API key: en, de.",
+    );
+  });
+
   it("exits 4 without a request or a write when format is not json", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir, format: "yaml" });
     http = stubFetch({});
@@ -781,6 +828,7 @@ describe("comvi pull", () => {
   it("exits 4 when the server does not return a requested locale", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch({
+      "/v1/project/locales": { body: { locales: [{ code: "en" }] } },
       [PATHS.translations]: {
         body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
