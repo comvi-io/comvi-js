@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
@@ -14,7 +14,9 @@
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n/plugins/vite-plugin">Documentation</a> · <a href="https://comvi.io/docs/i18n/type-safety">Type safety</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vite-plugin">GitHub</a>
+</p>
 
 `@comvi/vite-plugin` reads your translation JSON and writes the declaration that makes `t()`
 check keys and parameters: once per `vite build`, and on every change during `vite dev`. For
@@ -27,8 +29,6 @@ byte.
 npm install -D @comvi/vite-plugin
 # Peer: vite ^5 || ^6 || ^7 || ^8. Node 22 or newer.
 ```
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Configure
 
@@ -135,6 +135,8 @@ rendered text agree on every message.
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do, such as
   [`{x, number}` in a message](https://comvi.io/docs/i18n/limitations#no-number-date-args), which
   the generator warns about.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Contributing
 
