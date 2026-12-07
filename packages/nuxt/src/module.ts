@@ -608,6 +608,30 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       `export const config = ${JSON.stringify(data)};\n`;
     addTemplate({ filename: "comvi.options.mjs", getContents: optionsContents });
 
+    // `comvi.i18n` is part of the entry, so a loader of `() => import("./locales/uk.json")`
+    // makes each catalog a dynamic import of the entry, and Nuxt writes `<link rel="prefetch">`
+    // for every one (it takes out only its own pages and components): each visitor would
+    // download every locale. A `.json` chunk the entry imports dynamically, and nothing
+    // imports statically, loses its hints; it is still built and loads when it is needed.
+    if (!nuxt.options.dev)
+      nuxt.hook("build:manifest", (manifest) => {
+        const chunks = Object.values(manifest);
+        const catalogs = new Set(
+          chunks
+            .flatMap((chunk) => (chunk.isEntry && chunk.dynamicImports) || [])
+            .filter(
+              (id) =>
+                id.endsWith(".json") &&
+                manifest[id]?.isDynamicEntry &&
+                !chunks.some((chunk) => chunk.imports?.includes(id)),
+            ),
+        );
+        for (const chunk of chunks)
+          if (chunk.isEntry && chunk.dynamicImports)
+            chunk.dynamicImports = chunk.dynamicImports.filter((id) => !catalogs.has(id));
+        for (const id of catalogs) manifest[id]!.prefetch = manifest[id]!.preload = false;
+      });
+
     // The same two modules for the Nitro build, which `useTranslation(event)` imports:
     // nuxt's `impound` plugin refuses a `#build/*` specifier in the Nitro graph, and
     // Nitro's own virtual modules are how generated code reaches that build.
