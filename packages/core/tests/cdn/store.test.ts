@@ -270,6 +270,76 @@ describe("fetch injection (R4-13d)", () => {
   });
 });
 
+describe("a base with a query string", () => {
+  const bases = ["https://cdn.example/translations", "/translations"];
+  it.each(bases.flatMap((b) => [b, b + "/"]))(
+    "cdn(%j + '?v=8'): the catalog path goes into the pathname, the query is kept",
+    async (base) => {
+      const { f, calls } = fake({}, {});
+      const load = cdn(base + "?v=8", { fetch: f });
+      await load("fr", "shop", sig());
+      await load("fr", "default", sig());
+      expect(calls.map((c) => c.url)).toEqual([
+        base.replace(/\/$/, "") + "/shop/fr.json?v=8",
+        base.replace(/\/$/, "") + "/fr.json?v=8",
+      ]);
+    },
+  );
+
+  it.each(bases.flatMap((b) => [b, b + "/"]))(
+    "api(%j + '?v=8'): the path goes into the pathname, the query is kept",
+    async (base) => {
+      const { f, calls } = fake({
+        body: { locales: ["fr"], namespaces: { shop: { fr: { a: "A" } } } },
+      });
+      expect(await api(base + "?v=8", { key: "k", fetch: f })("fr", "shop", sig())).toEqual({
+        a: "A",
+      });
+      expect(calls[0].url).toBe(
+        base.replace(/\/$/, "") + "/v1/translations?locales=fr&namespaces=shop&v=8",
+      );
+    },
+  );
+
+  it("a base without a query keeps its URLs (one trailing slash stripped)", async () => {
+    const { f, calls } = fake({}, {});
+    await cdn("https://cdn.example/t//", { fetch: f })("fr", "shop", sig());
+    await api("https://api.example/", { key: "k", fetch: f })("fr", "default", sig()).catch(
+      () => {},
+    );
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://cdn.example/t//shop/fr.json",
+      "https://api.example/v1/translations?locales=fr&namespaces=default",
+    ]);
+  });
+});
+
+describe("cdn({ store, next })", () => {
+  // Any `next` object, whatever it holds.
+  it.each([[{ revalidate: 60 }], [{}], [{ revalidate: 0 }], [{ tags: ["x"] }]])(
+    "with `next: %j` every load calls the given fetch with `next`, even when the store holds the catalog",
+    async (next) => {
+      const { f, calls } = fake({}, {}, {});
+      const store = createCatalogStore();
+      // The store holds the catalog: a loader without `next` filled it.
+      await cdn("https://cdn.example", { fetch: f, store })("en", "default", sig());
+      const load = cdn("https://cdn.example", { fetch: f, store, next });
+      expect(await load("en", "default", sig())).toEqual(EN);
+      expect(await load("en", "default", sig())).toEqual(EN);
+      expect(calls).toHaveLength(3);
+      expect(calls.slice(1).map((c) => (c.init as { next?: unknown }).next)).toEqual([next, next]);
+    },
+  );
+
+  it("without `next` the store answers the second load without a request", async () => {
+    const { f, calls } = fake({}, {});
+    const load = cdn("https://cdn.example", { fetch: f, store: createCatalogStore() });
+    await load("en", "default", sig());
+    expect(await load("en", "default", sig())).toEqual(EN);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("api(base, { key })", () => {
   const body = (l: string, n: string, c: Catalog) => ({
     locales: [l],
@@ -297,6 +367,14 @@ describe("api(base, { key })", () => {
       "[@comvi/core/cdn] de/default is not in the response: https://api.example/v1/translations?locales=de&namespaces=default",
     );
     await expect(load("en", "default", sig())).rejects.toThrow("HTTP 401");
+  });
+
+  it("without the options object or without `key` it throws a TypeError naming api(base, { key })", () => {
+    const call = api as (base: string, o?: unknown) => unknown;
+    for (const o of [undefined, {}])
+      expect(() => call("https://api.example", o)).toThrow(
+        new TypeError("[@comvi/core/cdn] api(base, { key }): `key` is required"),
+      );
   });
 
   it("refuses an invalid locale or namespace before any request", async () => {

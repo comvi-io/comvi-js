@@ -254,3 +254,24 @@ describe("the primary record is never stale (R4-1d)", () => {
     expect(i18n.t("k")).toBe("old");
   });
 });
+
+describe("a loader's answer that is not a catalog", () => {
+  it.each([[null], [[]], [["Bonjour"]]])(
+    "%j fails the load like null: load_failed, no switch, the next load asks again",
+    async (value) => {
+      let calls = 0;
+      const { i18n, errors } = make({
+        locale: "en",
+        messages: { en: { greeting: "Hello" } },
+        loader: async () => (++calls == 1 ? (value as never) : { greeting: "Bonjour" }),
+      });
+      expect(await i18n.setLocale("fr")).toBeInstanceOf(Error);
+      expect(i18n.locale).toBe("en");
+      expect(i18n.t("greeting")).toBe("Hello");
+      expect(errors.map((e) => e.code)).toEqual(["load_failed"]);
+      expect(await i18n.setLocale("fr")).toBeUndefined();
+      expect(calls).toBe(2);
+      expect(i18n.t("greeting")).toBe("Bonjour");
+    },
+  );
+});

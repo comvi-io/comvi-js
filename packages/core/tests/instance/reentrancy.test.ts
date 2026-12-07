@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Catalog } from "../../src/compile/cache";
-import { acquire, available, coming, state } from "../../src/internal";
+import { acquire, available, coming, core, state } from "../../src/internal";
 import type { I18n } from "../../src/instance";
 import { flush, make, manualLoader } from "./helpers";
 
@@ -409,5 +409,31 @@ describe("outside the contract, not a promise: setLocale() from a loader or an a
     expect(rl(i18n, "shop")).toEqual([true, false]);
     expect(i18n.t("s", { ns: "shop" })).toBe("S-fr");
     expect(state(i18n).ld).toEqual([]);
+  });
+});
+
+describe("load(ns) from a synchronous onError for the failing pair", () => {
+  it("joins the request that is ending: the loader is not called again, and both calls resolve with its failure", async () => {
+    let calls = 0;
+    let retry: Promise<Error | undefined> | undefined;
+    const boom = Error("temporary");
+    const i18n = make({
+      locale: "en",
+      namespaces: [],
+      loader: async () => {
+        calls++;
+        throw boom;
+      },
+      onError: (e) => {
+        if (e.code == "load_failed" && !retry) retry = i18n.load("cart");
+      },
+    }).i18n;
+    expect(await i18n.load("cart")).toBe(boom);
+    expect(await retry).toBe(boom);
+    expect(calls).toBe(1);
+    // The pair is failed, not unknown.
+    expect(core(i18n).b.has("en\0cart")).toBe(true);
+    expect(await i18n.load("cart")).toBe(boom);
+    expect(calls).toBe(2);
   });
 });

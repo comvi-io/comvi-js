@@ -39,7 +39,10 @@ import type { NsArg, NsName, RichParts, TFor } from "./types";
 declare const __DEV__: boolean;
 declare const __VERSION__: string;
 
-/** Loads one catalog: flat keys → ICU messages. Rejects to report `load_failed`. */
+/**
+ * Loads one catalog: flat keys → ICU messages. Rejects to report `load_failed`; a result that is
+ * not a catalog (`null`, an array) fails the same way.
+ */
 export type Loader = (
   locale: string,
   ns: string,
@@ -126,6 +129,9 @@ export interface I18nOptions {
    * `syntax`) reaches it once per instance and (code, locale, ns, key, param) — until a
    * catalog of that namespace is added, loaded or handed over; `load_failed` and
    * `invalid_locale` are reported per event. A key a fallback locale answers is no report.
+   * A `load(ns)` made inside `onError` for the pair whose `load_failed` it receives joins the
+   * request that is ending, does not ask the loader again and resolves with that failure; to ask
+   * again, retry from a microtask or later.
    */
   onError?: OnError;
   /**
@@ -786,15 +792,17 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             a.signal.addEventListener("abort", (x = v));
           })
             // Under what `add()` put in the pair meanwhile: a saved edit survives.
-            .then((m) => no() || drop(k, f!, ing(S.c, l, m, n, 1)))
+            // An array is no catalog: it fails as `null` does.
+            .then((m) => no() || drop(k, f!, ing(S.c, l, Array.isArray(m) ? null! : m, n, 1)))
             // Also takes what layering a value that is not a catalog throws.
             // A parent's failure waits for `p`'s own load of `n` and is reported only if
-            // that failed too.
+            // that failed too. Reported before it is recorded: a `load(ns)` from `onError` clears
+            // the failures of `n` and joins this flight, which then records its own failure.
             .catch(
               (e, c = f![2] && f![2] + K + n, r = () => err("load_failed", l, n, undefined, e)) =>
                 no() ||
-                (bad.set(k, e),
-                c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r(),
+                (c ? (fl.get(c)?.[0] || R).then(() => bad.has(c) && r()) : r(),
+                bad.set(k, e),
                 drop(k, f!)),
             ),
           a,
@@ -935,9 +943,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     },
     // Fast path: a message already compiled in the primary record (default
     // namespace at the locale), called without per-call options. An empty
-    // string is untranslated and takes the full path (the fallback chain).
-    t: ((key: string, p?: Params, f = S.pr?.[key]) =>
-      f && !(p && (p.ns || p.locale)) ? render(f, p, S.tg, env) : tr(S, key, p)) as I18n["t"],
+    // string is untranslated and takes the full path (the fallback chain). `f` is a local, never
+    // an argument: `keys.map(i18n.t)` passes an index and the array after the key.
+    t: ((key: string, p?: Params, f?: Compiled) =>
+      (f = S.pr?.[key]) && !(p && (p.ns || p.locale))
+        ? render(f, p, S.tg, env)
+        : tr(S, key, p)) as I18n["t"],
     ns: ((n: string) => (key: string, p?: Params) => tr(S, key, p, n)) as I18n["ns"],
     setLocale: (l) => sw(l),
     load(n) {

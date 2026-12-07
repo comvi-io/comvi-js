@@ -77,11 +77,19 @@ export const dir = (tag: string): "ltr" | "rtl" =>
  * Returns the supported entry as the caller spelled it, or `fallback` when nothing
  * matches. Malformed tags on either side are ignored.
  */
-export const negotiate = (
+export const negotiate: {
+  (requested: string | readonly string[], supported: readonly string[], fallback: string): string;
+  (
+    requested: string | readonly string[],
+    supported: readonly string[],
+    fallback?: string,
+  ): string | undefined;
+} = (
   requested: string | readonly string[],
   supported: readonly string[],
   fallback?: string,
-): string | undefined => {
+  // `undefined` without a fallback: the overloads above say when.
+): string => {
   for (const raw of typeof requested === "string" ? [requested] : requested) {
     const tag = canonicalize(raw);
     if (!tag) continue;
@@ -110,7 +118,7 @@ export const negotiate = (
     }
     if (best) return best;
   }
-  return fallback;
+  return fallback as string;
 };
 
 /** Test seam. */
