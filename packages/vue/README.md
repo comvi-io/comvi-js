@@ -45,10 +45,12 @@
 npm install @comvi/vue # peer: vue ^3.5.0
 ```
 
+Vue 3.5 or later is the only other thing the package needs.
+
 ## Quick start
 
-Create an i18n instance with your messages, install it in the app, and call `t()` in a component.
-`index.html` needs `<div id="app"></div>`.
+In a Vue app (for example one made with `npm create vite@latest -- --template vue-ts`), replace
+`src/main.ts` and `src/App.vue` with these two files:
 
 ```ts title="src/main.ts" check=group=vue-app
 import { createApp } from "vue";
@@ -78,46 +80,39 @@ const { t, locale, setLocale } = useI18n();
 The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
 the language, and everything rendered with `t()` followed.
 
-Each section below adds one thing to this app.
+The sections below build on this app, one step each. For a larger app with a router, see
+[examples/vue](https://github.com/comvi-io/comvi-js/tree/main/examples/vue).
 
-## Keep the messages in JSON files
+## Move the messages to JSON files
 
-A _catalog_ is a JSON file with the messages of one locale. Move the messages out of `main.ts`,
-one file per locale:
+Translators and translation tools work with files, so give each language one. A file with the
+messages of one language is called a _catalog_:
 
 ```json title="src/locales/en.json"
 { "greeting": "Hello, {name}!" }
 ```
 
-Then give the instance a `loader` in place of `messages`. It is called with a locale the first
-time that locale is needed, so a visitor downloads only the language they read:
-
-```ts title="src/i18n.ts" check=group=vue-files
-import { createI18n } from "@comvi/vue";
-
-export const i18n = createI18n({
-  locale: "en",
-  loader: (locale) => import(`./locales/${locale}.json`).then((module) => module.default),
-});
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
 ```
 
-In `main.ts`, import that instance and mount once the first catalog has arrived, so the first
-paint already has its text:
+Import them in `src/main.ts` in place of the inline object. Nothing else changes:
 
-```ts title="src/main.ts" check=group=vue-files
+```ts title="src/main.ts" check=group=vue-json
 import { createApp } from "vue";
+import { createI18n } from "@comvi/vue";
 import App from "./App.vue";
-import { i18n } from "./i18n";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
 
-i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
+const i18n = createI18n({ locale: "en", messages: { en, uk } });
+createApp(App).use(i18n).mount("#app");
 ```
-
-For catalogs on a server or a CDN, and for other file layouts, see
-[Load translations on demand](https://comvi.io/docs/i18n/loading-translations).
 
 ## Catch a wrong key before the app runs
 
-The Vite plugin reads your JSON files and writes a type declaration for them:
+The Vite plugin reads the catalogs and writes a type declaration for them. Install it and add it
+to the `plugins` of `vite.config.ts`:
 
 ```bash
 npm install -D @comvi/vite-plugin
@@ -133,7 +128,8 @@ export default defineConfig({
 });
 ```
 
-`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalog above it contains:
+Start `vite dev` again. It writes `src/types/i18n.d.ts`, and rewrites it whenever a catalog
+changes. For the catalogs above the file contains:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vue-typed
@@ -150,8 +146,8 @@ declare module '@comvi/vue' {
 export {};
 ```
 
-From then on `vue-tsc` and your editor reject a key that is not in the catalog, and a call
-without the `name` param:
+Now a key that is not in the catalog is a type error. So is a call without the `name` value the
+message needs:
 
 ```vue title="src/Greeting.vue" check=group=vue-typed check=expect-error
 <script setup lang="ts">
@@ -164,12 +160,21 @@ const { t } = useI18n();
 </template>
 ```
 
-Commit the generated file, so a type check that runs before Vite (CI on a fresh clone) has it.
-More in [Type safety](https://comvi.io/docs/i18n/type-safety).
+Your editor underlines it, and the type check of the Vite template, `npx vue-tsc -b`, reports:
+
+```text
+src/Greeting.vue(7,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
+```
+
+A forgotten value, `t("greeting")`, is reported as `TS2554: Expected 2 arguments, but got 1`.
+
+Commit `src/types/i18n.d.ts`: a type check on a fresh clone runs before Vite has written it.
+[Type-check translation keys](https://comvi.io/docs/i18n/type-safety) covers projects without
+Vite.
 
 ## Plurals
 
-A message chooses its wording by a number. Write the forms in the catalog:
+A message can choose its wording by a number. Add a `cart` message to both catalogs:
 
 ```json title="src/locales/en.json"
 { "cart": "{count, plural, one {# item} other {# items}}" }
@@ -179,19 +184,32 @@ A message chooses its wording by a number. Write the forms in the catalog:
 { "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}" }
 ```
 
-`t("cart", { count: 3 })` renders "3 items" in English and "3 товари" in Ukrainian: each
-language has its own set of forms, and its plural rules pick one. `#` is the number.
-[Pluralization](https://comvi.io/docs/i18n/pluralization) covers `select`, ordinals and nesting.
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the
+number. English has two forms, Ukrainian four:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+The library picks the form by the rules of the language, so your code passes only the number.
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
+values such as `=0`.
 
 ## A link or bold text inside a sentence
 
-Keep the sentence whole in the catalog and mark the parts with tags:
+Keep the sentence whole in the catalog and mark its parts with tags. Add to both catalogs:
 
 ```json title="src/locales/en.json"
 { "terms": "Read the <link>terms</link> <b>in full</b>." }
 ```
 
-`<T>` renders it. Import the component where you use it, and say what each tag becomes:
+```json title="src/locales/uk.json"
+{ "terms": "Прочитайте <link>умови</link> <b>повністю</b>." }
+```
+
+The `<T>` component renders such a message. `components` maps a tag to an element, and a slot
+with the tag's name renders it yourself:
 
 ```vue title="src/Terms.vue" check=group=vue-app
 <script setup lang="ts">
@@ -207,34 +225,106 @@ import { T } from "@comvi/vue";
 </template>
 ```
 
-The translator can move the link inside the sentence; the markup stays in your template. More in
-[Tags in messages](https://comvi.io/docs/i18n/tag-interpolation).
+Put `<Terms />` in `App.vue`. It renders `Read the <a href="/terms">terms</a> <strong>in
+full</strong>.` A translator can move the link to another place in the sentence; the HTML stays
+in your template. More in [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation).
 
 ## Start in the visitor's language
 
-Two plugins choose the first language and remember a switch:
+Two plugins choose the first language and remember the choice. Add them in `src/main.ts`:
 
-```ts title="src/i18n.ts" check=group=vue-detect
+```ts title="src/main.ts" check=group=vue-detect
+import { createApp } from "vue";
+import { createI18n, detect, persist } from "@comvi/vue";
+import App from "./App.vue";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
+
+const i18n = createI18n({
+  locale: "en",
+  messages: { en, uk },
+  plugins: [detect({ locales: ["en", "uk"] }), persist()], // new
+});
+createApp(App).use(i18n).mount("#app");
+```
+
+`detect()` looks at a `?lang=` query, the saved choice and the browser's languages, in that
+order, and takes the first of your `locales` it finds. `persist()` saves the language in a cookie
+named `comvi_locale`: the detected one on the first visit, and every `setLocale()` after it.
+
+So a visitor whose browser prefers Ukrainian starts in Ukrainian, and a visitor who switched to
+English stays in English on the next visit.
+[Switch the locale](https://comvi.io/docs/i18n/language-switching) has the options of both plugins.
+
+## Keep `<html lang>` in step
+
+The library does not touch the document. Set the language and the text direction of the page
+yourself, in `src/App.vue`:
+
+```vue title="src/App.vue" check=group=vue-app
+<script setup lang="ts">
+import { watchEffect } from "vue";
+import { useI18n } from "@comvi/vue";
+const { t, locale, dir, setLocale } = useI18n();
+
+watchEffect(() => {
+  document.documentElement.lang = locale.value;
+  document.documentElement.dir = dir.value; // "rtl" for Arabic or Hebrew
+});
+</script>
+
+<template>
+  <button @click="setLocale(locale === 'en' ? 'uk' : 'en')">
+    {{ t("greeting", { name: "Alice" }) }}
+  </button>
+</template>
+```
+
+`locale` and `dir` are refs: a template reads them as they are, a script reads `.value`.
+
+## Load a language only when it is needed
+
+With imports at the top of `main.ts`, every visitor downloads every language. When the catalogs
+grow, replace `messages` with a `loader`: a function that is called with a locale the first time
+that locale is needed. Move the instance to its own file:
+
+```ts title="src/i18n.ts" check=group=vue-files
 import { createI18n, detect, persist } from "@comvi/vue";
 
 export const i18n = createI18n({
   locale: "en",
-  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
+  loader: (locale) => import(`./locales/${locale}.json`).then((module) => module.default),
   plugins: [detect({ locales: ["en", "uk"] }), persist()],
 });
 ```
 
-A first-time visitor whose browser prefers Ukrainian gets Ukrainian. After a `setLocale()` the
-choice is stored in a cookie and wins on the next visit.
-[Language switching](https://comvi.io/docs/i18n/language-switching) has the options.
+The first catalog now arrives after the page starts, so wait for it before you mount:
+
+```ts title="src/main.ts" check=group=vue-files
+import { createApp } from "vue";
+import App from "./App.vue";
+import { i18n } from "./i18n";
+
+i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
+```
+
+`i18n.ready` resolves when the starting language is known and its catalog has arrived, or has
+failed: the app mounts either way. The page is empty until then. To show the page's frame at
+once instead, mount right away and render a placeholder while `isLoading` is true (the next
+section shows the flag).
+
+The `import()` with a template string is how Vite splits one file per language. For catalogs on
+a server or a CDN, see
+[Load translations on demand](https://comvi.io/docs/i18n/loading-translations).
 
 ## Load one area's messages when it opens
 
-A _namespace_ is a second catalog for one part of the app, in its own file:
-`src/locales/account/en.json`. Give the loader its second argument, so it can find that file:
+A _namespace_ is a second catalog for one part of the app. Put it in a folder of its name:
+`src/locales/account/en.json` and `src/locales/account/uk.json`. The catalogs you have so far
+are the namespace `default`. The loader gets the namespace as its second argument:
 
 ```ts title="src/i18n.ts" check=group=vue-ns
-import { createI18n } from "@comvi/vue";
+import { createI18n, detect, persist } from "@comvi/vue";
 
 export const i18n = createI18n({
   locale: "en",
@@ -242,12 +332,14 @@ export const i18n = createI18n({
     (ns === "default"
       ? import(`./locales/${locale}.json`)
       : import(`./locales/${ns}/${locale}.json`)
-    ).then((module) => module.default),
+    ) // new
+      .then((module) => module.default),
+  plugins: [detect({ locales: ["en", "uk"] }), persist()],
 });
 ```
 
-`useI18n("account")` loads the namespace when the component mounts, and tells you where the load
-stands:
+A component asks for its namespace by name. The catalog loads when the component first renders,
+and two flags say where the load stands:
 
 ```vue title="src/Account.vue" check=group=vue-app
 <script setup lang="ts">
@@ -262,30 +354,35 @@ const { t, isLoading, isReady, i18n } = useI18n("account");
 </template>
 ```
 
-`isLoading` is true while the first catalog is on its way. If both flags are false, the load
-failed, and `i18n.load("account")` tries again. More in
-[Namespaces](https://comvi.io/docs/i18n/namespaces).
+- `isLoading`: the catalog is on its way and there is no text yet. Show a placeholder.
+- `isReady`: the text can be rendered.
+- Neither: the load failed. `i18n.load("account")` tries again.
+
+More in [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces).
 
 ## When a language cannot be loaded
 
 `setLocale()` does not throw. If the new language's catalog cannot be loaded, the page keeps the
-language it had, and the call resolves with the error:
+language it had, and the promise resolves with the `Error` (with `undefined` when the switch
+worked):
 
-```ts title="src/switch.ts" check=group=vue-detect
+```ts title="src/switch.ts" check=group=vue-ns
 import { i18n } from "./i18n";
 
 export async function switchTo(locale: string) {
   const failure = await i18n.setLocale(locale);
-  if (failure) console.error("Could not switch to", locale, failure);
+  if (failure) alert(`Could not switch to ${locale}. Check your connection and try again.`);
 }
 ```
 
-To log every problem in one place, missing keys included, pass `onError` to `createI18n()`:
-[Handle errors](https://comvi.io/docs/i18n/error-handling).
+In development the library also prints each failed load and each missing key to the console. To
+send them to your own logging, pass `onError` to `createI18n()`:
+[Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling).
 
 ## Numbers, money and dates
 
-`useFormat()` formats values for the language on screen:
+`useFormat()` formats a value for the language on screen. It is imported from
+`@comvi/vue/format`, so an app that does not format anything does not ship it:
 
 ```vue title="src/Total.vue" check=group=vue-app
 <script setup lang="ts">
@@ -295,31 +392,23 @@ const f = useFormat();
 
 <template>
   <p>
-    {{ f.currency(9.5, "EUR") }} ·
+    {{ f.currency(9.5, "USD") }} ·
     {{ f.date(new Date(2026, 11, 8), { month: "long", day: "numeric" }) }}
   </p>
 </template>
 ```
 
-In English this reads "€9.50 · December 8"; in Ukrainian the date reads "8 грудня". To put a formatted value inside a message, pass
-it as a param: `t("total", { amount: f.currency(9.5, "EUR") })`.
-[Formatting](https://comvi.io/docs/i18n/formatting) lists the formatters.
+This reads "$9.50 · December 8" in English and "9,50 USD · 8 грудня" in Ukrainian. To put a
+formatted value inside a sentence, pass it to `t()` like any other value: with
+`"total": "Total: {amount}"`, write `t("total", { amount: f.currency(9.5, "USD") })`.
+[Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting) lists the formatters.
 
 ## Server rendering
 
-On the server, create an instance per request, wait for `i18n.ready`, render, and send
-`handover(i18n)` with the page. In the browser, start from it:
-`createI18n({ ...options, ...payload })`. The browser then renders the same text as the server
-and loads nothing the server already sent. The steps, with code, are in
-[Server-side rendering](https://comvi.io/docs/i18n/ssr). For Nuxt, use
-[`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt).
-
-## Requirements
-
-- Vue 3.5 or a later 3.x release.
-- Node 22 or later for the build. The package is an ES module.
-- `@comvi/vue` is the only Comvi package the app installs: every import in the examples is from
-  it.
+`@comvi/vue` renders on the server with Vue's `createSSRApp`, and the browser continues from the
+catalogs the server used, without loading them again.
+[Render on the server](https://comvi.io/docs/i18n/ssr) has the steps and the code. With Nuxt, use
+[`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt): it does this for you.
 
 ## Read next
 
