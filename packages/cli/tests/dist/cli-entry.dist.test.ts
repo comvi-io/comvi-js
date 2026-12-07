@@ -220,4 +220,29 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
       });
     }
   });
+
+  // A CI step that reads its input late: the report waits in the pipe. Exiting before stdout
+  // drained cut it short (macOS writes to a pipe asynchronously; Linux writes synchronously).
+  it("check --format json reaches a slow pipe reader whole", async () => {
+    const root = await makeTempDir("comvi-pipe");
+    await fs.mkdir(join(root, "locales"));
+    const keys = Object.fromEntries(
+      Array.from({ length: 9000 }, (_, i) => [`app.settings.translation${i}`, `Message ${i}`]),
+    );
+    await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify(keys));
+    await fs.writeFile(join(root, "locales", "de.json"), "{}");
+
+    const piped = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        '"$0" "$1" check --path locales --format json | (sleep 1 && cat)',
+        process.execPath,
+        BIN,
+      ],
+      { cwd: root, encoding: "utf8", maxBuffer: 16_000_000, timeout: 60_000 },
+    );
+
+    expect(JSON.parse(piped.stdout).summary.missing).toBe(9000);
+  }, 60_000);
 });

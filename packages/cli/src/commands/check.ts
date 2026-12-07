@@ -15,6 +15,7 @@ import {
   EXIT_FAILURE,
   EXIT_VALIDATION,
   exitCodeFor,
+  exitFlushed,
   TypegenError,
 } from "../utils/errors";
 import { assertAllReturned, parseListFlag, resolveFilter } from "../utils/filterResolution";
@@ -55,7 +56,7 @@ export function createCheckCommand(): Command {
     .option("--strict", "Fail on warnings too")
     .action(async (options: CheckCommandOptions) => {
       guardConsole(console);
-      process.exit(await runCheck(options));
+      await exitFlushed(await runCheck(options));
     });
 }
 

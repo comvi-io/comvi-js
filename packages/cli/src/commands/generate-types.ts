@@ -12,7 +12,7 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { platformSource, toCliError } from "../core/typegen";
 import { DEFAULT_OUTPUT_PATH } from "../defaults";
 import type { ComviConfig } from "../types";
-import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor } from "../utils/errors";
+import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor, exitFlushed } from "../utils/errors";
 import { guardConsole } from "../utils/printable";
 
 const CHECK_DESCRIPTION =
@@ -74,7 +74,7 @@ export function createTypegenCommand(): Command {
       } catch (error) {
         const cliError = toCliError(error);
         if (cliError instanceof Error) console.error(`✗ Error: ${forCli(cliError.message)}`);
-        process.exit(exitCodeFor(cliError));
+        await exitFlushed(exitCodeFor(cliError));
       }
     });
 }
@@ -130,7 +130,7 @@ async function runOnce(options: GenerateOptions, check: boolean): Promise<void> 
   if (check) {
     if (!result.stale) {
       console.log(`✓ Types are up to date (${counts}) → ${shown(options.out)}`);
-      process.exit(0);
+      await exitFlushed(0);
     }
     console.error(
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
@@ -138,14 +138,14 @@ async function runOnce(options: GenerateOptions, check: boolean): Promise<void> 
     console.error(
       `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${shown(options.from)}` : ""}' to update.`,
     );
-    process.exit(EXIT_FAILURE);
+    await exitFlushed(EXIT_FAILURE);
   }
   console.log(
     result.written
       ? `✓ Generated ${counts} → ${shown(options.out)}`
       : `✓ Up to date (${counts}), ${shown(options.out)} left as it was`,
   );
-  process.exit(0);
+  await exitFlushed(0);
 }
 
 function runWatch(options: GenerateOptions): void {

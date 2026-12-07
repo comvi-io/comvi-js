@@ -15,7 +15,7 @@ import {
   DEFAULT_NAMESPACE,
 } from "../defaults";
 import type { ComviConfig } from "../types";
-import { ErrorCodes, exitCodeFor, isTypegenError } from "../utils/errors";
+import { ErrorCodes, exitCodeFor, exitFlushed, isTypegenError } from "../utils/errors";
 import { findLocale } from "../utils/locales";
 import {
   assertAllReturned,
@@ -162,7 +162,7 @@ export function createPullCommand(): Command {
             }
           }
           if (schema !== undefined) console.log(`  ${schemaShown} (the typegen schema)`);
-          process.exit(0);
+          await exitFlushed(0);
         }
 
         const diffs = await sync.diffPull(translations, { defaultNamespace });
@@ -210,12 +210,12 @@ export function createPullCommand(): Command {
         console.log(`  Namespaces: ${result.namespaces.join(", ")}`);
         console.log(`  Files written: ${result.filesWritten}`);
 
-        process.exit(0);
+        await exitFlushed(0);
       } catch (error) {
         if (error instanceof Error) {
           console.error(`✗ Pull failed: ${error.message}`);
         }
-        process.exit(exitCodeFor(error));
+        await exitFlushed(exitCodeFor(error));
       }
     });
 }

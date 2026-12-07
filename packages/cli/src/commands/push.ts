@@ -15,7 +15,7 @@ import type {
   TranslationData,
   TranslationDiff,
 } from "../types";
-import { ErrorCodes, exitCodeFor, TypegenError } from "../utils/errors";
+import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { guardConsole } from "../utils/printable";
@@ -40,14 +40,14 @@ export function createPushCommand(): Command {
       guardConsole(console);
       try {
         await runPush(options);
-        process.exit(0);
+        await exitFlushed(0);
       } catch (error) {
         if (isInvalidForceMode(error)) {
           console.error(`✗ ${error.message}`);
         } else if (error instanceof Error) {
           console.error(`✗ Push failed: ${error.message}`);
         }
-        process.exit(exitCodeFor(error));
+        await exitFlushed(exitCodeFor(error));
       }
     });
 }

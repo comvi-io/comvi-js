@@ -21,6 +21,7 @@ import {
   EXIT_UNAVAILABLE,
   EXIT_VALIDATION,
   exitCodeFor,
+  exitFlushed,
   TypegenError,
 } from "../utils/errors";
 import { hasOwnKey } from "../utils/dictionary";
@@ -71,7 +72,7 @@ export function createTranslateCommand(): Command {
     .option("--format <format>", "Output format: text or json", "text")
     .action(async (options: TranslateOptions) => {
       guardConsole(console);
-      process.exit(await runTranslate(options));
+      await exitFlushed(await runTranslate(options));
     });
 }
 
