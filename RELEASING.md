@@ -312,8 +312,8 @@ editor until a fixed build passes. The options that were considered:
   extension release, because the build with the 0.8.0 editor needs a larger manifest version than
   the one uploaded.
 
-Still to decide: where current users are told (the popup, the release notes, the store
-description).
+Current users of the extension are not told separately (the owner's decision, 2026-12-07): no
+notice in the popup, the release notes or the store description.
 
 ## 5. After GA
 
