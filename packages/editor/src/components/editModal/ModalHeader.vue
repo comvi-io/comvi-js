@@ -89,7 +89,8 @@ const theme = inject(THEME_INJECTION_KEY);
       <div>
         <DialogTitle class="text-base font-semibold">Translation Editor</DialogTitle>
         <DialogDescription class="text-sm">
-          <span class="inline-flex items-center gap-1.5">
+          <!-- Its own direction on a right-to-left page: "Key:" stays before the key. -->
+          <span class="inline-flex items-center gap-1.5" dir="ltr">
             <span class="text-muted-foreground">Key:</span>
             <code
               class="bg-surface-2 border border-line-2 text-foreground px-1.5 py-0.5 font-mono text-xs"

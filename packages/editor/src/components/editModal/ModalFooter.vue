@@ -45,6 +45,7 @@ async function onSaveAndClose() {
         v-if="!isInDemoMode"
         class="text-[10px] font-mono tracking-mono uppercase text-muted-foreground"
         aria-hidden="true"
+        dir="ltr"
       >
         {{ saveShortcut }} to save
       </span>
