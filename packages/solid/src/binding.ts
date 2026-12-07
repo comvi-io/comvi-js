@@ -382,7 +382,7 @@ export const useI18n: {
             const c = () => isFetching() || (d(), y());
             const d = i.on(c);
             c();
-            void i.ready.then(y);
+            void i.ready.then(() => (d(), y()));
           }),
         { deferStream: true },
       );

@@ -85,3 +85,28 @@ it("a server render waiting on its namespace ends when the instance is destroyed
   await page;
   expect(html).toBe('<p data-hk="00000000">title</p>');
 });
+
+it("a server render's wait that i18n.ready ends leaves no listener on the instance", async () => {
+  const l = manualLoader();
+  const { i18n } = make({
+    locale: "en",
+    timeZone: "UTC",
+    messages: { en: {}, de: {} },
+    loader: l.load,
+  });
+  await i18n.ready;
+  let live = 0;
+  const on = i18n.on;
+  i18n.on = (f) => {
+    live++;
+    const off = on(f);
+    return () => (live--, off());
+  };
+  const page = server.page(i18n, "shop");
+  await tick();
+  // A switch aborts en:shop, the flight the wait's i18n.ready covered; de:shop still loads.
+  void i18n.setLocale("de");
+  await page;
+  expect([live, l.requested.includes("de:shop")]).toEqual([0, true]);
+  i18n.destroy();
+});
