@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/core</h1>
 
-<p align="center">ICU messages, plurals and markup for any JavaScript runtime: 5.27 KB min+gzip with ICU, no dependencies.</p>
+<p align="center">i18n for any JavaScript runtime with type-checked translation keys, plurals for every language, and formatting for the locale on screen.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue" alt="npm"></a>
@@ -29,14 +29,21 @@ needs.
 
 ## Why use it
 
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  i18n.t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+  ```
+
 - **Plurals come out right in every language.** You pass a number; the message and the
   language's own rules choose the wording: "3 items", "3 товари", "5 товарів"
   ([Plurals](#plurals)).
-- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
-  key, and every value a message needs, against your JSON files
-  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)).
-- **A sentence with a link stays one sentence.** The translator moves the link; the elements are
-  built by your code ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Money and dates come out in the language on screen.** One call formats them for the locale:
+  "$9.50" in English, "9,50 USD" in Ukrainian
+  ([Numbers, money and dates](#numbers-money-and-dates)).
 - **It is small.** 5.27 KB min+gzip for `createI18n()` and `t()`, plurals included, with no
   dependencies.
 
@@ -188,75 +195,51 @@ The library picks the form by the rules of the language, so your code passes onl
 [Pluralize with ICU](https://comvi.io/docs/i18n/pluralization) has `select`, ordinals and exact
 values such as `=0`.
 
-## A link or bold text inside a sentence
+## Numbers, money and dates
 
-Keep the sentence whole in the catalog and mark its parts with tags. Add one more message to each catalog:
+The functions of `@comvi/core/format` take the i18n instance first and format for its locale. Add
+`src/price.ts`, and import it in `src/main.ts` with `import "./price";`:
 
-```json title="src/locales/en.json"
-{
-  "greeting": "Hello, {name}!",
-  "cart": "{count, plural, one {# item} other {# items}}",
-  "terms": "Read the <link>terms</link> <b>in full</b>."
-}
-```
-
-```json title="src/locales/uk.json"
-{
-  "greeting": "Привіт, {name}!",
-  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}",
-  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
-}
-```
-
-Pass `t()` a function for each tag. It receives the tag's content and returns the element to put
-in its place; `t()` then returns the sentence as a list of parts:
-
-```ts title="src/terms.ts" check=group=core-app
+```ts title="src/price.ts" check=group=core-app
+import { formatCurrency, formatDate } from "@comvi/core/format";
 import { i18n } from "./i18n";
 
-// Elements stay elements; every other part of the message becomes text.
-const nodes = (parts: readonly unknown[]) =>
-  parts.map((part) => (part instanceof Node ? part : String(part)));
+const price = document.createElement("p");
+document.querySelector("#app")!.append(price);
 
-export function renderTerms(target: HTMLElement) {
-  const terms = i18n.t("terms", {
-    link: (parts) => {
-      const a = document.createElement("a");
-      a.href = "/terms";
-      a.append(...nodes(parts));
-      return a;
-    },
-    b: (parts) => {
-      const strong = document.createElement("strong");
-      strong.append(...nodes(parts));
-      return strong;
-    },
-  });
-  target.replaceChildren(...nodes(typeof terms === "string" ? [terms] : terms));
+function render() {
+  const amount = formatCurrency(i18n, 9.5, "USD");
+  const day = formatDate(i18n, new Date(2026, 11, 8), { month: "long", day: "numeric" });
+  price.textContent = `${amount} · ${day}`;
 }
+render();
+i18n.on(render);
 ```
 
-Call `renderTerms(element)` from `render()`, and the element holds:
+The paragraph reads:
 
-```html
-Read the <a href="/terms">terms</a> <strong>in full</strong>.
-```
+| Locale    | Text                |
+| --------- | ------------------- |
+| English   | $9.50 · December 8  |
+| Ukrainian | 9,50 USD · 8 грудня |
 
-A translator can move the link to another place in the sentence. The elements stay in your code.
+The same code gives each language its own decimal mark, currency position and month name.
+[Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting) has numbers, date
+ranges, relative time and lists.
 
 ## When the app grows
 
 The guides on the docs site continue from here, each with its code:
 
-| You want to                                                | You use                                                                        | Guide                                                                          |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch      | the `detect()` and `persist()` plugins of `createI18n()`                       | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a locale's catalog only when a visitor needs it   | a `loader` function in place of `messages`                                     | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Load a part of the messages only on the pages that use it  | a namespace: `i18n.load("account")` and `i18n.ns("account")`                   | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Wait for the first catalogs, and retry a failed load       | `i18n.ready` and `i18n.load()`                                                 | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Show the English message when a translation is missing     | the `fallbackLocale` option                                                    | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Format numbers, money and dates for the language on screen | `formatNumber()`, `formatCurrency()`, `formatDate()` from `@comvi/core/format` | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
-| Render on the server                                       | `handover()` from `@comvi/core/ssr`                                            | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| You want to                                               | You use                                                      | Guide                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember a switch     | the `detect()` and `persist()` plugins of `createI18n()`     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a locale's catalog only when a visitor needs it  | a `loader` function in place of `messages`                   | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Load a part of the messages only on the pages that use it | a namespace: `i18n.load("account")` and `i18n.ns("account")` | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
+| Wait for the first catalogs, and retry a failed load      | `i18n.ready` and `i18n.load()`                               | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show the English message when a translation is missing    | the `fallbackLocale` option                                  | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Put a link or bold text inside a translated sentence      | tag handlers passed to `t()`                                 | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
+| Render on the server                                      | `handover()` from `@comvi/core/ssr`                          | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 
 The [Vanilla guide](https://comvi.io/docs/i18n/vanilla) starts where this page ends.
 
