@@ -36,14 +36,10 @@ With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@c
   error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
   ```
 
-- **Plurals come out right in every language.** Pass a number and the wording follows that
-  language's rules: "3 items", "3 товари", "5 товарів"
-  ([Plurals](#plurals)).
-- **Prices and dates follow the locale.** The same call gives "$9.50" in English and "9,50 USD"
-  in Ukrainian
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Prices and dates are formatted for the locale:** "$9.50" in English, "9,50 USD" in Ukrainian
   ([Numbers, money and dates](#numbers-money-and-dates)).
-- **It is small.** 5.27 KB min+gzip for `createI18n()` and `t()`, plurals included, with no
-  dependencies.
+- **Small:** 5.27 KB min+gzip, no dependencies.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 
@@ -155,13 +151,14 @@ import { i18n } from "./i18n";
 export const greeting = i18n.t("greting", { name: "Alice" });
 ```
 
-Your editor underlines it, and `tsc` reports:
+Your editor underlines it, and `npx tsc` reports it until you correct
+the key:
 
 ```text
-src/greeting.ts(4,32): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+src/greeting.ts:4:32 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
-A call that leaves out `name` fails the same way. Without Vite,
+A call that leaves out `name` is an error too. Without Vite,
 [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
 
 ## Plurals
@@ -225,17 +222,13 @@ Numbers, date ranges, relative time and lists are in
 
 ## When the app grows
 
-| You want to                                               | You use                                                      | Guide                                                                          |
-| --------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch     | the `detect()` and `persist()` plugins of `createI18n()`     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a locale's catalog only when a visitor needs it  | a `loader` function in place of `messages`                   | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Load a part of the messages only on the pages that use it | a namespace: `i18n.load("account")` and `i18n.ns("account")` | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Wait for the first catalogs, and retry a failed load      | `i18n.ready` and `i18n.load()`                               | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Show the English message when a translation is missing    | the `fallbackLocale` option                                  | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Put a link or bold text inside a translated sentence      | tag handlers passed to `t()`                                 | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
-| Render on the server                                      | `handover()` from `@comvi/core/ssr`                          | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
-
-The [Vanilla guide](https://comvi.io/docs/i18n/vanilla) starts where this page ends.
+| You want to                                                   | You use                                | Guide                                                                          |
+| ------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                    | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option            | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Put a link or bold text inside a translated sentence          | tag handlers passed to `t()`           | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
+| Render on the server                                          | `handover()`                           | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 
 ## Read next
 
