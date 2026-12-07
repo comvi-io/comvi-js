@@ -151,8 +151,8 @@ const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
 
 /** Options of `formatRelativeTime`: Intl's, and the `now` to count from. */
 export interface RelativeTimeOptions extends Intl.RelativeTimeFormatOptions {
-  /** Epoch ms to count from. Default: the instance's clock (clock.ts). */
-  now?: number;
+  /** The time to count from, a `Date` or epoch ms. Default: the instance's clock (clock.ts). */
+  now?: Date | number;
 }
 
 /**
@@ -187,7 +187,8 @@ export const formatRelativeTime = (
     o == AUTO ? "numeric=auto" : undefined,
   );
   // After `get()`: the clock takes a real instance.
-  const ms = +date - (options?.now ?? clock(i18n));
+  // A `Date` `now` is subtracted as its epoch ms.
+  const ms = +date - ((options?.now ?? clock(i18n)) as number);
   const [unit, size] = UNITS.find((u) => Math.abs(ms) >= u[1]) || UNITS[6];
   return f.format(Math.round(ms / size), unit);
 };
