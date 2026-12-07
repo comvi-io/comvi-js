@@ -45,6 +45,7 @@ pnpm-debug.log*
 .next-d1p
 .next-d1m
 .next-cdn
+.next-cdn-store
 next-env.d.ts
 
 *.tsbuildinfo

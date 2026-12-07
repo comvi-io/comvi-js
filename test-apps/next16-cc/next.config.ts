@@ -10,8 +10,10 @@ const nextConfig: NextConfig = {
   // `app/not-found.tsx` with its own `<html>` and `getI18n()` fails `next build`.
   experimental: { globalNotFound: true },
   outputFileTracingRoot: path.resolve(__dirname, "../../"),
-  // comvi-e2e (the `next16-cc-cdn` stand): the CDN build beside the main one
-  ...(process.env.COMVI_E2E_CDN ? { distDir: ".next-cdn" } : {}),
+  // comvi-e2e (the `next16-cc-cdn*` stands): the CDN builds beside the main one
+  ...(process.env.COMVI_E2E_CDN
+    ? { distDir: process.env.COMVI_E2E_CDN_STORE === "1" ? ".next-cdn-store" : ".next-cdn" }
+    : {}),
 };
 
 // withComvi(): the routed provider (`@comvi/next/navigation`) reads the routing it generates.
