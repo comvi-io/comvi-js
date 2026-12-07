@@ -3788,3 +3788,21 @@ document`, which neither Next nor Vite folds; the Nuxt rows already define `impo
 `typeof window` / `typeof document` (devtools, `detect()`, the clock) and Vue's and React's
 `typeof document` are runtime checks that no production bundler folds; `import.meta.env.DEV`
 appears only in `@comvi/editor`, which no row measures. None of them is affected.
+
+## 2026-12-07 — `core-icu-devtools` like for like (`fix/rc1-size`), Node v24.22.1
+
+The fixture said "core-icu + the devtools delta" but was not: `core-icu.ts` has a plural message
+and a second `t()` call, and `core-icu-devtools.ts` had only `hi`. So the increment over
+`core-icu` that the docs quote as what `devtools()` adds (462 B in the 2026-12-06 release sweep)
+subtracted a graph without the plural call from one with it. The fixture is now exactly
+`core-icu.ts` plus `plugins: [devtools()]`. One run on the tree of this change (Node v24.22.1):
+
+| Row                 | Before (old fixture) | Measured | Over `core-icu` | Budget = ceiling | Increment cap                  |
+| ------------------- | -------------------: | -------: | --------------: | ---------------: | ------------------------------ |
+| `core-icu-devtools` |                5,862 |    5,907 | +464 → **+509** |    6,146 (stays) | +491 → +520 = ceil(509 × 1.02) |
+
+`core-icu` measured 5,398 B in the same run. Baseline 5,853 (2026-12-06) → 5,907 B, 12,144 B
+minified. The budget stays the ceiling, 6,146 B (`ceil(5,907 × 1.05)` = 6,203 is over it). No code
+grew: the cap rises because the old fixture under-measured what `devtools()` adds, and
+`ceil(× 1.02)` is the owner-accepted-growth formula; the raise awaits the owner's sign-off.
+`docs/design/editor-loader.md` now quotes 509 B.
