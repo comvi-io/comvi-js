@@ -6,11 +6,11 @@ import App from "../src/App.vue";
 
 vi.mock("../src/services/translationService", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getTranslation: async (key: string) => ({
-    key,
-    isPlural: false,
-    translations: { en: { other: "Fresh coffee" } },
-  }),
+  // `cart.items` is stored as a plural, so each plural form gets a "?" of its own.
+  getTranslation: async (key: string) =>
+    key === "cart.items"
+      ? { key, isPlural: true, translations: { en: { one: "# item", other: "# items" } } }
+      : { key, isPlural: false, translations: { en: { other: "Fresh coffee" } } },
   saveTranslation: vi.fn(),
 }));
 
@@ -60,12 +60,12 @@ async function edit(value: string) {
 describe("Escape in the edit modal", () => {
   let wrapper: VueWrapper;
 
-  beforeEach(async () => {
+  async function openOn(key: string) {
     open.value = true;
     wrapper = mount(App, {
       props: {
         open,
-        translationKey: ref("hero.title"),
+        translationKey: ref(key),
         translationNamespace: ref("default"),
         translationTarget: ref(TEST_TARGET),
         translationInstanceId: ref<string | undefined>("core-a"),
@@ -74,7 +74,9 @@ describe("Escape in the edit modal", () => {
       attachTo: document.body,
     });
     await flushPromises();
-  });
+  }
+
+  beforeEach(() => openOn("hero.title"));
 
   afterEach(() => {
     wrapper.unmount();
@@ -104,6 +106,21 @@ describe("Escape in the edit modal", () => {
 
       expect(open.value).toBe(false);
     });
+  });
+
+  it("no edits, plurals on, focus on a plural form's help icon → the modal closes", async () => {
+    wrapper.unmount();
+    await openOn("cart.items");
+    const formIcon = [
+      ...document.body.querySelectorAll<HTMLElement>("[data-grace-area-trigger]"),
+    ].at(-1)!;
+    formIcon.focus();
+    await flushPromises();
+    expect(document.body.textContent).toContain("Examples:");
+
+    await pressEscape();
+
+    expect(open.value).toBe(false);
   });
 
   describe("unsaved edits → the modal stays open and asks about them", () => {
