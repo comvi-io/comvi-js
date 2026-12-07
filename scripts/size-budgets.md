@@ -3683,3 +3683,32 @@ and both ceilings are now above the ones the owner approved, so the owner must s
 | ------------------------ | -------: | -------: | ------------: | -----: | -------------------------------------------------------------------------------------------------------------------- |
 | `fw-next-plugin-node`    |   16,553 |   16,776 |        17,381 | 17,615 | The app directory comes from the `next` command: value flags are skipped, and the directory reaches worker processes |
 | `fw-next-client-domains` |   11,696 |   11,727 |        12,281 | 12,314 | Each href's effective URL is checked for a blocked scheme last                                                       |
+
+## 2026-12-07 — two increment caps (`fix/rc1-size`, the rc.1 candidate `e6c7e931`), Node v24.22.1
+
+One sweep of every row on the rc.1 candidate (all six rc.1 fix lots merged; `pnpm install
+--frozen-lockfile`, `pnpm build`, Node v24.22.1). Two rows failed, both on their increment cap over
+`core-icu-cdn` and nowhere else; every other row was green on its budget and cap.
+
+| Row             | Measured | `core-icu-cdn` | Increment | Cap before | Cap now                 |
+| --------------- | -------: | -------------: | --------: | ---------: | ----------------------- |
+| `react-icu-cdn` |    6,651 |          5,896 |      +755 |       +753 | +771 = ceil(755 × 1.02) |
+| `vue-icu-cdn`   |    6,787 |          5,896 |      +891 |       +878 | +909 = ceil(891 × 1.02) |
+
+The owner accepted both on 2026-12-07 ("raise these two increment caps"); each cap follows the
+owner-accepted-growth rule. No ceiling, budget or baseline moves: both rows are under their budgets
+(6,957 and 7,067).
+
+What moved them, by `git log 4b026354..HEAD -- packages/core/src/cdn.ts packages/vue/src/binding.ts
+packages/react/src`: in core, `caccdabb` (`cdn()` with `next` does not use the store), `c158398c`
+(`cdn()` and `api()` keep a query string of the base at the end) and `09514fd6` (`api()` without a
+key throws a `TypeError`); in Vue, `09353c65` (a server render waits for its own namespaces only)
+and `3c2aa1c3` (a server render's wait ends when the instance is destroyed); in React, `81bd8580`
+(a handover target overtaken by a `setLocale()` that does not land is given up).
+
+- `react-icu-cdn`: the React part did not grow. Over `core-icu-cdn` it is 1,530 B minified, against
+  1,540 B in the 2026-12-06 release sweep; the gzip increment rose from +749 to +755 because the
+  core `cdn()` change re-frames the shared gzip stream.
+- `vue-icu-cdn`: the Vue part grew by 100 B minified over `core-icu-cdn` (1,706 → 1,806 B), the
+  server-render wait that is scoped to the render's namespaces and ends when the instance is
+  destroyed; +854 → +891 B gzip.
