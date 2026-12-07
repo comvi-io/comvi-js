@@ -331,6 +331,16 @@ describe("comvi init", () => {
     expect(output.stderr).not.toContain("ftp://broken");
   });
 
+  it("a --file-template without {namespace} names how the default template reads root files", async () => {
+    await expect(
+      createInitCommand().parseAsync(["--file-template", "{languageTag}.json"], { from: "user" }),
+    ).rejects.toMatchObject({ exitCode: 4 });
+
+    expect(output.stderr).toContain(
+      "The default template reads a root <locale>.json as the namespace `default`.",
+    );
+  });
+
   it("exits 1 when the config file cannot be written", async () => {
     vi.spyOn(process, "cwd").mockReturnValue(join(cwd, "does-not-exist"));
 

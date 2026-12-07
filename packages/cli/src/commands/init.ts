@@ -102,7 +102,10 @@ export function createInitCommand(): Command {
           ConfigLoader.validateFileTemplate(options.fileTemplate, false);
         } catch (error) {
           if (!isTypegenError(error)) throw error;
-          console.error(`✗ ${error.message}`);
+          const hint = options.fileTemplate.includes("{namespace}")
+            ? ""
+            : " The default template reads a root <locale>.json as the namespace `default`.";
+          console.error(`✗ ${error.message}.${hint}`);
           process.exit(EXIT_VALIDATION);
         }
 

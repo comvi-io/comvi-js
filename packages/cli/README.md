@@ -78,8 +78,9 @@ A filled-in `.comvirc.json`:
 `sourceLocale` (add it: `typegen --from` needs it when there are several locales, and `check`
 assumes `en` without it) and `locales` and `namespaces`, which means all of them; add a filter by
 hand. An existing file is replaced only with `--force`, which keeps its `apiBaseUrl` unless `-u` or
-`COMVI_API_BASE_URL` names another (a key is not validated against the kept address unless
-`COMVI_API_BASE_URL` in the shell confirms it). The file is looked up by walking up
+`COMVI_API_BASE_URL` names another; an address that is not usable is dropped with a warning. The key is
+validated against a kept address only when it is the public API or a localhost one: for another, pass
+`-u` to validate the key there. The file is looked up by walking up
 from the working directory and stopping at the first `package.json`, so in a monorepo a command
 run in `apps/web` does not inherit a config at the workspace root; point at it with
 `--config ../../.comvirc.json`. Paths in the file (`translationsPath`, `outputPath`) are relative
