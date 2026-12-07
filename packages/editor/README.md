@@ -47,8 +47,7 @@ key. `Alt` + click opens it for editing, and a save goes to your Comvi project.
 ## What it needs
 
 A [Comvi](https://comvi.io) project, and an API key for it that may write translations. The rest of
-the library works with no account; the editor saves to the platform, so it is the one part that
-needs it. The key goes into the extension, never into your app.
+the library works with no account. The editor needs one because it saves to the platform. The key goes into the extension, never into your app.
 
 ## What it loads, and from where
 
@@ -59,8 +58,8 @@ script to the page:
 https://cdn.jsdelivr.net/npm/@comvi/editor@<version>/dist/standalone.iife.js
 ```
 
-`<version>` is the exact version the extension was built for. Before that click `devtools()`
-requests nothing, and a visitor without the extension loads nothing. Without `devtools()` the
+`<version>` is the exact version the extension was built for. Until that click `devtools()`
+requests nothing. A visitor without the extension never gets the script. Without `devtools()` the
 extension cannot find the app, and the library never loads the editor.
 
 ## Read next
