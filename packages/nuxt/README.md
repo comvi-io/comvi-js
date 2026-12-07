@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/nuxt</h1>
 
-<p align="center">The Nuxt module of Comvi i18n: an i18n instance per request, server-rendered translations the browser starts from, and locale-prefixed routes.</p>
+<p align="center">A Nuxt module for ICU messages and typed keys: auto-imported <code>useI18n()</code> and <code>&lt;T&gt;</code>, translations rendered on the server, and locale routes with hreflang.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/nuxt"><img src="https://img.shields.io/npm/v/@comvi/nuxt?color=blue" alt="npm"></a>
@@ -18,19 +18,37 @@
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/nuxt">Nuxt guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/nuxt">GitHub</a>
 </p>
 
+## What it does
+
+- **Server rendering without a second load.** Each server-rendered page gets its own i18n
+  instance, and the browser starts from the catalogs the server rendered with. In a Nitro route,
+  `useTranslation(event)` gives the route its `t`.
+- **Locale routes from your pages.** The module clones your existing pages into locale routes,
+  with [prefix modes](#routing), detection from the locale cookie and `Accept-Language`,
+  [localized pathnames](#localized-pathnames), and
+  [domains, custom prefixes and the `Link` header](#domains-custom-prefixes-prefix-and-default-and-the-link-header).
+  `useLocaleHead()` adds canonical and hreflang links when it has your site's origin
+  (`useLocaleHead({ origin })` or `comvi.alternateLinks.origin`) or `domains`.
+- **Typed keys and params.** With [`comvi.types`](#typed-keys) (Nuxt 3.21.11+ or 4.6.0+),
+  `nuxt typecheck` reports an unknown key or a missing param.
+- **Plurals that follow the language.** ICU `plural`, `selectordinal` and `select` in every
+  message.
+- **Catalogs from anywhere.** A loader in `comvi.i18n.ts`, or `cdn(url)` for JSON on a server or
+  CDN ([Load catalogs](#load-catalogs)).
+
 ## Install
+
+Nuxt 4.0.0 needs a `nitropack` override before you install, and edge presets are not verified:
+see [Compatibility](#compatibility).
 
 ```bash
 npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 22 or newer
 ```
 
-Nuxt 4.0.0 needs a `nitropack` override, and edge presets are not verified: see
-[Compatibility](#compatibility).
-
 ## Setup
 
-Add the module, list your locales in `nuxt.config.ts`, and put the loader in `comvi.i18n.ts`;
-`useI18n()`, `useFormat()`, `<T>` and `$t` are auto-imported.
+Add the module, list your locales in `nuxt.config.ts`, and put the loader in `comvi.i18n.ts`.
+`useI18n()`, `useFormat()` and `<T>` are auto-imported, and templates have `$t`.
 
 The data go to `nuxt.config.ts` (`timeZone` is required: the server and the browser format dates in
 one zone):
@@ -41,10 +59,6 @@ export default defineNuxtConfig({
   comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
 });
 ```
-
-`dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
-data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
-fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
 
 The functions go to `comvi.i18n.ts` next to it. Catalogs are nested or flat JSON:
 `locales/<locale>.json` for the `default` namespace and `locales/<ns>/<locale>.json` for any other,
@@ -123,16 +137,6 @@ navigation: when it ends the URL, the text, the cookie and `<html lang dir>` are
 locale's, and the old text stays until the new catalogs are in. In a Nitro route, `const { t } = await useTranslation(event)`
 translates with the same options; a namespace that fails to load there throws (the route answers
 500 with the loader's error), in production too.
-
-## What it does
-
-- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
-- [Catalogs loaded per locale and namespace](#load-catalogs), from local JSON or a CDN.
-- [Locale routing](#routing): a locale prefix in the URL, detection from the cookie and
-  `Accept-Language`, canonical and hreflang from `useLocaleHead()`, and
-  [localized pathnames](#localized-pathnames).
-- [Domains, custom prefixes and the `Link` header](#domains-custom-prefixes-prefix-and-default-and-the-link-header).
-- An i18n instance per request, and `useTranslation(event)` for a Nitro route.
 
 ## Typed keys
 
@@ -1011,6 +1015,9 @@ entries:
 - The route middleware leaves `/api`, `/api/…`, `/_nuxt`, `/_nuxt/…` and `/__nuxt…` alone (a
   page at `/_nuxtfoo` is localized): a page under `pages/api/` answers `/api/x` unlocalized,
   while its locale routes (`/de/api/x`) are localized.
+- `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
+  data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
+  fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
 - [An error page renders in the locale of its own URL](https://comvi.io/docs/i18n/limitations#nuxt-error-page-locale).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [after a switch, a component inside a deactivated `<KeepAlive>` loads its namespace when it is activated again](https://comvi.io/docs/i18n/limitations#vue-keepalive).
 
