@@ -32,13 +32,9 @@
   error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
   ```
 
-- **A sentence with a link stays one sentence.** The translator sees it whole and can move the
-  link, and the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
-- **Plurals come out right in every language.** Pass a number and the wording follows that
-  language's rules: "3 items", "3 товари", "5 товарів"
-  ([Plurals](#plurals)).
-- **It is small.** 6.10 KB min+gzip for `<I18nProvider>`, `useI18n()` and `t()`, plurals
-  included, Solid not counted.
+- **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Small:** 6.10 KB min+gzip, Solid not counted.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 
@@ -50,8 +46,14 @@ npm install @comvi/solid # peer: solid-js ^1.8.0
 
 ## Quick start
 
-In a Solid 1 app (Solid 1.8 or later; Solid 2 is not supported), replace `src/index.tsx` and
-`src/App.tsx` with these two files:
+The package needs Solid 1 (1.8 or later). Today's Vite template installs Solid 2, so start from
+the last Vite template on Solid 1:
+
+```bash
+npm create vite@9.3 my-app -- --template solid-ts
+```
+
+Then replace `src/index.tsx` and `src/App.tsx` with these two files:
 
 ```tsx title="src/index.tsx" check=group=solid-app
 import { render } from "solid-js/web";
@@ -174,13 +176,14 @@ export function Greeting() {
 }
 ```
 
-Your editor underlines it, and `tsc -b` reports:
+Your editor underlines it, and `npx tsc -b` reports it until you correct
+the key:
 
 ```text
-src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+src/Greeting.tsx:6:17 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
-A call that leaves out `name` fails the same way. Without Vite,
+A call that leaves out `name` is an error too. Without Vite,
 [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
 
 ## A link or bold text inside a sentence
@@ -219,7 +222,7 @@ export function Terms() {
 }
 ```
 
-Put `<Terms />` in `App.tsx`. It renders:
+In `App.tsx`, import `{ Terms }` from `./Terms` and put `<Terms />` in the returned JSX. It renders:
 
 ```html
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
@@ -258,18 +261,14 @@ each count:
 
 ## When the app grows
 
-| You want to                                                       | You use                                                    | Guide                                                                          |
-| ----------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember a switch             | the `detect()` and `persist()` plugins of `createI18n()`   | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a locale's catalog only when a visitor needs it          | a `loader` function in place of `messages`                 | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Load a part of the messages only on the pages that use it         | a namespace: `useI18n("account")`                          | [Split translations into namespaces](https://comvi.io/docs/i18n/namespaces)    |
-| Show a placeholder while a catalog loads, and retry a failed load | `isLoading`, `isReady` and `i18n.load()`                   | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Show the English message when a translation is missing            | the `fallbackLocale` option                                | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Format numbers, money and dates for the language on screen        | `useFormat()` from `@comvi/solid/format`                   | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
-| Render on the server                                              | `renderToStringAsync` under `<Suspense>`, and `handover()` | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
-| Use SolidStart                                                    | `handover()` in the server entry                           | [SolidStart: server rendering](https://comvi.io/docs/i18n/guides/solidstart)   |
-
-The [Solid guide](https://comvi.io/docs/i18n/solid) starts where this page ends.
+| You want to                                                   | You use                                  | Guide                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins   | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                      | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option              | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen    | `useFormat()` from `@comvi/solid/format` | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                          | `renderToStringAsync` and `handover()`   | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use SolidStart                                                | `handover()` in the server entry         | [SolidStart: server rendering](https://comvi.io/docs/i18n/guides/solidstart)   |
 
 ## Read next
 
