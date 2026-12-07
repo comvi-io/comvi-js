@@ -1,35 +1,14 @@
-import { derived, writable } from "svelte/store";
+import { createRouter } from "sv-router";
+import Start from "./pages/Start.svelte";
+import Features from "./pages/Features.svelte";
+import Account from "./pages/Account.svelte";
 
-// A history-based router in a few lines: the current path is a store, `link`
-// turns a plain `<a href>` into a client-side navigation, and the browser's
-// Back and Forward arrive as `popstate`. URLs stay real paths (`/about`, never
-// `#/about`), and the dev and preview servers answer any path with index.html.
-export const pathname = writable(location.pathname);
-
-window.addEventListener("popstate", () => pathname.set(location.pathname));
-
-// The app's three pages. Any other path shows the start page.
-export type Route = "start" | "features" | "about";
-export const route = derived(pathname, ($pathname): Route =>
-  $pathname === "/features" ? "features" : $pathname === "/about" ? "about" : "start",
-);
-
-export function navigate(to: string): void {
-  if (to === location.pathname) return;
-  history.pushState(null, "", to);
-  pathname.set(to);
-}
-
-// `use:link` on an anchor. A modified click (new tab, new window) keeps the
-// browser's default; a plain left click navigates in place.
-export function link(node: HTMLAnchorElement) {
-  const onClick = (event: MouseEvent) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    event.preventDefault();
-    navigate(node.pathname);
-  };
-  node.addEventListener("click", onClick);
-  return { destroy: () => node.removeEventListener("click", onClick) };
-}
+// The app's three pages, at real paths (`/about`, never `#/about`). `<Router />` in App.svelte
+// renders the current one, and a click on a same-origin `<a href>` navigates in place; `p()`
+// builds those hrefs and rejects a path that is not a route. Any other path shows the start page.
+export const { p, route } = createRouter({
+  "/": Start,
+  "/features": Features,
+  "/about": Account,
+  "*": Start,
+});

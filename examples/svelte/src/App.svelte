@@ -1,9 +1,7 @@
 <script lang="ts">
   import { setI18n, useI18n } from '@comvi/svelte';
   import LocaleSwitcher from './components/LocaleSwitcher.svelte';
-  import Start from './pages/Start.svelte';
-  import Features from './pages/Features.svelte';
-  import Account from './pages/Account.svelte';
+  import { Router } from 'sv-router';
   import { i18n } from './i18n';
   import { route } from './router';
 
@@ -18,24 +16,20 @@
     document.documentElement.lang = r.locale;
     document.documentElement.dir = r.dir;
   });
+
+  const isStart = $derived(route.pathname === '/');
 </script>
 
 <main>
     <header>
       <h1>{t('app.title')}</h1>
-      <p class="intro">{t($route === 'start' ? 'demo.start.intro' : 'demo.intro')}</p>
+      <p class="intro">{t(isStart ? 'demo.start.intro' : 'demo.intro')}</p>
       <LocaleSwitcher />
     </header>
 
-    {#if $route === 'start'}
-      <Start />
-    {:else if $route === 'features'}
-      <Features />
-    {:else}
-      <Account />
-    {/if}
+    <Router />
 
-    {#if $route !== 'start'}
+    {#if !isStart}
       <footer>
         <a href="https://comvi.io/docs/i18n">{t('demo.footer.docs')}</a>
         <a href="https://github.com/comvi-io/comvi-js/tree/main/examples/svelte"

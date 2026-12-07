@@ -6,7 +6,7 @@ JSON catalogs in `src/locales`.
 
 ## What it shows
 
-- **Parameters**: `{name}` in a sentence; try `?name=Grace` in the address bar.
+- **Parameters**: `{name}` in a sentence; type `<b>Grace</b>` into the field and it stays text.
 - **Plurals, select and ordinals**: ICU messages that follow each language's rules.
 - **Markup inside a translation**: `<T>` turns `<link>…</link>` into a real anchor.
 - **Dates, numbers and currency**: formatted for the current locale.
@@ -15,7 +15,7 @@ JSON catalogs in `src/locales`.
 - **Call options**: one call reads another locale without switching to it.
 - **Fallback and missing keys**: English fills the gaps, and every miss reaches `onError`.
 - **Right-to-left**: Arabic sets `<html dir="rtl">`.
-- **Navigation**: `/`, `/features` and `/about`, with the locale kept across pages and Back.
+- **Navigation**: `/`, `/features` and `/about` with [sv-router](https://github.com/colinlienard/sv-router), the locale kept across pages and Back.
 - **Typed keys**: `@comvi/vite-plugin` writes `src/types/i18n.d.ts` from the English catalogs, so `t()` rejects a key no catalog has and a call that leaves out a parameter its message uses; `npm run typecheck` checks every call.
 - **A failed load**: when a language or the `account` namespace cannot be loaded, the page keeps what it shows and offers a Try again button, which asks the loader again.
 
@@ -33,7 +33,7 @@ npm run dev
 - `src/i18n.ts` creates the i18n instance: the catalogs, the loader, the locale detector.
 - `src/App.svelte` publishes it with `setI18n` and lays out the page.
 - `src/cards/` holds one component per feature, each using `useI18n()`.
-- `src/router.ts` is the history router behind `/`, `/features` and `/about`.
+- `src/router.ts` declares the routes `/`, `/features` and `/about`.
 
 ## Connect your Comvi project
 
