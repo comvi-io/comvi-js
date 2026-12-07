@@ -320,6 +320,17 @@ describe("comvi init", () => {
     },
   );
 
+  it("--force replaces a file whose apiBaseUrl is invalid, with the default and a warning", async () => {
+    await nodeFs.writeFile(join(cwd, ".comvirc.json"), '{"apiBaseUrl":"ftp://broken"}');
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+    expect(output.stderr).toContain("not kept");
+    expect(output.stderr).toContain("--api-url");
+    expect(output.stderr).not.toContain("ftp://broken");
+  });
+
   it("exits 1 when the config file cannot be written", async () => {
     vi.spyOn(process, "cwd").mockReturnValue(join(cwd, "does-not-exist"));
 

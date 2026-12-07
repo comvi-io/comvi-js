@@ -67,7 +67,16 @@ export function createInitCommand(): Command {
         // `--force` keeps the replaced file's apiBaseUrl: a self-hosted or staging config
         // is not pointed at the public API by a re-run without -u.
         const configPath = ConfigLoader.defaultConfigPath();
-        const kept = options.force ? await keptApiUrl(configPath) : undefined;
+        let kept = options.force ? await keptApiUrl(configPath) : undefined;
+        // `--force` is how a broken file is replaced: an unusable address is not kept (and not
+        // printed: it may carry a password).
+        if (kept !== undefined && !isApiUrl(kept)) {
+          kept = undefined;
+          if (!options.apiUrl && !process.env.COMVI_API_BASE_URL)
+            console.error(
+              `⚠  The apiBaseUrl of ${configPath} is not ${API_URL_RULE}: not kept. Pass --api-url to set another.`,
+            );
+        }
         const urlSource: ApiSource = options.apiUrl
           ? "flag"
           : process.env.COMVI_API_BASE_URL
