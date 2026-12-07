@@ -84,9 +84,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          # setup-node caches by `packageManager` on its own and then needs a
-          # pnpm on PATH, which corepack only provides in the next step; the
-          # two repositories pin different pnpm versions anyway.
+          # An explicit off: pnpm is on PATH only after corepack in the next
+          # step, and the two repositories pin different pnpm versions.
           package-manager-cache: false
 
       # The two repositories pin different pnpm versions (packageManager); corepack
