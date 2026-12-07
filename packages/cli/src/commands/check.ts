@@ -97,7 +97,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
   let source: string;
   try {
     // A filter typo first: it also hides the source catalog.
-    assertAllReturned("namespaces", namespaces, local.namespaces);
+    await assertAllReturned("namespaces", namespaces, local.namespaces);
     const unknown = (targets ?? []).filter((name) => catalogsFor(name).length === 0);
     if (unknown.length > 0) {
       // Only the requested locales were read, so the others cannot be listed.

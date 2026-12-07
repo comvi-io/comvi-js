@@ -88,12 +88,15 @@ export function createPullCommand(): Command {
         // older platform still lists every project locale for it.
         const returnedLocales = Object.keys(translations.translations);
         assertReadable(locs.value, translations.locales, returnedLocales);
-        assertAllReturned(
+        await assertAllReturned(
           "locales",
           locs.value,
           translations.namespaces.length > 0 ? returnedLocales : translations.locales,
+          () => apiClient.fetchProjectLocales(),
         );
-        assertAllReturned("namespaces", nss.value, translations.namespaces);
+        await assertAllReturned("namespaces", nss.value, translations.namespaces, async () =>
+          (await apiClient.fetchNamespaces()).map((n) => n.namespace),
+        );
 
         // The whole project's typegen schema v2, read before anything is written: a pull
         // that cannot finish writes nothing. `comvi typegen --from .comvi/schema.json`

@@ -54,13 +54,15 @@ export function resolveFilter(
  * Compare what the user asked for against what the server returned and throw
  * if anything is missing. Centralizes the "fail loud on typos" behavior so
  * pull surfaces config typos as exit-code-4 errors instead of silently
- * producing empty translation files in CI.
+ * producing empty translation files in CI. A response filtered by the request lists only
+ * what matched: `available`, asked only on a miss, lists the whole set.
  */
-export function assertAllReturned(
+export async function assertAllReturned(
   fieldName: "namespaces" | "locales",
   requested: string[] | undefined,
   returned: string[],
-): void {
+  available?: () => Promise<string[] | undefined>,
+): Promise<void> {
   if (!requested?.length) return;
 
   // Locale codes are matched as the platform matches them: `pt_br` is `pt-BR`.
@@ -68,11 +70,12 @@ export function assertAllReturned(
   const returnedSet = new Set(returned.map(key));
   const missing = requested.filter((item) => !returnedSet.has(key(item)));
   if (missing.length === 0) return;
+  const all = (await available?.()) ?? returned;
 
   throw new TypegenError(
     `Unknown ${fieldName}: ${missing.join(", ")}. ` +
       // A restricted key sees fewer locales than the project has.
-      `Available ${fieldName === "locales" ? "with this API key" : "in project"}: ${returned.join(", ") || "(none)"}.`,
+      `Available ${fieldName === "locales" ? "with this API key" : "in project"}: ${all.join(", ") || "(none)"}.`,
     ErrorCodes.VALIDATION_FAILED,
   );
 }
