@@ -22,14 +22,19 @@ import type { Routing } from "./types";
  *    only a document request, never a client-router fetch (a redirect
  *    included). Only a
  *    navigation to a page of this app writes (`isAppNavigation`): an external
- *    URL or a bare `#`/`?` target changes no language.
+ *    URL or a bare `#`/`?` target (an object with no `pathname` included)
+ *    changes no language.
  */
 
-/** Whether a navigation goes to a page of this app: not an external URL, not a bare `#`/`?`. */
+/**
+ * Whether a navigation goes to a page of this app: not an external URL, not a bare `#`/`?`
+ * (`{ hash }` and `{ query }` without `pathname` included).
+ */
 export function isAppNavigation(href: string | UrlObject): boolean {
   if (typeof href !== "string") {
-    if (href.protocol || href.host || href.hostname) return false;
-    href = typeof href.pathname === "string" ? href.pathname : "/";
+    // No `pathname`: only a query or a hash, this page's own URL
+    if (href.protocol || href.host || href.hostname || !href.pathname) return false;
+    href = href.pathname;
   }
   return !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^[/\\]{2}|^[#?]/.test(href);
 }

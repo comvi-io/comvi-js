@@ -308,6 +308,41 @@ describe("a named navigation that does not reach a page of this app writes nothi
     expect(readCookies()).toEqual({ comvi_locale: "en" });
   });
 
+  it.each([{ hash: "details" }, { query: { tab: 2 } }, { search: "?tab=2" }])(
+    "<Link href={%j} locale='de'>: a pathless object stays on this page, as its string does",
+    (href) => {
+      document.cookie = "comvi_locale=en; Path=/";
+      renderLink(
+        <Link href={href} locale="de">
+          Deutsch
+        </Link>,
+        AS_NEEDED,
+        "en",
+      );
+
+      fireEvent.click(screen.getByTestId("next-link"));
+
+      expect(readCookies()).toEqual({ comvi_locale: "en" });
+    },
+  );
+
+  it.each([{ hash: "details" }, { query: { tab: 2 } }])(
+    "push, replace and prefetch(%j, { locale: 'de' }) from untyped code (Href requires `pathname`)",
+    (object) => {
+      const href = object as never;
+      document.cookie = "comvi_locale=en; Path=/";
+      const { result } = renderRouter(AS_NEEDED, "en");
+
+      act(() => {
+        result.current.push(href, { locale: "de" });
+        result.current.replace(href, { locale: "de" });
+        result.current.prefetch(href, { locale: "de" });
+      });
+
+      expect(readCookies()).toEqual({ comvi_locale: "en" });
+    },
+  );
+
   it.each(["#top", "?tab=1", "https://example.de/"])("push(%j, { locale: 'de' })", (href) => {
     document.cookie = "comvi_locale=en; Path=/";
     const { result } = renderRouter(AS_NEEDED, "en");
