@@ -14,6 +14,7 @@ import {
   preflight,
   readiness,
   smokeSlot,
+  staticRoutes,
   stopGroup,
 } from "./run.mjs";
 
@@ -691,4 +692,28 @@ test("digestProblems: an error the browser saw must be in the server's log under
   assert.deepEqual(digestProblems("", path.join(dir, "absent.json")), [
     "no absent.json: the scenario that writes it did not run",
   ]);
+});
+
+test("staticRoutes: only the routes Next prerendered whole (○), not the partial ones (◐)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "static-routes-"));
+  try {
+    assert.equal(staticRoutes(dir), null);
+    const route = (compute, response) => ({ renderingMode: "PARTIALLY_STATIC", compute, response });
+    fs.writeFileSync(
+      path.join(dir, "prerender-manifest.json"),
+      JSON.stringify({
+        routes: {
+          "/uk": route("static", "complete"),
+          "/en": route("static", "complete"),
+          "/uk/cookie": route("resuming", "initial"),
+          "/uk/half": route("static", "initial"),
+          "/_not-found": route("blocking", "empty"),
+          "/uk/blocking": route("blocking", "complete"),
+        },
+      }),
+    );
+    assert.deepEqual(staticRoutes(dir), ["/en", "/uk"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

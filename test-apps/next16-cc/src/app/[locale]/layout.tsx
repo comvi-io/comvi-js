@@ -4,6 +4,7 @@ import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
 import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { Switcher } from "./Switcher";
+import { Hydrated } from "./Hydrated";
 import { routing } from "@/i18n/routing";
 
 // Cache Components prerenders every `[locale]` it is told about.
@@ -24,6 +25,7 @@ export default async function Layout(props: {
           <I18nProvider i18n={i18n} routing={routing}>
             {/* O10: the opt-in browser behaviours, so the smoke stands keep covering them. */}
             <MapCookieRule />
+            <Hydrated />
             <CanonicalPath />
             <Link href="/">Home</Link> <Link href="/sc">SC</Link>{" "}
             <Link href="/sc" locale="uk">

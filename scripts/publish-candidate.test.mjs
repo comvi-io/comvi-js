@@ -16,6 +16,7 @@ import {
   exactComviVersions,
   isPublished,
   parseArgs,
+  testedPackages,
   publishAll,
   publishOrder,
   unexercised,
@@ -161,6 +162,24 @@ test("coverageGaps: an uncovered package outside the allowlist fails, a stale en
   assert.deepEqual(
     coverageGaps(["@comvi/core"], reports, { "@comvi/core": "x", "@comvi/gone": "y" }),
     { uncovered: [], stale: ["@comvi/core", "@comvi/gone"] },
+  );
+});
+
+test("parseArgs: coverage needs no --dir", () => {
+  assert.equal(parseArgs(["coverage"]).command, "coverage");
+});
+
+test("testedPackages: the packages both reports tested; reports of two runs are refused", () => {
+  const report = (tarballs) => ({ tarballs, results: [] });
+  const core = { name: "@comvi/core", sha256: "a" };
+  const vue = { name: "@comvi/vue", sha256: "b" };
+  assert.deepEqual(testedPackages([report([vue, core]), report([core, vue])]), [
+    "@comvi/core",
+    "@comvi/vue",
+  ]);
+  assert.throws(
+    () => testedPackages([report([core, vue]), report([core, { ...vue, sha256: "c" }])]),
+    /different tarballs/,
   );
 });
 
