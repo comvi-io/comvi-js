@@ -8,6 +8,7 @@ import { core } from "../../core/src/internal";
 import { createI18n, handover, T, type Catalog, type I18nOptions } from "../src";
 import ConsumerApp from "./fixtures/ConsumerApp.svelte";
 import RichApp from "./fixtures/RichApp.svelte";
+import Twice from "./fixtures/Twice.svelte";
 import With from "./fixtures/With.svelte";
 
 const strip = (s: string) => s.replace(/<!--.*?-->/g, "");
@@ -77,6 +78,11 @@ describe("server render", () => {
   it("one instance in a second server render throws (development, R3-18(3))", () => {
     const { i18n } = page();
     expect(() => render(ConsumerApp, { props: { i18n } }).body).toThrow(/per request/);
+  });
+
+  it("the same instance set again below it in one server render renders (development)", () => {
+    const i18n = createI18n({ locale: "en", timeZone: "UTC", catalogs });
+    expect(strip(render(Twice, { props: { i18n } }).body)).toContain("<h1>Hello</h1>");
   });
 
   it("<T> reads only, on the server too", () => {

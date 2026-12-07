@@ -27,9 +27,10 @@ const served = new WeakSet<I18n>();
  */
 export const setI18n = (i18n: I18n): void => {
   // A server serves requests concurrently: one instance in two renders would render one
-  // request in the locale another request switched to.
+  // request in the locale another request switched to. Set again below where it is set (a
+  // layout and a page) is the same render: that changes nothing.
   if (DEV && !BROWSER) {
-    if (served.has(i18n))
+    if (served.has(i18n) && getContext<Cell>(K)?.i !== i18n)
       throw Error(
         `[${named("@comvi/svelte")}] an instance is set in a second server render: create the i18n instance per request`,
       );
