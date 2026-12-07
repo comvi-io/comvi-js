@@ -74,7 +74,8 @@ describe("reserved parameter names (COM-214)", () => {
     for (const [type, list] of Object.entries(names))
       for (const name of list)
         expect(RESERVED_PARAMS, `${type} has ${name}`).toContain(name as never);
-  });
+    // Seconds of pure CPU: beside the other packages' suites on a CI runner it has passed 5 s.
+  }, 60_000);
 
   it("refuses each reserved name the same way, whether t() or <T> would pass it", () => {
     const problems = (params: string[], tags: string[]) => {

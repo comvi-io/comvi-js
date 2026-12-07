@@ -62,7 +62,8 @@ describe("the instance", () => {
       .getProperties()
       .map((p) => p.name);
     expect(names.sort()).toEqual([...MEMBERS].sort());
-  });
+    // Seconds of pure CPU: beside the other packages' suites on a CI runner it has passed 5 s.
+  }, 60_000);
 });
 
 const DIST = path.join(ROOT, "dist");

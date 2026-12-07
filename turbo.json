@@ -115,6 +115,13 @@
       "outputs": [],
       "dependsOn": ["^build"]
     },
+    // packages/next/tests import "@comvi/next/…", which resolves to the package's own dist.
+    // Without its own build first, this ran beside the build the test apps ask for, whose
+    // first step removes dist: "Cannot find module '@comvi/next/middleware'".
+    "@comvi/next#typecheck": {
+      "outputs": [],
+      "dependsOn": ["build", "^build"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,

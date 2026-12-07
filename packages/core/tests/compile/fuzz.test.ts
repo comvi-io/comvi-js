@@ -115,7 +115,8 @@ describe("fuzz", () => {
     }
     // the alphabet is rich enough that a fair share of templates are valid
     expect(compiled).toBeGreaterThan(1_000);
-  });
+    // Seconds of pure CPU: beside the other packages' suites on a CI runner it has passed 5 s.
+  }, 60_000);
 
   it("a plain {x} is String(value): an object String() cannot print throws String()'s TypeError, as a select does", () => {
     // Owner decision 04.11.2026: a plain {x} prints String(value) for every value, with no

@@ -299,7 +299,8 @@ describe("<T> ≡ t() on generated messages (0.7 T-message-fuzz)", () => {
       );
       expect([msg, viaComponent]).toEqual([msg, viaT]);
     }
-  });
+    // Seconds of pure CPU: beside the other packages' suites on a CI runner it has passed 5 s.
+  }, 60_000);
 });
 
 describe("a bound <T> never re-targets (lot K2 review)", () => {
