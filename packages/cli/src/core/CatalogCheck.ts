@@ -515,7 +515,7 @@ export function syntaxErrors(
           shape?.syntax ??
           (shape?.unsupported === undefined &&
           shape?.plurals.some((p) => !p.selectors.includes("other"))
-            ? "a plural without `other`"
+            ? "a plural or selectordinal without `other`"
             : undefined);
         if (message !== undefined) found.push({ locale, namespace, key, message });
       }

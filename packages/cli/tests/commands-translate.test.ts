@@ -566,7 +566,7 @@ describe("comvi translate", () => {
       expect(await translate(["--force-mode", "override"])).toBe(4);
 
       expect(output.stderr).toContain(
-        `${join(localesDir, "de.json")}  items: a plural without \`other\``,
+        `${join(localesDir, "de.json")}  items: a plural or selectordinal without \`other\``,
       );
       expect(http.paths()).not.toContain(PATHS.commit);
       expect(fillBodies()).toEqual([{ dryRun: true }]);

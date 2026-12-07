@@ -368,7 +368,7 @@ describe("comvi push", () => {
       expect(output.stderr).toContain("cart.items");
       expect(output.stderr).toContain("never closed");
       expect(output.stderr).toContain(join(localesDir, "shop", "en.json"));
-      expect(output.stderr).toContain("cart.total: a plural without `other`");
+      expect(output.stderr).toContain("cart.total: a plural or selectordinal without `other`");
       // Read-only requests only: the locales it may write, before it judges what it sends.
       expect(http.paths()).not.toContain(PATHS.importCommit);
       expect(http.paths()).not.toContain(PATHS.translations);
@@ -402,6 +402,23 @@ describe("comvi push", () => {
 
     expect(exitCode).toBe(0);
     expect(http.paths()).toContain(PATHS.importCommit);
+  });
+
+  it.each([
+    ["{x, number} {n, plural, one {#}}", 0],
+    ["{n, plural, one {{x, number}}}", 0],
+    ["{n, plural, one {#}} {x, number}", 4],
+    ["{n, selectordinal, one {#st}}", 4],
+  ])("judges %j beside an argument type core does not format: exit %i", async (message, code) => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { a: message });
+    http = stubFetch({ ...DEFAULT_NAMESPACE_ROUTES, [PATHS.importCommit]: COMMIT_OK });
+
+    expect(await runPush(["-c", configPath, "--force-mode", "override"])).toBe(code);
+    if (code === 4) {
+      expect(output.stderr).toContain("a: a plural or selectordinal without `other`");
+      expect(http.paths()).not.toContain(PATHS.importCommit);
+    }
   });
 
   it("exits 4 when there are no local translation files", async () => {
