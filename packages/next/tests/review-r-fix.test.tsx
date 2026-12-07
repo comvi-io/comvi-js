@@ -219,10 +219,11 @@ describe("C4 (R4, CRITIC): README statements a user relies on", () => {
     for (const phrase of ["compatibility promise", "kept compatible", "a minor release"])
       expect(readme).not.toContain(phrase);
   });
-  it("gives the root not-found recipe with its own <html lang> from the locale header", () => {
+  it("gives the root not-found recipe with its own <html lang> from the request's locale", () => {
     expect(readme).toMatch(
-      /title="src\/app\/not-found\.tsx"[\s\S]*x-comvi-locale[\s\S]*<html lang=\{lang\}>/,
+      /title="src\/app\/global-not-found\.tsx"[\s\S]*instant = false[\s\S]*await getI18n\(\)[\s\S]*<html lang=\{locale\} dir=\{dir\}>/,
     );
+    expect(readme).toMatch(/experimental: \{ globalNotFound: true \}/);
   });
   it('never concatenates a base URL with getPathname()\'s result ("" and absolute URLs break it)', () => {
     expect(readme).not.toMatch(/basePath \+ getPathname\(/);
