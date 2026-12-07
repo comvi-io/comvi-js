@@ -275,6 +275,7 @@
       "entry": ["@comvi/solid", "@comvi/core/cdn"],
       "fixture": "framework/solid-icu-cdn.ts",
       "external": ["solid-js", "solid-js/*"],
+      "absentText": ["deferStream"],
       "gzipBudgetBytes": 7202,
       "ceilingBytes": 7202,
       "increment": {
@@ -293,6 +294,7 @@
       "entry": ["@comvi/svelte", "@comvi/core/cdn"],
       "fixture": "framework/svelte-icu-cdn.ts",
       "external": ["svelte", "svelte/*"],
+      "absentText": ["second server render", "no setI18n"],
       "gzipBudgetBytes": 7825,
       "ceilingBytes": 7825,
       "increment": {
@@ -311,6 +313,7 @@
       "entry": ["@comvi/solid"],
       "fixture": "framework/solid-default.ts",
       "external": ["solid-js", "solid-js/*"],
+      "absentText": ["deferStream"],
       "gzipBudgetBytes": 6662,
       "ceilingBytes": 6662,
       "baseline": {
@@ -331,6 +334,7 @@
       ],
       "fixture": "framework/solid-full-composite.ts",
       "external": ["solid-js", "solid-js/*"],
+      "absentText": ["deferStream"],
       "gzipBudgetBytes": 9521,
       "baseline": {
         "minBytes": 19318,
@@ -345,6 +349,7 @@
       "entry": ["@comvi/svelte"],
       "fixture": "framework/svelte-default.ts",
       "external": ["svelte", "svelte/*"],
+      "absentText": ["second server render", "no setI18n"],
       "gzipBudgetBytes": 7280,
       "baseline": {
         "minBytes": 14769,
@@ -365,6 +370,7 @@
       ],
       "fixture": "framework/svelte-full-composite.ts",
       "external": ["svelte", "svelte/*"],
+      "absentText": ["second server render", "no setI18n"],
       "gzipBudgetBytes": 10167,
       "ceilingBytes": 10167,
       "baseline": {
@@ -379,6 +385,7 @@
       "entry": ["@comvi/svelte/format", "@comvi/svelte", "@comvi/core"],
       "fixture": "framework/svelte-format.ts",
       "external": ["svelte", "svelte/*"],
+      "absentText": ["second server render", "no setI18n"],
       "gzipBudgetBytes": 6816,
       "baseline": {
         "minBytes": 13666,

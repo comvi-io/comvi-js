@@ -20,6 +20,16 @@ exports target that falls outside the package's `files` allowlist.
 Framework peer deps (`react`, `vue`, `solid-js`, `svelte`, `next`, `nuxt`) are marked `external` per
 fixture, so a framework row measures **the comvi graph only**.
 
+Imported constants that a production bundler folds are folded before esbuild sees the module
+(`productionFolds` and `foldImports` in `size-check.mjs`, since 2026-12-07): `esm-env`'s `BROWSER`,
+`DEV` and `NODE` take the values its exports map gives under the row's conditions (`true`, `false`,
+`false` for a browser row), and on a browser row Solid's `isServer` is `false`, the value of the
+browser build of `solid-js/web` (which the rows leave external). Rollup 4 and Rolldown propagate
+such a constant across modules and drop the branch it guards; esbuild inlines the value but keeps the
+branch and its text, so without the fold the Svelte rows counted the development messages behind
+`DEV && !BROWSER` and the Solid rows the server render behind `isServer`. The Svelte and Solid
+browser rows carry that text in `absentText`, so it cannot return unseen.
+
 A row may carry its own `define`, merged over the run's. The two Nuxt runtime rows
 (`fw-nuxt-client-default`, `fw-nuxt-full-composite`) set `import.meta.server` to `false` and
 `import.meta.client` to `true` and `import.meta.dev` to `false`, as Nuxt's production client build
