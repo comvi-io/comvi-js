@@ -1,26 +1,40 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/react</h1>
 
-<p align="center">React bindings for Comvi i18n: provider, hooks, and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">ICU messages and typed keys in React: one provider, one hook, one <code>&lt;T&gt;</code>. 5.98 KB min+gzip with ICU, React not counted.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/react"><img src="https://img.shields.io/npm/v/@comvi/react?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D"><img src="https://deno.bundlejs.com/badge?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D" alt="Bundle size"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/react">React guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/react">GitHub</a>
+</p>
 
-`@comvi/react` is the React binding of Comvi i18n: a provider, the `useI18n()` hook and the `<T>`
-component. Create the i18n instance, pass it to `<I18nProvider>`, and read translations in any
-component below it.
+## What it does
+
+- **Plurals that follow the language.** ICU `plural`, `selectordinal` and `select` in every
+  message ([Plurals and selects](#plurals-and-selects)).
+- **Rich text without HTML strings.** `<link>terms</link>` in a message renders through `<T>`
+  ([Markup in a translation](#markup-in-a-translation)).
+- **Typed keys and params.** With the [generated declaration](#typed-keys) in your TypeScript
+  project, an unknown key or a missing param is a type error.
+- **Catalogs from anywhere.** Inline `messages`, a `loader` with dynamic `import()`, or `cdn(url)`
+  for JSON on a server or CDN ([Load catalogs](#load-catalogs)).
+- **Server rendering without a second load.** The browser starts from the catalogs the server
+  rendered with ([Server rendering](#server-rendering)).
+- **Small.** A provider, `useI18n()` and `t()` with a param, ICU included: 5.98 KB min+gzip, React
+  not counted. A bundler leaves out CDN loading, detection and formatting when the app does not
+  import them.
+- Numbers, currency, dates and lists formatted for the locale with `useFormat()` from
+  `@comvi/react/format`.
 
 ## Install
 
@@ -28,31 +42,10 @@ component below it.
 npm install @comvi/react # peer: react 18 or 19
 ```
 
-`@comvi/react` is the one package the app installs: it brings the core at its own version and
-re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/react`, except `useFormat()`, which is in
-`@comvi/react/format`. `detect`, `persist` and `devtools`
-are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
-With `detect()` and a `loader`, render after `i18n.ready`
-(`i18n.ready.then(() => createRoot(el).render(…))`): on the line after `createI18n()`
-`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
-catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
-with that value cancels the detection.
-With two copies of the core in one app (two
-versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other. Two copies of
-`@comvi/react` itself give a hook of one copy no provider: development says so, production throws
-`[@comvi/react] two copies? (no_provider)`, which also means a hook outside `<I18nProvider>`. Check
-with `npm ls @comvi/react`.
-
-`useLocale()` returns the locale on screen without subscribing to anything else (a component that
-only shows or links by locale). `negotiate(requested, supported, fallback?)` picks the best
-supported locale for a list of requested ones, most preferred first (`navigator.languages`).
-`@comvi/react/internal` is for `@comvi/next` only: an app never imports it.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
 ## Setup
+
+Create the i18n instance, pass it to `<I18nProvider>`, and read translations in any component
+below it. The page needs `<div id="root"></div>`:
 
 ```tsx title="src/main.tsx" check=group=react-app
 import { createRoot } from "react-dom/client";
@@ -195,6 +188,12 @@ locale at creation, both also wait until the detected locale's catalogs are in o
 first paint is in the detected locale, or, when its load failed, in the `locale` option's. A custom `loader`
 that never settles keeps the placeholder up.
 
+Without `loading` or `suspense`, wait before the first render instead: with `detect()` and a
+`loader`, render after `i18n.ready` (`i18n.ready.then(() => createRoot(el).render(…))`): on the line after `createI18n()`
+`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
+catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+with that value cancels the detection.
+
 ### `messages` beside `loader`
 
 An inline catalog (`messages`, `catalogs` or `add()`) switches off loading for its own pair of
@@ -312,6 +311,27 @@ Component can call. In Next.js, `@comvi/next` does the handover.
 `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
 fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
+## Notes
+
+`@comvi/react` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so the examples import Comvi APIs from `@comvi/react`, except `useFormat()`, which is
+in `@comvi/react/format`. `detect`, `persist` and `devtools` are plugins of `createI18n`:
+`plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+
+`useLocale()` returns the locale on screen without subscribing to anything else (a component that
+only shows or links by locale). `negotiate(requested, supported, fallback?)` picks the best
+supported locale for a list of requested ones, most preferred first (`navigator.languages`).
+`@comvi/react/internal` is for `@comvi/next` only: an app never imports it.
+
+With two copies of the core in one app (two versions, or one version installed twice) nothing
+fails at import: an error that names both versions is thrown when an instance created by one copy
+reaches code of the other. Two copies of `@comvi/react` itself give a hook of one copy no provider:
+development says so, production throws `[@comvi/react] two copies? (no_provider)`, which also means
+a hook outside `<I18nProvider>`. Check with `npm ls @comvi/react`.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Limits
 

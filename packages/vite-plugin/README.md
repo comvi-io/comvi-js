@@ -1,20 +1,30 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/vite-plugin</h1>
 
-<p align="center">Vite plugin that writes the typed-translations declaration from local translation JSON.</p>
+<p align="center">A Vite plugin that writes the typed-keys declaration from your translation JSON, at dev and build time.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/vite-plugin"><img src="https://img.shields.io/npm/v/@comvi/vite-plugin?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n/plugins/vite-plugin">Documentation</a> · <a href="https://comvi.io/docs/i18n/type-safety">Type safety</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vite-plugin">GitHub</a>
+</p>
+
+## What it does
+
+- **Typed keys and params.** An unknown key or a missing param in `t()` is a type error, from
+  plain JSON catalogs ([What gets generated](#what-gets-generated)).
+- **Up to date in dev.** `vite dev` rewrites the declaration when a catalog changes; `vite build`
+  writes it once and fails on a broken catalog ([How it works](#how-it-works)).
+- **The same file as the CLI.** `comvi typegen` writes it byte for byte, for CI or without Vite.
 
 `@comvi/vite-plugin` reads your translation JSON and writes the declaration that makes `t()`
 check keys and parameters: once per `vite build`, and on every change during `vite dev`. For
@@ -28,11 +38,12 @@ npm install -D @comvi/vite-plugin
 # Peer: vite ^5 || ^6 || ^7 || ^8. Node 22 or newer.
 ```
 
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
 ## Configure
 
-In `vite.config.ts`:
+The app's `package.json` lists the Comvi package it imports `t()` from (`@comvi/core` or a
+framework binding) in `dependencies` or `devDependencies`: the declaration augments that package,
+and the build fails when it finds none (`augment` names another module). With catalogs in
+`src/locales`, such as `src/locales/en.json`, add the plugin to `vite.config.ts`:
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
@@ -135,6 +146,8 @@ rendered text agree on every message.
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do, such as
   [`{x, number}` in a message](https://comvi.io/docs/i18n/limitations#no-number-date-args), which
   the generator warns about.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Contributing
 

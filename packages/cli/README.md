@@ -1,26 +1,32 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/cli</h1>
 
-<p align="center">CLI for the Comvi platform: type generation and translation sync from your terminal and CI.</p>
+<p align="center">Generate the typed-keys declaration and check catalogs from the terminal. Pull translations from a Comvi project and push local changes to it.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/cli"><img src="https://img.shields.io/npm/v/@comvi/cli?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/cli">Documentation</a> · <a href="https://comvi.io/docs/cli/typegen">comvi typegen</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/cli">GitHub</a>
+</p>
 
-`comvi` moves translations between your repository and your Comvi project, fills missing values
-with machine translation, validates local catalogs offline and generates the TypeScript
-declaration that types `t()`, from the [Comvi platform](https://comvi.io) or from local JSON
-(`--from`). [`@comvi/vite-plugin`](https://comvi.io/docs/i18n/plugins/vite-plugin) writes the
-same declaration from a Vite app, byte for byte.
+## What it does
+
+- **Typed keys and params.** `comvi typegen` writes the declaration that types the keys and params
+  of `t()`, from local JSON (`--from`) or from a Comvi project.
+- **Catalog checks in CI.** `comvi check` compares every catalog with the source locale: missing
+  keys, params that differ, plurals without `other`, syntax errors.
+- **Sync with a Comvi project.** `comvi pull` downloads the translations, `comvi push` uploads
+  local files, and `comvi translate` fills empty values with machine translation.
+- **Exit codes CI can act on.** The same [codes](#exit-codes) for every command.
 
 ## Install
 
@@ -32,7 +38,25 @@ npm install -D @comvi/cli
 Run it as `npx comvi <command>` once it is a dev dependency, or as
 `npx --package @comvi/cli comvi <command>` with nothing installed.
 
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
+## Types and checks, offline
+
+Run these in an app whose `package.json` lists a Comvi package in `dependencies` or
+`devDependencies` (`@comvi/core` or the framework binding the app imports `t()` from), or set
+`augment` in `.comvirc.json`: the declaration augments that package. With JSON catalogs in
+`src/locales` (`<locale>.json` for the `default` namespace, `<ns>/<locale>.json` for the others),
+the two commands need no account and no key:
+
+```bash title="Terminal"
+npx comvi typegen --from ./src/locales --source-locale en
+npx comvi check --path ./src/locales --source en
+```
+
+By default `typegen --from` writes `src/types/i18n.d.ts` (`--out` or `outputPath` names another
+file), the declaration that types the keys and params of `t()`. `check` compares the other
+catalogs with the source locale. Errors in the catalogs exit `1`; invalid input, such as a source
+locale with no catalog or an app that declares no Comvi package, exits `4`. [`@comvi/vite-plugin`](https://comvi.io/docs/i18n/plugins/vite-plugin) writes the
+same declaration from a Vite app, byte for byte. Both commands are described under
+[Commands](#commands).
 
 ## Authenticate
 
@@ -96,6 +120,11 @@ error (exit 4) that says to set `COMVI_API_BASE_URL` in the shell or CI. A check
 only a key from that same file; its origin is then named once on stderr.
 
 ## Commands
+
+`comvi` moves translations between your repository and your Comvi project, fills missing values
+with machine translation, validates local catalogs offline and generates the TypeScript
+declaration that types `t()`, from the [Comvi platform](https://comvi.io) or from local JSON
+(`--from`).
 
 | Command                       | What it does                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
@@ -208,6 +237,8 @@ you must fix before what may pass by running again.
 - [Type safety](https://comvi.io/docs/i18n/type-safety): how the generated file reaches `t()`.
 - [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do; the CLI has
   [no key extractor and no migration command](https://comvi.io/docs/i18n/limitations#no-extractor).
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Contributing
 

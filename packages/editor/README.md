@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
@@ -14,14 +14,22 @@
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n/plugins/in-context-editor">Documentation</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/editor">GitHub</a>
+</p>
+
+## What it does
+
+- **Edit in place.** Hold `Alt` (`Option` on macOS), click a translated element, and edit its key
+  in a modal ([Use it](#use-it)).
+- **Nothing to install in the app.** The app adds `devtools()` to its i18n instance; the Comvi
+  browser extension loads the editor ([Set up the app](#set-up-the-app)).
+- **No API key in the app.** The key stays in the extension.
 
 `@comvi/editor` is the in-context editor the Comvi browser extension puts on a page: a translator
 clicks text the app rendered through `t()` and edits it in place. Saves go to the
 [Comvi platform](https://comvi.io). The app does not install this package; it composes
 `devtools()` on its instance, and the extension does the rest.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Set up the app
 
@@ -101,6 +109,8 @@ catalog that has it. The editor sends no usage context to the platform.
 - [Limitations](https://comvi.io/docs/i18n/limitations): the editor's limits in one place, among them
   [Server Component text](https://comvi.io/docs/i18n/limitations#editor-server-components),
   [damaged markers](https://comvi.io/docs/i18n/limitations#editor-damaged-marker) and [WebKit](https://comvi.io/docs/i18n/limitations#editor-webkit).
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Contributing
 
