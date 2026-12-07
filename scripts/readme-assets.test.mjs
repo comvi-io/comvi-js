@@ -30,3 +30,33 @@ for (const file of readmes)
     ].map((m) => m[1]);
     assert.deepEqual(relative, []);
   });
+
+/**
+ * A README once shipped a table row `| XX | [Render on the server] |` through every gate: a
+ * script had replaced part of a row. No placeholder text, and every row of a table has as many
+ * cells as its header. The root README is read on GitHub and is checked too.
+ */
+const pages = ["README.md", ...readmes];
+
+for (const file of pages)
+  test(`${file}: no placeholder text, and every table row has its header's number of cells`, () => {
+    const lines = fs.readFileSync(path.join(ROOT, file), "utf8").split("\n");
+    const problems = [];
+    let cells;
+    let fence = false;
+    lines.forEach((line, index) => {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      if (fence) return;
+      if (/(^|[\s|(])(XX+|TODO|FIXME|TBD|\?\?\?)([\s|).,:]|$)/.test(line))
+        problems.push(`${index + 1}: placeholder: ${line.trim().slice(0, 80)}`);
+      if (!line.startsWith("|")) {
+        cells = undefined;
+        return;
+      }
+      const count = line.split(/(?<!\\)\|/).length;
+      cells ??= count;
+      if (count !== cells)
+        problems.push(`${index + 1}: ${count - 2} cells, the header has ${cells - 2}`);
+    });
+    assert.deepEqual(problems, []);
+  });
