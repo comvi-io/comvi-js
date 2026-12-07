@@ -96,6 +96,33 @@ describe("S2: an app without comvi.pathnames", () => {
     );
   });
 
+  it("a switch link: a hash written without `#` is the fragment", () => {
+    at("/post/hello");
+    useLocaleParams({ de: { slug: "hallo" } });
+    const href = (to: Record<string, unknown>) =>
+      mount(NuxtLinkLocale, { props: { to, locale: "de" } })
+        .find("a")
+        .attributes("href");
+    const post = { name: "post-slug", params: { slug: "hello" } };
+    expect(href({ ...post, hash: "last" })).toBe("/de/post/hallo#last");
+    expect(href({ ...post, query: { t: "1" }, hash: "last" })).toBe("/de/post/hallo?t=1#last");
+  });
+
+  it("a named switch link to a page with no route in that locale is the inert link", () => {
+    at("/post/hello");
+    useLocaleParams({ de: { slug: "hallo" } });
+    const post = { name: "post-slug", params: { slug: "hello" } };
+    // a route another module added after comvi: no `post-slug___de`
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ROUTES.filter((r) => r.name !== "post-slug___de"),
+    });
+    setRouterOverride(router);
+    const link = mount(NuxtLinkLocale, { props: { to: { ...post, hash: "last" }, locale: "de" } });
+    expect(link.find("a").attributes("href")).toBeUndefined();
+    expect(link.find("a").attributes("aria-disabled")).toBe("true");
+  });
+
   it("a value the page cannot use: that locale has no URL (production)", () => {
     at("/post/hello");
     useLocaleParams({ de: { slug: ".." }, uk: { slug: "pryvit" } });

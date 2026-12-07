@@ -195,16 +195,16 @@ export function useLocaleUrl() {
           routeNameIn(n, l, settings),
         );
       if (typeof off === "string") {
-        // the target's own query and fragment, a named one serialized by the router
-        const full =
+        if (!off) return "";
+        // the target's own query and fragment
+        const q = typeof path === "string" ? path.search(/[?#]/) : -1;
+        return switchPath(
           typeof path === "string"
-            ? path
-            : router.resolve({
-                ...path,
-                name: nameOf((path as { name: unknown }).name),
-              } as RouteLocationRaw).fullPath;
-        const q = full.search(/[?#]/);
-        return off && switchPath(off + (q < 0 ? "" : full.slice(q)), targetLocale, settings);
+            ? off + (q < 0 ? "" : path.slice(q))
+            : appendQueryAndHash(off, path),
+          targetLocale,
+          settings,
+        );
       }
     }
 
