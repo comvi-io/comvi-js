@@ -270,6 +270,50 @@ describe("fetch injection (R4-13d)", () => {
   });
 });
 
+describe("a base with a query string", () => {
+  const bases = ["https://cdn.example/translations", "/translations"];
+  it.each(bases.flatMap((b) => [b, b + "/"]))(
+    "cdn(%j + '?v=8'): the catalog path goes into the pathname, the query is kept",
+    async (base) => {
+      const { f, calls } = fake({}, {});
+      const load = cdn(base + "?v=8", { fetch: f });
+      await load("fr", "shop", sig());
+      await load("fr", "default", sig());
+      expect(calls.map((c) => c.url)).toEqual([
+        base.replace(/\/$/, "") + "/shop/fr.json?v=8",
+        base.replace(/\/$/, "") + "/fr.json?v=8",
+      ]);
+    },
+  );
+
+  it.each(bases.flatMap((b) => [b, b + "/"]))(
+    "api(%j + '?v=8'): the path goes into the pathname, the query is kept",
+    async (base) => {
+      const { f, calls } = fake({
+        body: { locales: ["fr"], namespaces: { shop: { fr: { a: "A" } } } },
+      });
+      expect(await api(base + "?v=8", { key: "k", fetch: f })("fr", "shop", sig())).toEqual({
+        a: "A",
+      });
+      expect(calls[0].url).toBe(
+        base.replace(/\/$/, "") + "/v1/translations?locales=fr&namespaces=shop&v=8",
+      );
+    },
+  );
+
+  it("a base without a query keeps its URLs (one trailing slash stripped)", async () => {
+    const { f, calls } = fake({}, {});
+    await cdn("https://cdn.example/t//", { fetch: f })("fr", "shop", sig());
+    await api("https://api.example/", { key: "k", fetch: f })("fr", "default", sig()).catch(
+      () => {},
+    );
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://cdn.example/t//shop/fr.json",
+      "https://api.example/v1/translations?locales=fr&namespaces=default",
+    ]);
+  });
+});
+
 describe("cdn({ store, next })", () => {
   it("with `next` every load calls the given fetch with `next`, even when the store holds the catalog", async () => {
     const { f, calls } = fake({}, {}, {});

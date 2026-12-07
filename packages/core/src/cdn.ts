@@ -15,7 +15,8 @@
  * ```
  *
  * URLs are those of 0.7's `buildCdnUrl` (parity test): the same identifier check
- * (`[\w\-@.]`, no `.`/`..` segment), one trailing slash stripped. The locale is the app's
+ * (`[\w\-@.]`, no `.`/`..` segment), one trailing slash stripped. A query of `base` stays at
+ * the end (`<base>/<ns>/<locale>.json?v=8`; `api()` adds it after its own parameters). The locale is the app's
  * spelling — never `canonicalize()`'s (`iw` stays `iw`). One request per URL with
  * `Accept: application/json` only (CORS-safelisted: the worker answers OPTIONS without
  * `Access-Control-Allow-Headers`), ONE timeout that also covers the body (the load settles
@@ -257,9 +258,15 @@ const mk = (
   };
 };
 
+/**
+ * The end of `base`'s pathname (one trailing slash dropped), then its query (`$1`): the catalog
+ * path goes in front of the query. Locales and namespaces are `ID`s: no `$` in a replacement.
+ */
+const END = /\/?(\?|$)/;
+
 /** A loader that reads CDN v1 under `base`. */
 export const cdn = (base: string, o: CdnOptions = {}): Loader =>
-  mk((l, n, root) => base.replace(/\/$/, "") + (n === root ? "" : "/" + n) + "/" + l + ".json", o);
+  mk((l, n, root) => base.replace(END, (n === root ? "" : "/" + n) + "/" + l + ".json$1"), o);
 
 /** `o[k]` when it is `o`'s own property: an id never reaches `Object.prototype` members. */
 const own = (o: unknown, k: string): any =>
@@ -284,38 +291,42 @@ export const api = (base: string, o: ApiOptions): Loader => {
       return "";
     }
   })();
-  return mk((l, n) => `${base.replace(/\/$/, "")}/v1/translations?locales=${l}&namespaces=${n}`, {
-    ...o,
-    // The body is `{ locales, namespaces: { [ns]: { [locale]: catalog } } }`: the
-    // response's `json()` answers the requested catalog, and refuses a body without it.
-    async fetch(u, i) {
-      const r = await (o.fetch || fetch)(u, {
-        ...i,
-        headers: { ...(i!.headers as Record<string, string>), Authorization: "Bearer " + o.key },
-      });
-      const q = new URL(u as string, "http://_").searchParams;
-      const l = q.get("locales")!;
-      const n = q.get("namespaces")!;
-      return {
-        ok: r.ok,
-        status: r.status,
-        headers: r.headers,
-        async json() {
-          const c = own(own(await r.json(), "namespaces"), n);
-          // The platform keys a catalog by its canonical case (`pt-br` asked, `pt-BR`
-          // answered): the one own key equal to `l` in any case; of several, `l` exactly.
-          const m = Object.keys(c || {}).filter((k) => k.toLowerCase() == l.toLowerCase());
-          const v = own(c, m[1] ? l : m[0] || l);
-          if (!v) throw Error(P + `${l}/${n} is not in the response: ${u}`);
-          return v;
-        },
-      } as Response;
+  return mk(
+    (l, n) =>
+      base.replace(END, (_, q) => `/v1/translations?locales=${l}&namespaces=${n}` + (q && "&")),
+    {
+      ...o,
+      // The body is `{ locales, namespaces: { [ns]: { [locale]: catalog } } }`: the
+      // response's `json()` answers the requested catalog, and refuses a body without it.
+      async fetch(u, i) {
+        const r = await (o.fetch || fetch)(u, {
+          ...i,
+          headers: { ...(i!.headers as Record<string, string>), Authorization: "Bearer " + o.key },
+        });
+        const q = new URL(u as string, "http://_").searchParams;
+        const l = q.get("locales")!;
+        const n = q.get("namespaces")!;
+        return {
+          ok: r.ok,
+          status: r.status,
+          headers: r.headers,
+          async json() {
+            const c = own(own(await r.json(), "namespaces"), n);
+            // The platform keys a catalog by its canonical case (`pt-br` asked, `pt-BR`
+            // answered): the one own key equal to `l` in any case; of several, `l` exactly.
+            const m = Object.keys(c || {}).filter((k) => k.toLowerCase() == l.toLowerCase());
+            const v = own(c, m[1] ? l : m[0] || l);
+            if (!v) throw Error(P + `${l}/${n} is not in the response: ${u}`);
+            return v;
+          },
+        } as Response;
+      },
+      store:
+        s &&
+        ({
+          g: (k, load) =>
+            part.then((p) => (p ? s.g(k + "\0" + p, load) : load({}).then((r) => r[0]))),
+        } satisfies Store as unknown as CatalogStore),
     },
-    store:
-      s &&
-      ({
-        g: (k, load) =>
-          part.then((p) => (p ? s.g(k + "\0" + p, load) : load({}).then((r) => r[0]))),
-      } satisfies Store as unknown as CatalogStore),
-  });
+  );
 };
