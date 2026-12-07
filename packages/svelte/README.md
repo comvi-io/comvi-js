@@ -1,25 +1,22 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="860">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="420">
   </picture>
 </p>
 
 <h1 align="center">@comvi/svelte</h1>
 
-<p align="center">Svelte 5 bindings for Comvi i18n: <code>setI18n()</code>, <code>useI18n()</code> and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">The Svelte 5 binding of Comvi i18n: <code>setI18n()</code>, <code>useI18n()</code> and the <code>&lt;T&gt;</code> component, built on runes.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/svelte"><img src="https://img.shields.io/npm/v/@comvi/svelte?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
 </p>
 
----
-
-`@comvi/svelte` is the Svelte 5 binding of Comvi i18n: `setI18n()`, `useI18n()` and the `<T>`
-component, built on runes. Create the i18n instance, pass it to `setI18n()` in the root component,
-and read translations in any component below it.
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/svelte">Svelte guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/svelte">GitHub</a>
+</p>
 
 ## Install
 
@@ -27,26 +24,10 @@ and read translations in any component below it.
 npm install @comvi/svelte # peer: svelte ^5.14.3
 ```
 
-`@comvi/svelte` is the one package the app installs: it brings the core at its own version and
-re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
-the types), so every import below is from `@comvi/svelte`, except `useFormat()`, which is in
-`@comvi/svelte/format`. `detect`, `persist` and `devtools`
-are plugins of `createI18n`: `plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
-With `detect()` and a `loader`, render after `i18n.ready`
-(`i18n.ready.then(() => mount(App, { target: document.body }))`): on the line after `createI18n()`
-`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
-catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
-with that value cancels the detection.
-With two copies of the core in one app (two
-versions, or one version installed twice) nothing fails at import: an error that names both
-versions is thrown when an instance created by one copy reaches code of the other.
-
-Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
-
-`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
-requested ones, most preferred first (`navigator.languages`).
-
 ## Setup
+
+Create the i18n instance, pass it to `setI18n()` in the root component, and read translations in
+any component below it:
 
 ```ts title="src/i18n.ts" check=group=svelte-app
 import { createI18n } from "@comvi/svelte";
@@ -78,6 +59,17 @@ read once. Both catalogs are inline, so the switch loads nothing; with a `loader
 fail: see [A failed `setLocale()`](#a-failed-setlocale).
 A key the current locale lacks renders as the key itself; with `fallbackLocale: "en"` in the options
 it renders the `en` message.
+
+## What it does
+
+- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
+- [Plurals and selects](#plurals-and-selects) in ICU messages, and [markup](#markup-in-a-translation)
+  rendered through `<T>`.
+- [Catalogs loaded on demand](#load-catalogs), per locale and namespace, from your bundle or a CDN.
+- [Server rendering](#server-rendering), SvelteKit included, with `handover()`, so the browser
+  starts from the server's catalogs.
+- Numbers and currency formatted with `useFormat()` from `@comvi/svelte/format`, passed to `t()` as
+  params ([Limits](#limits)).
 
 ## Typed keys
 
@@ -186,6 +178,12 @@ platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io
 With a `loader`, nothing gates the first paint: mount the app after `i18n.ready` resolves
 (`i18n.ready.then(() => mount(App, { target: document.body }))`), or branch on `isReady` in the root
 component.
+
+With `detect()` and a `loader`, render after `i18n.ready`
+(`i18n.ready.then(() => mount(App, { target: document.body }))`): on the line after `createI18n()`
+`i18n.locale` is still the `locale` option, and it becomes the detected locale once that locale's
+catalog is in. Code that runs before that reads the `locale` option, and a `setLocale()` it calls
+with that value cancels the detection.
 
 ### `messages` beside `loader`
 
@@ -340,6 +338,23 @@ that failure too ([Server-side rendering](https://comvi.io/docs/i18n/ssr)).
 `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
 data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
 fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+
+## Notes
+
+`@comvi/svelte` is the one package the app installs: it brings the core at its own version and
+re-exports what an app needs (`createI18n`, `cdn`, `detect`, `persist`, `devtools`, the formatters,
+the types), so every import in this README is from `@comvi/svelte`, except `useFormat()`, which is
+in `@comvi/svelte/format`. `detect`, `persist` and `devtools` are plugins of `createI18n`:
+`plugins: [detect({ locales: ["en", "uk"] }), persist(), devtools()]`.
+
+`negotiate(requested, supported, fallback?)` picks the best supported locale for a list of
+requested ones, most preferred first (`navigator.languages`).
+
+With two copies of the core in one app (two versions, or one version installed twice) nothing
+fails at import: an error that names both versions is thrown when an instance created by one copy
+reaches code of the other.
+
+Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## Limits
 
