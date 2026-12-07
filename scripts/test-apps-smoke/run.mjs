@@ -126,6 +126,19 @@ export function prerenderedRoutes(nextDir) {
     ? Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).routes ?? {}).sort()
     : null;
 }
+/**
+ * The routes of a Cache Components build that Next prerendered as fully static (`○`: in
+ * `prerender-manifest.json` with `compute: "static"`; a `◐` partial one resumes per request).
+ * `null` without a manifest.
+ */
+export function staticRoutes(nextDir) {
+  const file = path.join(nextDir, "prerender-manifest.json");
+  if (!fs.existsSync(file)) return null;
+  const { routes = {} } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return Object.keys(routes)
+    .filter((r) => routes[r].compute === "static" && routes[r].response === "complete")
+    .sort();
+}
 /** `createRedirect` (5.1) in the main build: a Server Component and a Route Handler. */
 function nextChecks() {
   return [
@@ -1191,7 +1204,8 @@ const APPS = {
   },
   // Release review R: a fresh create-next-app@16 enables Cache Components, under which a
   // prerender that reads `Date.now()` (or request data outside `<Suspense>`) fails `next build`.
-  // Built once, served, read over HTTP; no browser spec and no variants.
+  // Built once, served, read over HTTP, then its not-found pages in Chromium (`next-cc.spec.ts`);
+  // no variants.
   "next16-cc": {
     kind: "next",
     framework: "next",
@@ -1235,9 +1249,40 @@ const APPS = {
         status: 200,
         has: ['<h1 data-testid="sync-page">Привіт, Sync page!</h1>', "Кошик порожній"],
       },
+      // The root 404 (`app/global-not-found.tsx`, `experimental.globalNotFound`): its own
+      // `<html lang dir>`, the text of its own getI18n().
+      {
+        name: "Cache Components: the root 404 under a locale, in that locale",
+        path: "/uk/nope",
+        status: 404,
+        has: [
+          '<html lang="uk" dir="ltr">',
+          '<h1 data-testid="not-found">Сторінку не знайдено</h1>',
+        ],
+      },
+      {
+        name: "Cache Components: the root 404 outside every locale, in the default locale",
+        path: "/nope",
+        status: 404,
+        has: ['<html lang="en" dir="ltr">', '<h1 data-testid="not-found">Page not found</h1>'],
+      },
     ],
     // The server hooks' pages stay static under Cache Components.
     prerendered: ["/en/sc", "/uk/sc", "/en/sc-sync", "/uk/sc-sync"],
+    // ...fully static (`○`), beside the segment's `[locale]/not-found.tsx` (a Client Component:
+    // a server one's `getI18n()` reads the request and turns each of them partial).
+    static: [
+      "/en",
+      "/uk",
+      "/en/sc",
+      "/uk/sc",
+      "/en/sc-sync",
+      "/uk/sc-sync",
+      "/en/items/1",
+      "/uk/items/1",
+    ],
+    // The not-found pages in Chromium (`next-cc.spec.ts`).
+    spec: "next-cc.spec.ts",
     // The opt-ins of `@comvi/next/navigation/extras` ship as a group under webpack: a copy of
     // the app whose layout imports `<CanonicalPath />` alone (`optInGroup`).
     optInGroup: true,
@@ -2554,6 +2599,15 @@ async function smoke(name) {
       problems: app.prerendered.filter((r) => !routes.includes(r)).map((r) => `${r} is not`),
     });
   }
+  if (app.static) {
+    const routes = staticRoutes(path.join(dir, app.distDir ?? ".next")) ?? [];
+    results.push({
+      name: `fully static at build (○): ${app.static.join(", ")}`,
+      problems: app.static
+        .filter((r) => !routes.includes(r))
+        .map((r) => `${r} is not (static: ${routes.join(", ") || "none"})`),
+    });
+  }
 
   let server;
   try {
@@ -2609,7 +2663,15 @@ async function smoke(name) {
       }
       results.push({ name: `${check.name} (${check.path})`, problems });
     }
-    if (app.scaffold) return results;
+    if (app.scaffold) {
+      // a scaffold stand with a spec of its own runs it, and nothing after
+      if (app.spec)
+        results.push({
+          name: `${app.spec} (Chromium)`,
+          problems: await browserScenarios(name, app, dir, `http://localhost:${server.port}`),
+        });
+      return results;
+    }
     results.push({
       name:
         app.kind === "next"

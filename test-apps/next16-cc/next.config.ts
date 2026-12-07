@@ -6,6 +6,9 @@ import { withComvi } from "@comvi/next/plugin";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // The root 404 in its locale (`app/global-not-found.tsx`): under Cache Components an
+  // `app/not-found.tsx` with its own `<html>` and `getI18n()` fails `next build`.
+  experimental: { globalNotFound: true },
   outputFileTracingRoot: path.resolve(__dirname, "../../"),
   // comvi-e2e (the `next16-cc-cdn` stand): the CDN build beside the main one
   ...(process.env.COMVI_E2E_CDN ? { distDir: ".next-cdn" } : {}),

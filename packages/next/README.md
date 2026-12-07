@@ -345,8 +345,12 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   ``[@comvi/next] `useI18n("account")` in a Server Component: no binding call of this request has loaded the namespace "account" before this component: …``.
   What reaches Client Components does not change: the catalogs of the instance a server
   `<I18nProvider i18n>` hands over (the layout's, or a page's own provider).
-- **`not-found.tsx`** gets no `params` and renders in a scope of its own: it reads with the `t`
-  of its own `await getI18n()` (the middleware's locale), not with the server hooks.
+- **`not-found.tsx`** gets no `params`. `app/[locale]/not-found.tsx` (Next.js renders it for
+  `notFound()` inside `[locale]`) renders inside the layout's provider: make it a Client
+  Component that reads with `useI18n()`. As a Server Component it would read with the `t` of its
+  own `await getI18n()`, which reads the request (the middleware's locale): under Cache
+  Components every page of the segment is then partially prerendered instead of static. The
+  root not-found (`app/global-not-found.tsx`, below) is a scope of its own.
 - **A `"use cache"` function** has a scope of its own: it binds itself,
   `await getI18n.bindServerHooks({ locale })`, with `locale` among its arguments (part of the cache
   key), before the server hooks read.
@@ -927,20 +931,28 @@ Limits:
   is in their language again. A navigation from another locale of the same page is a language
   switch and records it (`<Link locale>`, the router, and a plain link alike); a switch link
   opened without JavaScript (a new tab, a crawler) is a page load and keeps the cookie.
-- The 404 of a page outside i18n or of a locale switched off is your ROOT not-found
-  (`app/not-found.tsx`), not `app/[locale]/not-found.tsx`, which Next.js renders only for
-  `notFound()` inside `[locale]`. It renders outside `[locale]/layout.tsx`, so it brings its own
-  `<html>`; the middleware's `x-comvi-locale` request header names the locale it is for:
+- The 404 of a URL no page matches (`/uk/nope`, `/nope`, `/xx`) is your ROOT not-found, not
+  `app/[locale]/not-found.tsx`, which Next.js renders only for `notFound()` inside `[locale]`
+  (with a catch-all page under `[locale]` every URL of a locale matches, and its `notFound()`
+  renders `app/[locale]/not-found.tsx`). The root one renders outside `[locale]/layout.tsx`,
+  so it brings its own `<html>`: `app/global-not-found.tsx`, with
+  `experimental: { globalNotFound: true }` in `next.config.ts`. Its `getI18n()` reads the
+  middleware's locale, request data, so the page is rendered per request (`instant = false`).
+  Under Cache Components an `app/not-found.tsx` of this shape fails `next build`, and so does
+  one that reads `headers()`:
+  `Route "/_not-found": Next.js encountered uncached or runtime data during prerendering`.
 
-  ```tsx title="src/app/not-found.tsx" check=group=next-notfound
-  import { headers } from "next/headers";
+  ```tsx title="src/app/global-not-found.tsx" check=group=next-1
+  import { getI18n } from "@/i18n/server";
+
+  export const instant = false;
 
   export default async function NotFound() {
-    const lang = (await headers()).get("x-comvi-locale") ?? "en";
+    const { t, locale, dir } = await getI18n();
     return (
-      <html lang={lang}>
+      <html lang={locale} dir={dir}>
         <body>
-          <h1>404</h1>
+          <h1>{t("notFound")}</h1>
         </body>
       </html>
     );
