@@ -7,7 +7,7 @@
 
 <h1 align="center">@comvi/next</h1>
 
-<p align="center">The Next.js App Router binding of Comvi i18n: a server helper with an i18n instance per render, the server-to-browser handover, hooks and locale routing.</p>
+<p align="center">i18n for the Next.js App Router: the same <code>useI18n()</code> and <code>&lt;T&gt;</code> in Server and Client Components, typed keys, and locale routing with translated paths and hreflang.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/next"><img src="https://img.shields.io/npm/v/@comvi/next?color=blue" alt="npm"></a>
@@ -17,6 +17,23 @@
 <p align="center">
   <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/next">Next.js guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/next">GitHub</a>
 </p>
+
+## What it does
+
+- **Server and Client Components.** After a page or layout awaits
+  `getI18n.bindServerHooks({ locale })`, its [Server Components](#in-a-server-component-usei18n-and-t)
+  read with `useI18n()` and `<T>`. Client Components get the server's catalogs through
+  `<I18nProvider>`.
+- **An instance per render.** `getI18n()` creates the i18n instances of a render on the server;
+  separate requests never share one.
+- **Typed keys and params.** With the `types` option of `withComvi()` ([Typed keys](#typed-keys)),
+  an unknown key or a missing param is a type error.
+- **Locale routing.** [Locale prefixes](#locale-routing-navigate-not-setlocale) in the proxy (the
+  middleware on Next.js 15), [localized pathnames](#localized-pathnames) and
+  [domains](#domains); `getAlternates()` gives a page its
+  [canonical and hreflang](#seo-canonical-and-hreflang) metadata.
+- **Catalogs from anywhere.** A `loader` with dynamic `import()` of local JSON, or `cdn()`
+  ([Load catalogs](#load-catalogs)).
 
 ## Install
 
@@ -72,19 +89,19 @@ export const getI18n = createGetI18n({
 
 The browser instance's own functions — its `onError`, `plugins`, `loader` and `missing`, apart from
 the server's above — go into `<I18nClientOptions>` in a `"use client"` module,
-rendered above the outermost `<I18nProvider>` (a hook may compute them there). With a Comvi
-project, `devtools()` in its `plugins` is the hook of the
-[in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
-only when the browser extension asks, so it can stay in the deployed app.
+rendered above the outermost `<I18nProvider>` (a hook may compute them there).
 
 `withComvi()` in `next.config.ts` writes the routing the browser reads into `.comvi/`
-([how](#withcomvi-and-comvi)). Add `.comvi/` to `.gitignore`:
+([how](#withcomvi-and-comvi)). Add `.comvi/` to `.gitignore`. On Next.js 16:
 
 ```ts title="next.config.ts" check=group=next-1
 import { withComvi } from "@comvi/next/plugin";
 
 export default withComvi()({ cacheComponents: true });
 ```
+
+On Next.js 15 the last line is `export default withComvi()({});`: Next 15 has no top-level
+`cacheComponents`, and its config check warns about the key.
 
 The layout hands the request's catalogs to the browser, in `src/app/[locale]/layout.tsx`. With
 locale routing the provider comes from `@comvi/next/navigation`:
@@ -214,16 +231,6 @@ another `defineRouting()` in a Client Component) throws `COMVI_PREFIX_CORE_TABLE
 returning a URL without its slug. `next dev` throws the same error in the browser, so you see it
 before you build. Use such a routing on the server, or give the app's routing file the
 `pathnames`.
-
-## What it does
-
-- [Server Components](#in-a-server-component-usei18n-and-t) read with `useI18n()` and `<T>`, and
-  Client Components get the server's catalogs through `<I18nProvider>`.
-- [Typed keys](#typed-keys): a key that is not in the catalog, or a missing param, does not compile.
-- [Locale routing](#locale-routing-navigate-not-setlocale) in a proxy, with
-  [canonical and hreflang](#seo-canonical-and-hreflang),
-  [localized pathnames](#localized-pathnames) and [domains](#domains).
-- [Catalogs loaded on demand](#load-catalogs), from local JSON or a CDN.
 
 ## Use in components
 
@@ -409,6 +416,10 @@ plugins>` is not set up (a development build warns once): detect in middleware,
 still left out, and a plugin of your own named `detect` is set up. `persist()` and `devtools()`
 work as usual. `setLocale()` on the instance a
 Next provider owns switches that instance only, and a development build warns once.
+
+With a Comvi project, `devtools()` in the `plugins` of `<I18nClientOptions>` is the hook of the
+[in-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor): it loads the editor
+only when the browser extension asks, so it can stay in the deployed app.
 
 A Client Component of the layout (a sibling of the page) that reads a namespace only the page's
 provider brings renders its keys in the server HTML: the page's catalogs reach the shared instance
