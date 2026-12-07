@@ -217,6 +217,8 @@ function tryClose() {
   }
 }
 
+provide("tryClose", tryClose);
+
 function forceClose() {
   if (translationManager.isSaving.value) return;
   showUnsavedWarning.value = false;

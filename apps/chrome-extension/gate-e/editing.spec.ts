@@ -366,3 +366,32 @@ test("text copied from the marked page and pasted into the form has its complete
     await closeDialog(page);
   });
 });
+
+// A help icon's tooltip is a layer above the dialog: it takes Escape while it is open and for
+// the moment it fades out after focus moves on, so the press must still close the dialog.
+test("one Escape closes a clean dialog from a help icon and from the field Tab moves to next", async () => {
+  await withGateE({}, async (launched, popups) => {
+    const { page, tabId } = await openSite(launched, "/app");
+    await enable(launched, popups, page, tabId);
+    const helpIcon = () => dialog(page).locator("[data-grace-area-trigger]").first();
+
+    await test.step("focus on the help icon, its tooltip open", async () => {
+      await openEditor(page, "#A-title");
+      await expect(field(page, "English")).toHaveValue("Welcome home", POLL);
+      await helpIcon().focus();
+      await expect(page.getByText("Create different translations").first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toBeHidden(POLL);
+    });
+
+    await test.step("Tab from the help icon to the field, then Escape", async () => {
+      await openEditor(page, "#A-title");
+      await expect(field(page, "English")).toHaveValue("Welcome home", POLL);
+      await helpIcon().focus();
+      await page.keyboard.press("Tab");
+      await expect(field(page, "English")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toBeHidden(POLL);
+    });
+  });
+});
