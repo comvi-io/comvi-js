@@ -497,6 +497,49 @@ describe("watch()", { timeout: 60_000 }, () => {
     });
   });
 
+  /** Past the last catch-up stat pass (2.5 s after the first run): only an event schedules a run. */
+  const afterCatchUp = () => new Promise((r) => setTimeout(r, 3000));
+
+  it("a namespace directory renamed: the event names the directory, and the run reads the new name", async () => {
+    // The event as macOS FSEvents delivers it (`rename shop`, `rename store`), through the
+    // listener itself: the OS seam differs by platform, the listener's rule does not.
+    let listener: ((event: string, filename: string | null) => void) | undefined;
+    const seam = vi.spyOn(fs, "watch").mockImplementation(((
+      _dir: string,
+      _options: unknown,
+      cb: typeof listener,
+    ) => {
+      listener = cb;
+      return { close() {}, on() {} };
+    }) as never);
+    try {
+      const root = app(CATALOGS);
+      const { w } = start(root);
+      await w.ready;
+      await afterCatchUp();
+      fs.renameSync(path.join(root, "locales", "shop"), path.join(root, "locales", "store"));
+      listener!("rename", "shop");
+      listener!("rename", "store");
+      await afterRuns(w, 2);
+      expect(out(root)).toContain('"store": {');
+      expect(out(root)).not.toContain('"shop": {');
+    } finally {
+      seam.mockRestore();
+    }
+  });
+
+  it("a namespace directory renamed, through the OS watcher", async () => {
+    const root = app(CATALOGS);
+    const { w } = start(root);
+    await w.ready;
+    await afterCatchUp();
+    fs.renameSync(path.join(root, "locales", "shop"), path.join(root, "locales", "store"));
+    await vi.waitFor(() => expect(out(root)).toContain('"store": {'), {
+      timeout: 10_000,
+      interval: 20,
+    });
+  });
+
   it("a save whose file-system event never arrives is generated all the same (catch-up)", async () => {
     // The OS watcher misses everything, as macOS FSEvents can just after it starts.
     const deaf = vi

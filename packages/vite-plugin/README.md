@@ -121,7 +121,7 @@ the handler that renders it. `cart.items` is one key, written flat or nested
 with a reserved name (an option of `t()` such as `ns`, `locale` or `markers`, the reserved `default`,
 a prop of `<T>` such as `i18nKey` or `components`, or `key`/`ref`), or a `package.json` that declares no
 Comvi package. `vite dev` follows the catalogs until the server closes: a burst of saves is generated
-once, only the namespace that changed is read again, a file whose content is unchanged is not
+once, only the namespace that changed is read again (every one after a folder is renamed or moved), a file whose content is unchanged is not
 rewritten, and broken JSON is reported once while the previous declaration stays. Writes are
 atomic. Two dev servers of one app write the file from one of them.
 

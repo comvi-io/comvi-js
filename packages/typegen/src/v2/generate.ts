@@ -512,9 +512,12 @@ export function watch(options: WatchOptions): Watcher {
             if (filename && String(filename) !== base) return;
           } else if (!filename) everything = true;
           else {
-            const ref = local!.namespaceOf(String(filename));
-            if (!ref) return;
-            dirty.add(ref.ns);
+            const name = String(filename);
+            const ref = local!.namespaceOf(name);
+            if (ref) dirty.add(ref.ns);
+            // A directory renamed or moved is named alone, no file below it: read everything.
+            else if (!name.endsWith(".json")) everything = true;
+            else return;
           }
           schedule();
         });

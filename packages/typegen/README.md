@@ -78,7 +78,8 @@ The options of `generate()` without `check`, plus `debounceMs` (default 100) and
 run is reported through `onMessage` once per broken state, and the file stays as it was.
 
 - **A directory** is watched recursively; a burst of saves is one run; only the namespaces
-  whose files changed are read again, and only files whose text changed are parsed
+  whose files changed are read again (every namespace after a directory is renamed or moved),
+  and only files whose text changed are parsed
   (`watcher.stats` counts runs, files read, files parsed and writes). For a few seconds after
   the first run the files are also compared by stat, so a save made while the OS watcher was
   still starting (macOS) is not lost.
