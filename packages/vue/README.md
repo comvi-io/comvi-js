@@ -217,9 +217,13 @@ import { T } from "@comvi/vue";
 </template>
 ```
 
-It renders `Read the <a href="/terms">terms</a> <strong>in
-full</strong>.` A translator can move the link to another place in the sentence; the HTML stays
-in your template. More in [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation).
+It renders:
+
+```html
+Read the <a href="/terms">terms</a> <strong>in full</strong>.
+```
+
+A translator can move the link to another place in the sentence. The HTML stays in your template.
 
 ## When the app grows
 
