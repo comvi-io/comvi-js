@@ -106,12 +106,7 @@ createApp(App).use(i18n).mount("#app");
 
 ## Catch a wrong key before the app runs
 
-The Vite plugin reads the catalogs and writes a type declaration for them. Install it and add it
-to the `plugins` of `vite.config.ts`:
-
-```bash
-npm install -D @comvi/vite-plugin
-```
+The Vite plugin `@comvi/vite-plugin` reads the catalogs and writes a type declaration for them:
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
@@ -123,7 +118,7 @@ export default defineConfig({
 });
 ```
 
-Start `vite dev` again. It writes `src/types/i18n.d.ts` and keeps it up to date while it runs; `vite build` writes it too. For the catalogs above the file contains, after a header comment:
+For the catalogs above it writes `src/types/i18n.d.ts`:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vue-typed
@@ -155,18 +150,14 @@ const { t } = useI18n();
 </template>
 ```
 
-Your editor underlines it, and the type check of the Vite template, `npx vue-tsc -b`, reports:
+Your editor underlines it, and `vue-tsc` reports:
 
 ```text
 src/Greeting.vue(8,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
 ```
 
-A call that leaves out a value the message needs is an error too: `t("greeting")` without
-`name` is reported as `TS2554: Expected 2 arguments, but got 1`.
-
-Commit `src/types/i18n.d.ts`: a type check on a fresh clone runs before Vite has written it.
-[Type-check translation keys](https://comvi.io/docs/i18n/type-safety) covers projects without
-Vite.
+A call that leaves out `name` does not compile either. Setup details are in
+[Type-check translation keys](https://comvi.io/docs/i18n/type-safety).
 
 ## Plurals
 
@@ -226,7 +217,7 @@ import { T } from "@comvi/vue";
 </template>
 ```
 
-Import it in `App.vue` (`import Terms from "./Terms.vue"`) and put `<Terms />` in the template. It renders `Read the <a href="/terms">terms</a> <strong>in
+It renders `Read the <a href="/terms">terms</a> <strong>in
 full</strong>.` A translator can move the link to another place in the sentence; the HTML stays
 in your template. More in [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation).
 
