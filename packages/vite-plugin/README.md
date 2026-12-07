@@ -76,8 +76,6 @@ declare module '@comvi/react' {
 export {};
 ```
 
-Every key of the catalog is listed, with the values its message needs: `greeting` needs `name`.
-
 ## The error it catches
 
 Here the key is misspelt on purpose, `greting` for `greeting`:
@@ -92,13 +90,13 @@ export function Greeting() {
 }
 ```
 
-Your editor underlines it, and `tsc` reports:
+Your editor underlines it, and `npx tsc -b` reports it until you correct the key:
 
 ```text
-src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
+src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
-Correct the key and the error is gone. A call that leaves out `name` does not compile either.
+A call that leaves out `name` is an error too.
 
 ## Options
 
