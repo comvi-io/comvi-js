@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/solid"><img src="https://img.shields.io/npm/v/@comvi/solid?color=blue" alt="npm"></a>
-  <img src="https://img.shields.io/badge/min%2Bgzip-6.12%20KB-blue" alt="6.12 KB min+gzip">
+  <img src="https://img.shields.io/badge/min%2Bgzip-6.13%20KB-blue" alt="6.13 KB min+gzip">
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
@@ -34,7 +34,7 @@
 
 - **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
-- **Small:** 6.12 KB min+gzip, Solid not counted.
+- **Small:** 6.13 KB min+gzip, Solid not counted.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 
