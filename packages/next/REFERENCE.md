@@ -555,8 +555,10 @@ the public one (`/about` under `as-needed`). Next.js answers a switch back to a 
 already shown from its client cache, without that redirect. The routed `<I18nProvider>` then puts
 the public URL in the address bar itself, query and hash kept, with no extra history entry: after
 a client navigation lands on a prefix the mode drops, the address bar shows `/about`. Under
-`always` and `prefix-and-default`, a prefixed URL stays. A page-view tracker that reads the
-history can still see `/en/about`, which Next.js pushes before the provider replaces it.
+`always` and `prefix-and-default`, a prefixed URL stays. Next.js pushes `/en/about` before the
+provider replaces it, so a page-view tracker that reads the history can still see it, and
+Next.js's own `usePathname()` changes from `/en/about` to `/about`: an effect keyed on it runs
+twice. The `usePathname()` of `@comvi/next/navigation` is `/about` both times.
 
 ### Opt-in: `<MapCookieRule/>`
 

@@ -258,7 +258,11 @@ function canonicalReplace(
   window.history.replaceState(
     null,
     "",
-    (base && stripped === "/" ? base : base + stripped) + location.search + location.hash,
+    // the base path's root as the middleware writes it: `/shop/` where the landed URL kept its
+    // trailing slash (`trailingSlash: true`), `/shop` where it did not
+    (base && stripped === "/" && !pathname.endsWith("/") ? base : base + stripped) +
+      location.search +
+      location.hash,
   );
 }
 

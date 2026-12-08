@@ -20,6 +20,8 @@ import { payloadFor } from "./helpers/payload";
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { resetCommittedLocale } from "../src/routing/context";
 import type { RoutingConfig } from "../src/routing/types";
+import { NextRequest } from "next/server";
+import { createMiddleware } from "../src/middleware/createMiddleware";
 
 const ROUTING: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
 
@@ -150,6 +152,37 @@ describe("the routing provider records a landed navigation to a prefixed URL (2.
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/shop/about?x=1");
   });
+
+  // The root of the default locale under a base path: the replace writes what the middleware's
+  // own redirect of the same URL writes (`basePath + "/"` with `trailingSlash: true`, Next's
+  // URL without it), so the address bar never holds a URL Next would redirect again.
+  it.each([
+    ["trailingSlash: true", true, "/shop/en/", "/shop/"],
+    ["trailingSlash unset", undefined, "/shop/en", "/shop"],
+  ] as const)(
+    "basePath /shop, %s: the default locale's root lands as the middleware redirects it",
+    (_name, trailingSlash, landed, want) => {
+      vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
+      const routing: RoutingConfig = { ...ROUTING, ...(trailingSlash && { trailingSlash }) };
+      const response = createMiddleware(routing)(
+        new NextRequest(`http://localhost${landed}?x=1`, {
+          nextConfig: { basePath: "/shop", ...(trailingSlash && { trailingSlash }) },
+        }),
+      );
+      const redirected = new URL(response.headers.get("location")!);
+      expect(redirected.pathname + redirected.search).toBe(`${want}?x=1`);
+      window.history.replaceState(null, "", `${landed}?x=1`);
+      const replaced = vi.spyOn(window.history, "replaceState");
+
+      render(
+        <I18nProvider payload={payloadFor("en")} routing={routing}>
+          <p>page</p>
+        </I18nProvider>,
+      );
+
+      expect(replaced).toHaveBeenCalledWith(null, "", `${want}?x=1`);
+    },
+  );
 
   it("a plain link /about → /de/about: the new locale is written in the browser", () => {
     clearCookie();
