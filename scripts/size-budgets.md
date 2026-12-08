@@ -3825,3 +3825,15 @@ canonical replace was `<CanonicalPath/>`'s) and takes it as present text, the co
 provider ships it; `fw-next-client-map` takes it as present text too. `fw-next-client-routed` is
 new: a routed app with no map, no domains and no `<Link>` (what every routed app ships); its
 budget is ceil(8,856 × 1.05), provisional, for the owner. No existing budget or ceiling changed.
+
+## 2026-12-08 — owner raise of `fw-next-plugin-node` (`fix/rc2-codex-next-swc-options`), Node v24.22.1
+
+The routing file now accepts JSON import attributes and standard decorators, both compiled with
+the compiler Next compiles `next.config.ts` with. The owner approved the raise on 08.12.2026.
+Measured with `pnpm size` on the merged `release/0.8-rc2-merge` tree:
+
+| Row                   | Baseline | Measured | Budget before | Budget | Cause                                                     |
+| --------------------- | -------: | -------: | ------------: | -----: | --------------------------------------------------------- |
+| `fw-next-plugin-node` |   16,776 |   17,647 |        17,615 | 18,530 | JSON import attributes and decorators in the routing file |
+
+Budget and ceiling = ceil(17,647 × 1.05) = 18,530. No other budget or ceiling changed.
