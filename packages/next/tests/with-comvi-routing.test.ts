@@ -21,16 +21,26 @@ const START = "phase-production-server";
 const ALIAS = "@comvi/next/routing-data";
 const roots: string[] = [];
 
-/** The `typescript` an app installs beside Next (this package's own). */
+/** The `typescript` an app installs beside Next (this package's own: TypeScript 6). */
 const TYPESCRIPT = path.dirname(require.resolve("typescript/package.json"));
+/**
+ * TypeScript 7's `typescript` package as Node loads it: its `package.json` (the `.` export) and
+ * `lib/version.cjs`, copied from typescript@7.0.2. Its compiler is a native binary; the package
+ * gives JavaScript only `version` and `versionMajorMinor`. A copy, not an install: a TypeScript 7
+ * in the workspace becomes the peer `typescript` of the packages that declare none.
+ */
+const TYPESCRIPT_7 = path.join(import.meta.dirname, "fixtures/typescript-7");
+/** The `next` an app installs (this package's own). */
+const NEXT = path.dirname(require.resolve("next/package.json"));
 
-/** An app with these files and `typescript`; `process.cwd()` is its root. */
-function project(files: Record<string, string>): string {
+/** An app with these files, `next` and `typescript` (`null`: none); `process.cwd()` is its root. */
+function project(files: Record<string, string>, typescript: string | null = TYPESCRIPT): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "with-comvi-routing-")));
   roots.push(root);
   write(root, files);
-  fs.mkdirSync(path.join(root, "node_modules"));
-  fs.symlinkSync(TYPESCRIPT, path.join(root, "node_modules/typescript"), "dir");
+  fs.mkdirSync(path.join(root, "node_modules"), { recursive: true });
+  fs.symlinkSync(NEXT, path.join(root, "node_modules/next"), "dir");
+  if (typescript) fs.symlinkSync(typescript, path.join(root, "node_modules/typescript"), "dir");
   vi.spyOn(process, "cwd").mockReturnValue(root);
   return root;
 }
@@ -55,6 +65,13 @@ const HEADER =
 /** The config Next gets in `phase`. */
 const load = (phase: string, config: NextConfig = {}, options = {}) =>
   withComvi(options)(config)(phase, { defaultConfig: {} });
+
+/** The error the config of `phase` throws (`undefined`: none). */
+const rejection = (phase: string) =>
+  Promise.resolve(load(phase)).then(
+    () => undefined,
+    (e: Error) => e,
+  );
 
 /** The file the config aliases `@comvi/next/routing-data` to (Turbopack's alias, from the root). */
 const aliased = (root: string, config: NextConfig) =>
@@ -170,8 +187,45 @@ describe("withComvi(): the routing module", () => {
     project({ "i18n/routing.ts": BROKEN });
 
     await expect(load(BUILD)).rejects.toThrow(
-      "[@comvi/next] withComvi: cannot evaluate i18n/routing.ts in Node to generate the browser's routing.",
+      "[@comvi/next] withComvi: cannot evaluate i18n/routing.ts in Node to generate the browser's routing:",
     );
+  });
+
+  it("a routing file that throws: the message gives the error's own first line, no path-alias hint", async () => {
+    project({ "i18n/routing.ts": 'throw new TypeError("no locales configured");\n' });
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message.split("\n").slice(0, 2)).toEqual([
+      "[@comvi/next] withComvi: cannot evaluate i18n/routing.ts in Node to generate the browser's routing:",
+      "TypeError: no locales configured",
+    ]);
+    expect(error?.message).not.toContain("path alias");
+  });
+
+  it("an import of a missing relative file: the message names the file Node looked for, no path-alias hint", async () => {
+    const root = project({ "i18n/routing.ts": BROKEN });
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message.split("\n")[1]).toBe(
+      `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${path.join(root, "i18n/missing")}' imported from ${path.join(root, "i18n/routing.ts")}`,
+    );
+    expect(error?.message).not.toContain("path alias");
+  });
+
+  it("an import through a path alias: the cause, then the hint that the routing file imports by relative path", async () => {
+    const root = project({
+      "i18n/routing.ts":
+        'import { locales } from "@/config/locales";\nexport const routing = { locales };\n',
+    });
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message.split("\n").slice(1)).toEqual([
+      `Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@/config' imported from ${path.join(root, "i18n/routing.ts")}`,
+      "The routing file runs in plain Node, where a path alias of tsconfig.json does not resolve: import @comvi/next and the app's own files by relative path.",
+    ]);
   });
 
   it("a routing file without a routing export: the config throws, naming the export", async () => {
@@ -196,6 +250,68 @@ describe("withComvi(): the routing module", () => {
     expect(() => withComvi({ routing: "./nope.ts" })).toThrow(
       `[@comvi/next] withComvi: the routing file ./nope.ts does not exist in ${root}`,
     );
+  });
+});
+
+describe("withComvi(): the app's TypeScript", () => {
+  /** A TypeScript routing file in what a TypeScript app writes: none of it runs in plain Node. */
+  const TYPED = {
+    "i18n/routing.ts":
+      'import { Shape } from "./types";\n' +
+      'import { Prefix } from "./prefix";\n' +
+      'const locales: string[] = ["en", "uk"];\n' +
+      "export const routing = { locales, localePrefix: Prefix.AsNeeded } satisfies Shape;\n",
+    "i18n/types.ts": "export interface Shape { locales: string[]; localePrefix: string }\n",
+    "i18n/prefix.ts": 'export enum Prefix { AsNeeded = "as-needed" }\n',
+  };
+  const EXPECTED = HEADER + 'export default {"locales":["en","uk"],"localePrefix":"as-needed"};\n';
+
+  it.each([
+    ["TypeScript 6 (this repository's)", TYPESCRIPT],
+    ["TypeScript 7 (no JavaScript compiler API)", TYPESCRIPT_7],
+    ["no typescript package", null],
+  ])("%s installed, next build → the routing file evaluates", async (_, typescript) => {
+    const root = project(TYPED, typescript);
+
+    const config = await load(BUILD);
+
+    expect(readAliased(root, config)).toBe(EXPECTED);
+  });
+
+  it("TypeScript 7 installed, next dev → the routing file evaluates", async () => {
+    const root = project(TYPED, TYPESCRIPT_7);
+
+    const config = await load(DEV);
+
+    expect(readAliased(root, config)).toContain('"locales":["en","uk"],"localePrefix":"as-needed"');
+  });
+
+  it("a .tsx file the routing file imports compiles, JSX included", async () => {
+    const root = project({
+      "i18n/routing.ts":
+        'import { label } from "./label";\nexport const routing = { locales: [label.type] };\n',
+      "i18n/label.tsx": "export const label = <en />;\n",
+      "node_modules/react/package.json":
+        '{ "name": "react", "exports": { "./jsx-runtime": "./jsx-runtime.js" } }\n',
+      "node_modules/react/jsx-runtime.js": "exports.jsx = (type) => ({ type });\n",
+    });
+
+    const config = await load(BUILD);
+
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+  });
+
+  it("a syntax error: the message gives the compiler's diagnostic, naming the file and the line", async () => {
+    const root = project({ "i18n/routing.ts": 'export const routing = { locales: ["en" };\n' });
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message.split("\n").slice(0, 4)).toEqual([
+      "[@comvi/next] withComvi: cannot evaluate i18n/routing.ts in Node to generate the browser's routing:",
+      "SyntaxError: Expected ',', got '}'",
+      `   ,-[${path.join(root, "i18n/routing.ts")}:1:1]`,
+      ' 1 | export const routing = { locales: ["en" };',
+    ]);
   });
 });
 

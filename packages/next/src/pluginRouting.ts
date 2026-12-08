@@ -70,18 +70,20 @@ export function findRouting(root: string, option: string | undefined): string | 
 /**
  * The child's module hooks. `resolve`: a relative import without its file extension
  * (`./routing`, as TypeScript apps write them) is tried with `.ts`, `.tsx`, `.mts` and
- * `/index.ts`. `load`: the app's own TypeScript files are compiled with the app's `typescript`
- * (`transpileModule`, which drops an import used only as a type, with or without the `type`
- * keyword), so no Node type stripping is needed. Every local file loaded is appended to the
- * dependency list, which `next dev` watches.
+ * `/index.ts`. `load`: the app's own TypeScript files are compiled with Next's own compiler
+ * (SWC, the one `next.config.ts` is compiled with), so neither the app's `typescript` (whose
+ * major 7 has no JavaScript compiler) nor Node's type stripping (which keeps an import used
+ * only as a type without the `type` keyword, and rejects `enum`) is needed. Every local file
+ * loaded is appended to the dependency list, which `next dev` watches.
  */
 const HOOKS = `
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-let ts, deps;
+let swc, deps;
 export async function initialize(data) {
   deps = data.deps;
-  if (data.ts) ts = (await import(data.ts)).default;
+  swc = (await import(data.swc)).default;
+  await swc.loadBindings();
 }
 const local = (url) => url.startsWith("file:") && !url.includes("/node_modules/");
 export async function resolve(s, c, next) {
@@ -95,20 +97,36 @@ export async function load(url, c, next) {
   if (!local(url)) return next(url, c);
   const file = fileURLToPath(url);
   appendFileSync(deps, file + "\\n");
-  if (!ts || !/\\.(ts|tsx|mts)$/.test(file)) return next(url, c);
-  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
-    fileName: file,
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  if (!/\\.(ts|tsx|mts)$/.test(file)) return next(url, c);
+  const { code } = await swc.transform(readFileSync(file, "utf8"), {
+    filename: file,
+    swcrc: false,
+    configFile: false,
+    sourceMaps: false,
+    isModule: true,
+    module: { type: "es6" },
+    jsc: {
+      parser: { syntax: "typescript", tsx: file.endsWith(".tsx") },
+      target: "es2022",
+      transform: { react: { runtime: "automatic" } },
+    },
+  }).catch((e) => {
+    // the compiler's diagnostic (\`  x Expected ',', got '}'\` and the excerpt), without its own trailer
+    throw new SyntaxError(String(e?.message ?? e).split("\\nCaused by:")[0].replace(/^\\s*x\\s+/, ""));
   });
-  return { format: "module", source: outputText, shortCircuit: true };
+  return { format: "module", source: code, shortCircuit: true };
 }`;
 
-/** The app's `typescript`, as a file URL; `undefined` without one. */
-function typescriptOf(root: string): string | undefined {
+/** The internal module Next compiles `next.config.ts` with, resolved from the app: a file URL. */
+const NEXT_SWC = "next/dist/build/swc/index.js";
+
+function nextCompilerOf(root: string): string {
   try {
-    return pathToFileURL(createRequire(path.join(root, "package.json")).resolve("typescript")).href;
+    return pathToFileURL(createRequire(path.join(root, "package.json")).resolve(NEXT_SWC)).href;
   } catch {
-    return undefined;
+    throw new Error(
+      `${PREFIX} withComvi: cannot find Next's compiler (${NEXT_SWC}) from ${root}: the routing file is compiled with the \`next\` the app installs.`,
+    );
   }
 }
 
@@ -118,23 +136,61 @@ interface Evaluated {
   deps: string[];
 }
 
+/** What the child writes: the routing (`null`: no export), or the error that stopped it. */
+type ChildResult =
+  { routing: RoutingJson | null } | { error: { name: string; code?: string; message: string } };
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*m/g;
+
 /**
- * The routing file's `routing` export, evaluated in a child Node process. The result comes back
- * in a file of its own, so the routing module's output (a `console.log`) never reaches it.
+ * Why the routing file did not evaluate, for the error message: the error's own first lines
+ * (`TypeError: …`, Node's `Cannot find module …`, the compiler's first diagnostic), and the hint
+ * about path aliases only for a package Node cannot find (an alias of tsconfig.json,
+ * `@/config`, reads as one).
+ */
+function causeOf(error: { name: string; code?: string; message: string }): string {
+  const lines = error.message.replace(ANSI, "").split("\n");
+  const first = lines.filter((line) => line.trim()).slice(0, 6);
+  const head = `${error.name}${error.code ? ` [${error.code}]` : ""}: ${first.join("\n")}`;
+  return error.code === "ERR_MODULE_NOT_FOUND" && error.message.startsWith("Cannot find package")
+    ? head +
+        "\nThe routing file runs in plain Node, where a path alias of tsconfig.json does not resolve: import @comvi/next and the app's own files by relative path."
+    : head;
+}
+
+/**
+ * The routing file's `routing` export, evaluated in a child Node process. The result (or the
+ * error that stopped it) comes back in a file of its own, so the routing module's output (a
+ * `console.log`) never reaches it.
  */
 function evaluate(root: string, file: string): Evaluated {
   const shown = path.relative(root, file) || file;
+  const swc = nextCompilerOf(root);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-routing-"));
   const result = path.join(dir, "result.json");
   const deps = path.join(dir, "deps.txt");
-  const ts = typescriptOf(root);
   const code =
     'import { register } from "node:module";' +
     'import { writeFileSync } from "node:fs";' +
-    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(HOOKS))}, { data: ${JSON.stringify({ ts, deps })} });` +
+    "let out;" +
+    "try {" +
+    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(HOOKS))}, { data: ${JSON.stringify({ swc, deps })} });` +
     `const m = await import(${JSON.stringify(pathToFileURL(file).href)});` +
     "const r = m.routing ?? m.default;" +
-    `writeFileSync(${JSON.stringify(result)}, JSON.stringify(r === undefined ? null : r));`;
+    "out = JSON.stringify({ routing: r === undefined ? null : r });" +
+    "} catch (e) {" +
+    "out = JSON.stringify({ error: { name: e?.name ?? 'Error', code: typeof e?.code === 'string' ? e.code : undefined, message: String(e?.message ?? e) } });" +
+    "}" +
+    `writeFileSync(${JSON.stringify(result)}, out);`;
+  const fail = (cause: string, error?: Error): never => {
+    throw Object.assign(
+      new Error(
+        `${PREFIX} withComvi: cannot evaluate ${shown} in Node to generate the browser's routing:\n${cause}`,
+      ),
+      { cause: error },
+    );
+  };
   try {
     fs.writeFileSync(deps, "");
     const child = spawnSync(
@@ -146,19 +202,18 @@ function evaluate(root: string, file: string): Evaluated {
         stdio: ["ignore", "inherit", "pipe"],
       },
     );
-    if (child.status !== 0 || child.error) {
-      const stderr = String(child.stderr ?? "").trim();
-      throw Object.assign(
-        new Error(
-          `${PREFIX} withComvi: cannot evaluate ${shown} in Node to generate the browser's routing. ` +
-            "The routing file must run in plain Node: it imports @comvi/next and the app's own files by relative path (no path alias)" +
-            (ts ? "." : "; a TypeScript routing file needs the app's `typescript` package.") +
-            (stderr ? `\n${stderr.split("\n").slice(-8).join("\n")}` : ""),
-        ),
-        { cause: child.error },
-      );
+    if (child.error) fail(child.error.message, child.error);
+    if (child.status !== 0 || !fs.existsSync(result)) {
+      // the child stopped before it wrote a result: the error lines of its output, no stack frames
+      const stderr = String(child.stderr ?? "")
+        .replace(ANSI, "")
+        .split("\n")
+        .filter((line) => line.trim() && !/^\s+at /.test(line));
+      fail(stderr.slice(0, 8).join("\n") || `the process exited with ${child.status}`);
     }
-    const routing = JSON.parse(fs.readFileSync(result, "utf8")) as RoutingJson | null;
+    const out = JSON.parse(fs.readFileSync(result, "utf8")) as ChildResult;
+    if ("error" in out) return fail(causeOf(out.error));
+    const routing = out.routing;
     if (!routing || !Array.isArray(routing.locales))
       throw new Error(
         `${PREFIX} withComvi: ${shown} exports no routing: \`export const routing = defineRouting({ ... })\``,

@@ -47,7 +47,8 @@ export function defineRouting<const C extends RoutingConfig>(
  * Type guard to check if a string is a valid locale.
  *
  * Use this in layouts/pages to validate the locale parameter and get proper
- * TypeScript narrowing.
+ * TypeScript narrowing. It takes a value as a page has it: a param (`string | undefined`) or
+ * `searchParams.get()` (`string | null`); `null` and `undefined` are not locales.
  *
  * @example
  * ```typescript
@@ -67,7 +68,10 @@ export function defineRouting<const C extends RoutingConfig>(
  * }
  * ```
  */
-export function hasLocale<T extends string>(locales: readonly T[], locale: string): locale is T {
+export function hasLocale<T extends string>(
+  locales: readonly T[],
+  locale: string | null | undefined,
+): locale is T {
   return locales.includes(locale as T);
 }
 

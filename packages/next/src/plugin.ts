@@ -32,9 +32,9 @@ export interface WithComviOptions {
    * `@comvi/next/navigation` reads its routing in the browser from the module generated from it
    * in `.comvi/` by `next dev` (regenerated on every change of the routing file or a local file
    * it imports) and `next build`; `next start` and the other phases read nothing. It is
-   * evaluated in plain Node, its TypeScript compiled with the app's `typescript`: it imports
-   * `@comvi/next` and the app's own files by relative path (no path alias). It may read
-   * `process.env`: the values when `next build` (or `next dev`) starts.
+   * evaluated in plain Node, its TypeScript compiled with Next's own compiler (any `typescript`
+   * major, or none): it imports `@comvi/next` and the app's own files by relative path (no path
+   * alias). It may read `process.env`: the values when `next build` (or `next dev`) starts.
    * @default "i18n/routing.ts", else "src/i18n/routing.ts" (none: no routing is generated)
    */
   routing?: string;
