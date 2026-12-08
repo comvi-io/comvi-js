@@ -355,7 +355,7 @@ const prodCore = () => {
   if (warnedProd) return;
   warnedProd = true;
   console.warn(
-    `[${named(B)}] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add \`ssr: { noExternal: [/^@comvi\\//] }\` to vite.config, or the comviTypes() plugin of @comvi/vite-plugin`,
+    `[${named(B)}] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add \`ssr: { noExternal: [/^@comvi\\//] }\` to vite.config, or on Vite 6 or later the comviTypes() plugin of @comvi/vite-plugin`,
   );
 };
 

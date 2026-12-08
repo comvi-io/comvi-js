@@ -108,10 +108,8 @@ the packages Vite leaves to Node: any other package of your app that ships a `de
 loads that build on the dev server too. `vite build` and `vite preview` are unchanged. On Vite 5
 the plugin generates the types and leaves the dev server as it is.
 
-If your config lists a `@comvi/*` package in `ssr.external`, the plugin keeps your choice and
-changes nothing for that server. Without the plugin (or on Vite 5), most dev servers load the
-production core for a server render, which reports nothing: add
-`ssr: { noExternal: [/^@comvi\//] }` to `vite.config`.
+Without the plugin (or on Vite 5), most dev servers load the production core for a server
+render, which reports nothing: add `ssr: { noExternal: [/^@comvi\//] }` to `vite.config`.
 
 A package of your own that imports `@comvi/core` and is left to Node (a shared wrapper, say) gets
 the production core while your app gets the development one, and reading one copy's instance

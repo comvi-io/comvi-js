@@ -16,6 +16,7 @@ import {
   defaultExternalConditions,
   resolveConfig,
   type InlineConfig,
+  type Plugin,
   type ViteDevServer,
 } from "vite";
 import { generate, serializeWireSchema, LocalSource } from "@comvi/typegen";
@@ -401,14 +402,25 @@ describe(
       expect(config.environments.ssr.resolve.noExternal).toEqual([]);
     });
 
-    it("an app that lists a Comvi package as external keeps its choice, conditions included", async () => {
+    it("the same development build whichever plugin comes first, a framework's that lists the package as external or this one", async () => {
       const root = app();
+      dual(root, "@comvi/dual");
       vi.spyOn(console, "info").mockImplementation(() => {});
-      const chose = await server(root, { ssr: { external: ["@comvi/core"] } });
-      expect(chose.environments.ssr.config.resolve.externalConditions).toEqual([
-        ...defaultExternalConditions,
-      ]);
-      expect(chose.environments.ssr.config.resolve.noExternal).toEqual([]);
+      // What vite-plugin-svelte does in dev: enforce and config hook both "pre", the core of a
+      // binding listed in `ssr.external`.
+      const framework: Plugin = {
+        name: "framework",
+        enforce: "pre",
+        config: { order: "pre", handler: () => ({ ssr: { external: ["@comvi/dual"] } }) },
+      };
+      for (const plugins of [
+        [framework, comviTypes(PLUGIN)],
+        [comviTypes(PLUGIN), framework],
+      ]) {
+        const s = await server(root, { plugins });
+        expect((await s.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+        await s.close();
+      }
     });
   },
 );
@@ -500,12 +512,6 @@ describe(
       expect(said).toContain(
         "two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal)",
       );
-    });
-
-    it("with @comvi/core listed as external by the app: the plugin keeps that, one copy", () => {
-      const root = app();
-      wrapped(root);
-      expect(twoCopies(root, { ssr: { external: ["@comvi/core"] } })).toBe("one copy");
     });
 
     it("with the wrapper in ssr.noExternal, as the message says: one copy", () => {

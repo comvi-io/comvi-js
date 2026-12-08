@@ -31,7 +31,7 @@ describe("server render on the production core, binding in development", () => {
     const said = warn.mock.calls.filter(([m]) => String(m).includes("production build"));
     expect(said).toEqual([
       [
-        "[@comvi/svelte] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add `ssr: { noExternal: [/^@comvi\\//] }` to vite.config, or the comviTypes() plugin of @comvi/vite-plugin",
+        "[@comvi/svelte] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add `ssr: { noExternal: [/^@comvi\\//] }` to vite.config, or on Vite 6 or later the comviTypes() plugin of @comvi/vite-plugin",
       ],
     ]);
   });
