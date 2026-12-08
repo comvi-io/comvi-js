@@ -129,7 +129,7 @@ describe("ISOLATED-world bridge page-event relay", () => {
     expect(relayed().map((message) => message.type)).toEqual(["COMVI_DETECTED", "COMVI_DETECTED"]);
   });
 
-  // D4 and the removed instance id: a page that still sends them gets nothing past the bridge.
+  // Context collection is off and there is no instance id: a page that still sends them gets nothing past the bridge.
   it("relays a success without the collectContext claim or instance id the page attached", () => {
     dispatch("comvi-extension:activated", {
       success: true,

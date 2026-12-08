@@ -46,7 +46,7 @@ describe("machine-readable discovery contract", () => {
     expect(handle["load(version?)"]).toContain("the exact version it passes");
   });
 
-  // Owner decision D1 (lot 8): protocol 2 only, the 0.7 consumers' hook is not part of it.
+  // Protocol 2 only: the 0.7 consumers' hook is not part of it.
   it("pairs the extension with core 0.8 and protocol 2 only", () => {
     const pairing = discovery.versionPairing as Record<string, string>;
     expect(Object.keys(pairing).sort()).toEqual([

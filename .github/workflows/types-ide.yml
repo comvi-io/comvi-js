@@ -1,6 +1,6 @@
 name: Types IDE bench
 
-# The tsserver bench of the typed t() (reference-i18n R3-19, scripts/types-bench/ide.mjs).
+# The tsserver bench of the typed t() (scripts/types-bench/ide.mjs).
 # It runs only when what it measures can change: core's types, the typegen emitter, the
 # bench itself, or the TypeScript version (package.json / pnpm-lock.yaml).
 on:

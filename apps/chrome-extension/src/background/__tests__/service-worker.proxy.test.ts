@@ -54,7 +54,7 @@ describe("proxy authorization", () => {
     expect(result.networkError).toMatch(/telemetry is disabled/);
   });
 
-  // Context collection is OFF in lot 8 (owner decision D4). The activation
+  // Context collection is off. The activation
   // result is page-authored (MAIN world): a forged one claiming collection is
   // on must open nothing, and no request may reach the network.
   it.each([

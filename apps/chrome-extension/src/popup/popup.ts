@@ -26,7 +26,7 @@ declare const __COMVI_EDITOR_VERSION__: string;
 
 // The remedies name no host. One reported by the page is never shown, because
 // a forged one would tell the user to allow an attacker's domain, and the
-// package names no script host of its own (MV3 remote-code review): the docs
+// package names no script host of its own (Manifest V3 forbids remote code): the docs
 // page the CSP remedy points to names it.
 const SDK_REQUIREMENT =
   "In-context editing needs @comvi/core 0.8 or newer with plugins: [devtools()] on the i18n instance. Upgrade the site's Comvi packages, then reload this page.";
