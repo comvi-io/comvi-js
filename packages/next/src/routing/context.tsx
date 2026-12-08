@@ -5,7 +5,7 @@ import {
   extractLocaleFromPath,
   normalizeLocaleCookie,
   prefixAt,
-  stripLocalePrefix,
+  splitLocalePrefix,
 } from "@comvi/locale-routing";
 import type {
   LocaleParamsValue,
@@ -246,23 +246,34 @@ function canonicalReplace(
   pathname: string,
 ): void {
   const { locales, localePrefixes } = routing;
-  const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
-  if (
-    pathLocale === undefined ||
-    prefixAt(routing, pathLocale, dest ? dest.destOf(pathLocale, 0) : undefined) !== 0
-  )
-    return;
-  const stripped = stripLocalePrefix(pathname, locales, localePrefixes);
-  // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
-  canonical = { from: pathname, to: stripped };
-  window.history.replaceState(
-    null,
-    "",
+  // the one prefix parse: a prefix only at the very start (`//en/about` has none)
+  const { locale, rest } = splitLocalePrefix(pathname, locales, localePrefixes);
+  const to = locale && dest?.destOf(locale, 0);
+  // a locale whose URLs live on another domain keeps its prefix on this host
+  if (!locale || (to && to.o) || prefixAt(routing, locale, to || undefined) !== 0) return;
+  // `//` collapsed, as the middleware does: `/en//about` would otherwise become `//about`, which
+  // the History API reads as a host
+  const stripped = rest.replace(/\/{2,}/g, "/");
+  const target =
     // the base path's root as the middleware writes it: `/shop/` where the landed URL kept its
     // trailing slash (`trailingSlash: true`), `/shop` where it did not
     (base && stripped === "/" && !pathname.endsWith("/") ? base : base + stripped) +
-      location.search +
-      location.hash,
+    location.search +
+    location.hash;
+  // only a path on this origin, never one the URL parser reads as a host (`//…`, `/\…`)
+  if (/^\/[/\\]/.test(target) || new URL(target, location.href).origin !== location.origin) return;
+  // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
+  canonical = { from: pathname, to: stripped };
+  const state = history.state as Record<string, unknown> | null;
+  window.history.replaceState(
+    // the entry's own state (an app's modal, its scroll position) stays, without Next's fields:
+    // Next's History API takes a call with its markers (`__NA`, `_N`) for its own and skips the
+    // URL sync, and it copies its fields (the markers, the tree) from the entry itself.
+    state && typeof state == "object"
+      ? (({ __NA: _a, _N: _n, __PRIVATE_NEXTJS_INTERNALS_TREE: _t, ...own }) => own)(state)
+      : state,
+    "",
+    target,
   );
 }
 
