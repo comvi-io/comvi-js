@@ -380,6 +380,71 @@ describe("withComvi(): the app's TypeScript", () => {
     );
   });
 
+  it("a .cts routing file is CommonJS (`exports.routing`), its types stripped", async () => {
+    const root = project({
+      "i18n/routing.cts":
+        'const locales: string[] = ["en", "uk"];\nexports.routing = { locales };\n',
+    });
+
+    const config = await load(BUILD, {}, { routing: "./i18n/routing.cts" });
+
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
+  });
+
+  it.each([".mtsx", ".ctsx"])(
+    "a %s file is no extension Next's compiler is given: Node's own unknown-extension error",
+    async (ext) => {
+      project({
+        "i18n/routing.ts": `import { locales } from "./locales${ext}";\nexport const routing = { locales };\n`,
+        [`i18n/locales${ext}`]: 'export const locales: string[] = ["en"];\n',
+      });
+
+      const error = await rejection(BUILD);
+
+      expect(error?.message.split("\n")[1]).toMatch(/^TypeError \[ERR_UNKNOWN_FILE_EXTENSION\]/);
+    },
+  );
+
+  it("a JavaScript routing file that imports a local TypeScript file → the TypeScript file is compiled", async () => {
+    const root = project({
+      "i18n/routing.js": 'import { base } from "./base";\nexport const routing = { ...base };\n',
+      "i18n/base.ts": 'export const base: { locales: string[] } = { locales: ["en"] };\n',
+    });
+
+    const config = await load(BUILD, {}, { routing: "./i18n/routing.js" });
+
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+  });
+
+  // A module that leaves a live handle (a timer) must not keep the evaluating process alive:
+  // the handle here exits the process with 42 after 30 s, a backstop that only an evaluator
+  // that stays alive after writing its result ever reaches (`spawnSync` blocks this thread,
+  // so no test timeout could stop it).
+  const HANDLE = "setTimeout(() => process.exit(42), 30_000);\n";
+  it.each([
+    [
+      "a module that throws",
+      'import "./handle";\nexport const routing = { locales: ["en"] };\n',
+      HANDLE + 'throw new Error("the handle stays");\n',
+      (error: Error | undefined) =>
+        expect(error?.message.split("\n")[1]).toBe("Error: the handle stays"),
+    ],
+    [
+      "a routing that evaluates",
+      'import "./handle";\nexport const routing = { locales: ["en"] };\n',
+      HANDLE,
+      (error: Error | undefined) => expect(error).toBeUndefined(),
+    ],
+  ])(
+    "%s, with a timer still referenced → the evaluator exits once it wrote its result",
+    async (_, routing, handle, check) => {
+      project({ "i18n/routing.ts": routing, "i18n/handle.ts": handle });
+
+      check(await rejection(BUILD));
+    },
+    60_000,
+  );
+
   it("a syntax error: the message gives the compiler's diagnostic, naming the file and the line", async () => {
     const root = project({ "i18n/routing.ts": 'export const routing = { locales: ["en" };\n' });
 

@@ -73,8 +73,9 @@ export function findRouting(root: string, option: string | undefined): string | 
  * `/index.ts`. `load`: the app's own TypeScript files are compiled with Next's own compiler
  * (SWC, the one `next.config.ts` is compiled with), so neither the app's `typescript` (whose
  * major 7 has no JavaScript compiler) nor Node's type stripping (which keeps an import used
- * only as a type without the `type` keyword, and rejects `enum`) is needed. The compiler is
- * loaded once, for the first TypeScript file: a JavaScript routing needs none. A compiler
+ * only as a type without the `type` keyword, and rejects `enum`) is needed. A `.cts` file is
+ * CommonJS: Node loads it (its type stripping), as it did before. The compiler is loaded once,
+ * for the first TypeScript file: a routing whose local imports are all JavaScript needs none. A compiler
  * error becomes a `SyntaxError` with the diagnostic (`  x Expected ',', got '}'` and the
  * excerpt), without its trailer. Every local file loaded is appended to the dependency list,
  * which `next dev` watches. Kept short: the hooks ship as a string the minifier cannot shrink.
@@ -87,7 +88,7 @@ if(typeof m?.loadBindings!="function"||typeof m?.transform!="function")f("SWC_AP
 export async function resolve(s,c,n){try{return await n(s,c)}catch(e){if(!/^\\.\\.?\\//.test(s))throw e;
 for(const x of[".ts",".tsx",".mts","/index.ts"])try{return await n(s+x,c)}catch{}throw e}}
 export async function load(l,c,n){if(!l.startsWith("file:")||l.includes("/node_modules/"))return n(l,c);
-const p=u(l);a(d.deps,p+"\\n");if(!/\\.[cm]?tsx?$/.test(p))return n(l,c);
+const p=u(l);a(d.deps,p+"\\n");if(!/\\.(m?ts|tsx)$/.test(p))return n(l,c);
 const{code}=await(await swc()).transform(r(p,"utf8"),{filename:p,swcrc:false,jsc:{parser:{syntax:"typescript",tsx:p.endsWith(".tsx")},target:"es2022",transform:{react:{runtime:"automatic"}}}})
 .catch(e=>{throw SyntaxError(String(e?.message??e).split("\\nCaused by:")[0].replace(/^\\s*x\\s+/,""))});
 return{format:"module",source:code,shortCircuit:true}}`;
@@ -201,7 +202,9 @@ function evaluate(root: string, file: string): Evaluated {
     "} catch (e) {" +
     "out = JSON.stringify({ error: { name: e?.name ?? 'Error', code: typeof e?.code === 'string' ? e.code : undefined, message: String(e?.message ?? e), stack: String(e?.stack ?? '') } });" +
     "}" +
-    `writeFileSync(${JSON.stringify(result)}, out);`;
+    `writeFileSync(${JSON.stringify(result)}, out);` +
+    // a handle the routing's modules left open (a timer, a watcher) must not keep it alive
+    "process.exit();";
   const fail = (cause: string, error?: Error): never => {
     throw Object.assign(
       new Error(

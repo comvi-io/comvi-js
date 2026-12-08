@@ -22,6 +22,9 @@ import { resetCommittedLocale } from "../src/routing/context";
 import type { RoutingConfig } from "../src/routing/types";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
+import { defineRouting } from "../src/routing/defineRouting";
+import { domains } from "../src/routing/domains";
+import { destProps } from "../src/server/destProps";
 
 const ROUTING: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
 
@@ -48,6 +51,85 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     const replaced = renderAt("/en", "en", ROUTING);
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/");
+  });
+
+  it("repeated slashes (/en//about) → collapsed as the middleware does: /about, never `//about` (a host)", () => {
+    const replaced = renderAt("/en//about?x=1", "en", ROUTING);
+
+    expect(replaced).toHaveBeenCalledWith(null, "", "/about?x=1");
+    expect(location.pathname).toBe("/about");
+  });
+
+  it("a leading double slash (//en/about): no prefix at the start, left alone", () => {
+    window.history.replaceState(null, "", "/");
+    // `//en/about` as a URL is a host: the browser's own path for it
+    const replaced = renderAt(`${location.origin}//en/about`, "en", ROUTING);
+
+    expect(location.pathname).toBe("//en/about");
+    expect(replaced).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // the URL parser turns `\` into `/` in an http(s) path: `/en//evil.com`
+    ["/en/\\evil.com", "/evil.com"],
+    // the segment that names this host stays a path segment
+    ["/en//localhost:3000/admin", "/localhost:3000/admin"],
+  ])("%s → %s, on this origin", (url, want) => {
+    const replaced = renderAt(url, "en", ROUTING);
+
+    expect(replaced).toHaveBeenCalledWith(null, "", want);
+    expect(location.href).toBe(`${location.origin}${want}`);
+  });
+
+  it("domains: a locale whose URLs live on another domain → its prefix stays on this host", () => {
+    const routing = defineRouting({
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      domains: [
+        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+        { domain: "b.test", defaultLocale: "de", locales: ["de"] },
+      ],
+      use: [domains()],
+    });
+    const props = destProps(routing, "b.test");
+    expect(props.dest!.t.en).toEqual({ d: "en", o: "https://a.test" });
+    window.history.replaceState(null, "", "/en/about");
+    const replaced = vi.spyOn(window.history, "replaceState");
+
+    render(
+      <I18nProvider payload={payloadFor("en")} {...props}>
+        <p>page</p>
+      </I18nProvider>,
+    );
+
+    expect(replaced).not.toHaveBeenCalled();
+  });
+
+  it("the entry's own state survives the replace, back and forward; Next's markers are left for Next's History API to copy", async () => {
+    // `__NA`/`_N` tell Next's patched replaceState the call is Next's own: it would skip the
+    // URL sync. Next copies its fields from the current entry itself.
+    window.history.replaceState({ modal: "open", __NA: true, _N: 1 }, "", "/en/about");
+    const replaced = vi.spyOn(window.history, "replaceState");
+    render(
+      <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
+        <p>page</p>
+      </I18nProvider>,
+    );
+
+    expect(replaced).toHaveBeenCalledWith({ modal: "open" }, "", "/about");
+    expect(history.state).toEqual({ modal: "open" });
+    const popped = () =>
+      new Promise<unknown>((resolve) =>
+        window.addEventListener("popstate", (e) => resolve(e.state), { once: true }),
+      );
+    window.history.pushState({ other: 1 }, "", "/contact");
+    const back = popped();
+    window.history.back();
+    expect(await back).toEqual({ modal: "open" });
+    expect(location.pathname).toBe("/about");
+    const forward = popped();
+    window.history.forward();
+    expect(await forward).toEqual({ other: 1 });
   });
 
   it("never, any locale's prefixed URL → replaced with the unprefixed one", () => {
