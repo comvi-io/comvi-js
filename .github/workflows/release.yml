@@ -17,8 +17,8 @@ on:
       - main
 
 # One group per ref and path (GA, or that rc number). The promote jobs also
-# share one job-level group, `release-promote`, across every ref and rc: a
-# promote waiting for approval holds it, and any other promote waits.
+# share one job-level group, `release-promote`, across every ref and rc, so
+# two promotes do not run at once.
 concurrency:
   group: release-${{ github.ref }}-${{ inputs.rc || 'ga' }}
   cancel-in-progress: false
@@ -298,7 +298,7 @@ jobs:
     timeout-minutes: 20
     # One promote at a time across every ref, rc and GA: two promotes moving
     # dist-tags at once could leave `next` or `latest` on either's versions.
-    # A promote waiting for approval holds this group.
+    # A newer pending promote can replace an older pending one: re-run it.
     concurrency:
       group: release-promote
       cancel-in-progress: false

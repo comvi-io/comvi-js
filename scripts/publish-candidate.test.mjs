@@ -393,7 +393,7 @@ if (command === "view" && rest[1] === "dist.integrity") {
   if (!state[name]?.versions.includes(version)) e404();
   process.stdout.write(JSON.stringify(version) + "\\n");
 } else if (command === "view" && rest[1] === "dist-tags") {
-  if (!state[rest[0]]) e404();
+  if (!state[rest[0]] || state[rest[0]].tagsGone) e404();
   process.stdout.write(JSON.stringify(state[rest[0]].tags) + "\\n");
 } else if (command === "view" && rest[1] === "dist.attestations") {
   const [name, version] = split(rest[0]);
@@ -435,7 +435,14 @@ if (command === "view" && rest[1] === "dist.integrity") {
   save();
   process.stdout.write("+" + rest[2] + ": " + rest[1] + "\\n");
 } else if (command === "dist-tag" && rest[0] === "rm") {
-  if (listed("FAKE_NPM_FAIL_RM").includes(rest[1])) e503();
+  if (listed("FAKE_NPM_FAIL_RM").includes(rest[1])) {
+    // A registry that then answers 404 for the package's dist-tags.
+    if (listed("FAKE_NPM_TAGS_404_AFTER_RM").includes(rest[1])) {
+      state[rest[1]].tagsGone = true;
+      save();
+    }
+    e503();
+  }
   if (!state[rest[1]]?.tags[rest[2]]) e404();
   delete state[rest[1]].tags[rest[2]];
   save();
@@ -638,6 +645,12 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
   const distTags = (p) => state()[`@comvi/${p}`].tags;
   /** The SRI integrity of the local candidate's tarball of `p`. */
   const integrity = (p) => sri(path.join(dir, `comvi-${p}-0.5.0.tgz`));
+  /** The sha1 hex (npm's `shasum`) of the local candidate's tarball of `p`. */
+  const shasum = (p) =>
+    crypto
+      .createHash("sha1")
+      .update(fs.readFileSync(path.join(dir, `comvi-${p}-0.5.0.tgz`)))
+      .digest("hex");
   /**
    * Put `p@0.5.0` on the fake registry with exactly `tags` added, holding the
    * bytes whose integrity is `bytes` (by default the local candidate's).
@@ -691,6 +704,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     npmCalls,
     repack,
     integrity,
+    shasum,
   };
 }
 
@@ -1884,7 +1898,7 @@ test("stageSummary: a complete stage gives the approve commands core first, how 
   // Only the stage this run did not make is UNVERIFIED, with what to check and what to do.
   assert.match(
     text,
-    /\*\*1 stage\(s\) UNVERIFIED\.\*\* .*`npm stage view <id>` .*exactly the shasum above\. If it differs, do not approve anything: reject that stage \(`npm stage reject <id>`\) and use 'Re-run failed jobs'\./,
+    /\*\*1 stage\(s\) UNVERIFIED\.\*\* .*`npm stage view <id>` .*exactly the shasum above and the tag `release-abc`\. If either differs, do not approve anything: reject that stage \(`npm stage reject <id>`\), then re-run this stage job itself \('Re-run job' on it/,
   );
   assert.match(text, /^ {3}- `@comvi\/react@0\.8\.0`: shasum `e0e0`$/m);
   assert.doesNotMatch(text, /- `@comvi\/core@0\.8\.0`: shasum/);
@@ -1895,7 +1909,7 @@ test("stageSummary: a complete stage gives the approve commands core first, how 
   );
   const approve = text.indexOf(`npm stage approve ${ID}   # @comvi/core@0.8.0`);
   const react = text.indexOf(
-    "npm stage approve <id>   # @comvi/react@0.8.0: UNVERIFIED, check its shasum first (above)",
+    "npm stage approve <id>   # @comvi/react@0.8.0: UNVERIFIED, check its shasum and tag first (above)",
   );
   assert.ok(approve > 0 && react > approve, text);
   assert.doesNotMatch(text, /# @comvi\/next/);
@@ -1974,8 +1988,11 @@ test("stage: on attempt 1 a version another run staged is a hard failure; the re
   assert.equal(rerun.status, 0, rerun.log);
   assert.match(
     rerun.summary,
-    /\| `@comvi\/core@0\.5\.0` \| UNVERIFIED: npm already holds a stage of this version[^|]*\| - \| `[0-9a-f]{40}` \|/,
+    new RegExp(
+      `\\| \`@comvi/core@0\\.5\\.0\` \\| UNVERIFIED: npm already holds a stage of this version[^|]*\\| - \\| \`${ws2.shasum("core")}\` \\|`,
+    ),
   );
+  assert.ok(rerun.summary.includes(`- \`@comvi/core@0.5.0\`: shasum \`${ws2.shasum("core")}\``));
   assert.match(rerun.summary, /\*\*1 stage\(s\) UNVERIFIED\.\*\*/);
   assert.match(rerun.summary, /\| `@comvi\/react@0\.5\.0` \| staged \| `[0-9a-f-]{36}` \|/);
   assert.match(rerun.summary, /npm stage approve [0-9a-f-]{36} {3}# @comvi\/react@0\.5\.0/);
@@ -2033,6 +2050,21 @@ test("promote: a staging tag npm will not remove fails the run after `latest` mo
   assert.doesNotMatch(calls, /^dist-tag add/m);
   assert.deepEqual(calls.match(/^dist-tag rm .*$/gm), [`dist-tag rm @comvi/react ${ws.staging}`]);
   assert.equal(ws.remoteTags()["v0.5.0"], ws.head);
+});
+
+test("promote: a failed staging-tag removal whose re-read gets a 404 counts the tag as still there — exit 1, no published output", (t) => {
+  const ws = releaseWorkspace(t);
+  assert.equal(ws.stage({ attempt: 1 }).status, 0);
+  ws.approve();
+  const result = ws.promote({
+    attempt: 1,
+    failRm: ["@comvi/react"],
+    env: { FAKE_NPM_TAGS_404_AFTER_RM: "@comvi/react" },
+  });
+  assert.equal(result.status, 1, result.log);
+  assert.equal(result.outputs.published, "false");
+  assert.match(result.log, new RegExp(`${ws.staging} NOT removed`));
+  assert.match(result.stderr, /staging dist-tags are still on npm: @comvi\/react /);
 });
 
 test("promote: on attempt 1 it promotes and git-tags versions npm shows untagged (they are this run's approved stages)", (t) => {

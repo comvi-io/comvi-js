@@ -461,7 +461,7 @@ test("the GitHub Release is created by the GA promote job, after a complete prom
   );
 });
 
-test("concurrency: one group per ref and per path (GA, or that rc number), never cancelled", () => {
+test("concurrency: one group per ref and per path (GA, or that rc number), with cancel-in-progress: false", () => {
   // `inputs.rc` exists on workflow_dispatch only; a push is the GA path.
   assert.match(workflow, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}rc:\n/m);
   assert.match(
@@ -470,7 +470,7 @@ test("concurrency: one group per ref and per path (GA, or that rc number), never
   );
 });
 
-test("concurrency: rc-promote and promote share one job-level group across every ref and rc number, never cancelled", () => {
+test("concurrency: rc-promote and promote set one job-level group across every ref and rc number, with cancel-in-progress: false", () => {
   // Two promotes moving dist-tags at once (an rc on a branch, GA on main) could
   // leave `next` or `latest` on either's versions.
   for (const name of ["rc-promote", "promote"])

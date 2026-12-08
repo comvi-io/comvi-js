@@ -198,9 +198,11 @@ A dispatch that leaves `rc` empty is the GA path, and it is refused on every ref
          read a stage back, so it cannot tell its own stage from another run's. On a first
          attempt the same answer fails the job: another run's stage holds that version.
       3. For every UNVERIFIED row, find the stage with `npm stage list <name>` or
-         `npm stage view <id>` and check that npm shows exactly the shasum in the summary. If it
-         differs, approve nothing: reject that stage (`npm stage reject <id>`) and use "Re-run
-         failed jobs". Optional for the other rows: `npm stage download <id>` fetches a staged
+         `npm stage view <id>` and check that npm shows exactly the shasum in the summary and
+         this run's `release-…` tag. If either differs, approve nothing: reject that stage
+         (`npm stage reject <id>`), then use "Re-run job" on the `stage` job itself. "Re-run
+         failed jobs" skips a green `stage`; re-running that one job reuses the original pack.
+         Optional for the other rows: `npm stage download <id>` fetches a staged
          tarball, whose sha512 must be the integrity in the summary.
       4. Approve the stages on npm, `@comvi/core` first, then the others: on npmjs.com in each
          package's Staged Packages tab, or with `npm stage approve <id>` (2FA). The summary
@@ -215,18 +217,27 @@ A dispatch that leaves `rc` empty is the GA path, and it is refused on every ref
 
 - [ ] **Promote within 30 days.** The candidate artifact, which `promote` downloads, is kept for
       30 days. After that, if nothing is approved on npm yet, reject every stage and start a
-      fresh release. If the stages are already approved on npm, a fresh run packs new bytes:
-      follow the byte-compare recovery under "A partial train can only be finished by a candidate
-      with the same bytes" in "Known release-tooling gaps" below.
+      fresh release. If only some stages are approved, a fresh run packs new bytes: follow the
+      byte-compare recovery under "A partial train can only be finished by a candidate with the
+      same bytes" in "Known release-tooling gaps" below. If every stage is approved (every version
+      is public), a fresh run finds nothing pending and skips promotion. Promote by hand:
+
+      1. Compare the bytes as in that recovery's step 1.
+      2. For each package, `@comvi/core` first: `npm dist-tag add <name>@<version> latest`
+         (`next` for an rc), then `npm dist-tag rm <name> release-…`.
+      3. GA only: push the package git tags and `v<version>` at the release commit, then create
+         the GitHub Release by hand, or by running `.github/scripts/create-combined-release.mjs`
+         with the env of the release step.
+
 - [ ] **One promote at a time.** `rc-promote` and `promote` share the job-level concurrency group
-      `release-promote` across every ref and rc number. A promote waiting for its approval holds
-      the group, so any other promote waits behind it until you approve or reject it. GitHub
-      keeps at most one pending job per group, so a further promote can cancel one that is still
-      pending; that run then needs "Re-run failed jobs". The run's own group
-      (`release-<ref>-<rc number or ga>`) is held too while its promote waits, so the next push
-      to `main` queues behind a GA promote that waits for approval.
+      `release-promote` across every ref and rc number, so two promotes do not run at once.
+      GitHub keeps at most one running and one pending job per group: a newer pending promote
+      can replace an older pending one, which is then cancelled. GitHub does not document
+      whether a job waiting for environment approval holds the group. If a promote is
+      cancelled, re-run it ("Re-run failed jobs").
 - [ ] **A staging tag npm will not remove** (a failed `npm dist-tag rm release-*` that npm still
-      shows) fails `promote` after `latest` moved: exit 1, `published=false`, and no GitHub
+      shows, or whose tags npm cannot read back) fails `promote` after `latest` moved: exit 1,
+      `published=false`, and no GitHub
       Release. "Re-run failed jobs" on `promote` removes it, moves nothing twice and then creates
       the Release.
 - [ ] **The first real run:** if a package is re-staged on "Re-run failed jobs", check in the log

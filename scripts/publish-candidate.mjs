@@ -314,7 +314,7 @@ export function stageSummary(rows, { staging, tag, dryRun }) {
     const ids = (row) =>
       row.stageId
         ? `    npm stage approve ${row.stageId}   # ${row.name}@${row.version}`
-        : `    npm stage approve <id>   # ${row.name}@${row.version}: UNVERIFIED, check its shasum first (above)`;
+        : `    npm stage approve <id>   # ${row.name}@${row.version}: UNVERIFIED, check its shasum and tag first (above)`;
     const unverified = staged.filter((row) => row.state === "earlier");
     lines.push(
       "Nothing is public yet. To release:",
@@ -327,8 +327,10 @@ export function stageSummary(rows, { staging, tag, dryRun }) {
             `**${unverified.length} stage(s) UNVERIFIED.** CI cannot read stages back, so a stage ` +
               "this run did not make here may be another run's, with other bytes. Before approving, " +
               "find each one's id with `npm stage list <name>` or `npm stage view <id>` and check " +
-              "that npm shows exactly the shasum above. If it differs, do not approve anything: " +
-              "reject that stage (`npm stage reject <id>`) and use 'Re-run failed jobs'.",
+              `that npm shows exactly the shasum above and the tag \`${staging}\`. If either ` +
+              "differs, do not approve anything: reject that stage (`npm stage reject <id>`), then " +
+              "re-run this stage job itself ('Re-run job' on it: 'Re-run failed jobs' skips a " +
+              "green job), which stages the same pack again.",
             ...unverified.map(
               (row) => `   - \`${row.name}@${row.version}\`: shasum \`${row.shasum}\``,
             ),
@@ -1304,9 +1306,12 @@ function promote(options) {
           if (rm.status === 0) continue;
           // A failed removal may still have happened: ask npm. A staging tag
           // left on the candidate fails the run, so a re-run finishes it.
+          // A failed read, a 404 or no tags at all is no answer (a published
+          // package always has a dist-tag): count the tag as still there.
           let after;
           try {
-            after = askAgain(() => distTagsOf(row))[tag];
+            const tags = askAgain(() => distTagsOf(row));
+            after = Object.keys(tags).length === 0 ? row.version : tags[tag];
           } catch {
             after = row.version;
           }
