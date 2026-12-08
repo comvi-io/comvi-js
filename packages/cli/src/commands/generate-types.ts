@@ -127,17 +127,24 @@ const shown = (file: string) => path.relative(process.cwd(), path.resolve(file))
  * The arguments that update the file: this run's root options that change what is read
  * (`--dotenv` names the file the key and project come from) and its typegen flags.
  */
-function updateArgs(options: GenerateOptions, flags: TypegenFlags, root?: Command): string[] {
+function updateArgs(flags: TypegenFlags, root?: Command): string[] {
   const args: string[] = [];
+  // Values as given; one that starts with `-` stays attached (`--out=-x`), or the parser
+  // would read it as flags.
+  const option = (name: string, value: string | undefined, short = name) => {
+    if (value === undefined) return;
+    args.push(...(value.startsWith("-") ? [`${name}=${value}`] : [short, value]));
+  };
   if (root?.getOptionValueSource("dotenv") === "cli") {
     const dotenv = root.opts<{ dotenv?: string | false }>().dotenv;
-    args.push(...(typeof dotenv === "string" ? ["--dotenv", dotenv] : ["--no-dotenv"]));
+    if (typeof dotenv === "string") option("--dotenv", dotenv);
+    else args.push("--no-dotenv");
   }
   args.push("typegen");
-  if (typeof options.from === "string") args.push("--from", shown(options.from));
-  if (flags.sourceLocale !== undefined) args.push("--source-locale", flags.sourceLocale);
-  if (flags.out !== undefined) args.push("--out", flags.out);
-  if (flags.config !== undefined) args.push("-c", flags.config);
+  option("--from", flags.from);
+  option("--source-locale", flags.sourceLocale);
+  option("--out", flags.out);
+  option("--config", flags.config, "-c");
   return args;
 }
 
@@ -176,7 +183,7 @@ async function runOnce(
     console.error(
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
-    console.error(`  ${updateHint(updateArgs(options, flags, root))}`);
+    console.error(`  ${updateHint(updateArgs(flags, root))}`);
     await exitFlushed(EXIT_FAILURE);
   }
   console.log(

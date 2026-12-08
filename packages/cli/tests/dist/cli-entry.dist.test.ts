@@ -197,43 +197,65 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
   });
 
   // The `typegen --check` hint is pasted into a shell: the shell must hand the CLI the values
-  // this run was given, global options included (`--dotenv` picks the platform project).
+  // this run was given, global options included (`--dotenv` picks the platform project), each
+  // as written (`--from .` stays `.`) and never read as a flag (`./-locales` keeps its `./`; a
+  // value given as `--out=-x` stays attached).
+  const quoted = "it's & $HOME `x`";
   it.each([
-    ["--dotenv with a space", ["--dotenv", ".env staging"]],
-    ["--no-dotenv", ["--no-dotenv"]],
-  ])(
-    "the typegen --check hint, run by sh, repeats this run's argv (%s)",
-    async (_label, global) => {
-      const dir = await makeTempDir("comvi-hint");
-      await fs.writeFile(
-        join(dir, "package.json"),
-        JSON.stringify({ name: "app", dependencies: { "@comvi/core": "^0.8.0" } }),
-      );
-      await fs.writeFile(join(dir, ".env staging"), "COMVI_HINT_PROBE=1\n");
-      const from = "it's & $HOME `x`";
-      await fs.mkdir(join(dir, from));
-      await fs.writeFile(join(dir, from, "en.json"), JSON.stringify({ a: "A" }));
-      const args = [...global, "typegen", "--from", from, "--out", "out dir/i18n.d.ts"];
-
-      const stale = runCli([...args, "--check"], { cwd: dir });
-      expect(stale.status, stale.stderr).toBe(1);
-      const hint = /To update, run: (.*)\n/.exec(stale.stderr)?.[1];
-      expect(hint, stale.stderr).toMatch(/^comvi /);
-
-      const shell = (prelude: string) =>
-        spawnSync("/bin/sh", ["-c", `${prelude}\n${hint}`, "sh", process.execPath, BIN], {
-          cwd: dir,
-          encoding: "utf8",
-          timeout: 30_000,
-        });
-      const argv = shell(`comvi() { for a in "$@"; do printf '%s\\0' "$a"; done; }`);
-      expect(argv.stdout.split("\0").slice(0, -1)).toEqual(args);
-
-      const ran = shell(`node="$1"; bin="$2"; comvi() { "$node" "$bin" "$@"; }`);
-      expect(ran.status, ran.stderr).toBe(0);
-      expect(runCli([...args, "--check"], { cwd: dir }).status).toBe(0);
+    {
+      label: "--dotenv with a space",
+      args: ["--dotenv", ".env staging", "typegen", "--from", quoted, "--out", "out dir/i.d.ts"],
     },
-  );
+    {
+      label: "--no-dotenv",
+      args: ["--no-dotenv", "typegen", "--from", quoted, "--out", "out dir/i.d.ts"],
+    },
+    { label: "--from ./-locales", args: ["typegen", "--from", "./-locales"] },
+    {
+      label: "values that start with -",
+      args: [
+        "--dotenv=-env",
+        "typegen",
+        "--from=-locales",
+        "--out=-i18n.d.ts",
+        "--config=-rc.json",
+      ],
+    },
+    { label: "--from . in the catalog folder", args: ["typegen", "--from", "."], cwd: "-locales" },
+  ])("the typegen --check hint, run by sh, repeats this run's argv ($label)", async (run) => {
+    const root = await makeTempDir("comvi-hint");
+    await fs.writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: "app", dependencies: { "@comvi/core": "^0.8.0" } }),
+    );
+    await fs.writeFile(join(root, ".env staging"), "COMVI_HINT_PROBE=1\n");
+    await fs.writeFile(join(root, "-rc.json"), "{}");
+    await fs.writeFile(join(root, "-env"), "COMVI_HINT_PROBE=1\n");
+    for (const folder of [quoted, "-locales"]) {
+      await fs.mkdir(join(root, folder));
+      await fs.writeFile(join(root, folder, "en.json"), JSON.stringify({ a: "A" }));
+    }
+    const dir = join(root, run.cwd ?? "");
+    const { args } = run;
+
+    const stale = runCli([...args, "--check"], { cwd: dir });
+    expect(stale.status, stale.stderr).toBe(1);
+    const hint = /To update, run: (.*)\n/.exec(stale.stderr)?.[1];
+    expect(hint, stale.stderr).toMatch(/^comvi /);
+
+    const shell = (prelude: string) =>
+      spawnSync("/bin/sh", ["-c", `${prelude}\n${hint}`, "sh", process.execPath, BIN], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+    const argv = shell(`comvi() { for a in "$@"; do printf '%s\\0' "$a"; done; }`);
+    expect(argv.stdout.split("\0").slice(0, -1)).toEqual(args);
+
+    const ran = shell(`node="$1"; bin="$2"; comvi() { "$node" "$bin" "$@"; }`);
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(runCli([...args, "--check"], { cwd: dir }).status).toBe(0);
+  });
 
   // The README snippet gate judges `comvi …` commands against flags it reads from this
   // package's source, without a build: what it reads is what --help lists.
