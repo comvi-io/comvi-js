@@ -1,6 +1,6 @@
 # Everything is passed to `createI18n()`; each concern is its own subpath
 
-Status: accepted · Date: 2026-11-25 · Rewritten for 0.8. It replaces the 0.5–0.7 record of
+Status: accepted for 0.8. It replaces the 0.5–0.7 record of
 `.use(installer)` as the composition verb, which 0.8 removed; that version is in git history.
 
 ## Context
@@ -32,7 +32,7 @@ formatter) or a plugin with a lifetime.
   semver guarantee.
 - **The bindings add rendering, not composition.** React, Svelte and Solid re-export the core's
   `createI18n`; Vue's `createI18n` returns the same instance with an `install()` for `app.use()`.
-- **One package per framework** (lot 0a, COM-220). A framework app installs its binding alone and
+- **One package per framework.** A framework app installs its binding alone and
   imports everything from the binding's root: each root re-exports the core's loaders (`cdn`,
   `api`, `createCatalogStore`), plugins (`detect`, `persist`, `devtools`), formatters, `negotiate`
   and the app-facing types, as the core's own functions (no copy; `sideEffects: false`, so what an

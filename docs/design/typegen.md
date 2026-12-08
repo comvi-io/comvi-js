@@ -1,6 +1,6 @@
 # One generator for typed translations
 
-**Status:** accepted, 28.10.2026 (0.8, lot 3: design rev 3 R3-18, R3-19).
+**Status:** accepted for 0.8.
 
 ## Context
 
@@ -50,11 +50,11 @@ loop in a dev server, one message for a broken catalog.
   nothing) is reported by
   the generator and by `comvi check` as core reports it; params after the failure point are
   unknown, and the platform's extractor, which reads on, can differ there.
-- A nested group is flat keys (`packages/core/src/flat.ts`, lot 6a D1), as the runtime reads it; a
+- A nested group is flat keys (`packages/core/src/flat.ts`), as the runtime reads it; a
   collision's later leaf and an invalid leaf are warned about and left out, as the runtime leaves them out.
 - `"ns:key"` keys, `strictParams` and the 0.7 extractor are gone. Every param a message uses is
   required in `t()`: `defaultParams` (and the generator option that made its names optional) was
-  removed from 0.8 (owner decision 2026-11-11).
+  removed from 0.8.
 
 ## Alternatives rejected
 

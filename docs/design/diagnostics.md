@@ -1,7 +1,6 @@
 # Read diagnostics: once per instance, and a successful fallback is not an error
 
-Status: accepted · Date: 2026-11-30 · Owner decision(s): 27.11.2026 (a fallback is not an error),
-29.11.2026 (read diagnostics once per instance), lot K1 (COM-219)
+Status: accepted for 0.8.
 
 ## Context
 

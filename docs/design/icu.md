@@ -1,6 +1,6 @@
 # One message syntax, built into the core: plural, select and selectordinal
 
-Status: accepted · Date: 2026-11-25 · Rewritten for 0.8. The 0.5–0.7 record ("ICU never enables
+Status: accepted for 0.8. The 0.5–0.7 record ("ICU never enables
 itself", `compiler: icuCompiler` from `@comvi/core/icu`) described an opt-in compiler that 0.8
 removed; that version is in git history.
 

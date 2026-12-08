@@ -1,9 +1,9 @@
 # Examples e2e: what a locale switch may show, and how the suite observes it
 
-Status: accepted · Date: 2026-10-04 · Amended 2026-11-25: the Consequences describe the 0.8
-adapters (the 0.7 fixes, `targetLocale` and the Svelte auto-init gate, are gone) · Owner decision(s): step r is a strict contract with no
-sub-frame exemption, the paint counter is diagnostics only, 04.10.2026; the unit of observation is
-one delivered batch of DOM mutations, no `EXPECTED_FAILURES` entry for a mixed state, 04.10.2026
+Status: accepted for 0.8. The Consequences describe the 0.8 adapters (the 0.7 fixes, `targetLocale`
+and the Svelte auto-init gate, are gone). Step r is a strict contract with no sub-frame exemption,
+the paint counter is diagnostics only, the unit of observation is one delivered batch of DOM
+mutations, and no `EXPECTED_FAILURES` entry covers a mixed state.
 
 ## Context
 
@@ -66,10 +66,10 @@ first run, on every machine.
 - **Judging every synchronous DOM operation.** Inside one batch the browser has not reached a
   checkpoint where anything observes the DOM, so an intermediate state there is not a state of the
   page.
-- **An `EXPECTED_FAILURES` entry per adapter until a later lot.** A release would have shipped a
+- **An `EXPECTED_FAILURES` entry per adapter indefinitely.** A release would have shipped a
   known mixed state behind a green run.
 
-## Addendum, 2026-10-05: a second namespace
+## Addendum: a second namespace
 
 The examples' second page renders a namespace of its own, `account`, that no `ns` list names. Four
 steps cover it, on the packed tarballs:
