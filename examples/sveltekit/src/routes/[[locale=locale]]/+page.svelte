@@ -1,6 +1,6 @@
 <script lang="ts">
   import { T, useI18n } from "@comvi/svelte";
-  import { localePath } from "../../lib/i18n";
+  import { localePath } from "../../lib/locales";
 
   const r = useI18n();
   const t = r.t;

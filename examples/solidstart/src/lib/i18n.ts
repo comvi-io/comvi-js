@@ -1,28 +1,20 @@
-import { createI18n, type I18n, type Loader } from "@comvi/solid";
+import { createI18n, persist, type I18n } from "@comvi/solid";
 import { getRequestEvent, isServer } from "solid-js/web";
 
 export const locales = ["en", "uk", "de", "ar"];
 export const fallbackLocale = "en";
 
-const bundled = {
-  en: () => import("../locales/en.json"),
-  uk: () => import("../locales/uk.json"),
-  de: () => import("../locales/de.json"),
-  ar: () => import("../locales/ar.json"),
-  "en:account": () => import("../locales/account/en.json"),
-  "uk:account": () => import("../locales/account/uk.json"),
-  "de:account": () => import("../locales/account/de.json"),
-  "ar:account": () => import("../locales/account/ar.json"),
+export const options = {
+  // A message the locale's catalog does not have shows in English.
+  fallbackLocale,
+  // The server and the browser format dates in one time zone.
+  timeZone: "UTC",
+  loader: async (locale: string, ns: string) =>
+    (ns === "default"
+      ? await import(`../locales/${locale}.json`)
+      : await import(`../locales/${ns}/${locale}.json`)
+    ).default,
 };
-
-const loader: Loader = async (locale, ns) => {
-  const load = bundled[(ns === "default" ? locale : `${locale}:${ns}`) as keyof typeof bundled];
-  if (!load) throw new Error(`No bundled catalog for ${locale}/${ns}`);
-  return (await load()).default;
-};
-
-// `timeZone`: the server and the browser format dates in one zone.
-const options = { fallbackLocale, timeZone: "UTC", loader };
 
 declare global {
   interface Window {
@@ -32,21 +24,13 @@ declare global {
 
 let browser: I18n | undefined;
 
-/**
- * This request's instance on the server, kept on the request event so two visitors in two
- * languages never share one. The browser has one: it starts from what the server handed over
- * (`entry-server.tsx`), so it renders the same text and fetches none of it. `locale` comes from
- * the route, whose `matchFilters` has checked it against `locales` (createI18n throws a
- * RangeError for what is not a tag).
- */
+// On the server, this request's instance, kept on the request event. In the browser, one
+// instance for the whole visit, started from what the server rendered.
 export function i18nFor(locale: string): I18n {
-  if (!isServer) return (browser ||= createI18n({ ...options, locale, ...window.__I18N__ }));
-  const { locals } = getRequestEvent()!;
-  return (locals.i18n ||= createI18n({ ...options, locale }));
+  if (isServer) return (getRequestEvent()!.locals.i18n ||= createI18n({ ...options, locale }));
+  return (browser ||= createI18n({ ...options, locale, ...window.__I18N__, plugins: [persist()] }));
 }
 
-/** English lives at `/`, every other locale under its own prefix. */
-export function localePath(locale: string, path = "/") {
-  if (locale === fallbackLocale) return path;
-  return path === "/" ? `/${locale}` : `/${locale}${path}`;
-}
+// ("uk", "/about") -> "/uk/about"; ("en", "/about") -> "/about"
+export const localePath = (locale: string, path: string) =>
+  locale === fallbackLocale ? path : `/${locale}${path === "/" ? "" : path}`;

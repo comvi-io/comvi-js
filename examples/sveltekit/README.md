@@ -1,22 +1,20 @@
 # Comvi i18n with SvelteKit
 
-A SvelteKit app that renders translated HTML on the server with [`@comvi/svelte`](https://comvi.io/docs/i18n) and keeps following the locale as you navigate. It is built on the [SvelteKit recipe](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart) from the docs. Where it differs:
-
-- a loader over bundled catalogs instead of `cdn()`;
-- four locales, with the hook writing `dir` as well as `lang`;
-- the language switcher and a second page, `/about`, in the root layout's routes.
+A SvelteKit app that renders translated HTML on the server with [`@comvi/svelte`](https://comvi.io/docs/i18n) and keeps following the locale as you navigate. It is the [SvelteKit guide](https://comvi.io/docs/i18n/guides/sveltekit) as an app, with four locales instead of two, `@sveltejs/adapter-node` instead of `adapter-auto`, and a counter, a `<T>` link and a second page to show plurals, markup and fallbacks.
 
 ## What it shows
 
-- **Locale in the URL**: `/` is English, `/uk`, `/de` and `/ar` are the others. The switcher is a set of links, so a reload or a shared link keeps the locale.
-- **One instance per request**: `src/hooks.server.ts` builds this request's instance, and the layout's `load` loads its catalogs and returns `handover()`, plain data, so two visitors in two languages never share one.
-- **`<html lang dir>` and `<title>` in the HTML**: the same hook writes the locale into `%lang%` and `%dir%` of `src/app.html` with `transformPageChunk`, and each page sets a translated `<title>` in `<svelte:head>`.
+- **Locale in the URL**: `/` is English, `/uk`, `/de` and `/ar` are the others. `[[locale=locale]]` with the matcher in `src/params.ts` accepts only these, so `/fr` is a 404.
+- **One instance per request**: the root layout's server `load` creates the request's instance and returns `handover()`, plain data, so two visitors in two languages never share one.
+- **`<html lang dir>` and `<title>` in the HTML**: `src/hooks.server.ts` writes the locale into `%lang%` and `%dir%` of `src/app.html`, and each page sets a translated `<title>`.
 - **No flash on hydration**: the browser's instance starts from that data, so the first paint is already translated.
-- **Client navigation**: a link to `/uk` hands the new data to the same instance, and `<html lang dir>` follows. Arabic turns the page right-to-left.
+- **Client navigation**: a link to `/uk` hands the new data to the same instance with `applyHandover()`, and `<html lang dir>` follows. Arabic turns the page right-to-left.
+- **Language switcher and alternate links**: `src/lib/Switcher.svelte` links each locale to the same page and keeps the query; the server HTML carries an `hreflang` link per locale.
+- **First visit to `/`**: the hook redirects to the locale in the `comvi_locale` cookie, which `persist()` writes on a switch, or else to the browser's language.
+- **A translated 404**: `/uk/missing` answers 404 in Ukrainian, from `src/routes/+error.svelte`.
 - **ICU plurals, `<T>` markup and fallback**: the counter, the documentation link, and an English sentence where Ukrainian has no translation.
-- **404** for an unknown first or second segment: `/xx`, `/xx/about`, `/en-US`, `/uk/xx`. `/about`, `/en` and `/en/about` are English.
 - **Typed keys**: `@comvi/vite-plugin` writes `src/types/i18n.d.ts` from the English catalogs, so `t()` rejects a key no catalog has and a call that leaves out a parameter its message uses.
-- **A failed load**: a client navigation whose catalog cannot be loaded keeps the page in its language and offers a Try again button, which asks the loader again.
+- **A failed load**: a switch whose catalog cannot be loaded keeps the page in its language and offers a Try again button; so does a page whose catalog failed on the server (`src/lib/LoadError.svelte`).
 
 ## Run it
 
@@ -29,11 +27,12 @@ npm run dev
 
 ## Where to look
 
-- `src/routes/+layout.server.ts`: the request-scoped instance and the payload.
+- `src/lib/locales.ts` and `src/lib/i18n.ts`: the locales, `localePath()` and the options both instances share.
+- `src/params.ts`: the `locale` matcher.
+- `src/routes/+layout.server.ts`: the request's instance and the data it hands over.
 - `src/routes/+layout.svelte`: the browser's instance, built once, and the `$effect.pre` that switches it on every navigation.
-- `src/hooks.server.ts`: writes the request's locale into `<html lang dir>` in `src/app.html`.
-- `src/lib/i18n.ts`: the locales and the catalog imports.
+- `src/hooks.server.ts`: the first-visit redirect and `<html lang dir>`.
 
 ## Connect your Comvi project
 
-The catalogs in `src/locales` are bundled and load through `loader()`. To read them from your Comvi project instead, return `cdn(cdnUrl)` from `@comvi/svelte` in `catalogLoader`, as the recipe does.
+The catalogs in `src/locales` load through the `loader` in `src/lib/i18n.ts`. To read them from your Comvi project instead, set `loader` to `cdn(cdnUrl)` from `@comvi/svelte`.

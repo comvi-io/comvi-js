@@ -973,10 +973,13 @@ test("RECIPE_VARIANTS match the committed sveltekit and solidstart examples, in 
       });
       // `failed` applies to the example as committed; run.mjs undoes it before `pressure`.
       const i18n = path.join(dir, "src", "lib", "i18n.ts");
-      const committed = fs.readFileSync(i18n, "utf8");
+      const committed = RECIPE_VARIANTS[kind].failed.edits.map(({ file }) => [
+        path.join(dir, file),
+        fs.readFileSync(path.join(dir, file), "utf8"),
+      ]);
       applyVariant(dir, RECIPE_VARIANTS[kind].failed);
       assert.match(fs.readFileSync(i18n, "utf8"), /locale === "uk"\) throw/);
-      fs.writeFileSync(i18n, committed);
+      for (const [file, source] of committed) fs.writeFileSync(file, source);
       applyVariant(dir, RECIPE_VARIANTS[kind].pressure);
       applyVariant(dir, RECIPE_VARIANTS[kind].shared);
       // The `shared` variant really is one module-level instance.

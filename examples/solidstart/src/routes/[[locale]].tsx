@@ -3,56 +3,50 @@ import { useLocation, useParams, type RouteDefinition } from "@solidjs/router";
 import { I18nProvider, useI18n } from "@comvi/solid";
 import { fallbackLocale, i18nFor, localePath, locales } from "~/lib/i18n";
 
-// A first segment outside `locales` falls through to [...404].tsx.
-export const route = {
-  matchFilters: { locale: locales },
-} satisfies RouteDefinition;
+// A first segment outside `locales` is no locale: /fr goes to the 404 page.
+export const route = { matchFilters: { locale: locales } } satisfies RouteDefinition;
 
 export default function LocaleLayout(props: ParentProps) {
   const params = useParams();
   const i18n = i18nFor(params.locale ?? fallbackLocale);
 
-  // A client navigation to /uk keeps the page on screen until uk's catalogs are in. The first
-  // render's locale is in place: a switch would ask again for what failed on the server. A
-  // later one switches even back to the locale on screen, over a switch still loading. This
-  // runs again only when the route's locale changes: after a failed /uk, /uk/about or the uk
-  // link again asks for nothing, and a switch away and back retries.
+  // A client navigation to another locale switches the instance.
   let routeLocale = i18n.locale;
-  // The locale whose switch failed in the browser, if any: the page stays in the language
-  // on screen, and calling setLocale() again asks the loader again.
-  const [failed, setFailed] = createSignal<string | null>(null);
+  const [failed, setFailed] = createSignal<string>();
   const switchTo = async (locale: string) => {
-    setFailed(null);
-    const failure = await i18n.setLocale((routeLocale = locale));
-    if (failure !== undefined) setFailed(locale);
+    setFailed(undefined);
+    routeLocale = locale;
+    if (await i18n.setLocale(locale)) setFailed(locale);
   };
   createEffect(() => {
     const locale = params.locale ?? fallbackLocale;
-    if (locale != routeLocale) switchTo(locale);
+    if (locale !== routeLocale) void switchTo(locale);
   });
 
   return (
     <I18nProvider i18n={i18n}>
-      <Shell failed={failed()} onRetry={switchTo}>
+      <Shell failed={failed()} retry={switchTo}>
         {props.children}
       </Shell>
     </I18nProvider>
   );
 }
 
-function Shell(props: ParentProps<{ failed: string | null; onRetry: (locale: string) => void }>) {
-  const { t, locale, dir } = useI18n();
+// Under the provider: locale() and dir() are reactive, i18n.locale is not.
+function Shell(props: ParentProps<{ failed?: string; retry: (locale: string) => void }>) {
+  const { t, locale, dir, isReady, isFetching, i18n } = useI18n();
   const params = useParams();
   const location = useLocation();
+  // False when this locale's catalog did not load and the English text shows.
+  const own = () => isReady() && i18n.has("app.title", { fallback: false });
+  // The path without its locale: "/uk/about" -> "/about".
+  const path = () =>
+    params.locale ? location.pathname.slice(params.locale.length + 1) || "/" : location.pathname;
 
   createEffect(() => {
     document.documentElement.lang = locale();
     document.documentElement.dir = dir();
   });
-
-  // This page's path without its locale prefix, for the switcher's links.
-  const path = () =>
-    (params.locale ? location.pathname.slice(params.locale.length + 1) : location.pathname) || "/";
 
   return (
     <main>
@@ -62,7 +56,8 @@ function Shell(props: ParentProps<{ failed: string | null; onRetry: (locale: str
           <For each={locales}>
             {(code) => (
               <a
-                href={localePath(code, path())}
+                href={localePath(code, path()) + location.search}
+                hreflang={code}
                 data-testid={`locale-${code}`}
                 aria-current={locale() === code ? "page" : undefined}
               >
@@ -73,14 +68,22 @@ function Shell(props: ParentProps<{ failed: string | null; onRetry: (locale: str
         </nav>
       </header>
       <Show when={props.failed}>
-        {(locale) => (
+        {(next) => (
           <p class="note" role="alert" data-testid="load-error">
             {t("app.load_failed")}{" "}
-            <button type="button" data-testid="load-retry" onClick={() => props.onRetry(locale())}>
+            <button type="button" data-testid="load-retry" onClick={() => props.retry(next())}>
               {t("app.retry")}
             </button>
           </p>
         )}
+      </Show>
+      <Show when={!own() && !isFetching()}>
+        <p class="note" role="alert">
+          {t("app.load_failed")}{" "}
+          <button type="button" onClick={() => i18n.load("default")}>
+            {t("app.retry")}
+          </button>
+        </p>
       </Show>
       {props.children}
     </main>

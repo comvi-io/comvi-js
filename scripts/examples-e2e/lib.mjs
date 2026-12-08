@@ -1082,11 +1082,11 @@ export const NUXT_QUERY_NAME_VARIANT = {
  * with the same outcome, so an unexpected rejection still surfaces as
  * unhandled. A step waits on this record instead of on time.
  */
-const settledPlugin = (pkg, options) => ({
+const settledPlugin = (pkg, anchor) => ({
   file: "src/lib/i18n.ts",
-  from: options,
+  from: anchor,
   to:
-    `const settled: import("${pkg}").Plugin = {\n` +
+    `export const settled: import("${pkg}").Plugin = {\n` +
     '  name: "e2e-settled",\n' +
     "  setup(i18n) {\n" +
     '    if (typeof window == "undefined") return;\n' +
@@ -1098,9 +1098,46 @@ const settledPlugin = (pkg, options) => ({
     "        return failure;\n" +
     "      });\n" +
     "  },\n" +
-    "};\n" +
-    options.replace("loader };", "loader, plugins: [settled] };"),
+    "};\n\n" +
+    anchor,
 });
+
+/** The examples' loader as committed: the guides' loader over `src/locales`. */
+const LOADER =
+  "  loader: async (locale: string, ns: string) =>\n" +
+  '    (ns === "default"\n' +
+  "      ? await import(`../locales/${locale}.json`)\n" +
+  "      : await import(`../locales/${ns}/${locale}.json`)\n" +
+  "    ).default,\n";
+
+/** The same loader as a block, with `before` ahead of the import and `after` behind it. */
+const loaderEdit = ({ before = "", after = "" }) => ({
+  file: "src/lib/i18n.ts",
+  from: LOADER,
+  to:
+    "  loader: async (locale: string, ns: string) => {\n" +
+    before +
+    "    const catalog = (\n" +
+    '      ns === "default"\n' +
+    "        ? await import(`../locales/${locale}.json`)\n" +
+    "        : await import(`../locales/${ns}/${locale}.json`)\n" +
+    "    ).default;\n" +
+    after +
+    "    return catalog;\n" +
+    "  },\n",
+});
+
+/** The `failed` build's loader: uk fails on the server, the browser's calls are recorded. */
+const failedLoader = (onServer, after = "") =>
+  loaderEdit({
+    before:
+      `    if (${onServer} && locale === "uk") throw new Error("e2e: uk fails on the server");\n` +
+      "    (globalThis as { __requested?: string[] }).__requested?.push(`${locale}:${ns}`);\n" +
+      "    await (globalThis as { __hold?: Promise<unknown> }).__hold;\n" +
+      '    if ((globalThis as { __fail?: boolean }).__fail && locale === "uk") throw new Error("e2e: uk fails in the browser");\n',
+    after:
+      "    (globalThis as { __loaded?: string[] }).__loaded?.push(`${locale}:${ns}`);\n" + after,
+  });
 
 /**
  * The SSR recipes' concurrency variants, applied to the copy in this order
@@ -1131,34 +1168,26 @@ export const RECIPE_VARIANTS = {
   sveltekit: {
     failed: {
       edits: [
-        {
-          file: "src/lib/i18n.ts",
-          from: "const loader: Loader = async (locale) => {\n",
-          to:
-            "const loader: Loader = async (locale, ns) => {\n" +
-            '  if (import.meta.env.SSR && locale === "uk") throw new Error("e2e: uk fails on the server");\n' +
-            "  (globalThis as { __requested?: string[] }).__requested?.push(`${locale}:${ns}`);\n" +
-            "  await (globalThis as { __hold?: Promise<unknown> }).__hold;\n" +
-            '  if ((globalThis as { __fail?: boolean }).__fail && locale === "uk") throw new Error("e2e: uk fails in the browser");\n',
-        },
-        {
-          file: "src/lib/i18n.ts",
-          from: "  return (await load()).default;\n",
-          to:
-            "  const { default: catalog } = await load();\n" +
-            "  (globalThis as { __loaded?: string[] }).__loaded?.push(`${locale}:${ns}`);\n" +
-            "  const served = globalThis as { __deLoads?: number };\n" +
-            '  if (import.meta.env.SSR && locale === "de" && (served.__deLoads = (served.__deLoads ?? 0) + 1) > 1) {\n' +
-            "    const changed: Record<string, string> = { ...catalog };\n" +
-            '    delete changed["fallback.only_en"];\n' +
-            "    return changed;\n" +
-            "  }\n" +
-            "  return catalog;\n",
-        },
-        settledPlugin(
-          "@comvi/svelte",
-          'export const options: Omit<I18nOptions, "locale"> = { fallbackLocale, timeZone: "UTC", loader };\n',
+        failedLoader(
+          "import.meta.env.SSR",
+          "    const served = globalThis as { __deLoads?: number };\n" +
+            '    if (import.meta.env.SSR && locale === "de" && (served.__deLoads = (served.__deLoads ?? 0) + 1) > 1) {\n' +
+            "      const changed: Record<string, string> = { ...catalog };\n" +
+            '      delete changed["fallback.only_en"];\n' +
+            "      return changed;\n" +
+            "    }\n",
         ),
+        settledPlugin("@comvi/svelte", "export const options = {\n"),
+        {
+          file: "src/routes/+layout.svelte",
+          from: '  import { options } from "../lib/i18n";',
+          to: '  import { options, settled } from "../lib/i18n";',
+        },
+        {
+          file: "src/routes/+layout.svelte",
+          from: "plugins: [persist()]",
+          to: "plugins: [persist(), settled]",
+        },
       ],
     },
     pressure: {
@@ -1174,7 +1203,8 @@ export const RECIPE_VARIANTS = {
       files: {
         "src/lib/shared.ts": [
           'import { createI18n } from "@comvi/svelte";',
-          'import { fallbackLocale, options } from "./i18n";',
+          'import { options } from "./i18n";',
+          'import { fallbackLocale } from "./locales";',
           "",
           "export const shared = createI18n({ ...options, locale: fallbackLocale });",
           "",
@@ -1188,23 +1218,19 @@ export const RECIPE_VARIANTS = {
         },
         {
           file: "src/routes/+layout.server.ts",
-          from: "  const { i18n } = locals;\n  await i18n.ready;\n",
-          to: "  const i18n = shared;\n  await i18n.setLocale(locale);\n",
+          from: "  const i18n = createI18n({ ...options, locale: params.locale ?? fallbackLocale });\n",
+          to: "  const i18n = shared;\n  await i18n.setLocale(params.locale ?? fallbackLocale);\n",
         },
+        // `<html lang>` from the URL, as each request's own: e2 judges the text, not the attribute.
         {
           file: "src/hooks.server.ts",
-          from: 'import { createI18n } from "@comvi/svelte";',
-          to: 'import { shared } from "./lib/shared";',
-        },
-        {
-          file: "src/hooks.server.ts",
-          from: "  const i18n = createI18n({ ...options, locale: lang });\n",
-          to: "  const i18n = shared;\n",
+          from: '.replace("%lang%", event.locals.i18n?.locale ?? fallbackLocale)',
+          to: '.replace("%lang%", event.params.locale ?? fallbackLocale)',
         },
         {
           file: "src/routes/+layout.svelte",
-          from: '  import type { LayoutData } from "./$types";',
-          to: '  import type { LayoutData } from "./$types";\n  import { shared } from "../lib/shared";',
+          from: '  import { options } from "../lib/i18n";',
+          to: '  import { options } from "../lib/i18n";\n  import { shared } from "../lib/shared";',
         },
         {
           file: "src/routes/+layout.svelte",
@@ -1217,37 +1243,18 @@ export const RECIPE_VARIANTS = {
   solidstart: {
     failed: {
       edits: [
+        failedLoader("isServer"),
+        settledPlugin("@comvi/solid", "let browser: I18n | undefined;\n"),
         {
           file: "src/lib/i18n.ts",
-          from: "const loader: Loader = async (locale, ns) => {\n",
-          to:
-            "const loader: Loader = async (locale, ns) => {\n" +
-            '  if (isServer && locale === "uk") throw new Error("e2e: uk fails on the server");\n' +
-            "  (globalThis as { __requested?: string[] }).__requested?.push(`${locale}:${ns}`);\n" +
-            "  await (globalThis as { __hold?: Promise<unknown> }).__hold;\n" +
-            '  if ((globalThis as { __fail?: boolean }).__fail && locale === "uk") throw new Error("e2e: uk fails in the browser");\n',
+          from: "plugins: [persist()]",
+          to: "plugins: [persist(), settled]",
         },
-        {
-          file: "src/lib/i18n.ts",
-          from: "  return (await load()).default;\n",
-          to:
-            "  const { default: catalog } = await load();\n" +
-            "  (globalThis as { __loaded?: string[] }).__loaded?.push(`${locale}:${ns}`);\n" +
-            "  return catalog;\n",
-        },
-        settledPlugin(
-          "@comvi/solid",
-          'const options = { fallbackLocale, timeZone: "UTC", loader };\n',
-        ),
       ],
     },
     pressure: {
       edits: [
-        {
-          file: "src/lib/i18n.ts",
-          from: "  return (await load()).default;\n",
-          to: "  await new Promise((resolve) => setTimeout(resolve, 10));\n  return (await load()).default;\n",
-        },
+        loaderEdit({ before: "    await new Promise((resolve) => setTimeout(resolve, 10));\n" }),
         {
           file: "src/routes/[[locale]]/index.tsx",
           from: 'import { createSignal } from "solid-js";',
@@ -1284,8 +1291,8 @@ export const RECIPE_VARIANTS = {
         },
         {
           file: "src/lib/i18n.ts",
-          from: "  return (locals.i18n ||= createI18n({ ...options, locale }));",
-          to: "  return (locals.i18n = shared ||= createI18n({ ...options, locale }));",
+          from: "(getRequestEvent()!.locals.i18n ||= createI18n({ ...options, locale }))",
+          to: "(getRequestEvent()!.locals.i18n = shared ||= createI18n({ ...options, locale }))",
         },
         {
           file: "src/routes/[[locale]].tsx",
