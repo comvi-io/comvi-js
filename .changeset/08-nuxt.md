@@ -9,14 +9,14 @@
 - The peer range is `nuxt ^3.12.3 || ^4.0.0` (0.7: `^3.0.0 || ^4.0.0`). On Nuxt 4.0.0, override `nitropack` to `2.12.9`.
 - `comvi.i18n.ts` default-exports `defineI18nOptions((event) => ({ loader, onError, missing, plugins }))` from `@comvi/nuxt/i18n` in place of an instance factory. `comvi.setup.ts` and `@comvi/nuxt/setup` are removed: move their options into `comvi.i18n.ts`, and setup that needs `nuxtApp` into a Nuxt app plugin.
 - `@comvi/nuxt/i18n` exports `defineI18nOptions`, `cdn`, `api`, `createCatalogStore`, `devtools` and the formatters; its other 0.7 exports are gone. `@comvi/nuxt/runtime/*` is no longer exported: composables and components are auto-imports.
-- Module options. A non-empty `locales`, `defaultLocale` and `timeZone` are required in the options merged from the app and its layers; a missing one is a build error that names it. `ns` is `namespaces` (omitted, `["default"]`). `defaultNs`, `defaultParams`, `setup`, `apiKey` (and the private runtime config `comvi.apiKey`), `icu` and `basicHtmlTags` are removed. `fallbackLocale` applies only when set. `locales: [{ code, iso }]` is `locales: [{ code, language }]`. The app config `comvi.routing` is removed.
+- Module options. A non-empty `locales`, `defaultLocale` and `timeZone` are required in the options merged from the app and its layers; a missing one is a build error that names it. `ns` is `namespaces` (omitted, `["default"]`). `defaultNs`, `defaultParams`, `setup`, `apiKey` (and the private runtime config `comvi.apiKey`), `icu` and `basicHtmlTags` are removed. `fallbackLocale` applies only when set. `locales: [{ code, iso }]` is `locales: [{ code, language }]`; `hreflang` uses `code`. The app config `comvi.routing` is removed.
 - Build errors: an unknown `comvi` key, `runtimeConfig.public.comvi`, a page parameter named `locale`, a list or `pathnames` key set in two layers (`layer_merge`), and with `comvi.domains` a route rule that caches a page. Without domains, `swr` serves one render to every visitor: use it only on a page whose URL names its locale.
 - The locale cookie is `comvi_locale` (was `i18n_locale`). Keep the old one with `localeCookie: { name: "i18n_locale" }`.
 - Under `always`, `as-needed` and `prefix-and-default`, `setLocale()` in the browser navigates to the page's URL in the new locale, so the page is mounted again and its component state is lost. It switches in place under `never`, during hydration and in the other cases MIGRATION.md lists.
 - `<NuxtLinkLocale>` writes the cookie once the switch lands, not on click.
 - Redirects are 307 (0.7: 302), or `redirectStatusCode` for redirects whose locale the URL names. A trailing slash alone is not redirected: `/de/` stays `/de/`.
 - `useLocaleHead({ baseUrl })` throws: pass `{ origin }` or set `comvi.alternateLinks.origin`. Without an origin and without `domains`, it emits no canonical and no hreflang.
-- `useI18n()` is `@comvi/vue`'s. `addMessages` is `i18n.add`, `hasTranslation` is `i18n.has(key, { locale, ns, fallback: false })`, and the formatters are `useFormat()`. `locales` and `defaultLocale` are `useLocales()` and your `comvi.defaultLocale`. `useRouteConfig()` is `useLocalePath()(href, locale)`. `useI18nLoader` and `useI18nPlugins` are removed.
+- `useI18n()` is `@comvi/vue`'s. `addMessages` is `i18n.add`, `hasTranslation` (a computed ref) is `i18n.has(key, { locale, ns, fallback: false })` (a boolean: wrap it in `computed` where a ref was read), and the formatters are `useFormat()`. `locales` and `defaultLocale` are `useLocales()` and your `comvi.defaultLocale`. `useRouteConfig()` is `useLocalePath()(href, locale)`. `useI18nLoader` and `useI18nPlugins` are removed.
 - Nitro: `loadMessages`, `getRequestI18n` and `getServerRuntimeConfig` are `await useTranslation(event, { ns?, locale? })`, which gives `{ t, locale, dir, i18n }`. It throws when the namespace fails to load and no catalog of the locale or its parent is in place, and throws a `RangeError` for a `locale` outside `comvi.locales`. `hasTranslation` on its result is `i18n.has(key, { ns, fallback: false })`.
 - The 0.7 setup and instance-factory types are replaced by `NuxtI18nFileOptions` and `I18nOptionsFactory`; MIGRATION.md lists the others. `I18n` is a type only.
 - With generated types, a misspelt namespace in `useI18n()` or `useTranslation(event, { ns })` is a type error.
@@ -25,9 +25,9 @@
 **New**
 
 - `comvi.types` writes the typed-translations declaration into `.nuxt/types` (Nuxt 3.21.11+ or 4.6.0+) and checks `comvi.namespaces` against the catalogs.
-- `comvi.pathnames` localizes page paths with parameters, in every `localePrefix` mode. A value of `false` takes a page out of i18n or out of one locale. `useLocaleParams()` gives the switch and hreflang a page's translated parameter values.
+- `comvi.pathnames` localizes page paths with parameters, in every `localePrefix` mode. A value of `false` takes a page out of i18n or out of one locale. `useLocaleParams(value)` gives the switch and hreflang a page's translated parameter values.
 - New `comvi` options include `domains`, `localePrefixes`, `localePrefix: "prefix-and-default"`, `trailingSlash`, `alternateLinks` and `formats`.
-- The module creates one instance per request and hands the first render to the browser in the Nuxt payload, so hydration asks the loader for nothing.
+- The module creates one instance per server-rendered page request and hands the first render to the browser in the Nuxt payload, so hydration asks the loader for nothing.
 
 **Fixes**
 
