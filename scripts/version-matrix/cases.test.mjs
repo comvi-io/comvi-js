@@ -5,11 +5,12 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { CASES, GROUPS, peerFloor, typesFile, variantEdits } from "./cases.mjs";
-import { caseManifest, parseArgs, selectCases } from "./run.mjs";
+import { buildVerdict, caseManifest, parseArgs, selectCases, workDirFor } from "./run.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
 const peers = (pkg) =>
@@ -37,17 +38,26 @@ test("every floor case pins exactly the floor of its package's peer range", () =
   }
 });
 
-test("the lowest version of every range the matrix covers has a case", () => {
+test("every major of every range the matrix covers has an exact case on its floor", () => {
   for (const [pkg, peer] of [
     ["@comvi/vite-plugin", "vite"],
     ["@comvi/next", "next"],
     ["@comvi/nuxt", "nuxt"],
   ]) {
     const range = peers(pkg)[peer];
-    const lowest = range.split("||")[0].trim().replace(/^\^/, "");
+    const arms = range.split("||").map((arm) => arm.trim());
+    assert.ok(arms.length >= 2, `${pkg}: ${range}`);
+    for (const arm of arms) {
+      const floor = /^\^(\d+\.\d+\.\d+)$/.exec(arm)?.[1];
+      assert.ok(floor, `${pkg}: ${arm} is not a caret range`);
+      assert.ok(
+        CASES.some((c) => c.pins[peer] === floor && c.floor?.pkg === pkg),
+        `${pkg}: no floor case on ${peer} ${floor}, the floor of ${arm} in ${range}`,
+      );
+    }
     assert.ok(
-      CASES.some((c) => c.pins[peer] === lowest),
-      `${pkg}: no case on ${peer} ${lowest}, the floor of ${range}`,
+      CASES.some((c) => c.pins[peer] === "latest"),
+      `${pkg}: no case on the latest ${peer}`,
     );
   }
 });
@@ -103,4 +113,47 @@ test("--only and --case select by group and id, and refuse what does not exist",
   );
   assert.throws(() => parseArgs(["--only", "angular"]), /no group angular/);
   assert.throws(() => selectCases(parseArgs(["--case", "nope"])), /no case nope/);
+});
+
+const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "comvi-matrix-test-"));
+
+test("a declaration left in the copied example cannot pass for one the build wrote", async () => {
+  const c = CASES.find((x) => x.id === "vite-latest");
+  const dir = scratch();
+  const file = path.join(dir, typesFile(c));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'declare const x: "greeting.hello";\n');
+  // A generator that writes nothing.
+  const noop = await buildVerdict(c, dir, async () => 0);
+  assert.deepEqual(noop, { status: "fail", message: `the build wrote no ${typesFile(c)}` });
+  // One that writes the declaration.
+  const writes = await buildVerdict(c, dir, async () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '"greeting.hello": {};\n');
+    return 0;
+  });
+  assert.deepEqual(writes, { status: "pass" });
+  assert.deepEqual(await buildVerdict(c, dir, async () => 1), {
+    status: "fail",
+    message: "build failed",
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("--dir is a parent: each run gets a directory of its own, and nothing in the parent is touched", () => {
+  const parent = scratch();
+  const mine = path.join(parent, "vite-5.0.0");
+  fs.mkdirSync(mine);
+  fs.writeFileSync(path.join(mine, "keep.txt"), "mine");
+  const first = workDirFor({ dir: parent });
+  const second = workDirFor({ dir: parent });
+  assert.notEqual(first, parent);
+  assert.notEqual(first, second);
+  assert.equal(path.dirname(first), parent);
+  assert.deepEqual(fs.readdirSync(first), []);
+  assert.equal(fs.readFileSync(path.join(mine, "keep.txt"), "utf8"), "mine");
+  // A parent that does not exist yet is created.
+  const fresh = workDirFor({ dir: path.join(parent, "a", "b") });
+  assert.equal(path.dirname(fresh), path.join(parent, "a", "b"));
+  fs.rmSync(parent, { recursive: true, force: true });
 });

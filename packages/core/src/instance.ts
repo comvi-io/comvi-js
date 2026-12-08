@@ -1081,8 +1081,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         typeof downs[downs.length - 1] != "function" &&
         (downs[downs.length - 1] as unknown as Promise<unknown>)?.then
       ) {
-        // Observed, so a rejection later is not a second, unhandled error after this one.
-        (downs[downs.length - 1] as unknown as Promise<unknown>).then(void 0, () => {});
+        // Observed, so a rejection later is not a second, unhandled error after this one;
+        // through `Promise.resolve`, so a `then` that is no function or that throws cannot
+        // hide the error below.
+        Promise.resolve(downs[downs.length - 1]).catch(() => {});
         throw TypeError(
           `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
         );

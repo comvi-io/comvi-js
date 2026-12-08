@@ -318,6 +318,41 @@ describe("plugins", () => {
     }
   });
 
+  it.each([
+    ["`{ then: true }`", { then: true }],
+    [
+      "a thenable whose then() throws",
+      {
+        then() {
+          throw new Error("then failed");
+        },
+      },
+    ],
+  ])(
+    "a setup that returns %s gets the named TypeError, nothing else, no unhandled rejection",
+    async (_label, result) => {
+      const theirs = process.listeners("unhandledRejection");
+      process.removeAllListeners("unhandledRejection");
+      const unhandled: unknown[] = [];
+      const ours = (reason: unknown) => unhandled.push(reason);
+      process.on("unhandledRejection", ours);
+      try {
+        const odd = { name: "odd", setup: () => result } as unknown as Plugin;
+        expect(() => createI18n({ locale: "en", plugins: [odd] })).toThrow(
+          new TypeError(
+            '[@comvi/core] plugin "odd": setup() returned a promise; it must return the teardown function (or nothing) synchronously',
+          ),
+        );
+        await new Promise((r) => setTimeout(r));
+        await new Promise((r) => setTimeout(r));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", ours);
+        for (const l of theirs) process.on("unhandledRejection", l);
+      }
+    },
+  );
+
   it("a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", () => {
     const down = Object.assign(vi.fn(), { then: () => {} });
     const i18n = createI18n({ locale: "en", plugins: [{ name: "mock", setup: () => down }] });

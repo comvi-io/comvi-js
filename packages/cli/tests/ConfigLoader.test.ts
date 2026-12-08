@@ -179,7 +179,7 @@ describe("ConfigLoader", () => {
     });
 
     it("should throw error if specified config file not found", async () => {
-      mockAccess.mockRejectedValueOnce(new Error("Not found"));
+      mockAccess.mockRejectedValueOnce(Object.assign(new Error("Not found"), { code: "ENOENT" }));
 
       await expect(ConfigLoader.load("/non-existent/.comvirc.json")).rejects.toThrow(
         "Config file not found",
@@ -917,7 +917,7 @@ describe("ConfigLoader", () => {
     });
 
     it("keeps an explicit missing path CONFIG_NOT_FOUND when optional", async () => {
-      mockAccess.mockRejectedValue(new Error("Not found"));
+      mockAccess.mockRejectedValue(Object.assign(new Error("Not found"), { code: "ENOENT" }));
 
       const error = await rejectionOf(
         ConfigLoader.load("/missing/.comvirc.json", { optional: true, requireApiKey: false }),

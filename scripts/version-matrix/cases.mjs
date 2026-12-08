@@ -46,8 +46,11 @@ const SVELTEKIT_2 = {
   },
 };
 
-/** examples/nuxt on Nuxt 3.12: no `comvi.types` (it needs Nuxt 3.21.11), Nuxt's own vite and router. */
-const NUXT_3_FLOOR = {
+/**
+ * examples/nuxt on a Nuxt floor (3.12.3, 4.0.0): no `comvi.types` (it needs Nuxt 3.21.11 or
+ * 4.6.0), Nuxt's own vite and router.
+ */
+const NUXT_FLOOR = {
   dropDevDependencies: ["vite", "vue-router"],
   replace: {
     "nuxt.config.ts": [
@@ -74,7 +77,23 @@ export const CASES = [
     floor: { pkg: "@comvi/vite-plugin", peer: "vite" },
     check: "build-types",
   },
+  {
+    id: "vite-7.0.0",
+    group: "vite",
+    example: "vanilla",
+    pins: { vite: "7.0.0" },
+    floor: { pkg: "@comvi/vite-plugin", peer: "vite" },
+    check: "build-types",
+  },
   { id: "vite-7", group: "vite", example: "vanilla", pins: { vite: "^7" }, check: "build-types" },
+  {
+    id: "vite-8.0.0",
+    group: "vite",
+    example: "vanilla",
+    pins: { vite: "8.0.0" },
+    floor: { pkg: "@comvi/vite-plugin", peer: "vite" },
+    check: "build-types",
+  },
   {
     id: "vite-latest",
     group: "vite",
@@ -90,6 +109,14 @@ export const CASES = [
     group: "next",
     example: "next",
     pins: { next: "15.5.29", typescript: "^6" },
+    floor: { pkg: "@comvi/next", peer: "next" },
+    check: "build-types",
+  },
+  {
+    id: "next-16.4.5-ts-6",
+    group: "next",
+    example: "next",
+    pins: { next: "16.4.5", typescript: "^6" },
     floor: { pkg: "@comvi/next", peer: "next" },
     check: "build-types",
   },
@@ -121,7 +148,16 @@ export const CASES = [
     group: "nuxt",
     example: "nuxt",
     pins: { nuxt: "3.12.3", "@nuxt/schema": "3.12.3" },
-    variant: NUXT_3_FLOOR,
+    variant: NUXT_FLOOR,
+    floor: { pkg: "@comvi/nuxt", peer: "nuxt" },
+    check: "build",
+  },
+  {
+    id: "nuxt-4.0.0",
+    group: "nuxt",
+    example: "nuxt",
+    pins: { nuxt: "4.0.0", "@nuxt/schema": "4.0.0" },
+    variant: NUXT_FLOOR,
     floor: { pkg: "@comvi/nuxt", peer: "nuxt" },
     check: "build",
   },

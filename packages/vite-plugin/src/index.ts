@@ -95,12 +95,14 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     //   have no `development`. Setting them replaces Vite's defaults, so an unset one starts
     //   from those. This is app-wide: any package left to Node that ships a `development`
     //   build loads that build on the dev server.
-    // `vite build`, `vite preview`, a production mode and Vitest are left as they are.
+    // `vite build`, `vite preview`, a production mode or `NODE_ENV`, and Vitest are left as they are.
     configEnvironment: {
       order: "post",
       handler(name, config, env) {
-        // A production mode, and Vitest (which starts a server too), are not `vite dev`.
+        // A production mode or `NODE_ENV=production` (Vite's `isProduction`, whatever the mode),
+        // and Vitest (which starts a server too), are not `vite dev`.
         if (env.command !== "serve" || env.isPreview || env.mode === "production") return;
+        if (process.env.NODE_ENV === "production") return;
         if (process.env.VITEST) return;
         if (name === "client" || config.consumer === "client") return;
         const conditions = config.resolve?.externalConditions;

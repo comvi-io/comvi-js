@@ -405,6 +405,53 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
     }
   });
 
+  it.each([
+    ["`{ then: true }`", { then: true }],
+    [
+      "a thenable whose then() throws",
+      {
+        then() {
+          throw new Error("then failed");
+        },
+      },
+    ],
+  ])(
+    "D21: a setup that returns %s gets the named TypeError; the first one's teardown runs once; no unhandled rejection",
+    async (_label, result) => {
+      const theirs = process.listeners("unhandledRejection");
+      process.removeAllListeners("unhandledRejection");
+      const unhandled: unknown[] = [];
+      const ours = (reason: unknown) => unhandled.push(reason);
+      process.on("unhandledRejection", ours);
+      try {
+        const { n, plugin } = counting();
+        const odd = { name: "odd", setup: () => result } as unknown as Plugin;
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        render(
+          <Catch>
+            <I18nClientOptions plugins={[plugin, odd]}>
+              <Boundary payload={payload("en", both)}>
+                <Probe id="p" k="hi" />
+              </Boundary>
+            </I18nClientOptions>
+          </Catch>,
+        );
+        await act(async () => {});
+        expect(screen.getByTestId("caught").textContent).toBe(
+          'TypeError: [@comvi/next] plugin "odd": setup() returned a promise; it must return the teardown function (or nothing) synchronously',
+        );
+        expect(n.setups).toBe(1);
+        expect(n.teardowns).toBe(1);
+        await new Promise((r) => setTimeout(r));
+        await new Promise((r) => setTimeout(r));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", ours);
+        for (const l of theirs) process.on("unhandledRejection", l);
+      }
+    },
+  );
+
   it("D22: a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", async () => {
     const down = Object.assign(vi.fn(), { then: () => {} });
     const mock: Plugin = { name: "mock", setup: () => down };

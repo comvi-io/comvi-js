@@ -17,19 +17,18 @@ const i18n = (production: boolean) => {
 };
 
 describe("server render on the production core, binding in development", () => {
-  it("the development core: no warning", () => {
+  // One ordered case: the binding warns once per process (a module-level flag), so a check on
+  // the development core after a production-core render would pass whatever it rendered.
+  it("the development core: no warning; the production core: one, naming the vite.config line", () => {
     const warn = vi.spyOn(console, "warn");
-    expect(render(ConsumerApp, { props: { i18n: i18n(false) } }).body).toContain("Hello");
-    expect(warn.mock.calls.filter(([m]) => String(m).includes("production build"))).toEqual([]);
-  });
-
-  it("warns once per process, naming the vite.config line", () => {
-    const warn = vi.spyOn(console, "warn");
+    const said = () => warn.mock.calls.filter(([m]) => String(m).includes("production build"));
     // `body` is rendered when read.
+    expect(render(ConsumerApp, { props: { i18n: i18n(false) } }).body).toContain("Hello");
+    expect(said()).toEqual([]);
+
     expect(render(ConsumerApp, { props: { i18n: i18n(true) } }).body).toContain("Hello");
     expect(render(ConsumerApp, { props: { i18n: i18n(true) } }).body).toContain("Hello");
-    const said = warn.mock.calls.filter(([m]) => String(m).includes("production build"));
-    expect(said).toEqual([
+    expect(said()).toEqual([
       [
         "[@comvi/svelte] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add `ssr: { noExternal: [/^@comvi\\//] }` to vite.config, or on Vite 6 or later the comviTypes() plugin of @comvi/vite-plugin",
       ],

@@ -70,7 +70,8 @@ describe("an unreadable .comvirc.json", () => {
 
   // A directory on the way to `-c` without search permission: the file may well exist, so the
   // message says it cannot be read (EACCES), not that it is missing.
-  it.skipIf(process.getuid?.() === 0)(
+  // POSIX permissions: `chmod(000)` does not stop traversal on Windows, and root ignores it.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "-c behind a directory without search permission says it cannot be read, exit 4",
     async () => {
       const locked = join(await makeTempDir("comvi-config-locked"), "locked");
@@ -95,4 +96,48 @@ describe("an unreadable .comvirc.json", () => {
       expect(http.requests).toEqual([]);
     },
   );
+
+  // A path that exists but cannot be resolved (a symlink loop: ELOOP) is not a missing file.
+  it.skipIf(process.platform === "win32")(
+    "-c naming a symlink loop says it cannot be read, exit 4",
+    async () => {
+      const dir = await makeTempDir("comvi-config-loop");
+      const loop = join(dir, "a.json");
+      await fs.symlink(join(dir, "b.json"), loop);
+      await fs.symlink(loop, join(dir, "b.json"));
+      const http = stubFetch({});
+
+      try {
+        await createPullCommand().parseAsync(["-c", loop], { from: "user" });
+      } catch (error) {
+        if (!(error instanceof ExitSignal)) throw error;
+      }
+
+      expect(exits.codes[0], output.stdout + output.stderr).toBe(4);
+      expect(output.stderr).toContain(`Invalid configuration in ${loop}`);
+      expect(output.stderr).toContain("ELOOP");
+      expect(output.stderr).not.toContain("not found");
+      expect(http.requests).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["a missing file", (dir: string) => join(dir, "nope.json")],
+    ["a path through a file (ENOTDIR)", (dir: string) => join(dir, "file", ".comvirc.json")],
+  ])("-c naming %s says it is not found, exit 4", async (_label, pathIn) => {
+    const dir = await makeTempDir("comvi-config-missing");
+    await fs.writeFile(join(dir, "file"), "");
+    const missing = pathIn(dir);
+    const http = stubFetch({});
+
+    try {
+      await createPullCommand().parseAsync(["-c", missing], { from: "user" });
+    } catch (error) {
+      if (!(error instanceof ExitSignal)) throw error;
+    }
+
+    expect(exits.codes[0], output.stdout + output.stderr).toBe(4);
+    expect(output.stderr).toContain(`Config file not found: ${missing}`);
+    expect(http.requests).toEqual([]);
+  });
 });

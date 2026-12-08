@@ -96,6 +96,17 @@ describe("useI18n(ns).isFallback", () => {
     expect(read()).toEqual({ ready: true, fetching: false, fallback: true });
   });
 
+  it("useI18n() over several namespaces: one fallback-only while another is still loading → true, not ready", async () => {
+    const { l, read } = await setup({ namespaces: ["default", "shop"] });
+    await l.answer("en:shop", { title: "Shop" });
+
+    await l.fail("uk:shop");
+
+    // `default` has no catalog yet: the scope is not ready, and `shop` already renders from
+    // the fallback locale's catalog alone.
+    expect(read()).toEqual({ ready: false, fetching: true, fallback: true });
+  });
+
   it("a server's null slot for the locale beside the fallback's catalog → true", async () => {
     const { read } = await setup(
       { catalogs: { shop: { uk: null, en: { title: "Shop" } } } },

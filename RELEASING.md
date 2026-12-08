@@ -56,9 +56,9 @@ that path today.
 - [ ] **The `Version matrix` workflow is green on the release commit.** It runs weekly, so
       dispatch it on that SHA (`gh workflow run version-matrix.yml --ref <branch>`, then
       `gh run list --workflow version-matrix.yml --commit <sha>` shows `success`). It builds the
-      examples from the packed tarballs on the edges of the peer ranges (Vite 5.0.0, 6.0.0, 7 and
-      the latest; Next 15.5.29 and the latest with TypeScript 5.9, 6 and 7; Nuxt 3.12.3 and the
-      latest; a SvelteKit dev server's development report on Vite 6.0.0, 7 and the latest;
+      examples from the packed tarballs on the edges of the peer ranges (Vite 5.0.0, 6.0.0, 7.0.0,
+      7, 8.0.0 and the latest; Next 15.5.29, 16.4.5 and the latest with TypeScript 5.9, 6 and 7;
+      Nuxt 3.12.3, 4.0.0 and the latest; a SvelteKit dev server's development report on Vite 6.0.0, 7 and the latest;
       `scripts/version-matrix/cases.mjs`). Its "latest" moves without a commit of ours, so a
       green run of an earlier commit proves nothing about this one.
 - [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).

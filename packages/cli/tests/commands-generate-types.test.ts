@@ -3,6 +3,7 @@ import { promises as nodeFs } from "fs";
 import { join } from "path";
 import { emitCatalogs, generate, type WireSchema } from "@comvi/typegen";
 import { createTypegenCommand, updateHint } from "../src/commands/generate-types";
+import { printable } from "../src/utils/printable";
 import {
   assertNoUnexpectedRequests,
   captureConsole,
@@ -495,6 +496,27 @@ describe("the typegen --check update hint", () => {
       "To update, run: comvi typegen --out types/i18n.d.ts",
     );
   });
+
+  it("POSIX: quotes a value that starts with `=` (zsh would look it up as a command)", () => {
+    expect(updateHint(["typegen", "--from", "=staging", "--out", "a=b"], "darwin")).toBe(
+      "To update, run: comvi typegen --from '=staging' --out a=b",
+    );
+  });
+
+  // The binary's console escapes a bidirectional or control character as `\uXXXX`: a command
+  // line with one would name another path. The JSON list reads back the same after that escape.
+  it.each(["linux", "darwin", "win32"] as const)(
+    "%s: lists the arguments when the console would escape a value",
+    (platform) => {
+      const args = ["typegen", "--from", "loc\u200fales", "--out", "a\u0007b"];
+      const hint = updateHint(args, platform);
+
+      expect(hint).toBe(`To update, run comvi with these arguments: ${JSON.stringify(args)}`);
+      const shown = printable(hint, true);
+      expect(shown).not.toBe(hint);
+      expect(JSON.parse(shown.slice(shown.indexOf("[")))).toEqual(args);
+    },
+  );
 
   it("Windows: prints the command line when every value means the same in cmd.exe and PowerShell", () => {
     expect(
