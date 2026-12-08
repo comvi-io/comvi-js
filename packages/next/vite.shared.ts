@@ -39,7 +39,6 @@ const CLIENT_MODULES = [
   "routing/Link",
   "routing/hooks",
   "routing/Boundary",
-  "routing/CanonicalPath",
 ];
 
 /**

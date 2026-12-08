@@ -11,12 +11,15 @@ import type { LocaleParamsProps } from "@comvi/next/navigation/extras";
 // The opt-ins are `@comvi/next/navigation/extras`'s only: `@comvi/next/navigation` declares none.
 // @ts-expect-error -- `LocaleParams` is not exported by @comvi/next/navigation
 import { LocaleParams as _NavLocaleParams } from "@comvi/next/navigation";
-// @ts-expect-error -- nor `CanonicalPath`
-import { CanonicalPath as _NavCanonicalPath } from "@comvi/next/navigation";
 // @ts-expect-error -- nor `MapCookieRule`
 import { MapCookieRule as _NavMapCookieRule } from "@comvi/next/navigation";
 // @ts-expect-error -- nor the props of `<LocaleParams>`
 import type { LocaleParamsProps as _NavLocaleParamsProps } from "@comvi/next/navigation";
+// `CanonicalPath` is gone: the routed provider keeps the public URL itself.
+// @ts-expect-error -- `CanonicalPath` is not exported by @comvi/next/navigation/extras
+import { CanonicalPath as _ExtrasCanonicalPath } from "@comvi/next/navigation/extras";
+// @ts-expect-error -- nor by @comvi/next/navigation
+import { CanonicalPath as _NavCanonicalPath } from "@comvi/next/navigation";
 // The routing-aware client APIs are `@comvi/next/navigation`'s only: no alias in the root.
 // @ts-expect-error -- `Link` is not exported by the root
 import { Link as _RootLink } from "@comvi/next";

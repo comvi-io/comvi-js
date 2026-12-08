@@ -3806,3 +3806,22 @@ minified. The budget stays the ceiling, 6,146 B (`ceil(5,907 × 1.05)` = 6,203 i
 grew: the cap rises because the old fixture under-measured what `devtools()` adds, and
 `ceil(× 1.02)` is the owner-accepted-growth formula; the raise awaits the owner's sign-off.
 `docs/design/editor-loader.md` now quotes 509 B.
+
+## 2026-12-08 canonical replace by default (Node v24.22.1)
+
+The routed `<I18nProvider>` of `@comvi/next` replaces the prefixed URL a client navigation lands
+on (`/en/about` → `/about` under `as-needed`) itself; `<CanonicalPath />` is removed. Measured
+with `pnpm size` before (5cab176d) and after (with the review's trailing-slash fix of the base
+path's root), same machine:
+
+| Row                      | Before (B) | After (B) | Delta | Budget (B) |
+| ------------------------ | ---------: | --------: | ----: | ---------: |
+| `fw-next-client-map`     |     10,468 |    10,584 |  +116 |     10,945 |
+| `fw-next-client-domains` |     11,873 |    12,061 |  +188 |     12,314 |
+| `fw-next-client-routed`  |          — |     8,856 |   new |      9,299 |
+
+No other row moved. `fw-next-client-domains` drops `replaceState` from its absent text (the
+canonical replace was `<CanonicalPath/>`'s) and takes it as present text, the control that the
+provider ships it; `fw-next-client-map` takes it as present text too. `fw-next-client-routed` is
+new: a routed app with no map, no domains and no `<Link>` (what every routed app ships); its
+budget is ceil(8,856 × 1.05), provisional, for the owner. No existing budget or ceiling changed.

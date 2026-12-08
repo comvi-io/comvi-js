@@ -38,6 +38,11 @@ export function Navigation() {
           {l}
         </Link>
       ))}
+      {/* A switcher that shows only the other locale: after each switch the address bar
+          shows the public URL. */}
+      <Link href={path} locale={locale === "uk" ? "en" : "uk"} data-testid="switch-toggle">
+        {locale === "uk" ? "en" : "uk"}
+      </Link>
       {/* Lot C1 fix BLOCKER: the same switch with an object href (a pathname with brackets
           that is not a key is a literal path, never a template). */}
       <Link

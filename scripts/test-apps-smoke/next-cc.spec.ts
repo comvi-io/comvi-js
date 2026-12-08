@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
 /**
  * The not-found pages of `test-apps/next16-cc` (Cache Components, as create-next-app@16 sets it
@@ -99,4 +99,80 @@ test("a client navigation to notFound() inside [locale] shows the segment's not-
     await page.evaluate(() => (window as unknown as { __spa?: number }).__spa),
     "a client navigation, not a page load",
   ).toBe(1);
+});
+
+/**
+ * The address bar after a locale switch: the switch goes through the prefixed URL (`/en/sc`)
+ * and the middleware redirects it to the public one; Next answers a switch back to a page the
+ * tab has already shown from its client cache, without that redirect, and the routed provider
+ * puts the public URL back itself. Six alternating switches with each switcher shape (one link
+ * per locale; one link to the other locale only), then a reload, back and forward.
+ */
+// Under Cache Components Next keeps the locale it left in the document, hidden (`<Activity>`).
+const visible = (page: Page, id: string) => page.locator(`[data-testid="${id}"]:visible`);
+for (const shape of ["every", "toggle"] as const) {
+  test(`six alternating switches (${shape === "every" ? "a link per locale" : "the other locale only"}): the address bar shows the public URL each time; back and forward step through it`, async ({
+    page,
+  }) => {
+    await page.goto("/sc");
+    await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+    await page.evaluate(() => ((window as unknown as { __spa: number }).__spa = 1));
+    const state = await page.evaluate(() => JSON.stringify(Object.keys(history.state ?? {})));
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const to = i % 2 === 0 ? "uk" : "en";
+      await visible(page, shape === "every" ? `switch-${to}` : "switch-toggle").click();
+      await expect(visible(page, "sync")).toHaveText(
+        to === "uk" ? "Привіт, Server!" : "Hello, Server!",
+      );
+      await expect(page).toHaveURL(new URL(to === "uk" ? "/uk/sc" : "/sc", page.url()).href);
+      seen.push(new URL(page.url()).pathname);
+      // Next's own history state survives the replace
+      expect(await page.evaluate(() => JSON.stringify(Object.keys(history.state ?? {})))).toBe(
+        state,
+      );
+    }
+    expect(seen).toEqual(["/uk/sc", "/sc", "/uk/sc", "/sc", "/uk/sc", "/sc"]);
+    expect(
+      await page.evaluate(() => (window as unknown as { __spa?: number }).__spa),
+      "client navigations, not page loads",
+    ).toBe(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/uk\/sc$/);
+    await expect(visible(page, "sync")).toHaveText("Привіт, Server!");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sc$/);
+    expect(new URL(page.url()).pathname).toBe("/sc");
+    await expect(visible(page, "sync")).toHaveText("Hello, Server!");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/uk\/sc$/);
+    await expect(visible(page, "sync")).toHaveText("Привіт, Server!");
+    await page.goForward();
+    expect(new URL(page.url()).pathname).toBe("/sc");
+    await expect(visible(page, "sync")).toHaveText("Hello, Server!");
+    await page.reload();
+    expect(new URL(page.url()).pathname).toBe("/sc");
+    await expect(visible(page, "sync")).toHaveText("Hello, Server!");
+  });
+}
+
+test("a switch to the default locale from /uk after Next prefetched / lands on / in English", async ({
+  page,
+}) => {
+  await page.context().clearCookies();
+  // `/` prefetched while the cookie says uk: the middleware answers 307 `/uk`, kept in Next's
+  // client cache under `/`
+  const prefetched = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/" &&
+      r.request().headers()["next-router-prefetch"] !== undefined,
+  );
+  await page.goto("/uk");
+  await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+  await prefetched;
+  await visible(page, "switch-en").click();
+  await expect(visible(page, "server")).toHaveText("Hello, Server!");
+  expect(new URL(page.url()).pathname).toBe("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  expect((await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value).toBe("en");
 });

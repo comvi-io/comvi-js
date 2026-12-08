@@ -1321,7 +1321,7 @@ const APPS = {
     // The not-found pages in Chromium (`next-cc.spec.ts`).
     spec: "next-cc.spec.ts",
     // The opt-ins of `@comvi/next/navigation/extras` ship as a group under webpack: a copy of
-    // the app whose layout imports `<CanonicalPath />` alone (`optInGroup`).
+    // the app, whose layout imports `<MapCookieRule />` alone (`optInGroup`).
     optInGroup: true,
     // The server hooks' failures (app/[locale]/sc-failures, sc-cache): each fails `next build`
     // with the Comvi message, on the page it names.
@@ -3032,9 +3032,9 @@ async function main() {
 /**
  * What an app that imports ONE opt-in of `@comvi/next/navigation/extras` ships, on a real build
  * of both bundlers (the README's group rule): a copy of the app (`.opt-in-one`, inside it, so
- * it resolves the app's `node_modules`) whose layout imports and renders `<CanonicalPath />`
- * alone. webpack follows every re-export of the extras entry a Server Component imports: all
- * three opt-ins are client references. Turbopack keeps the one imported. Exits on a mismatch.
+ * it resolves the app's `node_modules`) whose layout imports and renders `<MapCookieRule />`
+ * alone. webpack follows every re-export of the extras entry a Server Component imports: both
+ * opt-ins are client references. Turbopack keeps the one imported. Exits on a mismatch.
  */
 async function checkOptInGroup(name, dir, env) {
   const copy = path.join(dir, ".opt-in-one");
@@ -3044,15 +3044,11 @@ async function checkOptInGroup(name, dir, env) {
       fs.cpSync(path.join(dir, entry), path.join(copy, entry), { recursive: true });
     const layout = path.join(copy, "src", "app", "[locale]", "layout.tsx");
     const text = fs.readFileSync(layout, "utf8");
-    const one = text
-      .replace(
-        'import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";',
-        'import { CanonicalPath } from "@comvi/next/navigation/extras";',
-      )
-      .replace(/\n *<MapCookieRule \/>/, "");
-    if (one === text || one.includes("MapCookieRule"))
-      throw new Error(`the layout of ${name} no longer imports the two opt-ins this check edits`);
-    fs.writeFileSync(layout, one);
+    if (
+      !text.includes('import { MapCookieRule } from "@comvi/next/navigation/extras";') ||
+      text.includes("LocaleParams")
+    )
+      throw new Error(`the layout of ${name} no longer imports <MapCookieRule /> alone`);
     // one directory deeper: the repository root stays the tracing (and Turbopack) root
     const config = path.join(copy, "next.config.ts");
     const rooted = fs
@@ -3063,7 +3059,7 @@ async function checkOptInGroup(name, dir, env) {
     fs.writeFileSync(config, rooted);
     const want = {
       webpack: [...NEXT_OPT_INS].sort(),
-      turbopack: ["routing/CanonicalPath"],
+      turbopack: ["client/MapCookieRule"],
     };
     for (const [bundler, flags] of [
       ["webpack", ["--webpack"]],
@@ -3095,10 +3091,10 @@ async function checkOptInGroup(name, dir, env) {
       const shipped = nextOptInReferences(copy);
       if (JSON.stringify(shipped) !== JSON.stringify(want[bundler]))
         throw new Error(
-          `${name} importing <CanonicalPath /> alone, ${bundler}: shipped ${JSON.stringify(shipped)}, the README says ${JSON.stringify(want[bundler])}`,
+          `${name} importing <MapCookieRule /> alone, ${bundler}: shipped ${JSON.stringify(shipped)}, the README says ${JSON.stringify(want[bundler])}`,
         );
       console.log(
-        `test-apps-smoke: ${name} importing <CanonicalPath /> alone, ${bundler}: ships ${shipped.join(", ")}, as the README says`,
+        `test-apps-smoke: ${name} importing <MapCookieRule /> alone, ${bundler}: ships ${shipped.join(", ")}, as the README says`,
       );
     }
   } catch (error) {

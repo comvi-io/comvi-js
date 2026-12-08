@@ -1,7 +1,7 @@
 /**
- * O10: `<CanonicalPath/>` and `<MapCookieRule/>` take effect only while mounted. Importing
- * their module does nothing; each registers in an effect and unregisters on unmount (two
- * mounted instances: the last one's unmount ends it).
+ * O10: `<MapCookieRule/>` takes effect only while mounted. Importing its module does nothing; it
+ * registers in an effect and unregisters on unmount. The canonical replace is the routed
+ * provider's own: no component to mount.
  */
 import React from "react";
 import { render } from "@testing-library/react";
@@ -12,7 +12,6 @@ vi.mock("next/navigation.js", () => ({ usePathname: () => window.location.pathna
 vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
-import { CanonicalPath } from "../src/routing/CanonicalPath";
 import { MapCookieRule } from "../src/client/MapCookieRule";
 import { cookieAfterNavigation, resetCommittedLocale } from "../src/routing/context";
 import { defineRouting } from "../src/routing/defineRouting";
@@ -26,11 +25,8 @@ const ROUTING: RoutingConfig = {
   pathnames: { "/about": { uk: false } },
 };
 
-const tree = (opts: { canonical?: number; rule?: boolean }) => (
+const tree = (opts: { rule?: boolean }) => (
   <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
-    {Array.from({ length: opts.canonical ?? 0 }, (_, i) => (
-      <CanonicalPath key={i} />
-    ))}
     {opts.rule ? <MapCookieRule /> : null}
     <p>page</p>
   </I18nProvider>
@@ -52,52 +48,11 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/en/about");
 });
 
-describe("<CanonicalPath/>", () => {
-  it("imported, not mounted → no replace", () => {
+describe("the canonical replace", () => {
+  it("is the routed provider's own: nothing mounted → the prefixed default URL is replaced with the public one", () => {
     const replaced = vi.spyOn(window.history, "replaceState");
 
     render(tree({}));
-
-    expect(replaced).not.toHaveBeenCalled();
-  });
-
-  it("mounted → the prefixed default URL is replaced with the public one", () => {
-    const replaced = vi.spyOn(window.history, "replaceState");
-
-    render(tree({ canonical: 1 }));
-
-    expect(replaced).toHaveBeenCalledWith(null, "", "/about");
-  });
-
-  it("unmounted → a later landing is not replaced", () => {
-    const view = render(tree({ canonical: 1 }));
-    view.rerender(tree({}));
-    window.history.replaceState(null, "", "/en/about");
-    const replaced = vi.spyOn(window.history, "replaceState");
-
-    view.rerender(
-      <I18nProvider payload={payloadFor("de")} routing={ROUTING}>
-        <p>page</p>
-      </I18nProvider>,
-    );
-    window.history.replaceState(null, "", "/en/about");
-    view.rerender(tree({}));
-
-    expect(replaced.mock.calls.filter((c) => c[2] === "/about")).toEqual([]);
-  });
-
-  it("two mounted, one unmounted → still in effect", () => {
-    const view = render(tree({ canonical: 2 }));
-    view.rerender(tree({ canonical: 1 }));
-    const replaced = vi.spyOn(window.history, "replaceState");
-
-    view.rerender(
-      <I18nProvider payload={payloadFor("de")} routing={ROUTING}>
-        <CanonicalPath />
-      </I18nProvider>,
-    );
-    window.history.replaceState(null, "", "/en/about");
-    view.rerender(tree({ canonical: 1 }));
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/about");
   });

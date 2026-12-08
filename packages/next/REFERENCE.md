@@ -550,36 +550,35 @@ Under `as-needed` an unprefixed path other than `/` is the default locale's URL 
 middleware) file from Setup. An unknown option is an error (where it is checked: "Routing
 configuration errors" below).
 
-### Opt-in: `<MapCookieRule/>` and `<CanonicalPath/>`
+### The address bar after a switch
 
-Two browser behaviours ship only when the app imports from `@comvi/next/navigation/extras`
-(with Turbopack, the ones it imports; with webpack, importing any one of the three opt-ins ships
-all three), and take effect only while they are mounted: render them once under the routed `<I18nProvider>`,
-next to `{props.children}` in the `[locale]` layout:
+A switch navigates to the locale's prefixed URL (`/en/about`), and the middleware redirects it to
+the public one (`/about` under `as-needed`). Next.js answers a switch back to a page the tab has
+already shown from its client cache, without that redirect. The routed `<I18nProvider>` then puts
+the public URL in the address bar itself, query and hash kept, with no extra history entry: after
+a client navigation lands on a prefix the mode drops, the address bar shows `/about`. Under
+`always` and `prefix-and-default`, a prefixed URL stays. Next.js pushes `/en/about` before the
+provider replaces it, so a page-view tracker that reads the history can still see it, and
+Next.js's own `usePathname()` changes from `/en/about` to `/about`: an effect keyed on it runs
+twice. The `usePathname()` of `@comvi/next/navigation` is `/about` both times.
+
+### Opt-in: `<MapCookieRule/>`
+
+With `pathnames`, `<MapCookieRule/>` from `@comvi/next/navigation/extras` makes a client
+navigation to another locale's page record that locale only where the middleware would (a page
+with no URL in the cookie's locale keeps the cookie). Without it, every client navigation that
+lands on another locale's prefixed URL records that locale. It ships only when the app imports it
+(with webpack, importing either opt-in of `@comvi/next/navigation/extras` ships both), and takes
+effect only while it is mounted: render it once under the routed `<I18nProvider>`, next to
+`{props.children}` in the `[locale]` layout:
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
-import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
+import { MapCookieRule } from "@comvi/next/navigation/extras";
 
 export function RoutingOptIns() {
-  return (
-    <>
-      <MapCookieRule />
-      <CanonicalPath />
-    </>
-  );
+  return <MapCookieRule />;
 }
 ```
-
-- `<MapCookieRule/>`: with `pathnames`, a client navigation to another locale's page records that
-  locale only where the middleware would (a page with no URL in the cookie's locale keeps the
-  cookie). Without it, every client navigation that lands on another locale's prefixed URL records
-  that locale.
-- `<CanonicalPath/>`: after a client navigation lands on a prefix the mode drops
-  (`/en/about` under `as-needed`), the address bar shows the public URL (`/about`), as the
-  middleware's redirect does for a page load. Without it, a switch back to a locale whose page the
-  tab has already shown is answered from Next.js's client cache, without the middleware's
-  redirect, and the prefixed URL stays until the next page load: opened at `/about`, a switch to
-  `de` and back to `en` ends on `/en/about`. A first switch to a locale goes through the redirect.
 
 ## SEO: canonical and hreflang
 
@@ -1431,9 +1430,9 @@ argument; pass `{ locale }`.
 exactly its own version. A Server Component and a Client Component import the same names from
 `@comvi/next` and get the build for their side (the `react-server` export condition). Locale
 routing's provider, `<Link>` and navigation hooks come from `@comvi/next/navigation`, so an app
-without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`,
-`<CanonicalPath>`) come from `@comvi/next/navigation/extras`, so an app that imports none of
-them ships none (under webpack, importing any one of them ships all three).
+without links pays nothing for them; its opt-in components (`<LocaleParams>`, `<MapCookieRule>`) come from
+`@comvi/next/navigation/extras`, so an app that imports neither ships neither (under webpack,
+importing one of them ships both).
 Code that runs elsewhere
 has an entry of its own: `@comvi/next/middleware` (or `/proxy`) and `@comvi/next/plugin` for
 `next.config`. `@comvi/next/routing-data`, `@comvi/next/routing-core` and
@@ -1458,7 +1457,7 @@ Coming from 0.7: every renamed or removed name is in [MIGRATION.md](https://gith
 - **`` `Link` is exported by @comvi/next/navigation, not by @comvi/next ``** (a development build;
   so for the navigation hooks): import it from `@comvi/next/navigation`.
 - **`` `LocaleParams` is exported by @comvi/next/navigation/extras ``** (a development build; so
-  for `MapCookieRule` and `CanonicalPath`, imported from `@comvi/next` or
+  for `MapCookieRule`, imported from `@comvi/next` or
   `@comvi/next/navigation`): import it from `@comvi/next/navigation/extras`.
 
 ## Limits

@@ -636,11 +636,7 @@ export function nuxtClientManifest(dir) {
  * The opt-in client components of `@comvi/next/navigation/extras`: a build ships one only where
  * the app imports it. The example imports none of them.
  */
-export const NEXT_OPT_INS = [
-  "client/MapCookieRule",
-  "routing/CanonicalPath",
-  "routing/LocaleParams",
-];
+export const NEXT_OPT_INS = ["client/MapCookieRule", "routing/LocaleParams"];
 
 /**
  * The opt-ins a Next build made client references (so shipped them to the browser), read off

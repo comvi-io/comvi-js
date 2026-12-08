@@ -38,7 +38,7 @@ describe("the root's development tombstones", () => {
 
 describe("the root's development tombstones of the opt-ins", () => {
   it.each(
-    (["LocaleParams", "MapCookieRule", "CanonicalPath"] as const).flatMap(
+    (["LocaleParams", "MapCookieRule"] as const).flatMap(
       (name) =>
         [
           ["@comvi/next", name, client],
@@ -62,7 +62,7 @@ describe("the root's development tombstones of the opt-ins", () => {
  * them (a webpack build follows every re-export of its server barrel), and in development each
  * name there throws where it lives.
  */
-const OPT_INS = ["CanonicalPath", "MapCookieRule", "LocaleParams"] as const;
+const OPT_INS = ["MapCookieRule", "LocaleParams"] as const;
 const NAVIGATIONS = OPT_INS.flatMap(
   (name) =>
     [
@@ -90,6 +90,18 @@ describe("@comvi/next/navigation's development tombstones of the opt-ins", () =>
 
     expect(component).toBeTypeOf("function");
     expect(component).not.toBe((navigation as Record<string, unknown>)[name]);
+  });
+});
+
+describe("`CanonicalPath` is gone (the routed provider replaces the URL itself)", () => {
+  it.each([
+    ["@comvi/next", client],
+    ["@comvi/next (react-server)", server],
+    ["@comvi/next/navigation", navigation],
+    ["@comvi/next/navigation (react-server)", navigationServer],
+    ["@comvi/next/navigation/extras", extras],
+  ] as const)("%s has no such export, not even a tombstone", (_entry, build) => {
+    expect(Object.keys(build)).not.toContain("CanonicalPath");
   });
 });
 

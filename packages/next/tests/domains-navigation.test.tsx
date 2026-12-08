@@ -23,9 +23,6 @@ import { useLocalizedRouter, useSwitchLocalePath } from "../src/routing/hooks";
 import { domains } from "../src/routing/domains";
 import { destProps } from "../src/server/destProps";
 import type { RoutingConfig } from "../src/routing/types";
-// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
-import { withCanonicalPath } from "./helpers/opt-ins";
-withCanonicalPath();
 
 const nav = vi.hoisted(() => ({
   pathname: "/",

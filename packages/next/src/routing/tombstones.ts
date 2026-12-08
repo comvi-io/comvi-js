@@ -21,7 +21,6 @@ const extra = (name: string) => (): never => {
 
 export const LocaleParams = extra("LocaleParams");
 export const MapCookieRule = extra("MapCookieRule");
-export const CanonicalPath = extra("CanonicalPath");
 export const usePathname = moved("usePathname");
 export const useLocalizedRouter = moved("useLocalizedRouter");
 export const useSwitchLocalePath = moved("useSwitchLocalePath");

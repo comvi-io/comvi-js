@@ -1,7 +1,12 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { extractLocaleFromPath, normalizeLocaleCookie } from "@comvi/locale-routing";
+import {
+  extractLocaleFromPath,
+  normalizeLocaleCookie,
+  prefixAt,
+  stripLocalePrefix,
+} from "@comvi/locale-routing";
 import type {
   LocaleParamsValue,
   LocalePrefixMode,
@@ -219,36 +224,46 @@ let given: { e: LocaleParamsEntry; v: number }[] = [];
 /** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
 let live: LocaleParamsEntry | undefined;
 
-/** The canonical replace of `<CanonicalPath>` (`as-needed` strip): from the path, to the path. */
+/** The provider's last canonical replace (`as-needed` strip): from the path, to the path. */
 let canonical: { from: string; to: string } | undefined;
 
 /**
- * The canonical replace a mounted `<CanonicalPath/>` registers (O10: opt-in by rendering
- * it). The provider calls it after a landed navigation is recorded, with the
- * page's path (base path off), so the cookie is read from the URL as it landed.
+ * Keep the public URL in the address bar. A locale switch navigates to the locale-prefixed URL
+ * and the middleware redirects it to the public one (`/en/about` → `/about` under `as-needed`),
+ * but Next 16 answers a repeated switch from its client cache and keeps the URL that was asked
+ * for: the right page under a URL the middleware would never leave standing. Only a prefix the
+ * mode does not want is removed, so this is that same redirect. Only where the public URL has no
+ * prefix (`prefixUse` 0): under `prefix-and-default` the default's prefixed URL is a 200 URL of
+ * its own and stays. With domains the locale without a prefix is this domain's default, in this
+ * domain's mode (its own `localePrefix`). The deployment base path is put back exactly once.
+ * Called by the provider after a landed navigation is recorded, with the page's path (base path
+ * off), so the cookie is read from the URL as it landed.
  */
-export type CanonicalReplace = (
+function canonicalReplace(
   routing: Routing,
   dest: RoutingDest | null,
   base: string,
   pathname: string,
-) => void;
-let canonicalPath: CanonicalReplace | undefined;
-let canonicalUsers = 0;
-/**
- * Registered by a mounted `<CanonicalPath/>` (its effect); the cleanup unregisters, and the
- * replace ends when the last mounted one does.
- */
-export function addCanonicalPath(replace: CanonicalReplace): () => void {
-  canonicalPath = replace;
-  canonicalUsers++;
-  return () => {
-    if (!--canonicalUsers) canonicalPath = undefined;
-  };
-}
-/** `routing/CanonicalPath`: its replace, from `from` to `to`, is the visit on screen (`trackPath`). */
-export function noteCanonical(from: string, to: string): void {
-  canonical = { from, to };
+): void {
+  const { locales, localePrefixes } = routing;
+  const pathLocale = extractLocaleFromPath(pathname, locales, localePrefixes);
+  if (
+    pathLocale === undefined ||
+    prefixAt(routing, pathLocale, dest ? dest.destOf(pathLocale, 0) : undefined) !== 0
+  )
+    return;
+  const stripped = stripLocalePrefix(pathname, locales, localePrefixes);
+  // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
+  canonical = { from: pathname, to: stripped };
+  window.history.replaceState(
+    null,
+    "",
+    // the base path's root as the middleware writes it: `/shop/` where the landed URL kept its
+    // trailing slash (`trailingSlash: true`), `/shop` where it did not
+    (base && stripped === "/" && !pathname.endsWith("/") ? base : base + stripped) +
+      location.search +
+      location.hash,
+  );
 }
 
 /**
@@ -326,8 +341,8 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
   }, [json, routing.defaultLocale]);
   const [params] = useState(createParamsStore);
 
-  // After a navigation lands (`locale` changed): record its locale (above), then, with
-  // `<CanonicalPath>` rendered, its canonical replace. It reads the browser's URL, not
+  // After a navigation lands (`locale` changed): record its locale (above), then its canonical
+  // replace. It reads the browser's URL, not
   // `usePathname()`: this module is in the client entry's static graph, which must import in
   // plain Node ESM, and `next/navigation` does not resolve there. The deployment base path is
   // taken off before the prefix is read.
@@ -351,7 +366,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     );
     committed = locale;
     if (record) writeLocaleCookie(value, record);
-    if (canonicalPath) canonicalPath(value, destination, base, pathname);
+    canonicalReplace(value, destination, base, pathname);
   }, [locale, value, destination]);
   return (
     <RoutingContext.Provider value={value}>

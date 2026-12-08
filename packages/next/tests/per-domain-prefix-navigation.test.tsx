@@ -2,7 +2,7 @@
  * The browser with a domain's own `localePrefix`: the server provider's dest table carries the
  * domain's mode (`Dest.m`; the routing data has no `domains`, so `withComvi()` and the browser
  * ship no domains code), and `<Link>`, the router, `useSwitchLocalePath`, `usePathname` and
- * `<CanonicalPath>` read it through the same core as the server (`prefixAt`).
+ * the provider's canonical replace read it through the same core as the server (`prefixAt`).
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,8 +15,6 @@ import { Link } from "../src/routing/Link";
 import { usePathname, useLocalizedRouter, useSwitchLocalePath } from "../src/routing/hooks";
 import { domains } from "../src/routing/domains";
 import { destProps } from "../src/server/destProps";
-// O10: the canonical replace is opt-in: in effect only while `<CanonicalPath/>` is mounted.
-import { CanonicalPath } from "../src/routing/CanonicalPath";
 
 const nav = vi.hoisted(() => ({
   pathname: "/",
@@ -163,14 +161,13 @@ describe("the router, the switcher, usePathname", () => {
   });
 });
 
-describe("<CanonicalPath> keeps the domain's public URL", () => {
+describe("the routed provider keeps the domain's public URL", () => {
   it("on a `never` domain a prefixed URL is replaced with the unprefixed one", () => {
     window.history.replaceState(null, "", "/it/chi-siamo");
     const replaced = vi.spyOn(window.history, "replaceState");
 
     render(
       <Tree origin="c.test" locale="it">
-        <CanonicalPath />
         <p>x</p>
       </Tree>,
     );
@@ -183,19 +180,6 @@ describe("<CanonicalPath> keeps the domain's public URL", () => {
 
     render(
       <Tree origin="a.test" locale="en">
-        <CanonicalPath />
-        <p>x</p>
-      </Tree>,
-    );
-
-    expect(replaced).not.toHaveBeenCalled();
-  });
-  it("without <CanonicalPath/> mounted, a prefixed URL on a `never` domain stays", () => {
-    window.history.replaceState(null, "", "/it/chi-siamo");
-    const replaced = vi.spyOn(window.history, "replaceState");
-
-    render(
-      <Tree origin="c.test" locale="it">
         <p>x</p>
       </Tree>,
     );

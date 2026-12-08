@@ -280,7 +280,6 @@ export function rootTypeGaps(pkgDirs, names = CORE_USER_TYPES) {
 export const DEV_TOMBSTONES = {
   "@comvi/next": {
     ".": [
-      "CanonicalPath",
       "Link",
       "LocaleParams",
       "MapCookieRule",
@@ -288,7 +287,7 @@ export const DEV_TOMBSTONES = {
       "usePathname",
       "useSwitchLocalePath",
     ],
-    "./navigation": ["CanonicalPath", "LocaleParams", "MapCookieRule"],
+    "./navigation": ["LocaleParams", "MapCookieRule"],
   },
 };
 
