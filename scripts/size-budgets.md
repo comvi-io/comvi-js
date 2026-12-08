@@ -3806,3 +3806,18 @@ minified. The budget stays the ceiling, 6,146 B (`ceil(5,907 × 1.05)` = 6,203 i
 grew: the cap rises because the old fixture under-measured what `devtools()` adds, and
 `ceil(× 1.02)` is the owner-accepted-growth formula; the raise awaits the owner's sign-off.
 `docs/design/editor-loader.md` now quotes 509 B.
+
+## 2026-12-08 canonical replace by default (Node v24.22.1)
+
+The routed `<I18nProvider>` of `@comvi/next` replaces the prefixed URL a client navigation lands
+on (`/en/about` → `/about` under `as-needed`) itself; `<CanonicalPath />` is removed. Measured
+with `pnpm size` before (5cab176d) and after, same machine:
+
+| Row                      | Before (B) | After (B) | Delta | Budget (B) |
+| ------------------------ | ---------: | --------: | ----: | ---------: |
+| `fw-next-client-map`     |     10,468 |    10,580 |  +112 |     10,945 |
+| `fw-next-client-domains` |     11,873 |    12,057 |  +184 |     12,314 |
+
+No other row moved. `fw-next-client-domains` drops `replaceState` from its absent text (the
+canonical replace was `<CanonicalPath/>`'s) and takes it as present text, the control that the
+provider ships it. No budget or ceiling changed.

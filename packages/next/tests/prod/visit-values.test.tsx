@@ -19,9 +19,6 @@ import { LocaleParams } from "../../src/routing/LocaleParams";
 import { resetCommittedLocale } from "../../src/routing/context";
 import type { LocaleParamsValue, RoutingConfig } from "../../src/routing/types";
 import { asData } from "../helpers/table";
-// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
-import { withCanonicalPath } from "../helpers/opt-ins";
-withCanonicalPath();
 
 const page = (routing: RoutingConfig, locale: string, values?: LocaleParamsValue) => (
   <>

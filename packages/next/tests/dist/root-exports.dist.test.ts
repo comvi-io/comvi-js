@@ -54,7 +54,7 @@ const NAVIGATION = [
  * The opt-ins: `./navigation/extras`'s, a development tombstone in `./navigation` (a webpack
  * build follows every re-export of its server barrel, so they cannot live there).
  */
-const EXTRAS = ["CanonicalPath", "LocaleParams", "MapCookieRule"];
+const EXTRAS = ["LocaleParams", "MapCookieRule"];
 /** The root's: `./navigation`'s names but the routed provider, and the opt-ins. */
 const TOMBSTONES = [...NAVIGATION.filter((n) => n !== "I18nProvider"), ...EXTRAS].sort();
 

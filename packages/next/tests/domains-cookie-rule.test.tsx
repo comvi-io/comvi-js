@@ -22,9 +22,6 @@ import { defineRouting } from "../src/routing/defineRouting";
 import { domains } from "../src/routing/domains";
 import { destProps } from "../src/server/destProps";
 import type { RoutingConfig } from "../src/routing/types";
-// O10: the canonical replace is opt-in: `<CanonicalPath/>` mounted for every test.
-import { withCanonicalPath } from "./helpers/opt-ins";
-withCanonicalPath();
 
 const CONFIG: RoutingConfig = {
   locales: ["en", "fr", "de"],

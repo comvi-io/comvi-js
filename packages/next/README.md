@@ -245,13 +245,11 @@ export default async function About(props: { params: Promise<{ locale: string }>
 }
 ```
 
-`useSwitchLocalePath()` gives the URL of the page on screen in another locale, and
-`<CanonicalPath />` keeps the address bar on `/about` after a switch back to the default locale:
+`useSwitchLocalePath()` gives the URL of the page on screen in another locale:
 
 ```tsx title="src/app/[locale]/LocaleSwitcher.tsx" check=group=next-1
 "use client";
 import { Link, useSwitchLocalePath } from "@comvi/next/navigation";
-import { CanonicalPath } from "@comvi/next/navigation/extras";
 
 export function LocaleSwitcher() {
   const switchLocalePath = useSwitchLocalePath();
@@ -263,7 +261,6 @@ export function LocaleSwitcher() {
       <Link href={switchLocalePath("uk")} locale="uk">
         Українська
       </Link>
-      <CanonicalPath />
     </nav>
   );
 }

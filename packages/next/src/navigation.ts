@@ -7,8 +7,7 @@
  */
 export { Link } from "./routing/Link";
 export { usePathname, useLocalizedRouter, useSwitchLocalePath } from "./routing/hooks";
-// Development only (empty in production): `CanonicalPath`, `MapCookieRule` and `LocaleParams`
-// throw where to import them from.
+// Development only (empty in production): `MapCookieRule` and `LocaleParams` throw where to import them from.
 export * from "./routing/navTombstones";
 
 declare const __DEV__: boolean;

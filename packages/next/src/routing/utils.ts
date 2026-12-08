@@ -139,7 +139,7 @@ export const isNoUrl = (href: unknown): boolean =>
     (href as { pathname?: unknown }).pathname === "");
 
 /**
- * Re-exported for this package's own routing seam (middleware, `<CanonicalPath>`) and its
+ * Re-exported for this package's own routing seam (middleware, the provider's canonical replace) and its
  * tests. Written as an ANNOTATED alias rather than `export { stripLocalePrefix }`
  * because a re-exported imported binding makes tsc name its origin in the
  * emitted `utils.d.ts` — and the shared locale-routing package is

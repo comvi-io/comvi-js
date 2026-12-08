@@ -1,8 +1,7 @@
 // @vitest-environment node
 /**
  * O10: the Comvi-only client behaviour is opt-in by import. `<MapCookieRule>` (the map's cookie
- * rule and the path tracker), `<CanonicalPath>` (the canonical replace) and `<LocaleParams>` are
- * their own modules, exported by `@comvi/next/navigation/extras`; the default client path (the
+ * rule and the path tracker) and `<LocaleParams>` are their own modules, exported by `@comvi/next/navigation/extras`; the default client path (the
  * routed boundary, `<Link>`, the navigation hooks: the core and the switch) and every build of
  * `@comvi/next/navigation` import none of them, statically or dynamically, in either build
  * family. Read on the BUILT files an app's bundler resolves.
@@ -35,7 +34,7 @@ export function closure(entries: readonly string[]): Set<string> {
   return seen;
 }
 
-const OPT_INS = ["client/MapCookieRule", "routing/CanonicalPath", "routing/LocaleParams"];
+const OPT_INS = ["client/MapCookieRule", "routing/LocaleParams"];
 const DEFAULT_PATH = ["routing/Boundary", "routing/Link", "routing/hooks", "routing/context"];
 
 describe("O10: the default client path imports none of the opt-in modules", () => {
@@ -65,7 +64,7 @@ describe("O10: the default client path imports none of the opt-in modules", () =
   it("the opt-ins are exported from @comvi/next/navigation/extras, both families", async () => {
     for (const entry of ["navigationExtras.js", "navigationExtras.dev.js"]) {
       const names = Object.keys(await import(path.join(dist, entry)));
-      expect(names.sort()).toEqual(["CanonicalPath", "LocaleParams", "MapCookieRule"]);
+      expect(names.sort()).toEqual(["LocaleParams", "MapCookieRule"]);
     }
   });
 });

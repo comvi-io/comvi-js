@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@comvi/next/navigation";
-import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
+import { MapCookieRule } from "@comvi/next/navigation/extras";
 import { ClientOptions } from "@/i18n/client";
 import { routing } from "@/i18n/routing";
 import { Navigation } from "./Navigation";
@@ -33,9 +33,8 @@ export default async function LocaleLayout({
       <body>
         <ClientOptions>
           <I18nProvider i18n={i18n} routing={routing}>
-            {/* O10: the opt-in browser behaviours, so the smoke stands keep covering them. */}
+            {/* O10: the opt-in browser behaviour, so the smoke stands keep covering them. */}
             <MapCookieRule />
-            <CanonicalPath />
             <Navigation />
             {/* the map only: a routing with `use` holds functions (lot D1 variant), which a
                 Client Component cannot receive */}

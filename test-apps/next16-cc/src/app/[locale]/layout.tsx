@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { I18nProvider, Link } from "@comvi/next/navigation";
-import { CanonicalPath, MapCookieRule } from "@comvi/next/navigation/extras";
+import { MapCookieRule } from "@comvi/next/navigation/extras";
 import { getI18n } from "@/i18n/server";
 import { ClientOptions } from "@/i18n/client";
 import { Switcher } from "./Switcher";
@@ -23,10 +23,9 @@ export default async function Layout(props: {
       <body>
         <ClientOptions>
           <I18nProvider i18n={i18n} routing={routing}>
-            {/* O10: the opt-in browser behaviours, so the smoke stands keep covering them. */}
+            {/* O10: the opt-in browser behaviour, so the smoke stands keep covering them. */}
             <MapCookieRule />
             <Hydrated />
-            <CanonicalPath />
             <Link href="/">Home</Link> <Link href="/sc">SC</Link>{" "}
             <Link href="/sc" locale="uk">
               uk SC

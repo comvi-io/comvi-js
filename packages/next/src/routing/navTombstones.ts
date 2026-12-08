@@ -11,6 +11,5 @@ const moved = (name: string) => (): never => {
   );
 };
 
-export const CanonicalPath = moved("CanonicalPath");
 export const MapCookieRule = moved("MapCookieRule");
 export const LocaleParams = moved("LocaleParams");

@@ -24,6 +24,7 @@ import { NextRequest } from "next/server";
 import { payloadFor } from "./helpers/payload";
 
 import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { resetCommittedLocale } from "../src/routing/context";
 import { Link, useLocalizedRouter } from "../src/navigation";
 import { createMiddleware } from "../src/middleware/createMiddleware";
 import { defineRouting } from "../src/routing/defineRouting";
@@ -209,6 +210,49 @@ describe("explicit switch to the default locale under as-needed", () => {
     const later = navigate(AS_NEEDED, "/");
 
     expect(later).toEqual({ pathname: "/", locale: "en" });
+  });
+});
+
+describe("a switch to the default locale after Next prefetched / (its client cache)", () => {
+  // Next's client router cache is keyed by URL: a prefetch of `/` while the cookie says `de`
+  // stores the middleware's answer then (`/` → 307 `/de`), and a later navigation to `/` is
+  // answered from it without a request. The switch's own href is the prefixed `/en`, never in
+  // that cache: the middleware sees it (the cookie already says `en`) and redirects to `/`.
+  const page = (locale: string) => (
+    <I18nProvider payload={payloadFor(locale)} routing={AS_NEEDED}>
+      <Link href="/" locale="en">
+        English
+      </Link>
+    </I18nProvider>
+  );
+
+  // the page this test leaves in the address bar is no other test's
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("from /de with / prefetched in German: the switch lands on / in English, and the address bar says /", () => {
+    resetCommittedLocale();
+    document.cookie = "comvi_locale=de; Path=/";
+    const cache = new Map<string, ReturnType<typeof navigate>>();
+    const prefetch = (href: string) => cache.set(href, navigate(AS_NEEDED, href));
+    const clientNavigate = (href: string) => cache.get(href) ?? navigate(AS_NEEDED, href);
+    window.history.replaceState(null, "", "/de");
+    const view = render(page("de"));
+    prefetch("/");
+    expect(cache.get("/")).toEqual({ pathname: "/de", locale: "de" });
+
+    fireEvent.click(screen.getByTestId("next-link"));
+    const href = JSON.parse(screen.getByTestId("next-link").dataset.href!) as string;
+    const landed = clientNavigate(href);
+    // Next leaves the URL it was asked for (`/en`) when it answers from its cache; the routed
+    // provider puts the public one back once the page renders in English.
+    window.history.pushState(null, "", href);
+    view.rerender(page(landed.locale!));
+
+    expect(href).toBe("/en");
+    expect(landed).toEqual({ pathname: "/", locale: "en" });
+    expect(window.location.pathname).toBe("/");
+    // the public URL itself would have been answered from the cache, in German
+    expect(clientNavigate("/")).toEqual({ pathname: "/de", locale: "de" });
   });
 });
 
