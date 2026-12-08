@@ -1418,10 +1418,13 @@ argument; pass `{ locale }`.
   the inert link's `data-comvi-disabled` attribute are internal: do not read them.
 
 - **Caching.** Every response whose locale the visitor decided (the locale cookie,
-  `Accept-Language` or a `detectLocale` function) carries `Cache-Control: private, no-store`:
-  the redirect, the routing's own 404 and the page itself. With the defaults that is `/` only;
-  a URL with a locale prefix, or one whose locale the URL implies, keeps Next's own caching. For
-  a `/` a shared cache can store, use `localePrefix: "always"` or `localeDetection: false`.
+  `Accept-Language`, the query, a header or a `detectLocale` function) carries
+  `Cache-Control: private, no-store`: the redirect, the routing's own 404 and the page itself.
+  With the defaults that is `/` only; a URL with a locale prefix, or one whose locale the URL
+  implies, keeps Next's own caching. Under `localePrefix: "never"` with detection on, every page
+  is private, and with `detectLocale` every response is. Under `"always"`, `/` is a private
+  redirect and every page has a prefix, so every page stays cacheable. For a `/` page a shared
+  cache can store, set `localeDetection: false`.
 - **Untrusted paths.** An href without an explicit origin never leaves your site in any link
   or redirect helper (`<Link>`, the router, `getPathname`, `redirect`, the switch): a path is
   normalised under the locale's prefix (`redirect({ href: "/..//evil.com", locale })` goes to
