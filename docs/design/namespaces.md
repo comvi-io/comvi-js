@@ -1,7 +1,6 @@
 # Namespaces: who loads them, what `isReady`, `isFetching` and `isLoading` mean, when `missing_key` is reported
 
-Status: accepted · Date: 2026-10-29, scope of `useI18n()` 2026-11-10 · Moved here 2026-11-25 from the
-release notes file the tests cited; the content is the contract the tests below pin.
+Status: accepted for 0.8. The content is the contract the tests below pin.
 
 ## Context
 

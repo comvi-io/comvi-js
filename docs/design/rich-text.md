@@ -1,8 +1,8 @@
 # Tags are part of the message syntax; markup comes only from handlers and mapped components
 
-Status: accepted · Date: 2026-11-25 · Rewritten for 0.8. The 0.5–0.7 record (`@comvi/core/rich-text`,
+Status: accepted for 0.8. The 0.5–0.7 record (`@comvi/core/rich-text`,
 the ambient `@comvi/core/tags` import) described subpaths that 0.8 removed; that version is in git
-history. The rule that a plain `{name}` is always text dates from 04.11.2026.
+history.
 
 ## Context
 

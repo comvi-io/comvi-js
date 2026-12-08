@@ -9,7 +9,7 @@ import {
 } from "./harness";
 
 /**
- * Protocol 2 discovery (contracts/chrome-extension-proxy.json `discovery`, map D1): the
+ * Protocol 2 discovery (contracts/chrome-extension-proxy.json `discovery`): the
  * detector reads `window.__COMVI__` as a plain array and drives only an entry with an own
  * `i` object and an own `x` object with `x.p === 2 && x.kind === "comvi"`. Everything else
  * is reported as data and left exactly as it was.

@@ -125,3 +125,6 @@ test-apps/next16/.readme-setup
 
 # withComvi() writes the browser routing of a Next app here (generated from its routing file)
 **/.comvi/routing*.js
+
+# test scratch directories created by tests
+packages/*/tests/.tmp-*

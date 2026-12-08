@@ -269,8 +269,8 @@ export async function startSession(
         origin: canonicalOrigin,
         apiKey,
         projectId: validation.projectId,
-        // Context collection is OFF in lot 8 (owner decision D4): no session
-        // ever opens the telemetry routes, whatever the page reports.
+        // Context collection is off: no session ever opens the telemetry
+        // routes, whatever the page reports.
         collectContext: false,
         nonce,
         popupLeaseId,
@@ -335,9 +335,8 @@ export async function confirmActivation(
     const promoted: SessionRecord = {
       ...session,
       status: "active",
-      // Context collection is OFF in lot 8 (owner decision D4): nothing the
-      // page reports opens the telemetry routes. Where its control lives, and
-      // whether collection returns, is an open product question before 0.8.
+      // Context collection is off: nothing the page reports opens the
+      // telemetry routes.
       collectContext: false,
       expiresAt: 0,
       // Bind the acknowledging document; every proxy request must come from it.

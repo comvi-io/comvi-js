@@ -17,7 +17,7 @@ import { EXPECTED_CONTENT_SCRIPTS } from "../shared/__fixtures__/manifest-conten
 const PACKAGE_DIR = process.cwd();
 const DIST = resolve(PACKAGE_DIR, "dist");
 const BUILT_MANIFEST = resolve(DIST, "manifest.json");
-// The detector bakes in this package's version (owner decision D3, vite.config.ts).
+// The detector bakes in this package's version (vite.config.ts).
 const EDITOR_PACKAGE = resolve(PACKAGE_DIR, "../../packages/editor/package.json");
 const hasDist = existsSync(BUILT_MANIFEST);
 
@@ -219,7 +219,7 @@ describe.skipIf(!runSuite)(
       ]);
     });
 
-    // Owner decision D3: the exact compatible editor version is a constant of the
+    // The exact compatible editor version is a constant of the
     // build, taken from the workspace @comvi/editor. No `latest`, no runtime lookup.
     it("detector asks for exactly the workspace @comvi/editor version", () => {
       const version: string = JSON.parse(readFileSync(EDITOR_PACKAGE, "utf8")).version;

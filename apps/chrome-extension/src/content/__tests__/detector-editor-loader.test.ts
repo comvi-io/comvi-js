@@ -15,7 +15,7 @@ const EDITOR_URL = `https://cdn.jsdelivr.net/npm/@comvi/editor@${EDITOR_VERSION}
 const LEGACY_SLOT = Symbol.for("comvi.devtools.editorLoader");
 
 /**
- * The duties R3-15 moved out of core (`.lot1-pending-tests.md`, lot 8): the extension calls
+ * The editor-loading duties that live in the extension, not in core: it calls
  * `x.load(EDITOR_VERSION)` and owns everything around it — dedupe, a time limit, a retry
  * after a failure, CSP and Trusted Types diagnostics, and the failure codes.
  */
@@ -511,7 +511,7 @@ describe("MAIN-world detector editor loading", () => {
     expect(x.load).toHaveBeenCalledTimes(2);
   });
 
-  // Review finding (lot 8): the retry after a timeout activates the copy it loaded; the first
+  // The retry after a timeout activates the copy it loaded; the first
   // load's script then runs late and puts a fresh, inactive copy on the global. Disable must
   // still stop the session it started, whatever the global reports now.
   it("stops its own session on Disable after a late first load replaced the global", async () => {
@@ -548,7 +548,7 @@ describe("MAIN-world detector editor loading", () => {
     expect(results).toEqual([{ success: true }]);
   });
 
-  // Review finding (lot 8), assessed: the re-injection guard is a cancelable probe a page
+  // The re-injection guard is a cancelable probe a page
   // can suppress, so a hostile page can get a second detector installed. Pinned: Enable then
   // still yields ONE active editor session (the editor refuses a second activation), the
   // first answer is the success, and the second carries no success.

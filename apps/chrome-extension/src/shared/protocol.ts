@@ -17,7 +17,7 @@ export const HANDLE_PROTOCOL = 2;
 export const HANDLE_KIND = "comvi";
 
 /**
- * The exact `@comvi/editor` version this build works with (owner decision D3): baked in at
+ * The exact `@comvi/editor` version this build works with: baked in at
  * build time, passed to `x.load()`. Never `latest`, never looked up at runtime.
  */
 export const EDITOR_VERSION: string = __COMVI_EDITOR_VERSION__;

@@ -115,7 +115,7 @@ describe("MAIN-world detector editor lifecycle", () => {
     expect(activateOptions?.apiBaseUrl).toBeUndefined();
   });
 
-  // Context collection is OFF in lot 8 (D4), and 0.8 has no public instance id:
+  // Context collection is off, and 0.8 has no public instance id:
   // nothing the editor returns beside `ok` travels toward the extension.
   it("reports a success as success alone, whatever else the editor returned", async () => {
     workingEditor({ ok: true, stop: () => undefined, collectContext: true, instanceId: "x" });

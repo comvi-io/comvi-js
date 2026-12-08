@@ -1,6 +1,6 @@
 # Server rendering: an instance per request, and the browser starts from the server's snapshot
 
-Status: accepted · Date: 2026-11-25 · Rewritten for 0.8. The 0.5–0.7 page compared four different
+Status: accepted for 0.8. The 0.5–0.7 page compared four different
 module-scope rules (Next required one shared instance, the others forbade it); 0.8 has one rule for
 every framework. That version is in git history.
 

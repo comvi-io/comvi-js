@@ -117,7 +117,7 @@ jobs:
       - name: Test
         run: pnpm test:commit --concurrency=4
 
-      # Type-checking cost of the typed t() (reference-i18n R4-5): per-call instantiations
+      # Type-checking cost of the typed t(): per-call instantiations
       # (300 calls - 2 calls @20k) <= 50K (a count), check at 2 ns x 20k keys x 300 calls
       # <= 1.0 s, a key typo <= 5 s total, 5k -> 20k scaling <= 2.5x, memory <= 250 MB;
       # tsc's own Check/Total time, medians of 3 interleaved rounds. Two planted
@@ -193,7 +193,7 @@ jobs:
       - name: Strict consumer gate (generated types)
         run: pnpm check:strict-consumer
 
-      # Typegen end to end on the built CLI, Vite plugin and Node API (R3-18): one output
+      # Typegen end to end on the built CLI, Vite plugin and Node API: one output
       # from every input (byte for byte), `comvi typegen --watch` on a fixture app (a new
       # key reaches tsc, broken JSON keeps the file, an unchanged declaration is not
       # rewritten, two watchers of one file write it from one process), and
@@ -492,7 +492,7 @@ jobs:
           if [ "$MODE" = "cdn" ]; then ARGS+=(--cdn); fi
           node scripts/examples-e2e/run.mjs "${ARGS[@]}"
 
-      # R3-21 for Vue: a built SSR app hydrates from handover() with 0 catalog requests and
+      # Vue: a built SSR app hydrates from handover() with 0 catalog requests and
       # no text change; the red variant without the payload must fail both gates. run.mjs
       # above built the workspace dists it reads.
       - name: Vue SSR handover gate
@@ -513,7 +513,7 @@ jobs:
   # `pnpm test-apps:smoke`: builds test-apps/next (Next 15), next16, nuxt
   # (Nuxt 3) and nuxt4 against the workspace packages, serves each production
   # build and checks redirects, `<html lang>`, SSR text and the Nitro route;
-  # the Next apps then run the lot 6a browser scenarios (next.spec.ts).
+  # the Next apps then run the browser scenarios (next.spec.ts).
   # packages/next and packages/nuxt are unit-tested against the upper major of
   # their peer ranges; this job is what proves the lower one.
   test-apps-smoke:
@@ -540,7 +540,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The Next apps also run scripts/test-apps-smoke/next.spec.ts (lot 6a) in Chromium.
+      # The Next apps also run scripts/test-apps-smoke/next.spec.ts in Chromium.
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 

@@ -162,7 +162,7 @@ describe("sanitizeActivationResult", () => {
     expect(sanitizeActivationResult({ success: "true" }).success).toBe(false);
   });
 
-  // Context collection is OFF in lot 8 (D4) and 0.8 has no public instance id:
+  // Context collection is off and 0.8 has no public instance id:
   // a page that still sends either gets nothing of it past the bridge.
   it("drops an instanceId and a collectContext claim the page attaches", () => {
     const result = sanitizeActivationResult({

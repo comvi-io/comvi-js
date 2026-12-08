@@ -8,7 +8,7 @@ A record has a `Status` line and five sections: **Context**, **Decision**, **Con
 **Alternatives rejected**, **Where it lives** (files and symbols, never line numbers). `ssr.md` also
 carries the snapshot contract; `limitations.md` is a pointer to the public page.
 
-A record states the current decision. A small change adds a dated line under `Status`; when a release
+A record states the current decision. A small change adds a line under `Status`; when a release
 replaces a decision, the record is rewritten for it and its `Status` line says what it replaced, and
 the earlier version stays in git history. When the code and a record disagree, one of them has a bug.
 

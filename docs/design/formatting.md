@@ -1,6 +1,6 @@
 # Formatters are functions of the instance; a binding's `useFormat()` follows the locale on screen
 
-Status: accepted · Date: 2026-11-25 · Rewritten for 0.8 (formatters moved to `@comvi/core/format`
+Status: accepted for 0.8 (formatters moved to `@comvi/core/format`
 and take the instance; messages have no `{x, number}`). The 0.5–0.7 version is in git history.
 
 ## Context

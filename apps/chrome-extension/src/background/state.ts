@@ -24,7 +24,7 @@ export interface SessionRecord {
   apiKey: string;
   /** Project id captured during key validation. */
   projectId?: string | number;
-  /** Whether the telemetry routes are open: always false in lot 8 (owner decision D4). */
+  /** Whether the telemetry routes are open: always false: context collection is off. */
   collectContext: boolean;
   /** Single-use activation nonce; travels popup -> bridge -> SW, never the page. */
   nonce: string;

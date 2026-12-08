@@ -16,7 +16,7 @@
  *
  * The extension carries no editor. On Enable the detector asks a compatible handle to load
  * the one editor version this build works with, `x.load(EDITOR_VERSION)`; the core of the
- * page adds the script. Everything around that call is the extension's (R3-15): one load in
+ * page adds the script. Everything around that call is the extension's: one load in
  * flight, a time limit, a retry after a failure, and the reason when it fails.
  */
 import { EDITOR_VERSION, HANDLE_KIND, HANDLE_PROTOCOL, QUEUE_GLOBAL } from "../shared/protocol";

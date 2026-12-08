@@ -1,7 +1,6 @@
 # Re-entrancy: what may call `setLocale()`, and what the instance guarantees when it does
 
-Status: accepted · Date: 2026-10-31 · Moved here 2026-11-25 from the release notes file the tests
-cited. A queue of nested operations was built and then removed by decision of 31.10: it cost about
+Status: accepted for 0.8. A queue of nested operations was tried and removed: it cost about
 100 B for cases outside what a loader is for.
 
 ## Context
