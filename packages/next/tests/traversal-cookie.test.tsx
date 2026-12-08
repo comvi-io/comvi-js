@@ -85,6 +85,16 @@ describe.each(["as-needed", "prefix-and-default"] as const)("%s", (localePrefix)
     expect(cookie()).toBe("en");
   });
 
+  it("however the entry was first reached: a plain link to /pricing keeps de, Back to it from /de/contact records en", () => {
+    const go = visit(routing, "/de/about", "de");
+    setCookie("de");
+    go.push("/pricing", "en");
+    expect(cookie()).toBe("de");
+    go.push("/de/contact", "de");
+    go.traverse("/pricing", "en");
+    expect(cookie()).toBe("en");
+  });
+
   it("a plain link to the unprefixed URL records nothing", () => {
     const go = visit(routing, "/de/about", "de");
     setCookie("de");

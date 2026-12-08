@@ -653,6 +653,26 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     ]);
   });
 
+  it("however the entry was first reached: a plain link to /admin keeps de, Back to it from /de/home records en", async () => {
+    const history = router5.createWebHistory();
+    try {
+      const { router } = await standOn("/home", { history });
+      setMockCookie("comvi_locale", "de");
+      await click(router, "/admin");
+      const afterLink = cookie();
+      await click(router, "/de/home");
+      router.back();
+      await settle();
+      expect([afterLink, router.currentRoute.value.fullPath, cookie()]).toEqual([
+        "de",
+        "/admin",
+        "en",
+      ]);
+    } finally {
+      history.destroy();
+    }
+  });
+
   it('with `redirectOn: "all"` the unprefixed URL follows the cookie: Forward lands on its locale', async () => {
     setLocaleOptions({ localeDetection: { redirectOn: "all" } });
     expect(await walk()).toEqual([
