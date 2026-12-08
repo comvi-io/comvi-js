@@ -395,6 +395,30 @@ describe("comvi push", () => {
     expect(http.paths()).not.toContain(PATHS.importCommit);
   });
 
+  // Offline, the refusal comes before any request, except under --skip-unknown-locales: which
+  // locales are skipped is the project's answer, so that flag reaches the network first.
+  async function pushOffline(extra: string[]): Promise<number> {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { greeting: "{n, plural, one {# item}}" });
+    const offline = { networkError: "ECONNREFUSED" };
+    http = stubFetch(
+      Object.fromEntries(Object.keys(DEFAULT_NAMESPACE_ROUTES).map((path) => [path, offline])),
+    );
+    return runPush(["-c", configPath, "--force-mode", "override", ...extra]);
+  }
+
+  it("offline, a broken message exits 4 naming the key, before any request", async () => {
+    expect(await pushOffline([])).toBe(4);
+    expect(output.stderr).toContain("greeting: a plural or selectordinal without `other`");
+    expect(http.paths()).toEqual([]);
+  });
+
+  it("offline with --skip-unknown-locales, a broken message in a known locale exits 2 (network)", async () => {
+    expect(await pushOffline(["--skip-unknown-locales"])).toBe(2);
+    expect(output.stderr).not.toContain("greeting:");
+    expect(http.paths().length).toBeGreaterThan(0);
+  });
+
   it("--skip-unknown-locales: a broken message in a skipped locale does not block the push", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     await writeTranslationFile("en.json", { greeting: "Hello" });

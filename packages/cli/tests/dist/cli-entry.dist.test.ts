@@ -196,6 +196,45 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(run.stderr).toContain("✗ Error: Config file not found");
   });
 
+  // The `typegen --check` hint is pasted into a shell: the shell must hand the CLI the values
+  // this run was given, global options included (`--dotenv` picks the platform project).
+  it.each([
+    ["--dotenv with a space", ["--dotenv", ".env staging"]],
+    ["--no-dotenv", ["--no-dotenv"]],
+  ])(
+    "the typegen --check hint, run by sh, repeats this run's argv (%s)",
+    async (_label, global) => {
+      const dir = await makeTempDir("comvi-hint");
+      await fs.writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "app", dependencies: { "@comvi/core": "^0.8.0" } }),
+      );
+      await fs.writeFile(join(dir, ".env staging"), "COMVI_HINT_PROBE=1\n");
+      const from = "it's & $HOME `x`";
+      await fs.mkdir(join(dir, from));
+      await fs.writeFile(join(dir, from, "en.json"), JSON.stringify({ a: "A" }));
+      const args = [...global, "typegen", "--from", from, "--out", "out dir/i18n.d.ts"];
+
+      const stale = runCli([...args, "--check"], { cwd: dir });
+      expect(stale.status, stale.stderr).toBe(1);
+      const hint = /To update, run: (.*)\n/.exec(stale.stderr)?.[1];
+      expect(hint, stale.stderr).toMatch(/^comvi /);
+
+      const shell = (prelude: string) =>
+        spawnSync("/bin/sh", ["-c", `${prelude}\n${hint}`, "sh", process.execPath, BIN], {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 30_000,
+        });
+      const argv = shell(`comvi() { for a in "$@"; do printf '%s\\0' "$a"; done; }`);
+      expect(argv.stdout.split("\0").slice(0, -1)).toEqual(args);
+
+      const ran = shell(`node="$1"; bin="$2"; comvi() { "$node" "$bin" "$@"; }`);
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(runCli([...args, "--check"], { cwd: dir }).status).toBe(0);
+    },
+  );
+
   // The README snippet gate judges `comvi …` commands against flags it reads from this
   // package's source, without a build: what it reads is what --help lists.
   it("the snippet gate's flag list of each command is the one --help prints", async () => {

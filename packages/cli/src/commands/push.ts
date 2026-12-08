@@ -174,7 +174,8 @@ export async function runPush(
   // A message core renders as its key (a syntax error, a plural without `other`) is refused
   // before anything is sent. A never-closed tag renders as text and passes. It runs before any
   // request, so offline it is still exit 4; with --skip-unknown-locales it waits for the
-  // project's locales, because a broken message in a skipped locale does not block the push.
+  // project's locales, because a broken message in a skipped locale does not block the push
+  // (offline, that run exits 2 with the network failure).
   const refuseBroken = async (): Promise<void> => {
     const broken = syntaxErrors(localTranslations.translations);
     if (broken.length === 0) return;

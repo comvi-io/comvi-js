@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { promises as nodeFs } from "fs";
 import { join } from "path";
 import { emitCatalogs, generate, type WireSchema } from "@comvi/typegen";
-import { createTypegenCommand } from "../src/commands/generate-types";
+import { createTypegenCommand, updateHint } from "../src/commands/generate-types";
 import {
   assertNoUnexpectedRequests,
   captureConsole,
@@ -481,5 +481,63 @@ describe("comvi typegen", () => {
       stubFetch({});
       expect(await run(["--watch", "--check"])).toBe(4);
     });
+  });
+});
+
+// The quoting rules of the `--check` hint. POSIX quoting is proven through a real `sh` in the
+// dist entry test; no Windows machine runs these suites, so the Windows rules are pinned here.
+describe("the typegen --check update hint", () => {
+  it("POSIX: single-quotes a value the shell would read, and leaves plain ones bare", () => {
+    expect(updateHint(["--dotenv", ".env staging", "typegen", "--from", "it's"], "linux")).toBe(
+      "To update, run: comvi --dotenv '.env staging' typegen --from 'it'\\''s'",
+    );
+    expect(updateHint(["typegen", "--out", "types/i18n.d.ts"], "darwin")).toBe(
+      "To update, run: comvi typegen --out types/i18n.d.ts",
+    );
+  });
+
+  it("Windows: prints the command line when every value means the same in cmd.exe and PowerShell", () => {
+    expect(
+      updateHint(
+        ["--dotenv", ".env.staging", "typegen", "--from", "C:\\app\\locales", "-c", "ci/rc.json"],
+        "win32",
+      ),
+    ).toBe(
+      "To update, run: comvi --dotenv .env.staging typegen --from C:\\app\\locales -c ci/rc.json",
+    );
+  });
+
+  it.each([
+    "my locales",
+    "a&b",
+    "a|b",
+    "50%",
+    "%APPDATA%",
+    "a^b",
+    "it's",
+    'say"hi"',
+    "$HOME",
+    "a`b",
+    "a;b",
+    "a,b",
+    "a=b",
+    "(x)",
+    "@x",
+    "a<b",
+    "a>b",
+    "!x!",
+    "{x}",
+    "#x",
+    "~x",
+    "+1",
+    "локалі",
+    "",
+  ])("Windows: lists the arguments instead of a command line for %j", (value) => {
+    const hint = updateHint(["--no-dotenv", "typegen", "--from", value], "win32");
+
+    expect(hint).not.toContain("run: comvi");
+    expect(hint).toBe(
+      `To update, run comvi with these arguments: ${JSON.stringify(["--no-dotenv", "typegen", "--from", value])}`,
+    );
   });
 });
