@@ -380,6 +380,18 @@ describe("withComvi(): the app's TypeScript", () => {
     );
   });
 
+  it('a JSON import with `with { type: "json" }` keeps its attribute (Node requires it)', async () => {
+    const root = project({
+      "i18n/routing.ts":
+        'import locales from "./locales.json" with { type: "json" };\nexport const routing = { locales };\n',
+      "i18n/locales.json": '["en", "uk"]\n',
+    });
+
+    const config = await load(BUILD);
+
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
+  });
+
   it("a .cts routing file is CommonJS (`exports.routing`), its types stripped", async () => {
     const root = project({
       "i18n/routing.cts":
@@ -389,6 +401,24 @@ describe("withComvi(): the app's TypeScript", () => {
     const config = await load(BUILD, {}, { routing: "./i18n/routing.cts" });
 
     expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
+  });
+
+  it("a standard class decorator in a local TypeScript module runs with its context", async () => {
+    const root = project({
+      "i18n/routing.ts":
+        'import { Locales } from "./locales";\nexport const routing = { locales: Locales.list };\n',
+      "i18n/locales.ts":
+        "function listed(value: { list: string[] }, context: ClassDecoratorContext) {\n" +
+        '  context.addInitializer(() => { value.list = ["en", context.kind, String(context.name)]; });\n' +
+        "}\n" +
+        "@listed\nexport class Locales { static list: string[] = []; }\n",
+    });
+
+    const config = await load(BUILD);
+
+    expect(readAliased(root, config)).toBe(
+      HEADER + 'export default {"locales":["en","class","Locales"]};\n',
+    );
   });
 
   it.each([".mtsx", ".ctsx"])(
