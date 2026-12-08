@@ -17,7 +17,7 @@ export default defineNuxtConfig({
   buildDir: join(out, ".nuxt"),
   nitro: {
     output: { dir: join(out, ".output") },
-    prerender: { routes: ["/", "/uk", "/ar/account"] },
+    prerender: { routes: ["/", "/uk", "/ar/account", "/legal"] },
   },
   comvi: {
     locales: ["en", "uk", "ar"],

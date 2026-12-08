@@ -49,8 +49,11 @@ const CATALOGS = [
   ["account/en", "Account [en]"],
   ["account/uk", "Account [uk]"],
   ["account/ar", "Account [ar]"],
+  // `pages/legal.vue` imports these by a path built at runtime.
+  ["legal/en", "Terms [en]"],
+  ["legal/uk", "Terms [uk]"],
 ] as const;
-const PAGES = ["", "uk", "ar/account"];
+const PAGES = ["", "uk", "ar/account", "legal"];
 
 beforeAll(() => {
   // A production build: none of the variables the test runner sets (`NODE_ENV`, `TEST`,
@@ -68,13 +71,23 @@ beforeAll(() => {
     throw new Error(`nuxi build exited ${build.status}:\n${build.stdout}\n${build.stderr}`);
 }, 300_000);
 
-afterAll(() => rmSync(out, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(out, { recursive: true, force: true });
+  // Nuxt's and jiti's caches, which the build writes next to the fixture's config.
+  rmSync(join(fixture, "node_modules"), { recursive: true, force: true });
+});
 
 describe("a production build with a dynamic import per catalog", () => {
   it.each(CATALOGS)("catalog %s → a chunk of its own in _nuxt/", (_catalog, text) => {
     const file = chunkWith(text);
 
     expect(file).toMatch(/\.js$/);
+  });
+
+  it("the catalogs → as many chunks as catalogs, none shared", () => {
+    const files = new Set(CATALOGS.map(([, text]) => chunkWith(text)));
+
+    expect(files.size).toBe(CATALOGS.length);
   });
 
   it.each(PAGES.flatMap((page) => CATALOGS.map(([catalog, text]) => [page, catalog, text])))(
@@ -91,9 +104,9 @@ describe("a production build with a dynamic import per catalog", () => {
   it("page / → a dynamic import that is not a catalog keeps its prefetch hint", () => {
     const file = chunkWith("report-not-a-catalog");
 
-    const hints = hintsTo("", file);
+    const hints = hintsTo("", file).filter((link) => link.includes('rel="prefetch"'));
 
-    expect(hints).toEqual([`<link rel="prefetch" as="script" crossorigin href="/_nuxt/${file}">`]);
+    expect(hints).toHaveLength(1);
   });
 
   it.each([

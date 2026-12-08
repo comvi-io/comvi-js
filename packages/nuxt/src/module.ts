@@ -611,23 +611,25 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // `comvi.i18n` is part of the entry, so a loader of `() => import("./locales/uk.json")`
     // makes each catalog a dynamic import of the entry, and Nuxt writes `<link rel="prefetch">`
     // for every one (it takes out only its own pages and components): each visitor would
-    // download every locale. A `.json` chunk the entry imports dynamically, and nothing
-    // imports statically, loses its hints; it is still built and loads when it is needed.
+    // download every locale. A page's `import(`./locales/${locale}.json`)` does the same on that
+    // page. Every `.json` chunk loaded with `import()`, and imported statically by nothing,
+    // loses its hints; it is still built and loads when it is needed. Both halves: the
+    // renderer builds hints from `dynamicImports` (Nuxt takes its pages out there), and it
+    // drops a chunk whose `prefetch` is false. Vite's manifest only: webpack's keys are output
+    // files, so it has no `.json` key.
     if (!nuxt.options.dev)
       nuxt.hook("build:manifest", (manifest) => {
         const chunks = Object.values(manifest);
         const catalogs = new Set(
-          chunks
-            .flatMap((chunk) => (chunk.isEntry && chunk.dynamicImports) || [])
-            .filter(
-              (id) =>
-                id.endsWith(".json") &&
-                manifest[id]?.isDynamicEntry &&
-                !chunks.some((chunk) => chunk.imports?.includes(id)),
-            ),
+          Object.keys(manifest).filter(
+            (id) =>
+              id.endsWith(".json") &&
+              manifest[id]!.isDynamicEntry &&
+              !chunks.some((chunk) => chunk.imports?.includes(id)),
+          ),
         );
         for (const chunk of chunks)
-          if (chunk.isEntry && chunk.dynamicImports)
+          if (chunk.dynamicImports)
             chunk.dynamicImports = chunk.dynamicImports.filter((id) => !catalogs.has(id));
         for (const id of catalogs) manifest[id]!.prefetch = manifest[id]!.preload = false;
       });
