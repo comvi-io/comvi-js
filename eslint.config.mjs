@@ -40,6 +40,8 @@ export default [
       "**/.stryker/**",
       "**/.stryker-tmp*/**",
       "**/*.d.ts",
+      // a copy of TypeScript 7's package entry, kept as published (with-comvi-routing.test.ts)
+      "packages/next/tests/fixtures/typescript-7/**",
     ],
   },
   js.configs.recommended,

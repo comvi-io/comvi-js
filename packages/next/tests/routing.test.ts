@@ -268,6 +268,13 @@ describe("routing helpers", () => {
     expect(hasLocale(["en", "de"], "fr")).toBe(false);
   });
 
+  it.each([
+    ["null (searchParams.get() without the parameter)", null],
+    ["undefined (a param that is absent)", undefined],
+  ])("hasLocale, %s → false", (_, locale) => {
+    expect(hasLocale(["en", "de"], locale)).toBe(false);
+  });
+
   it("warns when getPathname is asked for a locale outside the configured set", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const getPathname = createGetPathname(ROUTING_DE_ONLY);
