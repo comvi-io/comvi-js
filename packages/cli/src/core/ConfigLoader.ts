@@ -203,7 +203,13 @@ export class ConfigLoader {
     }
 
     try {
-      const content = await fs.readFile(filePath, "utf-8");
+      const content = await fs.readFile(filePath, "utf-8").catch((error: unknown) => {
+        // A file that cannot be read (a directory, no permission) is an invalid configuration.
+        throw new TypegenError(
+          `Invalid configuration in ${filePath}: it cannot be read (${error instanceof Error ? error.message : String(error)})`,
+          ErrorCodes.CONFIG_INVALID,
+        );
+      });
       const parsed: unknown = JSON.parse(content);
 
       // Valid JSON is not yet a config: `null` or `[]` would reach

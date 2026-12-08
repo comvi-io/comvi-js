@@ -12,6 +12,7 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { platformSource, toCliError } from "../core/typegen";
 import { DEFAULT_OUTPUT_PATH } from "../defaults";
 import type { ComviConfig } from "../types";
+import { counted } from "../utils/count";
 import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor, exitFlushed } from "../utils/errors";
 import { guardConsole } from "../utils/printable";
 
@@ -43,7 +44,7 @@ export function createTypegenCommand(): Command {
     .option("-c, --config <path>", "Path to .comvirc.json file")
     .option(
       "--from <path>",
-      "Local catalogs instead of the platform: a directory of JSON files, or .comvi/schema.json",
+      "Offline source instead of the platform: a folder of catalogs (JSON files) or a schema file (.comvi/schema.json)",
     )
     .option(
       "-o, --out <file>",
@@ -70,7 +71,7 @@ export function createTypegenCommand(): Command {
         const options = generateOptions(config, flags);
 
         if (flags.watch) runWatch(options);
-        else await runOnce(options, Boolean(flags.check));
+        else await runOnce(options, flags);
       } catch (error) {
         const cliError = toCliError(error);
         if (cliError instanceof Error) console.error(`✗ Error: ${forCli(cliError.message)}`);
@@ -122,11 +123,25 @@ const forCli = (text: string) =>
 
 const shown = (file: string) => path.relative(process.cwd(), path.resolve(file)) || file;
 
-async function runOnce(options: GenerateOptions, check: boolean): Promise<void> {
+/** The command that updates the file, with the flags this run was given. */
+function updateCommand(options: GenerateOptions, flags: TypegenFlags): string {
+  // POSIX single quotes for anything the shell would read: copying the line alone works.
+  const quote = (value: string) =>
+    /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+  const parts = ["comvi typegen"];
+  if (typeof options.from === "string") parts.push("--from", quote(shown(options.from)));
+  if (flags.sourceLocale !== undefined) parts.push("--source-locale", quote(flags.sourceLocale));
+  if (flags.out !== undefined) parts.push("--out", quote(flags.out));
+  if (flags.config !== undefined) parts.push("-c", quote(flags.config));
+  return parts.join(" ");
+}
+
+async function runOnce(options: GenerateOptions, flags: TypegenFlags): Promise<void> {
+  const check = Boolean(flags.check);
   const source = typeof options.from === "string" ? shown(options.from) : "the platform";
   console.log(`🔄 Reading the schema from ${source}...`);
   const result = await generate({ ...options, check });
-  const counts = `${result.keys} keys, ${result.namespaces} namespaces`;
+  const counts = `${counted(result.keys, "key")}, ${counted(result.namespaces, "namespace")}`;
   if (check) {
     if (!result.stale) {
       console.log(`✓ Types are up to date (${counts}) → ${shown(options.out)}`);
@@ -135,9 +150,7 @@ async function runOnce(options: GenerateOptions, check: boolean): Promise<void> 
     console.error(
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
-    console.error(
-      `  Run 'comvi typegen${typeof options.from === "string" ? ` --from ${shown(options.from)}` : ""}' to update.`,
-    );
+    console.error(`  To update, run: ${updateCommand(options, flags)}`);
     await exitFlushed(EXIT_FAILURE);
   }
   console.log(

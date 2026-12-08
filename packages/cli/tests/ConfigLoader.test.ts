@@ -225,12 +225,18 @@ describe("ConfigLoader", () => {
       expect(mockReadFile).toHaveBeenCalledWith(resolve("/", ".comvirc.json"), "utf-8");
     });
 
-    it("propagates a non-JSON read failure without reporting invalid JSON", async () => {
+    it("reports a non-JSON read failure as an invalid configuration, not invalid JSON", async () => {
       mockAccess.mockResolvedValueOnce(undefined);
       const readError = new Error("EISDIR: illegal operation on a directory, read");
       mockReadFile.mockRejectedValueOnce(readError);
 
-      await expect(ConfigLoader.load("/project/.comvirc.json")).rejects.toBe(readError);
+      const error = await rejectionOf(ConfigLoader.load("/project/.comvirc.json"));
+
+      expect(error).toBeInstanceOf(TypegenError);
+      expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
+      expect((error as TypegenError).message).toBe(
+        "Invalid configuration in /project/.comvirc.json: it cannot be read (EISDIR: illegal operation on a directory, read)",
+      );
     });
 
     it("rejects a whitespace-only apiKey with the full guidance message", async () => {

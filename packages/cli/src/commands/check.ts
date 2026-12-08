@@ -1,5 +1,5 @@
 import { reservedReason } from "@comvi/typegen";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { TranslationSync, type LocalTranslations } from "../core/TranslationSync";
 import {
@@ -18,18 +18,21 @@ import {
   exitFlushed,
   TypegenError,
 } from "../utils/errors";
+import { counted } from "../utils/count";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { localeKey } from "../utils/locales";
 import { guardConsole } from "../utils/printable";
 
-/** The locale `check` compares against when neither `--source` nor `sourceLocale` names one. */
+/** The locale `check` compares against when neither `--source-locale` nor `sourceLocale` names one. */
 const FALLBACK_SOURCE = "en";
 
 interface CheckCommandOptions {
   config?: string;
   path?: string;
   fileTemplate?: string;
-  source?: string;
+  sourceLocale?: string;
+  /** 0.7's `-s, --source`: refused with the new name. */
+  source?: string | true;
   locale?: string;
   ns?: string;
   format?: string;
@@ -42,22 +45,33 @@ interface CheckCommandOptions {
 const inputError = (message: string) => new TypegenError(message, ErrorCodes.VALIDATION_FAILED);
 
 export function createCheckCommand(): Command {
-  return new Command("check")
-    .description("Validate local translation catalogs against the source locale (offline)")
-    .option("-c, --config <path>", "Path to .comvirc.json file (optional for check)")
-    .option("-p, --path <path>", "Translations directory")
-    .option("--file-template <template>", "File template, e.g. {languageTag}.json")
-    .option("-s, --source <locale>", "Source locale (default: sourceLocale, else en)")
-    .option("-l, --locale <locales>", "Check only these locales (comma-separated)")
-    .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
-    .option("--format <format>", "Output format: text or json", "text")
-    .option("--identical", "Warn when a translation equals its source")
-    .option("--no-fail", "Exit 0 even when there are findings")
-    .option("--strict", "Fail on warnings too")
-    .action(async (options: CheckCommandOptions) => {
-      guardConsole(console);
-      await exitFlushed(await runCheck(options));
-    });
+  return (
+    new Command("check")
+      .description("Validate local translation catalogs against the source locale (offline)")
+      .option("-c, --config <path>", "Path to .comvirc.json file (optional for check)")
+      .option("-p, --path <path>", "Translations directory")
+      .option("--file-template <template>", "File template, e.g. {languageTag}.json")
+      .option("--source-locale <locale>", "Source locale (default: sourceLocale, else en)")
+      // 0.7's spelling: refused with the new name, not an alias. Its value is optional, so a bare
+      // `--source` gets the same hint, not commander's error.
+      .addOption(new Option("-s, --source [locale]").hideHelp())
+      .option("-l, --locale <locales>", "Check only these locales (comma-separated)")
+      .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
+      .option("--format <format>", "Output format: text or json", "text")
+      .option("--identical", "Warn when a translation equals its source")
+      .option("--no-fail", "Exit 0 even when there are findings")
+      .option("--strict", "Fail on warnings too")
+      .action(async (options: CheckCommandOptions) => {
+        guardConsole(console);
+        if (options.source !== undefined) {
+          console.error(
+            "✗ --source was renamed --source-locale: comvi check --source-locale <locale>",
+          );
+          await exitFlushed(EXIT_VALIDATION);
+        }
+        await exitFlushed(await runCheck(options));
+      })
+  );
 }
 
 async function runCheck(options: CheckCommandOptions): Promise<number> {
@@ -118,7 +132,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
     if (sources.length === 0) {
       throw inputError(
         settings.source === undefined
-          ? `no catalog for "${FALLBACK_SOURCE}" in ${translationsPath}: name the source locale with --source or "sourceLocale" in .comvirc.json`
+          ? `no catalog for "${FALLBACK_SOURCE}" in ${translationsPath}: name the source locale with --source-locale or "sourceLocale" in .comvirc.json`
           : `no catalog for the source locale "${sourceName}" in ${translationsPath}`,
       );
     }
@@ -193,14 +207,14 @@ function resolveSettings(options: CheckCommandOptions, config: ComviConfig) {
   }
 
   // The shared flag rule: an empty value is a usage error, not "everything".
-  parseListFlag(options.source, "--source");
+  parseListFlag(options.sourceLocale, "--source-locale");
 
   return {
     translationsPath: options.path ?? config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH,
     fileTemplate,
     format: options.format,
-    // Matched with the shared locale key, which also trims: `-s " de "` is de.
-    source: options.source ?? config.sourceLocale,
+    // Matched with the shared locale key, which also trims: `--source-locale " de "` is de.
+    source: options.sourceLocale ?? config.sourceLocale,
     // The source may be listed too; it is read, and never reported on.
     targets: resolveFilter(parseListFlag(options.locale, "--locale"), config.locales).value,
     namespaces: resolveFilter(parseListFlag(options.ns, "--ns"), config.namespaces).value,
@@ -294,7 +308,7 @@ function formatText(
   );
   const sourceUnknown = source.localeUnknown ? " (no Intl plural rules: only `other` checked)" : "";
   const lines = [
-    `comvi check  ${translationsPath}  source=${source.locale}  ${targets.length + 1} locales  ${report.keys} keys`,
+    `comvi check  ${translationsPath}  source=${source.locale}  ${counted(targets.length + 1, "locale")}  ${counted(report.keys, "key")}`,
     `${source.locale.padEnd(width)}source: ${sourceCounts || "ok"}${sourceUnknown}`,
   ];
   const details: string[] = [];

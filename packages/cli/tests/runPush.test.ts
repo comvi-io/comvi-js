@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import { createPushCommand, runPush } from "../src/commands/push";
+import { exitCodeFor } from "../src/utils/errors";
 import {
   assertNoUnexpectedRequests,
   captureConsole,
@@ -112,6 +113,22 @@ describe("runPush", () => {
     expect(output.log).toContain("⚠  No translation values to push (--allow-empty)");
     expect(http.paths()).not.toContain(COMMIT);
     expect(exits.codes).toEqual([]);
+  });
+
+  it("refuses a message core renders as its key before any request, so offline it is still exit 4", async () => {
+    await writeFile("en.json", { ok: "Fine", broken: "{n, plural, one {# item}}" });
+    const http = stubFetch({});
+
+    const failure = await runPush({ config: configPath, forceMode: "override", dryRun: true }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(exitCodeFor(failure)).toBe(4);
+    expect((failure as Error).message).toContain("nothing was pushed");
+    expect((failure as Error).message).toContain(join(localesDir, "en.json"));
+    expect((failure as Error).message).toContain("broken:");
+    expect(http.requests).toEqual([]);
   });
 
   it("throws on an empty push without allowEmpty", async () => {

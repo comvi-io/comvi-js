@@ -16,6 +16,7 @@ import {
 } from "../defaults";
 import type { ComviConfig } from "../types";
 import { ErrorCodes, exitCodeFor, exitFlushed, isTypegenError } from "../utils/errors";
+import { counted } from "../utils/count";
 import { findLocale } from "../utils/locales";
 import {
   assertAllReturned,
@@ -148,13 +149,13 @@ export function createPullCommand(): Command {
         if (options.dryRun) {
           if (emptyDir) {
             const removable = await sync.previewClear(scope);
-            console.log(`\n🗑️  [dry-run] Would remove ${removable.length} files:`);
+            console.log(`\n🗑️  [dry-run] Would remove ${counted(removable.length, "file")}:`);
             for (const file of removable) {
               console.log(`  ${file}`);
             }
           }
           const diffs = await sync.diffPull(translations, { defaultNamespace });
-          console.log(`\n✓ [dry-run] Would write ${diffs.length} files:`);
+          console.log(`\n✓ [dry-run] Would write ${counted(diffs.length, "file")}:`);
           for (const diff of diffs) {
             console.log(`  ${diff.filePath} (${describeFileDiff(diff)})`);
             for (const key of diff.removed.slice(0, LISTED_KEYS)) {
@@ -293,7 +294,7 @@ function warnAboutLocalLosses(diffs: PullFileDiff[], deleted: string[]): void {
     }
     const more = total > LISTED_KEYS ? `; … and ${total - LISTED_KEYS} more` : "";
     console.error(
-      `⚠  Pull removes ${total} local ${total === 1 ? "key" : "keys"} the platform does not have: ` +
+      `⚠  Pull removes ${counted(total, "local key")} the platform does not have: ` +
         `${listed.join("; ")}${more}. Run comvi push first to keep them; ` +
         "pull --dry-run shows them per file.",
     );
@@ -302,14 +303,14 @@ function warnAboutLocalLosses(diffs: PullFileDiff[], deleted: string[]): void {
   const unreadable = diffs.filter((diff) => diff.status === "unreadable");
   if (unreadable.length > 0) {
     console.error(
-      `⚠  Pull replaces ${unreadable.length} local ${unreadable.length === 1 ? "file" : "files"} ` +
+      `⚠  Pull replaces ${counted(unreadable.length, "local file")} ` +
         `it could not read: ${unreadable.map(({ filePath }) => filePath).join(", ")}`,
     );
   }
 
   if (deleted.length > 0) {
     console.error(
-      `⚠  Pull deletes ${deleted.length} local ${deleted.length === 1 ? "file" : "files"} ` +
+      `⚠  Pull deletes ${counted(deleted.length, "local file")} ` +
         `the platform has no catalog for: ${deleted.join(", ")}`,
     );
   }

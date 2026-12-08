@@ -24,6 +24,7 @@ import {
   exitFlushed,
   TypegenError,
 } from "../utils/errors";
+import { counted } from "../utils/count";
 import { hasOwnKey } from "../utils/dictionary";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { findLocale, localeKey } from "../utils/locales";
@@ -526,7 +527,7 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
   if (failedLocales.length > 0) {
     const count = failedLocales.length;
     console.error(
-      `⚠  ${count} ${count === 1 ? "locale" : "locales"} could not be queued; run \`comvi translate\` again.`,
+      `⚠  ${counted(count, "locale")} could not be queued; run \`comvi translate\` again.`,
     );
   }
   if (stillRunning) {

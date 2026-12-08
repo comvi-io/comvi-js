@@ -425,7 +425,7 @@ export function watch(options: WatchOptions): Watcher {
         stats.writes++;
         ctx.report({
           level: "info",
-          text: `wrote ${where()} (${result.keys} keys, ${result.namespaces} namespaces)`,
+          text: `wrote ${where()} (${result.keys} ${result.keys === 1 ? "key" : "keys"}, ${result.namespaces} ${result.namespaces === 1 ? "namespace" : "namespaces"})`,
         });
       }
       lastError = undefined;

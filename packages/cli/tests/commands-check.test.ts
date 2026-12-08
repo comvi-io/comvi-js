@@ -169,10 +169,10 @@ describe("comvi check", () => {
       expect(JSON.parse(output.stdout).keys).toBe(2);
     });
 
-    it("matches -l and --source ignoring case and _ versus -, reporting the file's name", async () => {
+    it("matches -l and --source-locale ignoring case and _ versus -, reporting the file's name", async () => {
       await write("src/locales/pt-br.json", { hello: "Olá {name}" });
 
-      expect(await run("-l", "PT_br", "-s", "EN", "--format", "json")).toBe(1);
+      expect(await run("-l", "PT_br", "--source-locale", "EN", "--format", "json")).toBe(1);
       const report = JSON.parse(output.stdout);
       expect(report.source.locale).toBe("en");
       expect(Object.keys(report.locales)).toEqual(["pt-br"]);
@@ -184,7 +184,7 @@ describe("comvi check", () => {
       await write("src/locales/en-US.json", { hello: "Hello {name}", bye: "Bye" });
       await write("src/locales/en_us.json", { hello: "Hello {name}", bye: "Bye" });
 
-      expect(await run("-s", "en-us")).toBe(4);
+      expect(await run("--source-locale", "en-us")).toBe(4);
       expect(output.stderr).toMatch(
         /the source locale "en-us" matches more than one catalog: (en-US, en_us|en_us, en-US)$/m,
       );
@@ -227,7 +227,7 @@ describe("comvi check", () => {
       expect(output.stdout).toContain("\nplural  en:n  {n} invalid-selector few, many\n");
 
       output.log.length = 0;
-      expect(await run("-s", "qq", "-l", "qq")).toBe(1);
+      expect(await run("--source-locale", "qq", "-l", "qq")).toBe(1);
       expect(output.stdout).toContain(
         "\nqq  source: 1 plural (no Intl plural rules: only `other` checked)\n",
       );
@@ -295,17 +295,17 @@ describe("comvi check", () => {
   });
 
   describe("source locale", () => {
-    it("--source picks the source", async () => {
+    it("--source-locale picks the source", async () => {
       await write("src/locales/de.json", { hello: "Hallo {name}", bye: "B", extra: "E" });
 
-      expect(await run("-s", "de", "--format", "json")).toBe(1);
+      expect(await run("--source-locale", "de", "--format", "json")).toBe(1);
       const report = JSON.parse(output.stdout);
       expect(report.source.locale).toBe("de");
       expect(report.locales.en.missing).toEqual(["extra"]);
     });
 
-    it("--source is trimmed", async () => {
-      expect(await run("-s", " de ", "--format", "json")).toBe(0);
+    it("--source-locale is trimmed", async () => {
+      expect(await run("--source-locale", " de ", "--format", "json")).toBe(0);
       expect(JSON.parse(output.stdout).source.locale).toBe("de");
     });
 
@@ -323,16 +323,25 @@ describe("comvi check", () => {
       expect(JSON.parse(output.stdout).source.locale).toBe("de");
     });
 
+    it.each([[["--source", "de"]], [["-s", "de"]], [["--source"]]])(
+      "the 0.7 flag %j is refused with the new name, exit 4",
+      async (args) => {
+        expect(await run(...args)).toBe(4);
+        expect(output.stderr).toContain("--source was renamed --source-locale");
+        expect(output.stdout).toBe("");
+      },
+    );
+
     it("exits 4 when no source is named and there is no en catalog", async () => {
       await fs.rm(join(dir, "src/locales/en.json"));
 
       expect(await run()).toBe(4);
       expect(output.stderr).toContain('no catalog for "en"');
-      expect(output.stderr).toContain("--source");
+      expect(output.stderr).toContain("--source-locale");
     });
 
     it("exits 4 when the named source has no catalog", async () => {
-      expect(await run("-s", "fr")).toBe(4);
+      expect(await run("--source-locale", "fr")).toBe(4);
       expect(output.stderr).toContain('no catalog for the source locale "fr"');
     });
 
@@ -369,7 +378,7 @@ describe("comvi check", () => {
     });
 
     it.each([
-      ["-s", "--source"],
+      ["--source-locale", "--source-locale"],
       ["-l", "--locale"],
       ["-n", "--ns"],
     ])("on an empty %s list", async (flag, name) => {
@@ -637,7 +646,14 @@ describe("comvi check", () => {
       expect(
         await run("-p", "cat", "--file-template", "{languageTag}/{namespace}.{extension}"),
       ).toBe(0);
-      expect(output.stdout).toContain("1 keys");
+      expect(output.stdout).toMatch(/ {2}1 key$/m);
+    });
+
+    it("a source-only catalog reads '1 locale'", async () => {
+      await write("solo/en.json", { a: "A" });
+
+      expect(await run("-p", "solo")).toBe(0);
+      expect(output.stdout).toMatch(/ {2}1 locale {2}1 key$/m);
     });
 
     it("--file-template with a prefix and no {namespace}", async () => {
@@ -645,7 +661,7 @@ describe("comvi check", () => {
       await write("i18n/messages.de.json", { a: "A2" });
 
       expect(await run("-p", "i18n", "--file-template", "messages.{languageTag}.json")).toBe(0);
-      expect(output.stdout).toContain("2 locales  1 keys");
+      expect(output.stdout).toMatch(/ {2}2 locales {2}1 key$/m);
     });
   });
 

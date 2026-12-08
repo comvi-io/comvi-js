@@ -172,6 +172,21 @@ describe("vite build", () => {
 describe("vite dev", { timeout: 60_000 }, () => {
   const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 25 });
 
+  it("reports one key in one namespace in the singular", async () => {
+    const root = app();
+    fs.rmSync(path.join(root, "src/locales"), { recursive: true });
+    write(root, "en.json", { only: "One" });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await devServer(root);
+    await until(() => expect(read(root)).toContain('"only": never;'));
+
+    await until(() =>
+      expect(info).toHaveBeenCalledWith(
+        "[@comvi/vite-plugin] wrote src/types/i18n.d.ts (1 key, 1 namespace)",
+      ),
+    );
+  });
+
   it("generates on start, follows a new key, and stops when the server closes", async () => {
     const root = app();
     const info = vi.spyOn(console, "info").mockImplementation(() => {});

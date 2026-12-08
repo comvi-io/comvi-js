@@ -102,7 +102,7 @@ describe("comvi typegen", () => {
       expect(await nodeFs.readFile(outputPath, "utf-8")).toBe(
         emitCatalogs(SCHEMA, { augment: "@comvi/react" }),
       );
-      expect(output.stdout).toContain("✓ Generated 2 keys, 1 namespaces → types/i18n.d.ts");
+      expect(output.stdout).toContain("✓ Generated 2 keys, 1 namespace → types/i18n.d.ts");
     });
 
     it("sends the key as a Bearer token and never prints it", async () => {
@@ -269,7 +269,7 @@ describe("comvi typegen", () => {
 
       expect(await run(["-c", configPath, "--check"])).toBe(0);
 
-      expect(output.stdout).toContain("✓ Types are up to date (2 keys, 1 namespaces)");
+      expect(output.stdout).toContain("✓ Types are up to date (2 keys, 1 namespace)");
       expect((await nodeFs.stat(outputPath)).mtimeMs).toBe(before.mtimeMs);
     });
 
@@ -279,7 +279,7 @@ describe("comvi typegen", () => {
       expect(await run(["-c", configPath, "--check"])).toBe(1);
 
       expect(output.stderr).toContain("✗ Types are outdated: types/i18n.d.ts");
-      expect(output.stderr).toContain("Run 'comvi typegen' to update.");
+      expect(output.stderr).toContain(`To update, run: comvi typegen -c ${configPath}`);
       await expect(nodeFs.access(outputPath)).rejects.toMatchObject({ code: "ENOENT" });
     });
 
@@ -293,7 +293,51 @@ describe("comvi typegen", () => {
 
       expect(await run(["--from", "locales", "--check"])).toBe(1);
 
-      expect(output.stderr).toContain("Run 'comvi typegen --from locales' to update.");
+      expect(output.stderr).toContain("To update, run: comvi typegen --from locales");
+    });
+
+    it("the hint repeats every flag that was passed, so that pasting it works", async () => {
+      await nodeFs.mkdir(join(dir, "locales"));
+      await nodeFs.writeFile(join(dir, "locales", "en.json"), JSON.stringify({ a: "A" }));
+      await nodeFs.writeFile(join(dir, "locales", "de.json"), JSON.stringify({ a: "B" }));
+      stubFetch({});
+
+      const args = ["--from", "locales", "--source-locale", "en", "--out", "out/i18n.d.ts"];
+      expect(await run([...args, "-c", configPath, "--check"])).toBe(1);
+
+      expect(output.stderr).toContain(
+        `To update, run: comvi typegen --from locales --source-locale en --out out/i18n.d.ts -c ${configPath}`,
+      );
+    });
+
+    it.each([
+      ["a space", "my locales", "'my locales'"],
+      ["a single quote", "it's", "'it'\\''s'"],
+      ["a dollar sign", "$HOME", "'$HOME'"],
+    ])(
+      "the hint quotes %s so the shell reads the value as written",
+      async (_what, name, quoted) => {
+        await nodeFs.mkdir(join(dir, name));
+        await nodeFs.writeFile(join(dir, name, "en.json"), JSON.stringify({ a: "A" }));
+        stubFetch({});
+
+        expect(await run(["--from", name, "--check"])).toBe(1);
+
+        expect(output.stderr).toContain(`To update, run: comvi typegen --from ${quoted}\n`);
+      },
+    );
+
+    it("says '1 key, 1 namespace' in the singular", async () => {
+      await nodeFs.mkdir(join(dir, "locales"));
+      await nodeFs.writeFile(join(dir, "locales", "en.json"), JSON.stringify({ a: "A" }));
+      stubFetch({});
+
+      expect(await run(["--from", "locales"])).toBe(0);
+      expect(output.stdout).toContain("✓ Generated 1 key, 1 namespace → types/i18n.d.ts");
+      exits.codes.length = 0;
+
+      expect(await run(["--from", "locales", "--check"])).toBe(0);
+      expect(output.stdout).toContain("✓ Types are up to date (1 key, 1 namespace)");
     });
 
     it("exits 3 when the key is rejected, so CI can tell a bad key from stale types", async () => {
@@ -393,7 +437,7 @@ describe("comvi typegen", () => {
         async () => expect(await nodeFs.readFile(outputPath, "utf-8")).toContain('"bye": never;'),
         { timeout: 5000 },
       );
-      expect(output.stdout).toContain("wrote types/i18n.d.ts (3 keys, 1 namespaces)");
+      expect(output.stdout).toContain("wrote types/i18n.d.ts (3 keys, 1 namespace)");
 
       expect(() => process.emit("SIGINT")).toThrow(ExitSignal);
       expect(exits.codes).toEqual([0]);

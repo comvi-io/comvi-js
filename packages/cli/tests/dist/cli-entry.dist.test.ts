@@ -64,6 +64,13 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(runCli(args).status).toBe(4);
   });
 
+  it.each([["--source"], ["-s"]])("exits 4 for the removed check flag %s", (flag) => {
+    const run = runCli(["check", flag, "en"]);
+
+    expect(run.status).toBe(4);
+    expect(run.stderr).toContain("--source was renamed --source-locale");
+  });
+
   it.each([["--help"], ["pull", "--help"]])("exits 0 for %s", (...args) => {
     expect(runCli(args).status).toBe(0);
   });
@@ -98,7 +105,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
       "-c, --config",
       "-p, --path",
       "--file-template",
-      "-s, --source",
+      "--source-locale",
       "-l, --locale",
       "-n, --ns",
       "--format",
