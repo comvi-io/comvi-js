@@ -1,5 +1,0 @@
----
-"@comvi/nuxt": minor
----
-
-With `comvi.types`, every name in `comvi.namespaces` must exist in the `types.from` source (a directory of JSON catalogs, any `fileTemplate`, a namespace with a catalog for one locale counting; or a wire schema file), and inline `comvi.messages` count as `default`: the same thing the type checker says for `useI18n("name")`. An unknown name stops the module at setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt typecheck`) with an error that lists every unknown name, the source it read and what that source has, and says how to fix it (the name, or the catalogs; for a schema, `comvi pull`). A source read successfully is the inventory even when it has no namespaces; a source that cannot be read is typegen's error and skips this check. The dev watcher does not repeat the check after a catalog edit. Without `comvi.types` there is no check. `comvi.namespaces` is the complete set of namespaces loaded at start: omitted, it is `["default"]`; `["account"]` does not load `default`.
