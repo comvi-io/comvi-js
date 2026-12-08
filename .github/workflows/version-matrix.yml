@@ -1,0 +1,66 @@
+name: Version matrix
+
+# The example apps on the edges of the supported peer ranges, built from the packed tarballs of
+# the commit (scripts/version-matrix/run.mjs, cases in cases.mjs): the Vite plugin loads and
+# writes types on Vite 5.0.0, 6.0.0, 7 and the latest; withComvi() builds on Next 15.5.29 and the
+# latest Next with TypeScript 5.9, 6 and 7; @comvi/nuxt builds on Nuxt 3.12.3 and the latest;
+# a SvelteKit dev server prints the core's development report on Vite 6.0.0, 7 and the latest.
+# Weekly and by hand, not per pull request: "latest" moves without a commit of ours. A failure
+# fails the run and opens nothing. RELEASING.md: green on the release commit before the cut.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    name: Version matrix (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [vite, next, nuxt, sveltekit]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        # No `version:` input: the action reads `packageManager` from package.json.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Builds (no turbo cache), packs, installs every case of the group from those tarballs
+      # without a lockfile, runs its check, and writes the installed versions to the summary.
+      # The apps live outside the checkout, so nothing resolves from the workspace's node_modules.
+      - name: Run the group
+        env:
+          GROUP: ${{ matrix.group }}
+          TURBO_FORCE: "true"
+        run: node scripts/version-matrix/run.mjs --only "$GROUP" --dir "$RUNNER_TEMP/version-matrix"
+
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: version-matrix-${{ matrix.group }}
+          path: ${{ runner.temp }}/version-matrix/*.log
+          if-no-files-found: ignore
+          retention-days: 14

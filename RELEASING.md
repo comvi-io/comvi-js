@@ -53,6 +53,14 @@ that path today.
       `check:readme-links`, `check:snippets:content` or `check:types-ide`; and its
       `cancel-in-progress` concurrency can cancel the run of an earlier push to the same branch.
       Only the local aggregate runs every gate on one commit.
+- [ ] **The `Version matrix` workflow is green on the release commit.** It runs weekly, so
+      dispatch it on that SHA (`gh workflow run version-matrix.yml --ref <branch>`, then
+      `gh run list --workflow version-matrix.yml --commit <sha>` shows `success`). It builds the
+      examples from the packed tarballs on the edges of the peer ranges (Vite 5.0.0, 6.0.0, 7 and
+      the latest; Next 15.5.29 and the latest with TypeScript 5.9, 6 and 7; Nuxt 3.12.3 and the
+      latest; a SvelteKit dev server's development report on Vite 6.0.0, 7 and the latest;
+      `scripts/version-matrix/cases.mjs`). Its "latest" moves without a commit of ours, so a
+      green run of an earlier commit proves nothing about this one.
 - [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).
 - [ ] **Both publishing jobs run in the GitHub environment `npm-publish`.** Its rules: it runs
       from `main` and `release/*` only, the owner approves every run in the Actions UI before the
@@ -95,7 +103,14 @@ dist-tag `next`. The cycle:
 
 1. **Cut a candidate.** Dispatch `Release` with the `rc` input set to N, from a ref whose head
    commit has a green CI run: `gh run list --commit <sha> --workflow CI` shows `success`. Apart from the
-   browser suite below, the candidate's jobs run no tests.
+   browser suite below, the candidate's jobs run no tests. Before every candidate:
+   - [ ] **A cold pass ran on that commit**: one agent per framework (React, Next, Vue, Nuxt,
+         Svelte, SvelteKit, Solid, SolidStart, vanilla) builds a new app from the published docs
+         alone, on the versions a reader would install today, and reports where the docs or the
+         packages fail it. Each finding is fixed or listed for the next candidate before the
+         dispatch. Unit tests and the examples did not catch what the 0.8 cold passes found
+         (the plugin failing to load on Vite 5 and 6, `withComvi()` on TypeScript 7).
+   - [ ] **The `Version matrix` workflow is green on that commit** (section 1).
 2. **Check it.** The workflow runs `examples:e2e` on the candidate's tarballs itself. By hand,
    against what npm now serves under `next`:
    - `pnpm bundler-matrix --from-registry next`;

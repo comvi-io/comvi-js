@@ -341,3 +341,71 @@ test("both jobs that hold npm's OIDC token run in the npm-publish environment, a
       `${job.name}: environment ${job.environment}`,
     );
 });
+
+// ---------------------------------------------------------------------------
+// Every workflow, and the version matrix (.github/workflows/version-matrix.yml): weekly and by
+// hand, read-only, no secrets, publishes nothing.
+// ---------------------------------------------------------------------------
+
+function readWorkflows() {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  return fs
+    .readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .map((name) => ({ name, text: fs.readFileSync(dir + name, "utf8") }));
+}
+
+test("no workflow runs on pull_request_target", () => {
+  for (const { name, text } of readWorkflows())
+    assert.doesNotMatch(text, /pull_request_target/, `${name}: pull_request_target`);
+});
+
+test("one action, one pinned commit, across every workflow", () => {
+  const pins = new Map();
+  for (const { name, text } of readWorkflows())
+    for (const [, action, pin] of text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@(\S+ # \S+)$/gm)) {
+      if (!pins.has(action)) pins.set(action, new Map());
+      pins.get(action).set(pin, [...(pins.get(action).get(pin) ?? []), name]);
+    }
+  for (const [action, byPin] of pins)
+    assert.equal(byPin.size, 1, `${action} is pinned differently: ${JSON.stringify([...byPin])}`);
+});
+
+const matrixWorkflow = readRepoFile(".github/workflows/version-matrix.yml");
+
+test("the version matrix runs weekly and by hand, never on a push or a pull request", () => {
+  const on = matrixWorkflow.slice(
+    matrixWorkflow.indexOf("\non:\n") + 1,
+    matrixWorkflow.indexOf("\npermissions:"),
+  );
+  assert.deepEqual(
+    [...on.matchAll(/^ {2}([\w-]+):/gm)].map(([, event]) => event),
+    ["schedule", "workflow_dispatch"],
+  );
+  assert.match(on, /^ {4}- cron: "[^"]+"$/m);
+});
+
+test("the version matrix holds a read-only token, no secret and no publish step", () => {
+  assert.match(matrixWorkflow, /^permissions:\n {2}contents: read\n\n/m);
+  // No job widens it.
+  assert.equal(matrixWorkflow.match(/permissions:/g).length, 1);
+  assert.doesNotMatch(matrixWorkflow, /secrets\.|id-token|environment:/);
+  assert.doesNotMatch(
+    matrixWorkflow,
+    /\b(?:npm|pnpm|yarn) (?:publish|dist-tag)\b|changeset publish/,
+  );
+});
+
+test("the version matrix runs one job per group of scripts/version-matrix/cases.mjs", async () => {
+  const { GROUPS } = await import("./version-matrix/cases.mjs");
+  const groups = /^ {8}group: \[(.+)\]$/m
+    .exec(matrixWorkflow)?.[1]
+    .split(",")
+    .map((g) => g.trim());
+  assert.deepEqual(groups, GROUPS);
+  assert.match(
+    matrixWorkflow,
+    /^ {8}run: node scripts\/version-matrix\/run\.mjs --only "\$GROUP" --dir "\$RUNNER_TEMP\/version-matrix"$/m,
+  );
+  assert.match(matrixWorkflow, /^ {10}GROUP: \$\{\{ matrix\.group \}\}$/m);
+});
