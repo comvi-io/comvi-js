@@ -380,7 +380,8 @@ const R = /* @__PURE__ */ Promise.resolve() as Promise<undefined>;
 /** Runs `f`; what it throws is rethrown outside the caller's loop, so the loop goes on. */
 const safe = (f: void | (() => void)) => {
   try {
-    if (f) f();
+    // Only a function: an async `setup` (JS or a cast) left a promise here.
+    if (typeof f == "function") f();
   } catch (e) {
     setTimeout(() => {
       throw e;
@@ -1062,6 +1063,16 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   for (const p of o.plugins || [])
     try {
       downs.push(p.setup(i18n));
+      // Development only: a promise is no teardown (`destroy()` would skip it silently). A
+      // function with a `then` (a callable mock) is a teardown.
+      if (
+        __DEV__ &&
+        typeof downs[downs.length - 1] != "function" &&
+        (downs[downs.length - 1] as unknown as Promise<unknown>)?.then
+      )
+        throw TypeError(
+          `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
+        );
     } catch (e) {
       // Transactional: what the earlier plugins set up is torn down before the throw.
       i18n.destroy();

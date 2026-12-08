@@ -158,3 +158,30 @@ describe("production: an instance of another copy of the core (B3)", () => {
     },
   );
 });
+
+describe("production: a plugin whose setup is async (JS or a cast)", () => {
+  it("is not checked, and destroy() calls nothing on its promise: no error, now or later", async () => {
+    vi.useFakeTimers();
+    try {
+      const down = vi.fn();
+      const i18n = createI18n({
+        locale: "en",
+        messages: { en: {} },
+        plugins: [
+          {
+            name: "async",
+            async setup() {
+              return down;
+            },
+          } as never,
+        ],
+      });
+      expect(() => i18n.destroy()).not.toThrow();
+      expect(() => vi.runAllTimers()).not.toThrow();
+      await Promise.resolve();
+      expect(down).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

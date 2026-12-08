@@ -55,7 +55,8 @@ export default defineConfig({
 ## The file it writes
 
 `vite build` writes `src/types/i18n.d.ts` once, and `vite dev` writes it again every time you save
-a catalog. In an app that depends on `@comvi/react`, it reads:
+a catalog. Vitest writes it once when the run starts, not again when a catalog changes, and a
+catalog that does not parse stops the run, as it stops `vite build`. In an app that depends on `@comvi/react`, it reads:
 
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vite-plugin-typed

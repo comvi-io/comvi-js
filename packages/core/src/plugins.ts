@@ -59,9 +59,11 @@ const read = (source: DetectSource, query: string, key: string): readonly string
           ? readCookie(key)
           : source == "storage"
             ? localStorage.getItem(key)
-            : navigator.languages && navigator.languages.length
-              ? navigator.languages
-              : navigator.language;
+            : // An unknown source (JS only) reads nothing.
+              source == "navigator" &&
+              (navigator.languages && navigator.languages.length
+                ? navigator.languages
+                : navigator.language);
     return v ? ([] as string[]).concat(v) : [];
   } catch {
     return [];
@@ -102,6 +104,13 @@ export const detect = (o: DetectOptions): Plugin => {
     queryParam = "lang",
     key = LOCALE_KEY,
   } = o;
+  // Development only: an `order` entry outside the four (JS only) would read nothing.
+  if (__DEV__)
+    for (const s of order)
+      if (!["query", "cookie", "storage", "navigator"].includes(s))
+        throw new TypeError(
+          `[@comvi/core/plugins] detect(): \`order\` has no source \`${s}\`; the sources are query, cookie, storage, navigator`,
+        );
   return {
     name: "detect",
     // The built-in detector's identity (`@comvi/next` leaves it out, whatever its `name`).

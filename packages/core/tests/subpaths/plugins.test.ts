@@ -354,6 +354,28 @@ describe("detect() without `locales`", () => {
   });
 });
 
+describe("detect({ order }) with a source that is not one of the four", () => {
+  it("throws in development, naming the entry and the sources", () => {
+    const order = ["bogus", "query"] as unknown as DetectOptions["order"];
+    expect(() => detect({ locales: ["en"], order })).toThrow(
+      new TypeError(
+        "[@comvi/core/plugins] detect(): `order` has no source `bogus`; the sources are query, cookie, storage, navigator",
+      ),
+    );
+  });
+
+  it("is a type error", () => {
+    // @ts-expect-error `bogus` is not a DetectSource
+    expect(() => detect({ locales: ["en"], order: ["bogus"] })).toThrow(TypeError);
+  });
+
+  it("the four known sources, in any order and subset, are no error", () => {
+    const order = ["navigator", "storage", "cookie", "query"] as const;
+    expect(detect({ locales: ["en"], order }).name).toBe("detect");
+    expect(detect({ locales: ["en"], order: [] }).name).toBe("detect");
+  });
+});
+
 describe("plugin names", () => {
   it("are detect and persist", () => {
     expect([detect({ locales: [] }).name, persist().name]).toEqual(["detect", "persist"]);

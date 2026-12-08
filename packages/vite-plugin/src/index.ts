@@ -3,8 +3,8 @@
  * `vite dev` and `vite build`.
  *
  * A thin wrapper over the typegen Node API (the workspace-private typegen package, inlined at build time):
- * `vite build` calls `generate()` once and fails the build on an error; `vite dev` runs
- * `watch()` until the server closes. The bytes are the ones `comvi typegen --from`, Next and
+ * `vite build` (and a Vitest run) calls `generate()` once and fails on an error; `vite dev`
+ * runs `watch()` until the server closes. The bytes are the ones `comvi typegen --from`, Next and
  * Nuxt write for the same catalogs.
  *
  * @example
@@ -73,7 +73,9 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
 
     configResolved(config) {
       root = config.root;
-      build = config.command === "build";
+      // Vitest merges vite.config and starts a server (VITEST is set before it reads the
+      // config): there the declaration is generated once, as in a build, and not watched.
+      build = config.command === "build" || !!process.env.VITEST;
     },
 
     async buildStart() {
@@ -92,6 +94,15 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     },
 
     configureServer() {
+      // Only Vitest starts a server with `build` set. Said once, so a server started inside a
+      // Vitest process (which inherits VITEST) does not go without a watcher unnoticed.
+      if (build) {
+        print({
+          level: "info",
+          text: `under Vitest: ${path.relative(root, path.resolve(root, settings().out))} is written once, not watched`,
+        });
+        return;
+      }
       // One watcher per server; a reloaded config closes the old server (and with it this
       // watcher) first, and typegen keeps one writer per file even if it does not.
       watcher?.close();
