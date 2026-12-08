@@ -89,7 +89,7 @@ export async function resolve(s,c,n){try{return await n(s,c)}catch(e){if(!/^\\.\
 for(const x of[".ts",".tsx",".mts","/index.ts"])try{return await n(s+x,c)}catch{}throw e}}
 export async function load(l,c,n){if(!l.startsWith("file:")||l.includes("/node_modules/"))return n(l,c);
 const p=u(l);a(d.deps,p+"\\n");if(!/\\.(m?ts|tsx)$/.test(p))return n(l,c);
-const{code}=await(await swc()).transform(r(p,"utf8"),{filename:p,swcrc:false,jsc:{parser:{syntax:"typescript",tsx:p.endsWith(".tsx")},target:"es2022",transform:{react:{runtime:"automatic"}}}})
+const{code}=await(await swc()).transform(r(p,"utf8"),{filename:p,swcrc:false,jsc:{parser:{syntax:"typescript",tsx:p.endsWith(".tsx"),decorators:!0},target:"es2022",transform:{decoratorVersion:"2022-03",react:{runtime:"automatic"}},experimental:{keepImportAttributes:!0}}})
 .catch(e=>{throw SyntaxError(String(e?.message??e).split("\\nCaused by:")[0].replace(/^\\s*x\\s+/,""))});
 return{format:"module",source:code,shortCircuit:true}}`;
 
