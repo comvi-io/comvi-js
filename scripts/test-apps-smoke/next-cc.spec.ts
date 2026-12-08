@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
+import { expectCanonicalFirstLoad } from "./next-canonical.helpers";
 
 /**
  * The not-found pages of `test-apps/next16-cc` (Cache Components, as create-next-app@16 sets it
@@ -175,4 +176,14 @@ test("a switch to the default locale from /uk after Next prefetched / lands on /
   expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   expect((await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value).toBe("en");
+});
+
+test("the first render at /en/sc (as-needed): the public URL through Next's History API; Back and Forward stay in the document, the entry's own field kept", async ({
+  page,
+  baseURL,
+}) => {
+  await expectCanonicalFirstLoad(page, baseURL!, "/en/sc", {
+    link: (p) => p.getByRole("link", { name: "Home", exact: true }),
+    path: "/",
+  });
 });

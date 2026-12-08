@@ -262,20 +262,34 @@ function canonicalReplace(
     location.hash;
   // only a path on this origin, never one the URL parser reads as a host (`//…`, `/\…`)
   if (/^\/[/\\]/.test(target) || new URL(target, location.href).origin !== location.origin) return;
-  // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
-  canonical = { from: pathname, to: stripped };
-  const state = history.state as Record<string, unknown> | null;
-  window.history.replaceState(
-    // the entry's own state (an app's modal, its scroll position) stays, without Next's fields:
-    // Next's History API takes a call with its markers (`__NA`, `_N`) for its own and skips the
-    // URL sync, and it copies its fields (the markers, the tree) from the entry itself.
-    state && typeof state == "object"
-      ? (({ __NA: _a, _N: _n, __PRIVATE_NEXTJS_INTERNALS_TREE: _t, ...own }) => own)(state)
-      : state,
-    "",
-    target,
-  );
+  const at = location.href;
+  const replace = () => {
+    // a navigation moved the URL on meanwhile: not the URL to put right
+    if (location.href !== at) return;
+    // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
+    canonical = { from: pathname, to: stripped };
+    const state = history.state as Record<string, unknown> | null;
+    window.history.replaceState(
+      // the entry's own state (an app's modal, its scroll position) stays. Through Next's History
+      // API without Next's fields: it takes a call with its markers (`__NA`, `_N`) for its own
+      // and skips the URL sync, and it copies its fields (the markers, the tree) from the entry
+      // itself. Through the browser's own (no App Router) the entry stays whole.
+      patched() && state && typeof state == "object"
+        ? (({ __NA: _a, _N: _n, __PRIVATE_NEXTJS_INTERNALS_TREE: _t, ...own }) => own)(state)
+        : state,
+      "",
+      target,
+    );
+  };
+  // The App Router installs its History API in an effect of its root, which on the first render
+  // runs after this provider's: the browser's own replace would leave Next's router at the
+  // prefixed URL. So a replace before it waits a task.
+  if (patched()) replace();
+  else setTimeout(replace);
 }
+
+/** Next's History API is installed: `history.replaceState` is no longer the browser's own. */
+const patched = () => history.replaceState !== History.prototype.replaceState;
 
 /**
  * A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. The

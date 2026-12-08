@@ -557,8 +557,10 @@ the public one (`/about` under `as-needed`). Next.js answers a switch back to a 
 already shown from its client cache, without that redirect. The routed `<I18nProvider>` then puts
 the public URL in the address bar itself, query and hash kept, with no extra history entry: after
 a client navigation lands on a prefix the mode drops, the address bar shows `/about`. Under
-`always` and `prefix-and-default`, a prefixed URL stays. Next.js pushes `/en/about` before the
-provider replaces it, so a page-view tracker that reads the history can still see it, and
+`always` and `prefix-and-default`, a prefixed URL stays. A document that opens at such a URL (a
+host without the middleware) gets the same replace, through Next.js's own history handling, so
+Back and Forward stay in the page and the entry keeps the app's own `history.state`. Next.js
+pushes `/en/about` before the provider replaces it, so a page-view tracker that reads the history can still see it, and
 Next.js's own `usePathname()` changes from `/en/about` to `/about`: an effect keyed on it runs
 twice. The `usePathname()` of `@comvi/next/navigation` is `/about` both times.
 
