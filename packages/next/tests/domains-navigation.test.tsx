@@ -307,7 +307,7 @@ describe("5.4: the server helpers", () => {
 });
 
 describe("5.4: the routing provider keeps the public URL on its domain", () => {
-  it("on b.test the default's prefixed URL /de/ueber-uns is replaced with /ueber-uns", () => {
+  it("on b.test the default's prefixed URL /de/ueber-uns is replaced with /ueber-uns", async () => {
     window.history.replaceState(null, "", "/de/ueber-uns");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
@@ -315,10 +315,11 @@ describe("5.4: the routing provider keeps the public URL on its domain", () => {
         <p>x</p>
       </Tree>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).toHaveBeenCalledWith(null, "", "/ueber-uns");
   });
 
-  it("on a.test /de/ueber-uns stays (de is not a.test's default)", () => {
+  it("on a.test /de/ueber-uns stays (de is not a.test's default)", async () => {
     window.history.replaceState(null, "", "/de/ueber-uns");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
@@ -326,6 +327,7 @@ describe("5.4: the routing provider keeps the public URL on its domain", () => {
         <p>x</p>
       </Tree>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).not.toHaveBeenCalled();
   });
 });

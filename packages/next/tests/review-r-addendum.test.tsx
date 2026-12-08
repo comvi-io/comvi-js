@@ -116,7 +116,7 @@ describe("h08: useSwitchLocalePath removes its location listeners on unmount", (
 });
 
 describe("w11: a path beside the base path (/shopen/… under /shop) is not the app's", () => {
-  it("the routing provider neither rewrites the address bar nor records the cookie there", () => {
+  it("the routing provider neither rewrites the address bar nor records the cookie there", async () => {
     vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
     const asNeeded = defineRouting({ locales: ["en", "de"], defaultLocale: "en" } as RoutingConfig);
     window.history.replaceState(null, "", "/shopen/about");
@@ -126,6 +126,7 @@ describe("w11: a path beside the base path (/shopen/… under /shop) is not the 
         <p>x</p>
       </I18nProvider>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).not.toHaveBeenCalled();
     // control: the same URL under the base path is rewritten to the public one
     window.history.replaceState(null, "", "/shop/en/about");
@@ -135,6 +136,7 @@ describe("w11: a path beside the base path (/shopen/… under /shop) is not the 
         <p>y</p>
       </I18nProvider>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).toHaveBeenCalledWith(null, "", "/shop/about");
   });
 });

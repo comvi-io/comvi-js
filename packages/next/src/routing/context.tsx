@@ -245,6 +245,10 @@ function canonicalReplace(
   base: string,
   pathname: string,
 ): void {
+  if (settled === undefined) {
+    settled = false;
+    setTimeout(() => (settled = true));
+  }
   const { locales, localePrefixes } = routing;
   // the one prefix parse: a prefix only at the very start (`//en/about` has none)
   const { locale, rest } = splitLocalePrefix(pathname, locales, localePrefixes);
@@ -254,27 +258,29 @@ function canonicalReplace(
   // `//` collapsed, as the middleware does: `/en//about` would otherwise become `//about`, which
   // the History API reads as a host
   const stripped = rest.replace(/\/{2,}/g, "/");
-  const target =
-    // the base path's root as the middleware writes it: `/shop/` where the landed URL kept its
-    // trailing slash (`trailingSlash: true`), `/shop` where it did not
-    (base && stripped === "/" && !pathname.endsWith("/") ? base : base + stripped) +
-    location.search +
-    location.hash;
-  // only a path on this origin, never one the URL parser reads as a host (`//…`, `/\…`)
-  if (/^\/[/\\]/.test(target) || new URL(target, location.href).origin !== location.origin) return;
-  const at = location.href;
+  const at = location.pathname;
   const replace = () => {
-    // a navigation moved the URL on meanwhile: not the URL to put right
-    if (location.href !== at) return;
+    // a navigation moved the URL to another path meanwhile: not the URL to put right. A query or
+    // a hash set meanwhile (an effect during hydration) is kept: the target is built now.
+    if (location.pathname !== at) return;
+    const target =
+      // the base path's root as the middleware writes it: `/shop/` where the landed URL kept its
+      // trailing slash (`trailingSlash: true`), `/shop` where it did not
+      (base && stripped === "/" && !pathname.endsWith("/") ? base : base + stripped) +
+      location.search +
+      location.hash;
+    // only a path on this origin, never one the URL parser reads as a host (`//…`, `/\…`)
+    if (/^\/[/\\]/.test(target) || new URL(target, location.href).origin !== location.origin)
+      return;
     // its replace, from `pathname` to `stripped`, is the visit on screen (`trackPath`)
     canonical = { from: pathname, to: stripped };
     const state = history.state as Record<string, unknown> | null;
     window.history.replaceState(
-      // the entry's own state (an app's modal, its scroll position) stays. Through Next's History
-      // API without Next's fields: it takes a call with its markers (`__NA`, `_N`) for its own
-      // and skips the URL sync, and it copies its fields (the markers, the tree) from the entry
-      // itself. Through the browser's own (no App Router) the entry stays whole.
-      patched() && state && typeof state == "object"
+      // the entry's own state (an app's modal, its scroll position) stays. An entry of Next's
+      // (its markers `__NA`, `_N`) goes without Next's fields: Next's History API takes a call
+      // with its markers for its own and skips the URL sync, and it copies its fields (the
+      // markers, the tree) from the entry itself. Any other entry stays whole.
+      state && typeof state == "object" && (state.__NA || state._N)
         ? (({ __NA: _a, _N: _n, __PRIVATE_NEXTJS_INTERNALS_TREE: _t, ...own }) => own)(state)
         : state,
       "",
@@ -282,14 +288,18 @@ function canonicalReplace(
     );
   };
   // The App Router installs its History API in an effect of its root, which on the first render
-  // runs after this provider's: the browser's own replace would leave Next's router at the
-  // prefixed URL. So a replace before it waits a task.
-  if (patched()) replace();
+  // runs after this provider's: a replace before it would bypass Next's router (and a wrapper an
+  // analytics script installed before hydration is not Next's). So the document's first replace
+  // waits a task, until the root's effects have run.
+  if (settled) replace();
   else setTimeout(replace);
 }
 
-/** Next's History API is installed: `history.replaceState` is no longer the browser's own. */
-const patched = () => history.replaceState !== History.prototype.replaceState;
+/**
+ * The App Router's root has run its effects (its History API is in place): a task after the
+ * document's first provider effect. `undefined`: no effect yet.
+ */
+let settled: boolean | undefined;
 
 /**
  * A navigation landed on `path` (base path off): called by `MapCookieRule` on every one. The
@@ -319,6 +329,7 @@ export function resetCommittedLocale(): void {
   given = [];
   live = undefined;
   canonical = undefined;
+  settled = undefined;
 }
 
 /**

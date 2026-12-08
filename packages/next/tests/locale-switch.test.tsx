@@ -229,16 +229,16 @@ describe("a switch to the default locale after Next prefetched / (its client cac
   // the page this test leaves in the address bar is no other test's
   afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("from /de with / prefetched in German: the switch lands on / in English, and the address bar says /", () => {
+  it("from /de with / prefetched in German: the switch lands on / in English, and the address bar says /", async () => {
     resetCommittedLocale();
     document.cookie = "comvi_locale=de; Path=/";
     const cache = new Map<string, ReturnType<typeof navigate>>();
     const prefetch = (href: string) => cache.set(href, navigate(AS_NEEDED, href));
     const clientNavigate = (href: string) => cache.get(href) ?? navigate(AS_NEEDED, href);
     window.history.replaceState(null, "", "/de");
-    // after the first render Next's History API is in place (an own `history.replaceState`)
-    vi.spyOn(window.history, "replaceState");
     const view = render(page("de"));
+    // the document's first replace waits a task (the App Router's root effects)
+    await new Promise((r) => setTimeout(r));
     prefetch("/");
     expect(cache.get("/")).toEqual({ pathname: "/de", locale: "de" });
 

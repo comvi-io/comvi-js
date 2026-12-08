@@ -187,3 +187,19 @@ test("the first render at /en/sc (as-needed): the public URL through Next's Hist
     path: "/",
   });
 });
+
+test("the first render at /en/sc (as-needed) under a History API wrapper installed before hydration: the public URL through Next's History API; Back and Forward stay in the document, the entry's own field kept", async ({
+  page,
+  baseURL,
+}) => {
+  await expectCanonicalFirstLoad(
+    page,
+    baseURL!,
+    "/en/sc",
+    {
+      link: (p) => p.getByRole("link", { name: "Home", exact: true }),
+      path: "/",
+    },
+    true,
+  );
+});

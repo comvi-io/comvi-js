@@ -410,6 +410,39 @@ describe("withComvi(): the app's TypeScript", () => {
     expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
   });
 
+  /** A package with an `import` condition only (no `require`): Node resolves it for `import()` only. */
+  const ESM_ONLY = {
+    "node_modules/esm-only-locales/package.json":
+      '{ "name": "esm-only-locales", "type": "module", "exports": { ".": { "import": "./index.js" } } }\n',
+    "node_modules/esm-only-locales/index.js": 'export const locales = ["en"];\n',
+  };
+  // A package with an `import` condition only (no `require`): Node resolves it for `import()`,
+  // never for `require()`. The CommonJS transform keeps a dynamic `import()` as it is.
+  it.each([
+    ["16", NEXT],
+    ["15", NEXT_15],
+  ])(
+    "Next %s: a .cts helper's dynamic import() of an import-only package stays import()",
+    async (_major, next) => {
+      const root = project(
+        {
+          "i18n/routing.ts":
+            'import helper from "./helper.cts";\nexport const routing = { locales: await helper.locales() };\n',
+          "i18n/helper.cts":
+            'const locales = async (): Promise<string[]> => (await import("esm-only-locales")).locales;\n' +
+            "export = { locales };\n",
+          ...ESM_ONLY,
+        },
+        TYPESCRIPT,
+        next,
+      );
+
+      const config = await load(BUILD);
+
+      expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+    },
+  );
+
   it.each([
     ["16", NEXT],
     ["15", NEXT_15],
@@ -438,43 +471,74 @@ describe("withComvi(): the app's TypeScript", () => {
     },
   );
 
-  it("Next 16: a standard field decorator's initializer sees the field (the 2023-11 semantics TypeScript has)", async () => {
-    const root = project({
-      "i18n/routing.ts":
-        'import { Config } from "./config";\nexport const routing = { locales: new Config().seen };\n',
-      "i18n/config.ts":
-        "function observed(_value: undefined, context: ClassFieldDecoratorContext<Config, string[]>) {\n" +
-        "  context.addInitializer(function (this: Config) { this.seen = this.locales; });\n" +
-        "}\n" +
-        'export class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n',
-    });
+  /** A field decorator whose initializer copies the field: TypeScript's semantics give `["en"]`. */
+  const FIELD_DECORATOR = {
+    "i18n/routing.ts":
+      'import { Config } from "./config";\nexport const routing = { locales: new Config().seen };\n',
+    "i18n/config.ts":
+      "function observed(_value: undefined, context: ClassFieldDecoratorContext<Config, string[]>) {\n" +
+      "  context.addInitializer(function (this: Config) { this.seen = this.locales; });\n" +
+      "}\n" +
+      'export class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n',
+  };
 
-    const config = await load(BUILD);
+  // Next 16's compiler has the 2023-11 decorators; Next 15's has only 2022-03 (its 2023-11
+  // panics), so on Next 15 a module with a decorator is compiled by the app's TypeScript.
+  it.each([
+    ["16", NEXT],
+    ["15", NEXT_15],
+  ])(
+    "Next %s: a standard field decorator's initializer sees the field (TypeScript's semantics)",
+    async (_major, next) => {
+      const root = project(FIELD_DECORATOR, TYPESCRIPT, next);
 
-    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
-  });
+      const config = await load(BUILD);
 
-  it("Next 15: a field decorator's initializer does not run (its compiler has only the 2022-03 decorators): no routing", async () => {
-    project(
+      expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+    },
+  );
+
+  it("Next 15, a .cts module with a field decorator: TypeScript's semantics, CommonJS, its import() of an import-only package kept", async () => {
+    const root = project(
       {
         "i18n/routing.ts":
-          'import { Config } from "./config";\nexport const routing = { locales: new Config().seen };\n',
-        "i18n/config.ts":
+          'import config from "./config.cts";\n' +
+          "export const routing = { locales: new config.Config().seen, more: await config.more() };\n",
+        "i18n/config.cts":
           "function observed(_value: undefined, context: ClassFieldDecoratorContext<Config, string[]>) {\n" +
           "  context.addInitializer(function (this: Config) { this.seen = this.locales; });\n" +
           "}\n" +
-          'export class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n',
+          'class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n' +
+          'const more = async (): Promise<string[]> => (await import("esm-only-locales")).locales;\n' +
+          "export = { Config, more };\n",
+        ...ESM_ONLY,
       },
       TYPESCRIPT,
       NEXT_15,
     );
 
-    const error = await rejection(BUILD);
+    const config = await load(BUILD);
 
-    expect(error?.message).toBe(
-      "[@comvi/next] withComvi: i18n/routing.ts exports no routing: `export const routing = defineRouting({ ... })`",
+    expect(readAliased(root, config)).toBe(
+      HEADER + 'export default {"locales":["en"],"more":["en"]};\n',
     );
   });
+
+  it.each([
+    ["TypeScript 7 (no JavaScript compiler API)", TYPESCRIPT_7],
+    ["no typescript package", null],
+  ])(
+    "Next 15, %s: a field decorator has Next's 2022-03 semantics (its initializer runs before the field): no routing",
+    async (_label, typescript) => {
+      project(FIELD_DECORATOR, typescript, NEXT_15);
+
+      const error = await rejection(BUILD);
+
+      expect(error?.message).toBe(
+        "[@comvi/next] withComvi: i18n/routing.ts exports no routing: `export const routing = defineRouting({ ... })`",
+      );
+    },
+  );
 
   it.each([".mtsx", ".ctsx"])(
     "a %s file is no extension Next's compiler is given: Node's own unknown-extension error",

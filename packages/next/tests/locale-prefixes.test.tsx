@@ -234,7 +234,7 @@ describe("5.6 custom prefixes: every URL producer writes the prefix", () => {
     expect(cookieAfterNavigation(routing, "de", "en-GB", "/en-GB/about-us")).toBeUndefined();
   });
 
-  it("the routing provider leaves another locale's prefixed URL in the address bar", () => {
+  it("the routing provider leaves another locale's prefixed URL in the address bar", async () => {
     window.history.replaceState(null, "", "/uk/about-us");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
@@ -242,6 +242,7 @@ describe("5.6 custom prefixes: every URL producer writes the prefix", () => {
         <p>x</p>
       </I18nProvider>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).not.toHaveBeenCalled();
     replaced.mockRestore();
   });
