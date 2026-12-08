@@ -489,6 +489,28 @@ describe(
       expect(config.environments.ssr.resolve.noExternal).toEqual([]);
     });
 
+    it("NODE_ENV=production vite dev (mode development): the server's conditions are Vite's own", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "serve",
+      );
+      expect(config.mode).toBe("development");
+      expect(config.isProduction).toBe(true);
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+      expect(config.environments.ssr.resolve.conditions).not.toContain("development");
+    });
+
     it("under Vitest: the server's conditions are Vite's own", async () => {
       vi.stubEnv("VITEST", "true");
       const root = app();
