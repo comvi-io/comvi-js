@@ -278,15 +278,15 @@ under the table.
 
 ## The SSR recipes
 
-`sveltekit` and `solidstart` are the recipes on
-[comvi.io/docs/i18n/ssr](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart), not the feature
+`sveltekit` and `solidstart` are the [SvelteKit](https://comvi.io/docs/i18n/guides/sveltekit)
+and [SolidStart](https://comvi.io/docs/i18n/guides/solidstart) guides as apps, not the feature
 gallery, so they run [`ssr-recipe.spec.ts`](./ssr-recipe.spec.ts) and get a table of their own.
 They read bundled catalogs only: `--cdn` leaves them out, and CI runs them in the default mode.
 Each example is built four times from the same copy:
 
 | build      | what it is                                                                                           | steps |
 | ---------- | ---------------------------------------------------------------------------------------------------- | ----- |
-| `recipe`   | the example as committed, served by `node build` or `node .output/server/index.mjs`                  | a–d   |
+| `recipe`   | the example as committed, served by `node build` or `node .output/server/index.mjs`                  | a–d2  |
 | `failed`   | the loader fails `uk` on the server only and records the browser's calls; undone before `pressure`   | g–h6  |
 | `pressure` | 10 ms where a deployed app waits on the network: catalog loading, and data between switch and render | a2, e |
 | `shared`   | `pressure` with one module-level instance rendering every request                                    | e2    |

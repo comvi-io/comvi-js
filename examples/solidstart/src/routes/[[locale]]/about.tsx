@@ -10,7 +10,7 @@ export default function About() {
       <Title>{`${t("nav.about")} · ${t("app.title")}`}</Title>
       <p data-testid="about">{t("about.body")}</p>
       <p>
-        <a data-testid="nav-home" href={localePath(locale())}>
+        <a data-testid="nav-home" href={localePath(locale(), "/")}>
           {t("nav.home")}
         </a>
       </p>

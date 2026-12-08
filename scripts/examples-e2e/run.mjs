@@ -355,7 +355,7 @@ const PHASES = {
   // sveltekit, solidstart: `ssr-recipe.spec.ts`, then each RECIPE_VARIANTS build.
   recipe: {
     args: ["--grep-invert", "\\b(e|e2|g|h|h2|h3|h4|h5|h6): "],
-    expect: ["a", "b", "c", "d"],
+    expect: ["a", "b", "c", "d", "d2"],
     rename: {},
   },
   failed: {
@@ -716,7 +716,7 @@ async function recipePhases(ctx, result) {
       ? { status: "pass" }
       : { status: "fail", message: firstLine(error.message) };
     if (!built) return;
-    failSteps(result, example, ["a", "b", "c", "d"], error);
+    failSteps(result, example, ["a", "b", "c", "d", "d2"], error);
   }
   // `failed` is undone before `pressure`: the later builds are of the example as committed.
   const failed = RECIPE_VARIANTS[kind].failed;

@@ -4,8 +4,8 @@ Seven small apps, one per framework, that show what the Comvi i18n library does:
 English, Ukrainian, German and Arabic and watch plurals, dates, markup, lazy loading and
 right-to-left layout follow. Every one of the seven renders the same showcase page, one card per
 feature, from the same catalogs in [`locales`](./locales). Two more, [`sveltekit`](./sveltekit)
-and [`solidstart`](./solidstart), are the [server-rendering recipes](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart)
-from the docs as apps. Open one on StackBlitz from the table, or run it locally in one command.
+and [`solidstart`](./solidstart), are the [SvelteKit](https://comvi.io/docs/i18n/guides/sveltekit)
+and [SolidStart](https://comvi.io/docs/i18n/guides/solidstart) guides from the docs as apps. Open one on StackBlitz from the table, or run it locally in one command.
 
 ## The seven
 
