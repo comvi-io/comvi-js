@@ -3849,3 +3849,13 @@ raising nearly-full rows by ceil(measured × 1.05). Measured with `pnpm size`:
 
 Budget and ceiling = ceil(10,859 × 1.05) = 11,402. No other budget or ceiling changed;
 `fw-next-client-routed` (9,146 of 9,299, 1.67 %) is the only other row under 2 % headroom.
+
+## 2026-12-08 — owner raise of `fw-next-client-routed` (rc.3 candidate), Node v24.22.1
+
+The row had 153 B (1.67 %) of headroom after the rc.3 merges. Same rule as the raise above:
+
+| Row                     | Baseline | Measured | Budget before | Budget | Cause                          |
+| ----------------------- | -------: | -------: | ------------: | -----: | ------------------------------ |
+| `fw-next-client-routed` |    8,856 |    9,146 |         9,299 |  9,604 | headroom under 2 % before rc.3 |
+
+Budget and ceiling = ceil(9,146 × 1.05) = 9,604. No other budget or ceiling changed.

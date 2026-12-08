@@ -486,14 +486,14 @@
       "external": ["next", "next/*", "react", "react/*"],
       "presentText": ["replaceState"],
       "absentText": ["optional_not_last", ".X[\"\"]"],
-      "gzipBudgetBytes": 9299,
-      "ceilingBytes": 9299,
+      "gzipBudgetBytes": 9604,
+      "ceilingBytes": 9604,
       "baseline": {
         "minBytes": 19013,
         "gzipBytes": 8856,
         "measuredAt": "2026-12-08"
       },
-      "note": "Gated Next client graph of a routed app with no `pathnames` map, no domains and no `<Link>`: `next-client-default` plus the routed boundary and its provider, the canonical replace included (`replaceState` is its present text; the map's `.X[\"\"]` and the engine's `optional_not_last` its absent text). New (2026-12-08, Node v24.22.1, review of the canonical replace by default): measured 8,856 B; budget 9,299 = ceil(8,856 × 1.05), ceiling = budget; approved by the owner 08.12.2026; size-budgets.md 2026-12-08 canonical replace by default."
+      "note": "Gated Next client graph of a routed app with no `pathnames` map, no domains and no `<Link>`: `next-client-default` plus the routed boundary and its provider, the canonical replace included (`replaceState` is its present text; the map's `.X[\"\"]` and the engine's `optional_not_last` its absent text). New (2026-12-08, Node v24.22.1, review of the canonical replace by default): measured 8,856 B; budget 9,299 = ceil(8,856 × 1.05), ceiling = budget; approved by the owner 08.12.2026; size-budgets.md 2026-12-08 canonical replace by default. Owner raise (2026-12-08, Node v24.22.1, rc.3 candidate): measured 9,146 B, budget 9,299 → 9,604 = ceil(9,146 × 1.05), ceiling = budget; approved by the owner 08.12.2026; size-budgets.md 2026-12-08 owner raise of fw-next-client-routed."
     },
     {
       "name": "fw-next-client-map",
