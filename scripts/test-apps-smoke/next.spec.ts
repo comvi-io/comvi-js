@@ -1445,6 +1445,51 @@ test("13f2: with the app's own detector a prefixed URL's routing 404 depends on 
   );
 });
 
+test("13f3: a continued page whose locale depends on the visitor is private over Next's own caching; a URL that names its locale keeps Next's", async ({
+  baseURL,
+}) => {
+  const get = (path: string, headers: Record<string, string> = KINDS.document) =>
+    fetch(new URL(path, baseURL), { redirect: "manual", headers });
+  const isPrivate = (cache: string) => {
+    expect(cache).toMatch(/\bprivate\b/);
+    expect(cache).toMatch(/\bno-store\b/);
+    expect(cache).not.toMatch(/public|s-maxage|max-age=[1-9]/);
+  };
+  // `/` (prerendered `/en`, which Next serves with `s-maxage`) is English for this visitor and a
+  // redirect to /de for the next: private, its RSC fetch too, which still answers the page.
+  const root = await get("/");
+  expect(root.status).toBe(200);
+  isPrivate(root.headers.get("cache-control") ?? "");
+  // Followed: Next 16 first redirects an RSC request without its `_rsc` parameter.
+  const rsc = await fetch(new URL("/", baseURL), { headers: KINDS.rsc });
+  expect(rsc.status).toBe(200);
+  expect(rsc.headers.get("content-type") ?? "").toMatch(/text\/x-component/);
+  isPrivate(rsc.headers.get("cache-control") ?? "");
+  // A prefixed URL and the default locale's unprefixed non-root URL of a prerendered page:
+  // Next's own header.
+  for (const path of ["/uk", "/sc", "/uk/sc"]) {
+    const res = await get(path);
+    expect(res.status, path).toBe(200);
+    expect(res.headers.get("cache-control") ?? "", path).toMatch(/s-maxage/);
+  }
+  // The app's own detector decides every URL: a dynamic page is private too.
+  const dynamic = await get("/admin", { ...KINDS.document, "x-e2e-detector": "none" });
+  expect(dynamic.status).toBe(200);
+  isPrivate(dynamic.headers.get("cache-control") ?? "");
+});
+
+test("13f4: a layout switcher after a client navigation has the query of the page shown, not the one it hydrated on", async ({
+  page,
+}) => {
+  await page.goto("/de/admin?color=red");
+  await hydrated(page);
+  await expect(text(page, "lsw-en")).toHaveText("/en/admin?color=red");
+  await text(page, "nav-home").click();
+  await expect(page).toHaveURL(/\/de$/);
+  await expect(text(page, "server-title")).toHaveText(catalog("de")["home.title"]);
+  await expect(text(page, "lsw-en")).toHaveText("/en");
+});
+
 test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
   baseURL,
 }) => {

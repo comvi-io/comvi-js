@@ -250,17 +250,18 @@ export function createMiddleware(config: MiddlewareConfig) {
       ) || selectLocale(config, pathname, read, pathSlugLocale, { scope: scope.scope });
     const custom = selected.via === "custom";
     let { locale } = selected;
-    // A redirect whose target can depend on the visitor (the app's detector runs on every
-    // request; a locale a source read is this visitor's cookie or header) is 307 and private,
-    // whatever `redirectStatusCode` says: a cache would replay one visitor's answer to the next.
+    // An answer that can depend on the visitor (the app's detector runs on every request; a
+    // locale a source read is this visitor's cookie or header) is private: a redirect (307
+    // whatever `redirectStatusCode` says), the routing's 404 and a continued page alike. A cache
+    // would replay one visitor's answer to the next. Read after any reselection.
     let reselected = false;
+    const visitor = () =>
+      !!customDetector ||
+      reselected ||
+      (!!detection && selected.via !== "path" && selected.via !== "implied");
     const redirect = (url: string | URL, status: number) => {
-      const visitor =
-        !!customDetector ||
-        reselected ||
-        (selected.via !== "path" && selected.via !== "implied" && !!detection);
-      const response = NextResponse.redirect(url, visitor ? 307 : status);
-      if (visitor) response.headers.set("Cache-Control", "private, no-store");
+      const response = NextResponse.redirect(url, visitor() ? 307 : status);
+      if (visitor()) response.headers.set("Cache-Control", PRIVATE);
       return response;
     };
     // The rest of the path is READ in the prefix's locale
@@ -279,7 +280,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       // Its answer depends on the visitor wherever the app's own detector runs (it wins over
       // the prefix) or no prefix names the locale: not publicly cacheable.
       if (pathLocale || (resolved.t === 1 && custom))
-        return notFound(request, locale, !pathLocale || !!customDetector, scope.origin);
+        return notFound(request, locale, visitor(), scope.origin);
       const page = resolved;
       if (page.t === 2) {
         // At the page's own URL i18n is bypassed entirely; elsewhere (the canonical owner of
@@ -308,10 +309,10 @@ export function createMiddleware(config: MiddlewareConfig) {
         ok,
         scope: scope.scope,
       });
-      if (!ok(again.locale)) return notFound(request, locale, true, scope.origin);
+      reselected = true;
+      if (!ok(again.locale)) return notFound(request, locale, visitor(), scope.origin);
       locale = again.locale;
       resolved = { t: 0, key: page.key, captures: page.captures, via: 2 };
-      reselected = true;
     }
 
     const found = resolved && resolved.t === 0 ? resolved : undefined;
@@ -421,6 +422,7 @@ export function createMiddleware(config: MiddlewareConfig) {
       // Never on a redirect, the routing's own 404 or a page outside i18n (returned above).
       const add = plugins.continued(info, scope, { locale, ref: found, path: rest });
       for (const name in add) response.headers.set(name, add[name]!);
+      if (visitor()) response.headers.set("Cache-Control", PRIVATE);
     }
 
     response.headers.set(LOCALE_HEADER, locale);
@@ -440,6 +442,8 @@ export function createMiddleware(config: MiddlewareConfig) {
     return response;
   };
 }
+
+const PRIVATE = "private, no-store";
 
 function detectFromSource(
   request: NextRequest,
@@ -521,7 +525,7 @@ function notFound(
   init.request.headers.set(LOCALE_HEADER, locale);
   const response = NextResponse.rewrite(url, init);
   response.headers.set(LOCALE_HEADER, locale);
-  if (visitor) response.headers.set("Cache-Control", "private, no-store");
+  if (visitor) response.headers.set("Cache-Control", PRIVATE);
   return response;
 }
 

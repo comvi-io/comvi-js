@@ -3,7 +3,7 @@
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
 import { unprefixedLocales } from "@comvi/locale-routing";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 import {
   useLocaleParamsStore,
   useRoutingConfig,
@@ -278,6 +278,13 @@ export function useSwitchLocalePath(): (locale: string) => string {
   // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after
   // hydration (the server has no hash, and `useSearchParams` would need a Suspense boundary).
   const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);
+  // A client navigation fires no event: Next writes the new URL with `pushState` in an
+  // insertion effect of the commit that rendered this switcher. A layout effect runs after it
+  // and renders again where the URL's suffix is not the one this render read.
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (readSuffix() !== suffix) rerender();
+  }, [pathname, suffix]);
   return useCallback(
     (target: string) => {
       const url = switchLocalePath(
