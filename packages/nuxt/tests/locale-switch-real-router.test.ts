@@ -608,3 +608,79 @@ describe("the newer navigation's cookie after a superseded switch, against a rea
     ]);
   });
 });
+
+describe("Back and Forward to the default locale's unprefixed URL (`as-needed`), in the browser's history", () => {
+  // The named switch to the default locale records it on its prefixed URL and lands on the
+  // unprefixed one. A traversal back to that entry lands on the unprefixed URL itself: it
+  // records the locale the page is shown in, as a traversal to a prefixed URL does.
+  beforeEach(() => {
+    mockRuntimeConfig.public.comvi.localePrefix = "as-needed";
+  });
+
+  async function walk() {
+    const history = router5.createWebHistory();
+    const { router, i18n } = await standOn("/uk/home", { history });
+    const seen: (string | null | undefined)[][] = [];
+    const look = () => seen.push([router.currentRoute.value.fullPath, i18n.locale, cookie()]);
+    try {
+      await click(router, "/home", "de");
+      look();
+      await click(router, "/home", "en");
+      look();
+      router.back();
+      await settle();
+      look();
+      router.forward();
+      await settle();
+      look();
+      // A plain link to the unprefixed URL is no traversal: it records nothing.
+      await click(router, "/de/admin");
+      await click(router, "/admin");
+      look();
+    } finally {
+      history.destroy();
+    }
+    return seen;
+  }
+
+  it("a switch to de, to en, Back, Forward: the cookie follows the page; a plain link still records nothing", async () => {
+    expect(await walk()).toEqual([
+      ["/de/home", "de", "de"],
+      ["/home", "en", "en"],
+      ["/de/home", "de", "de"],
+      ["/home", "en", "en"],
+      ["/admin", "en", "de"],
+    ]);
+  });
+
+  it("however the entry was first reached: a plain link to /admin keeps de, Back to it from /de/home records en", async () => {
+    const history = router5.createWebHistory();
+    try {
+      const { router } = await standOn("/home", { history });
+      setMockCookie("comvi_locale", "de");
+      await click(router, "/admin");
+      const afterLink = cookie();
+      await click(router, "/de/home");
+      router.back();
+      await settle();
+      expect([afterLink, router.currentRoute.value.fullPath, cookie()]).toEqual([
+        "de",
+        "/admin",
+        "en",
+      ]);
+    } finally {
+      history.destroy();
+    }
+  });
+
+  it('with `redirectOn: "all"` the unprefixed URL follows the cookie: Forward lands on its locale', async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+    expect(await walk()).toEqual([
+      ["/de/home", "de", "de"],
+      ["/home", "en", "en"],
+      ["/de/home", "de", "de"],
+      ["/de/home", "de", "de"],
+      ["/de/admin", "de", "de"],
+    ]);
+  });
+});

@@ -546,7 +546,8 @@ import is `@comvi/next/proxy`). `localeCookie` is the cookie's name,
 `{ name, maxAge, secure, sameSite, domain }`, or `false` for no cookie; unset, the cookie is
 `comvi_locale` with `Path=/`, one year (`maxAge: 31536000`), `SameSite=Lax` and `Secure` (not on a
 development server).
-Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing;
+Under `as-needed` an unprefixed path other than `/` is the default locale's URL and records nothing
+(Back or Forward to it from another locale's page records the default locale);
 `localeDetection: { redirectOn: "all" }` makes it follow the cookie and `Accept-Language`. `localeDetection` is the middleware's option, not the routing's:
 `createMiddleware({ ...routing, localeDetection: { redirectOn: "all" } })` in the proxy (or
 middleware) file from Setup. An unknown option is an error (where it is checked: "Routing

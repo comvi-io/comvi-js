@@ -141,9 +141,11 @@ export function addMapCookieRule(rule: MapCookieRule): () => void {
  * "the client write in Next"): the page's locale changed and the URL names it by its
  * prefix. Next's middleware records document loads only (a client-router fetch may be a
  * prefetch), so a plain link `/about` → `/de/about`, and back or forward to another
- * locale's prefixed URL, is recorded here. An unprefixed URL records nothing, and nor
- * does the first page of a document (`previous` unknown: the server recorded it). With a map
- * the core's rule decides (above); without one every such navigation records.
+ * locale's prefixed URL, is recorded here. So is back or forward (`traversal`) to the URL a
+ * named switch to the default locale lands on, that locale's unprefixed URL in a mode with
+ * prefixes. Any other unprefixed URL records nothing, and nor does the first page of a
+ * document (`previous` unknown: the server recorded it). With a map the core's rule decides
+ * (above); without one every such navigation records.
  */
 export function cookieAfterNavigation(
   routing: Routing,
@@ -153,11 +155,17 @@ export function cookieAfterNavigation(
   previousPath?: string,
   cookie?: string,
   dest?: RoutingDest | null,
+  traversal?: boolean,
 ): string | undefined {
+  const named = extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing));
+  const to = (dest && dest.destOf(locale, 0)) || undefined;
   if (
     previous === undefined ||
     previous === locale ||
-    extractLocaleFromPath(pathname, routing.locales, prefixesOf(routing)) !== locale
+    (named !== locale &&
+      // the locale shown is the unprefixed one, and another locale's URL has a prefix ("" is
+      // never a locale)
+      !(traversal && !named && prefixAt(routing, locale, to) !== 1 && prefixAt(routing, "", to)))
   )
     return undefined;
   return cookie === undefined ||
@@ -223,6 +231,10 @@ let visit = 0;
 let given: { e: LocaleParamsEntry; v: number }[] = [];
 /** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
 let live: LocaleParamsEntry | undefined;
+
+/** The URL the last back or forward (`popstate`) landed on, until a landing reads it. */
+let popped: string | undefined;
+if (typeof window != "undefined") addEventListener("popstate", () => (popped = location.href));
 
 /** The provider's last canonical replace (`as-needed` strip): from the path, to the path. */
 let canonical: { from: string; to: string } | undefined;
@@ -330,6 +342,7 @@ export function resetCommittedLocale(): void {
   live = undefined;
   canonical = undefined;
   settled = undefined;
+  popped = undefined;
 }
 
 /**
@@ -399,7 +412,12 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
       seen.prev,
       decides ? cookieValue(value) : undefined,
       destination,
+      // back or forward: React renders one Next restores from its cache inside Next's own
+      // `popstate` listener, before this module's (`popped`) has run, while the event is
+      // still being dispatched; a render that ends later reads `popped`
+      (window.event && window.event.type) == "popstate" || popped === location.href,
     );
+    popped = undefined;
     committed = locale;
     if (record) writeLocaleCookie(value, record);
     canonicalReplace(value, destination, base, pathname);
