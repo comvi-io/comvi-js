@@ -68,7 +68,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     const run = runCli(["check", flag, "en"]);
 
     expect(run.status).toBe(4);
-    expect(run.stderr).toContain(`unknown option '${flag}'`);
+    expect(run.stderr).toContain("--source was renamed --source-locale");
   });
 
   it.each([["--help"], ["pull", "--help"]])("exits 0 for %s", (...args) => {

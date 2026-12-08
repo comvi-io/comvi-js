@@ -323,6 +323,15 @@ describe("comvi check", () => {
       expect(JSON.parse(output.stdout).source.locale).toBe("de");
     });
 
+    it.each([[["--source", "de"]], [["-s", "de"]], [["--source"]]])(
+      "the 0.7 flag %j is refused with the new name, exit 4",
+      async (args) => {
+        expect(await run(...args)).toBe(4);
+        expect(output.stderr).toContain("--source was renamed --source-locale");
+        expect(output.stdout).toBe("");
+      },
+    );
+
     it("exits 4 when no source is named and there is no en catalog", async () => {
       await fs.rm(join(dir, "src/locales/en.json"));
 
@@ -637,7 +646,14 @@ describe("comvi check", () => {
       expect(
         await run("-p", "cat", "--file-template", "{languageTag}/{namespace}.{extension}"),
       ).toBe(0);
-      expect(output.stdout).toContain("1 key");
+      expect(output.stdout).toMatch(/ {2}1 key$/m);
+    });
+
+    it("a source-only catalog reads '1 locale'", async () => {
+      await write("solo/en.json", { a: "A" });
+
+      expect(await run("-p", "solo")).toBe(0);
+      expect(output.stdout).toMatch(/ {2}1 locale {2}1 key$/m);
     });
 
     it("--file-template with a prefix and no {namespace}", async () => {
@@ -645,7 +661,7 @@ describe("comvi check", () => {
       await write("i18n/messages.de.json", { a: "A2" });
 
       expect(await run("-p", "i18n", "--file-template", "messages.{languageTag}.json")).toBe(0);
-      expect(output.stdout).toContain("2 locales  1 key");
+      expect(output.stdout).toMatch(/ {2}2 locales {2}1 key$/m);
     });
   });
 

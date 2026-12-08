@@ -375,6 +375,26 @@ describe("comvi push", () => {
     },
   );
 
+  it("--skip-unknown-locales: a broken message in a known locale still stops the push, exit 4", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await writeTranslationFile("en.json", { greeting: "{n, plural, one {# item}}" });
+    await writeTranslationFile("xx.json", { greeting: "Hello" });
+    http = stubFetch(DEFAULT_NAMESPACE_ROUTES);
+
+    const exitCode = await runPush([
+      "-c",
+      configPath,
+      "--force-mode",
+      "override",
+      "--skip-unknown-locales",
+    ]);
+
+    expect(exitCode).toBe(4);
+    expect(output.stderr).toContain(join(localesDir, "en.json"));
+    expect(output.stderr).toContain("greeting: a plural or selectordinal without `other`");
+    expect(http.paths()).not.toContain(PATHS.importCommit);
+  });
+
   it("--skip-unknown-locales: a broken message in a skipped locale does not block the push", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     await writeTranslationFile("en.json", { greeting: "Hello" });

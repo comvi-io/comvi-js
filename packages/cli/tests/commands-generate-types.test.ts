@@ -279,7 +279,7 @@ describe("comvi typegen", () => {
       expect(await run(["-c", configPath, "--check"])).toBe(1);
 
       expect(output.stderr).toContain("✗ Types are outdated: types/i18n.d.ts");
-      expect(output.stderr).toContain(`Run 'comvi typegen -c ${configPath}' to update.`);
+      expect(output.stderr).toContain(`To update, run: comvi typegen -c ${configPath}`);
       await expect(nodeFs.access(outputPath)).rejects.toMatchObject({ code: "ENOENT" });
     });
 
@@ -293,7 +293,7 @@ describe("comvi typegen", () => {
 
       expect(await run(["--from", "locales", "--check"])).toBe(1);
 
-      expect(output.stderr).toContain("Run 'comvi typegen --from locales' to update.");
+      expect(output.stderr).toContain("To update, run: comvi typegen --from locales");
     });
 
     it("the hint repeats every flag that was passed, so that pasting it works", async () => {
@@ -306,9 +306,26 @@ describe("comvi typegen", () => {
       expect(await run([...args, "-c", configPath, "--check"])).toBe(1);
 
       expect(output.stderr).toContain(
-        `Run 'comvi typegen --from locales --source-locale en --out out/i18n.d.ts -c ${configPath}' to update.`,
+        `To update, run: comvi typegen --from locales --source-locale en --out out/i18n.d.ts -c ${configPath}`,
       );
     });
+
+    it.each([
+      ["a space", "my locales", "'my locales'"],
+      ["a single quote", "it's", "'it'\\''s'"],
+      ["a dollar sign", "$HOME", "'$HOME'"],
+    ])(
+      "the hint quotes %s so the shell reads the value as written",
+      async (_what, name, quoted) => {
+        await nodeFs.mkdir(join(dir, name));
+        await nodeFs.writeFile(join(dir, name, "en.json"), JSON.stringify({ a: "A" }));
+        stubFetch({});
+
+        expect(await run(["--from", name, "--check"])).toBe(1);
+
+        expect(output.stderr).toContain(`To update, run: comvi typegen --from ${quoted}\n`);
+      },
+    );
 
     it("says '1 key, 1 namespace' in the singular", async () => {
       await nodeFs.mkdir(join(dir, "locales"));

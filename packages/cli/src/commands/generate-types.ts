@@ -125,7 +125,9 @@ const shown = (file: string) => path.relative(process.cwd(), path.resolve(file))
 
 /** The command that updates the file, with the flags this run was given. */
 function updateCommand(options: GenerateOptions, flags: TypegenFlags): string {
-  const quote = (value: string) => (/\s/.test(value) ? JSON.stringify(value) : value);
+  // POSIX single quotes for anything the shell would read: copying the line alone works.
+  const quote = (value: string) =>
+    /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
   const parts = ["comvi typegen"];
   if (typeof options.from === "string") parts.push("--from", quote(shown(options.from)));
   if (flags.sourceLocale !== undefined) parts.push("--source-locale", quote(flags.sourceLocale));
@@ -148,7 +150,7 @@ async function runOnce(options: GenerateOptions, flags: TypegenFlags): Promise<v
     console.error(
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
-    console.error(`  Run '${updateCommand(options, flags)}' to update.`);
+    console.error(`  To update, run: ${updateCommand(options, flags)}`);
     await exitFlushed(EXIT_FAILURE);
   }
   console.log(

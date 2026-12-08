@@ -1,4 +1,3 @@
-import { counted } from "../utils/count";
 import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
@@ -17,6 +16,7 @@ import type {
   TranslationDiff,
 } from "../types";
 import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
+import { counted } from "../utils/count";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { guardConsole } from "../utils/printable";

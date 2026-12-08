@@ -18,6 +18,7 @@ import type {
   ForceMode,
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
+import { counted } from "../utils/count";
 import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
@@ -640,7 +641,7 @@ export class ApiClient {
 
     if (options.forceMode === "abort" && conflictCount > 0) {
       throw new TypegenError(
-        `Conflict detected for ${conflictCount === 1 ? "1 translation" : `${conflictCount} translations`}. Use --force-mode override or keep.`,
+        `Conflict detected for ${counted(conflictCount, "translation")}. Use --force-mode override or keep.`,
         ErrorCodes.CONFLICT,
       );
     }
