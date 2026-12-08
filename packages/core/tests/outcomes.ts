@@ -633,7 +633,7 @@ export const outcomeTable = (build: string, get: () => Promise<Api> | Api) => {
         expect(i.locale).toBe(c.locale);
         const x = api.core(i);
         const [ns, ready, fetching] = c.facts;
-        expect([x.r(x.s(), ns), !!x.w(x.s(), ns)]).toEqual([ready, fetching]);
+        expect([!!x.r(x.s(), ns), !!x.w(x.s(), ns)]).toEqual([ready, fetching]);
         if (withOnError) {
           expect(errors.map((e) => e.code)).toEqual(c.reports);
           const reason = "reason" in c ? c.reason : ctl.E;

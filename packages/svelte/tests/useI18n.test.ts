@@ -42,11 +42,22 @@ describe("the package", () => {
     );
   });
 
-  it("useI18n() returns the nine members of every binding; without setI18n it throws", () => {
+  it("useI18n() returns the ten members of every binding; without setI18n it throws", () => {
     const { i18n } = make({ locale: "ar", messages: { ar: {} } });
     const r = during(i18n, () => useI18n());
     expect(Object.keys(r).sort()).toEqual(
-      ["T", "dir", "i18n", "isFetching", "isLoading", "isReady", "locale", "setLocale", "t"].sort(),
+      [
+        "T",
+        "dir",
+        "i18n",
+        "isFallback",
+        "isFetching",
+        "isLoading",
+        "isReady",
+        "locale",
+        "setLocale",
+        "t",
+      ].sort(),
     );
     expect([r.locale, r.dir, r.i18n]).toEqual(["ar", "rtl", i18n]);
     const target = document.createElement("div");

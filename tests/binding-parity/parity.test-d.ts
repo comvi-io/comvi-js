@@ -10,11 +10,11 @@
  *     a handler's result joins the string, rich text is `<T>`'s. Keys, params and options are
  *     core's one signature, and a call with text params only is `string` in all four.
  *   - `T`: a component of the framework.
- *   - `locale`, `dir`, `isReady`, `isLoading`, `isFetching`: Vue hands out refs (`locale`
+ *   - `locale`, `dir`, `isReady`, `isLoading`, `isFetching`, `isFallback`: Vue hands out refs (`locale`
  *     writable: setting it switches), Solid accessors, React plain values of the render, Svelte
  *     getters over its reactive cell. Every member is `readonly` in all four (K2 review item 7). `isReady` / `isFetching` are the core's predicates in all four
  *     (lot 4c, R3-26); `isLoading` is `!isReady && isFetching` in all four (owner decision
- *     2026-11-26).
+ *     2026-11-26); `isFallback` is the core's `usable()` above 1 in all four (2026-12-08).
  * `pendingLocale` is in NO binding (R3-5: all or none): React would need it in the core's
  * state or a provider state of its own for a value `isFetching` already shows (lot 4).
  */
@@ -31,7 +31,7 @@ type Equal<A, B> =
 type Unwrap<T> = { [K in keyof T]: T[K] extends Ref<infer V> ? V : T[K] };
 /** The state members as values: Solid's accessors called. */
 type UnwrapState<T> = {
-  [K in keyof T]: K extends "locale" | "dir" | "isReady" | "isLoading" | "isFetching"
+  [K in keyof T]: K extends "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback"
     ? T[K] extends Accessor<infer V>
       ? V
       : never
@@ -53,16 +53,16 @@ export const sameMembers: Equal<keyof R, keyof V> = true;
 export const sameMembersSolid: Equal<keyof R, keyof So> = true;
 export const sameMembersSvelte: Equal<keyof R, keyof Sv> = true;
 export const state: Equal<
-  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">,
-  Pick<V, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">
+  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">,
+  Pick<V, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">
 > = true;
 export const stateSolid: Equal<
-  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">,
-  Pick<So, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">
+  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">,
+  Pick<So, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">
 > = true;
 export const stateSvelte: Equal<
-  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">,
-  Pick<Sv, "locale" | "dir" | "isReady" | "isLoading" | "isFetching">
+  Pick<R, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">,
+  Pick<Sv, "locale" | "dir" | "isReady" | "isLoading" | "isFetching" | "isFallback">
 > = true;
 export const verbs: Equal<Pick<R, "setLocale" | "i18n">, Pick<V, "setLocale" | "i18n">> = true;
 export const verbsSolid: Equal<

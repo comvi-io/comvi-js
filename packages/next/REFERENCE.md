@@ -315,6 +315,8 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   `isFetching` are `false` (nothing loads after a server render). `isReady` is `true` when a
   catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
   after a failed load with no fallback catalog: then, as in the browser, `t` renders the key.
+  `isFallback` is `true` when the text renders from a fallback locale's catalog alone, as in the
+  browser.
   `setLocale()` throws synchronously (it returns no promise there): navigate to switch the
   locale; a component shared with the client must not call it during a server render. While a
   bound instance's locale differs from the binding (a `setLocale()` through any handle: within one render a

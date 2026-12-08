@@ -24,6 +24,12 @@ export const react: Equal<Of<ReactUseI18n<"shop">>, Flags<boolean>> = true;
 export const vue: Equal<Of<VueUseI18n<"shop">>, Flags<ComputedRef<boolean>>> = true;
 export const solid: Equal<Of<SolidUseI18n<"shop">>, Flags<Accessor<boolean>>> = true;
 export const svelte: Equal<Of<SvelteUseI18n<"shop">>, Flags<boolean>> = true;
+/** `isFallback` (2026-12-08) has its siblings' container in every binding. */
+type Fb<U extends { isFallback: unknown }> = U["isFallback"];
+export const reactFallback: Equal<Fb<ReactUseI18n<"shop">>, boolean> = true;
+export const vueFallback: Equal<Fb<VueUseI18n<"shop">>, ComputedRef<boolean>> = true;
+export const solidFallback: Equal<Fb<SolidUseI18n<"shop">>, Accessor<boolean>> = true;
+export const svelteFallback: Equal<Fb<SvelteUseI18n<"shop">>, boolean> = true;
 export const noAvailability: Equal<
   [
     "availability" extends keyof ReactUseI18n<"shop"> ? 1 : 0,

@@ -175,7 +175,7 @@ watcher does not repeat it after a catalog edit. Without `types` there is no che
 calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `useTranslation<"shop">(event, options)`. A wrapper hook types its namespace with `NsArg`:
 `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns. Both types are imported: `import type { NsArg, UseI18n } from "@comvi/nuxt"`.
 
-## Namespaces: `isReady`, `isLoading`, `isFetching` and `ready`
+## Namespaces: `isReady`, `isLoading`, `isFetching`, `isFallback` and `ready`
 
 `comvi.namespaces` in `nuxt.config.ts` is the complete set of namespaces loaded at start and held
 for the app's life. Without it the set is `["default"]`; a list replaces that set rather than
@@ -193,6 +193,9 @@ fallback content, a retry button for example. `isReady` and `isLoading` are neve
 either can be tested first, but `!isReady` alone is also `true` while a catalog loads. `isFetching`
 is `true` while a load of the namespace is in flight or about to start, beside usable text too: it
 is for a busy indicator next to text that stays on screen, or for waiting before a render.
+`isFallback` is `true` when the text renders from a fallback locale's catalog alone: no catalog of
+the locale's own chain (the locale and its parents, `pt` for `pt-BR`) is in place. With
+`isFetching` `false`, that catalog failed to load or does not exist, and `i18n.load(ns)` retries.
 `i18n.ready` is something else: a promise that resolves when the loads in flight have settled, the
 failed ones too.
 
