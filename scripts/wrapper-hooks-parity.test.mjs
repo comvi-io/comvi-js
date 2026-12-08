@@ -90,12 +90,13 @@ const ON_08_USE_I18N = {
 };
 /**
  * Design §3.4's six members, the bound `T` of R3-5(b), `isReady` of lot 4c (R3-26) and the derived
- * `isLoading` (owner decision 2026-11-26), sorted: "T" before lowercase.
+ * `isLoading` (owner decision 2026-11-26) and `isFallback` (rc2), sorted: "T" before lowercase.
  */
 const ON_08_MEMBERS = [
   "T",
   "dir",
   "i18n",
+  "isFallback",
   "isFetching",
   "isLoading",
   "isReady",
