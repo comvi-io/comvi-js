@@ -21,7 +21,7 @@ import {
 
 /**
  * A `.comvirc.json` that cannot be read (here a directory: EISDIR; EACCES is the same path) is
- * an invalid configuration in every command: exit 4, naming the file, and no request is made.
+ * an invalid configuration in every command that reads it: exit 4, naming the file, and no request is made.
  */
 describe("an unreadable .comvirc.json", () => {
   let configPath: string;
@@ -64,6 +64,34 @@ describe("an unreadable .comvirc.json", () => {
       expect(exits.codes[0], output.stdout + output.stderr).toBe(4);
       expect(output.stderr).toContain(`Invalid configuration in ${configPath}`);
       expect(output.stderr).toContain("EISDIR");
+      expect(http.requests).toEqual([]);
+    },
+  );
+
+  // A directory on the way to `-c` without search permission: the file may well exist, so the
+  // message says it cannot be read (EACCES), not that it is missing.
+  it.skipIf(process.getuid?.() === 0)(
+    "-c behind a directory without search permission says it cannot be read, exit 4",
+    async () => {
+      const locked = join(await makeTempDir("comvi-config-locked"), "locked");
+      await fs.mkdir(locked);
+      const lockedConfig = join(locked, ".comvirc.json");
+      await fs.writeFile(lockedConfig, "{}");
+      await fs.chmod(locked, 0o000);
+      const http = stubFetch({});
+
+      try {
+        await createPullCommand().parseAsync(["-c", lockedConfig], { from: "user" });
+      } catch (error) {
+        if (!(error instanceof ExitSignal)) throw error;
+      } finally {
+        await fs.chmod(locked, 0o700);
+      }
+
+      expect(exits.codes[0], output.stdout + output.stderr).toBe(4);
+      expect(output.stderr).toContain(`Invalid configuration in ${lockedConfig}`);
+      expect(output.stderr).toContain("EACCES");
+      expect(output.stderr).not.toContain("not found");
       expect(http.requests).toEqual([]);
     },
   );
