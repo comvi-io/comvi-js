@@ -21,7 +21,8 @@
  * ```
  */
 import path from "node:path";
-import { defaultExternalConditions, type Plugin } from "vite";
+import * as vite from "vite";
+import type { Plugin } from "vite";
 import { generate, watch, type GenerateMessage, type Watcher } from "@comvi/typegen";
 
 export interface ComviTypesOptions {
@@ -46,6 +47,20 @@ export interface ComviTypesOptions {
 
 const PREFIX = "[@comvi/vite-plugin]";
 
+/**
+ * Vite's own external conditions, what an unset `resolve.externalConditions` means. Read off the
+ * namespace: Vite 5 and 6 do not export them (a named import fails the app's config load there),
+ * and Vite 6's are `["node"]`.
+ */
+const viteDefaults = (): readonly string[] =>
+  (vite as { defaultExternalConditions?: readonly string[] }).defaultExternalConditions ?? ["node"];
+
+/** True when this list of externals names a Comvi package, or is `true` (everything). */
+const namesComvi = (external: unknown): boolean =>
+  external === true ||
+  (Array.isArray(external) &&
+    external.some((id) => typeof id === "string" && id.startsWith("@comvi/")));
+
 function print({ level, text }: GenerateMessage): void {
   (level === "info" ? console.info : level === "warn" ? console.warn : console.error)(
     `${PREFIX} ${text}`,
@@ -61,6 +76,8 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
   let root = process.cwd();
   let build = false;
   let watcher: Watcher | undefined;
+  /** The server environments whose config lists a Comvi package as external. */
+  const chosen = new Set<string>();
   const settings = () => ({
     from: options.from,
     out: options.out ?? "./src/types/i18n.d.ts",
@@ -75,20 +92,37 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     name: "comvi-types",
     enforce: "pre",
 
-    // `vite dev`, every server environment, last (so it sees what the app and every framework
-    // plugin set). Two ways, as a framework may undo either one:
+    // The app's own choice, read before the framework plugins add theirs (comviTypes() is listed
+    // first): a Comvi package it lists as external stays as the app set it, conditions included.
+    config: {
+      order: "pre",
+      handler(config) {
+        chosen.clear();
+        if (namesComvi(config.ssr?.external)) chosen.add("ssr");
+        for (const [name, env] of Object.entries(config.environments ?? {}))
+          if (namesComvi(env?.resolve?.external)) chosen.add(name);
+        if (namesComvi(config.resolve?.external)) chosen.add("*");
+      },
+    },
+
+    // `vite dev` (not `vite preview`), every server environment the app did not decide for
+    // itself, last (so it sees what the app and every framework plugin set). Two ways, as a
+    // framework may undo either one:
     // - `noExternal`: Vite processes the Comvi packages with its own conditions, `development`
     //   among them, whichever runner then evaluates the render (one that imports the packages
     //   left external by their bare name, such as Nitro's, resolves them with Node's conditions);
     // - `externalConditions`: where a framework plugin still lists a Comvi package as external
     //   (`ssr.external` wins over `noExternal`), Vite resolves it with these, which by default
     //   have no `development`. Setting them replaces Vite's defaults, so an unset one starts
-    //   from those.
+    //   from those. This is app-wide: any package left to Node that ships a `development`
+    //   build loads that build on the dev server.
     // `vite build` is left as it is.
     configEnvironment: {
       order: "post",
       handler(name, config, env) {
-        if (env.command !== "serve" || name === "client" || config.consumer === "client") return;
+        if (env.command !== "serve" || env.isPreview) return;
+        if (name === "client" || config.consumer === "client") return;
+        if (chosen.has(name) || chosen.has("*")) return;
         const conditions = config.resolve?.externalConditions;
         return {
           resolve: {
@@ -98,7 +132,7 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
               : {
                   externalConditions: conditions
                     ? ["development"]
-                    : ["development", ...defaultExternalConditions],
+                    : ["development", ...viteDefaults()],
                 }),
           },
         };

@@ -351,7 +351,7 @@ export const core = (i18n: I18n): Core => {
     throw Error(
       __DEV__
         ? v == __VERSION__
-          ? `[${reporter()}] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${v}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet.`
+          ? `[${reporter()}] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${v}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet: two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal).`
           : `[${reporter()}] two copies of @comvi/core are loaded: the instance was created by @comvi/core@${v}, and a second copy, @comvi/core@${__VERSION__}, reads it. Put @comvi/core and every binding on one version and install it once.`
         : `two copies of @comvi/core: ${v}, ${__VERSION__}`,
     );

@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import {
   build,
   createServer,
@@ -18,6 +21,7 @@ import {
 import { generate, serializeWireSchema, LocalSource } from "@comvi/typegen";
 import { comviTypes, type ComviTypesOptions } from "../src";
 
+const require = createRequire(import.meta.url);
 const roots: string[] = [];
 const servers: ViteDevServer[] = [];
 afterEach(async () => {
@@ -374,6 +378,140 @@ describe(
         ...defaultExternalConditions,
       ]);
       expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("vite preview: the server's conditions are Vite's own", async () => {
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "serve",
+        "production",
+        "production",
+        true,
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("an app that lists a Comvi package as external keeps its choice, conditions included", async () => {
+      const root = app();
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const chose = await server(root, { ssr: { external: ["@comvi/core"] } });
+      expect(chose.environments.ssr.config.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(chose.environments.ssr.config.resolve.noExternal).toEqual([]);
+    });
+  },
+);
+
+/**
+ * The built `@comvi/core` installed in the app, and `wrapper`, a package of the app's (a design
+ * system, say) that creates the instance and is left to Node, which resolves its `@comvi/core`
+ * without `development`. The app reads that instance with the core Vite processed.
+ */
+function wrapped(root: string): void {
+  // Its `exports` list no `./package.json`: from the entry up to the package.
+  const core = path.resolve(path.dirname(require.resolve("@comvi/core")), "..");
+  const into = path.join(root, "node_modules/@comvi/core");
+  fs.mkdirSync(into, { recursive: true });
+  fs.copyFileSync(path.join(core, "package.json"), path.join(into, "package.json"));
+  fs.cpSync(path.join(core, "dist"), path.join(into, "dist"), { recursive: true });
+  const wrapper = path.join(root, "node_modules/wrapper");
+  fs.mkdirSync(wrapper, { recursive: true });
+  fs.writeFileSync(
+    path.join(wrapper, "package.json"),
+    JSON.stringify({ name: "wrapper", type: "module", exports: "./index.js" }),
+  );
+  fs.writeFileSync(
+    path.join(wrapper, "index.js"),
+    'import { createI18n } from "@comvi/core";\nexport const make = () => createI18n({ locale: "en", timeZone: "UTC" });\n',
+  );
+  fs.writeFileSync(
+    path.join(root, "two.js"),
+    [
+      'import { make } from "wrapper";',
+      'import { handover } from "@comvi/core/ssr";',
+      "export const run = () => {",
+      "  try {",
+      "    handover(make());",
+      '    return "one copy";',
+      "  } catch (error) {",
+      "    return error.message;",
+      "  }",
+      "};",
+      "",
+    ].join("\n"),
+  );
+}
+
+/**
+ * `two.js` of `wrapped()` under a dev server with the BUILT plugin, in a Node process of its own:
+ * inside Vitest the module runner's native imports go through Vitest's loader and land in two
+ * copies even without the plugin. Returns what `run()` said.
+ */
+function twoCopies(root: string, config: object, plugin = true): string {
+  const vite = pathToFileURL(require.resolve("vite")).href;
+  const dist = pathToFileURL(path.resolve(import.meta.dirname, "../dist/index.js")).href;
+  if (!fs.existsSync(new URL(dist))) throw new Error(`${dist} is missing: run pnpm build first`);
+  fs.writeFileSync(
+    path.join(root, "probe.mjs"),
+    `import { createServer } from ${JSON.stringify(vite)};
+import { comviTypes } from ${JSON.stringify(dist)};
+const s = await createServer({
+  ...${JSON.stringify(config)},
+  root: process.cwd(),
+  configFile: false,
+  logLevel: "silent",
+  plugins: ${plugin} ? [comviTypes({ from: "./src/locales", sourceLocale: "en" })] : [],
+  server: { middlewareMode: true, ws: false, watch: null },
+});
+console.log(JSON.stringify((await s.ssrLoadModule("/two.js")).run()));
+await s.close();
+`,
+  );
+  const out = execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8" });
+  return JSON.parse(out.trim().split("\n").at(-1)!);
+}
+
+describe(
+  "vite dev: a package of the app left to Node creates the instance",
+  { timeout: 60_000 },
+  () => {
+    it("without the plugin: one copy, the production one", () => {
+      const root = app();
+      wrapped(root);
+      expect(twoCopies(root, {}, false)).toBe("one copy");
+    });
+
+    it("with the plugin the development core reading it says two copies are loaded, and how to load one", () => {
+      const root = app();
+      wrapped(root);
+      const said = twoCopies(root, {});
+      expect(said).toContain("this instance was not created by this copy of @comvi/core");
+      expect(said).toContain(
+        "two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal)",
+      );
+    });
+
+    it("with @comvi/core listed as external by the app: the plugin keeps that, one copy", () => {
+      const root = app();
+      wrapped(root);
+      expect(twoCopies(root, { ssr: { external: ["@comvi/core"] } })).toBe("one copy");
+    });
+
+    it("with the wrapper in ssr.noExternal, as the message says: one copy", () => {
+      const root = app();
+      wrapped(root);
+      expect(twoCopies(root, { ssr: { noExternal: ["wrapper"] } })).toMatch(/^one copy$/);
     });
   },
 );
