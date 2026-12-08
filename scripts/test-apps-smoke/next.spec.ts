@@ -616,6 +616,31 @@ test("11e: a plain next/link to another locale's prefixed URL records it; back a
   await expect.poll(cookie).toBe("de");
 });
 
+test("11h: back and forward to the default locale's unprefixed URL, where a switch to it landed, record it", async ({
+  page,
+}) => {
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === "comvi_locale")?.value;
+  const at = async (url: RegExp, locale: string) => {
+    await expect(page).toHaveURL(url);
+    await expect(text(page, "nav-locale")).toHaveText(locale);
+    await expect.poll(cookie).toBe(locale);
+  };
+  await page.goto("/uk/admin");
+  await hydrated(page);
+  await text(page, "switch-de").click();
+  await at(/\/de\/admin$/, "de");
+  await text(page, "switch-en").click();
+  await at(/\/admin$/, "en");
+  await page.goBack();
+  await at(/\/de\/admin$/, "de");
+  await page.goForward();
+  await at(/:\d+\/admin$/, "en");
+  // A new visit to / follows the cookie: English, no redirect to /de.
+  await page.goto("/");
+  await expect(page).toHaveURL(/:\d+\/$/);
+});
+
 test("11f: the client's cookie rule: a plain link to a page without a German URL keeps de; a switch on that page records", async ({
   page,
 }) => {

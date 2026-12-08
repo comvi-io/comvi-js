@@ -299,7 +299,10 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   unprefixed URL records nothing, and a plain link to the default locale's prefixed URL under
   `as-needed` (`/en/about`) lands on `/about`, unprefixed, and records nothing either: only the
   named switch (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`,
-  `<NuxtLinkLocale locale>`) records the default locale.
+  `<NuxtLinkLocale locale>`) records the default locale. Back or Forward that lands on the
+  default locale's unprefixed URL from another locale's page (where a switch to it landed) records
+  it in both (08.12.2026): Nuxt reads vue-router's history entry, which is the
+  target's during a traversal; Next's routing provider notes the URL a `popstate` landed on.
 - **`withComvi()` refuses next.config `i18n`** (the Pages Router option): Next only; Nuxt has
   no such second configuration place.
 - **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and `getPathname`

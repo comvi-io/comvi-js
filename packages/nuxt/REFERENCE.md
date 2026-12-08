@@ -348,7 +348,8 @@ async function toggle() {
 `localePrefix` decides the URLs: `as-needed` (the default) gives `/about` and `/de/about`, `always`
 `/en/about` and `/de/about`, `never` `/about` for every locale, `prefix-and-default` (below) as
 `as-needed` with `/en/about` answered too. Under `as-needed` `/about` is the
-default locale's URL, cookie or not, and records nothing; `/`, and any unprefixed URL under `never`
+default locale's URL, cookie or not, and records nothing (Back or Forward to it from another
+locale's page records the default locale); `/`, and any unprefixed URL under `never`
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
 (on a client navigation it reads the cookie and the query

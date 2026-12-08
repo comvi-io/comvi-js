@@ -325,8 +325,11 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // the same rule as `@comvi/next`. On the server a document load
     // records the locale it shows, except the default locale an unprefixed path names (an
     // opened link is not a choice of language). In the browser a navigation records it only
-    // when it lands on another locale's prefixed URL (a named switch goes to one), and only
-    // once the navigation commits: a later guard may still abort it (`utils/target.ts`).
+    // when it lands on another locale's prefixed URL (a named switch goes to one), or when Back
+    // or Forward lands on the default locale's unprefixed URL (where a named switch to it
+    // landed; in a traversal vue-router's history entry is already the target's, in a push it
+    // is still the page being left), and only once the navigation commits: a later guard may
+    // still abort it (`utils/target.ts`).
     // Written once per request: Nuxt's error render runs this middleware again
     // on the same request, which must not send a second Set-Cookie.
     if (import.meta.server) {
@@ -350,7 +353,8 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       cookie &&
       rendered !== shown &&
       cookie.value !== rendered &&
-      extractLocaleFromPath(pathname, locales, localePrefixes) === rendered &&
+      (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
+        (detected.implied && history.state?.current === to.fullPath)) &&
       !keepsCookie(
         rendered,
         cookie.value,

@@ -359,6 +359,29 @@ test("5: switching the language is a navigation: URL, text, cookie and <html lan
   expect(await cookieOf(page)).toBe("en");
 });
 
+test("5b: back and forward to the default locale's unprefixed URL, where a switch to it landed, record it", async ({
+  page,
+}) => {
+  const at = async (url: RegExp, locale: string) => {
+    await expect(page).toHaveURL(url);
+    await expect(id(page, "nav-locale")).toHaveText(locale);
+    await expect.poll(() => cookieOf(page)).toBe(locale);
+  };
+  await page.goto("/uk/admin");
+  await hydrated(page);
+  await id(page, "switch-de").click();
+  await at(/\/de\/admin$/, "de");
+  await id(page, "switch-en").click();
+  await at(new RegExp(`${BASE}/admin$`), "en");
+  await page.goBack();
+  await at(/\/de\/admin$/, "de");
+  await page.goForward();
+  await at(new RegExp(`${BASE}/admin$`), "en");
+  // A new visit to / follows the cookie: English, no redirect to /de.
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`${BASE}/$`));
+});
+
 test("6: fast consecutive navigations: the older switch never lands", async ({ page }) => {
   await page.goto("/admin");
   await hydrated(page);
