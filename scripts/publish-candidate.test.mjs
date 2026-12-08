@@ -27,7 +27,7 @@ import {
 
 const SUMS = "a".repeat(64);
 
-test("parseArgs: a subcommand and --dir are required; publish needs pack's digest", () => {
+test("parseArgs: a subcommand and --dir are required; stage and promote need pack's digest", () => {
   assert.throws(() => parseArgs([]), /usage/);
   assert.throws(() => parseArgs(["verify"]), /--dir is required/);
   assert.equal(parseArgs(["pack", "--dir", "rc"]).command, "pack");
@@ -38,44 +38,39 @@ test("parseArgs: a subcommand and --dir are required; publish needs pack's diges
     () => parseArgs(["pack", "--dir", "rc", "--expect-sums", SUMS]),
     /unknown argument/,
   );
-  assert.throws(() => parseArgs(["publish", "--stage", "--dir", "rc"]), /--expect-sums/);
+  assert.throws(() => parseArgs(["stage", "--dir", "rc"]), /stage needs --expect-sums/);
   assert.throws(() => parseArgs(["promote", "--dir", "rc"]), /promote needs --expect-sums/);
   assert.deepEqual(
     parseArgs([
-      "publish",
-      "--stage",
+      "stage",
       "--dir",
       "rc",
       "--expect-sums",
       SUMS,
       "--tag",
       "next",
-      "--git-tag",
-      "--push-tags",
+      "--check-tags",
       "--dry-run",
     ]),
     {
-      command: "publish",
+      command: "stage",
       dir: "rc",
       tag: "next",
       expectSums: SUMS,
-      gitTag: true,
-      pushTags: true,
+      gitTag: false,
+      pushTags: false,
+      checkTags: true,
       dryRun: true,
-      stage: true,
     },
   );
   assert.throws(
-    () => parseArgs(["publish", "--stage", "--dir", "rc", "--expect-sums", SUMS, "--tag", "$(id)"]),
+    () => parseArgs(["stage", "--dir", "rc", "--expect-sums", SUMS, "--tag", "$(id)"]),
     /not a dist-tag/,
   );
 });
 
-test("parseArgs: publish only stages (a plain npm publish would be public before approval); promote uploads nothing, so it has no --dry-run or --stage", () => {
-  assert.throws(
-    () => parseArgs(["publish", "--dir", "rc", "--expect-sums", SUMS]),
-    /publish needs --stage/,
-  );
+test("parseArgs: there is no publish command; stage only checks git tags, promote writes them and has no --dry-run", () => {
+  assert.throws(() => parseArgs(["publish", "--dir", "rc", "--expect-sums", SUMS]), /usage/);
   const promote = parseArgs([
     "promote",
     "--dir",
@@ -89,10 +84,15 @@ test("parseArgs: publish only stages (a plain npm publish would be public before
   ]);
   assert.equal(promote.command, "promote");
   assert.equal(promote.gitTag, true);
-  for (const flag of ["--dry-run", "--stage"])
+  for (const flag of ["--dry-run", "--check-tags"])
     assert.throws(
       () => parseArgs(["promote", "--dir", "rc", "--expect-sums", SUMS, flag]),
       /unknown argument for promote/,
+    );
+  for (const flag of ["--git-tag", "--push-tags"])
+    assert.throws(
+      () => parseArgs(["stage", "--dir", "rc", "--expect-sums", SUMS, flag]),
+      /unknown argument for stage/,
     );
 });
 
@@ -435,6 +435,7 @@ if (command === "view" && rest[1] === "dist.integrity") {
   save();
   process.stdout.write("+" + rest[2] + ": " + rest[1] + "\\n");
 } else if (command === "dist-tag" && rest[0] === "rm") {
+  if (listed("FAKE_NPM_FAIL_RM").includes(rest[1])) e503();
   if (!state[rest[1]]?.tags[rest[2]]) e404();
   delete state[rest[1]].tags[rest[2]];
   save();
@@ -511,6 +512,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     {
       fail = [],
       failPromote = [],
+      failRm = [],
       hang = [],
       visibleWaitMs = 300,
       env: extraEnv = {},
@@ -532,6 +534,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
       FAKE_NPM_REGISTRY: registry,
       FAKE_NPM_FAIL: fail.join(","),
       FAKE_NPM_FAIL_PROMOTE: failPromote.join(","),
+      FAKE_NPM_FAIL_RM: failRm.join(","),
       FAKE_NPM_HANG: hang.join(","),
       FAKE_NPM_FAIL_INTEGRITY: failIntegrity.join(","),
       COMVI_PUBLISH_RECHECK_MS: "10",
@@ -551,7 +554,11 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         sums,
         "--tag",
         tag,
-        ...(tagging ? ["--git-tag", "--push-tags"] : []),
+        ...(tagging
+          ? command[0] === "stage"
+            ? ["--check-tags"]
+            : ["--git-tag", "--push-tags"]
+          : []),
         ...(dryRun ? ["--dry-run"] : []),
       ],
       { cwd: repo, env, ...(killAfterMs && { timeout: killAfterMs }) },
@@ -565,8 +572,8 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     const summary = fs.existsSync(summaryFile) ? fs.readFileSync(summaryFile, "utf8") : "";
     return { ...result, outputs, summary, log: `${result.stdout}\n${result.stderr}` };
   };
-  /** The stage job: `publish --stage`. */
-  const stage = (options) => invoke(["publish", "--stage"], options);
+  /** The stage job: `stage`. */
+  const stage = (options) => invoke(["stage"], options);
   /** The promote job. */
   const promote = (options) => invoke(["promote"], options);
   /**
@@ -591,21 +598,33 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
   };
   /**
    * The whole path as the owner drives it: stage, approve on npm whatever
-   * was staged, promote. Promote runs even after a failed stage (the owner
-   * approved what was staged and the promote job): its table shows the rest
-   * missing. The result is promote's, with both logs and the worse status.
+   * was staged, promote. A failed stage stops there, as `needs:` stops the
+   * promote job: the result is the stage's. Otherwise it is promote's, with
+   * both logs.
    */
   const run = ({ lag, late, ...options } = {}) => {
     const staged = stage(options);
+    if (staged.status !== 0) return { ...staged, stage: staged };
     approve({ lag, late });
     const promoted = promote(options);
     return {
       ...promoted,
-      status: staged.status || promoted.status,
       stage: staged,
       stderr: `${staged.stderr}\n${promoted.stderr}`,
       log: `${staged.log}\n${promoted.log}`,
     };
+  };
+  /**
+   * A partial release: everything staged, the owner approved only core, and
+   * promote found react missing (it tags what npm has, moves nothing).
+   */
+  const partial = (options = {}) => {
+    const staged = stage(options);
+    assert.equal(staged.status, 0, staged.log);
+    approve({ only: ["@comvi/core"] });
+    const promoted = promote({ ...options, visibleWaitMs: MISSING_WAIT_MS });
+    assert.equal(promoted.status, 1, promoted.log);
+    return promoted;
   };
   const remoteTags = () =>
     Object.fromEntries(
@@ -664,6 +683,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     stage,
     promote,
     approve,
+    partial,
     remoteTags,
     onNpm,
     distTags,
@@ -685,28 +705,47 @@ function spawnSyncNode(args, options) {
 
 /** The bound on a run whose own deadlines are long or whose fake read hangs (a kill, not a measure). */
 const KILL_AFTER_MS = 120_000;
+// A wait for a version that never shows. Each read is capped at what is left of the wait, so
+// this must outlast a few fake `npm view` spawns on a loaded machine, or the versions that are
+// there would time out too.
+const MISSING_WAIT_MS = 2000;
 
 const FULL_SET = JSON.stringify([
   { name: "@comvi/core", version: "0.5.0" },
   { name: "@comvi/react", version: "0.5.0" },
 ]);
 
-test("transaction: core stages, react gets a 503 — exit 1, published=false, a status table, no v-tag", (t) => {
+test("transaction: core stages, react gets a 503 — the stage fails, promote never runs; re-run stage (attempt 2), approve, promote completes", (t) => {
   const ws = releaseWorkspace(t);
-  const result = ws.run({ fail: ["@comvi/react"] });
+  const result = ws.run({ fail: ["@comvi/react"], attempt: 1 });
   assert.equal(result.status, 1, result.log);
-  assert.equal(result.outputs.published, "false");
-  assert.equal(result.outputs.publishedPackages, "[]");
-  assert.match(result.log, /@comvi\/core@0\.5\.0\s+on npm/);
-  assert.match(result.log, /@comvi\/react@0\.5\.0\s+MISSING/);
-  // What npm has is tagged (a re-run must not lose it); the release tag waits.
-  assert.deepEqual(ws.remoteTags(), { "@comvi/core@0.5.0": ws.head });
+  assert.match(result.summary, /Do not approve anything on npm/);
+  // Like `needs:`, nothing after the failed stage ran: no promote, no tag.
+  assert.deepEqual(result.outputs, {});
+  assert.doesNotMatch(ws.npmCalls(), /^dist-tag /m);
+  assert.deepEqual(ws.remoteTags(), {});
+  assert.equal(ws.distTags("core").latest, "0.4.1");
+
+  const retry = ws.run({ attempt: 2 });
+  assert.equal(retry.status, 0, retry.log);
+  assert.match(retry.stage.summary, /\| `@comvi\/core@0\.5\.0` \| UNVERIFIED/);
+  assert.equal(retry.outputs.published, "true");
+  assert.equal(retry.outputs.publishedPackages, FULL_SET);
+  assert.deepEqual(ws.remoteTags(), {
+    "@comvi/core@0.5.0": ws.head,
+    "@comvi/react@0.5.0": ws.head,
+    "v0.5.0": ws.head,
+  });
 });
 
-test("transaction: the re-run after a partial publish completes the set and tags everything at the release SHA", (t) => {
+test("transaction: the re-run after a partial release (core approved, react not) completes the set and tags everything at the release SHA", (t) => {
   const ws = releaseWorkspace(t);
-  ws.run({ fail: ["@comvi/react"] });
-  const result = ws.run();
+  const partial = ws.partial({ attempt: 1 });
+  assert.match(partial.log, /@comvi\/core@0\.5\.0\s+on npm/);
+  assert.match(partial.log, /@comvi\/react@0\.5\.0\s+MISSING/);
+  // What npm has is tagged (a re-run must not lose it); the release tag waits.
+  assert.deepEqual(ws.remoteTags(), { "@comvi/core@0.5.0": ws.head });
+  const result = ws.run({ attempt: 2 });
   assert.equal(result.status, 0, result.log);
   assert.equal(result.outputs.published, "true");
   assert.equal(result.outputs.publishedPackages, FULL_SET);
@@ -715,7 +754,7 @@ test("transaction: the re-run after a partial publish completes the set and tags
     "@comvi/react@0.5.0": ws.head,
     "v0.5.0": ws.head,
   });
-  // Core was already on npm: it is not published twice.
+  // Core was already on npm: it is not staged twice.
   assert.equal(ws.npmCalls().match(/^stage publish .*comvi-core/gm).length, 1);
 });
 
@@ -772,12 +811,40 @@ test("transaction: a release tag that already exists at another commit is refuse
   git(ws.repo, "push", "-q", "origin", `${other}:refs/tags/v0.5.0`);
   git(ws.repo, "reset", "-q", "--hard", ws.head);
 
+  // The stage refuses it before anything is staged.
   const result = ws.run();
   assert.equal(result.status, 1, result.log);
-  assert.equal(result.outputs.published, "false");
-  assert.equal(result.outputs.publishedPackages, "[]");
   assert.match(result.log, new RegExp(`v0\\.5\\.0[\\s\\S]*${other}[\\s\\S]*${ws.head}`));
+  assert.doesNotMatch(ws.npmCalls(), /^(stage publish|dist-tag) /m);
   assert.equal(ws.remoteTags()["v0.5.0"], other);
+});
+
+test("promote: a release tag that appeared at another commit after the stage is refused before any dist-tag moves", (t) => {
+  const ws = releaseWorkspace(t);
+  assert.equal(ws.stage({ attempt: 1 }).status, 0);
+  ws.approve();
+  fs.writeFileSync(path.join(ws.repo, "later.txt"), "D");
+  git(ws.repo, "add", "later.txt");
+  git(ws.repo, "commit", "-q", "-m", "D");
+  const other = git(ws.repo, "rev-parse", "HEAD");
+  git(ws.repo, "push", "-q", "origin", `${other}:refs/tags/v0.5.0`);
+  git(ws.repo, "reset", "-q", "--hard", ws.head);
+  const before = ws.npmCalls().length;
+
+  const result = ws.promote({ attempt: 1 });
+  assert.equal(result.status, 1, result.log);
+  assert.equal(result.outputs.published, "false");
+  assert.match(result.stderr, /nothing was promoted or tagged: `latest` did not move/);
+  assert.match(
+    result.stderr,
+    new RegExp(`v0\\.5\\.0 points at ${other}, not at the release commit ${ws.head}`),
+  );
+  assert.doesNotMatch(ws.npmCalls().slice(before), /^dist-tag /m);
+  for (const p of ["core", "react"]) {
+    assert.equal(ws.distTags(p).latest, "0.4.1");
+    assert.equal(ws.distTags(p)[ws.staging], "0.5.0");
+  }
+  assert.deepEqual(ws.remoteTags(), { "v0.5.0": other });
 });
 
 // ---------------------------------------------------------------------------
@@ -787,7 +854,7 @@ test("transaction: a release tag that already exists at another commit is refuse
 
 test("promotion: a partial train leaves `latest` where it was", (t) => {
   const ws = releaseWorkspace(t);
-  const result = ws.run({ fail: ["@comvi/react"] });
+  const result = ws.partial();
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.equal(ws.distTags("core").latest, "0.4.1");
@@ -853,7 +920,7 @@ test("promotion: one package failing to move `latest` fails the release and says
 
 test("mixed train: a run at a newer commit after a partial release at another one stages and promotes nothing", (t) => {
   const ws = releaseWorkspace(t);
-  ws.run({ fail: ["@comvi/react"] });
+  ws.partial();
   // main moved on; a fresh workflow run packs and publishes from commit B.
   fs.writeFileSync(path.join(ws.repo, "later.txt"), "B");
   git(ws.repo, "add", "later.txt");
@@ -876,7 +943,7 @@ test("mixed train: a run at a newer commit after a partial release at another on
 test("mixed candidate (RC): a fresh dispatch of the same rc number from a later commit stages and promotes nothing", (t) => {
   const ws = releaseWorkspace(t);
   // RC N at commit A: core is published under A's staging tag, react 503s.
-  const partial = ws.run({ fail: ["@comvi/react"], tagging: false, tag: "next", attempt: 1 });
+  const partial = ws.partial({ tagging: false, tag: "next", attempt: 1 });
   assert.equal(partial.status, 1, partial.log);
   assert.equal(ws.distTags("core")[ws.staging], "0.5.0");
 
@@ -908,7 +975,7 @@ test("mixed candidate (RC): a fresh dispatch of the same rc number from a later 
 
 test("mixed candidate (GA): a fresh run at the SAME commit with other bytes stages and promotes nothing", (t) => {
   const ws = releaseWorkspace(t);
-  ws.run({ fail: ["@comvi/react"], attempt: 1 });
+  ws.partial({ attempt: 1 });
   // core@0.5.0 is tagged at this commit, so the commit check passes; only the
   // candidate's bytes (its staging tag) tell the two candidates apart.
   assert.deepEqual(ws.remoteTags(), { "@comvi/core@0.5.0": ws.head });
@@ -959,7 +1026,7 @@ test("mixed candidate: a version on npm with no staging tag but THIS candidate's
 
 test("mixed candidate: an RC re-run of the same candidate finishes the train", (t) => {
   const ws = releaseWorkspace(t);
-  ws.run({ fail: ["@comvi/react"], tagging: false, tag: "next", attempt: 1 });
+  ws.partial({ tagging: false, tag: "next", attempt: 1 });
   const result = ws.run({ tagging: false, tag: "next", attempt: 2 });
   assert.equal(result.status, 0, result.log);
   assert.equal(result.outputs.published, "true");
@@ -1027,7 +1094,7 @@ test("read-after-write: a version npm accepted is waited for past the ~30 s of b
 test("read-after-write: a version npm accepted but never shows within the wait is MISSING, and nothing is promoted", (t) => {
   const ws = releaseWorkspace(t);
   // Never shown (a count no run reaches); the wait ends at COMVI_PUBLISH_VISIBLE_WAIT_MS.
-  const result = ws.run({ late: { "@comvi/react": 1_000_000 }, visibleWaitMs: 400 });
+  const result = ws.run({ late: { "@comvi/react": 1_000_000 }, visibleWaitMs: MISSING_WAIT_MS });
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.match(result.log, /@comvi\/react@0\.5\.0\s+MISSING/);
@@ -1040,12 +1107,11 @@ test("read-after-write: a hung `npm view` is killed at the visibility deadline, 
   const ws = releaseWorkspace(t);
   const result = ws.run({
     hang: ["@comvi/react"],
-    visibleWaitMs: 400,
-    env: { COMVI_PUBLISH_READ_TIMEOUT_MS: "2000" },
+    visibleWaitMs: MISSING_WAIT_MS,
     killAfterMs: KILL_AFTER_MS,
   });
-  // One killed read (the 2 s floor), not the fake's 10 min hang.
-  // The fake's read hangs for 10 min: this run returning at all is the kill.
+  // The fake's read hangs for 10 min and the read timeout is 30 s: this run returning at all
+  // is the read killed at the end of the wait.
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.match(result.log, /@comvi\/react@0\.5\.0\s+MISSING/);
@@ -1128,10 +1194,10 @@ function assertBytesRefusal(result, staging, lines) {
 }
 
 for (const { mode, flags } of MODES) {
-  test(`byte identity (${mode}, Codex sequence 1): a stale 404, a publish refused because the version exists, another candidate's core — nothing promoted or tagged`, (t) => {
+  test(`byte identity (${mode}, Codex sequence 1): a stale 404, a stage refused because the version exists, another candidate's core — nothing staged, promoted or tagged, on the first attempt or the re-run`, (t) => {
     const ws = releaseWorkspace(t);
-    // Candidate A: core published, react 503s.
-    const partial = ws.run({ ...flags, fail: ["@comvi/react"], attempt: 1 });
+    // Candidate A: everything staged, core approved, react not.
+    const partial = ws.partial({ ...flags, attempt: 1 });
     assert.equal(partial.status, 1, partial.log);
     const coreA = ws.integrity("core");
     const remoteBefore = ws.remoteTags();
@@ -1149,21 +1215,36 @@ for (const { mode, flags } of MODES) {
 
     const result = ws.run({ ...flags, attempt: 1 });
     assert.equal(result.status, 1, result.log);
-    assert.equal(result.outputs.published, "false");
-    assert.equal(result.outputs.publishedPackages, "[]");
     const calls = ws.npmCalls().slice(before);
-    // Core's publish was attempted and refused; react's went through.
+    // Core's stage was attempted and refused (public); react's hit A's stage (409, attempt 1).
     assert.match(calls, /^stage publish .*comvi-core-0\.5\.0\.tgz/m);
-    assert.match(result.log, /You cannot publish over the previously published versions/);
-    assert.doesNotMatch(calls, /^dist-tag add/m);
+    assert.match(
+      result.summary,
+      /\| `@comvi\/core@0\.5\.0` \| FAILED: .*You cannot publish over the previously published versions/,
+    );
+    assert.match(
+      result.summary,
+      /\| `@comvi\/react@0\.5\.0` \| FAILED: E409 .*another run staged it/,
+    );
+    assert.doesNotMatch(result.summary, /npm stage approve/);
+
+    // The re-run sees core (no longer stale) as A's and refuses before staging.
+    const rerun = ws.run({ ...flags, attempt: 2 });
+    assert.equal(rerun.status, 1, rerun.log);
+    assert.match(
+      rerun.stderr,
+      new RegExp(
+        `@comvi/core@0\\.5\\.0 is on npm from another candidate: expected dist-tag ${stagingB}`,
+      ),
+    );
+    assert.ok(rerun.stderr.includes(`found ${coreA}`), rerun.log);
+    assert.doesNotMatch(ws.npmCalls().slice(before), /^dist-tag /m);
     assert.equal(ws.distTags("core")[flags.tag], flags.tag === "latest" ? "0.4.1" : undefined);
     assert.equal(ws.distTags("react")[flags.tag], flags.tag === "latest" ? "0.4.1" : undefined);
     // No git tag for B's react and no release tag, on origin or locally.
     assert.deepEqual(ws.remoteTags(), remoteBefore);
     assert.equal(git(ws.repo, "tag", "-l"), localBefore);
-    assertBytesRefusal(result, stagingB, [
-      `  @comvi/core@0.5.0: expected ${coreB}, found ${coreA}`,
-    ]);
+    assert.ok(coreB);
   });
 
   test(`byte identity (${mode}, Codex sequence 2): every version present with another candidate's bytes — nothing promoted or tagged`, (t) => {
@@ -1193,15 +1274,21 @@ for (const { mode, flags } of MODES) {
 
 test("byte identity: the same candidate after a stale 404 — npm refuses to stage the public version, and promote completes", (t) => {
   const ws = releaseWorkspace(t);
-  ws.run({ fail: ["@comvi/react"], attempt: 1 });
+  ws.partial({ attempt: 1 });
   ws.patch("core", (pkg) => {
     pkg.lag = 1;
   });
-  const result = ws.run({ attempt: 2 });
-  // npm's own check says the version is public: not a conflict code, so a failure.
-  assert.equal(result.stage.status, 1, result.stage.log);
-  assert.match(result.stage.log, /You cannot publish over the previously published versions/);
-  assert.equal(result.status, 1);
+  const failed = ws.run({ attempt: 2 });
+  // npm's own check says the version is public: not a conflict code, so a failure, and
+  // promote does not run.
+  assert.equal(failed.status, 1, failed.log);
+  assert.match(failed.log, /You cannot publish over the previously published versions/);
+  assert.deepEqual(failed.outputs, {});
+  // 'Re-run failed jobs' again: core is seen as public, react's stage is the earlier attempt's.
+  const result = ws.run({ attempt: 3 });
+  assert.equal(result.status, 0, result.log);
+  assert.match(result.stage.summary, /\| `@comvi\/core@0\.5\.0` \| already on npm/);
+  assert.match(result.stage.summary, /\| `@comvi\/react@0\.5\.0` \| UNVERIFIED/);
   assert.equal(result.outputs.published, "true");
   assert.equal(result.outputs.publishedPackages, FULL_SET);
   assert.equal(ws.remoteTags()["v0.5.0"], ws.head);
@@ -1468,7 +1555,7 @@ test.describe("exactComviVersions: @comvi/* dependencies and optional dependenci
 });
 
 // ---------------------------------------------------------------------------
-// npm staged publishing. `publish --stage` runs `npm stage publish <tgz> --json`
+// npm staged publishing. `stage` runs `npm stage publish <tgz> --json`
 // per candidate; nothing is public until the owner approves each stage on
 // npm; `promote` uploads nothing, waits for npm to show every version and
 // moves the dist-tag. The fixtures below are npm 11.21.0's own output
@@ -1630,11 +1717,11 @@ test("awaitVisible: one deadline for the whole set — four packages never shown
     [...missing.values()],
     PKGS.map(() => "not visible"),
   );
-  // Every package asked on every round, the last one at the deadline.
-  assert.equal(asked.length, 4 * 41);
+  // Every package asked on every round before the deadline; none at it.
+  assert.equal(asked.length, 4 * 40);
 });
 
-test("awaitVisible: a package shown later stops being asked; an error is kept as the reason; each read gets what is left of the wait, at least `read`", () => {
+test("awaitVisible: a package shown later stops being asked; an error is kept as the reason; each read gets `read`, or what is left of the wait if less", () => {
   const clock = fakeClock();
   const timeouts = [];
   const logged = [];
@@ -1659,8 +1746,10 @@ test("awaitVisible: a package shown later stops being asked; an error is kept as
     "@comvi/vue": "npm view failed: npm error code E503",
   });
   assert.equal(clock.t - 1_000_000, 120_000);
-  assert.equal(timeouts[0], 120_000);
-  assert.equal(timeouts.at(-1), 30_000);
+  assert.equal(timeouts[0], 30_000);
+  // vue's last read starts 15 s before the deadline.
+  assert.equal(timeouts.at(-1), 15_000);
+  assert.ok(timeouts.every((ms) => ms <= 30_000));
   assert.match(
     logged[0],
     /^waiting for npm to show @comvi\/react@0\.8\.0, @comvi\/vue@0\.8\.0 \(up to 120 s more\)$/,
@@ -1668,6 +1757,43 @@ test("awaitVisible: a package shown later stops being asked; an error is kept as
   assert.match(logged.at(-1), /^waiting for npm to show @comvi\/vue@0\.8\.0 /);
 });
 
+test("awaitVisible: reads that take time eat the wait — no read starts after the deadline, none is given more than is left, the whole wait ends by the deadline, and a read killed by the deadline keeps the old reason", () => {
+  const clock = fakeClock();
+  const reads = [];
+  const missing = awaitVisible(
+    PKGS,
+    (pkg, timeoutMs) => {
+      reads.push({ at: clock.t - 1_000_000, timeoutMs });
+      // A slow read uses all it was given, up to 25 s; one given less than `read` is killed.
+      clock.t += Math.min(timeoutMs, 25_000);
+      if (timeoutMs < 30_000) throw new Error("spawnSync npm ETIMEDOUT");
+      return false;
+    },
+    {
+      poll: 15_000,
+      wait: 100_000,
+      read: 30_000,
+      now: clock.now,
+      pause: clock.pause,
+      log: () => {},
+    },
+  );
+  // The read killed at the deadline keeps the reason it had, not the kill.
+  assert.deepEqual(
+    [...missing.values()],
+    PKGS.map(() => "not visible"),
+  );
+  for (const { at, timeoutMs } of reads) {
+    assert.ok(at < 100_000, `a read started at ${at}`);
+    assert.ok(at + timeoutMs <= 100_000, `a read at ${at} was given ${timeoutMs}`);
+  }
+  // Four reads of 25 s fill the wait: the last read was given exactly what was left.
+  assert.deepEqual(
+    reads.map((read) => read.timeoutMs),
+    [30_000, 30_000, 30_000, 25_000],
+  );
+  assert.ok(clock.t - 1_000_000 <= 100_000, `the wait ended at ${clock.t - 1_000_000}`);
+});
 test("awaitVisible: everything visible at once — no wait at all", () => {
   const clock = fakeClock();
   const missing = awaitVisible(PKGS, () => true, {
@@ -1689,6 +1815,7 @@ test("stageSummary: a partial stage lists what staged and what failed, says not 
         name: "@comvi/core",
         version: "0.8.0",
         integrity: "sha512-C",
+        shasum: "c0c0",
         state: "staged",
         stageId: ID,
       },
@@ -1696,6 +1823,7 @@ test("stageSummary: a partial stage lists what staged and what failed, says not 
         name: "@comvi/react",
         version: "0.8.0",
         integrity: "sha512-R",
+        shasum: "e0e0",
         state: "failed",
         error: "npm stage publish failed (exit 1): E503 503 Service Unavailable",
       },
@@ -1704,15 +1832,20 @@ test("stageSummary: a partial stage lists what staged and what failed, says not 
   );
   assert.match(
     text,
-    new RegExp(`\\| \`@comvi/core@0\\.8\\.0\` \\| staged \\| \`${ID}\` \\| \`sha512-C\` \\|`),
+    new RegExp(
+      `\\| \`@comvi/core@0\\.8\\.0\` \\| staged \\| \`${ID}\` \\| \`c0c0\` \\| \`sha512-C\` \\|`,
+    ),
   );
   assert.match(
     text,
-    /\| `@comvi\/react@0\.8\.0` \| FAILED: npm stage publish failed \(exit 1\): E503 503 Service Unavailable \| - \| `sha512-R` \|/,
+    /\| `@comvi\/react@0\.8\.0` \| FAILED: npm stage publish failed \(exit 1\): E503 503 Service Unavailable \| - \| `e0e0` \| `sha512-R` \|/,
   );
   assert.match(text, /Staging is INCOMPLETE: 1 of 2 failed\. Do not approve anything on npm\./);
   assert.match(text, /'Re-run failed jobs'/);
-  assert.doesNotMatch(text, /npm stage approve|Approve `@comvi\/core` first|promote/);
+  assert.doesNotMatch(
+    text,
+    /npm stage approve|Approve `@comvi\/core` first|promote|UNVERIFIED\.\*\*/,
+  );
 });
 
 test("stageSummary: a complete stage gives the approve commands core first, how to check the bytes and how to abandon", () => {
@@ -1722,16 +1855,39 @@ test("stageSummary: a complete stage gives the approve commands core first, how 
         name: "@comvi/core",
         version: "0.8.0",
         integrity: "sha512-C",
+        shasum: "c0c0",
         state: "staged",
         stageId: ID,
       },
-      { name: "@comvi/next", version: "0.8.0", integrity: "sha512-N", state: "public" },
-      { name: "@comvi/react", version: "0.8.0", integrity: "sha512-R", state: "earlier" },
+      {
+        name: "@comvi/next",
+        version: "0.8.0",
+        integrity: "sha512-N",
+        shasum: "a0a0",
+        state: "public",
+      },
+      {
+        name: "@comvi/react",
+        version: "0.8.0",
+        integrity: "sha512-R",
+        shasum: "e0e0",
+        state: "earlier",
+      },
     ],
     { staging: "release-abc", tag: "next", dryRun: false },
   );
-  assert.match(text, /\| `@comvi\/next@0\.8\.0` \| already on npm \| - \|/);
-  assert.match(text, /\| `@comvi\/react@0\.8\.0` \| staged by an earlier attempt \| - \|/);
+  assert.match(text, /\| `@comvi\/next@0\.8\.0` \| already on npm \| - \| `a0a0` \|/);
+  assert.match(
+    text,
+    /\| `@comvi\/react@0\.8\.0` \| UNVERIFIED: [^|]+ \| - \| `e0e0` \| `sha512-R` \|/,
+  );
+  // Only the stage this run did not make is UNVERIFIED, with what to check and what to do.
+  assert.match(
+    text,
+    /\*\*1 stage\(s\) UNVERIFIED\.\*\* .*`npm stage view <id>` .*exactly the shasum above\. If it differs, do not approve anything: reject that stage \(`npm stage reject <id>`\) and use 'Re-run failed jobs'\./,
+  );
+  assert.match(text, /^ {3}- `@comvi\/react@0\.8\.0`: shasum `e0e0`$/m);
+  assert.doesNotMatch(text, /- `@comvi\/core@0\.8\.0`: shasum/);
   assert.match(text, /npm stage download <id>/);
   assert.match(
     text,
@@ -1739,7 +1895,7 @@ test("stageSummary: a complete stage gives the approve commands core first, how 
   );
   const approve = text.indexOf(`npm stage approve ${ID}   # @comvi/core@0.8.0`);
   const react = text.indexOf(
-    "# @comvi/react@0.8.0: stage id in the earlier attempt's summary, or `npm stage list @comvi/react`",
+    "npm stage approve <id>   # @comvi/react@0.8.0: UNVERIFIED, check its shasum first (above)",
   );
   assert.ok(approve > 0 && react > approve, text);
   assert.doesNotMatch(text, /# @comvi\/next/);
@@ -1799,7 +1955,7 @@ test("stage: one candidate failing (503) — exit 1, the rest still staged, and 
   assert.doesNotMatch(result.summary, /npm stage approve/);
 });
 
-test("stage: on attempt 1 a version another run staged is a hard failure; the re-run (attempt 2) of a partial stage lists it as staged by an earlier attempt", (t) => {
+test("stage: on attempt 1 a version another run staged is a hard failure; the re-run (attempt 2) of a partial stage lists it as UNVERIFIED, with its shasum to check", (t) => {
   const ws = releaseWorkspace(t);
   // Attempt 1: react 503s, core is staged.
   assert.equal(ws.stage({ fail: ["@comvi/react"], attempt: 1 }).status, 1);
@@ -1816,7 +1972,11 @@ test("stage: on attempt 1 a version another run staged is a hard failure; the re
   assert.equal(ws2.stage({ fail: ["@comvi/react"], attempt: 1 }).status, 1);
   const rerun = ws2.stage({ attempt: 2 });
   assert.equal(rerun.status, 0, rerun.log);
-  assert.match(rerun.summary, /\| `@comvi\/core@0\.5\.0` \| staged by an earlier attempt \| - \|/);
+  assert.match(
+    rerun.summary,
+    /\| `@comvi\/core@0\.5\.0` \| UNVERIFIED: npm already holds a stage of this version[^|]*\| - \| `[0-9a-f]{40}` \|/,
+  );
+  assert.match(rerun.summary, /\*\*1 stage\(s\) UNVERIFIED\.\*\*/);
   assert.match(rerun.summary, /\| `@comvi\/react@0\.5\.0` \| staged \| `[0-9a-f-]{36}` \|/);
   assert.match(rerun.summary, /npm stage approve [0-9a-f-]{36} {3}# @comvi\/react@0\.5\.0/);
 });
@@ -1839,6 +1999,42 @@ test("promote: every stage approved — `next` moves, the staging tag goes, and 
   );
 });
 
+test("promote: a staging tag npm will not remove fails the run after `latest` moved — no published output (so no GitHub Release); re-running promote finishes the cleanup", (t) => {
+  const ws = releaseWorkspace(t);
+  assert.equal(ws.stage({ attempt: 1 }).status, 0);
+  ws.approve();
+  const result = ws.promote({ attempt: 1, failRm: ["@comvi/react"] });
+  assert.equal(result.status, 1, result.log);
+  assert.equal(result.outputs.published, "false");
+  assert.equal(result.outputs.publishedPackages, "[]");
+  // The main tags moved; react's staging tag is still there, and npm was asked again.
+  assert.deepEqual(ws.distTags("core"), { latest: "0.5.0" });
+  assert.deepEqual(ws.distTags("react"), { latest: "0.5.0", [ws.staging]: "0.5.0" });
+  assert.match(
+    result.log,
+    new RegExp(`@comvi/react@0\\.5\\.0 .*latest moved; ${ws.staging} NOT removed`),
+  );
+  assert.match(
+    result.stderr,
+    new RegExp(
+      `\`latest\` moved, but staging dist-tags are still on npm: @comvi/react ${ws.staging}\\. ` +
+        "Use 'Re-run failed jobs' on this run to finish the cleanup; the GitHub Release waits for it\\.",
+    ),
+  );
+
+  // 'Re-run failed jobs': nothing moves twice, the staging tag goes, the release is published.
+  const before = ws.npmCalls().length;
+  const retry = ws.promote({ attempt: 2 });
+  assert.equal(retry.status, 0, retry.log);
+  assert.equal(retry.outputs.published, "true");
+  assert.equal(retry.outputs.publishedPackages, FULL_SET);
+  assert.deepEqual(ws.distTags("react"), { latest: "0.5.0" });
+  const calls = ws.npmCalls().slice(before);
+  assert.doesNotMatch(calls, /^dist-tag add/m);
+  assert.deepEqual(calls.match(/^dist-tag rm .*$/gm), [`dist-tag rm @comvi/react ${ws.staging}`]);
+  assert.equal(ws.remoteTags()["v0.5.0"], ws.head);
+});
+
 test("promote: on attempt 1 it promotes and git-tags versions npm shows untagged (they are this run's approved stages)", (t) => {
   const ws = releaseWorkspace(t);
   assert.equal(ws.stage({ attempt: 1 }).status, 0);
@@ -1858,7 +2054,7 @@ test("promote: one stage not approved — the table names it, exit 1, no dist-ta
   assert.equal(ws.stage({ tagging: false, tag: "next", attempt: 1 }).status, 0);
   ws.approve({ only: ["@comvi/core"] });
   const before = ws.npmCalls().length;
-  const result = ws.promote({ tagging: false, tag: "next", visibleWaitMs: 100 });
+  const result = ws.promote({ tagging: false, tag: "next", visibleWaitMs: MISSING_WAIT_MS });
   assert.equal(result.status, 1, result.log);
   assert.equal(result.outputs.published, "false");
   assert.match(result.log, /@comvi\/core@0\.5\.0\s+on npm\s+NOT on next\s+visible, bytes match/);

@@ -393,13 +393,14 @@ for (const { stage, promote, pack, verify, tag } of PATHS) {
     });
   });
 
-  test(`${stage} → ${promote}: stage runs \`publish --stage\`, promote runs \`promote\` with a 20-minute bound`, () => {
+  test(`${stage} → ${promote}: stage runs \`stage\` (GA: --check-tags, read-only), promote runs \`promote\` with a 20-minute bound`, () => {
     const sums = `--dir release-candidate --expect-sums "$SUMS" --tag ${tag}`;
     const git = tag === "latest" ? " --git-tag --push-tags" : "";
+    const check = tag === "latest" ? " --check-tags" : "";
     assert.match(
       jobs.get(stage).text,
       new RegExp(
-        `^ {8}run: node scripts/publish-candidate\\.mjs publish --stage ${sums.replace(/[$"]/g, "\\$&")}${git}$`,
+        `^ {8}run: node scripts/publish-candidate\\.mjs stage ${sums.replace(/[$"]/g, "\\$&")}${check}$`,
         "m",
       ),
     );
@@ -422,20 +423,33 @@ for (const { stage, promote, pack, verify, tag } of PATHS) {
   });
 }
 
-test("no job publishes without staging: every publish-candidate publish has --stage, and no job runs npm publish", () => {
-  const calls = [...workflow.matchAll(/publish-candidate\.mjs publish\b.*$/gm)].map(
-    ([line]) => line,
+test("no job publishes without staging: publish-candidate runs only pack, verify, stage and promote, and no job runs npm publish", () => {
+  const commands = [...workflow.matchAll(/publish-candidate\.mjs (\S+)/g)].map(
+    ([, command]) => command,
   );
-  assert.equal(calls.length, 2);
-  for (const line of calls) assert.match(line, /publish --stage /);
+  assert.deepEqual([...new Set(commands)].sort(), ["pack", "promote", "stage", "verify"]);
+  assert.equal(commands.filter((command) => command === "stage").length, 2);
   assert.doesNotMatch(workflow, /\bnpm publish\b|pnpm publish|changeset publish/);
 });
 
-test("the GitHub Release is created by the GA promote job, after a complete promotion", () => {
+test("the GitHub Release is created by the GA promote job, after a complete promotion, from what it published", () => {
   const step = readSteps(jobs.get("promote")).find(
     (s) => s.name === "Create combined GitHub Release",
   );
   assert.match(step.text, /^ {8}if: steps\.publish\.outputs\.published == 'true'$/m);
+  // The step runs the release script, with the promoted set and the job's own token.
+  assert.match(step.text, /^ {8}run: node \.github\/scripts\/create-combined-release\.mjs$/m);
+  assert.match(
+    step.text,
+    /^ {10}PUBLISHED_PACKAGES: \$\{\{ steps\.publish\.outputs\.publishedPackages \}\}$/m,
+  );
+  assert.match(step.text, /^ {10}GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$/m);
+  assert.match(step.text, /^ {10}COMVI_RELEASE_TARBALLS_DIR: release-candidate$/m);
+  assert.ok(
+    fs.existsSync(
+      fileURLToPath(new URL("../.github/scripts/create-combined-release.mjs", import.meta.url)),
+    ),
+  );
   assert.match(
     readSteps(jobs.get("promote")).find((s) => s.name === "Promote the approved versions to latest")
       .text,
@@ -448,14 +462,26 @@ test("the GitHub Release is created by the GA promote job, after a complete prom
 });
 
 test("concurrency: one group per ref and per path (GA, or that rc number), never cancelled", () => {
-  // A promote job waiting for its approval holds its own group only, so a
-  // dispatch of another rc number is not queued behind it. `inputs.rc` exists
-  // on workflow_dispatch only; a push is the GA path.
+  // `inputs.rc` exists on workflow_dispatch only; a push is the GA path.
   assert.match(workflow, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}rc:\n/m);
   assert.match(
     workflow,
     /^concurrency:\n {2}group: release-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.rc \|\| 'ga' \}\}\n {2}cancel-in-progress: false\n/m,
   );
+});
+
+test("concurrency: rc-promote and promote share one job-level group across every ref and rc number, never cancelled", () => {
+  // Two promotes moving dist-tags at once (an rc on a branch, GA on main) could
+  // leave `next` or `latest` on either's versions.
+  for (const name of ["rc-promote", "promote"])
+    assert.match(
+      jobs.get(name).text,
+      /^ {4}concurrency:\n {6}group: release-promote\n {6}cancel-in-progress: false$/m,
+      name,
+    );
+  // No other job takes the group: a stage never waits behind a promote.
+  const holders = [...jobs.values()].filter((job) => /group: release-promote/.test(job.text));
+  assert.deepEqual(holders.map((job) => job.name).sort(), ["promote", "rc-promote"]);
 });
 
 // ---------------------------------------------------------------------------

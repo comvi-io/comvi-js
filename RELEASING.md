@@ -151,7 +151,7 @@ The candidate is cut by four jobs, and none holds more than it needs:
    Nothing is public yet.
 4. You approve the stages on npm, `@comvi/core` first, then `rc-promote`. It uploads nothing,
    waits for npm to show the whole set with the candidate's bytes, and moves `next`. This is the
-   same flow as GA: see "Two approvals" in section 3.
+   same flow as GA: see "Three approvals" in section 3.
 
 npm keeps every version it published, so after a partial approval some versions exist under the
 staging tag only. Finish it with "Re-run failed jobs", or reject the stages and dispatch the next rc
@@ -184,27 +184,60 @@ A dispatch that leaves `rc` empty is the GA path, and it is refused on every ref
       the same chain as a release candidate, with `--tag latest` and git tags pushed for each
       package. A red `examples:e2e` on the candidate stops the run before anything reaches npm; its
       diagnostics are the `release-ga-examples-e2e` artifact.
-- [ ] **Two approvals.** Nothing is public until you approve it on npm. 1. Approve the `stage` job in the Actions UI. It runs `npm stage publish` for each tarball
-      npm does not have yet, `@comvi/core` first, under the candidate's staging dist-tag
-      `release-<first 12 hex of the SHA256SUMS digest>`. A failed stage does not stop the
-      others. The job summary lists each package with its stage id and expected integrity. 2. If the summary says staging is incomplete, do not approve anything on npm. Use "Re-run
-      failed jobs". On the re-run, npm's "version already staged" answer for a package counts
-      as staged by the earlier attempt. On a first attempt the same answer fails the job:
-      another run's stage holds that version. 3. Optional: check the bytes. `npm stage download <id>` fetches a staged tarball; its sha512
-      must be the integrity in the summary. 4. Approve the stages on npm, `@comvi/core` first, then the others: on npmjs.com in each
-      package's Staged Packages tab, or with `npm stage approve <id>` (2FA). The summary
-      prints these commands in order. 5. Approve the `promote` job. It uploads nothing. It asks npm about every package until all
-      are visible or 10 minutes pass (one deadline for the set), and prints a table per package:
-      `on npm` or `MISSING`, `on latest` or `NOT on latest`, and whether the bytes match. Only
-      when every package is on npm with the candidate's bytes does it move `latest`, with
-      `npm dist-tag add` for each package not already there, and then remove every `release-*`
-      dist-tag that names the promoted version. A missing provenance attestation
-      (`dist.attestations`) is a warning, not a failure.
+- [ ] **Three approvals: GitHub `stage`, then npm (2FA), then GitHub `promote`.** Nothing is
+      public until you approve it on npm.
+
+      1. Approve the `stage` job in the Actions UI. It runs `npm stage publish` for each tarball
+         npm does not have yet, `@comvi/core` first, under the candidate's staging dist-tag
+         `release-<first 12 hex of the SHA256SUMS digest>`. A failed stage does not stop the
+         others. The job summary lists each package with its stage id, its sha1 shasum and its
+         expected integrity.
+      2. If the summary says staging is incomplete, do not approve anything on npm. Use "Re-run
+         failed jobs". On the re-run, npm's "version already staged" answer for a package counts
+         as staged by the earlier attempt, and the summary marks that row UNVERIFIED: CI cannot
+         read a stage back, so it cannot tell its own stage from another run's. On a first
+         attempt the same answer fails the job: another run's stage holds that version.
+      3. For every UNVERIFIED row, find the stage with `npm stage list <name>` or
+         `npm stage view <id>` and check that npm shows exactly the shasum in the summary. If it
+         differs, approve nothing: reject that stage (`npm stage reject <id>`) and use "Re-run
+         failed jobs". Optional for the other rows: `npm stage download <id>` fetches a staged
+         tarball, whose sha512 must be the integrity in the summary.
+      4. Approve the stages on npm, `@comvi/core` first, then the others: on npmjs.com in each
+         package's Staged Packages tab, or with `npm stage approve <id>` (2FA). The summary
+         prints these commands in order, only when nothing failed.
+      5. Approve the `promote` job. It uploads nothing. It asks npm about every package until all
+         are visible or 10 minutes pass (one deadline for the set), and prints a table per
+         package: `on npm` or `MISSING`, `on latest` or `NOT on latest`, and whether the bytes
+         match. Only when every package is on npm with the candidate's bytes does it move
+         `latest`, with `npm dist-tag add` for each package not already there, and then remove
+         every `release-*` dist-tag that names the promoted version. A missing provenance
+         attestation (`dist.attestations`) is a warning, not a failure.
+
+- [ ] **Promote within 30 days.** The candidate artifact, which `promote` downloads, is kept for
+      30 days. After that, if nothing is approved on npm yet, reject every stage and start a
+      fresh release. If the stages are already approved on npm, a fresh run packs new bytes:
+      follow the byte-compare recovery under "A partial train can only be finished by a candidate
+      with the same bytes" in "Known release-tooling gaps" below.
+- [ ] **One promote at a time.** `rc-promote` and `promote` share the job-level concurrency group
+      `release-promote` across every ref and rc number. A promote waiting for its approval holds
+      the group, so any other promote waits behind it until you approve or reject it. GitHub
+      keeps at most one pending job per group, so a further promote can cancel one that is still
+      pending; that run then needs "Re-run failed jobs". The run's own group
+      (`release-<ref>-<rc number or ga>`) is held too while its promote waits, so the next push
+      to `main` queues behind a GA promote that waits for approval.
+- [ ] **A staging tag npm will not remove** (a failed `npm dist-tag rm release-*` that npm still
+      shows) fails `promote` after `latest` moved: exit 1, `published=false`, and no GitHub
+      Release. "Re-run failed jobs" on `promote` removes it, moves nothing twice and then creates
+      the Release.
+- [ ] **The first real run:** if a package is re-staged on "Re-run failed jobs", check in the log
+      that npm answered with the conflict code (E409 or EPUBLISHCONFLICT) that counts as "staged
+      by an earlier attempt". If npm answered with another code, the step failed: reject every
+      stage and start a fresh run.
 - [ ] **To abandon a staged release,** run `npm stage reject <id>` for each staged package (2FA),
       or reject them on npmjs.com. Rejecting deletes the stage and frees the version. Nothing was
       public, and `latest` did not move. Then fix the cause and run the release again.
-- [ ] **Only re-run failed jobs.** Never use "Re-run all jobs" after you approved anything on npm:
-      `pack` would pack again, the new bytes match none of the stages or versions on npm, and
+- [ ] **Only re-run failed jobs.** Once `stage` has run, never use "Re-run all jobs", whether or
+      not you approved anything on npm: `pack` would pack again, the new bytes match none of the stages or versions on npm, and
       `promote` refuses them. Do not start a fresh workflow run to finish a partial release
       either. Once every version is on npm, a fresh run's `pack` finds nothing pending and stops.
       After a partial release it packs a new candidate, and the `stage` step refuses it before
@@ -230,8 +263,8 @@ A dispatch that leaves `rc` empty is the GA path, and it is refused on every ref
       npm can take minutes to show a version: it showed `@comvi/react@0.6.0` about 4 minutes after
       accepting it. `COMVI_PUBLISH_VISIBLE_POLL_MS` (15 seconds) and
       `COMVI_PUBLISH_VISIBLE_WAIT_MS` (10 minutes) set the two times. An `npm view` that hangs is
-      killed when the wait runs out, but never sooner than `COMVI_PUBLISH_READ_TIMEOUT_MS`
-      (30 seconds). A wait setting that is not a positive whole number of milliseconds stops
+      given at most `COMVI_PUBLISH_READ_TIMEOUT_MS` (30 seconds) and never more than is left of
+      the wait, and no read starts after the wait runs out. A wait setting that is not a positive whole number of milliseconds stops
       `stage` before anything is staged. An integrity npm does not show yet is asked again with
       backoff, for about 30 seconds, before it counts as `none`.
 - [ ] `.github/scripts/create-combined-release.mjs` then creates the combined GitHub Release from

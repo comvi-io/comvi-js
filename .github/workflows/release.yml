@@ -16,8 +16,9 @@ on:
     branches:
       - main
 
-# One group per ref and path: a promote job waiting for approval holds only
-# its own release (GA, or that rc number), not a dispatch of another rc.
+# One group per ref and path (GA, or that rc number). The promote jobs also
+# share one job-level group, `release-promote`, across every ref and rc: a
+# promote waiting for approval holds it, and any other promote waits.
 concurrency:
   group: release-${{ github.ref }}-${{ inputs.rc || 'ga' }}
   cancel-in-progress: false
@@ -285,7 +286,7 @@ jobs:
       - name: Stage the verified rc tarballs on npm
         env:
           SUMS: ${{ needs.rc-pack.outputs.sums }}
-        run: node scripts/publish-candidate.mjs publish --stage --dir release-candidate --expect-sums "$SUMS" --tag next
+        run: node scripts/publish-candidate.mjs stage --dir release-candidate --expect-sums "$SUMS" --tag next
 
   # Approve this job only after approving every stage on npm. It uploads
   # nothing: it waits up to 10 min for npm to show every version with the
@@ -295,6 +296,12 @@ jobs:
     if: needs.rc-pack.outputs.pending == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # One promote at a time across every ref, rc and GA: two promotes moving
+    # dist-tags at once could leave `next` or `latest` on either's versions.
+    # A promote waiting for approval holds this group.
+    concurrency:
+      group: release-promote
+      cancel-in-progress: false
     environment: npm-publish
     permissions:
       contents: read
@@ -561,8 +568,8 @@ jobs:
       id-token: write
     steps:
       # Credentials (read-only here) are persisted for `git ls-remote`: with
-      # `--git-tag --push-tags` the stage step reads the tags of versions npm
-      # already shows on origin. This job creates and pushes no tag.
+      # `--check-tags` the stage step reads the tags of this train on origin.
+      # This job creates and pushes no tag.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -597,7 +604,7 @@ jobs:
       - name: Stage the verified tarballs on npm
         env:
           SUMS: ${{ needs.pack.outputs.sums }}
-        run: node scripts/publish-candidate.mjs publish --stage --dir release-candidate --expect-sums "$SUMS" --tag latest --git-tag --push-tags
+        run: node scripts/publish-candidate.mjs stage --dir release-candidate --expect-sums "$SUMS" --tag latest --check-tags
 
   # GA: approve this job only after approving every stage on npm. It uploads
   # nothing: it waits up to 10 min (one deadline for all) for npm to show
@@ -608,6 +615,10 @@ jobs:
     if: needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The same group as rc-promote: see there.
+    concurrency:
+      group: release-promote
+      cancel-in-progress: false
     environment: npm-publish
     permissions:
       contents: write
