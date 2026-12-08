@@ -571,9 +571,9 @@ test("j: a catalog is requested only when its locale is first needed", async ({ 
   const hinted: string[] = [];
   const record = async (request: Request) => {
     if (!pattern.test(request.url())) return;
-    // Nuxt writes `<link rel="prefetch">` for every dynamic chunk by default:
-    // an idle-priority download HINT, not a load — the module is not run until
-    // the import asks for it, and that import is then served from the cache.
+    // A `<link rel="prefetch">` is an idle-priority download HINT, not a load —
+    // the module is not run until the import asks for it, and that import is
+    // then served from the cache.
     const purpose =
       (await request.headerValue("sec-purpose")) ?? (await request.headerValue("purpose"));
     (purpose?.includes("prefetch") ? hinted : early).push(request.url());
@@ -596,6 +596,9 @@ test("j: a catalog is requested only when its locale is first needed", async ({ 
   }
   page.off("request", record);
   expect(early, `uk's catalog (${pattern}) was loaded before uk was chosen`).toEqual([]);
+  // Nuxt hints every dynamic import of its entry; @comvi/nuxt takes the catalogs out, so a
+  // visitor downloads only the locales it uses.
+  if (KIND === "nuxt") expect(hintedUrls, `a prefetch hint for uk's catalog`).toEqual([]);
 
   // A prefetched chunk is imported from the cache, which fires no request; for
   // everything else the request on the click IS the proof.
@@ -1673,6 +1676,8 @@ test("w: the account namespace loads on the second page only, once", async ({ pa
     `no request for the account namespace (${accountRequest("en")})`,
   ).toBeGreaterThan(0);
   expect(opened.loads.length, `loads of the account namespace: ${opened.loads}`).toBeLessThan(2);
+  // No catalog is hinted in Nuxt (step j): the navigation's load is the download.
+  if (KIND === "nuxt") expect(opened.hints, "prefetches of the account namespace").toEqual([]);
 
   if (KIND !== "next") {
     // Leaving and coming back renders from the cache: nothing is fetched

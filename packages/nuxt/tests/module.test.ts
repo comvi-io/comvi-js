@@ -1030,6 +1030,42 @@ describe("nuxt module setup", () => {
     });
   });
 
+  // The production build is `catalog-prefetch.build.test.ts`; these are the cases its
+  // fixture does not have.
+  describe("the catalog chunks' hints (build:manifest)", () => {
+    it("in dev → registers no build:manifest hook", async () => {
+      const moduleDefinition = await importModule();
+      const nuxt = createNuxtStub();
+      nuxt.options.dev = true;
+
+      await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
+
+      expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).not.toContain("build:manifest");
+    });
+
+    it("a .json chunk a page also imports statically → keeps its hints", async () => {
+      const moduleDefinition = await importModule();
+      const nuxt = createNuxtStub();
+      await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
+      const [, onManifest] = nuxt.hook.mock.calls.find(
+        ([name]: [string]) => name === "build:manifest",
+      );
+      const manifest = {
+        "entry.js": { file: "a.js", isEntry: true, dynamicImports: ["data.json", "pages/x.vue"] },
+        "pages/x.vue": { file: "b.js", isDynamicEntry: true, imports: ["data.json"] },
+        "data.json": { file: "c.js", isDynamicEntry: true, prefetch: true, preload: true },
+      };
+
+      onManifest(manifest);
+
+      expect(manifest).toEqual({
+        "entry.js": { file: "a.js", isEntry: true, dynamicImports: ["data.json", "pages/x.vue"] },
+        "pages/x.vue": { file: "b.js", isDynamicEntry: true, imports: ["data.json"] },
+        "data.json": { file: "c.js", isDynamicEntry: true, prefetch: true, preload: true },
+      });
+    });
+  });
+
   describe("comvi.types", () => {
     it("without it, registers no typegen hook", async () => {
       const moduleDefinition = await importModule();
@@ -1037,6 +1073,7 @@ describe("nuxt module setup", () => {
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
 
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
+        "build:manifest",
         "nitro:config",
         "modules:done",
         // the transit record of the default locale's prefix (`as-needed`)
@@ -1050,6 +1087,7 @@ describe("nuxt module setup", () => {
       (nuxt as { _version?: string })._version = "3.12.3";
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
+        "build:manifest",
         "nitro:config",
         "modules:done",
         // the transit record of the default locale's prefix (`as-needed`)
@@ -1211,6 +1249,7 @@ describe("nuxt module setup", () => {
       await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en", types }, nuxt);
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name).sort()).toEqual(
         [
+          "build:manifest",
           "close",
           "modules:done",
           "nitro:config",
