@@ -296,7 +296,7 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   named switch (`<Link locale>`, `push(href, { locale })`, `useSwitchLocalePath()`,
   `<NuxtLinkLocale locale>`) records the default locale. Any Back or Forward from another
   locale's page that lands on the default locale's unprefixed URL records the default locale in
-  both, however that entry was first reached (08.12.2026): Nuxt reads vue-router's history entry,
+  both, however that entry was first reached: Nuxt reads vue-router's history entry,
   which is the target's during a traversal; Next's routing provider sees the `popstate`. Back
   across a full page load (a switch, a reload, then Back to the unprefixed URL) records nothing:
   the browser loads that document again (or restores it from its cache), and the server never
