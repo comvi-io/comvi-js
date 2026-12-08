@@ -620,12 +620,11 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     if (!nuxt.options.dev)
       nuxt.hook("build:manifest", (manifest) => {
         const chunks = Object.values(manifest);
+        // Collected once: a check per catalog over every chunk grows with their product.
+        const imported = new Set(chunks.flatMap((chunk) => chunk.imports ?? []));
         const catalogs = new Set(
           Object.keys(manifest).filter(
-            (id) =>
-              id.endsWith(".json") &&
-              manifest[id]!.isDynamicEntry &&
-              !chunks.some((chunk) => chunk.imports?.includes(id)),
+            (id) => id.endsWith(".json") && manifest[id]!.isDynamicEntry && !imported.has(id),
           ),
         );
         for (const chunk of chunks)

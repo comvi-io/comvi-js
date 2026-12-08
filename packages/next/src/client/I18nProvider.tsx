@@ -76,10 +76,13 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
           // function with a `then` (a callable mock) is a teardown.
           if (__DEV__) {
             const d = downs[downs.length - 1];
-            if (typeof d != "function" && (d as unknown as Promise<unknown>)?.then)
+            if (typeof d != "function" && (d as unknown as Promise<unknown>)?.then) {
+              // Observed, so a rejection later is not a second, unhandled error after this one.
+              (d as unknown as Promise<unknown>).then(void 0, () => {});
               throw TypeError(
                 `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
               );
+            }
           }
         } else if (__DEV__ && !warnedDetect) {
           warnedDetect = true;

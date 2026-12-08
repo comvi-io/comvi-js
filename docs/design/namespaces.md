@@ -52,9 +52,10 @@ their parents: what `t()` looks in.
   load a consumer's hold is about to make). A failed pair does not keep `isFetching` true, so no
   catalog, no flight and a failure (or no loader) is `false`/`false`, never an endless loading state.
 - **`isLoading`** (a binding's `useI18n()` only): `!isReady && isFetching`, the placeholder branch.
-- **`isFallback`** (a binding's `useI18n()` only): `isReady`, but no catalog of the locale's own
-  chain (the locale and its parents) is in place, so the text is a fallback locale's.
-  `isFallback && !isFetching`: the own catalog failed or does not exist; `i18n.load(ns)` retries.
+- **`isFallback`** (a binding's `useI18n()` only): for one namespace, `isReady`, but no catalog of
+  the locale's own chain (the locale and its parents) is in place, so the text is a fallback
+  locale's. `isFallback && !isFetching`: the own catalog failed or does not exist; when a loader
+  is configured, `i18n.load(ns)` retries.
   A fallback locale that is the locale or one of its parents is part of the own chain. The core
   computes it in `usable()` (`Core.r`), whose number is above 1 for a fallback catalog alone;
   there is no public core API for it.
@@ -69,7 +70,10 @@ their parents: what `t()` looks in.
 
 **Scope of a binding's `useI18n()`.** `useI18n(ns)` describes `ns` alone. `useI18n()` with no
 argument describes what its `t` reads and the app's startup set: `default` AND every namespace of the
-`namespaces` option (`isReady` when each has a usable catalog, `isFetching` while one of them loads).
+`namespaces` option (`isReady` when each has a usable catalog, `isFetching` while one of them loads,
+`isFallback` when one of them renders from a fallback locale's catalog alone). `isFallback` is judged
+per namespace, so in that scope it can be `true` while `isReady` is `false`: one namespace on a
+fallback catalog, another still loading (`isLoading` `true`) or with no usable catalog.
 `namespaces: []` still describes `default`. `isReady` means a usable catalog, not every key. The hold
 stays on the namespace `t` reads; the scope adds no hold and no load. React's first-paint gate
 (`<I18nProvider loading | suspense>`) uses the same predicate.

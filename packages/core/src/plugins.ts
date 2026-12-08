@@ -49,18 +49,21 @@ const readCookie = (name: string): string | undefined => {
   }
 };
 
-/** Reads one source; a source that throws (blocked storage, sandboxed cookies) reads nothing. */
+/**
+ * Reads one source; a source that throws (blocked storage, sandboxed cookies) reads nothing.
+ * Strict comparisons: a source that is no string (`["storage"]`, JS only) reads nothing too.
+ */
 const read = (source: DetectSource, query: string, key: string): readonly string[] => {
   try {
     const v =
-      source == "query"
+      source === "query"
         ? new URLSearchParams(location.search).get(query)
-        : source == "cookie"
+        : source === "cookie"
           ? readCookie(key)
-          : source == "storage"
+          : source === "storage"
             ? localStorage.getItem(key)
             : // An unknown source (JS only) reads nothing.
-              source == "navigator" &&
+              source === "navigator" &&
               (navigator.languages && navigator.languages.length
                 ? navigator.languages
                 : navigator.language);

@@ -1064,6 +1064,38 @@ describe("nuxt module setup", () => {
         "data.json": { file: "c.js", isDynamicEntry: true, prefetch: true, preload: true },
       });
     });
+
+    it("reads each chunk's static imports once, however many catalogs there are", async () => {
+      const moduleDefinition = await importModule();
+      const nuxt = createNuxtStub();
+      await moduleDefinition.setup({ locales: ["en"], defaultLocale: "en" }, nuxt);
+      const [, onManifest] = nuxt.hook.mock.calls.find(
+        ([name]: [string]) => name === "build:manifest",
+      );
+      // 200 catalogs that nothing imports statically, one page that imports one of them.
+      let reads = 0;
+      const counted = (chunk: Record<string, unknown>, imports?: string[]) =>
+        Object.defineProperty(chunk, "imports", {
+          enumerable: true,
+          get: () => (reads++, imports),
+        });
+      const manifest: Record<string, Record<string, unknown>> = {
+        "entry.js": counted({ file: "a.js", isEntry: true, dynamicImports: [] }),
+        "pages/x.vue": counted({ file: "b.js", isDynamicEntry: true }, ["c0.json"]),
+      };
+      for (let i = 0; i < 200; i++) {
+        manifest[`c${i}.json`] = counted({ file: `c${i}.js`, isDynamicEntry: true });
+        (manifest["entry.js"]!.dynamicImports as string[]).push(`c${i}.json`);
+      }
+
+      onManifest(manifest);
+
+      expect(reads).toBeLessThanOrEqual(Object.keys(manifest).length);
+      expect(manifest["entry.js"]!.dynamicImports).toEqual(["c0.json"]);
+      expect(manifest["c0.json"]!.prefetch).toBeUndefined();
+      expect(manifest["c1.json"]).toMatchObject({ prefetch: false, preload: false });
+      expect(manifest["c199.json"]).toMatchObject({ prefetch: false, preload: false });
+    });
   });
 
   describe("comvi.types", () => {

@@ -392,6 +392,10 @@ describe(
     timeout: 60_000,
   },
   () => {
+    // These tests run under Vitest themselves: a plain `vite dev` (and the probe's Node) has no
+    // VITEST.
+    beforeEach(() => vi.stubEnv("VITEST", undefined));
+
     it("without the plugin Vite loads the production build; with it, the development one", async () => {
       const root = app();
       dual(root);
@@ -444,6 +448,81 @@ describe(
         "development",
         "node",
       ]);
+    });
+
+    it("a Comvi package processed by Vite gets its development build under the app's own conditions too, which it keeps", async () => {
+      const root = app();
+      dual(root, "@comvi/dual");
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const custom = await server(root, { ssr: { resolve: { conditions: ["node", "custom"] } } });
+      expect((await custom.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+      expect(custom.environments.ssr.config.resolve.conditions).toEqual([
+        "node",
+        "custom",
+        "development",
+      ]);
+      await custom.close();
+
+      // Vite's own server conditions already have it in dev (`development|production`).
+      const own = await server(root);
+      expect((await own.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+      expect(own.environments.ssr.config.resolve.conditions).not.toContain("development");
+    });
+
+    it("vite dev --mode production: the server's conditions are Vite's own", async () => {
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "serve",
+        "production",
+        "production",
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("under Vitest: the server's conditions are Vite's own", async () => {
+      vi.stubEnv("VITEST", "true");
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "serve",
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("conditions that name production are left as they are", async () => {
+      const root = app();
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const external = await server(root, {
+        ssr: { resolve: { externalConditions: ["production", "node"] } },
+      });
+      expect(external.environments.ssr.config.resolve.externalConditions).toEqual([
+        "production",
+        "node",
+      ]);
+      expect(external.environments.ssr.config.resolve.noExternal).toEqual([]);
+      await external.close();
+      const own = await server(root, { ssr: { resolve: { conditions: ["production", "node"] } } });
+      expect(own.environments.ssr.config.resolve.conditions).toEqual(["production", "node"]);
+      expect(own.environments.ssr.config.resolve.noExternal).toEqual([]);
     });
 
     it("vite build: the server's external conditions are Vite's own", async () => {
@@ -553,7 +632,12 @@ function wrapped(root: string): void {
  * inside Vitest the module runner's native imports go through Vitest's loader and land in two
  * copies even without the plugin. Returns what `run()` said.
  */
-function twoCopies(root: string, config: object, plugin = true): string {
+function twoCopies(
+  root: string,
+  config: object,
+  plugin = true,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const vite = pathToFileURL(require.resolve("vite")).href;
   const dist = pathToFileURL(path.resolve(import.meta.dirname, "../dist/index.js")).href;
   if (!fs.existsSync(new URL(dist))) throw new Error(`${dist} is missing: run pnpm build first`);
@@ -573,7 +657,7 @@ console.log(JSON.stringify((await s.ssrLoadModule("/two.js")).run()));
 await s.close();
 `,
   );
-  const out = execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8" });
+  const out = execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8", env });
   return JSON.parse(out.trim().split("\n").at(-1)!);
 }
 
@@ -581,6 +665,10 @@ describe(
   "vite dev: a package of the app left to Node creates the instance",
   { timeout: 60_000 },
   () => {
+    // These tests run under Vitest themselves: a plain `vite dev` (and the probe's Node) has no
+    // VITEST.
+    beforeEach(() => vi.stubEnv("VITEST", undefined));
+
     it("without the plugin: one copy, the production one", () => {
       const root = app();
       wrapped(root);
@@ -593,8 +681,27 @@ describe(
       const said = twoCopies(root, {});
       expect(said).toContain("this instance was not created by this copy of @comvi/core");
       expect(said).toContain(
-        "two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal)",
+        "two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (list that package in ssr.noExternal; where @comvi/core itself is left to Node too, NODE_OPTIONS=--conditions=development also works)",
       );
+    });
+
+    it("Node's development condition alone does not help: Node and Vite each load a development core", () => {
+      const root = app();
+      wrapped(root);
+      const said = twoCopies(root, {}, true, {
+        ...process.env,
+        NODE_OPTIONS: "--conditions=development",
+      });
+      expect(said).toContain("two copies of the core are loaded");
+    });
+
+    it("where @comvi/core itself is left to Node too, Node's development condition: one copy", () => {
+      const root = app();
+      wrapped(root);
+      const config = { ssr: { external: ["@comvi/core"] } };
+      expect(twoCopies(root, config)).toContain("two copies of the core are loaded");
+      const env = { ...process.env, NODE_OPTIONS: "--conditions=development" };
+      expect(twoCopies(root, config, true, env)).toMatch(/^one copy$/);
     });
 
     it("with the wrapper in ssr.noExternal, as the message says: one copy", () => {

@@ -198,8 +198,8 @@ function twoCopies(coreDir) {
       `instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, ` +
       `toRaw() it), or the development and production builds of one install meet: two copies of ` +
       `the core are loaded, as on a dev server that leaves the package importing @comvi/core to ` +
-      `Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ` +
-      `ssr.noExternal).`,
+      `Node (list that package in ssr.noExternal; where @comvi/core itself is left to Node ` +
+      `too, NODE_OPTIONS=--conditions=development also works).`,
   };
   const untagged = {
     prod: `two copies of @comvi/core: undefined, ${version}`,
