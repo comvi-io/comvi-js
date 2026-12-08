@@ -46,6 +46,8 @@ it("as-needed: the provider's strip of /en/blog/hello is the same visit; the swi
   });
   const V = { de: { slug: "hallo" } };
   window.history.replaceState(null, "", "/de/about");
+  // after the first render Next's History API is in place (an own `history.replaceState`)
+  vi.spyOn(window.history, "replaceState");
   const view = render(page(routing, "de"));
   window.history.pushState(null, "", "/en/blog/hello");
   view.rerender(page(routing, "en", V));

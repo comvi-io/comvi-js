@@ -105,31 +105,103 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     expect(replaced).not.toHaveBeenCalled();
   });
 
-  it("the entry's own state survives the replace, back and forward; Next's markers are left for Next's History API to copy", async () => {
-    // `__NA`/`_N` tell Next's patched replaceState the call is Next's own: it would skip the
-    // URL sync. Next copies its fields from the current entry itself.
+  /**
+   * Next's App Router as it is on the first render: its History API (a `replaceState` that keeps
+   * a call with its markers for its own, copies its fields from the entry into any other, and
+   * records the URL it syncs) is installed in an effect of its root, after the provider's.
+   */
+  const AppRouter = ({ synced, children }: { synced: string[]; children: React.ReactNode }) => {
+    React.useEffect(() => {
+      const original = window.history.replaceState.bind(window.history);
+      window.history.replaceState = (data: Record<string, unknown> | null, unused, url) => {
+        if (data?.__NA || data?._N) return original(data, unused, url);
+        const entry = history.state as Record<string, unknown> | null;
+        synced.push(String(url));
+        return original(
+          {
+            ...data,
+            __NA: entry?.__NA,
+            __PRIVATE_NEXTJS_INTERNALS_TREE: entry?.__PRIVATE_NEXTJS_INTERNALS_TREE,
+          },
+          unused,
+          url,
+        );
+      };
+      return () => {
+        delete (window.history as { replaceState?: unknown }).replaceState;
+      };
+    }, [synced]);
+    return children;
+  };
+  const task = () => new Promise((resolve) => setTimeout(resolve));
+  const popped = () =>
+    new Promise<unknown>((resolve) =>
+      window.addEventListener("popstate", (e) => resolve(e.state), { once: true }),
+    );
+
+  it("the first render, before the App Router's History API: the replace waits for it; the entry keeps its own state and Next's fields, back and forward", async () => {
+    vi.restoreAllMocks();
+    const tree = { tree: ["", { children: ["about", {}] }] };
+    window.history.replaceState(
+      { modal: "open", __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree },
+      "",
+      "/en/about",
+    );
+    const synced: string[] = [];
+    const { unmount } = render(
+      <AppRouter synced={synced}>
+        <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
+          <p>page</p>
+        </I18nProvider>
+      </AppRouter>,
+    );
+    await task();
+
+    expect(synced).toEqual(["/about"]);
+    const entry = { modal: "open", __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree };
+    expect(history.state).toEqual(entry);
+    expect(location.pathname).toBe("/about");
+    window.history.pushState({ other: 1 }, "", "/contact");
+    const back = popped();
+    window.history.back();
+    expect(await back).toEqual(entry);
+    expect(location.pathname).toBe("/about");
+    const forward = popped();
+    window.history.forward();
+    expect(await forward).toEqual({ other: 1 });
+    unmount();
+  });
+
+  it("no App Router (its History API never comes): after a task the browser's own replace, the entry whole", async () => {
+    vi.restoreAllMocks();
     window.history.replaceState({ modal: "open", __NA: true, _N: 1 }, "", "/en/about");
-    const replaced = vi.spyOn(window.history, "replaceState");
+    const replaced = vi.spyOn(History.prototype, "replaceState");
     render(
       <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
         <p>page</p>
       </I18nProvider>,
     );
+    expect(replaced).not.toHaveBeenCalled();
+    await task();
 
-    expect(replaced).toHaveBeenCalledWith({ modal: "open" }, "", "/about");
-    expect(history.state).toEqual({ modal: "open" });
-    const popped = () =>
-      new Promise<unknown>((resolve) =>
-        window.addEventListener("popstate", (e) => resolve(e.state), { once: true }),
-      );
-    window.history.pushState({ other: 1 }, "", "/contact");
-    const back = popped();
-    window.history.back();
-    expect(await back).toEqual({ modal: "open" });
-    expect(location.pathname).toBe("/about");
-    const forward = popped();
-    window.history.forward();
-    expect(await forward).toEqual({ other: 1 });
+    expect(replaced).toHaveBeenCalledWith({ modal: "open", __NA: true, _N: 1 }, "", "/about");
+    expect(history.state).toEqual({ modal: "open", __NA: true, _N: 1 });
+  });
+
+  it("the URL moved on before the deferred replace → left alone", async () => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/en/about");
+    const replaced = vi.spyOn(History.prototype, "replaceState");
+    render(
+      <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
+        <p>page</p>
+      </I18nProvider>,
+    );
+    window.history.pushState(null, "", "/en/contact");
+    await task();
+
+    expect(replaced).not.toHaveBeenCalled();
+    expect(location.pathname).toBe("/en/contact");
   });
 
   it("never, any locale's prefixed URL → replaced with the unprefixed one", () => {

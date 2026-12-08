@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test as base, expect, type APIRequest, type Page } from "@playwright/test";
+import { expectCanonicalFirstLoad } from "./next-canonical.helpers";
 
 /**
  * Lot 6a scenarios (owner brief 2026-11-06 §8) on a production build of `test-apps/next`
@@ -1632,4 +1633,14 @@ test("14h: plain getI18n() calls of other locales beside the bound hooks: a prev
     catalog("en")["home.intro"].replace("{name}", "en"),
   );
   expect(html).toContain(`<title>${catalog("en")["home.intro"].replace("{name}", "Meta")}</title>`);
+});
+
+test("the first render at /en/admin (as-needed): the public URL through Next's History API; Back and Forward stay in the document, the entry's own field kept", async ({
+  page,
+  baseURL,
+}) => {
+  await expectCanonicalFirstLoad(page, baseURL!, "/en/admin", {
+    link: (p) => p.getByTestId("nav-home"),
+    path: "/",
+  });
 });

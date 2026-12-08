@@ -32,6 +32,12 @@ const TYPESCRIPT = path.dirname(require.resolve("typescript/package.json"));
 const TYPESCRIPT_7 = path.join(import.meta.dirname, "fixtures/typescript-7");
 /** The `next` an app installs (this package's own). */
 const NEXT = path.dirname(require.resolve("next/package.json"));
+/** Next 15, the other supported major: the one `test-apps/next` installs. */
+const NEXT_15 = path.dirname(
+  createRequire(path.resolve(import.meta.dirname, "../../../test-apps/next/package.json")).resolve(
+    "next/package.json",
+  ),
+);
 
 /**
  * An app with these files, `next` and `typescript` (each `null`: none); `process.cwd()` is its
@@ -392,10 +398,11 @@ describe("withComvi(): the app's TypeScript", () => {
     expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
   });
 
-  it("a .cts routing file is CommonJS (`exports.routing`), its types stripped", async () => {
+  it("a .cts routing file is CommonJS (`exports.routing`), compiled: types, an enum, a required .cts helper", async () => {
     const root = project({
       "i18n/routing.cts":
-        'const locales: string[] = ["en", "uk"];\nexports.routing = { locales };\n',
+        'const { Locale } = require("./locales.cts");\nconst locales: string[] = [Locale.En, Locale.Uk];\nexports.routing = { locales };\n',
+      "i18n/locales.cts": 'enum Locale { En = "en", Uk = "uk" }\nexport = { Locale };\n',
     });
 
     const config = await load(BUILD, {}, { routing: "./i18n/routing.cts" });
@@ -403,21 +410,69 @@ describe("withComvi(): the app's TypeScript", () => {
     expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en","uk"]};\n');
   });
 
-  it("a standard class decorator in a local TypeScript module runs with its context", async () => {
+  it.each([
+    ["16", NEXT],
+    ["15", NEXT_15],
+  ])(
+    "Next %s: a standard class decorator in a local TypeScript module runs with its context",
+    async (_major, next) => {
+      const root = project(
+        {
+          "i18n/routing.ts":
+            'import { Locales } from "./locales";\nexport const routing = { locales: Locales.list };\n',
+          "i18n/locales.ts":
+            "function listed(value: { list: string[] }, context: ClassDecoratorContext) {\n" +
+            '  context.addInitializer(() => { value.list = ["en", context.kind, String(context.name)]; });\n' +
+            "}\n" +
+            "@listed\nexport class Locales { static list: string[] = []; }\n",
+        },
+        TYPESCRIPT,
+        next,
+      );
+
+      const config = await load(BUILD);
+
+      expect(readAliased(root, config)).toBe(
+        HEADER + 'export default {"locales":["en","class","Locales"]};\n',
+      );
+    },
+  );
+
+  it("Next 16: a standard field decorator's initializer sees the field (the 2023-11 semantics TypeScript has)", async () => {
     const root = project({
       "i18n/routing.ts":
-        'import { Locales } from "./locales";\nexport const routing = { locales: Locales.list };\n',
-      "i18n/locales.ts":
-        "function listed(value: { list: string[] }, context: ClassDecoratorContext) {\n" +
-        '  context.addInitializer(() => { value.list = ["en", context.kind, String(context.name)]; });\n' +
+        'import { Config } from "./config";\nexport const routing = { locales: new Config().seen };\n',
+      "i18n/config.ts":
+        "function observed(_value: undefined, context: ClassFieldDecoratorContext<Config, string[]>) {\n" +
+        "  context.addInitializer(function (this: Config) { this.seen = this.locales; });\n" +
         "}\n" +
-        "@listed\nexport class Locales { static list: string[] = []; }\n",
+        'export class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n',
     });
 
     const config = await load(BUILD);
 
-    expect(readAliased(root, config)).toBe(
-      HEADER + 'export default {"locales":["en","class","Locales"]};\n',
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+  });
+
+  it("Next 15: a field decorator's initializer does not run (its compiler has only the 2022-03 decorators): no routing", async () => {
+    project(
+      {
+        "i18n/routing.ts":
+          'import { Config } from "./config";\nexport const routing = { locales: new Config().seen };\n',
+        "i18n/config.ts":
+          "function observed(_value: undefined, context: ClassFieldDecoratorContext<Config, string[]>) {\n" +
+          "  context.addInitializer(function (this: Config) { this.seen = this.locales; });\n" +
+          "}\n" +
+          'export class Config { seen: string[] | undefined; @observed locales: string[] = ["en"]; }\n',
+      },
+      TYPESCRIPT,
+      NEXT_15,
+    );
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message).toBe(
+      "[@comvi/next] withComvi: i18n/routing.ts exports no routing: `export const routing = defineRouting({ ... })`",
     );
   });
 

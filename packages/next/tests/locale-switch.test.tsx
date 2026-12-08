@@ -236,6 +236,8 @@ describe("a switch to the default locale after Next prefetched / (its client cac
     const prefetch = (href: string) => cache.set(href, navigate(AS_NEEDED, href));
     const clientNavigate = (href: string) => cache.get(href) ?? navigate(AS_NEEDED, href);
     window.history.replaceState(null, "", "/de");
+    // after the first render Next's History API is in place (an own `history.replaceState`)
+    vi.spyOn(window.history, "replaceState");
     const view = render(page("de"));
     prefetch("/");
     expect(cache.get("/")).toEqual({ pathname: "/de", locale: "de" });
