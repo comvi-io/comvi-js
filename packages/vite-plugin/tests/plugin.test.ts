@@ -7,7 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { build, createServer, type ViteDevServer } from "vite";
+import {
+  build,
+  createServer,
+  defaultExternalConditions,
+  resolveConfig,
+  type InlineConfig,
+  type ViteDevServer,
+} from "vite";
 import { generate, serializeWireSchema, LocalSource } from "@comvi/typegen";
 import { comviTypes, type ComviTypesOptions } from "../src";
 
@@ -254,3 +261,119 @@ describe("vite dev", { timeout: 60_000 }, () => {
     expect(wrote).toHaveLength(2);
   });
 });
+
+/**
+ * A package with a development and a production build, as `@comvi/core` ships them, installed in
+ * the app's node_modules: a server render loads it as an external package.
+ */
+function dual(root: string, name = "dual"): void {
+  const dir = path.join(root, "node_modules", name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name,
+      type: "module",
+      exports: { ".": { development: "./dev.js", default: "./prod.js" } },
+    }),
+  );
+  fs.writeFileSync(path.join(dir, "dev.js"), 'export const build = "development";\n');
+  fs.writeFileSync(path.join(dir, "prod.js"), 'export const build = "production";\n');
+  fs.writeFileSync(
+    path.join(root, `${name.replace("/", "-")}.js`),
+    `export { build } from "${name}";\n`,
+  );
+}
+
+async function server(root: string, extra: InlineConfig = {}, plugin = true) {
+  const s = await createServer({
+    root,
+    configFile: false,
+    logLevel: "silent",
+    plugins: plugin ? [comviTypes(PLUGIN)] : [],
+    server: { middlewareMode: true, ws: false, watch: null },
+    ...extra,
+  });
+  servers.push(s);
+  return s;
+}
+
+describe(
+  "vite dev: a server render loads the development build of an external package",
+  {
+    timeout: 60_000,
+  },
+  () => {
+    it("without the plugin Vite loads the production build; with it, the development one", async () => {
+      const root = app();
+      dual(root);
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const bare = await server(root, {}, false);
+      expect((await bare.ssrLoadModule("/dual.js")).build).toBe("production");
+      await bare.close();
+
+      const withPlugin = await server(root);
+      expect((await withPlugin.ssrLoadModule("/dual.js")).build).toBe("development");
+      expect(withPlugin.environments.ssr.config.resolve.externalConditions).toEqual([
+        "development",
+        ...defaultExternalConditions,
+      ]);
+      expect(withPlugin.environments.client.config.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+    });
+
+    it("a Comvi package is processed by Vite, not left to Node, so any server runner gets its development build", async () => {
+      const root = app();
+      dual(root, "@comvi/dual");
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const dev = path.join(root, "node_modules/@comvi/dual/dev.js");
+      const bare = await server(root, {}, false);
+      await bare.ssrLoadModule("/@comvi-dual.js");
+      expect(bare.environments.ssr.moduleGraph.getModuleById(dev)).toBeUndefined();
+      await bare.close();
+
+      const withPlugin = await server(root);
+      expect((await withPlugin.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+      expect(withPlugin.environments.ssr.moduleGraph.getModuleById(dev)).toBeDefined();
+    });
+
+    it("keeps the conditions an app or a framework set, and adds development once", async () => {
+      const root = app();
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const custom = await server(root, {
+        ssr: { resolve: { externalConditions: ["solid", "node"] } },
+      });
+      expect(custom.environments.ssr.config.resolve.externalConditions).toEqual([
+        "solid",
+        "node",
+        "development",
+      ]);
+      const already = await server(root, {
+        ssr: { resolve: { externalConditions: ["development", "node"] } },
+      });
+      expect(already.environments.ssr.config.resolve.externalConditions).toEqual([
+        "development",
+        "node",
+      ]);
+    });
+
+    it("vite build: the server's external conditions are Vite's own", async () => {
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "build",
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+  },
+);

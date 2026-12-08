@@ -99,6 +99,13 @@ src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assign
 
 A call that leaves out `name` is an error too.
 
+## Server renders on the dev server
+
+On `vite dev` the plugin also has every server render load the development builds of `@comvi/*`,
+so `missing_key`, `load_failed` and the other development reports print in the terminal. Without
+the plugin, most dev servers load the production core for a server render, which reports nothing;
+add `ssr: { noExternal: [/^@comvi\//] }` to `vite.config` instead. `vite build` is unchanged.
+
 ## Options
 
 | Option         | Default                            | What it sets                                                                  |

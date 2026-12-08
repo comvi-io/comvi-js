@@ -746,8 +746,9 @@ async function recipePhases(ctx, result) {
 }
 
 /**
- * Step dev: the copy as installed, under its dev server, answers its first server render. A
- * dev server pairs builds no built app pairs (see `devCommand`).
+ * Step dev: the copy as installed, under its dev server, answers its first server render, and the
+ * server prints the core's development report of that render. A dev server pairs builds no built
+ * app pairs (see `devCommand`).
  */
 async function devSsr({ kind, target, log, example }) {
   log("dev server…");
@@ -764,7 +765,9 @@ async function devSsr({ kind, target, log, example }) {
       request.on("error", reject);
       request.setTimeout(60_000, () => request.destroy(new Error("no answer within 60s")));
     });
-    const verdict = devSsrVerdict(status, body);
+    // Stopped first, so the output holds everything the render printed.
+    await server.stop();
+    const verdict = devSsrVerdict(status, body, server.output());
     if (verdict.status === "fail") console.error(`\n${example.name} (dev): ${verdict.message}\n`);
     return verdict;
   } catch (error) {

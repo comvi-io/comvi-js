@@ -106,7 +106,7 @@ export const RECIPE_LEGEND = {
   h4: "on the FAILED build, SvelteKit: / → /uk with the browser's uk load failing stays English; the uk link again reruns the layout's load, which retries uk once and renders Ukrainian (SolidStart skips: no route param changes)",
   h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
   h6: "on the FAILED build, SvelteKit: /de → / → /de, where the server's de catalog has lost a key since the first request: the later payload replaces the browser's de catalog, so that sentence renders the en fallback, and nothing is asked (SolidStart skips: its server hands catalogs over with the first document only)",
-  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) a request for /uk answers 200 with Ukrainian text",
+  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) a request for /uk answers 200 with Ukrainian text, and the server prints the core's development report of its English fallback",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
 
@@ -565,11 +565,19 @@ export function devCommand(kind, { dir, port, host = "127.0.0.1" }) {
   };
 }
 
-/** The page the dev-server step requests, and a sentence its Ukrainian render contains. */
-export const DEV_SSR = { path: "/uk", text: "Привіт, Ada!" };
+/**
+ * The page the dev-server step requests, a sentence its Ukrainian render contains, and the
+ * development report its server render prints: `fallback.only_en` has no Ukrainian text. Only the
+ * core's development build prints it, so a dev server that loads the production core is silent.
+ */
+export const DEV_SSR = {
+  path: "/uk",
+  text: "Привіт, Ada!",
+  report: '"fallback.only_en" has no translation in "uk" (namespace "default"); rendered from "en"',
+};
 
-/** The dev-server step's verdict on the answer to `DEV_SSR.path`. */
-export function devSsrVerdict(status, body) {
+/** The dev-server step's verdict on the answer to `DEV_SSR.path` and the server's output. */
+export function devSsrVerdict(status, body, log = "") {
   if (status !== 200) {
     const said = body.replace(/\s+/g, " ").slice(0, 200);
     return { status: "fail", message: `GET ${DEV_SSR.path} answered ${status}: ${said}` };
@@ -578,6 +586,12 @@ export function devSsrVerdict(status, body) {
     return {
       status: "fail",
       message: `GET ${DEV_SSR.path} answered 200 without "${DEV_SSR.text}"`,
+    };
+  }
+  if (!log.includes(DEV_SSR.report)) {
+    return {
+      status: "fail",
+      message: `the dev server printed no development report for GET ${DEV_SSR.path} (${DEV_SSR.report}): it loaded the production build of @comvi/core`,
     };
   }
   return { status: "pass" };
