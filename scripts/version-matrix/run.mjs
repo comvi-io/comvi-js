@@ -247,13 +247,47 @@ export async function buildVerdict(testCase, dir, build) {
   return { status: "pass" };
 }
 
+/** `p`'s real path, through the nearest ancestor that exists for one that does not yet. */
+function realPath(p) {
+  const rest = [];
+  let at = path.resolve(p);
+  while (!fs.existsSync(at)) {
+    rest.unshift(path.basename(at));
+    at = path.dirname(at);
+  }
+  return path.join(fs.realpathSync(at), ...rest);
+}
+
+/**
+ * Where a run directory must not go: the checkout (and, in a linked worktree, the main one),
+ * where Node would resolve a case's undeclared packages from the repository's `node_modules`,
+ * and every example a case copies, which would copy into itself.
+ */
+function protectedRoots() {
+  const roots = [REPO_ROOT, ...CASES.map((c) => path.join(REPO_ROOT, "examples", c.example))];
+  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+  if (common.status === 0) roots.push(path.dirname(common.stdout.trim()));
+  return roots;
+}
+
 /**
  * The directory the run's cases go in: a new one inside `--dir` (created if missing) or the
  * system's temporary directory. Each case replaces `<work dir>/<case id>`, so the work dir is
- * never one the run did not create.
+ * never one the run did not create. A parent inside one of `roots` (by real path) is refused
+ * before anything is created.
  */
-export function workDirFor({ dir }) {
-  const parent = dir ?? os.tmpdir();
+export function workDirFor({ dir }, roots = protectedRoots()) {
+  const parent = realPath(dir ?? os.tmpdir());
+  for (const root of roots.map(realPath)) {
+    const rel = path.relative(root, parent);
+    if (rel === "" || !(rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)))
+      throw new Error(
+        `--dir ${parent} is inside ${root}: Node would resolve the case's packages from there (or copy an example into itself); pass a directory outside the checkout`,
+      );
+  }
   fs.mkdirSync(parent, { recursive: true });
   return fs.mkdtempSync(path.join(parent, "comvi-version-matrix-"));
 }

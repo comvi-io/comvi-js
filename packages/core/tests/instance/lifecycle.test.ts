@@ -319,25 +319,37 @@ describe("plugins", () => {
   });
 
   it.each([
-    ["`{ then: true }`", { then: true }],
+    ["`{ then: true }`", () => ({ then: true })],
     [
       "a thenable whose then() throws",
-      {
+      () => ({
         then() {
           throw new Error("then failed");
         },
-      },
+      }),
+    ],
+    [
+      "an object whose `then` getter throws",
+      () => ({
+        get then() {
+          throw new Error("then getter failed");
+        },
+      }),
+    ],
+    [
+      "a rejected native promise whose own `catch` is undefined",
+      () => Object.assign(Promise.reject(new Error("setup failed")), { catch: undefined }),
     ],
   ])(
     "a setup that returns %s gets the named TypeError, nothing else, no unhandled rejection",
-    async (_label, result) => {
+    async (_label, make) => {
       const theirs = process.listeners("unhandledRejection");
       process.removeAllListeners("unhandledRejection");
       const unhandled: unknown[] = [];
       const ours = (reason: unknown) => unhandled.push(reason);
       process.on("unhandledRejection", ours);
       try {
-        const odd = { name: "odd", setup: () => result } as unknown as Plugin;
+        const odd = { name: "odd", setup: make } as unknown as Plugin;
         expect(() => createI18n({ locale: "en", plugins: [odd] })).toThrow(
           new TypeError(
             '[@comvi/core] plugin "odd": setup() returned a promise; it must return the teardown function (or nothing) synchronously',
@@ -352,6 +364,20 @@ describe("plugins", () => {
       }
     },
   );
+
+  it("a setup result's `then` getter is read once at most", async () => {
+    let reads = 0;
+    const result = {
+      get then() {
+        reads++;
+        return (_: unknown, reject: (e: unknown) => void) => reject(new Error("later"));
+      },
+    };
+    const odd = { name: "odd", setup: () => result } as unknown as Plugin;
+    expect(() => createI18n({ locale: "en", plugins: [odd] })).toThrow(TypeError);
+    await new Promise((r) => setTimeout(r));
+    expect(reads).toBeLessThanOrEqual(1);
+  });
 
   it("a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", () => {
     const down = Object.assign(vi.fn(), { then: () => {} });

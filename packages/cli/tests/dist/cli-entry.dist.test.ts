@@ -289,6 +289,34 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(runCli([...args, "--check"], { cwd: root }).status).toBe(0);
   });
 
+  // The Windows binary (`process.platform` set to `win32` before the CLI loads, as the unit
+  // tests pass it): an ordinary path with a space, which POSIX quoting would print as a command
+  // line cmd.exe and PowerShell read differently, gets the argument list, and that list re-runs.
+  it("the typegen --check hint of the Windows binary for a path with a space lists the arguments, which re-run", async () => {
+    const root = await makeTempDir("comvi-hint-win32");
+    await fs.writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: "app", dependencies: { "@comvi/core": "^0.8.0" } }),
+    );
+    await fs.mkdir(join(root, "my locales"));
+    await fs.writeFile(join(root, "my locales", "en.json"), JSON.stringify({ a: "A" }));
+    const env = {
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})`,
+    };
+    const args = ["typegen", "--from", "my locales"];
+
+    const stale = runCli([...args, "--check"], { cwd: root, env });
+    expect(stale.status, stale.stderr).toBe(1);
+    expect(stale.stderr).not.toContain("To update, run: comvi");
+    const listed = /To update, run comvi with these arguments: (.*)\n/.exec(stale.stderr)?.[1];
+    expect(listed, stale.stderr).toBeDefined();
+    const parsed = JSON.parse(listed!) as string[];
+    expect(parsed).toEqual(args);
+
+    expect(runCli(parsed, { cwd: root, env }).status).toBe(0);
+    expect(runCli([...args, "--check"], { cwd: root, env }).status).toBe(0);
+  });
+
   // The README snippet gate judges `comvi …` commands against flags it reads from this
   // package's source, without a build: what it reads is what --help lists.
   it("the snippet gate's flag list of each command is the one --help prints", async () => {

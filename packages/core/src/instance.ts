@@ -1075,16 +1075,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     try {
       downs.push(p.setup(i18n));
       // Development only: a promise is no teardown (`destroy()` would skip it silently). A
-      // function with a `then` (a callable mock) is a teardown.
-      if (
-        __DEV__ &&
-        typeof downs[downs.length - 1] != "function" &&
-        (downs[downs.length - 1] as unknown as Promise<unknown>)?.then
-      ) {
+      // function with a `then` (a callable mock) is a teardown. `in` reads no `then` getter.
+      const r: unknown = __DEV__ && downs[downs.length - 1];
+      if (__DEV__ && typeof r == "object" && r && "then" in r) {
         // Observed, so a rejection later is not a second, unhandled error after this one;
-        // through `Promise.resolve`, so a `then` that is no function or that throws cannot
-        // hide the error below.
-        Promise.resolve(downs[downs.length - 1]).catch(() => {});
+        // assimilated into a fresh native promise, so a `then` that is no function, that
+        // throws, or a promise without its own `catch` cannot hide the error below.
+        new Promise((res) => res(r)).catch(() => {});
         throw TypeError(
           `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
         );

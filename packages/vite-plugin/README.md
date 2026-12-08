@@ -116,8 +116,10 @@ render, which reports nothing: add `ssr: { noExternal: [/^@comvi\//] }` to `vite
 A package of your own that creates the i18n instance and is left to Node (a shared wrapper, say)
 loads its own copy of the core, while your app reads that instance through the copy Vite
 processes. The read fails with "two copies of the core are loaded". List that package in
-`ssr.noExternal` too, so that Vite processes it as well. `NODE_OPTIONS=--conditions=development`
-does not help here: Node and Vite would each load a development core.
+`ssr.noExternal` too, so that Vite processes it as well. If your config or a framework lists that
+package in `ssr.external`, remove it from there first: `ssr.external` wins over `ssr.noExternal`.
+`NODE_OPTIONS=--conditions=development` does not help here: Node and Vite would each load a
+development core.
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
