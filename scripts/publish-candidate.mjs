@@ -30,8 +30,8 @@
  *     just wrote (both modes), with the tarballs they tested as the candidates:
  *     a stale `BROWSER_UNCOVERED` fails the local release gate, not `verify`.
  *
- *   publish (id-token: write [+ contents: write for GA tags]; no install,
- *            no build; downloads PACK's artifact, never verify's)
+ *   publish --stage (id-token: write, contents: read; no install, no build;
+ *            downloads PACK's artifact, never verify's)
  *     1. SHA256SUMS must hash to pack's `sums`; every listed file must be
  *        present with its digest, and any other file in the directory is
  *        refused;
@@ -40,35 +40,46 @@
  *        name must be the one `pnpm pack` gives that name and version, and
  *        every `@comvi/*` peer and dependency must equal that version;
  *        `pending.json` is not read;
- *     3. `npm publish <tgz> --tag release-<sums prefix>` each one npm does not
- *        have yet, core first: a STAGING dist-tag of this candidate, so no
- *        user resolves a half-published train through `--tag`. A failure is
- *        reported and the loop CONTINUES (one 503 must not leave the rest of
- *        the train unattempted);
- *     4. the SHA256SUMS set is the transaction: npm is asked again about
- *        EVERY candidate and a status table is logged. `--git-tag` makes the
+ *     3. `npm stage publish <tgz> --tag release-<sums prefix> --json` each one
+ *        npm does not show yet, core first. npm keeps a staged version private
+ *        until a maintainer approves it on npm (2FA); the staging dist-tag of
+ *        this candidate is applied at approval, so no user resolves a
+ *        half-approved train through `--tag`. A failure is reported and the
+ *        loop CONTINUES (one 503 must not leave the rest unattempted). On a
+ *        re-run (GITHUB_RUN_ATTEMPT > 1) npm's same-version conflict (JSON
+ *        error code E409 or EPUBLISHCONFLICT) means an earlier attempt staged
+ *        it; on attempt 1 it is a failure, since another run's stage holds the
+ *        version. The step summary lists every candidate with its stage id
+ *        and expected integrity, and says how to approve (core first) only
+ *        when every candidate is staged. Nothing is promoted or git-tagged
+ *        here; `--git-tag` only runs the checks below on versions npm shows.
+ *
+ *   promote (id-token: write [+ contents: write for GA tags]; uploads nothing)
+ *     runs after the owner approved the stages on npm. Steps 1 and 2 again,
+ *     then:
+ *     4. the SHA256SUMS set is the transaction: npm is asked about EVERY
+ *        candidate until all are visible or one shared deadline
+ *        (COMVI_PUBLISH_VISIBLE_WAIT_MS, 10 min) passes, and a status table is
+ *        logged. A missing `dist.attestations` is a warning. `--git-tag` makes the
  *        tag of every candidate npm has point at the checked-out commit
  *        (HEAD of the current directory) — including versions an earlier run
  *        published but never tagged — and, once the whole set is on npm, the
  *        release tag `v<train version>` too; `--push-tags` pushes the missing
  *        ones. An existing tag at any other commit is refused, naming both.
- *        Before publishing, a version already on npm whose git tag names
+ *        Before staging, a version already on npm whose git tag names
  *        another commit stops the run: a fresh run at a newer commit never
  *        completes an older commit's train. And whenever something is still
- *        to publish, every version npm already has must carry THIS
+ *        to stage, every version npm already has must carry THIS
  *        candidate's staging tag or THIS candidate's bytes (git-tagged or
  *        not, RC or GA): a version from another candidate stops the run
  *        before anything is published. That check is an early, cheap one and
  *        authorises nothing. What authorises promotion and git tags is BYTE
  *        IDENTITY: npm's `dist.integrity` of every candidate on npm, however
- *        it got there (published now, skipped, refused as already
- *        published, or all present), must be the sha512 of this candidate's
- *        own tarball, or nothing is promoted or tagged. A dry run also
- *        refuses on foreign bytes already on npm. A version this run
- *        published that npm does not show yet is asked again for up to
- *        COMVI_PUBLISH_VISIBLE_WAIT_MS after npm accepted it, and an integrity
- *        npm does not show yet is asked again with backoff (npm's reads lag
- *        its writes).
+ *        it got there (approved from this candidate's stage, from another
+ *        candidate's, or published before), must be the sha512 of this
+ *        candidate's own tarball, or nothing is promoted or tagged. An
+ *        integrity npm does not show yet is asked again with backoff (npm's
+ *        reads lag its writes).
  *        Only once npm has the whole set does `--tag` (latest, or next for an
  *        RC) move, and never backwards (a newer version already on the tag
  *        refuses the whole promotion): `npm dist-tag add <name>@<version> <tag>` per package
@@ -79,15 +90,18 @@
  *        whole set>` ONLY when every candidate is on npm under `--tag` and
  *        every tag holds;
  *        otherwise `published=false`, `publishedPackages=[]` and exit 1. A
- *        re-run skips what npm has, reconciles the tags and, when the set is
- *        complete, reports it complete — so the release step can run.
+ *        re-run reconciles the tags and, when the set is complete, reports it
+ *        complete — so the release step can run.
  *
  *   node scripts/publish-candidate.mjs pack    --dir <dir>
  *   node scripts/publish-candidate.mjs verify  --dir <dir>
  *   node scripts/publish-candidate.mjs coverage
- *   node scripts/publish-candidate.mjs publish --dir <dir> --expect-sums <sha256>
+ *   node scripts/publish-candidate.mjs publish --stage --dir <dir> --expect-sums <sha256>
  *                                      [--tag latest|next] [--git-tag]
  *                                      [--push-tags] [--dry-run]
+ *   node scripts/publish-candidate.mjs promote --dir <dir> --expect-sums <sha256>
+ *                                      [--tag latest|next] [--git-tag]
+ *                                      [--push-tags]
  */
 
 import crypto from "node:crypto";
@@ -105,15 +119,18 @@ import {
 import { fileDigest, tarballName } from "./examples-e2e/lib.mjs";
 import { packedManifest } from "./examples-e2e/candidate-registry.mjs";
 
-const COMMANDS = ["pack", "verify", "coverage", "publish"];
+const COMMANDS = ["pack", "verify", "coverage", "publish", "promote"];
 /** The files a candidate directory may hold besides its tarballs. */
 const BOOKKEEPING = new Set(["SHA256SUMS", "pending.json"]);
 
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
   if (!COMMANDS.includes(command)) {
-    throw new Error("usage: publish-candidate.mjs pack|verify|coverage|publish --dir <dir> […]");
+    throw new Error(
+      "usage: publish-candidate.mjs pack|verify|coverage|publish|promote --dir <dir> […]",
+    );
   }
+  const releasing = command === "publish" || command === "promote";
   const options = {
     command,
     dir: null,
@@ -122,6 +139,7 @@ export function parseArgs(argv) {
     gitTag: false,
     pushTags: false,
     dryRun: false,
+    stage: false,
   };
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index];
@@ -131,19 +149,182 @@ export function parseArgs(argv) {
       return next;
     };
     if (arg === "--dir") options.dir = value();
-    else if (arg === "--tag" && command === "publish") options.tag = value();
-    else if (arg === "--expect-sums" && command === "publish") options.expectSums = value();
-    else if (arg === "--git-tag" && command === "publish") options.gitTag = true;
-    else if (arg === "--push-tags" && command === "publish") options.pushTags = true;
+    else if (arg === "--tag" && releasing) options.tag = value();
+    else if (arg === "--expect-sums" && releasing) options.expectSums = value();
+    else if (arg === "--git-tag" && releasing) options.gitTag = true;
+    else if (arg === "--push-tags" && releasing) options.pushTags = true;
     else if (arg === "--dry-run" && command === "publish") options.dryRun = true;
+    else if (arg === "--stage" && command === "publish") options.stage = true;
     else throw new Error(`unknown argument for ${command}: ${arg}`);
   }
   if (!options.dir && command !== "coverage") throw new Error("--dir is required");
   if (!/^[a-z][a-z0-9-]*$/.test(options.tag)) throw new Error(`not a dist-tag: ${options.tag}`);
-  if (command === "publish" && !/^[0-9a-f]{64}$/.test(options.expectSums ?? "")) {
-    throw new Error("publish needs --expect-sums <sha256 of SHA256SUMS>, from the pack job");
+  if (releasing && !/^[0-9a-f]{64}$/.test(options.expectSums ?? "")) {
+    throw new Error(`${command} needs --expect-sums <sha256 of SHA256SUMS>, from the pack job`);
+  }
+  // `npm stage publish` is the only upload: a plain `npm publish` would make
+  // each version public before the owner approved the train.
+  if (command === "publish" && !options.stage) {
+    throw new Error("publish needs --stage: versions are staged on npm, then approved there");
   }
   return options;
+}
+
+/**
+ * What `npm stage publish <tgz> --json` said about the package `name`. npm
+ * prints `{ "<name>": { …, "stageId" } }` on success (accepted flat too), no
+ * stage id on a dry run, and `{ "error": { code, summary, detail } }` on a
+ * failure, on stdout (also looked for on stderr). Returns `{ stageId }`
+ * (null on a dry run) or `{ alreadyStaged: true }`: npm's same-version
+ * conflict (code E409 or EPUBLISHCONFLICT) on a re-run (`rerun`), where an
+ * earlier attempt of this run staged the version. Throws on anything else,
+ * that conflict on a first attempt included: then another run's stage, with
+ * other bytes maybe, holds the version.
+ */
+export function stageOutcome(
+  { status, stdout, stderr },
+  name,
+  { dryRun = false, rerun = false } = {},
+) {
+  const json = (text) => {
+    const start = text.search(/^\{/m);
+    if (start === -1) return null;
+    try {
+      return JSON.parse(text.slice(start));
+    } catch {
+      return null;
+    }
+  };
+  const parsed = json(stdout) ?? json(stderr);
+  const error = parsed?.error;
+  if (status === 0 && !error) {
+    if (dryRun) return { stageId: null };
+    const stageId = parsed?.stageId ?? parsed?.[name]?.stageId;
+    if (typeof stageId !== "string" || stageId === "") {
+      throw new Error(
+        `npm stage publish exited 0 but printed no stage id for ${name} ` +
+          `(find it with \`npm stage list ${name}\`): ${stdout.trim().slice(0, 300)}`,
+      );
+    }
+    return { stageId };
+  }
+  const code = error?.code;
+  const conflict = code === "E409" || code === "EPUBLISHCONFLICT";
+  if (conflict && rerun) return { alreadyStaged: true };
+  const why = error
+    ? [code, error.summary].filter(Boolean).join(" ")
+    : lastLine(stderr || stdout || `exit ${status}`);
+  throw new Error(
+    conflict
+      ? `${why}: npm already holds this version, and this is the run's first attempt, so ` +
+          `another run staged it. Reject that stage on npm (\`npm stage reject <id>\`) or dispatch a new version`
+      : `npm stage publish failed (exit ${status}): ${why}`,
+  );
+}
+
+/**
+ * Ask `isVisible(pkg, readTimeoutMs)` about every package until all are
+ * visible or one deadline, `wait` after the start, has passed: one deadline
+ * for the whole set, so a run with several unapproved packages still ends
+ * (and prints its table) in `wait`, not in `wait` per package. Asked again
+ * every `poll`; each read gets what is left of the wait, but never less than
+ * `read`. Returns a Map of the packages still missing to why: not visible,
+ * or the read's error. `now` and `pause` are the clock (injected in tests).
+ */
+export function awaitVisible(
+  packages,
+  isVisible,
+  { poll, wait, read, now = Date.now, pause = sleep, log = console.log },
+) {
+  const deadline = now() + wait;
+  let missing = new Map(packages.map((pkg) => [pkg, "not visible"]));
+  for (;;) {
+    const left = new Map();
+    for (const pkg of missing.keys()) {
+      try {
+        if (!isVisible(pkg, Math.max(read, deadline - now()))) left.set(pkg, "not visible");
+      } catch (error) {
+        left.set(pkg, `npm view failed: ${lastLine(error.message)}`);
+      }
+    }
+    missing = left;
+    if (missing.size === 0 || now() >= deadline) break;
+    // One line per wait, so a long wait shows in the log that it goes on.
+    log(
+      `waiting for npm to show ${[...missing.keys()].map((pkg) => `${pkg.name}@${pkg.version}`).join(", ")} ` +
+        `(up to ${Math.round((deadline - now()) / 1000)} s more)`,
+    );
+    pause(Math.max(0, Math.min(poll, deadline - now())));
+  }
+  return new Map([...missing].map(([pkg, why]) => [pkg.name, why]));
+}
+
+/**
+ * The step summary of `publish --stage`: one row per candidate (its state,
+ * stage id and expected integrity), then what to do. The approval steps are
+ * given only when every candidate is staged (or already on npm): a partial
+ * stage says what failed and not to approve anything.
+ */
+export function stageSummary(rows, { staging, tag, dryRun }) {
+  const label = {
+    staged: "staged",
+    earlier: "staged by an earlier attempt",
+    public: "already on npm",
+    failed: "FAILED",
+    dry: "dry run, nothing staged",
+  };
+  const lines = [
+    `### Release candidate staged under dist-tag \`${staging}\``,
+    "",
+    "| Package | State | Stage id | Expected integrity |",
+    "| --- | --- | --- | --- |",
+    ...rows.map(
+      (row) =>
+        `| \`${row.name}@${row.version}\` | ${label[row.state]}${row.error ? `: ${row.error.replaceAll("|", "\\|")}` : ""} ` +
+        `| ${row.stageId ? `\`${row.stageId}\`` : "-"} | \`${row.integrity}\` |`,
+    ),
+    "",
+  ];
+  const staged = rows.filter((row) => row.state === "staged" || row.state === "earlier");
+  const failed = rows.filter((row) => row.state === "failed");
+  if (dryRun) {
+    lines.push("Dry run: nothing was staged, and nothing is to approve.");
+  } else if (failed.length > 0) {
+    lines.push(
+      `**Staging is INCOMPLETE: ${failed.length} of ${rows.length} failed. Do not approve anything on npm.**`,
+      "",
+      "Use 'Re-run failed jobs' on this run. The re-run stages what failed and counts what is " +
+        "staged already as staged by an earlier attempt. Nothing here is public.",
+    );
+  } else if (staged.length === 0) {
+    lines.push(
+      `Every candidate is already on npm: nothing to approve there. Approve the \`promote\` job of this run.`,
+    );
+  } else {
+    const ids = (row) =>
+      row.stageId
+        ? `    npm stage approve ${row.stageId}   # ${row.name}@${row.version}`
+        : `    # ${row.name}@${row.version}: stage id in the earlier attempt's summary, or \`npm stage list ${row.name}\``;
+    lines.push(
+      "Nothing is public yet. To release:",
+      "",
+      "1. Optional: check the bytes. `npm stage download <id>` fetches a staged tarball; its " +
+        "sha512 must be the integrity above.",
+      "2. Approve `@comvi/core` first, then the others: on npmjs.com, the package's Staged " +
+        "Packages tab, or with the CLI (2FA):",
+      "",
+      "```",
+      ...staged.map(ids),
+      "```",
+      "",
+      `3. Approve the \`promote\` job of this run. It waits for npm to show every version with ` +
+        `these bytes, then moves \`${tag}\` and removes \`${staging}\`.`,
+      "",
+      "To abandon the release instead: `npm stage reject <id>` for every staged package (2FA). " +
+        `Nothing was public, and \`${tag}\` did not move.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -555,9 +736,9 @@ function distTagsOf(pkg) {
  * lag its writes, so an observation that is not settled yet is asked again a
  * few times, backing off from COMVI_PUBLISH_RECHECK_MS (2 s) and doubling:
  * about 30 s in all. A read that throws (a transient registry error) is asked
- * again the same way; the last attempt's error is rethrown. A version this
- * run's `npm publish` was accepted for is not asked here: npm can take
- * minutes to show one, so visibleAfterPublish waits for it much longer.
+ * again the same way; the last attempt's error is rethrown. Whether a
+ * version is visible at all is not asked here: npm can take minutes to show
+ * an approved version, so `promote` waits for it much longer (awaitVisible).
  */
 function askAgain(read, settled = () => true) {
   const base = msFromEnv("COMVI_PUBLISH_RECHECK_MS", 2000);
@@ -598,7 +779,15 @@ function msFromEnv(name, fallback) {
   return ms;
 }
 
-/** Every wait `publish` uses, read before anything is published. */
+/**
+ * Every wait `promote` uses, read before anything is promoted. npm can take
+ * minutes to show a version (0.6.0's react: about 4 min after npm accepted
+ * it), so every candidate is asked every COMVI_PUBLISH_VISIBLE_POLL_MS (15 s)
+ * until COMVI_PUBLISH_VISIBLE_WAIT_MS (10 min, one deadline for the set). Each
+ * read is killed once it outlasts what is left of the wait, but never sooner
+ * than COMVI_PUBLISH_READ_TIMEOUT_MS (30 s: a healthy `npm view` can take a
+ * few seconds), so a hung `npm view` cannot run on until the job's timeout.
+ */
 function publishWaits() {
   msFromEnv("COMVI_PUBLISH_RECHECK_MS", 2000);
   return {
@@ -606,36 +795,6 @@ function publishWaits() {
     wait: msFromEnv("COMVI_PUBLISH_VISIBLE_WAIT_MS", 600_000),
     read: msFromEnv("COMVI_PUBLISH_READ_TIMEOUT_MS", 30_000),
   };
-}
-
-/**
- * Whether a version this run's `npm publish` was accepted for is visible.
- * npm can take minutes to show an accepted version (0.6.0's react: about
- * 4 min after `+ @comvi/react@0.6.0`), so it is asked every
- * COMVI_PUBLISH_VISIBLE_POLL_MS (15 s) until COMVI_PUBLISH_VISIBLE_WAIT_MS
- * (10 min) after npm accepted it, then counts as missing. A read that throws
- * is asked again the same way; past the deadline its error is rethrown. Each
- * read is killed once it outlasts what is left of the wait, but never sooner
- * than COMVI_PUBLISH_READ_TIMEOUT_MS (30 s: a healthy `npm view` can take a
- * few seconds), so a hung `npm view` cannot run on until the job's timeout.
- */
-function visibleAfterPublish(pkg, acceptedAt, { poll, wait, read }) {
-  const deadline = acceptedAt + wait;
-  for (;;) {
-    try {
-      if (!notOnNpm(pkg, Math.max(read, deadline - Date.now()))) return true;
-      if (Date.now() >= deadline) return false;
-    } catch (error) {
-      if (Date.now() >= deadline) throw error;
-    }
-    // One line per wait, so a long wait shows in the log that it goes on.
-    console.log(
-      `waiting for npm to show ${pkg.name}@${pkg.version} (accepted ` +
-        `${Math.round((Date.now() - acceptedAt) / 1000)} s ago; up to ` +
-        `${Math.round((deadline - Date.now()) / 1000)} s more)`,
-    );
-    sleep(Math.max(0, Math.min(poll, deadline - Date.now())));
-  }
 }
 
 /**
@@ -774,8 +933,13 @@ function coverage() {
   return browserCoverage(testedPackages(reports), reports, true);
 }
 
-function publish(options) {
-  const timing = publishWaits();
+/**
+ * What `publish` and `promote` share: the verified candidate (each with the
+ * integrity of its pinned bytes), git in the release checkout (the current
+ * directory, whose HEAD every tag must name), and with `--git-tag` the
+ * release tag and HEAD.
+ */
+function releaseContext(options) {
   const dir = path.resolve(REPO_ROOT, options.dir);
   const recorded = assertVerifiedCandidate(dir, options.expectSums);
   // The integrity of each tarball is taken from the bytes SHA256SUMS pins.
@@ -783,12 +947,9 @@ function publish(options) {
     ...pkg,
     integrity: tarballIntegrity(pkg.tarball),
   }));
-  // Git and the changeset config are read from the release checkout (the
-  // current directory), whose HEAD is the commit every tag must name.
   const checkout = process.cwd();
   const git = (args) => sh("git", args, { capture: true, cwd: checkout });
   const tagging = options.gitTag && !options.dryRun;
-  const staging = stagingTag(options.expectSums);
   let releaseTag = null;
   let head = null;
   if (tagging) {
@@ -800,9 +961,23 @@ function publish(options) {
     if (!/^[0-9a-f]{40,64}$/.test(head))
       throw new Error("cannot read HEAD of the release checkout");
   }
+  return { candidates, git, tagging, staging: stagingTag(options.expectSums), releaseTag, head };
+}
 
-  // A re-run after a partial failure: what made it to npm is skipped here and
-  // reconciled (tagged) below like everything else.
+/** Append to the job's step summary (outside CI: nowhere). */
+function stepSummary(text) {
+  if (process.env.GITHUB_STEP_SUMMARY)
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+}
+
+function publish(options) {
+  // `promote`'s waits too: a typo fails the stage job, not the promotion.
+  publishWaits();
+  const { candidates, git, tagging, staging, head } = releaseContext(options);
+
+  // A re-run after a partial failure: what npm already shows is skipped here.
+  // A staged version is not shown: it is staged again, and npm's conflict
+  // tells a re-run that an earlier attempt staged it.
   const pending = candidates.filter((pkg) => notOnNpm(pkg));
   const skipped = candidates.filter((pkg) => !pending.includes(pkg));
   if (skipped.length > 0) {
@@ -812,8 +987,8 @@ function publish(options) {
   }
 
   // One train, one commit: a version already on npm must have been tagged at
-  // THIS commit. A fresh run at a newer commit after a partial publish would
-  // otherwise publish the rest from different sources and promote the mix.
+  // THIS commit. A fresh run at a newer commit after a partial release would
+  // otherwise stage the rest from different sources and promote the mix.
   if (tagging && skipped.length > 0) {
     try {
       const plan = inspectTags(
@@ -821,7 +996,7 @@ function publish(options) {
         { head, push: options.pushTags, git },
       );
       // A fresh run (attempt 1) never owns an untagged version on npm: only a
-      // re-run of the run that published it may reconcile its tag. Outside CI
+      // re-run of the run that released it may reconcile its tag. Outside CI
       // the variable is unset and the guard is off.
       if (process.env.GITHUB_RUN_ATTEMPT === "1") {
         const untagged = plan.find(({ local, remote }) => local === null && remote === null);
@@ -833,22 +1008,20 @@ function publish(options) {
         }
       }
     } catch (error) {
-      output({ published: "false", publishedPackages: "[]" });
       console.error(
-        `nothing was published or promoted: the versions already on npm belong to another ` +
+        `nothing was staged or promoted: the versions already on npm belong to another ` +
           `commit's run, and this candidate must not complete their train.\n${error.message}`,
       );
       return 1;
     }
   }
 
-  // One train, one candidate, checked early: before this run publishes
+  // One train, one candidate, checked early: before this run stages
   // anything, every version npm already has must carry THIS candidate's
   // staging tag (which a partial train keeps until it is promoted) or, when
   // the tag is gone, THIS candidate's bytes. A git tag proves the commit, not
-  // the bytes, and the RC job sets no git tags at all. Passing here
-  // authorises nothing: the byte-identity check after publishing decides,
-  // for every candidate, including the all-present case this one skips.
+  // the bytes, and the RC jobs set no git tags at all. Passing here
+  // authorises nothing: `promote` checks the bytes of every candidate.
   if (pending.length > 0 && skipped.length > 0) {
     let foreign;
     try {
@@ -868,19 +1041,17 @@ function publish(options) {
       });
     } catch (error) {
       // Not knowing is not "foreign": the recovery is to ask npm again.
-      output({ published: "false", publishedPackages: "[]" });
       console.error(
-        `nothing was published or promoted: could not read npm, re-run this job.\n` +
+        `nothing was staged or promoted: could not read npm, re-run this job.\n` +
           lastLine(error.message),
       );
       return 1;
     }
     if (foreign.length > 0) {
-      output({ published: "false", publishedPackages: "[]" });
       console.error(
-        `nothing was published or promoted: this candidate (${staging}) must not complete ` +
+        `nothing was staged or promoted: this candidate (${staging}) must not complete ` +
           `a train another candidate started.\n${foreign.join("\n")}\n` +
-          `Finish that train with 'Re-run failed jobs' on the run that published it, ` +
+          `Finish that train with 'Re-run failed jobs' on the run that staged it, ` +
           `or dispatch a new version.`,
       );
       return 1;
@@ -895,42 +1066,66 @@ function publish(options) {
       if (Object.keys(distTagsOf(pkg)).length === 0) {
         console.warn(
           `warning: ${pkg.name} has no dist-tags on npm, so npm will put its first-ever ` +
-            `version on \`latest\` at publish, ahead of the rest of the train`,
+            `version on \`latest\` at approval, ahead of the rest of the train`,
         );
       }
     }
   }
 
-  const acceptedAt = new Map();
-  const { published, failed } = publishAll(pending, (pkg) => {
-    // The staging tag keeps `latest`/`next` still until the whole set is on
-    // npm (except for a first-ever version: see the warning above).
-    const args = ["publish", pkg.tarball, "--access", "public", "--tag", staging];
+  // Attempt 1 owns no stage: a conflict there is another run's, and fails.
+  const rerun = Number(process.env.GITHUB_RUN_ATTEMPT) > 1;
+  const outcomes = new Map();
+  const { failed } = publishAll(pending, (pkg) => {
+    // The staging tag is the stage's own, applied at approval: `latest` and
+    // `next` stay still until `promote` finds the whole set on npm.
+    const args = [
+      "stage",
+      "publish",
+      pkg.tarball,
+      "--access",
+      "public",
+      "--tag",
+      staging,
+      "--json",
+    ];
     if (options.dryRun) args.push("--dry-run");
-    console.log(`publishing ${pkg.file} (sha256 ${fileDigest(pkg.tarball)})`);
-    sh("npm", args);
-    acceptedAt.set(pkg.name, Date.now());
+    console.log(`staging ${pkg.file} (sha256 ${fileDigest(pkg.tarball)})`);
+    const result = sh("npm", args, { capture: true });
+    process.stderr.write(result.stderr);
+    outcomes.set(pkg.name, stageOutcome(result, pkg.name, { dryRun: options.dryRun, rerun }));
   });
 
-  // The transaction: what npm has NOW, for every candidate. A dry run
-  // publishes nothing, so there a successful `--dry-run` counts.
   const rows = candidates.map((pkg) => {
     const failure = failed.find((entry) => entry.name === pkg.name);
-    let onNpm;
-    let note = skipped.includes(pkg)
-      ? "already on npm before this run"
-      : failure
-        ? `npm publish failed: ${failure.error}`
-        : options.dryRun
-          ? "published (dry run)"
-          : "published by this run";
+    const outcome = outcomes.get(pkg.name);
+    const row = { name: pkg.name, version: pkg.version, integrity: pkg.integrity };
+    if (skipped.includes(pkg)) return { ...row, state: "public" };
+    if (failure) return { ...row, state: "failed", error: failure.error.split("\n")[0] };
+    if (options.dryRun) return { ...row, state: "dry" };
+    if (outcome.alreadyStaged) return { ...row, state: "earlier" };
+    return { ...row, state: "staged", stageId: outcome.stageId };
+  });
+  const summary = stageSummary(rows, { staging, tag: options.tag, dryRun: options.dryRun });
+  console.log(summary);
+  stepSummary(summary);
+  return failed.length === 0 ? 0 : 1;
+}
+
+function promote(options) {
+  const timing = publishWaits();
+  const { candidates, git, tagging, staging, releaseTag, head } = releaseContext(options);
+
+  // Nothing is uploaded here: the owner approved the stages on npm, and npm
+  // shows an approved version after a lag. Every candidate is expected, so
+  // all of them are asked, against one deadline.
+  const missing = awaitVisible(candidates, (pkg, timeoutMs) => !notOnNpm(pkg, timeoutMs), timing);
+
+  // The transaction: what npm has NOW, for every candidate.
+  const rows = candidates.map((pkg) => {
+    let onNpm = !missing.has(pkg.name);
+    let note = onNpm ? "visible" : `${missing.get(pkg.name)}: approve its stage on npm`;
     let distTags = {};
     try {
-      onNpm = options.dryRun
-        ? published.includes(pkg) || !notOnNpm(pkg)
-        : published.includes(pkg)
-          ? visibleAfterPublish(pkg, acceptedAt.get(pkg.name), timing)
-          : !notOnNpm(pkg);
       if (onNpm) distTags = distTagsOf(pkg);
     } catch (error) {
       onNpm = false;
@@ -942,32 +1137,30 @@ function publish(options) {
   const complete = present.length === candidates.length;
 
   // Byte identity, the invariant that authorises promotion and git tags:
-  // every candidate npm has must hold this candidate's bytes, whatever this
-  // run did about it. A stale 404 can send a version another candidate
-  // published to `npm publish`, which then fails because it exists; a run can
-  // find every version present from another candidate. Neither may promote.
-  // A dry run's own "publishes" are not on npm, so they are not compared;
-  // what npm already has is, so a dry run refuses on foreign bytes too.
-  const unverified = present
-    .filter((row) => !(options.dryRun && published.some((pkg) => pkg.name === row.name)))
-    .flatMap((row) => {
-      let found = null;
-      let seen = "none";
-      try {
-        found = registryIntegrity(row);
-        if (found !== null) seen = found;
-      } catch (error) {
-        seen = `none (${lastLine(error.message)})`;
-      }
-      return found === row.integrity
-        ? []
-        : [
-            {
-              differs: found !== null,
-              line: `  ${row.name}@${row.version}: expected ${row.integrity}, found ${seen}`,
-            },
-          ];
-    });
+  // every candidate npm has must hold this candidate's bytes. The owner could
+  // approve another candidate's stage of the same version, or a version can
+  // come from an older release; neither may promote.
+  const unverified = present.flatMap((row) => {
+    let found = null;
+    let seen = "none";
+    try {
+      found = registryIntegrity(row);
+      if (found !== null) seen = found;
+    } catch (error) {
+      seen = `none (${lastLine(error.message)})`;
+    }
+    if (found === row.integrity) {
+      row.note += ", bytes match";
+      return [];
+    }
+    row.note += found === null ? ", integrity not shown" : ", BYTES DIFFER";
+    return [
+      {
+        differs: found !== null,
+        line: `  ${row.name}@${row.version}: expected ${row.integrity}, found ${seen}`,
+      },
+    ];
+  });
   if (unverified.length > 0) {
     output({ published: "false", publishedPackages: "[]" });
     console.log(`release candidate (staged as ${staging})\n${statusTable(rows, options.tag)}`);
@@ -978,13 +1171,27 @@ function publish(options) {
       unverified.some((entry) => entry.differs)
         ? `refusing to promote or tag anything: npm does not hold this candidate's bytes (${staging}).\n` +
             `${lines}\n` +
-            "A version on npm can never be replaced. If one other run published all of these, finish " +
+            "A version on npm can never be replaced. If one other run staged all of these, finish " +
             "its train with 'Re-run failed jobs' on that run; if they mix candidates, no run can " +
             "finish them: dispatch a new version."
         : `could not verify this candidate's bytes on npm (${staging}):\n${lines}\n` +
             "npm does not show the integrity yet. Re-run this job; nothing was promoted or tagged.",
     );
     return 1;
+  }
+
+  // Provenance is made when the stage is uploaded; npm does not document
+  // whether it keeps it through approval. Its absence is reported, not fatal:
+  // the bytes are verified above.
+  for (const row of present) {
+    const view = sh("npm", ["view", `${row.name}@${row.version}`, "dist.attestations", "--json"], {
+      capture: true,
+    });
+    if (view.status !== 0 || view.stdout.trim() === "") {
+      console.warn(
+        `warning: npm shows no provenance attestation for ${row.name}@${row.version} (dist.attestations)`,
+      );
+    }
   }
 
   // Promotion: `--tag` moves only for a complete train, package by package,
@@ -1012,11 +1219,6 @@ function publish(options) {
   }
   if (complete && backwards.length === 0) {
     for (const row of rows.filter((entry) => !entry.onTag)) {
-      if (options.dryRun) {
-        row.onTag = true;
-        row.note += `; would move ${options.tag}`;
-        continue;
-      }
       const add = sh("npm", ["dist-tag", "add", `${row.name}@${row.version}`, options.tag], {
         capture: true,
       });
@@ -1025,7 +1227,7 @@ function publish(options) {
         ? `; ${options.tag} moved`
         : `; npm dist-tag add failed: ${(add.stderr || add.stdout).trim().split("\n")[0]}`;
     }
-    if (rows.every((row) => row.onTag) && !options.dryRun) {
+    if (rows.every((row) => row.onTag)) {
       // Every staging tag that names the promoted version goes: this
       // candidate's, and an older candidate's with the same bytes that a
       // fresh-run recovery completed.
@@ -1057,8 +1259,6 @@ function publish(options) {
     } catch (error) {
       tagError = error.message;
     }
-  } else {
-    for (const pkg of published) console.log(`New tag: ${pkg.name}@${pkg.version}`);
   }
 
   const done = complete && promoted && tagError === null;
@@ -1071,9 +1271,9 @@ function publish(options) {
   if (tagError !== null) console.error(`tags not reconciled: ${tagError}`);
   if (!complete) {
     console.error(
-      `the release is INCOMPLETE: ${candidates.length - present.length} candidate(s) MISSING on npm. ` +
-        "Re-run this job: what npm has is skipped and tagged, the rest is published, and the " +
-        "GitHub Release is created only once every candidate is on npm.",
+      `the release is INCOMPLETE: ${candidates.length - present.length} candidate(s) not visible on npm, ` +
+        `and \`${options.tag}\` did not move. Approve their stages on npm (@comvi/core first), then ` +
+        "use 'Re-run failed jobs' on this run. Re-running all jobs packs new bytes that match no stage.",
     );
   } else if (!promoted && backwards.length === 0) {
     console.error(
@@ -1087,7 +1287,7 @@ function publish(options) {
 if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    process.exitCode = { pack, verify, coverage, publish }[options.command](options);
+    process.exitCode = { pack, verify, coverage, publish, promote }[options.command](options);
   } catch (error) {
     console.error(`publish-candidate: ${error.message}`);
     process.exitCode = 1;

@@ -11,8 +11,10 @@
  * parser. The guard's own shell is executed, so its verdict is tested and not
  * only its presence.
  *
- * The GA `publish` job is pinned the same way: its steps, and that it asks
- * jsDelivr to purge nothing.
+ * The GA `promote` job is pinned the same way: its steps, and that it asks
+ * jsDelivr to purge nothing. So is the staged release: each path stages on
+ * npm in one job and promotes in another, both behind the `npm-publish`
+ * environment's approval.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -80,12 +82,14 @@ test("the workflow has the jobs this file reasons about", () => {
       "ci-green",
       "rc-pack",
       "rc-verify",
-      "rc-publish",
+      "rc-stage",
+      "rc-promote",
       GUARD,
       "version",
       "pack",
       "verify",
-      "publish",
+      "stage",
+      "promote",
     ],
   );
 });
@@ -119,7 +123,7 @@ test("the GA guard runs on every event except a dispatch that sets rc", () => {
   );
 });
 
-for (const name of ["version", "pack", "verify", "publish"]) {
+for (const name of ["version", "pack", "verify", "stage", "promote"]) {
   test(`GA job \`${name}\` waits for the guard, so a refused ref skips it`, () => {
     assert.equal(
       ancestry(jobs, name).has(GUARD),
@@ -136,7 +140,7 @@ test("every job that is not behind the GA guard is behind rc-pack, which needs t
   );
   assert.match(jobs.get("ci-green").text, /permissions:\n {6}actions: read\n {6}contents: read\n/);
 
-  assert.deepEqual(unguarded, ["rc-pack", "rc-verify", "rc-publish"]);
+  assert.deepEqual(unguarded, ["rc-pack", "rc-verify", "rc-stage", "rc-promote"]);
   assert.deepEqual(
     unguarded.filter((name) => !ancestry(jobs, name).has(RC_ROOT)),
     [],
@@ -148,19 +152,22 @@ test("every job that is not behind the GA guard is behind rc-pack, which needs t
 });
 
 test("the RC jobs do not wait for the GA guard: the rehearsal runs from any ref", () => {
-  const behindGuard = ["rc-pack", "rc-verify", "rc-publish"].filter((name) =>
+  const behindGuard = ["rc-pack", "rc-verify", "rc-stage", "rc-promote"].filter((name) =>
     ancestry(jobs, name).has(GUARD),
   );
 
   assert.deepEqual(behindGuard, []);
 });
 
-test("the job that publishes under `latest` also names main in its own condition", () => {
+test("the jobs that stage and promote under `latest` also name main in their own condition", () => {
   const latest = [...jobs.values()].filter((job) => /--tag latest\b/.test(job.text));
 
   assert.deepEqual(
     latest.map((job) => [job.name, job.if]),
-    [["publish", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"]],
+    [
+      ["stage", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"],
+      ["promote", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"],
+    ],
   );
 });
 
@@ -191,15 +198,15 @@ test("the release workflow sends no request to jsDelivr's purge API", () => {
   assert.deepEqual(workflow.match(/purge\.jsdelivr\.net\S*/g) ?? [], []);
 });
 
-test("the GA publish job goes from the publish straight to the GitHub Release", () => {
+test("the GA promote job goes from the promotion straight to the GitHub Release", () => {
   assert.deepEqual(
-    readSteps(jobs.get("publish")).map((step) => step.name),
+    readSteps(jobs.get("promote")).map((step) => step.name),
     [
       "Checkout",
       "Setup Node.js",
       "Ensure npm 11.21.0+ for OIDC trusted publishing and dist-tags",
       "Download the candidate (from pack)",
-      "Publish the verified tarballs",
+      "Promote the approved versions to latest",
       "Create combined GitHub Release",
     ],
   );
@@ -243,8 +250,8 @@ test("the GA pack job checks the release notes on a release commit, before it in
   assert.equal(names.indexOf(NOTES_STEP) < names.indexOf("Pack the candidate"), true);
 });
 
-test("the job that publishes waits for the job that checks the notes", () => {
-  assert.equal(ancestry(jobs, "publish").has("pack"), true);
+test("the jobs that stage and promote wait for the job that checks the notes", () => {
+  for (const name of ["stage", "promote"]) assert.equal(ancestry(jobs, name).has("pack"), true);
 });
 
 // The GA `version` job: changesets/action opens the release PR through
@@ -310,9 +317,9 @@ test("the release PR step passes its token as the github-token input, not as env
   assert.doesNotMatch(step.text, /^ {10}GITHUB_TOKEN:/m);
 });
 
-test("both publishing jobs wait for a green CI run of the SAME commit (release review R)", () => {
+test("every job that stages or promotes waits for a green CI run of the SAME commit (release review R)", () => {
   const jobs = readJobs(workflow);
-  for (const name of ["publish", "rc-publish"])
+  for (const name of ["stage", "promote", "rc-stage", "rc-promote"])
     assert.ok(ancestry(jobs, name).has("ci-green"), `${name} does not wait for ci-green`);
   const gate = jobs.get("ci-green");
   assert.ok(gate, "no ci-green job");
@@ -324,7 +331,7 @@ test("both publishing jobs wait for a green CI run of the SAME commit (release r
   assert.match(gate.text, /exit 1/);
 });
 
-test("both jobs that hold npm's OIDC token run in the npm-publish environment, and no other job does", () => {
+test("the jobs that hold npm's OIDC token run in the npm-publish environment, and no other job does", () => {
   const jobs = [...workflow.matchAll(/^ {2}([a-z-]+):\n((?: {4}.*\n|\n)+)/gm)].map(
     ([, name, body]) => ({
       name,
@@ -333,13 +340,122 @@ test("both jobs that hold npm's OIDC token run in the npm-publish environment, a
     }),
   );
   const holders = jobs.filter((job) => job.idToken).map((job) => job.name);
-  assert.deepEqual(holders.sort(), ["publish", "rc-publish"]);
+  assert.deepEqual(holders.sort(), ["promote", "rc-promote", "rc-stage", "stage"]);
   for (const job of jobs)
     assert.equal(
       job.environment,
       job.idToken ? "npm-publish" : undefined,
       `${job.name}: environment ${job.environment}`,
     );
+});
+
+// ---------------------------------------------------------------------------
+// Staged publishing. Each path stages on npm in one job (nothing becomes
+// public until the owner approves each stage on npm) and promotes in a second
+// job of the same environment, whose approval means "I approved the stages".
+// ---------------------------------------------------------------------------
+
+const PATHS = [
+  { stage: "rc-stage", promote: "rc-promote", pack: "rc-pack", verify: "rc-verify", tag: "next" },
+  { stage: "stage", promote: "promote", pack: "pack", verify: "verify", tag: "latest" },
+];
+
+/** A job's `permissions:` block as `{ scope: level }`. */
+function permissionsOf(name) {
+  const block =
+    /^ {4}permissions:\n((?: {6}[\w-]+: \w+\n)+)/m.exec(jobs.get(name)?.text + "\n")?.[1] ?? "";
+  return Object.fromEntries(
+    [...block.matchAll(/^ {6}([\w-]+): (\w+)$/gm)].map(([, k, v]) => [k, v]),
+  );
+}
+
+/** A job-level `key: value` line. */
+const jobField = (name, key) =>
+  new RegExp(`^ {4}${key}: (.+)$`, "m").exec(jobs.get(name)?.text ?? "")?.[1];
+
+for (const { stage, promote, pack, verify, tag } of PATHS) {
+  test(`${stage} → ${promote}: the job graph, the environment, the conditions`, () => {
+    assert.deepEqual(jobs.get(stage).needs, [pack, verify, "ci-green"]);
+    assert.deepEqual(jobs.get(promote).needs, [pack, stage]);
+    for (const name of [stage, promote]) assert.equal(jobField(name, "environment"), "npm-publish");
+    // Nothing to release (pending false): neither runs, so promote never waits for an approval in vain.
+    const pending = `needs.${pack}.outputs.pending == 'true'`;
+    const expected = tag === "latest" ? `${pending} && github.ref == 'refs/heads/main'` : pending;
+    assert.equal(jobs.get(stage).if, expected);
+    assert.equal(jobs.get(promote).if, expected);
+  });
+
+  test(`${stage} → ${promote}: the least permissions; only the GA promote job may write (tags, GitHub Release)`, () => {
+    assert.deepEqual(permissionsOf(stage), { contents: "read", "id-token": "write" });
+    assert.deepEqual(permissionsOf(promote), {
+      contents: tag === "latest" ? "write" : "read",
+      "id-token": "write",
+    });
+  });
+
+  test(`${stage} → ${promote}: stage runs \`publish --stage\`, promote runs \`promote\` with a 20-minute bound`, () => {
+    const sums = `--dir release-candidate --expect-sums "$SUMS" --tag ${tag}`;
+    const git = tag === "latest" ? " --git-tag --push-tags" : "";
+    assert.match(
+      jobs.get(stage).text,
+      new RegExp(
+        `^ {8}run: node scripts/publish-candidate\\.mjs publish --stage ${sums.replace(/[$"]/g, "\\$&")}${git}$`,
+        "m",
+      ),
+    );
+    assert.match(
+      jobs.get(promote).text,
+      new RegExp(
+        `^ {8}run: node scripts/publish-candidate\\.mjs promote ${sums.replace(/[$"]/g, "\\$&")}${git}$`,
+        "m",
+      ),
+    );
+    assert.equal(jobField(promote, "timeout-minutes"), "20");
+    for (const name of [stage, promote]) {
+      assert.match(
+        jobs.get(name).text,
+        new RegExp(`SUMS: \\$\\{\\{ needs\\.${pack}\\.outputs\\.sums \\}\\}`),
+      );
+      // npm 11.15.0 is the first with `npm stage`; 11.21.0 the first whose OIDC token covers dist-tag.
+      assert.match(jobs.get(name).text, /^ {8}run: npm install -g npm@11\.21\.0$/m);
+    }
+  });
+}
+
+test("no job publishes without staging: every publish-candidate publish has --stage, and no job runs npm publish", () => {
+  const calls = [...workflow.matchAll(/publish-candidate\.mjs publish\b.*$/gm)].map(
+    ([line]) => line,
+  );
+  assert.equal(calls.length, 2);
+  for (const line of calls) assert.match(line, /publish --stage /);
+  assert.doesNotMatch(workflow, /\bnpm publish\b|pnpm publish|changeset publish/);
+});
+
+test("the GitHub Release is created by the GA promote job, after a complete promotion", () => {
+  const step = readSteps(jobs.get("promote")).find(
+    (s) => s.name === "Create combined GitHub Release",
+  );
+  assert.match(step.text, /^ {8}if: steps\.publish\.outputs\.published == 'true'$/m);
+  assert.match(
+    readSteps(jobs.get("promote")).find((s) => s.name === "Promote the approved versions to latest")
+      .text,
+    /^ {8}id: publish$/m,
+  );
+  assert.equal(
+    readSteps(jobs.get("stage")).some((s) => /GitHub Release/.test(s.name)),
+    false,
+  );
+});
+
+test("concurrency: one group per ref and per path (GA, or that rc number), never cancelled", () => {
+  // A promote job waiting for its approval holds its own group only, so a
+  // dispatch of another rc number is not queued behind it. `inputs.rc` exists
+  // on workflow_dispatch only; a push is the GA path.
+  assert.match(workflow, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}rc:\n/m);
+  assert.match(
+    workflow,
+    /^concurrency:\n {2}group: release-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.rc \|\| 'ga' \}\}\n {2}cancel-in-progress: false\n/m,
+  );
 });
 
 // ---------------------------------------------------------------------------

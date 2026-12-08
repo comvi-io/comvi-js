@@ -62,19 +62,24 @@ that path today.
       `scripts/version-matrix/cases.mjs`). Its "latest" moves without a commit of ours, so a
       green run of an earlier commit proves nothing about this one.
 - [ ] `node scripts/perf.mjs --compare-ref <last release ref>` (a timing bench: read, not gated).
-- [ ] **Both publishing jobs run in the GitHub environment `npm-publish`.** Its rules: it runs
-      from `main` and `release/*` only, the owner approves every run in the Actions UI before the
-      job starts, and administrators cannot bypass it. On npmjs.com every one of the 10 published
+- [ ] **The four jobs that stage and promote (`rc-stage`, `rc-promote`, `stage`, `promote`) run
+      in the GitHub environment `npm-publish`.** Its rules: it runs
+      from `main` and `release/*` only, the owner approves every job in the Actions UI before it
+      starts, and administrators cannot bypass it. On npmjs.com every one of the 10 published
       packages' trusted publisher names the same environment (**Environment name**:
       `npm-publish`), so npm refuses a token from any run outside it: a changed `release.yml`
       dispatched from another branch publishes nothing. A release candidate is therefore
       dispatched from `main` or a `release/*` branch. Tags are protected by a ruleset of their
       own: they can be created, not moved or deleted.
 - [ ] On npmjs.com, every one of the 10 published packages' trusted publisher (this repository,
-      `release.yml`) has **Allow npm dist-tag** enabled. It is off by default, and without it the
-      promotion step cannot move `latest` or `next`: the run then ends with everything on npm
-      under the staging tag only and exits 1. The workflow installs npm 11.21.0, the first npm 11
-      whose OIDC token covers `npm dist-tag`. **Verify both facts against
+      `release.yml`) allows two actions: **`npm stage publish`** and **`npm dist-tag`**. A trusted
+      publisher created before 2026-05-20 allows only `npm publish`. Without `npm stage publish`
+      the stage job fails for that package. Without `npm dist-tag` the promote job cannot move
+      `latest` or `next`: the run then ends with everything on npm under the staging tag only and
+      exits 1. `npm publish` itself is not used and can be turned off. The workflow installs
+      npm 11.21.0: `npm stage` needs 11.15.0 or later, and 11.21.0 is the first npm 11 whose OIDC
+      token covers `npm dist-tag`. Approving or rejecting a stage needs a maintainer account with
+      2FA; CI cannot do it. **Verify both facts against
       [docs.npmjs.com/trusted-publishers](https://docs.npmjs.com/trusted-publishers) before GA**:
       they were read there on 2026-10-04 and nothing in CI exercises them. A release candidate
       (section 2) uses the same staging-and-promotion code with `next`, so a published candidate
@@ -129,7 +134,7 @@ dist-tag `next`. The cycle:
    only what the release commit writes: versions and peer ranges in `package.json`, and
    `CHANGELOG.md`. Then section 3.
 
-The candidate is cut by three jobs, and none holds more than it needs:
+The candidate is cut by four jobs, and none holds more than it needs:
 
 1. `rc-pack` (read-only) rewrites versions in its own working tree only (`scripts/rc-version.mjs`),
    builds after the rewrite so the inlined runtime version matches what npm receives, asserts that
@@ -139,22 +144,25 @@ The candidate is cut by three jobs, and none holds more than it needs:
 2. `rc-verify` (read-only, no npm token, writes no outputs) downloads those tarballs and runs
    `examples:e2e` in both modes against them (`--tarballs`). It installs third-party packages, so it
    is treated as untrusted: it can stop a publish, never shape one.
-3. `rc-publish` holds the OIDC token, installs and builds nothing, downloads `rc-pack`'s artifact,
+3. `rc-stage` holds the OIDC token, installs and builds nothing, downloads `rc-pack`'s artifact,
    checks `SHA256SUMS` against `rc-pack`'s digest and the directory against `SHA256SUMS` (any file
    not listed is refused), reads each tarball's name and version from its own `package.json`, and
-   publishes those files with `npm publish <tgz>`. It uses the same two phases as GA: the files are
-   published under the candidate's staging dist-tag, and `next` moves only once npm has the whole
-   set. The difference is that npm keeps every version it accepted, so after a partial candidate
-   some versions exist under the staging tag only. Use "Re-run failed jobs" on `rc-publish` to
-   finish it, or dispatch the next rc number. Do not dispatch the same rc number again: the new
-   dispatch packs a new candidate with a new staging tag, and `rc-publish` refuses it, promoting
-   nothing, because the versions already on npm hold the first candidate's bytes, not the new
-   one's. The RC candidate artifact is kept for 30 days, the same as GA's, so "Re-run failed jobs"
-   can download it for as long as GitHub allows the re-run.
+   stages those files with `npm stage publish <tgz>` under the candidate's staging dist-tag.
+   Nothing is public yet.
+4. You approve the stages on npm, `@comvi/core` first, then `rc-promote`. It uploads nothing,
+   waits for npm to show the whole set with the candidate's bytes, and moves `next`. This is the
+   same flow as GA: see "Two approvals" in section 3.
+
+npm keeps every version it published, so after a partial approval some versions exist under the
+staging tag only. Finish it with "Re-run failed jobs", or reject the stages and dispatch the next rc
+number. Do not dispatch the same rc number again: the new dispatch packs a new candidate with
+other bytes, and its stage or promote refuses it, because npm already holds the first candidate's
+stages or versions. The RC candidate artifact is kept for 30 days, the same as GA's, so "Re-run
+failed jobs" can download it for as long as GitHub allows the re-run.
 
 A dispatch that leaves `rc` empty is the GA path, and it is refused on every ref except `main`: the
-`ga-guard` job fails with the ref it was given, and `version`, `pack`, `verify` and `publish` are
-skipped. So a candidate dispatched from a release branch with the input forgotten publishes nothing.
+`ga-guard` job fails with the ref it was given, and `version`, `pack`, `verify`, `stage` and
+`promote` are skipped. So a candidate dispatched from a release branch with the input forgotten publishes nothing.
 
 ## 3. The cut
 
@@ -169,66 +177,70 @@ skipped. So a candidate dispatched from a release branch with the input forgotte
 - [ ] The release PR needs a green `CI` run on its own commit before it is merged. The PR is
       opened with `GITHUB_TOKEN`, and GitHub starts no workflow for events that token causes, so
       `CI` does not run on it by itself: close the PR and reopen it. The local equivalent is
-      `pnpm test:release` (section 1). `release.yml`'s `publish` and `rc-publish` also wait for
-      it: their `ci-green` job passes only when a `ci.yml` run on the released commit succeeded.
-- [ ] Merging the release PR publishes through the `pack`, `verify` and `publish` jobs: the same
-      three-job chain as a release candidate, with `--tag latest` and git tags pushed for each published
-      package. A red `examples:e2e` on the candidate stops the publish before anything reaches npm;
-      its diagnostics are the `release-ga-examples-e2e` artifact.
-- [ ] **The candidate is one transaction.** Every tarball is published under a staging dist-tag
-      of the candidate, `release-<first 12 hex of the SHA256SUMS digest>`, never directly under
-      `latest`. A failed `npm publish` does not stop the others. After the attempts the job asks npm
-      about every tarball in `SHA256SUMS` and logs a table: `on npm` or `MISSING`, and `on latest`
-      or `NOT on latest`, per package. Only when the whole set is on npm does it move `latest`,
-      with `npm dist-tag add` for each package not already there, and then remove every `release-*`
-      dist-tag that names the promoted version.
-      Each version npm has gets its git tag at the checked-out release commit. Only when every
-      package is on `latest` does the job also push `v<version>` at that same commit and report
-      `published=true` with the full set. Otherwise it reports `published=false`, exits 1, and no
-      GitHub Release is created. A partial train is on npm only under the staging tag, so
-      `npm i @comvi/<pkg>` keeps resolving to the previous release.
-- [ ] **To finish a partial or failed publish,** use "Re-run failed jobs" on the `publish` job. Do
-      not start a fresh workflow run. Once every version is on npm, a fresh run's `pack` finds
-      nothing pending and stops. After a partial publish it packs a new candidate from the current
-      commit, and the `publish` step refuses it before publishing or promoting anything when the
-      versions already on npm are tagged at the older commit, or when they hold neither the new
-      candidate's staging tag nor its bytes (see below). The re-run
-      skips what npm has, publishes the rest, moves `latest` for every package not yet on it
-      (including after a crash between publishing and promotion), and pushes any missing tag,
-      including the tag of a version an earlier run published but never tagged. **The candidate's
-      bytes are its identity.** Before it moves `latest` or `next`, and before it creates or pushes
-      any git tag, the job compares npm's `dist.integrity` of every candidate on npm with the
-      sha512 of the candidate's own tarball, whether this run published the version, skipped it,
-      had its `npm publish` refused because the version exists, or found the whole set already on
-      npm. Any mismatch, or an integrity npm does not show, refuses everything: `published=false`,
-      exit 1, and a message naming each package with the expected and the found integrity. This
-      holds with and without git tags, so it covers the RC job, and it catches a run whose first
-      look at npm was stale. Identical bytes always pass, so a retry after the staging tag was
-      removed still reaches the git-tag checks and reports the full set. Before publishing, a
-      cheaper check runs too: every version already on npm must carry the current candidate's
-      staging tag or, without it, the candidate's bytes, or nothing is published. It names the
-      staging tag and the integrity it expected and found. Passing it authorises nothing. The
-      recovery from a refusal is "Re-run failed jobs" on the run that published those versions,
-      since only that run has the same candidate. If the versions on npm mix two candidates, no run
-      can finish them: release a new version. An existing tag at a different commit
-      stops the job with both SHAs: decide by hand, and never move a tag that names released bytes.
+      `pnpm test:release` (section 1). `release.yml`'s `stage` and `rc-stage` (and so the promote
+      jobs) also wait for it: `ci-green` passes only when a `ci.yml` run on the released commit
+      succeeded.
+- [ ] Merging the release PR releases through the `pack`, `verify`, `stage` and `promote` jobs:
+      the same chain as a release candidate, with `--tag latest` and git tags pushed for each
+      package. A red `examples:e2e` on the candidate stops the run before anything reaches npm; its
+      diagnostics are the `release-ga-examples-e2e` artifact.
+- [ ] **Two approvals.** Nothing is public until you approve it on npm. 1. Approve the `stage` job in the Actions UI. It runs `npm stage publish` for each tarball
+      npm does not have yet, `@comvi/core` first, under the candidate's staging dist-tag
+      `release-<first 12 hex of the SHA256SUMS digest>`. A failed stage does not stop the
+      others. The job summary lists each package with its stage id and expected integrity. 2. If the summary says staging is incomplete, do not approve anything on npm. Use "Re-run
+      failed jobs". On the re-run, npm's "version already staged" answer for a package counts
+      as staged by the earlier attempt. On a first attempt the same answer fails the job:
+      another run's stage holds that version. 3. Optional: check the bytes. `npm stage download <id>` fetches a staged tarball; its sha512
+      must be the integrity in the summary. 4. Approve the stages on npm, `@comvi/core` first, then the others: on npmjs.com in each
+      package's Staged Packages tab, or with `npm stage approve <id>` (2FA). The summary
+      prints these commands in order. 5. Approve the `promote` job. It uploads nothing. It asks npm about every package until all
+      are visible or 10 minutes pass (one deadline for the set), and prints a table per package:
+      `on npm` or `MISSING`, `on latest` or `NOT on latest`, and whether the bytes match. Only
+      when every package is on npm with the candidate's bytes does it move `latest`, with
+      `npm dist-tag add` for each package not already there, and then remove every `release-*`
+      dist-tag that names the promoted version. A missing provenance attestation
+      (`dist.attestations`) is a warning, not a failure.
+- [ ] **To abandon a staged release,** run `npm stage reject <id>` for each staged package (2FA),
+      or reject them on npmjs.com. Rejecting deletes the stage and frees the version. Nothing was
+      public, and `latest` did not move. Then fix the cause and run the release again.
+- [ ] **Only re-run failed jobs.** Never use "Re-run all jobs" after you approved anything on npm:
+      `pack` would pack again, the new bytes match none of the stages or versions on npm, and
+      `promote` refuses them. Do not start a fresh workflow run to finish a partial release
+      either. Once every version is on npm, a fresh run's `pack` finds nothing pending and stops.
+      After a partial release it packs a new candidate, and the `stage` step refuses it before
+      staging anything when the versions already on npm are tagged at an older commit, or when
+      they hold neither the new candidate's staging tag nor its bytes.
+- [ ] **The candidate is one transaction.** Each version npm has gets its git tag at the
+      checked-out release commit. Only when every package is on `latest` does `promote` also push
+      `v<version>` at that same commit and report `published=true` with the full set. Otherwise
+      it reports `published=false`, exits 1, and no GitHub Release is created. A partial train is
+      on npm only under the staging tag, so `npm i @comvi/<pkg>` keeps resolving to the previous
+      release. After approving the missing stages on npm, "Re-run failed jobs" on `promote`
+      finishes it: it moves `latest` for every package not yet on it and pushes any missing tag.
+      **The candidate's bytes are its identity.** Before it moves `latest` or `next`, and before
+      it creates or pushes any git tag, `promote` compares npm's `dist.integrity` of every
+      candidate on npm with the sha512 of the candidate's own tarball. Any mismatch, or an
+      integrity npm does not show, refuses everything: `published=false`, exit 1, and a message
+      naming each package with the expected and the found integrity. This holds with and without
+      git tags, so it covers the RC path too. If the versions on npm mix two candidates, no run
+      can finish them: release a new version. An existing tag at a different commit stops the
+      job with both SHAs: decide by hand, and never move a tag that names released bytes.
       Promotion never moves a dist-tag backwards. If `latest` (or `next`) already names a newer
-      version of any package, for example on a stale re-run of 0.5.0 after 0.5.1 shipped, the job
-      names both versions, moves nothing and exits 1. A version this run published that npm does not
-      show yet is asked again every 15 seconds until 10 minutes after npm accepted it, before it
-      counts as `MISSING`: npm showed `@comvi/react@0.6.0` about 4 minutes after accepting it.
-      `COMVI_PUBLISH_VISIBLE_POLL_MS` and `COMVI_PUBLISH_VISIBLE_WAIT_MS` set the two times. An
-      `npm view` that hangs is killed when the wait runs out, but never sooner than
-      `COMVI_PUBLISH_READ_TIMEOUT_MS` (30 seconds). A wait setting that is not a positive whole
-      number of milliseconds stops the job before anything is published. An integrity npm does not
-      show yet is asked again with backoff, for about 30 seconds, before it counts as `none`.
+      version of any package, the job names both versions, moves nothing and exits 1.
+      npm can take minutes to show a version: it showed `@comvi/react@0.6.0` about 4 minutes after
+      accepting it. `COMVI_PUBLISH_VISIBLE_POLL_MS` (15 seconds) and
+      `COMVI_PUBLISH_VISIBLE_WAIT_MS` (10 minutes) set the two times. An `npm view` that hangs is
+      killed when the wait runs out, but never sooner than `COMVI_PUBLISH_READ_TIMEOUT_MS`
+      (30 seconds). A wait setting that is not a positive whole number of milliseconds stops
+      `stage` before anything is staged. An integrity npm does not show yet is asked again with
+      backoff, for about 30 seconds, before it counts as `none`.
 - [ ] `.github/scripts/create-combined-release.mjs` then creates the combined GitHub Release from
       the candidate tarballs. It refuses unless `v<version>` exists at the checked-out commit and
       the published set is everything `SHA256SUMS` lists. It passes `--verify-tag` to
       `gh release create`, so the tag is never created from the default branch's newer head. The
       tag is the release train's version; independently versioned packages appear in the notes and in
       `manifest.json` at their own version. If that step fails, npm is already live: re-run the
-      `publish` job, which reconciles everything and reaches the release step again. If an earlier
+      `promote` job, which reconciles everything and reaches the release step again. If an earlier
       attempt created the release but failed to upload the archive, the step finds the release with
       `gh release view` and re-uploads the archive with `gh release upload --clobber` instead of
       failing on "already exists". The release notes of the existing release are kept. The notes

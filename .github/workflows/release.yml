@@ -16,14 +16,16 @@ on:
     branches:
       - main
 
+# One group per ref and path: a promote job waiting for approval holds only
+# its own release (GA, or that rc number), not a dispatch of another rc.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ inputs.rc || 'ga' }}
   cancel-in-progress: false
 
 # Nothing by default: every job names the least it needs.
 permissions: {}
 
-# Each release path is three jobs (GA: plus `ga-guard`, which refuses any ref
+# Each release path is four jobs (GA: plus `ga-guard`, which refuses any ref
 # but main, and `version` for the release PR).
 #
 #   *pack     (contents: read; installs cold, without the Actions pnpm cache
@@ -42,20 +44,25 @@ permissions: {}
 #             so the job is treated as hostile: it writes no outputs, uploads
 #             only diagnostics, and its one effect on publishing is its exit
 #             status.
-#   *publish  (id-token: write; GA also contents: write for tags) installs
-#             and builds nothing. It downloads PACK's artifact, checks that
-#             SHA256SUMS hashes to pack's `sums`, that every listed tarball
-#             matches it and that the directory holds nothing else, reads each
-#             tarball's name and version from its own package.json, and runs
-#             `npm publish <tgz>` on exactly those bytes, under a staging
-#             dist-tag of that candidate (`release-<sums prefix>`). The
-#             SHA256SUMS set is one transaction: only once npm has EVERY
-#             candidate does `latest` (GA) or `next` (RC) move, package by
-#             package; GA then reports `published=true` (and creates the
-#             GitHub Release) only if every package is on `latest` and every
-#             package tag plus `v<version>` names the checked-out commit.
-#             Anything less exits 1 with a status table, and "Re-run failed
-#             jobs" on `publish` completes it.
+#   *stage    (id-token: write, contents: read) installs and builds nothing.
+#             It downloads PACK's artifact, checks that SHA256SUMS hashes to
+#             pack's `sums`, that every listed tarball matches it and that the
+#             directory holds nothing else, reads each tarball's name and
+#             version from its own package.json, and runs `npm stage publish
+#             <tgz>` on exactly those bytes, under a staging dist-tag of that
+#             candidate (`release-<sums prefix>`). npm keeps every staged
+#             version private until the owner approves it on npm (2FA). The
+#             step summary lists the stage ids and how to approve them.
+#   *promote  (id-token: write; GA also contents: write for tags) the same
+#             environment, so it waits for a second approval: "I approved the
+#             stages on npm". It uploads nothing. The SHA256SUMS set is one
+#             transaction: only once npm shows EVERY candidate with the
+#             candidate's bytes does `latest` (GA) or `next` (RC) move,
+#             package by package; GA then reports `published=true` (and
+#             creates the GitHub Release) only if every package is on `latest`
+#             and every package tag plus `v<version>` names the checked-out
+#             commit. Anything less exits 1 with a status table, and "Re-run
+#             failed jobs" completes it.
 #
 # All publish jobs live in this workflow file, so the npm trusted-publisher
 # binding (which names the workflow file) holds for GA and RC alike.
@@ -235,15 +242,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  rc-publish:
+  # Stages the verified rc tarballs on npm. Nothing becomes public here: the
+  # owner approves each stage on npm (@comvi/core first), then `rc-promote`.
+  rc-stage:
     needs: [rc-pack, rc-verify, ci-green]
     if: needs.rc-pack.outputs.pending == 'true'
     runs-on: ubuntu-24.04
-    # The publish step waits up to 10 min for npm to show each accepted
-    # version (see the GA publish job); setup and 12 publishes take ~5 min.
-    timeout-minutes: 25
+    timeout-minutes: 15
     # The environment npm's trusted publisher names: its rules (the refs it runs from and the
-    # owner's approval) stand between a dispatch and a publish, and a run without it gets a
+    # owner's approval) stand between a dispatch and a stage, and a run without it gets a
     # token npm refuses.
     environment: npm-publish
     permissions:
@@ -265,9 +272,48 @@ jobs:
           package-manager-cache: false
 
       # setup-node cannot pin npm itself; this is npm's own package at an exact
-      # version, the one install this job makes. 11.21.0 is the first npm 11
-      # whose OIDC token also covers `npm dist-tag` (the promotion step); each
-      # package's trusted publisher must have "Allow npm dist-tag" enabled.
+      # version, the one install this job makes. `npm stage` needs 11.15.0+.
+      - name: Ensure npm 11.21.0+ for OIDC trusted publishing and npm stage
+        run: npm install -g npm@11.21.0
+
+      - name: Download the candidate (from rc-pack)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: release-candidate
+
+      - name: Stage the verified rc tarballs on npm
+        env:
+          SUMS: ${{ needs.rc-pack.outputs.sums }}
+        run: node scripts/publish-candidate.mjs publish --stage --dir release-candidate --expect-sums "$SUMS" --tag next
+
+  # Approve this job only after approving every stage on npm. It uploads
+  # nothing: it waits up to 10 min for npm to show every version with the
+  # candidate's bytes, then moves `next`.
+  rc-promote:
+    needs: [rc-pack, rc-stage]
+    if: needs.rc-pack.outputs.pending == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # 11.21.0 is the first npm 11 whose OIDC token also covers `npm dist-tag`
+      # (the promotion); each package's trusted publisher must allow it.
       - name: Ensure npm 11.21.0+ for OIDC trusted publishing and dist-tags
         run: npm install -g npm@11.21.0
 
@@ -277,14 +323,14 @@ jobs:
           name: release-candidate
           path: release-candidate
 
-      - name: Publish the verified rc tarballs under dist-tag next
+      - name: Promote the approved rc versions to dist-tag next
         env:
           SUMS: ${{ needs.rc-pack.outputs.sums }}
-        run: node scripts/publish-candidate.mjs publish --dir release-candidate --expect-sums "$SUMS" --tag next
+        run: node scripts/publish-candidate.mjs promote --dir release-candidate --expect-sums "$SUMS" --tag next
 
   # GA runs from main only. A dispatch without `rc` is the GA path whatever
-  # ref it names, and that path ends in `npm publish` under `latest`, git tags
-  # and a GitHub Release, none of which can be undone. Every GA job waits for
+  # ref it names, and that path ends in versions on npm under `latest`, git
+  # tags and a GitHub Release, none of which can be undone. Every GA job waits for
   # this one, so a refused ref skips them all and the run is red with one
   # message. The RC jobs do not wait for it: the rehearsal runs from any ref.
   # scripts/release-workflow.test.mjs executes this step's shell.
@@ -499,26 +545,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # GA: publish the verified bytes, tag them, release them. `ga-guard` already
-  # refused any other ref; the job that holds the npm token names main itself
-  # as well, so it does not depend on the `needs` chain alone.
-  publish:
+  # GA: stage the verified bytes on npm. `ga-guard` already refused any other
+  # ref; the jobs that hold the npm token name main themselves as well, so
+  # they do not depend on the `needs` chain alone. Nothing becomes public
+  # here: the owner approves each stage on npm (@comvi/core first).
+  stage:
     needs: [pack, verify, ci-green]
     if: needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # Setup and 10 publishes take ~5 min, the wait for npm to show each
-    # accepted version up to 10 min after its publish: 30 leaves room for
-    # promotion, tags and the GitHub Release.
-    timeout-minutes: 30
-    # The same environment as rc-publish: see there.
+    timeout-minutes: 15
+    # The same environment as rc-stage: see there.
     environment: npm-publish
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
-      # Credentials ARE persisted here: the publish script pushes the tags of
-      # what it published. Nothing in this job installs or builds anything
-      # beyond npm itself.
+      # Credentials (read-only here) are persisted for `git ls-remote`: with
+      # `--git-tag --push-tags` the stage step reads the tags of versions npm
+      # already shows on origin. This job creates and pushes no tag.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -532,9 +576,58 @@ jobs:
           package-manager-cache: false
 
       # setup-node cannot pin npm itself; this is npm's own package at an exact
-      # version, the one install this job makes. 11.21.0 is the first npm 11
-      # whose OIDC token also covers `npm dist-tag` (the promotion step); each
-      # package's trusted publisher must have "Allow npm dist-tag" enabled.
+      # version, the one install this job makes. `npm stage` needs 11.15.0+.
+      - name: Ensure npm 11.21.0+ for OIDC trusted publishing and npm stage
+        run: npm install -g npm@11.21.0
+
+      - name: Download the candidate (from pack)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: release-candidate
+
+      # Stages every tarball SHA256SUMS lists that npm does not show yet (core
+      # first) under the candidate's staging dist-tag, continuing past a
+      # failed one. A version npm already shows whose git tag names another
+      # commit, or that holds another candidate's bytes, stops the run before
+      # anything is staged. On "Re-run failed jobs", a version an earlier
+      # attempt staged is reported as such. The step summary has every stage
+      # id and expected integrity, and the approval steps only if every
+      # candidate is staged.
+      - name: Stage the verified tarballs on npm
+        env:
+          SUMS: ${{ needs.pack.outputs.sums }}
+        run: node scripts/publish-candidate.mjs publish --stage --dir release-candidate --expect-sums "$SUMS" --tag latest --git-tag --push-tags
+
+  # GA: approve this job only after approving every stage on npm. It uploads
+  # nothing: it waits up to 10 min (one deadline for all) for npm to show
+  # every version with the candidate's bytes, moves `latest`, tags, and
+  # creates the GitHub Release.
+  promote:
+    needs: [pack, stage]
+    if: needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: npm-publish
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      # Credentials ARE persisted here: the promote script pushes the tags of
+      # what npm has. Nothing in this job installs or builds anything beyond
+      # npm itself.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # 11.21.0 is the first npm 11 whose OIDC token also covers `npm dist-tag`
+      # (the promotion); each package's trusted publisher must allow it.
       - name: Ensure npm 11.21.0+ for OIDC trusted publishing and dist-tags
         run: npm install -g npm@11.21.0
 
@@ -544,36 +637,20 @@ jobs:
           name: release-candidate
           path: release-candidate
 
-      # Publishes every tarball SHA256SUMS lists that npm does not have yet
-      # (core first) under the candidate's staging dist-tag, continuing past a
-      # failed one; then asks npm about EVERY candidate and logs the table.
-      # Only a complete set moves `latest` (dist-tag add, per package, where
-      # it is not there yet), so users never resolve half a train, and a
-      # dist-tag is never moved backwards. Tags each version npm has at this
-      # checkout's commit (also ones an earlier run published but never
-      # tagged) and, once the whole set is on npm, `v<version>` too. A tag
-      # already at another commit is refused, and for versions already on
-      # npm that is checked BEFORE publishing, so a newer commit never
-      # completes an older train. `published=true` with the whole set only
-      # when complete; otherwise `published=false` and exit 1. A version npm
-      # accepted is waited for up to 10 min before it counts as MISSING: npm
-      # showed 0.6.0's react about 4 min after accepting it.
-      # "Re-run failed jobs" skips what npm has and finishes the rest.
-      - name: Publish the verified tarballs
+      # Asks npm about EVERY candidate and logs the table. Only a complete set
+      # with the candidate's bytes moves `latest` (dist-tag add, per package,
+      # where it is not there yet), and never backwards. Tags each version
+      # npm has at this checkout's commit and, once the whole set is on npm,
+      # `v<version>` too; a tag already at another commit is refused.
+      # `published=true` with the whole set only when complete; otherwise
+      # `published=false` and exit 1. After approving the missing stages on
+      # npm, "Re-run failed jobs" finishes it.
+      - name: Promote the approved versions to latest
         id: publish
         env:
           SUMS: ${{ needs.pack.outputs.sums }}
-        run: node scripts/publish-candidate.mjs publish --dir release-candidate --expect-sums "$SUMS" --tag latest --git-tag --push-tags
+        run: node scripts/publish-candidate.mjs promote --dir release-candidate --expect-sums "$SUMS" --tag latest --git-tag --push-tags
 
-      # Runs only after a complete publish (no `always()`: a partial train must
-      # not get an archive). It refuses unless `v<version>` exists at this
-      # commit and the published set is all of SHA256SUMS, and passes
-      # `--verify-tag` so gh never creates the tag from the default branch. If
-      # the release already exists (an earlier asset upload failed), the
-      # archive is re-uploaded with --clobber.
-      # If it fails, npm is live but the GitHub Release is missing: re-run this
-      # job (everything is skipped on npm, the tags are verified, the full set
-      # is emitted again).
       - name: Create combined GitHub Release
         if: steps.publish.outputs.published == 'true'
         env:
