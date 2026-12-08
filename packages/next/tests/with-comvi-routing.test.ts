@@ -33,13 +33,20 @@ const TYPESCRIPT_7 = path.join(import.meta.dirname, "fixtures/typescript-7");
 /** The `next` an app installs (this package's own). */
 const NEXT = path.dirname(require.resolve("next/package.json"));
 
-/** An app with these files, `next` and `typescript` (`null`: none); `process.cwd()` is its root. */
-function project(files: Record<string, string>, typescript: string | null = TYPESCRIPT): string {
+/**
+ * An app with these files, `next` and `typescript` (each `null`: none); `process.cwd()` is its
+ * root.
+ */
+function project(
+  files: Record<string, string>,
+  typescript: string | null = TYPESCRIPT,
+  next: string | null = NEXT,
+): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "with-comvi-routing-")));
   roots.push(root);
   write(root, files);
   fs.mkdirSync(path.join(root, "node_modules"), { recursive: true });
-  fs.symlinkSync(NEXT, path.join(root, "node_modules/next"), "dir");
+  if (next) fs.symlinkSync(next, path.join(root, "node_modules/next"), "dir");
   if (typescript) fs.symlinkSync(typescript, path.join(root, "node_modules/typescript"), "dir");
   vi.spyOn(process, "cwd").mockReturnValue(root);
   return root;
@@ -67,8 +74,8 @@ const load = (phase: string, config: NextConfig = {}, options = {}) =>
   withComvi(options)(config)(phase, { defaultConfig: {} });
 
 /** The error the config of `phase` throws (`undefined`: none). */
-const rejection = (phase: string) =>
-  Promise.resolve(load(phase)).then(
+const rejection = (phase: string, options = {}) =>
+  Promise.resolve(load(phase, {}, options)).then(
     () => undefined,
     (e: Error) => e,
   );
@@ -200,6 +207,7 @@ describe("withComvi(): the routing module", () => {
       "[@comvi/next] withComvi: cannot evaluate i18n/routing.ts in Node to generate the browser's routing:",
       "TypeError: no locales configured",
     ]);
+    expect(error?.message.split("\n")[2]).toMatch(/^at .*\/i18n\/routing\.ts:\d+:\d+\)?$/);
     expect(error?.message).not.toContain("path alias");
   });
 
@@ -224,7 +232,31 @@ describe("withComvi(): the routing module", () => {
 
     expect(error?.message.split("\n").slice(1)).toEqual([
       `Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@/config' imported from ${path.join(root, "i18n/routing.ts")}`,
-      "The routing file runs in plain Node, where a path alias of tsconfig.json does not resolve: import @comvi/next and the app's own files by relative path.",
+      "If '@/config' is a tsconfig.json path alias: the routing file runs in plain Node, where aliases do not resolve; import the app's own files by relative path. Otherwise install '@/config'.",
+    ]);
+  });
+
+  it("a child that stops before it reports: a SWC binary failure first, then the first and the last lines of its output", async () => {
+    const lines = Array.from({ length: 20 }, (_, i) =>
+      i === 10 ? "Failed to load SWC binary for darwin/arm64" : `line ${i}`,
+    );
+    project({
+      "i18n/routing.js": `for (const line of ${JSON.stringify(lines)}) console.error(line);\nprocess.exit(3);\n`,
+    });
+
+    const error = await rejection(BUILD, { routing: "./i18n/routing.js" });
+
+    expect(error?.message.split("\n").slice(1)).toEqual([
+      "Failed to load SWC binary for darwin/arm64",
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+      "…",
+      "line 16",
+      "line 17",
+      "line 18",
+      "line 19",
     ]);
   });
 
@@ -299,6 +331,53 @@ describe("withComvi(): the app's TypeScript", () => {
     const config = await load(BUILD);
 
     expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+  });
+
+  it("a JavaScript routing file, no Next compiler to resolve → evaluates (the compiler is loaded for TypeScript only)", async () => {
+    const root = project(
+      { "i18n/routing.js": 'export const routing = { locales: ["en"] };\n' },
+      null,
+      null,
+    );
+
+    const config = await load(BUILD, {}, { routing: "./i18n/routing.js" });
+
+    expect(readAliased(root, config)).toBe(HEADER + 'export default {"locales":["en"]};\n');
+  });
+
+  it("a TypeScript routing file, no Next compiler to resolve → names it, says to install next, keeps the resolve error as the cause", async () => {
+    const root = project(
+      { "i18n/routing.ts": 'export const routing = { locales: ["en"] };\n' },
+      null,
+      null,
+    );
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message).toBe(
+      `[@comvi/next] withComvi: cannot find Next's compiler (next/dist/build/swc/index.js) from ${root} to compile i18n/routing.ts: install \`next\` in the app's directory.`,
+    );
+    expect((error as { cause?: unknown } | undefined)?.cause).toEqual(
+      expect.objectContaining({ code: "MODULE_NOT_FOUND" }),
+    );
+  });
+
+  it("a Next whose compiler module lacks loadBindings()/transform() → names it with the installed Next version", async () => {
+    project(
+      {
+        "i18n/routing.ts": 'export const routing = { locales: ["en"] };\n',
+        "node_modules/next/package.json": '{ "name": "next", "version": "99.0.0" }\n',
+        "node_modules/next/dist/build/swc/index.js": "exports.transform = () => {};\n",
+      },
+      null,
+      null,
+    );
+
+    const error = await rejection(BUILD);
+
+    expect(error?.message).toBe(
+      "[@comvi/next] withComvi: Next 99.0.0's compiler (next/dist/build/swc/index.js) has no loadBindings() or transform() to compile i18n/routing.ts: install a `next` in @comvi/next's peer range.",
+    );
   });
 
   it("a syntax error: the message gives the compiler's diagnostic, naming the file and the line", async () => {
