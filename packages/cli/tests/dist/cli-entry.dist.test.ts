@@ -44,6 +44,9 @@ function runCli(args: string[], options: { cwd?: string; env?: Record<string, st
   return { status: result.status, stdout: result.stdout, stderr: result.stderr } satisfies CliRun;
 }
 
+/** The fixtures that run `/bin/sh` (no such shell on native Windows). */
+const POSIX_ONLY = process.platform === "win32";
+
 /** Command names from the `Commands:` section, ignoring wrapped description lines. */
 function listedCommands(help: string): string[] {
   const section = help.split("Commands:")[1] ?? "";
@@ -201,7 +204,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
   // as written (`--from .` stays `.`) and never read as a flag (`./-locales` keeps its `./`; a
   // value given as `--out=-x` stays attached).
   const quoted = "it's & $HOME `x`";
-  it.each([
+  it.skipIf(POSIX_ONLY).each([
     {
       label: "--dotenv with a space",
       args: ["--dotenv", ".env staging", "typegen", "--from", quoted, "--out", "out dir/i.d.ts"],
@@ -222,7 +225,8 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
       ],
     },
     { label: "--from . in the catalog folder", args: ["typegen", "--from", "."], cwd: "-locales" },
-  ])("the typegen --check hint, run by sh, repeats this run's argv ($label)", async (run) => {
+    { label: "a value that starts with =", args: ["typegen", "--from", "=staging"] },
+  ])("the typegen --check hint, run by sh and zsh, repeats this run's argv ($label)", async (run) => {
     const root = await makeTempDir("comvi-hint");
     await fs.writeFile(
       join(root, "package.json"),
@@ -231,7 +235,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     await fs.writeFile(join(root, ".env staging"), "COMVI_HINT_PROBE=1\n");
     await fs.writeFile(join(root, "-rc.json"), "{}");
     await fs.writeFile(join(root, "-env"), "COMVI_HINT_PROBE=1\n");
-    for (const folder of [quoted, "-locales"]) {
+    for (const folder of [quoted, "-locales", "=staging"]) {
       await fs.mkdir(join(root, folder));
       await fs.writeFile(join(root, folder, "en.json"), JSON.stringify({ a: "A" }));
     }
@@ -243,18 +247,46 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     const hint = /To update, run: (.*)\n/.exec(stale.stderr)?.[1];
     expect(hint, stale.stderr).toMatch(/^comvi /);
 
-    const shell = (prelude: string) =>
-      spawnSync("/bin/sh", ["-c", `${prelude}\n${hint}`, "sh", process.execPath, BIN], {
-        cwd: dir,
-        encoding: "utf8",
-        timeout: 30_000,
-      });
-    const argv = shell(`comvi() { for a in "$@"; do printf '%s\\0' "$a"; done; }`);
-    expect(argv.stdout.split("\0").slice(0, -1)).toEqual(args);
+    // zsh (macOS's login shell) reads a bare word that starts with `=` as a command lookup.
+    for (const sh of ["/bin/sh", ...(existsSync("/bin/zsh") ? ["/bin/zsh"] : [])]) {
+      const shell = (prelude: string) =>
+        spawnSync(sh, ["-c", `${prelude}\n${hint}`, "sh", process.execPath, BIN], {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 30_000,
+        });
+      const argv = shell(`comvi() { for a in "$@"; do printf '%s\\0' "$a"; done; }`);
+      expect(argv.stdout.split("\0").slice(0, -1), `${sh}: ${argv.stderr}`).toEqual(args);
 
-    const ran = shell(`node="$1"; bin="$2"; comvi() { "$node" "$bin" "$@"; }`);
-    expect(ran.status, ran.stderr).toBe(0);
+      const ran = shell(`node="$1"; bin="$2"; comvi() { "$node" "$bin" "$@"; }`);
+      expect(ran.status, `${sh}: ${ran.stderr}`).toBe(0);
+    }
     expect(runCli([...args, "--check"], { cwd: dir }).status).toBe(0);
+  });
+
+  // The binary's console escapes a bidirectional mark (U+200F) as `\u200f`, which a command line
+  // would carry as six characters: the hint lists the arguments as JSON, which reads back the
+  // same, on every platform (Windows included: this is its fallback for any such value).
+  it("the typegen --check hint for a value the console escapes lists the arguments as JSON", async () => {
+    const root = await makeTempDir("comvi-hint-bidi");
+    await fs.writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ name: "app", dependencies: { "@comvi/core": "^0.8.0" } }),
+    );
+    const folder = "loc\u200fales";
+    await fs.mkdir(join(root, folder));
+    await fs.writeFile(join(root, folder, "en.json"), JSON.stringify({ a: "A" }));
+    const args = ["typegen", "--from", folder];
+
+    const stale = runCli([...args, "--check"], { cwd: root });
+    expect(stale.status, stale.stderr).toBe(1);
+    const listed = /To update, run comvi with these arguments: (.*)\n/.exec(stale.stderr)?.[1];
+    expect(listed, stale.stderr).toBeDefined();
+    const parsed = JSON.parse(listed!) as string[];
+    expect(parsed).toEqual(args);
+
+    expect(runCli(parsed, { cwd: root }).status).toBe(0);
+    expect(runCli([...args, "--check"], { cwd: root }).status).toBe(0);
   });
 
   // The README snippet gate judges `comvi …` commands against flags it reads from this
@@ -291,7 +323,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
 
   // A CI step that reads its input late: the report waits in the pipe. Exiting before stdout
   // drained cut it short (macOS writes to a pipe asynchronously; Linux writes synchronously).
-  it("check --format json reaches a slow pipe reader whole", async () => {
+  it.skipIf(POSIX_ONLY)("check --format json reaches a slow pipe reader whole", async () => {
     const root = await makeTempDir("comvi-pipe");
     await fs.mkdir(join(root, "locales"));
     const keys = Object.fromEntries(

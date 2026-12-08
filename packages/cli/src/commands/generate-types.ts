@@ -14,7 +14,7 @@ import { DEFAULT_OUTPUT_PATH } from "../defaults";
 import type { ComviConfig } from "../types";
 import { counted } from "../utils/count";
 import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor, exitFlushed } from "../utils/errors";
-import { guardConsole } from "../utils/printable";
+import { guardConsole, printable } from "../utils/printable";
 
 const CHECK_DESCRIPTION =
   "CI mode: verify the generated types are up to date, writing nothing " +
@@ -155,14 +155,21 @@ function updateArgs(flags: TypegenFlags, root?: Command): string[] {
  * only when every value reads the same in both; otherwise the arguments are listed.
  */
 export function updateHint(args: string[], platform: NodeJS.Platform = process.platform): string {
+  const list = `To update, run comvi with these arguments: ${JSON.stringify(args)}`;
+  // The binary's console escapes a control or bidirectional character as `\uXXXX`: on a
+  // command line that names another path, in a JSON string it reads back the same.
+  if (args.some((value) => printable(value) !== value)) return list;
   if (platform !== "win32") {
+    // A leading `=` is quoted too: zsh reads `=name` as the path of the command `name`.
     const quote = (value: string) =>
-      /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+      /^[A-Za-z0-9_./:@%+,-][A-Za-z0-9_./:@%+=,-]*$/.test(value)
+        ? value
+        : `'${value.replace(/'/g, "'\\''")}'`;
     return `To update, run: comvi ${args.map(quote).join(" ")}`;
   }
   return args.every((value) => /^[A-Za-z0-9_./:\\-]+$/.test(value))
     ? `To update, run: comvi ${args.join(" ")}`
-    : `To update, run comvi with these arguments: ${JSON.stringify(args)}`;
+    : list;
 }
 
 async function runOnce(

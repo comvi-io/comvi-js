@@ -178,15 +178,16 @@ export class ConfigLoader {
         await fs.access(filePath);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        // A directory on the path without search permission hides a file that may exist:
-        // that is a file that cannot be read, not a missing one.
-        if (code === "EACCES" || code === "EPERM") {
-          throw new TypegenError(
-            `Invalid configuration in ${filePath}: it cannot be read (${(error as Error).message})`,
-            ErrorCodes.CONFIG_INVALID,
-          );
+        // Only a path that names nothing is a missing file. Anything else (a directory on the
+        // path without search permission, a symlink loop) hides a file that may exist: that is
+        // a file that cannot be read.
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          throw new TypegenError(`Config file not found: ${filePath}`, ErrorCodes.CONFIG_NOT_FOUND);
         }
-        throw new TypegenError(`Config file not found: ${filePath}`, ErrorCodes.CONFIG_NOT_FOUND);
+        throw new TypegenError(
+          `Invalid configuration in ${filePath}: it cannot be read (${(error as Error).message})`,
+          ErrorCodes.CONFIG_INVALID,
+        );
       }
     } else {
       filePath = await this.findConfigFile();
