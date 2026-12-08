@@ -14,7 +14,7 @@ import { DEFAULT_OUTPUT_PATH } from "../defaults";
 import type { ComviConfig } from "../types";
 import { counted } from "../utils/count";
 import { EXIT_FAILURE, EXIT_VALIDATION, exitCodeFor, exitFlushed } from "../utils/errors";
-import { guardConsole, printable } from "../utils/printable";
+import { guardConsole } from "../utils/printable";
 
 const CHECK_DESCRIPTION =
   "CI mode: verify the generated types are up to date, writing nothing " +
@@ -56,7 +56,7 @@ export function createTypegenCommand(): Command {
     )
     .option("-w, --watch", "Regenerate on every change of the catalogs")
     .option("--check", CHECK_DESCRIPTION)
-    .action(async (flags: TypegenFlags, command: Command) => {
+    .action(async (flags: TypegenFlags) => {
       guardConsole(console);
       try {
         if (flags.watch && flags.check) {
@@ -71,7 +71,7 @@ export function createTypegenCommand(): Command {
         const options = generateOptions(config, flags);
 
         if (flags.watch) runWatch(options);
-        else await runOnce(options, flags, command.parent ?? undefined);
+        else await runOnce(options, Boolean(flags.check));
       } catch (error) {
         const cliError = toCliError(error);
         if (cliError instanceof Error) console.error(`✗ Error: ${forCli(cliError.message)}`);
@@ -123,61 +123,7 @@ const forCli = (text: string) =>
 
 const shown = (file: string) => path.relative(process.cwd(), path.resolve(file)) || file;
 
-/**
- * The arguments that update the file: this run's root options that change what is read
- * (`--dotenv` names the file the key and project come from) and its typegen flags.
- */
-function updateArgs(flags: TypegenFlags, root?: Command): string[] {
-  const args: string[] = [];
-  // Values as given; one that starts with `-` stays attached (`--out=-x`), or the parser
-  // would read it as flags.
-  const option = (name: string, value: string | undefined, short = name) => {
-    if (value === undefined) return;
-    args.push(...(value.startsWith("-") ? [`${name}=${value}`] : [short, value]));
-  };
-  if (root?.getOptionValueSource("dotenv") === "cli") {
-    const dotenv = root.opts<{ dotenv?: string | false }>().dotenv;
-    if (typeof dotenv === "string") option("--dotenv", dotenv);
-    else args.push("--no-dotenv");
-  }
-  args.push("typegen");
-  option("--from", flags.from);
-  option("--source-locale", flags.sourceLocale);
-  option("--out", flags.out);
-  option("--config", flags.config, "-c");
-  return args;
-}
-
-/**
- * The hint line for `args`, correct to paste in the shell of `platform`. POSIX shells get
- * single quotes. On Windows the same line can reach cmd.exe or PowerShell, whose quoting
- * rules conflict (and `comvi.cmd` re-parses its arguments), so the command line is printed
- * only when every value reads the same in both; otherwise the arguments are listed.
- */
-export function updateHint(args: string[], platform: NodeJS.Platform = process.platform): string {
-  const list = `To update, run comvi with these arguments: ${JSON.stringify(args)}`;
-  // The binary's console escapes a control or bidirectional character as `\uXXXX`: on a
-  // command line that names another path, in a JSON string it reads back the same.
-  if (args.some((value) => printable(value) !== value)) return list;
-  if (platform !== "win32") {
-    // A leading `=` is quoted too: zsh reads `=name` as the path of the command `name`.
-    const quote = (value: string) =>
-      /^[A-Za-z0-9_./:@%+,-][A-Za-z0-9_./:@%+=,-]*$/.test(value)
-        ? value
-        : `'${value.replace(/'/g, "'\\''")}'`;
-    return `To update, run: comvi ${args.map(quote).join(" ")}`;
-  }
-  return args.every((value) => /^[A-Za-z0-9_./:\\-]+$/.test(value))
-    ? `To update, run: comvi ${args.join(" ")}`
-    : list;
-}
-
-async function runOnce(
-  options: GenerateOptions,
-  flags: TypegenFlags,
-  root?: Command,
-): Promise<void> {
-  const check = Boolean(flags.check);
+async function runOnce(options: GenerateOptions, check: boolean): Promise<void> {
   const source = typeof options.from === "string" ? shown(options.from) : "the platform";
   console.log(`🔄 Reading the schema from ${source}...`);
   const result = await generate({ ...options, check });
@@ -190,7 +136,7 @@ async function runOnce(
     console.error(
       `✗ Types are outdated: ${shown(options.out)} differs from the schema (${counts})`,
     );
-    console.error(`  ${updateHint(updateArgs(flags, root))}`);
+    console.error("  To update, run the same command again without --check.");
     await exitFlushed(EXIT_FAILURE);
   }
   console.log(

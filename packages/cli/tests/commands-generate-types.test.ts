@@ -2,8 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { promises as nodeFs } from "fs";
 import { join } from "path";
 import { emitCatalogs, generate, type WireSchema } from "@comvi/typegen";
-import { createTypegenCommand, updateHint } from "../src/commands/generate-types";
-import { printable } from "../src/utils/printable";
+import { createTypegenCommand } from "../src/commands/generate-types";
 import {
   assertNoUnexpectedRequests,
   captureConsole,
@@ -280,53 +279,9 @@ describe("comvi typegen", () => {
       expect(await run(["-c", configPath, "--check"])).toBe(1);
 
       expect(output.stderr).toContain("✗ Types are outdated: types/i18n.d.ts");
-      expect(output.stderr).toContain(`To update, run: comvi typegen -c ${configPath}`);
+      expect(output.stderr).toContain("To update, run the same command again without --check.\n");
       await expect(nodeFs.access(outputPath)).rejects.toMatchObject({ code: "ENOENT" });
     });
-
-    it("exits 1 when one byte differs, and names the --from source in the hint", async () => {
-      await nodeFs.mkdir(join(dir, "locales"));
-      await nodeFs.writeFile(join(dir, "locales", "en.json"), JSON.stringify({ a: "A" }));
-      stubFetch({});
-      await run(["--from", "locales"]);
-      await nodeFs.appendFile(outputPath, " ");
-      exits.codes.length = 0;
-
-      expect(await run(["--from", "locales", "--check"])).toBe(1);
-
-      expect(output.stderr).toContain("To update, run: comvi typegen --from locales");
-    });
-
-    it("the hint repeats every flag that was passed, so that pasting it works", async () => {
-      await nodeFs.mkdir(join(dir, "locales"));
-      await nodeFs.writeFile(join(dir, "locales", "en.json"), JSON.stringify({ a: "A" }));
-      await nodeFs.writeFile(join(dir, "locales", "de.json"), JSON.stringify({ a: "B" }));
-      stubFetch({});
-
-      const args = ["--from", "locales", "--source-locale", "en", "--out", "out/i18n.d.ts"];
-      expect(await run([...args, "-c", configPath, "--check"])).toBe(1);
-
-      expect(output.stderr).toContain(
-        `To update, run: comvi typegen --from locales --source-locale en --out out/i18n.d.ts -c ${configPath}`,
-      );
-    });
-
-    it.each([
-      ["a space", "my locales", "'my locales'"],
-      ["a single quote", "it's", "'it'\\''s'"],
-      ["a dollar sign", "$HOME", "'$HOME'"],
-    ])(
-      "the hint quotes %s so the shell reads the value as written",
-      async (_what, name, quoted) => {
-        await nodeFs.mkdir(join(dir, name));
-        await nodeFs.writeFile(join(dir, name, "en.json"), JSON.stringify({ a: "A" }));
-        stubFetch({});
-
-        expect(await run(["--from", name, "--check"])).toBe(1);
-
-        expect(output.stderr).toContain(`To update, run: comvi typegen --from ${quoted}\n`);
-      },
-    );
 
     it("says '1 key, 1 namespace' in the singular", async () => {
       await nodeFs.mkdir(join(dir, "locales"));
@@ -482,84 +437,5 @@ describe("comvi typegen", () => {
       stubFetch({});
       expect(await run(["--watch", "--check"])).toBe(4);
     });
-  });
-});
-
-// The quoting rules of the `--check` hint. POSIX quoting is proven through a real `sh` in the
-// dist entry test; no Windows machine runs these suites, so the Windows rules are pinned here.
-describe("the typegen --check update hint", () => {
-  it("POSIX: single-quotes a value the shell would read, and leaves plain ones bare", () => {
-    expect(updateHint(["--dotenv", ".env staging", "typegen", "--from", "it's"], "linux")).toBe(
-      "To update, run: comvi --dotenv '.env staging' typegen --from 'it'\\''s'",
-    );
-    expect(updateHint(["typegen", "--out", "types/i18n.d.ts"], "darwin")).toBe(
-      "To update, run: comvi typegen --out types/i18n.d.ts",
-    );
-  });
-
-  it("POSIX: quotes a value that starts with `=` (zsh would look it up as a command)", () => {
-    expect(updateHint(["typegen", "--from", "=staging", "--out", "a=b"], "darwin")).toBe(
-      "To update, run: comvi typegen --from '=staging' --out a=b",
-    );
-  });
-
-  // The binary's console escapes a bidirectional or control character as `\uXXXX`: a command
-  // line with one would name another path. The JSON list reads back the same after that escape.
-  it.each(["linux", "darwin", "win32"] as const)(
-    "%s: lists the arguments when the console would escape a value",
-    (platform) => {
-      const args = ["typegen", "--from", "loc\u200fales", "--out", "a\u0007b"];
-      const hint = updateHint(args, platform);
-
-      expect(hint).toBe(`To update, run comvi with these arguments: ${JSON.stringify(args)}`);
-      const shown = printable(hint, true);
-      expect(shown).not.toBe(hint);
-      expect(JSON.parse(shown.slice(shown.indexOf("[")))).toEqual(args);
-    },
-  );
-
-  it("Windows: prints the command line when every value means the same in cmd.exe and PowerShell", () => {
-    expect(
-      updateHint(
-        ["--dotenv", ".env.staging", "typegen", "--from", "C:\\app\\locales", "-c", "ci/rc.json"],
-        "win32",
-      ),
-    ).toBe(
-      "To update, run: comvi --dotenv .env.staging typegen --from C:\\app\\locales -c ci/rc.json",
-    );
-  });
-
-  it.each([
-    "my locales",
-    "a&b",
-    "a|b",
-    "50%",
-    "%APPDATA%",
-    "a^b",
-    "it's",
-    'say"hi"',
-    "$HOME",
-    "a`b",
-    "a;b",
-    "a,b",
-    "a=b",
-    "(x)",
-    "@x",
-    "a<b",
-    "a>b",
-    "!x!",
-    "{x}",
-    "#x",
-    "~x",
-    "+1",
-    "локалі",
-    "",
-  ])("Windows: lists the arguments instead of a command line for %j", (value) => {
-    const hint = updateHint(["--no-dotenv", "typegen", "--from", value], "win32");
-
-    expect(hint).not.toContain("run: comvi");
-    expect(hint).toBe(
-      `To update, run comvi with these arguments: ${JSON.stringify(["--no-dotenv", "typegen", "--from", value])}`,
-    );
   });
 });

@@ -203,7 +203,9 @@ calls with the phase: `next dev` writes `.comvi/routing.js` and rewrites it when
 or a file it imports changes; `next build` writes `.comvi/routing.<hash>.js`, one file per routing,
 and keeps the ten most recent; `next start` reads nothing. The routing file runs in plain Node, its
 TypeScript compiled with Next's own compiler, whatever `typescript` the app installs: it imports
-`@comvi/next` and the app's own files by relative path, without a path alias. A routing that
+`@comvi/next` and the app's own files by relative path, without a path alias. On Next 15, the
+callback a field decorator adds with `context.addInitializer` does not run in the routing file or
+the files it imports (Next 16 runs it). A routing that
 reads `process.env` gets the values when `next build` or `next dev` starts; the development build warns when the browser's routing differs
 from the server's. With `pathnames`, `next build` writes the map as a lookup table that the first
 page load downloads, and it grows with the map. Without
