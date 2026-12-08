@@ -8,7 +8,7 @@ import { test as base, expect, type APIRequestContext, type Page } from "@playwr
  * the catalogs handed to the client as data, the locale in the URL (`/` is
  * English, `/uk` Ukrainian).
  *
- * Run by `run.mjs` only, against a production build: `recipe` runs a–d on the
+ * Run by `run.mjs` only, against a production build: `recipe` runs a–d2 on the
  * example as committed, `failed` runs g–h6, `pressure` runs e and `shared`
  * runs e2 against the `RECIPE_VARIANTS` builds of it (lib.mjs). As in `scenario.spec.ts`, the
  * critical texts are literals here, and every test fails on its own on a
@@ -356,6 +356,71 @@ test("d: a first segment outside the locales is a 404", async ({ request }) => {
     expect(response.status(), `GET ${target}`).toBe(200);
     expect(htmlAttribute(await response.text(), "lang"), `GET ${target}`).toBe("en");
   }
+});
+
+/** Each `<a>` of the server HTML that carries `data-testid="locale-…"`: locale → href. */
+function switcherLinks(html: string): Record<string, string> {
+  const links: Record<string, string> = {};
+  for (const [tag] of html.matchAll(/<a\b[^>]*>/g)) {
+    const locale = /\bdata-testid="locale-([^"]+)"/.exec(tag)?.[1];
+    const href = /\bhref="([^"]*)"/.exec(tag)?.[1];
+    if (locale && href !== undefined) links[locale] = href.replace(/&amp;/g, "&");
+  }
+  return links;
+}
+
+/** Each `<link rel="alternate">` of the server HTML: hreflang → the href's path and query. */
+function alternateLinks(html: string): Record<string, string> {
+  const links: Record<string, string> = {};
+  for (const [tag] of html.matchAll(/<link\b[^>]*\brel="alternate"[^>]*>/g)) {
+    const lang = /\bhreflang="([^"]+)"/.exec(tag)?.[1];
+    const href = /\bhref="([^"]*)"/.exec(tag)?.[1];
+    if (lang && href) links[lang] = new URL(href).pathname;
+  }
+  return links;
+}
+
+test("d2: / sends a first visit to its locale but not a link of the site; the switcher keeps the query; the 404 is translated", async ({
+  request,
+}) => {
+  const home = (headers: Record<string, string>) =>
+    request.get("/", { headers: { "accept-language": "en", ...headers }, maxRedirects: 0 });
+
+  const first = await home({ cookie: "comvi_locale=uk" });
+  expect(first.status(), "GET / with the uk cookie").toBe(307);
+  expect(first.headers()["location"], "its location").toBe("/uk");
+  expect(first.headers()["vary"], "its Vary").toMatch(/cookie.*accept-language/i);
+
+  // The switcher's `en` opened in a new tab: a request from the site itself reaches English.
+  const fromSite = await home({ cookie: "comvi_locale=uk", "sec-fetch-site": "same-origin" });
+  expect(fromSite.status(), "GET / with the uk cookie, from the site").toBe(200);
+  expect(htmlAttribute(await fromSite.text(), "lang"), "its <html lang>").toBe("en");
+  expect(fromSite.headers()["vary"], "its Vary").toMatch(/cookie.*accept-language/i);
+
+  const about = await request.get("/uk/about?q=1");
+  expect(about.status(), "GET /uk/about?q=1").toBe(200);
+  const html = await about.text();
+  expect(switcherLinks(html), "the switcher's links").toEqual({
+    en: "/about?q=1",
+    uk: "/uk/about?q=1",
+    de: "/de/about?q=1",
+    ar: "/ar/about?q=1",
+  });
+  expect(alternateLinks(html), "the alternate links").toEqual({
+    en: "/about",
+    uk: "/uk/about",
+    de: "/de/about",
+    ar: "/ar/about",
+    "x-default": "/about",
+  });
+
+  const missing = await request.get("/uk/missing");
+  expect(missing.status(), "GET /uk/missing").toBe(404);
+  const notFound = await missing.text();
+  expect(htmlAttribute(notFound, "lang"), "its <html lang>").toBe("uk");
+  expect(titleText(notFound), "its <title>").toBe(flat.uk["page.not_found.title"]);
+  expect(visibleText(notFound), "its heading").toContain(flat.uk["page.not_found.title"]);
+  expect(alternateLinks(notFound), "a 404 has no alternate links").toEqual({});
 });
 
 /** What the browser's loader was asked for, `locale:ns`, on the `failed` build. */

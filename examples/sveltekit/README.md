@@ -25,6 +25,8 @@ npm run dev
 
 `npm run build` writes the production server, `npm start` runs it (`node build`), and `npm run typecheck` writes the types with `comvi typegen` and runs `svelte-check`.
 
+Behind a TLS proxy, start the server with `ORIGIN` set to your site's address (`ORIGIN=https://example.com node build`): without it, `adapter-node` builds the alternate links from the request's `Host` header and protocol.
+
 ## Where to look
 
 - `src/lib/locales.ts` and `src/lib/i18n.ts`: the locales, `localePath()` and the options both instances share.

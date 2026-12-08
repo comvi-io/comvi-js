@@ -25,6 +25,8 @@ npm run dev
 
 `npm run build` writes the production server, `npm start` runs it (`node .output/server/index.mjs`), and `npm run typecheck` writes the types with `comvi typegen` and runs `tsc`.
 
+Behind a TLS proxy, write your site's address instead of `url.origin` in `src/entry-server.tsx`: the alternate links take `url.origin` from the request the server receives, its `Host` header and protocol.
+
 ## Where to look
 
 - `src/lib/i18n.ts`: the locales, the options, `localePath()` and `i18nFor()`, the instance of this request or browser.

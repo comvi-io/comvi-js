@@ -29,7 +29,7 @@
     routeLocale = locale;
     if (await i18n.setLocale(locale)) {
       failed = locale;
-      // The switcher's link to the page on screen brings this locale again, and asks again.
+      // A later link to this locale, such as the switcher's, asks the loader again.
       routeLocale = i18n.locale;
     }
   }
