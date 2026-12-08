@@ -136,4 +136,26 @@ describe("useI18n(ns).isFallback", () => {
 
     expect(read()).toEqual({ ready: true, fetching: false, fallback: true });
   });
+
+  it("a switch after which one namespace has a fallback locale's catalog alone → true", async () => {
+    const { i18n } = make({
+      locale: "uk",
+      fallbackLocale: "en",
+      catalogs: {
+        default: { uk: { hi: "Привіт" }, de: { hi: "Hallo" } },
+        shop: { uk: { title: "Магазин" }, en: { title: "Shop" } },
+      },
+    });
+    const read = capture(i18n, "shop");
+    const before = read().fallback;
+    let failed: unknown;
+
+    await act(async () => void (failed = await i18n.setLocale("de")));
+
+    expect([before, failed, read()]).toEqual([
+      false,
+      undefined,
+      { ready: true, fetching: false, fallback: true },
+    ]);
+  });
 });

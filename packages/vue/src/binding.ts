@@ -324,6 +324,8 @@ export interface UseI18n<NS extends string = "default"> {
    * `i18n.load(ns)` retries.
    * `false` when nothing is usable (`isReady` is `false` then), when a parent's catalog is in,
    * with no fallback locale, and when the fallback locale is the locale or one of its parents.
+   * Per catalog, not per key: an own catalog that lacks a key still falls back for that key,
+   * with `isFallback` false.
    * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
    * `namespaces` option.
    */

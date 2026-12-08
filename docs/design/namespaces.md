@@ -59,13 +59,13 @@ their parents: what `t()` looks in.
   computes it in `usable()` (`Core.r`), whose number is above 1 for a fallback catalog alone;
   there is no public core API for it.
 
-| Situation                                       | `isReady` | `isFetching` | `isLoading` | `isFallback` |
-| ----------------------------------------------- | --------- | ------------ | ----------- | ------------ |
-| First load, no catalog                          | `false`   | `true`       | `true`      | `false`      |
-| A catalog of the own chain is in place          | `true`    | `false`      | `false`     | `false`      |
-| A usable catalog, a load in flight              | `true`    | `true`       | `false`     | either       |
-| The load failed, a fallback catalog is in       | `true`    | `false`      | `false`     | `true`       |
-| No catalog; the load failed, or none is planned | `false`   | `false`      | `false`     | `false`      |
+| Situation                                          | `isReady` | `isFetching` | `isLoading` | `isFallback` |
+| -------------------------------------------------- | --------- | ------------ | ----------- | ------------ |
+| First load, no catalog                             | `false`   | `true`       | `true`      | `false`      |
+| A catalog of the own chain is in place             | `true`    | `false`      | `false`     | `false`      |
+| A usable catalog, a load in flight                 | `true`    | `true`       | `false`     | either       |
+| The load failed, a fallback locale's catalog is in | `true`    | `false`      | `false`     | `true`       |
+| No catalog; the load failed, or none is planned    | `false`   | `false`      | `false`     | `false`      |
 
 **Scope of a binding's `useI18n()`.** `useI18n(ns)` describes `ns` alone. `useI18n()` with no
 argument describes what its `t` reads and the app's startup set: `default` AND every namespace of the

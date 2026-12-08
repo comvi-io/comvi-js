@@ -633,8 +633,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * (`isFallback`). An invalid tag in a view has no own chain: its fallback reads as above 1,
    * none as NaN.
    */
-  const usable = (s: State, n: string, h = chain(s.locale)) =>
-    (h.findIndex((x) => s.c[n]?.[x[0]]) + 1) / h.o;
+  const usable = (s: State, n: string, h = chain(s.locale), i = 0) => (
+    h.some((x, j) => s.c[n]?.[x[0]] && (i = j + 1)),
+    i / h.o
+  );
 
   /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
