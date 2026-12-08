@@ -64,6 +64,13 @@ describe("a continued response the visitor can change is private", () => {
       pathnames: { "/only": { uk: false } },
       localeDetection: { redirectOn: "all" },
     };
-    expect(hit(all, "/only", { cookie: "comvi_locale=uk" })).toEqual(PAGE("private, no-store"));
+    const request = new NextRequest("https://example.com/only", {
+      headers: { host: "example.com", "sec-fetch-dest": "document", cookie: "comvi_locale=uk" },
+    });
+    const response = createMiddleware(all as never)(request);
+    // The English page, not the routing's 404 (a rewrite to `/_not-found`, private too).
+    expect(new URL(response.headers.get("x-middleware-rewrite")!).pathname).toBe("/en/only");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 });

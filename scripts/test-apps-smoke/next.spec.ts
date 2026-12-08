@@ -1472,10 +1472,11 @@ test("13f3: a continued page whose locale depends on the visitor is private over
     expect(res.status, path).toBe(200);
     expect(res.headers.get("cache-control") ?? "", path).toMatch(/s-maxage/);
   }
-  // The app's own detector decides every URL: a dynamic page is private too.
-  const dynamic = await get("/admin", { ...KINDS.document, "x-e2e-detector": "none" });
-  expect(dynamic.status).toBe(200);
-  isPrivate(dynamic.headers.get("cache-control") ?? "");
+  // The app's own detector decides every URL: the same prerendered page, Next's `s-maxage`
+  // above, is private once the detector runs (`/admin` would not show it: it is dynamic).
+  const detected = await get("/sc", { ...KINDS.document, "x-e2e-detector": "none" });
+  expect(detected.status).toBe(200);
+  isPrivate(detected.headers.get("cache-control") ?? "");
 });
 
 test("13f4: a layout switcher after a client navigation has the query of the page shown, not the one it hydrated on", async ({
