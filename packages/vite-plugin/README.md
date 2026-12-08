@@ -100,6 +100,23 @@ src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assign
 
 A call that leaves out `name` is an error too.
 
+## Server renders on the dev server
+
+With Vite 6 or later, on `vite dev` the plugin has every server render load the development
+builds of `@comvi/*`, so `missing_key`, `load_failed` and the other development reports print in
+the terminal. It has Vite process `@comvi/*` itself, and it adds the `development` condition for
+the packages Vite leaves to Node: any other package of your app that ships a `development` build
+loads that build on the dev server too. `vite build` and `vite preview` are unchanged. On Vite 5
+the plugin generates the types and leaves the dev server as it is.
+
+Without the plugin (or on Vite 5), most dev servers load the production core for a server
+render, which reports nothing: add `ssr: { noExternal: [/^@comvi\//] }` to `vite.config`.
+
+A package of your own that imports `@comvi/core` and is left to Node (a shared wrapper, say) gets
+the production core while your app gets the development one, and reading one copy's instance
+with the other fails with "two copies of the core are loaded". List that package in
+`ssr.noExternal` too, or start the dev server with `NODE_OPTIONS=--conditions=development`.
+
 ## Options
 
 | Option         | Default                            | What it sets                                                                  |

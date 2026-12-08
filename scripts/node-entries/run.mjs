@@ -196,7 +196,10 @@ function twoCopies(coreDir) {
       `[@comvi/core] this instance was not created by this copy of @comvi/core, though both ` +
       `are @comvi/core@${version}: one version is installed twice (install it once), or the ` +
       `instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, ` +
-      `toRaw() it), or the development and production builds of one install meet.`,
+      `toRaw() it), or the development and production builds of one install meet: two copies of ` +
+      `the core are loaded, as on a dev server that leaves the package importing @comvi/core to ` +
+      `Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ` +
+      `ssr.noExternal).`,
   };
   const untagged = {
     prod: `two copies of @comvi/core: undefined, ${version}`,

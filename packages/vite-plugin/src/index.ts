@@ -7,6 +7,10 @@
  * runs `watch()` until the server closes. The bytes are the ones `comvi typegen --from`, Next and
  * Nuxt write for the same catalogs.
  *
+ * On `vite dev` it also has a server render load the development builds of the Comvi packages:
+ * Vite leaves most packages to Node (external) without the `development` condition, so under
+ * most frameworks the core's development reports and checks were off on the dev server.
+ *
  * @example
  * ```ts
  * import { comviTypes } from "@comvi/vite-plugin";
@@ -17,6 +21,7 @@
  * ```
  */
 import path from "node:path";
+import * as vite from "vite";
 import type { Plugin } from "vite";
 import { generate, watch, type GenerateMessage, type Watcher } from "@comvi/typegen";
 
@@ -41,6 +46,14 @@ export interface ComviTypesOptions {
 }
 
 const PREFIX = "[@comvi/vite-plugin]";
+
+/**
+ * Vite's own external conditions, what an unset `resolve.externalConditions` means. Read off the
+ * namespace: Vite 5 and 6 do not export them (a named import fails the app's config load there),
+ * and Vite 6's are `["node"]`.
+ */
+const viteDefaults = (): readonly string[] =>
+  (vite as { defaultExternalConditions?: readonly string[] }).defaultExternalConditions ?? ["node"];
 
 function print({ level, text }: GenerateMessage): void {
   (level === "info" ? console.info : level === "warn" ? console.warn : console.error)(
@@ -70,6 +83,39 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
   return {
     name: "comvi-types",
     enforce: "pre",
+
+    // `vite dev` (not `vite preview`), every server environment, last (so it sees what the app
+    // and every framework plugin set), whatever the plugin order. Two ways, as a framework may
+    // undo either one:
+    // - `noExternal`: Vite processes the Comvi packages with its own conditions, `development`
+    //   among them, whichever runner then evaluates the render (one that imports the packages
+    //   left external by their bare name, such as Nitro's, resolves them with Node's conditions);
+    // - `externalConditions`: where a framework plugin still lists a Comvi package as external
+    //   (`ssr.external` wins over `noExternal`), Vite resolves it with these, which by default
+    //   have no `development`. Setting them replaces Vite's defaults, so an unset one starts
+    //   from those. This is app-wide: any package left to Node that ships a `development`
+    //   build loads that build on the dev server.
+    // `vite build` is left as it is.
+    configEnvironment: {
+      order: "post",
+      handler(name, config, env) {
+        if (env.command !== "serve" || env.isPreview) return;
+        if (name === "client" || config.consumer === "client") return;
+        const conditions = config.resolve?.externalConditions;
+        return {
+          resolve: {
+            noExternal: [/^@comvi\//],
+            ...(conditions?.includes("development")
+              ? {}
+              : {
+                  externalConditions: conditions
+                    ? ["development"]
+                    : ["development", ...viteDefaults()],
+                }),
+          },
+        };
+      },
+    },
 
     configResolved(config) {
       root = config.root;

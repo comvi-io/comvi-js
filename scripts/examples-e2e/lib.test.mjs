@@ -402,15 +402,32 @@ test("devCommand: the reader's `vite dev` for SvelteKit and SolidStart, on the c
 });
 
 test("devSsrVerdict: 200 with the Ukrainian sentence passes; a 500 or a page without it fails", () => {
-  assert.deepEqual(devSsrVerdict(200, `<p>${DEV_SSR.text} Раді бачити знову.</p>`), {
-    status: "pass",
-  });
+  assert.deepEqual(
+    devSsrVerdict(200, `<p>${DEV_SSR.text} Раді бачити знову.</p>`, DEV_SSR.report),
+    {
+      status: "pass",
+    },
+  );
   const crashed = devSsrVerdict(500, '{"message":"x.p is not a function"}');
   assert.equal(crashed.status, "fail");
   assert.match(crashed.message, /^GET \/uk answered 500: .*x\.p is not a function/);
   const untranslated = devSsrVerdict(200, "<p>greeting.hello</p>");
   assert.equal(untranslated.status, "fail");
   assert.match(untranslated.message, /without/);
+});
+
+test("devSsrVerdict: the dev server's output must carry the core's development report of the page", () => {
+  assert.equal(
+    DEV_SSR.report,
+    '"fallback.only_en" has no translation in "uk" (namespace "default"); rendered from "en"',
+  );
+  const page = `<p>${DEV_SSR.text}</p>`;
+  const log = `  VITE ready\n[@comvi/svelte] ${DEV_SSR.report}\n`;
+  assert.deepEqual(devSsrVerdict(200, page, log), { status: "pass" });
+  // The production core on the dev server: the page renders, the terminal says nothing.
+  const silent = devSsrVerdict(200, page, "  VITE ready\n");
+  assert.equal(silent.status, "fail");
+  assert.match(silent.message, /no development report.*production build of @comvi\/core/);
 });
 
 test("serverCommand: a reader's command per kind, on the chosen port", () => {

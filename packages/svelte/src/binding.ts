@@ -358,6 +358,20 @@ export interface UseI18n<NS extends string = "default"> {
   readonly i18n: I18n;
 }
 
+/**
+ * Development, on the server: the core is its production build, so its reports and checks are
+ * off. Vite leaves a package it does not process to Node, without the `development` condition;
+ * say once how to have it processed.
+ */
+let warnedProd = false;
+const prodCore = () => {
+  if (warnedProd) return;
+  warnedProd = true;
+  console.warn(
+    `[${named(B)}] the dev server loaded the production build of @comvi/core, so missing_key, load_failed and the other development reports and checks are off on the server: add \`ssr: { noExternal: [/^@comvi\\//] }\` to vite.config, or on Vite 6 or later the comviTypes() plugin of @comvi/vite-plugin`,
+  );
+};
+
 /** `<T>` bound per namespace, prototype-free: a namespace called `constructor` gets its own. */
 const Ts = N<Component<any>>();
 
@@ -399,7 +413,10 @@ export const useI18n: {
   // Development: until the mount, reads of `n` are not idle ones.
   // Only the core's development build defines `p`: a development binding may run on the
   // production core (a dev server that processes the binding and leaves the core external).
-  if (DEV) x.p?.(n);
+  if (DEV) {
+    if (x.p) x.p(n);
+    else if (!BROWSER) prodCore();
+  }
   // Once released, `isFetching` is a load in flight only: no hold of this one will load `n`, so a
   // result kept after the destroy is not loading forever.
   let u = 0;

@@ -7,10 +7,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { build, createServer, type ViteDevServer } from "vite";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import {
+  build,
+  createServer,
+  defaultExternalConditions,
+  resolveConfig,
+  type InlineConfig,
+  type Plugin,
+  type ViteDevServer,
+} from "vite";
 import { generate, serializeWireSchema, LocalSource } from "@comvi/typegen";
 import { comviTypes, type ComviTypesOptions } from "../src";
 
+const require = createRequire(import.meta.url);
 const roots: string[] = [];
 const servers: ViteDevServer[] = [];
 afterEach(async () => {
@@ -337,3 +349,258 @@ describe("under Vitest (it merges vite.config and starts a server)", { timeout: 
     );
   });
 });
+
+/**
+ * A package with a development and a production build, as `@comvi/core` ships them, installed in
+ * the app's node_modules: a server render loads it as an external package.
+ */
+function dual(root: string, name = "dual"): void {
+  const dir = path.join(root, "node_modules", name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name,
+      type: "module",
+      exports: { ".": { development: "./dev.js", default: "./prod.js" } },
+    }),
+  );
+  fs.writeFileSync(path.join(dir, "dev.js"), 'export const build = "development";\n');
+  fs.writeFileSync(path.join(dir, "prod.js"), 'export const build = "production";\n');
+  fs.writeFileSync(
+    path.join(root, `${name.replace("/", "-")}.js`),
+    `export { build } from "${name}";\n`,
+  );
+}
+
+async function server(root: string, extra: InlineConfig = {}, plugin = true) {
+  const s = await createServer({
+    root,
+    configFile: false,
+    logLevel: "silent",
+    plugins: plugin ? [comviTypes(PLUGIN)] : [],
+    server: { middlewareMode: true, ws: false, watch: null },
+    ...extra,
+  });
+  servers.push(s);
+  return s;
+}
+
+describe(
+  "vite dev: a server render loads the development build of an external package",
+  {
+    timeout: 60_000,
+  },
+  () => {
+    it("without the plugin Vite loads the production build; with it, the development one", async () => {
+      const root = app();
+      dual(root);
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const bare = await server(root, {}, false);
+      expect((await bare.ssrLoadModule("/dual.js")).build).toBe("production");
+      await bare.close();
+
+      const withPlugin = await server(root);
+      expect((await withPlugin.ssrLoadModule("/dual.js")).build).toBe("development");
+      expect(withPlugin.environments.ssr.config.resolve.externalConditions).toEqual([
+        "development",
+        ...defaultExternalConditions,
+      ]);
+      expect(withPlugin.environments.client.config.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+    });
+
+    it("a Comvi package is processed by Vite, not left to Node, so any server runner gets its development build", async () => {
+      const root = app();
+      dual(root, "@comvi/dual");
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const dev = path.join(root, "node_modules/@comvi/dual/dev.js");
+      const bare = await server(root, {}, false);
+      await bare.ssrLoadModule("/@comvi-dual.js");
+      expect(bare.environments.ssr.moduleGraph.getModuleById(dev)).toBeUndefined();
+      await bare.close();
+
+      const withPlugin = await server(root);
+      expect((await withPlugin.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+      expect(withPlugin.environments.ssr.moduleGraph.getModuleById(dev)).toBeDefined();
+    });
+
+    it("keeps the conditions an app or a framework set, and adds development once", async () => {
+      const root = app();
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      const custom = await server(root, {
+        ssr: { resolve: { externalConditions: ["solid", "node"] } },
+      });
+      expect(custom.environments.ssr.config.resolve.externalConditions).toEqual([
+        "solid",
+        "node",
+        "development",
+      ]);
+      const already = await server(root, {
+        ssr: { resolve: { externalConditions: ["development", "node"] } },
+      });
+      expect(already.environments.ssr.config.resolve.externalConditions).toEqual([
+        "development",
+        "node",
+      ]);
+    });
+
+    it("vite build: the server's external conditions are Vite's own", async () => {
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "build",
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("vite preview: the server's conditions are Vite's own", async () => {
+      const root = app();
+      const config = await resolveConfig(
+        {
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [comviTypes(PLUGIN)],
+          environments: { ssr: {} },
+        },
+        "serve",
+        "production",
+        "production",
+        true,
+      );
+      expect(config.environments.ssr.resolve.externalConditions).toEqual([
+        ...defaultExternalConditions,
+      ]);
+      expect(config.environments.ssr.resolve.noExternal).toEqual([]);
+    });
+
+    it("the same development build whichever plugin comes first, a framework's that lists the package as external or this one", async () => {
+      const root = app();
+      dual(root, "@comvi/dual");
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      // What vite-plugin-svelte does in dev: enforce and config hook both "pre", the core of a
+      // binding listed in `ssr.external`.
+      const framework: Plugin = {
+        name: "framework",
+        enforce: "pre",
+        config: { order: "pre", handler: () => ({ ssr: { external: ["@comvi/dual"] } }) },
+      };
+      for (const plugins of [
+        [framework, comviTypes(PLUGIN)],
+        [comviTypes(PLUGIN), framework],
+      ]) {
+        const s = await server(root, { plugins });
+        expect((await s.ssrLoadModule("/@comvi-dual.js")).build).toBe("development");
+        await s.close();
+      }
+    });
+  },
+);
+
+/**
+ * The built `@comvi/core` installed in the app, and `wrapper`, a package of the app's (a design
+ * system, say) that creates the instance and is left to Node, which resolves its `@comvi/core`
+ * without `development`. The app reads that instance with the core Vite processed.
+ */
+function wrapped(root: string): void {
+  // Its `exports` list no `./package.json`: from the entry up to the package.
+  const core = path.resolve(path.dirname(require.resolve("@comvi/core")), "..");
+  const into = path.join(root, "node_modules/@comvi/core");
+  fs.mkdirSync(into, { recursive: true });
+  fs.copyFileSync(path.join(core, "package.json"), path.join(into, "package.json"));
+  fs.cpSync(path.join(core, "dist"), path.join(into, "dist"), { recursive: true });
+  const wrapper = path.join(root, "node_modules/wrapper");
+  fs.mkdirSync(wrapper, { recursive: true });
+  fs.writeFileSync(
+    path.join(wrapper, "package.json"),
+    JSON.stringify({ name: "wrapper", type: "module", exports: "./index.js" }),
+  );
+  fs.writeFileSync(
+    path.join(wrapper, "index.js"),
+    'import { createI18n } from "@comvi/core";\nexport const make = () => createI18n({ locale: "en", timeZone: "UTC" });\n',
+  );
+  fs.writeFileSync(
+    path.join(root, "two.js"),
+    [
+      'import { make } from "wrapper";',
+      'import { handover } from "@comvi/core/ssr";',
+      "export const run = () => {",
+      "  try {",
+      "    handover(make());",
+      '    return "one copy";',
+      "  } catch (error) {",
+      "    return error.message;",
+      "  }",
+      "};",
+      "",
+    ].join("\n"),
+  );
+}
+
+/**
+ * `two.js` of `wrapped()` under a dev server with the BUILT plugin, in a Node process of its own:
+ * inside Vitest the module runner's native imports go through Vitest's loader and land in two
+ * copies even without the plugin. Returns what `run()` said.
+ */
+function twoCopies(root: string, config: object, plugin = true): string {
+  const vite = pathToFileURL(require.resolve("vite")).href;
+  const dist = pathToFileURL(path.resolve(import.meta.dirname, "../dist/index.js")).href;
+  if (!fs.existsSync(new URL(dist))) throw new Error(`${dist} is missing: run pnpm build first`);
+  fs.writeFileSync(
+    path.join(root, "probe.mjs"),
+    `import { createServer } from ${JSON.stringify(vite)};
+import { comviTypes } from ${JSON.stringify(dist)};
+const s = await createServer({
+  ...${JSON.stringify(config)},
+  root: process.cwd(),
+  configFile: false,
+  logLevel: "silent",
+  plugins: ${plugin} ? [comviTypes({ from: "./src/locales", sourceLocale: "en" })] : [],
+  server: { middlewareMode: true, ws: false, watch: null },
+});
+console.log(JSON.stringify((await s.ssrLoadModule("/two.js")).run()));
+await s.close();
+`,
+  );
+  const out = execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8" });
+  return JSON.parse(out.trim().split("\n").at(-1)!);
+}
+
+describe(
+  "vite dev: a package of the app left to Node creates the instance",
+  { timeout: 60_000 },
+  () => {
+    it("without the plugin: one copy, the production one", () => {
+      const root = app();
+      wrapped(root);
+      expect(twoCopies(root, {}, false)).toBe("one copy");
+    });
+
+    it("with the plugin the development core reading it says two copies are loaded, and how to load one", () => {
+      const root = app();
+      wrapped(root);
+      const said = twoCopies(root, {});
+      expect(said).toContain("this instance was not created by this copy of @comvi/core");
+      expect(said).toContain(
+        "two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal)",
+      );
+    });
+
+    it("with the wrapper in ssr.noExternal, as the message says: one copy", () => {
+      const root = app();
+      wrapped(root);
+      expect(twoCopies(root, { ssr: { noExternal: ["wrapper"] } })).toMatch(/^one copy$/);
+    });
+  },
+);
