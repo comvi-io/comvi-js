@@ -317,6 +317,20 @@ export interface UseI18n<NS extends string = "default"> {
    */
   readonly isFetching: ComputedRef<boolean>;
   /**
+   * `useI18n(ns)`: text of `ns` renders, but from a fallback locale's catalog alone: no
+   * catalog of the locale's own chain (the locale and its parents, `pt` for `pt-BR`) is in
+   * place — it failed to load, does not exist, or is still loading.
+   * `isFallback.value && !isFetching.value`: it failed or does not exist, and
+   * `i18n.load(ns)` retries.
+   * `false` when nothing is usable (`isReady` is `false` then), when a parent's catalog is in,
+   * with no fallback locale, and when the fallback locale is the locale or one of its parents.
+   * Per catalog, not per key: an own catalog that lacks a key still falls back for that key,
+   * with `isFallback` false.
+   * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
+   * `namespaces` option.
+   */
+  readonly isFallback: ComputedRef<boolean>;
+  /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`.
    */
@@ -494,6 +508,7 @@ export const useI18n: {
     isReady,
     isLoading: computed(() => !isReady.value && isFetching.value),
     isFetching,
+    isFallback: computed(() => a.some((m) => x.r(s.value, m) > 1)),
     setLocale: i.setLocale,
     i18n: i,
   };

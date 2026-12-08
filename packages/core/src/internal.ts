@@ -167,7 +167,8 @@ export const coming = (i18n: I18n, state: State, ns: string): boolean => !!core(
  * of the state's locale (that locale, its parents, the fallback locales) is in place — an
  * empty one too; a catalog of a locale outside the chain does not count.
  */
-export const available = (i18n: I18n, state: State, ns: string): boolean => core(i18n).r(state, ns);
+export const available = (i18n: I18n, state: State, ns: string): boolean =>
+  !!core(i18n).r(state, ns);
 
 /** Whether a catalog load is in flight in `state` (for namespace `ns`, or any). */
 export const loading = (state: State, ns?: string): boolean =>

@@ -293,7 +293,7 @@ describe("9: inline catalogs and a server payload give the right first branch", 
     // The browser instance has default only (and no loader: nothing of its own is in flight):
     // nav comes with the handover, published at commit.
     const { i18n } = make({ ...OPTS, catalogs: { default: { en: { hi: "Hi" } } } });
-    expect(core(i18n).r(state(i18n), "nav")).toBe(false);
+    expect(core(i18n).r(state(i18n), "nav")).toBe(0);
     const h = await hydrate(html, i18n, (P) =>
       app(i18n, <I18nHandover catalogs={payload.catalogs}>{<P />}</I18nHandover>),
     );

@@ -44,6 +44,7 @@ const { createGetI18n, useI18n, useLocale, T } = server as unknown as {
     isReady: boolean;
     isLoading: boolean;
     isFetching: boolean;
+    isFallback: boolean;
     setLocale: (l: string) => unknown;
     i18n: unknown;
   };
@@ -56,6 +57,7 @@ const CATALOGS: Record<string, Record<string, string>> = {
   "uk:default": { hi: "Привіт, {name}!", terms: "Прочитайте <link><b>умови</b></link>." },
   "en:admin": { title: "Admin" },
   "uk:admin": { title: "Адмін" },
+  "en:shop": { title: "Shop" },
 };
 let asked: string[] = [];
 const options = {
@@ -167,6 +169,40 @@ describe("after a binding", () => {
     await withAdmin.bindServerHooks({ locale: "uk" });
     expect(useI18n("admin").t("title")).toBe("Адмін");
     expect(html(T({ i18nKey: "title", ns: "admin" }))).toBe("<p>Адмін</p>");
+  });
+});
+
+describe("isFallback: a fallback locale's catalog alone", () => {
+  it("the locale's own catalog failed, the fallback's in → ready and fallback", async () => {
+    await getI18n.bindServerHooks({ locale: "uk", ns: "shop" });
+    const r = useI18n("shop");
+    expect([r.isReady, r.isFetching, r.isFallback, r.t("title")]).toEqual([
+      true,
+      false,
+      true,
+      "Shop",
+    ]);
+  });
+
+  it("the locale's own catalog in → false", async () => {
+    await getI18n.bindServerHooks({ locale: "uk", ns: "admin" });
+    expect(useI18n("admin").isFallback).toBe(false);
+  });
+
+  it("the locale is the fallback locale → false", async () => {
+    await getI18n.bindServerHooks({ locale: "en", ns: "shop" });
+    expect(useI18n("shop").isFallback).toBe(false);
+  });
+
+  it("no usable catalog → false (isReady covers it)", async () => {
+    await getI18n.bindServerHooks({ locale: "uk", ns: "missing" });
+    expect([useI18n("missing").isReady, useI18n("missing").isFallback]).toEqual([false, false]);
+  });
+
+  it("a bare read over several namespaces, one fallback-only → true", async () => {
+    const withShop = createGetI18n({ ...options, namespaces: ["default", "shop"] });
+    await withShop.bindServerHooks({ locale: "uk" });
+    expect([useI18n().isReady, useI18n().isFallback]).toEqual([true, true]);
   });
 });
 

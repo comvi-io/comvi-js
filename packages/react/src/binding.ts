@@ -297,6 +297,19 @@ export interface UseI18n<NS extends string = "default"> {
    */
   readonly isFetching: boolean;
   /**
+   * `useI18n(ns)`: text of `ns` renders, but from a fallback locale's catalog alone: no
+   * catalog of the locale's own chain (the locale and its parents, `pt` for `pt-BR`) is in
+   * place — it failed to load, does not exist, or is still loading.
+   * `isFallback && !isFetching`: it failed or does not exist, and `i18n.load(ns)` retries.
+   * `false` when nothing is usable (`isReady` is `false` then), when a parent's catalog is in,
+   * with no fallback locale, and when the fallback locale is the locale or one of its parents.
+   * Per catalog, not per key: an own catalog that lacks a key still falls back for that key,
+   * with `isFallback` false.
+   * `useI18n()` (or `undefined`): true when this holds for `default` or SOME namespace of the
+   * `namespaces` option.
+   */
+  readonly isFallback: boolean;
+  /**
    * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
    * catalog of the locale's own chain, or an invalid tag), else `undefined`. In a Next.js Server
    * Component (`@comvi/next`) it throws synchronously: the locale is the URL's.
@@ -357,6 +370,7 @@ export const useI18n: {
       isReady: r,
       isLoading: !r && f,
       isFetching: f,
+      isFallback: a.some((m) => x.r(s, m) > 1),
       setLocale: i.setLocale,
       i18n: i,
       // `node` joins rich parts into one node and, through the core, gives every tag

@@ -14,5 +14,7 @@ export const flags: Equal<
   [UseI18n<"shop">["isReady"], UseI18n<"shop">["isLoading"], UseI18n<"shop">["isFetching"]],
   [ComputedRef<boolean>, ComputedRef<boolean>, ComputedRef<boolean>]
 > = true;
+/** `isFallback` (2026-12-08): its siblings' type. */
+export const fallback: Equal<UseI18n<"shop">["isFallback"], ComputedRef<boolean>> = true;
 // @ts-expect-error `availability` is not a member of the result
 export const dropped = u.availability;

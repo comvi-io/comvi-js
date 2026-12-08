@@ -281,8 +281,12 @@ export interface Core {
    * only — for a reader that holds nothing (Vue's `useI18n()` outside a component).
    */
   w(state: State, ns: string, f?: unknown): unknown;
-  /** `isReady` of namespace `ns` in `state` (see `usable` in createI18n). */
-  r(state: State, ns: string): boolean;
+  /**
+   * `isReady` of namespace `ns` in `state` (see `usable` in createI18n), as a number: 0 (or
+   * NaN) for none, above 1 when only a fallback locale's catalog is in (`isFallback`): no
+   * catalog of the locale's own chain (it and its parents) is.
+   */
+  r(state: State, ns: string): number;
   /**
    * `1` while a switch a plugin's `setup` started (`detect()`) has loads in flight from the
    * creation: a binding's first-paint gate (`loading`, `suspense`) stays closed meanwhile, so the
@@ -624,9 +628,16 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   /**
    * `isReady`: a catalog of namespace `n` from the chain of the state's locale (the
    * locale on screen, its parents, the fallback locales) is in place — an empty one too. A
-   * catalog of a locale outside the chain does not count.
+   * catalog of a locale outside the chain does not count. As a number: (1 + the place in the
+   * chain of the first catalog in place) / the length of the locale's own chain (it and its
+   * parents, `o`) — 0 for none, above 1 when only a fallback locale's catalog is in
+   * (`isFallback`). An invalid tag in a view has no own chain: its fallback reads as above 1,
+   * none as NaN.
    */
-  const usable = (s: State, n: string) => chain(s.locale).some((x) => s.c[n]?.[x[0]]);
+  const usable = (s: State, n: string, h = chain(s.locale), i = 0) => (
+    h.some((x, j) => s.c[n]?.[x[0]] && (i = j + 1)),
+    i / h.o
+  );
 
   /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a

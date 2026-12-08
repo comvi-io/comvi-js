@@ -52,14 +52,20 @@ their parents: what `t()` looks in.
   load a consumer's hold is about to make). A failed pair does not keep `isFetching` true, so no
   catalog, no flight and a failure (or no loader) is `false`/`false`, never an endless loading state.
 - **`isLoading`** (a binding's `useI18n()` only): `!isReady && isFetching`, the placeholder branch.
+- **`isFallback`** (a binding's `useI18n()` only): `isReady`, but no catalog of the locale's own
+  chain (the locale and its parents) is in place, so the text is a fallback locale's.
+  `isFallback && !isFetching`: the own catalog failed or does not exist; `i18n.load(ns)` retries.
+  A fallback locale that is the locale or one of its parents is part of the own chain. The core
+  computes it in `usable()` (`Core.r`), whose number is above 1 for a fallback catalog alone;
+  there is no public core API for it.
 
-| Situation                                       | `isReady` | `isFetching` | `isLoading` |
-| ----------------------------------------------- | --------- | ------------ | ----------- |
-| First load, no catalog                          | `false`   | `true`       | `true`      |
-| A catalog of the chain is in place              | `true`    | `false`      | `false`     |
-| A usable catalog, a load in flight              | `true`    | `true`       | `false`     |
-| The load failed, a fallback catalog is in       | `true`    | `false`      | `false`     |
-| No catalog; the load failed, or none is planned | `false`   | `false`      | `false`     |
+| Situation                                          | `isReady` | `isFetching` | `isLoading` | `isFallback` |
+| -------------------------------------------------- | --------- | ------------ | ----------- | ------------ |
+| First load, no catalog                             | `false`   | `true`       | `true`      | `false`      |
+| A catalog of the own chain is in place             | `true`    | `false`      | `false`     | `false`      |
+| A usable catalog, a load in flight                 | `true`    | `true`       | `false`     | either       |
+| The load failed, a fallback locale's catalog is in | `true`    | `false`      | `false`     | `true`       |
+| No catalog; the load failed, or none is planned    | `false`   | `false`      | `false`     | `false`      |
 
 **Scope of a binding's `useI18n()`.** `useI18n(ns)` describes `ns` alone. `useI18n()` with no
 argument describes what its `t` reads and the app's startup set: `default` AND every namespace of the

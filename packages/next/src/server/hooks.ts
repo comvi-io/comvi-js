@@ -123,7 +123,8 @@ export const useI18n = ((ns?: string) => {
   const s = core(i).s();
   // The flags read what the browser's would after the handover: nothing loads after a server
   // render, so `isFetching` and `isLoading` are `false`, and `isReady` tells whether a catalog of
-  // each namespace is usable (false: it failed and no fallback catalog is in). With no `ns`:
+  // each namespace is usable (false: it failed and no fallback catalog is in), `isFallback`
+  // whether one renders a fallback locale's catalog alone. With no `ns`:
   // `default` and the helper's `namespaces`, as in the browser.
   const a = [n, ...((ns === undefined && r.n) || [])];
   return {
@@ -135,6 +136,10 @@ export const useI18n = ((ns?: string) => {
     }),
     isLoading: false,
     isFetching: false,
+    isFallback: a.some((m) => {
+      const x = core(holder(r, call, m));
+      return x.r(x.s(), m) > 1;
+    }),
     setLocale,
     i18n: i,
     t: tr(r, call, n),
