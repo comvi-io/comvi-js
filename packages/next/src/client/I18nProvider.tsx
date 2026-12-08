@@ -77,8 +77,10 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
           if (__DEV__) {
             const d = downs[downs.length - 1];
             if (typeof d != "function" && (d as unknown as Promise<unknown>)?.then) {
-              // Observed, so a rejection later is not a second, unhandled error after this one.
-              (d as unknown as Promise<unknown>).then(void 0, () => {});
+              // Observed, so a rejection later is not a second, unhandled error after this one;
+              // through `Promise.resolve`, so a `then` that is no function or that throws cannot
+              // hide the error below.
+              Promise.resolve(d).catch(() => {});
               throw TypeError(
                 `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
               );
