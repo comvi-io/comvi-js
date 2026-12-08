@@ -34,7 +34,10 @@ function run(script: string): string {
   fs.mkdirSync(path.join(root, "node_modules/@comvi/vite-plugin"), { recursive: true });
   fs.copyFileSync(DIST, path.join(root, "node_modules/@comvi/vite-plugin/index.mjs"));
   fs.writeFileSync(path.join(root, "probe.mjs"), script);
-  return execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8" }).trim();
+  // A plain `vite dev`: without the VITEST this test process has.
+  const env = { ...process.env };
+  delete env.VITEST;
+  return execFileSync(process.execPath, ["probe.mjs"], { cwd: root, encoding: "utf8", env }).trim();
 }
 
 describe("the built plugin under a Vite without defaultExternalConditions (Vite 5, 6)", () => {

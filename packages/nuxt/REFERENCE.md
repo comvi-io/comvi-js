@@ -195,7 +195,8 @@ is `true` while a load of the namespace is in flight or about to start, beside u
 is for a busy indicator next to text that stays on screen, or for waiting before a render.
 `isFallback` is `true` when the text renders from a fallback locale's catalog alone: no catalog of
 the locale's own chain (the locale and its parents, `pt` for `pt-BR`) is in place. With
-`isFetching` `false`, that catalog failed to load or does not exist, and `i18n.load(ns)` retries.
+`isFetching` `false`, that catalog failed to load or does not exist, and, when a loader is
+configured, `i18n.load(ns)` retries.
 `i18n.ready` is something else: a promise that resolves when the loads in flight have settled, the
 failed ones too.
 

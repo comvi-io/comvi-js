@@ -186,7 +186,7 @@ describe("an instance of another copy of the core (B3)", () => {
     ({ [Symbol.for("comvi")]: version }) as unknown as ReturnType<typeof createI18n>;
   const twoCopies = (made: string) =>
     `[@comvi/core] two copies of @comvi/core are loaded: the instance was created by @comvi/core@${made}, and a second copy, @comvi/core@${__VERSION__}, reads it. Put @comvi/core and every binding on one version and install it once.`;
-  const sameVersion = `[@comvi/core] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${__VERSION__}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet: two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (start it with NODE_OPTIONS=--conditions=development, or list that package in ssr.noExternal).`;
+  const sameVersion = `[@comvi/core] this instance was not created by this copy of @comvi/core, though both are @comvi/core@${__VERSION__}: one version is installed twice (install it once), or the instance is a copy or a Proxy of the real one (pass the instance itself; in Vue, toRaw() it), or the development and production builds of one install meet: two copies of the core are loaded, as on a dev server that leaves the package importing @comvi/core to Node (list that package in ssr.noExternal; where @comvi/core itself is left to Node too, NODE_OPTIONS=--conditions=development also works).`;
   const untagged =
     "[@comvi/core] not an instance of createI18n(), or it was created by a copy of @comvi/core older than 0.8";
 

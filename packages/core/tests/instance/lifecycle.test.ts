@@ -290,6 +290,34 @@ describe("plugins", () => {
     }
   });
 
+  it("an async setup that rejects after an await: the TypeError only, no unhandled rejection", async () => {
+    // Vitest's own listeners would fail the run instead of this test: set aside meanwhile.
+    const theirs = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    const unhandled: unknown[] = [];
+    const ours = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", ours);
+    try {
+      const rejects = {
+        name: "rejects",
+        setup: async () => {
+          await Promise.resolve();
+          throw new Error("setup failed later");
+        },
+      };
+      expect(() => createI18n({ locale: "en", plugins: [rejects as unknown as Plugin] })).toThrow(
+        TypeError,
+      );
+      // Node reports an unhandled rejection once the microtasks drain: two macrotasks later.
+      await new Promise((r) => setTimeout(r));
+      await new Promise((r) => setTimeout(r));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", ours);
+      for (const l of theirs) process.on("unhandledRejection", l);
+    }
+  });
+
   it("a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", () => {
     const down = Object.assign(vi.fn(), { then: () => {} });
     const i18n = createI18n({ locale: "en", plugins: [{ name: "mock", setup: () => down }] });

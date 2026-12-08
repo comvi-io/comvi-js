@@ -95,16 +95,27 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     //   have no `development`. Setting them replaces Vite's defaults, so an unset one starts
     //   from those. This is app-wide: any package left to Node that ships a `development`
     //   build loads that build on the dev server.
-    // `vite build` is left as it is.
+    // `vite build`, `vite preview`, a production mode and Vitest are left as they are.
     configEnvironment: {
       order: "post",
       handler(name, config, env) {
-        if (env.command !== "serve" || env.isPreview) return;
+        // A production mode, and Vitest (which starts a server too), are not `vite dev`.
+        if (env.command !== "serve" || env.isPreview || env.mode === "production") return;
+        if (process.env.VITEST) return;
         if (name === "client" || config.consumer === "client") return;
         const conditions = config.resolve?.externalConditions;
+        const own = config.resolve?.conditions;
+        // An app or a framework that asks for the production builds is left as it is.
+        if (conditions?.includes("production") || own?.includes("production")) return;
         return {
           resolve: {
             noExternal: [/^@comvi\//],
+            // The conditions Vite resolves the Comvi packages it processes with: its own server
+            // ones have `development` in dev (`development|production`); a list the app or a
+            // framework set may not, and is kept.
+            ...(own && !own.some((c) => c === "development" || c === "development|production")
+              ? { conditions: ["development"] }
+              : {}),
             ...(conditions?.includes("development")
               ? {}
               : {
