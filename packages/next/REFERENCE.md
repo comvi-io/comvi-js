@@ -1417,10 +1417,11 @@ argument; pass `{ locale }`.
   sentence. The request header `x-comvi-domain` (from the middleware to the server provider) and
   the inert link's `data-comvi-disabled` attribute are internal: do not read them.
 
-- **Caching.** A redirect of the middleware and its `Set-Cookie` depend on the locale cookie and
-  `Accept-Language`, not on the URL alone: a shared cache must not store them for everyone. The
-  routing's own 404 that the cookie or `Accept-Language` decided carries
-  `Cache-Control: private, no-store`.
+- **Caching.** Every response whose locale the visitor decided (the locale cookie,
+  `Accept-Language` or a `detectLocale` function) carries `Cache-Control: private, no-store`:
+  the redirect, the routing's own 404 and the page itself. With the defaults that is `/` only;
+  a URL with a locale prefix, or one whose locale the URL implies, keeps Next's own caching. For
+  a `/` a shared cache can store, use `localePrefix: "always"` or `localeDetection: false`.
 - **Untrusted paths.** An href without an explicit origin never leaves your site in any link
   or redirect helper (`<Link>`, the router, `getPathname`, `redirect`, the switch): a path is
   normalised under the locale's prefix (`redirect({ href: "/..//evil.com", locale })` goes to
