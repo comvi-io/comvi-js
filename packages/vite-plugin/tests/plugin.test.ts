@@ -731,5 +731,17 @@ describe(
       wrapped(root);
       expect(twoCopies(root, { ssr: { noExternal: ["wrapper"] } })).toMatch(/^one copy$/);
     });
+
+    it("with the wrapper also in an explicit ssr.external, which wins over noExternal: two copies until that entry goes", () => {
+      const root = app();
+      wrapped(root);
+      const both = { ssr: { external: ["wrapper"], noExternal: ["wrapper"] } };
+      expect(twoCopies(root, both)).toContain("two copies of the core are loaded");
+      // The documented fix: remove the wrapper from `ssr.external` first, then list it in
+      // `ssr.noExternal`.
+      expect(twoCopies(root, { ssr: { external: [], noExternal: ["wrapper"] } })).toMatch(
+        /^one copy$/,
+      );
+    });
   },
 );

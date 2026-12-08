@@ -39,10 +39,13 @@ test("every floor case pins exactly the floor of its package's peer range", () =
 });
 
 test("every major of every range the matrix covers has an exact case on its floor", () => {
-  for (const [pkg, peer] of [
-    ["@comvi/vite-plugin", "vite"],
-    ["@comvi/next", "next"],
-    ["@comvi/nuxt", "nuxt"],
+  // The group and the check each case must have: a `dev-ssr` case of another group checks no
+  // generated declaration, so it cannot stand in for a `build-types` one. The Nuxt floors build
+  // without `comvi.types` (`NUXT_FLOOR`).
+  for (const [pkg, peer, group, floorCheck, latestCheck] of [
+    ["@comvi/vite-plugin", "vite", "vite", "build-types", "build-types"],
+    ["@comvi/next", "next", "next", "build-types", "build-types"],
+    ["@comvi/nuxt", "nuxt", "nuxt", "build", "build-types"],
   ]) {
     const range = peers(pkg)[peer];
     const arms = range.split("||").map((arm) => arm.trim());
@@ -51,13 +54,19 @@ test("every major of every range the matrix covers has an exact case on its floo
       const floor = /^\^(\d+\.\d+\.\d+)$/.exec(arm)?.[1];
       assert.ok(floor, `${pkg}: ${arm} is not a caret range`);
       assert.ok(
-        CASES.some((c) => c.pins[peer] === floor && c.floor?.pkg === pkg),
-        `${pkg}: no floor case on ${peer} ${floor}, the floor of ${arm} in ${range}`,
+        CASES.some(
+          (c) =>
+            c.pins[peer] === floor &&
+            c.floor?.pkg === pkg &&
+            c.group === group &&
+            c.check === floorCheck,
+        ),
+        `${pkg}: no ${group} ${floorCheck} case on ${peer} ${floor}, the floor of ${arm} in ${range}`,
       );
     }
     assert.ok(
-      CASES.some((c) => c.pins[peer] === "latest"),
-      `${pkg}: no case on the latest ${peer}`,
+      CASES.some((c) => c.pins[peer] === "latest" && c.group === group && c.check === latestCheck),
+      `${pkg}: no ${group} ${latestCheck} case on the latest ${peer}`,
     );
   }
 });
@@ -141,7 +150,8 @@ test("a declaration left in the copied example cannot pass for one the build wro
 });
 
 test("--dir is a parent: each run gets a directory of its own, and nothing in the parent is touched", () => {
-  const parent = scratch();
+  // By its real path (the system's temporary directory may be a link): the run's is one too.
+  const parent = fs.realpathSync(scratch());
   const mine = path.join(parent, "vite-5.0.0");
   fs.mkdirSync(mine);
   fs.writeFileSync(path.join(mine, "keep.txt"), "mine");
@@ -155,5 +165,30 @@ test("--dir is a parent: each run gets a directory of its own, and nothing in th
   // A parent that does not exist yet is created.
   const fresh = workDirFor({ dir: path.join(parent, "a", "b") });
   assert.equal(path.dirname(fresh), path.join(parent, "a", "b"));
+  fs.rmSync(parent, { recursive: true, force: true });
+});
+
+test("--dir inside the checkout or a copy source is refused before anything is created", () => {
+  const refused = /is inside .*: Node would resolve the case's packages from there/;
+  // `--dir .` in the checkout: the copied app would resolve the checkout's node_modules.
+  assert.throws(() => workDirFor({ dir: REPO }), refused);
+  // `--dir examples/vanilla`: the Vite case would copy into its own source.
+  assert.throws(() => workDirFor({ dir: path.join(REPO, "examples/vanilla") }), refused);
+  const missing = path.join(REPO, "examples/vanilla/not-yet");
+  assert.throws(() => workDirFor({ dir: missing }), refused);
+  assert.equal(fs.existsSync(missing), false);
+  // Through a link: the real path counts.
+  const parent = scratch();
+  const link = path.join(parent, "repo");
+  fs.symlinkSync(REPO, link, "dir");
+  assert.throws(() => workDirFor({ dir: path.join(link, "tmp") }), refused);
+  assert.equal(fs.existsSync(path.join(REPO, "tmp")), false);
+  // A copy source outside the checkout counts as well.
+  const source = path.join(parent, "source");
+  fs.mkdirSync(source);
+  assert.throws(() => workDirFor({ dir: path.join(source, "runs") }, [source]), refused);
+  // Next to it, outside: fine.
+  const ok = workDirFor({ dir: path.join(parent, "runs") }, [source]);
+  assert.equal(path.dirname(ok), fs.realpathSync(path.join(parent, "runs")));
   fs.rmSync(parent, { recursive: true, force: true });
 });
