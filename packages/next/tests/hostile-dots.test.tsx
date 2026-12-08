@@ -115,6 +115,7 @@ const nextFormats = (v: unknown): string => {
 const HREFS: unknown[] = [...HOSTILE_HREFS, ...HOSTILE_OBJECTS];
 const show = (h: unknown) => JSON.stringify(h);
 
+// Each test is fixed work (under 0.4 s alone); the 30 s limit covers a loaded parallel run, not speed.
 describe.each(CASES)("hostile hrefs, $name", (c) => {
   const routing = defineRouting(c.config as never);
   const getPathname = createGetPathname(routing);
@@ -172,7 +173,7 @@ describe.each(CASES)("hostile hrefs, $name", (c) => {
         }
       }
     expect(failures.slice(0, 15)).toEqual([]);
-  });
+  }, 30_000);
 
   it("<Link>, push / replace / prefetch, useSwitchLocalePath", () => {
     const failures: string[] = [];
@@ -223,5 +224,5 @@ describe.each(CASES)("hostile hrefs, $name", (c) => {
       nav.pathname = "/";
     }
     expect(failures.slice(0, 15)).toEqual([]);
-  });
+  }, 30_000);
 });

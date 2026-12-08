@@ -3837,3 +3837,15 @@ Measured with `pnpm size` on the merged `release/0.8-rc2-merge` tree:
 | `fw-next-plugin-node` |   16,776 |   17,647 |        17,615 | 18,530 | JSON import attributes and decorators in the routing file |
 
 Budget and ceiling = ceil(17,647 × 1.05) = 18,530. No other budget or ceiling changed.
+
+## 2026-12-08 — owner raise of `fw-next-client-map` (`fix/rc3-next-tests`), Node v24.22.1
+
+The row had 86 B (0.79 %) of headroom on the rc.3 candidate `ef30781d`. The owner approved
+raising nearly-full rows by ceil(measured × 1.05). Measured with `pnpm size`:
+
+| Row                  | Baseline | Measured | Budget before | Budget | Cause                          |
+| -------------------- | -------: | -------: | ------------: | -----: | ------------------------------ |
+| `fw-next-client-map` |   10,423 |   10,859 |        10,945 | 11,402 | headroom under 1 % before rc.3 |
+
+Budget and ceiling = ceil(10,859 × 1.05) = 11,402. No other budget or ceiling changed;
+`fw-next-client-routed` (9,146 of 9,299, 1.67 %) is the only other row under 2 % headroom.

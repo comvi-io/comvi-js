@@ -419,6 +419,7 @@ const piece = (next: () => number, max: number): string => {
   return s;
 };
 
+// Fixed seeded work (under 1 s alone); the 30 s limit covers a loaded parallel run, not speed.
 describe("property: a random origin-less href never leaves the site (seeded)", () => {
   const CASES = 4000;
   const routings = [routing, defineRouting({ locales: ["en", "de"], defaultLocale: "en" })];
@@ -435,7 +436,7 @@ describe("property: a random origin-less href never leaves the site (seeded)", (
             throw new Error(`case ${i}: ${JSON.stringify(href)} → ${JSON.stringify(url)}`);
         }
     }
-  });
+  }, 30_000);
 
   it(`${CASES} random objects without an origin: no URL or a URL on this site, never external`, () => {
     const next = rng(0xc0ffee);
@@ -458,5 +459,5 @@ describe("property: a random origin-less href never leaves the site (seeded)", (
             throw new Error(`case ${i}: ${JSON.stringify(href)} → ${JSON.stringify(url)}`);
         }
     }
-  });
+  }, 30_000);
 });
