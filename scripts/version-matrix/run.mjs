@@ -7,11 +7,12 @@
  * silent development reports on a SvelteKit dev server) show only here.
  *
  *   node scripts/version-matrix/run.mjs [--only vite,next,nuxt,sveltekit] [--case <id>]
- *                                       [--no-build] [--dir <work dir>]
+ *                                       [--no-build] [--dir <parent dir>]
  *
  * 1. `pnpm build` and `pnpm pack:release` (skip with --no-build: the tarballs must then be
  *    newer than every dist);
- * 2. per case (cases.mjs): copy `examples/<app>` to a fresh directory outside the repo, pin the
+ * 2. per case (cases.mjs): copy `examples/<app>` to a fresh directory outside the repo (in a new
+ *    `comvi-version-matrix-*` directory of the run, inside `--dir` when given), pin the
  *    case's versions, serve the whole `@comvi` scope from a candidate registry of the tarballs,
  *    install without a lockfile, and refuse to continue unless every `@comvi` resolution carries
  *    the tarball's own sha512;
@@ -230,6 +231,33 @@ async function devSsr(dir, env, log) {
   }
 }
 
+/** Run `build` (its exit status) in the copy `dir`, then hold the case's check to what it wrote. */
+export async function buildVerdict(testCase, dir, build) {
+  const file = typesFile(testCase);
+  const types = path.join(dir, file);
+  // A declaration a local build left in the example was copied too: gone before the build, so
+  // only one the build writes can pass.
+  if (testCase.check === "build-types") fs.rmSync(types, { force: true });
+  if (await build()) return { status: "fail", message: "build failed" };
+  if (testCase.check === "build-types") {
+    if (!fs.existsSync(types)) return { status: "fail", message: `the build wrote no ${file}` };
+    if (!fs.readFileSync(types, "utf8").includes('"greeting.hello"'))
+      return { status: "fail", message: `${file} names no "greeting.hello"` };
+  }
+  return { status: "pass" };
+}
+
+/**
+ * The directory the run's cases go in: a new one inside `--dir` (created if missing) or the
+ * system's temporary directory. Each case replaces `<work dir>/<case id>`, so the work dir is
+ * never one the run did not create.
+ */
+export function workDirFor({ dir }) {
+  const parent = dir ?? os.tmpdir();
+  fs.mkdirSync(parent, { recursive: true });
+  return fs.mkdtempSync(path.join(parent, "comvi-version-matrix-"));
+}
+
 async function runCase(testCase, { workDir, registryUrl, packages }) {
   const dir = path.join(workDir, testCase.id);
   const log = path.join(workDir, `${testCase.id}.log`);
@@ -255,15 +283,12 @@ async function runCase(testCase, { workDir, registryUrl, packages }) {
         ? Object.assign(result, { status: "pass" })
         : fail(verdict.message);
     }
-    if (await run("pnpm", ["run", "build"], { cwd: dir, env, log })) return fail("build failed");
-    if (testCase.check === "build-types") {
-      const file = typesFile(testCase);
-      const types = path.join(dir, file);
-      if (!fs.existsSync(types)) return fail(`the build wrote no ${file}`);
-      if (!fs.readFileSync(types, "utf8").includes('"greeting.hello"'))
-        return fail(`${file} names no "greeting.hello"`);
-    }
-    return Object.assign(result, { status: "pass" });
+    const verdict = await buildVerdict(testCase, dir, () =>
+      run("pnpm", ["run", "build"], { cwd: dir, env, log }),
+    );
+    return verdict.status === "pass"
+      ? Object.assign(result, { status: "pass" })
+      : fail(verdict.message);
   } catch (error) {
     fs.appendFileSync(log, `${error.stack}\n`);
     return fail(error.message.split("\n")[0]);
@@ -302,8 +327,7 @@ async function main() {
   assertTarballsFresh(workspace);
   const packages = workspace.map((pkg) => ({ ...pkg, tarball: tarballFor(pkg) }));
   const registry = await startCandidateRegistry(packages.map((pkg) => pkg.tarball));
-  const workDir = options.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "comvi-version-matrix-"));
-  fs.mkdirSync(workDir, { recursive: true });
+  const workDir = workDirFor(options);
   const results = [];
   try {
     for (const testCase of cases) {

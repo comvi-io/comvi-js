@@ -2,8 +2,9 @@ name: Version matrix
 
 # The example apps on the edges of the supported peer ranges, built from the packed tarballs of
 # the commit (scripts/version-matrix/run.mjs, cases in cases.mjs): the Vite plugin loads and
-# writes types on Vite 5.0.0, 6.0.0, 7 and the latest; withComvi() builds on Next 15.5.29 and the
-# latest Next with TypeScript 5.9, 6 and 7; @comvi/nuxt builds on Nuxt 3.12.3 and the latest;
+# writes types on Vite 5.0.0, 6.0.0, 7.0.0, 7, 8.0.0 and the latest; withComvi() builds on Next
+# 15.5.29, 16.4.5 and the latest Next with TypeScript 5.9, 6 and 7; @comvi/nuxt builds on Nuxt
+# 3.12.3, 4.0.0 and the latest;
 # a SvelteKit dev server prints the core's development report on Vite 6.0.0, 7 and the latest.
 # Weekly and by hand, not per pull request: "latest" moves without a commit of ours. A failure
 # fails the run and opens nothing. RELEASING.md: green on the release commit before the cut.
@@ -61,6 +62,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: version-matrix-${{ matrix.group }}
-          path: ${{ runner.temp }}/version-matrix/*.log
+          path: ${{ runner.temp }}/version-matrix/*/*.log
           if-no-files-found: ignore
           retention-days: 14
