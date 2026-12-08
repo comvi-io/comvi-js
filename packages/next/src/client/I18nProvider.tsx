@@ -75,12 +75,13 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
           // Development only: a promise is no teardown (cleanup would skip it silently). A
           // function with a `then` (a callable mock) is a teardown.
           if (__DEV__) {
-            const d = downs[downs.length - 1];
-            if (typeof d != "function" && (d as unknown as Promise<unknown>)?.then) {
+            const d = downs[downs.length - 1] as unknown;
+            // `in`, so a `then` getter is not run here
+            if (typeof d == "object" && d && "then" in d) {
               // Observed, so a rejection later is not a second, unhandled error after this one;
-              // through `Promise.resolve`, so a `then` that is no function or that throws cannot
-              // hide the error below.
-              Promise.resolve(d).catch(() => {});
+              // through a fresh promise of its own (its getter read once, its own `catch` never
+              // used), so a `then` that is no function or that throws cannot hide the error below.
+              new Promise((r) => r(d)).catch(() => {});
               throw TypeError(
                 `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
               );

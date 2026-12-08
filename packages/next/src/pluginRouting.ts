@@ -74,15 +74,18 @@ export function findRouting(root: string, option: string | undefined): string | 
  * (SWC, the one `next.config.ts` is compiled with), so neither the app's `typescript` (whose
  * major 7 has no JavaScript compiler) nor Node's type stripping (which keeps an import used
  * only as a type without the `type` keyword, and rejects `enum`) is needed. A `.cts` file is
- * compiled too, as CommonJS: Node 22 before 22.18 strips no types. Standard decorators get
- * TypeScript's semantics where the compiler has them ({@link decoratorsOf}). The compiler is
+ * compiled too, as CommonJS (its `import()` stays `import()`): Node 22 before 22.18 strips no
+ * types. Standard decorators get TypeScript's semantics: Next 16's compiler has them
+ * ({@link decoratorsOf}); on Next 15, whose compiler has only the 2022-03 ones, a module the
+ * compiler found a decorator in is compiled again by the app's own TypeScript when it has a
+ * JavaScript compiler (major 6 or older), else keeps the 2022-03 semantics. The compiler is
  * loaded once, for the first TypeScript file: a routing whose local imports are all JavaScript
  * needs none. A compiler error becomes a `SyntaxError` with the diagnostic (`  x Expected ',', got '}'` and the
  * excerpt), without its trailer. Every local file loaded is appended to the dependency list,
  * which `next dev` watches. Kept short: the hooks ship as a string the minifier cannot shrink.
  */
 const HOOKS = `import{appendFileSync as a,readFileSync as r}from"node:fs";import{fileURLToPath as u}from"node:url";
-let d,w;export function initialize(x){d=x}
+let d,w,v;export function initialize(x){d=x}
 const f=c=>{throw Object.assign(Error(c),{code:c})};
 const swc=()=>w??=(async()=>{if(!d.swc)f("NO_SWC");const m=(await import(d.swc)).default;
 if(typeof m?.loadBindings!="function"||typeof m?.transform!="function")f("SWC_API");await m.loadBindings();return m})();
@@ -90,8 +93,10 @@ export async function resolve(s,c,n){try{return await n(s,c)}catch(e){if(!/^\\.\
 for(const x of[".ts",".tsx",".mts","/index.ts"])try{return await n(s+x,c)}catch{}throw e}}
 export async function load(l,c,n){if(!l.startsWith("file:")||l.includes("/node_modules/"))return n(l,c);
 const p=u(l);a(d.deps,p+"\\n");if(!/\\.([mc]?ts|tsx)$/.test(p))return n(l,c);const j=p.endsWith(".cts");
-const{code}=await(await swc()).transform(r(p,"utf8"),{filename:p,swcrc:false,...j&&{module:{type:"commonjs"}},jsc:{parser:{syntax:"typescript",tsx:p.endsWith(".tsx"),decorators:!0},target:"es2022",transform:{decoratorVersion:d.dec,react:{runtime:"automatic"}},experimental:{keepImportAttributes:!0}}})
+const t=r(p,"utf8");let{code}=await(await swc()).transform(t,{filename:p,swcrc:false,...j&&{module:{type:"commonjs",ignoreDynamic:!0}},jsc:{parser:{syntax:"typescript",tsx:p.endsWith(".tsx"),decorators:!0},target:"es2022",transform:{decoratorVersion:d.dec,react:{runtime:"automatic"}},experimental:{keepImportAttributes:!0}}})
 .catch(e=>{throw SyntaxError(String(e?.message??e).split("\\nCaused by:")[0].replace(/^\\s*x\\s+/,""))});
+if(d.ts&&code.includes("_apply_decs_2203")){const s=await(v??=import(d.ts).then(m=>m.default,()=>{}));
+const o=s?.transpileModule?.(t,{fileName:p,compilerOptions:{target:"es2022",module:j?"nodenext":"esnext",jsx:"react-jsx"}}).outputText;if(o?.includes("__esDecorate"))code=o}
 return{format:j?"commonjs":"module",source:code,shortCircuit:true}}`;
 
 /** The internal module Next compiles `next.config.ts` with. */
@@ -120,10 +125,18 @@ function nextVersionOf(root: string): string {
 
 /**
  * The standard decorators' version Next's compiler is given: `2023-11`, TypeScript's (a field
- * decorator's initializer sees the field); Next 15's compiler has only `2022-03`.
+ * decorator's initializer sees the field); Next 15's compiler has only `2022-03` (its `2023-11`
+ * panics), so on Next 15 the file URL of the app's `typescript` comes too, for a module with a
+ * decorator.
  */
-function decoratorsOf(root: string): string {
-  return Number(nextVersionOf(root).split(".")[0]) < 16 ? "2022-03" : "2023-11";
+function decoratorsOf(root: string): { dec: string; ts?: string } {
+  if (Number(nextVersionOf(root).split(".")[0]) >= 16) return { dec: "2023-11" };
+  try {
+    const ts = createRequire(path.join(root, "package.json")).resolve("typescript");
+    return { dec: "2022-03", ts: pathToFileURL(ts).href };
+  } catch {
+    return { dec: "2022-03" };
+  }
 }
 
 /** What `evaluate` returns: the routing, and the local files it read (the routing file first). */
@@ -204,7 +217,7 @@ function evaluate(root: string, file: string): Evaluated {
     'import { writeFileSync } from "node:fs";' +
     "let out;" +
     "try {" +
-    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(HOOKS))}, { data: ${JSON.stringify({ swc: compiler.url, deps, dec: decoratorsOf(root) })} });` +
+    `register(${JSON.stringify("data:text/javascript," + encodeURIComponent(HOOKS))}, { data: ${JSON.stringify({ swc: compiler.url, deps, ...decoratorsOf(root) })} });` +
     `const m = await import(${JSON.stringify(pathToFileURL(file).href)});` +
     "const r = m.routing ?? m.default;" +
     "out = JSON.stringify({ routing: r === undefined ? null : r });" +

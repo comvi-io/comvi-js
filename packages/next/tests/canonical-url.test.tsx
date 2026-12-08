@@ -28,7 +28,11 @@ import { destProps } from "../src/server/destProps";
 
 const ROUTING: RoutingConfig = { locales: ["en", "de"], defaultLocale: "en" };
 
-const renderAt = (url: string, locale: string, routing?: RoutingConfig) => {
+/** A task: the document's first replace waits one (until the App Router's root effects ran). */
+const task = () => new Promise((resolve) => setTimeout(resolve));
+
+/** The first render of a document at `url`; the replace it makes, a task later. */
+const renderAt = async (url: string, locale: string, routing?: RoutingConfig) => {
   window.history.replaceState(null, "", url);
   const replaced = vi.spyOn(window.history, "replaceState");
   render(
@@ -36,34 +40,37 @@ const renderAt = (url: string, locale: string, routing?: RoutingConfig) => {
       <p>page</p>
     </I18nProvider>,
   );
+  await task();
   return replaced;
 };
 
 describe("the routing provider keeps the public URL in the address bar", () => {
-  it("as-needed, the default locale's prefixed URL → replaced with the unprefixed one, query and hash kept", () => {
-    const replaced = renderAt("/en/about?tab=team#top", "en", ROUTING);
+  beforeEach(resetCommittedLocale);
+
+  it("as-needed, the default locale's prefixed URL → replaced with the unprefixed one, query and hash kept", async () => {
+    const replaced = await renderAt("/en/about?tab=team#top", "en", ROUTING);
 
     expect(replaced).toHaveBeenCalledTimes(1);
     expect(replaced).toHaveBeenCalledWith(null, "", "/about?tab=team#top");
   });
 
-  it("as-needed, the default locale's prefixed root → replaced with /", () => {
-    const replaced = renderAt("/en", "en", ROUTING);
+  it("as-needed, the default locale's prefixed root → replaced with /", async () => {
+    const replaced = await renderAt("/en", "en", ROUTING);
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/");
   });
 
-  it("repeated slashes (/en//about) → collapsed as the middleware does: /about, never `//about` (a host)", () => {
-    const replaced = renderAt("/en//about?x=1", "en", ROUTING);
+  it("repeated slashes (/en//about) → collapsed as the middleware does: /about, never `//about` (a host)", async () => {
+    const replaced = await renderAt("/en//about?x=1", "en", ROUTING);
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/about?x=1");
     expect(location.pathname).toBe("/about");
   });
 
-  it("a leading double slash (//en/about): no prefix at the start, left alone", () => {
+  it("a leading double slash (//en/about): no prefix at the start, left alone", async () => {
     window.history.replaceState(null, "", "/");
     // `//en/about` as a URL is a host: the browser's own path for it
-    const replaced = renderAt(`${location.origin}//en/about`, "en", ROUTING);
+    const replaced = await renderAt(`${location.origin}//en/about`, "en", ROUTING);
 
     expect(location.pathname).toBe("//en/about");
     expect(replaced).not.toHaveBeenCalled();
@@ -74,14 +81,14 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     ["/en/\\evil.com", "/evil.com"],
     // the segment that names this host stays a path segment
     ["/en//localhost:3000/admin", "/localhost:3000/admin"],
-  ])("%s → %s, on this origin", (url, want) => {
-    const replaced = renderAt(url, "en", ROUTING);
+  ])("%s → %s, on this origin", async (url, want) => {
+    const replaced = await renderAt(url, "en", ROUTING);
 
     expect(replaced).toHaveBeenCalledWith(null, "", want);
     expect(location.href).toBe(`${location.origin}${want}`);
   });
 
-  it("domains: a locale whose URLs live on another domain → its prefix stays on this host", () => {
+  it("domains: a locale whose URLs live on another domain → its prefix stays on this host", async () => {
     const routing = defineRouting({
       locales: ["en", "de"],
       defaultLocale: "en",
@@ -101,6 +108,7 @@ describe("the routing provider keeps the public URL in the address bar", () => {
         <p>page</p>
       </I18nProvider>,
     );
+    await new Promise((r) => setTimeout(r));
 
     expect(replaced).not.toHaveBeenCalled();
   });
@@ -133,7 +141,6 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     }, [synced]);
     return children;
   };
-  const task = () => new Promise((resolve) => setTimeout(resolve));
   const popped = () =>
     new Promise<unknown>((resolve) =>
       window.addEventListener("popstate", (e) => resolve(e.state), { once: true }),
@@ -172,9 +179,59 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     unmount();
   });
 
+  it("a pass-through wrapper of the History API installed before hydration (an analytics script): the replace still waits for the App Router; the entry keeps Next's fields", async () => {
+    vi.restoreAllMocks();
+    const tree = { tree: ["", { children: ["about", {}] }] };
+    window.history.replaceState(
+      { modal: "open", __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree },
+      "",
+      "/en/about",
+    );
+    const browser = window.history.replaceState.bind(window.history);
+    window.history.replaceState = (data, unused, url) => browser(data, unused, url);
+    const synced: string[] = [];
+    const { unmount } = render(
+      <AppRouter synced={synced}>
+        <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
+          <p>page</p>
+        </I18nProvider>
+      </AppRouter>,
+    );
+    await task();
+
+    expect(synced).toEqual(["/about"]);
+    expect(history.state).toEqual({
+      modal: "open",
+      __NA: true,
+      __PRIVATE_NEXTJS_INTERNALS_TREE: tree,
+    });
+    expect(location.pathname).toBe("/about");
+    unmount();
+  });
+
+  it.each([
+    ["a hash", (url: string) => `${url}#section`, "/about#section"],
+    ["a query", (url: string) => `${url}?tab=team`, "/about?tab=team"],
+  ])(
+    "%s set during hydration, before the deferred replace: the prefix still goes, the URL keeps it",
+    async (_label, change, want) => {
+      vi.restoreAllMocks();
+      window.history.replaceState(null, "", "/en/about");
+      render(
+        <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
+          <p>page</p>
+        </I18nProvider>,
+      );
+      window.history.replaceState(null, "", change("/en/about"));
+      await task();
+
+      expect(location.pathname + location.search + location.hash).toBe(want);
+    },
+  );
+
   it("no App Router (its History API never comes): after a task the browser's own replace, the entry whole", async () => {
     vi.restoreAllMocks();
-    window.history.replaceState({ modal: "open", __NA: true, _N: 1 }, "", "/en/about");
+    window.history.replaceState({ modal: "open" }, "", "/en/about");
     const replaced = vi.spyOn(History.prototype, "replaceState");
     render(
       <I18nProvider payload={payloadFor("en")} routing={ROUTING}>
@@ -184,8 +241,8 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     expect(replaced).not.toHaveBeenCalled();
     await task();
 
-    expect(replaced).toHaveBeenCalledWith({ modal: "open", __NA: true, _N: 1 }, "", "/about");
-    expect(history.state).toEqual({ modal: "open", __NA: true, _N: 1 });
+    expect(replaced).toHaveBeenCalledWith({ modal: "open" }, "", "/about");
+    expect(history.state).toEqual({ modal: "open" });
   });
 
   it("the URL moved on before the deferred replace → left alone", async () => {
@@ -204,8 +261,8 @@ describe("the routing provider keeps the public URL in the address bar", () => {
     expect(location.pathname).toBe("/en/contact");
   });
 
-  it("never, any locale's prefixed URL → replaced with the unprefixed one", () => {
-    const replaced = renderAt("/de/about", "de", { ...ROUTING, localePrefix: "never" });
+  it("never, any locale's prefixed URL → replaced with the unprefixed one", async () => {
+    const replaced = await renderAt("/de/about", "de", { ...ROUTING, localePrefix: "never" });
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/about");
   });
@@ -220,13 +277,13 @@ describe("the routing provider keeps the public URL in the address bar", () => {
       { ...ROUTING, localePrefix: "always" },
     ],
     ["a path that only starts with a locale's letters", "/enter", "en", ROUTING],
-  ] as const)("%s → left alone", (_name, url, locale, routing) => {
-    const replaced = renderAt(url, locale, routing);
+  ] as const)("%s → left alone", async (_name, url, locale, routing) => {
+    const replaced = await renderAt(url, locale, routing);
 
     expect(replaced).not.toHaveBeenCalled();
   });
 
-  it("a switch that arrives as a new locale on the same provider → the URL it landed on is put right", () => {
+  it("a switch that arrives as a new locale on the same provider → the URL it landed on is put right, at once", async () => {
     window.history.replaceState(null, "", "/de/about");
     const tree = (locale: string) => (
       <I18nProvider payload={payloadFor(locale)} routing={ROUTING}>
@@ -234,6 +291,7 @@ describe("the routing provider keeps the public URL in the address bar", () => {
       </I18nProvider>
     );
     const { rerender } = render(tree("de"));
+    await task();
     // What Next 16 leaves in the address bar for a repeated switch to `en`.
     window.history.replaceState(null, "", "/en/about");
     const replaced = vi.spyOn(window.history, "replaceState");
@@ -289,20 +347,22 @@ describe("the routing provider records a landed navigation to a prefixed URL (2.
     expect(document.cookie).toContain("comvi_locale=de");
   });
 
-  it("basePath /en (the default locale's code): /en/about is the app's /about, not a prefix to clean", () => {
+  it("basePath /en (the default locale's code): /en/about is the app's /about, not a prefix to clean", async () => {
     vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/en");
     window.history.replaceState(null, "", "/en/about");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(tree("en"));
+    await new Promise((r) => setTimeout(r));
 
     expect(replaced).not.toHaveBeenCalled();
   });
 
-  it("basePath /shop: the default locale's prefix is cleaned and the base is kept once", () => {
+  it("basePath /shop: the default locale's prefix is cleaned and the base is kept once", async () => {
     vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
     window.history.replaceState(null, "", "/shop/en/about?x=1");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(tree("en"));
+    await task();
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/shop/about?x=1");
   });
@@ -315,7 +375,7 @@ describe("the routing provider records a landed navigation to a prefixed URL (2.
     ["trailingSlash unset", undefined, "/shop/en", "/shop"],
   ] as const)(
     "basePath /shop, %s: the default locale's root lands as the middleware redirects it",
-    (_name, trailingSlash, landed, want) => {
+    async (_name, trailingSlash, landed, want) => {
       vi.stubEnv("__NEXT_ROUTER_BASEPATH", "/shop");
       const routing: RoutingConfig = { ...ROUTING, ...(trailingSlash && { trailingSlash }) };
       const response = createMiddleware(routing)(
@@ -333,6 +393,7 @@ describe("the routing provider records a landed navigation to a prefixed URL (2.
           <p>page</p>
         </I18nProvider>,
       );
+      await task();
 
       expect(replaced).toHaveBeenCalledWith(null, "", `${want}?x=1`);
     },

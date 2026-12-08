@@ -36,7 +36,7 @@ beforeEach(() => {
   resetCommittedLocale();
 });
 
-it("as-needed: the provider's strip of /en/blog/hello is the same visit; the switch to /de/artikel/hallo records de", () => {
+it("as-needed: the provider's strip of /en/blog/hello is the same visit; the switch to /de/artikel/hallo records de", async () => {
   document.cookie = "comvi_locale=uk; Path=/";
   const routing: RoutingConfig = asData({
     locales: ["en", "de", "uk"],
@@ -46,9 +46,9 @@ it("as-needed: the provider's strip of /en/blog/hello is the same visit; the swi
   });
   const V = { de: { slug: "hallo" } };
   window.history.replaceState(null, "", "/de/about");
-  // after the first render Next's History API is in place (an own `history.replaceState`)
-  vi.spyOn(window.history, "replaceState");
   const view = render(page(routing, "de"));
+  // the document's first replace waits a task (the App Router's root effects)
+  await new Promise((r) => setTimeout(r));
   window.history.pushState(null, "", "/en/blog/hello");
   view.rerender(page(routing, "en", V));
   expect(window.location.pathname).toBe("/blog/hello");

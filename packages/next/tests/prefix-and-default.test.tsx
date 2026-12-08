@@ -138,7 +138,7 @@ describe("5.11 prefix-and-default: every URL producer", () => {
     expect(switchLocalePath(routing, "/de/ueber-uns", "de", "en")).toBe("/en/about");
   });
 
-  it("the routing provider leaves /en/about in the address bar (a 200 URL), unlike as-needed", () => {
+  it("the routing provider leaves /en/about in the address bar (a 200 URL), unlike as-needed", async () => {
     window.history.replaceState(null, "", "/en/about");
     const replaced = vi.spyOn(window.history, "replaceState");
     render(
@@ -146,6 +146,7 @@ describe("5.11 prefix-and-default: every URL producer", () => {
         <p>page</p>
       </I18nProvider>,
     );
+    await new Promise((r) => setTimeout(r));
     expect(replaced).not.toHaveBeenCalled();
     replaced.mockRestore();
   });

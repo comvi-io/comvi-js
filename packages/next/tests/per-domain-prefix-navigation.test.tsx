@@ -162,7 +162,7 @@ describe("the router, the switcher, usePathname", () => {
 });
 
 describe("the routed provider keeps the domain's public URL", () => {
-  it("on a `never` domain a prefixed URL is replaced with the unprefixed one", () => {
+  it("on a `never` domain a prefixed URL is replaced with the unprefixed one", async () => {
     window.history.replaceState(null, "", "/it/chi-siamo");
     const replaced = vi.spyOn(window.history, "replaceState");
 
@@ -171,10 +171,11 @@ describe("the routed provider keeps the domain's public URL", () => {
         <p>x</p>
       </Tree>,
     );
+    await new Promise((r) => setTimeout(r));
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/chi-siamo");
   });
-  it("on an `always` domain its default's prefix stays", () => {
+  it("on an `always` domain its default's prefix stays", async () => {
     window.history.replaceState(null, "", "/en/about");
     const replaced = vi.spyOn(window.history, "replaceState");
 
@@ -183,6 +184,7 @@ describe("the routed provider keeps the domain's public URL", () => {
         <p>x</p>
       </Tree>,
     );
+    await new Promise((r) => setTimeout(r));
 
     expect(replaced).not.toHaveBeenCalled();
   });

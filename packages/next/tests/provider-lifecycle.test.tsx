@@ -415,6 +415,19 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
         },
       },
     ],
+    [
+      "a rejected promise whose own `catch` is undefined",
+      () => Object.assign(Promise.reject(new Error("setup failed")), { catch: undefined }),
+    ],
+    [
+      "an object whose `then` getter throws",
+      () =>
+        Object.defineProperty({}, "then", {
+          get() {
+            throw new Error("then getter failed");
+          },
+        }),
+    ],
   ])(
     "D21: a setup that returns %s gets the named TypeError; the first one's teardown runs once; no unhandled rejection",
     async (_label, result) => {
@@ -425,7 +438,10 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
       process.on("unhandledRejection", ours);
       try {
         const { n, plugin } = counting();
-        const odd = { name: "odd", setup: () => result } as unknown as Plugin;
+        const odd = {
+          name: "odd",
+          setup: () => (typeof result == "function" ? result() : result),
+        } as unknown as Plugin;
         vi.spyOn(console, "error").mockImplementation(() => {});
         render(
           <Catch>

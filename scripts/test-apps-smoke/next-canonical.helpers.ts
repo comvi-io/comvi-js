@@ -8,13 +8,16 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * Next's `__NA` and router tree, and Back to that entry reloads the document. The replace must
  * go through Next's: the URL becomes the public one, the entry keeps the app's own field
  * (`app`), Next's marker and tree, and Back and Forward stay in the document (a window marker,
- * one `load`).
+ * one `load`). `wrapped`: a pass-through wrapper of `history.replaceState` (an analytics
+ * script's) is installed before hydration, so the History API is no longer the browser's own
+ * before Next's is installed.
  */
 export async function expectCanonicalFirstLoad(
   page: Page,
   baseURL: string,
   prefixed: string,
   away: { link: (page: Page) => Locator; path: string },
+  wrapped = false,
 ): Promise<void> {
   const plain = prefixed.replace(/^\/en(?=\/|$)/, "") || "/";
   await page.route(`${baseURL}${prefixed}`, async (route) =>
@@ -23,9 +26,16 @@ export async function expectCanonicalFirstLoad(
       : route.fallback(),
   );
   // the app's own field in the entry, before Next's first write (which keeps it)
-  await page.addInitScript((url) => {
-    if (location.pathname === url) history.replaceState({ app: "sentinel" }, "");
-  }, prefixed);
+  await page.addInitScript(
+    ([url, wrap]) => {
+      if (location.pathname === url) history.replaceState({ app: "sentinel" }, "");
+      if (wrap) {
+        const own = history.replaceState.bind(history);
+        history.replaceState = (data, unused, to) => own(data, unused, to);
+      }
+    },
+    [prefixed, wrapped] as const,
+  );
   let loads = 0;
   page.on("load", () => (loads += 1));
   const entry = () =>

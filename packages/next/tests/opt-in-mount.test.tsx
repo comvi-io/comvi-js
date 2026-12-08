@@ -49,10 +49,11 @@ beforeEach(() => {
 });
 
 describe("the canonical replace", () => {
-  it("is the routed provider's own: nothing mounted → the prefixed default URL is replaced with the public one", () => {
+  it("is the routed provider's own: nothing mounted → the prefixed default URL is replaced with the public one", async () => {
     const replaced = vi.spyOn(window.history, "replaceState");
 
     render(tree({}));
+    await new Promise((r) => setTimeout(r));
 
     expect(replaced).toHaveBeenCalledWith(null, "", "/about");
   });
