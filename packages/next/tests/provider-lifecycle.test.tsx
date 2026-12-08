@@ -338,6 +338,49 @@ describe("plugins run between commit and disconnect (rule 5–6)", () => {
     expect(n.setups).toBe(1);
     expect(n.teardowns).toBe(1);
   });
+
+  it("D21: an async setup (JS or a cast) throws in development, naming the plugin; the first one's teardown runs once; nothing is thrown later", async () => {
+    const { n, plugin } = counting();
+    const async = { name: "async", setup: async () => {} } as unknown as Plugin;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      render(
+        <Catch>
+          <I18nClientOptions plugins={[plugin, async]}>
+            <Boundary payload={payload("en", both)}>
+              <Probe id="p" k="hi" />
+            </Boundary>
+          </I18nClientOptions>
+        </Catch>,
+      );
+      await act(async () => {});
+      expect(screen.getByTestId("caught").textContent).toBe(
+        'TypeError: [@comvi/next] plugin "async": setup() returned a promise; it must return the teardown function (or nothing) synchronously',
+      );
+      expect(n.setups).toBe(1);
+      expect(n.teardowns).toBe(1);
+      expect(() => vi.runOnlyPendingTimers()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("D22: a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", async () => {
+    const down = Object.assign(vi.fn(), { then: () => {} });
+    const mock: Plugin = { name: "mock", setup: () => down };
+    const { unmount } = render(
+      <I18nClientOptions plugins={[mock]}>
+        <Boundary payload={payload("en", both)}>
+          <Probe id="p" k="hi" />
+        </Boundary>
+      </I18nClientOptions>,
+    );
+    await act(async () => {});
+    expect(text("p")).toBe("en|Hi");
+    unmount();
+    expect(down).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("one slot handed over by several providers (rule 8–10)", () => {

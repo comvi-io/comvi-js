@@ -57,7 +57,8 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
     const off = () => {
       for (const d of downs.reverse())
         try {
-          if (d) d();
+          // Only a function: an async `setup` (JS or a cast) left a promise here.
+          if (typeof d == "function") d();
         } catch (e) {
           setTimeout(() => {
             throw e;
@@ -69,8 +70,18 @@ const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
         // The locale is the URL's: Next detects it in middleware, not in the browser. The
         // built-in detector is told by its mark, not its name: a plugin of the app named
         // "detect" is set up, the detector renamed is not.
-        if (!(p as Plugin & { [VER]?: 1 })[VER]) downs.push(p.setup(own));
-        else if (__DEV__ && !warnedDetect) {
+        if (!(p as Plugin & { [VER]?: 1 })[VER]) {
+          downs.push(p.setup(own));
+          // Development only: a promise is no teardown (cleanup would skip it silently). A
+          // function with a `then` (a callable mock) is a teardown.
+          if (__DEV__) {
+            const d = downs[downs.length - 1];
+            if (typeof d != "function" && (d as unknown as Promise<unknown>)?.then)
+              throw TypeError(
+                `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
+              );
+          }
+        } else if (__DEV__ && !warnedDetect) {
           warnedDetect = true;
           console.warn(
             "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`createMiddleware({ ...routing, localeDetection })`). persist() and devtools() work as usual.",

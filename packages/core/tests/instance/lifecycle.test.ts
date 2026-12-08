@@ -290,6 +290,13 @@ describe("plugins", () => {
     }
   });
 
+  it("a teardown that is a function with a `then` (a callable mock) is no promise: no throw, and it runs", () => {
+    const down = Object.assign(vi.fn(), { then: () => {} });
+    const i18n = createI18n({ locale: "en", plugins: [{ name: "mock", setup: () => down }] });
+    i18n.destroy();
+    expect(down).toHaveBeenCalledTimes(1);
+  });
+
   it("a plugin that switches the locale in setup loads that locale only", async () => {
     const { load, loaded } = tableLoader({ "de:default": { a: "A-de" } });
     const i18n = createI18n({

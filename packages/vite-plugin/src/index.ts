@@ -94,7 +94,15 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     },
 
     configureServer() {
-      if (build) return;
+      // Only Vitest starts a server with `build` set. Said once, so a server started inside a
+      // Vitest process (which inherits VITEST) does not go without a watcher unnoticed.
+      if (build) {
+        print({
+          level: "info",
+          text: `under Vitest: ${path.relative(root, path.resolve(root, settings().out))} is written once, not watched`,
+        });
+        return;
+      }
       // One watcher per server; a reloaded config closes the old server (and with it this
       // watcher) first, and typegen keeps one writer per file even if it does not.
       watcher?.close();
