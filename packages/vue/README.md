@@ -82,8 +82,8 @@ The binding does not change `<html>`. To keep its `lang` and `dir` in step with 
 `watchEffect(() => { document.documentElement.lang = locale.value; document.documentElement.dir = dir.value; })`
 to the script.
 
-A key that is not in the catalog renders as the key itself, and in development the console shows a
-`missing_key` error for it.
+In this example, `t()` with an unknown key shows the key itself and logs `missing_key` in
+development.
 
 A larger app, with a router, is in
 [examples/vue](https://github.com/comvi-io/comvi-js/tree/main/examples/vue).
@@ -173,7 +173,12 @@ src/Greeting.vue:8:12 - error TS2345: Argument of type '"greting"' is not assign
 
 A call that leaves out `name` is an error too. Without Vite,
 [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
-catalogs: `comvi typegen --from ./src/locales --source-locale en`.
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
 
 ## A link or bold text inside a sentence
 

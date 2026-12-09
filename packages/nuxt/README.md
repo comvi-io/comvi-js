@@ -106,8 +106,9 @@ const { t } = useI18n();
 
 On Nuxt 3, the files under `app/` go to the project root.
 
-Run `npm run dev` and open `http://localhost:3000` in a browser set to English: the page reads
-"Hello, Alice!". A browser set to Ukrainian is sent to `/uk`, which reads "Привіт, Alice!".
+Run `npm run dev` and open `http://localhost:3000`. On a visit with no saved locale cookie, a
+browser set to English shows "Hello, Alice!", and a browser set to Ukrainian is sent to `/uk`,
+which reads "Привіт, Alice!".
 English is the default locale, so its URLs have no prefix. The server sends each page already
 translated.
 
