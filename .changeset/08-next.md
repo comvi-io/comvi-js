@@ -34,3 +34,4 @@
 - The middleware marks a page whose locale depends on the visitor `Cache-Control: private, no-store`, so a shared cache does not give one visitor's language to the next.
 - Back and Forward to an unprefixed URL of the default locale record the default locale in the cookie.
 - Link and redirect helpers resolve dot segments first: `/..//evil.com` stays inside the locale's prefix.
+- A template parameter that is `.`, `..` or empty (or a list holding one) is left out in a production build, as a missing value, so `params: { slug: ["..", "admin"] }` cannot leave the page's path. Development throws `param_value` for it, as before.
