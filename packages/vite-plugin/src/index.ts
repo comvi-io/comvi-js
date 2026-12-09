@@ -209,11 +209,9 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       handler(update) {
         if (build || !rendered || !isCatalog(update.file)) return;
         const env = this.environment;
-        if (env.config.consumer === "client") {
-          if (env !== update.server.environments.client) return; // its websocket is the browser's
-          if (once(env.hot, update)) env.hot.send({ type: "full-reload", path: "*" });
-          return [];
-        }
+        const client = env.config.consumer === "client";
+        if (client && env !== update.server.environments.client) return; // its websocket is the browser's
+        // The browser too: a new or deleted catalog's glob importer would serve its old list.
         const seen = new Set<vite.EnvironmentModuleNode>();
         const invalidate = (mod: vite.EnvironmentModuleNode): void => {
           if (seen.has(mod)) return;
@@ -223,7 +221,11 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
         };
         update.modules.forEach(invalidate);
         if (once(env.hot, update))
-          env.hot.send({ type: "full-reload", triggeredBy: update.file, path: "*" });
+          env.hot.send(
+            client
+              ? { type: "full-reload", path: "*" }
+              : { type: "full-reload", triggeredBy: update.file, path: "*" },
+          );
         return [];
       },
     },

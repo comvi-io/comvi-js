@@ -794,7 +794,11 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     await hmr(s, "change", file);
   }
 
-  async function hmr(s: ViteDevServer, event: "change" | "unlink", file: string): Promise<void> {
+  async function hmr(
+    s: ViteDevServer,
+    event: "change" | "unlink" | "add",
+    file: string,
+  ): Promise<void> {
     const handled = vi.spyOn(s.environments.client.hot, "send");
     const before = handled.mock.calls.length;
     s.watcher.emit(event, file);
@@ -836,6 +840,32 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
 
     expect(sent.mock.calls).toEqual([[RELOAD]]);
   });
+
+  it.each(["unlink", "add"] as const)(
+    "a catalog %s under import.meta.glob → the reloaded browser gets the updated list",
+    async (event) => {
+      const root = app();
+      fs.writeFileSync(
+        path.join(root, "entry.js"),
+        'export const catalogs = import.meta.glob("./src/locales/*.json");\n',
+      );
+      const { s, sent } = await devWith(root);
+      await s.ssrLoadModule("/entry.js");
+      await s.ssrLoadModule("/src/locales/en.json");
+      expect((await s.environments.client.transformRequest("/entry.js"))!.code).toContain(
+        "de.json",
+      );
+      if (event === "unlink") fs.rmSync(locales(root, "de.json"));
+      else write(root, "fr.json", { title: "Bonjour" });
+
+      await hmr(s, event, locales(root, event === "unlink" ? "de.json" : "fr.json"));
+
+      expect(sent.mock.calls).toEqual([[RELOAD]]);
+      const code = (await s.environments.client.transformRequest("/entry.js"))!.code;
+      if (event === "unlink") expect(code).not.toContain("de.json");
+      else expect(code).toContain("fr.json");
+    },
+  );
 
   it("two plugins over the same catalogs → one full reload", async () => {
     const root = app();
