@@ -353,9 +353,11 @@ locale's page records the default locale); `/`, and any unprefixed URL under `ne
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
 (on a client navigation it reads the cookie and the query
-only, not request headers). Back or Forward in the app to `/`, or to any unprefixed URL under
-`as-needed`, shows the default locale and records it: such an entry stays in the history only while
-it shows the default locale. A query parameter named in `localeDetection.queryParam` is read on
+only, not request headers). Under `as-needed` and `prefix-and-default`, Back or Forward in the
+app to any unprefixed URL, `/` included, shows the default locale and records it, without reading
+the cookie or a locale query parameter: such an entry stays in the history only while it shows the
+default locale. Under `never` and `always`, Back and Forward detect the locale as any other
+navigation does. A query parameter named in `localeDetection.queryParam` is read on
 any unprefixed URL when `localeDetection.order` has `query`, and wins where it stands first in
 that order (the default). A redirect sets a locale query parameter the URL carries to the locale
 it goes to. A switch to another locale
@@ -915,8 +917,9 @@ names the entry and the rule it breaks.
   `<NuxtLinkLocale>`, `navigateTo(localePath(…))`) is normalised to a same-origin path under the
   locale's prefix: dot segments are resolved as a browser resolves them, `%2e%2e` included, so
   `/..//evil.com` is `/de/evil.com`. An absolute URL keeps only the schemes `http:`, `https:`,
-  `mailto:` and `tel:`; any other (`javascript:`, `data:`) and a URL that leaves the site
-  (`//evil.com`, `\\evil.com`) give `""`, an inert link. Still validate untrusted input (a `?next=` parameter) against
+  `mailto:` and `tel:`; any other (`javascript:`, `data:`) and an origin-less URL that leaves
+  the site (`//evil.com`, `\\evil.com`, `/\evil.com`) give `""`, an inert link. An absolute `http:` or
+  `https:` URL is kept as written, another site's included. Still validate untrusted input (a `?next=` parameter) against
   the pages you expect.
 
 ## Layers

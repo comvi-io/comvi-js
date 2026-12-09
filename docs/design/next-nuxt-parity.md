@@ -300,9 +300,11 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   which is the target's during a traversal; Next's routing provider sees the `popstate`. Back
   across a full page load (a switch, a reload, then Back to the unprefixed URL) records nothing:
   the browser loads that document again (or restores it from its cache), and the server never
-  records an implied URL. `/`
-  differs: Next records the default locale on Forward to a cached `/`; Nuxt redirects `/` to the
-  cookie's locale.
+  records an implied URL. In Nuxt the rule
+  follows the prefix mode: under `as-needed` and `prefix-and-default` Back or Forward to any
+  unprefixed URL, `/` included, shows and records the default locale without reading the cookie or
+  a locale query parameter; under `never` and `always` it detects the locale as any other
+  navigation does. Next records the default locale on Forward to a cached `/` too.
 - **`withComvi()` refuses next.config `i18n`** (the Pages Router option): Next only; Nuxt has
   no such second configuration place.
 - **An unknown locale.** Next: `getI18n({ locale })` answers `notFound()`, and `getPathname`
