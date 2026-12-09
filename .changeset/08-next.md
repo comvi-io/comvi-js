@@ -26,7 +26,7 @@
 - `has(key, options?)` from `useI18n(ns)` checks a key against what the render shows. Under a page provider that joins a layout provider it sees the page's catalogs on the server and in the first browser render, where `i18n.has()` does not yet.
 - `getAlternates(routing, { locale, href })` returns a page's canonical and hreflang paths. `createRedirect(routing)` redirects to the URL `<Link>` gives. `hasLocale()` accepts `null` and `undefined`.
 - `pathnames` localizes paths with parameters (`"/blog/[slug]": { de: "/artikel/[slug]" }`). A value of `false` takes a page out of i18n or out of one locale. Object hrefs with `params` fill a key's template, and the `Register` interface types them.
-- `<LocaleParams>` from `@comvi/next/navigation/extras` and `useSwitchLocalePath()` give a locale switcher the page's translated slugs.
+- `<LocaleParams>` from `@comvi/next/navigation/extras` and `useSwitchLocalePath()` give a locale switcher the page's translated slugs. The switcher keeps the current query and hash. It follows a change of the query alone where the browser has the Navigation API; elsewhere that change shows at its next render.
 - Routing options: `localePrefix: "prefix-and-default"`, `localePrefixes` for custom prefixes, `domains` with `use: [domains()]` (a domain may set its own `localePrefix`), `trailingSlash`, and `redirectStatusCode` in `createMiddleware()`. `alternateLinks({ origin })` from `@comvi/next/middleware` adds the `Link` header of alternates; without `domains`, `origin` is required.
 - `withComvi({ types })` writes the typed-translations declaration while `next.config` loads.
 

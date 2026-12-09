@@ -232,12 +232,21 @@ const NO_STORE: LocaleParamsStore = {
 const none = () => undefined;
 const noSuffix = () => "";
 const readSuffix = () => location.search + location.hash;
+// `pushState` and `replaceState` fire no event but the Navigation API's `currententrychange`
+// (where the browser has it), synchronously: Next calls them in an insertion effect, which must
+// not schedule a render, so the store reads the URL in a microtask.
+// Without the API `window.navigation` can still be an element of that id or name.
 function subscribeLocation(listener: () => void): () => void {
+  const named = (globalThis as { navigation?: Partial<EventTarget> }).navigation;
+  const nav = named && typeof named.addEventListener == "function" ? (named as EventTarget) : 0;
+  const later = () => queueMicrotask(listener);
   addEventListener("popstate", listener);
   addEventListener("hashchange", listener);
+  if (nav) nav.addEventListener("currententrychange", later);
   return () => {
     removeEventListener("popstate", listener);
     removeEventListener("hashchange", listener);
+    if (nav) nav.removeEventListener("currententrychange", later);
   };
 }
 
@@ -254,8 +263,8 @@ function subscribeLocation(listener: () => void): () => void {
  *
  * Limits: the values, the query and the hash arrive after hydration (a switcher rendered on
  * the server, e.g. in a layout, has the untranslated value and no query in the HTML until
- * hydration); a change of the query alone (a `router.push("?x=1")`) shows at the switcher's
- * next render.
+ * hydration); a change of the query alone (a `router.push("?x=1")`) shows at once where the
+ * browser has the Navigation API, and elsewhere at the switcher's next render.
  *
  * @example
  * ```tsx
@@ -280,7 +289,8 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);
   // A client navigation fires no event: Next writes the new URL with `pushState` in an
   // insertion effect of the commit that rendered this switcher. A layout effect runs after it
-  // and renders again where the URL's suffix is not the one this render read.
+  // and renders again where the URL's suffix is not the one this render read (a browser
+  // without the Navigation API has no other signal).
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useLayoutEffect(() => {
     if (readSuffix() !== suffix) rerender();

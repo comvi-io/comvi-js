@@ -1491,6 +1491,20 @@ test("13f4: a layout switcher after a client navigation has the query of the pag
   await expect(text(page, "lsw-en")).toHaveText("/en");
 });
 
+test("13f5: a layout switcher follows a change of the query alone, where the browser has the Navigation API", async ({
+  page,
+}) => {
+  await page.goto("/de/admin");
+  await hydrated(page);
+  await expect(text(page, "lsw-en")).toHaveText("/en/admin");
+  expect(await page.evaluate(() => "navigation" in globalThis), "Chromium has the API").toBe(true);
+
+  await text(page, "nav-same-query").click();
+
+  await expect(page).toHaveURL(/\/de\/admin\?sort=price$/);
+  await expect(text(page, "lsw-en")).toHaveText("/en/admin?sort=price");
+});
+
 test("13g: the documented matcher routes a page whose first segment only starts with api", async ({
   baseURL,
 }) => {

@@ -928,7 +928,9 @@ Limits:
   a visitor without JavaScript following it reaches the German page under the English slug.
   `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
   current URL's query and hash, read from the browser after
-  hydration: the server HTML has neither.
+  hydration: the server HTML has neither. A change of the query alone, on the same path, shows
+  at once where the browser has the Navigation API. Elsewhere it shows at the switcher's next
+  render.
 - A page that has no URL in the visitor's language (it is `false` there) does not change their
   language: the reselection and the page it lands on keep the cookie, so the next page they open
   is in their language again. A navigation from another locale of the same page is a language
