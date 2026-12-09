@@ -1022,26 +1022,22 @@ test("18: a translated error page is unchanged", async ({ page, request, errors 
   }
 });
 
-test("18b: an outside request carrying the catalog header gets a 404 and leaves a swr page intact", async ({
+test("18b: an outside request carrying the catalog header gets the page, and so does everyone after", async ({
   request,
 }) => {
-  // An ordinary page asked with the header: the 404 of a catalog request with no route.
-  expect((await get(request, "/", { "x-comvi-catalog": "1" })).status()).toBe(404);
-  // `/cached` (`swr`): Nitro renders it for the cache with only the headers it varies on, so
-  // the header never reaches the render: the request that carries it gets the page too, and
-  // so does everyone after. `/uk/cached` is an UNCACHED control: `isr` on node-server renders
-  // per request, so the marked request gets its 404 and the next ones get the page (a real
-  // ISR platform is unverified).
-  for (const [url, locale, marked] of [
-    ["/cached", "en", 200],
-    ["/uk/cached", "uk", 404],
+  // Only a server instance's own sub-request counts as a catalog request: a visitor's header
+  // renders the page, so no cache in front of the app can store a 404 for the URL.
+  for (const [url, locale] of [
+    ["/", "en"],
+    ["/cached", "en"],
+    ["/uk/cached", "uk"],
   ] as const) {
-    expect((await get(request, url, { "x-comvi-catalog": "1" })).status(), url).toBe(marked);
-    for (let i = 0; i < 2; i++) {
-      const r = await get(request, url);
-      expect(r.status(), url).toBe(200);
-      expect(testText(await r.text(), "title"), url).toBe(catalog(locale)["home.title"]);
-    }
+    const marked = await get(request, url, { "x-comvi-catalog": "1" });
+    expect(marked.status(), url).toBe(200);
+    expect(testText(await marked.text(), "title"), url).toBe(catalog(locale)["home.title"]);
+    const next = await get(request, url);
+    expect(next.status(), url).toBe(200);
+    expect(testText(await next.text(), "title"), url).toBe(catalog(locale)["home.title"]);
   }
 });
 

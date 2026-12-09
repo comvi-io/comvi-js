@@ -20,7 +20,7 @@
 - Nitro: `loadMessages`, `getRequestI18n` and `getServerRuntimeConfig` are `await useTranslation(event, { ns?, locale? })`, which gives `{ t, locale, dir, i18n }`. It throws when the namespace fails to load and no catalog of the locale or its parent is in place, and throws a `RangeError` for a `locale` outside `comvi.locales`. `hasTranslation` on its result is `i18n.has(key, { ns, fallback: false })`.
 - The 0.7 setup and instance-factory types are replaced by `NuxtI18nFileOptions` and `I18nOptionsFactory`; MIGRATION.md lists the others. `I18n` is a type only.
 - With generated types, a misspelt namespace in `useI18n()` or `useTranslation(event, { ns })` is a type error.
-- The request header `x-comvi-catalog` is reserved: a request carrying it to a server-rendered page URL answers 404.
+- A catalog request that sends the header `x-comvi-catalog` and reaches no server route answers 404. Only a loader's own request from the server counts: a visitor's request that carries the header gets the page.
 
 **New**
 

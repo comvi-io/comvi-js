@@ -32,12 +32,14 @@ async function run({
   url,
   loader,
   data = {},
+  error,
 }: {
   payload?: Record<string, unknown>;
   event?: object;
   url?: string;
   loader?: Loader;
   data?: Record<string, unknown>;
+  error?: boolean;
 } = {}) {
   const calls: string[] = [];
   const counted: Loader = async (locale, ns, signal) => {
@@ -54,7 +56,7 @@ async function run({
   const nuxtApp = Object.assign(nuxtAppMocks.useNuxtApp(), {
     vueApp,
     payload,
-    ssrContext: event ? { event, url } : undefined,
+    ssrContext: event ? { event, url, error } : undefined,
     hook: (name: string, fn: () => void) => void (hooks[name] = fn),
   });
   const plugin = (await import("../src/runtime/plugin")).default;
@@ -95,11 +97,51 @@ describe("the plugin on the server", () => {
   });
 
   it("a page render that carries the catalog request's header (the request reached no route) answers 404 and starts no load", async () => {
-    const event = { context: {}, headers: new Headers({ "x-comvi-catalog": "1" }) };
+    // An in-process sub-request of a server instance's loader: Nitro hands it the
+    // caller's `event.context`, which holds that instance.
+    const caller = { __comvi: new Set() };
+    const event = {
+      context: {},
+      headers: new Headers({ "x-comvi-catalog": "1" }),
+      node: { req: { __unenv__: caller } },
+    };
     await expect(run({ event, url: "/api/i18n/en/default" })).rejects.toMatchObject({
       statusCode: 404,
     });
     expect(event.context).toEqual({});
+  });
+
+  it("an outside request carrying the catalog header → renders the page normally", async () => {
+    const event = { context: {}, headers: new Headers({ "x-comvi-catalog": "1" }) };
+
+    const { calls, i18n } = await run({ event, url: "/" });
+
+    expect(calls).toEqual(["en:default"]);
+    expect(i18n.locale).toBe("en");
+  });
+
+  it("Nuxt's error render of a catalog request (headers forwarded, no caller context) → 404, no load", async () => {
+    const event = {
+      context: {},
+      headers: new Headers({ "x-comvi-catalog": "1", "x-nuxt-error": "true" }),
+      node: { req: { __unenv__: undefined } },
+    };
+
+    const rendered = run({ event, url: "/__nuxt_error", error: true });
+
+    await expect(rendered).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("an in-process request from a context with no server instance, carrying the header → renders the page normally", async () => {
+    const event = {
+      context: {},
+      headers: new Headers({ "x-comvi-catalog": "1" }),
+      node: { req: { __unenv__: { _platform: {} } } },
+    };
+
+    const { calls } = await run({ event, url: "/" });
+
+    expect(calls).toEqual(["en:default"]);
   });
 
   it("an ordinary page render (no catalog header) is unchanged", async () => {
