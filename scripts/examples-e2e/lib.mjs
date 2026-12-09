@@ -98,7 +98,7 @@ export const RECIPE_LEGEND = {
   b: "hydration: /uk is only ever Ukrainian from first paint on, then the counter answers clicks",
   c: "after hydration, client navigation / → /about → / → /uk → /uk/about → /ar/about → /ar → /de → / and Back twice, in one document: text, lang and dir follow",
   d: "an unknown first or second segment (/xx, /xx/about, /en-US, /uk/xx) answers 404; /about, /en and /en/about are English",
-  d2: "/ with the uk cookie answers 307 to /uk, and 200 in English to a request from the site itself (sec-fetch-site: same-origin), with Vary: Cookie, Accept-Language; /uk/about?q=1 keeps ?q=1 in the switcher's links and has an alternate link per locale; /uk/missing answers 404 in Ukrainian",
+  d2: "/ with the uk cookie answers 307 to /uk, and 200 in English to a request from the site itself (sec-fetch-site: same-origin), with Vary: Cookie, Accept-Language; /uk/about?q=1 keeps ?q=1 in the switcher's links and has an alternate link per locale; /uk/missing answers 404 in Ukrainian; on /uk//evil.example/x every switcher link stays on the site",
   e: "on the PRESSURE build, 100 concurrent requests across en, uk, de and ar each render their own locale",
   e2: "negative control: the SHARED build (one instance for every request) renders each locale right one at a time, then the burst renders some responses in another request's locale",
   g: "on the FAILED build (uk fails on the server only): /uk renders the en fallback, its payload carries uk as a failure (null), and the hydrated page asks the loader for nothing",
