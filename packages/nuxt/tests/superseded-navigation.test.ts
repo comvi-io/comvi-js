@@ -881,6 +881,8 @@ describe("Nuxt's router without pages (`pages: false`)", () => {
       route,
       push: navigate,
       afterEach: (hook: (to: unknown, from: unknown) => void) => void after.push(hook),
+      // Nuxt's router without pages has one too.
+      onError: () => {},
     };
   }
 

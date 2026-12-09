@@ -66,8 +66,9 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
 }
 
 type Popping = { _comviPops?: true; _comviPop?: boolean };
-interface HistoryRouter {
+interface HistoryRouter extends RouterLike {
   options?: { history?: { listen(callback: () => void): () => void } };
+  onError(handler: () => void): unknown;
 }
 /** The listener bound last: a new binding (another app, a test's) replaces it. */
 let unbind: (() => void) | undefined;
@@ -76,7 +77,8 @@ let unbind: (() => void) | undefined;
  * Whether the navigation whose guard runs now began with Back or Forward, read once (the next
  * call answers for the next navigation). vue-router's history reports each Back or Forward it
  * acts on (not the one it makes itself to undo an aborted traversal); Nuxt's router without
- * pages has no history object and navigates on the browser's `popstate`.
+ * pages has no history object and navigates on the browser's `popstate`. The mark ends with
+ * the navigation, however it ends: a Back an earlier guard aborts leaves none for the next one.
  */
 export function popped(nuxtApp: object, router: HistoryRouter): boolean {
   const state = nuxtApp as Popping;
@@ -86,6 +88,11 @@ export function popped(nuxtApp: object, router: HistoryRouter): boolean {
     const mark = () => {
       state._comviPop = true;
     };
+    const clear = () => {
+      state._comviPop = false;
+    };
+    router.afterEach(clear);
+    router.onError(clear);
     const history = router.options && router.options.history;
     if (history) unbind = history.listen(mark);
     else {

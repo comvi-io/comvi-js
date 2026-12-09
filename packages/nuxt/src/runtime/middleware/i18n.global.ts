@@ -355,7 +355,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       }
     } else if (
       cookie &&
-      (rendered !== shown || traversal) &&
+      (rendered !== shown || (traversal && detected.implied)) &&
       cookie.value !== rendered &&
       (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
         (detected.implied && traversal)) &&
