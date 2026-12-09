@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog } from "../../src/compile/cache";
 import { acquire, available, coming, core, state } from "../../src/internal";
-import type { I18n } from "../../src/instance";
+import { createI18n, type I18n } from "../../src/instance";
 import { flush, make, manualLoader } from "./helpers";
 
 const rl = (i18n: I18n, ns = "default") => [
@@ -435,5 +435,21 @@ describe("load(ns) from a synchronous onError for the failing pair", () => {
     expect(core(i18n).b.has("en\0cart")).toBe(true);
     expect(await i18n.load("cart")).toBe(boom);
     expect(calls).toBe(2);
+  });
+});
+
+describe("has() re-entered by onError", () => {
+  it("an invalid_locale handler adds the key → the same has() call sees it, as in 0.7", () => {
+    const i18n: I18n = createI18n({
+      locale: "en",
+      messages: { en: {} },
+      onError: (e) => {
+        if (e.code === "invalid_locale") i18n.add("en", { late: "Late" });
+      },
+    });
+
+    const got = i18n.has("late", { locale: "!!" });
+
+    expect(got).toBe(true);
   });
 });

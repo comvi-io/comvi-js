@@ -248,6 +248,12 @@ export interface Core {
    */
   tr(state: State, key: string, params?: Params, ns?: string, j?: Env["j"]): Rendered;
   /**
+   * `has()` bound to a state of this instance (a published one, or a `view()`) or to a getter of
+   * one (read at each call), and to namespace `ns` for a call whose options name none (a
+   * binding's `useI18n(ns)`).
+   */
+  has(state: State | (() => State), ns: string): I18n["has"];
+  /**
    * Development builds only: a render declared namespace `ns` (a `useI18n(ns)` in a render or
    * a setup) while nothing holds it — its hold comes at the commit or mount, which Suspense
    * may delay past the idle-read check. Until that hold, a read of `ns` is not reported as
@@ -685,6 +691,24 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     return -1;
   };
 
+  /**
+   * `has()` against the state `g` gives (the published one, or a binding's `view()`): `n` is the
+   * namespace when `q` names none (a binding's `useI18n(ns)`). Options are read from the
+   * object's OWN properties, as `t()` reads its params. The state is read again after the locale
+   * is resolved: an `onError` that reports an invalid one may change it, and the lookup sees that.
+   */
+  const has = (g: () => State, key: string, q?: object, n = D): boolean => {
+    const ch = chain(loc(arg(q as Params, "locale") as string, g().locale));
+    return (
+      look(
+        g(),
+        key,
+        (arg(q as Params, "ns") as string) || n || D,
+        arg(q as Params, "fallback") === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
+      ) >= 0
+    );
+  };
+
   const tr = (s: State, key: string, p?: Params, n = D, j?: Env["j"]): Rendered => {
     let l = s.locale;
     let r: Rendered;
@@ -977,18 +1001,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         if (c != S.c) pub(S.locale, c);
       }
     },
-    // Options are read from the object's OWN properties, as `t()` reads its params.
-    has: (key, q) => {
-      const ch = chain(loc(arg(q, "locale") as string, S.locale));
-      return (
-        look(
-          S,
-          key,
-          (arg(q, "ns") as string) || D,
-          arg(q, "fallback") === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
-        ) >= 0
-      );
-    },
+    has: (key, q) => has(() => S, key, q),
     on(f) {
       // Development only: the 0.7 `on(event, fn)` passes a name where 0.8 takes the listener.
       if (__DEV__ && typeof f != "function")
@@ -1023,6 +1036,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const c: Core = {
     s: () => S,
     tr,
+    has: (s, n) => (k, q) =>
+      has((s as () => State).call ? (s as () => State) : () => s as State, k, q, n),
     ch: chain,
     o,
     k: cnt,

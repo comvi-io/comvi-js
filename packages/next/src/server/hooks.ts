@@ -13,7 +13,7 @@
  */
 import { createElement, Fragment, type ReactNode } from "react";
 import type { I18n } from "@comvi/core";
-import { components, core, N } from "@comvi/core/internal";
+import { components, core, N, type Core } from "@comvi/core/internal";
 import type {
   T as ClientT,
   TagComponent,
@@ -75,22 +75,33 @@ const holder = (r: RequestI18n, call: string, m: string): I18n => {
   );
 };
 
-/** `t` against the instance that holds the namespace the call reads (a per-call `ns` too). */
-const tr =
-  (r: RequestI18n, call: string, n: string) =>
-  (k: string, p?: Record<string, unknown>): any => {
-    // A `t` kept past its render reads that render's binding: in another render, it throws.
+/**
+ * A reader (`t`, `has`) against the instance that holds the namespace the call reads (a per-call
+ * `ns` too).
+ */
+const via =
+  <R>(
+    r: RequestI18n,
+    call: string,
+    n: string,
+    f: (x: Core, k: string, p?: Record<string, unknown>) => R,
+  ) =>
+  (k: string, p?: Record<string, unknown>): R => {
+    // A reader kept past its render reads that render's binding: in another render, it throws.
     if (request() !== r)
       throw Error(
-        "[@comvi/next] a t or <T> of the server useI18n() kept from another render: read with useI18n() in the render that uses it",
+        "[@comvi/next] a t, has or <T> of the server useI18n() kept from another render: read with useI18n() in the render that uses it",
       );
     // The per-call `ns` is the params' own property, as the core reads it: read once, so the
-    // instance chosen and the namespace translated are the same.
+    // instance chosen and the namespace read are the same.
     let m: unknown;
     if (p && Object.prototype.hasOwnProperty.call(p, "ns")) m = (p = { ...p }).ns;
-    const x = core(holder(check(r, call), call, (m as string | undefined) || n));
-    return node(x.tr(x.s(), k, p as never, n, node));
+    return f(core(holder(check(r, call), call, (m as string | undefined) || n)), k, p);
   };
+
+/** `t` against the instance that holds the namespace the call reads (a per-call `ns` too). */
+const tr = (r: RequestI18n, call: string, n: string) =>
+  via(r, call, n, (x, k, p): any => node(x.tr(x.s(), k, p as never, n, node)));
 
 /** The server `setLocale()`: throws synchronously (no promise), the locale is the URL's. */
 const setLocale = (): never => {
@@ -141,6 +152,7 @@ export const useI18n = ((ns?: string) => {
       return x.r(x.s(), m) > 1;
     }),
     setLocale,
+    has: via(r, call, n, (x, k, p) => x.has(x.s(), n)(k, p)),
     i18n: i,
     t: tr(r, call, n),
     T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)),

@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
   <a href="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml"><img src="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.29%20KB-blue" alt="5.29 KB min+gzip"></a>
+  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.31%20KB-blue" alt="5.31 KB min+gzip"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
@@ -132,8 +132,8 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 - **A link or bold text stays inside the sentence.** `<link>terms</link>` in a message renders
   through a component or a function you pass to `<T>`. A `{param}` is always inserted as text,
   never as HTML.
-- **Small:** 5.29 KB min+gzip for the core with plurals, 6.00 KB with React's provider and hook,
-  6.14 KB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
+- **Small:** 5.31 KB min+gzip for the core with plurals, 6.03 KB with React's provider and hook,
+  6.18 KB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
 - **Translations from files, your server or a CDN.** Import the JSON files, or load a language
   only when a visitor needs it.
 - **The server and the browser render the same text**, and the browser does not download again

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.29%20KB-blue" alt="5.29 KB min+gzip"></a>
+  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.31%20KB-blue" alt="5.31 KB min+gzip"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
@@ -39,7 +39,7 @@ With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@c
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
 - **Prices and dates are formatted for the locale:** "$9.50" in English, "9,50 USD" in Ukrainian
   ([Numbers, money and dates](#numbers-money-and-dates)).
-- **Small:** 5.29 KB min+gzip, no dependencies.
+- **Small:** 5.31 KB min+gzip, no dependencies.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 

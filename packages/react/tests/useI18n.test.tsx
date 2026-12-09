@@ -33,6 +33,7 @@ describe("useI18n()", () => {
       [
         "T",
         "dir",
+        "has",
         "i18n",
         "isFallback",
         "isFetching",

@@ -32,6 +32,7 @@ describe("useI18n()", () => {
       [
         "T",
         "dir",
+        "has",
         "i18n",
         "isFallback",
         "isFetching",
@@ -509,5 +510,48 @@ describe("useI18n(ns)", () => {
       },
     });
     expect(mountWith(i18n, C).text()).toBe("CS");
+  });
+});
+
+describe("useI18n(ns).has", () => {
+  const catalogs = {
+    account: { de: { greeting: "Willkommen" }, en: { greeting: "Welcome", bye: "Bye" } },
+  };
+
+  it.each([
+    ["greeting", undefined, true, "Willkommen"],
+    ["nope", undefined, false, "nope"],
+    ["bye", undefined, true, "Bye"],
+    ["bye", false, false, "Bye"],
+  ] as const)("has(%s, fallback %s) → %s, t → %s", (key, fallback, has, text) => {
+    const { i18n } = make({ locale: "de", fallbackLocale: "en", catalogs });
+    const u = capture(i18n, "account").get();
+
+    const got = [u.has(key, fallback === undefined ? undefined : { fallback }), u.t(key)];
+
+    expect(got).toEqual([has, text]);
+  });
+
+  it("one result across switches → has and t agree while a switch is pending and after a later one wins", async () => {
+    const l = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      loader: l.load,
+      catalogs: { account: { en: { a: "A-en" } } },
+    });
+    const u = capture(i18n, "account").get();
+    void i18n.setLocale("de");
+    await settle();
+    const pending = [u.has("a"), u.t("a"), u.has("b")];
+    void i18n.setLocale("fr");
+    for (const k of [...new Set(l.requested)].filter((k) => k.startsWith("fr:")))
+      await l.answer(k, k === "fr:account" ? { b: "B-fr" } : {});
+
+    await settle();
+
+    expect([pending, [u.has("a"), u.t("a"), u.has("b"), u.t("b")]]).toEqual([
+      [true, "A-en", false],
+      [false, "a", true, "B-fr"],
+    ]);
   });
 });
