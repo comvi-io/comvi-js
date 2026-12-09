@@ -21,6 +21,11 @@ export interface DetectInput {
   ok?: (locale: string) => boolean;
   /** the locales the host serves and its default (`comvi.domains`); absent: all. */
   scope?: { defaultLocale: string; locales: readonly string[] };
+  /**
+   * In the browser, Back or Forward to this URL: an unprefixed URL is then the default
+   * locale's own (`implied`), `/` included (the core's `selectLocale`).
+   */
+  traversal?: boolean;
 }
 
 export interface Detected {
@@ -28,7 +33,7 @@ export interface Detected {
   locale: string;
   /**
    * The default locale an unprefixed non-root path names under `as-needed` with
-   * `redirectOn: "root"`: such a response writes no cookie.
+   * `redirectOn: "root"` (any unprefixed path in a traversal): such a response writes no cookie.
    */
   implied: boolean;
   /** How it was chosen: only a `detected`, `implied` or `default` locale is reselected. */
@@ -49,7 +54,7 @@ export function detectLocale(
   customAcceptLanguage?: ResolveAcceptLanguage,
 ): Detected {
   const { locales, defaultLocale, localeDetection } = config;
-  const { pathname, query = {}, cookie, header, slug, ok, scope } = input;
+  const { pathname, query = {}, cookie, header, slug, ok, scope, traversal } = input;
   const accept = (candidate: unknown): string | undefined =>
     typeof candidate === "string" && locales.includes(candidate) ? candidate : undefined;
   const queryParam = localeDetection ? localeDetection.queryParam : undefined;
@@ -80,7 +85,7 @@ export function detectLocale(
         : undefined;
     },
     slug,
-    ok || scope ? { ok, scope } : undefined,
+    ok || scope || traversal ? { ok, scope, traversal } : undefined,
   );
   return { locale, implied: via === "implied", via };
 }

@@ -353,7 +353,9 @@ locale's page records the default locale); `/`, and any unprefixed URL under `ne
 or `always`, reads the `comvi_locale` cookie, then `Accept-Language`, and the module records the
 locale in the cookie. `localeDetection: { redirectOn: "all" }` makes `/about` follow the cookie too
 (on a client navigation it reads the cookie and the query
-only, not request headers). A query parameter named in `localeDetection.queryParam` is read on
+only, not request headers). Back or Forward in the app to `/`, or to any unprefixed URL under
+`as-needed`, shows the default locale and records it: such an entry stays in the history only while
+it shows the default locale. A query parameter named in `localeDetection.queryParam` is read on
 any unprefixed URL when `localeDetection.order` has `query`, and wins where it stands first in
 that order (the default). A redirect sets a locale query parameter the URL carries to the locale
 it goes to. A switch to another locale

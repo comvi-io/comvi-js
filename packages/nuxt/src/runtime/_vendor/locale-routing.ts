@@ -709,8 +709,8 @@ export type ReadSource = (
  * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
  * (Next's `detectLocale`). `detected`: a source of `localeDetection.order`, or under
  * `never` the slug of one locale. `implied`: an
- * unprefixed non-root path under `as-needed` with `redirectOn: "root"` IS the default
- * locale's URL (such a response writes no cookie). `default`: nothing answered.
+ * unprefixed non-root path under `as-needed` with `redirectOn: "root"` (any unprefixed path in a
+ * history traversal) IS the default locale's URL (such a response writes no cookie). `default`: nothing answered.
  */
 export type LocaleVia = "path" | "custom" | "detected" | "implied" | "default";
 
@@ -730,6 +730,14 @@ export interface SelectOptions {
    * place of the configured ones.
    */
   scope?: { defaultLocale: string; locales: readonly string[]; localePrefix?: LocalePrefixMode };
+  /**
+   * A history traversal (Back, Forward) to `pathname`: where the default locale has no prefix,
+   * an unprefixed URL stays in the history only while it shows the default locale (any other
+   * locale is redirected away before the entry commits), so it is the default locale's own URL
+   * (`implied`), `/` and every path under `redirectOn: "all"` included, whatever the sources
+   * (a query parameter included) say now.
+   */
+  traversal?: boolean;
 }
 
 /**
@@ -743,7 +751,8 @@ export interface SelectOptions {
  * - under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
  *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
- *    default locale (`implied`);
+ *    default locale (`implied`); with `options.traversal` any unprefixed path is, and
+ *    nothing is read;
  * - `defaultLocale`.
  *
  * With `options.scope` (domains) the host's locales, default and mode (a domain's own
@@ -775,12 +784,14 @@ export function selectLocale(
       ? undefined
       : extractLocaleFromPath(pathname, config.locales, config.localePrefixes);
   if (prefixed) return { locale: prefixed, via: "path" };
+  const traversal = !!(options && options.traversal);
   const implied =
     impliesDefault(localePrefix) &&
     pathname !== undefined &&
-    pathname !== "/" &&
-    pathname !== "" &&
-    (!localeDetection || localeDetection.redirectOn !== "all");
+    (traversal ||
+      (pathname !== "/" &&
+        pathname !== "" &&
+        (!localeDetection || localeDetection.redirectOn !== "all")));
   let found: string | undefined;
   // With a host's scope (domains), an answer the host does not serve is no answer (the next source
   // is read), as a reader matched against the candidates would say
@@ -795,7 +806,8 @@ export function selectLocale(
   // `de` only answers `de`, not the default)
   const candidates = ok ? locales.filter(ok) : options && options.scope ? locales : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
-    if (implied && source !== "query") continue;
+    // In a traversal the entry showed the default locale: not even the query names another.
+    if (implied && (traversal || source !== "query")) continue;
     // The slug is its own candidate just before `accept-language`: when it fails `ok`,
     // the header is still read.
     found =

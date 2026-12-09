@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { switchTo, watchNavigations } from "../utils/target";
+import { popped, switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -55,6 +55,8 @@ type Navigating = {
  */
 export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
+  /** This navigation began with Back or Forward (read once, at its first run). */
+  const pop = !import.meta.server && popped(nuxtApp, useRouter() as never);
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
   const state = nuxtApp as unknown as Navigating;
   // A newer navigation has begun: the router has cancelled this one already, and reports it
@@ -78,6 +80,8 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   if (over()) return end();
   /** The navigation: its first route, which the router hands every redirect of it. */
   const nav = (to as { redirectedFrom?: unknown }).redirectedFrom ?? to;
+  // Back or Forward to this URL, not a redirect of it. An SPA's first navigation is a load.
+  const traversal = pop && nav === to && !nuxtApp.isHydrating;
 
   const routing = baked;
   const {
@@ -146,6 +150,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // Under `never` the one locale whose record the path is, on a path without a prefix.
     slug: slugOf(pathname, routing),
     scope: hosts.scope,
+    traversal,
   };
   let detected = detectLocale(routing, input, resolveAcceptLanguage);
 
@@ -327,8 +332,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // opened link is not a choice of language). In the browser a navigation records it only
     // when it lands on another locale's prefixed URL (a named switch goes to one), or when Back
     // or Forward lands on the default locale's unprefixed URL (where a named switch to it
-    // landed; in a traversal vue-router's history entry is already the target's, in a push it
-    // is still the page being left), and only once the navigation commits: a later guard may
+    // landed, `/` included), and only once the navigation commits: a later guard may
     // still abort it (`utils/target.ts`).
     // Written once per request: Nuxt's error render runs this middleware again
     // on the same request, which must not send a second Set-Cookie.
@@ -351,10 +355,10 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       }
     } else if (
       cookie &&
-      rendered !== shown &&
+      (rendered !== shown || (traversal && detected.implied)) &&
       cookie.value !== rendered &&
       (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
-        (detected.implied && history.state?.current === to.fullPath)) &&
+        (detected.implied && traversal)) &&
       !keepsCookie(
         rendered,
         cookie.value,
