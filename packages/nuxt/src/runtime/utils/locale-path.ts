@@ -42,6 +42,28 @@ export function isExternalTarget(target: string): boolean {
 }
 
 /**
+ * The rule for every URL `useLocalePath()` and `<NuxtLinkLocale>` write, `@comvi/next`'s
+ * `allowed()`: an absolute URL with the scheme `http:`, `https:`, `mailto:` or `tel:` (read as a
+ * URL parser reads it), or an origin-less URL that stays on this site as a browser resolves it
+ * (`//host`, `\\host` and `/\\host` leave it). Anything else (`javascript:`, `data:`, another
+ * scheme) has no URL.
+ */
+export function allowedUrl(url: string): boolean {
+  try {
+    return /^(https?|mailto|tel):$/.test(new URL(url).protocol);
+  } catch {
+    // origin-less: the same origin against an `http:` and an `https:` page
+    for (const origin of ["https://app.invalid", "http://app.invalid"])
+      try {
+        if (new URL(url, origin + "/").origin !== origin) return false;
+      } catch {
+        return false;
+      }
+    return true;
+  }
+}
+
+/**
  * `?tab=billing` / `#details`: a target with no path at all. It resolves
  * against the CURRENT document URL, which is already localized — prefixing it
  * would send the link to the locale root and drop the page the user is on.

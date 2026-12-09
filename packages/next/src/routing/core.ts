@@ -271,7 +271,8 @@ export function toCanonical(
 /**
  * Encode `params` into `out` (every parameter of the key, or, `all` false, the ones named).
  * Development checks them with the engine's codes (`param_missing`, `param_kind`,
- * `param_value`, `param_unknown`); production encodes what it is given (a best-effort URL).
+ * `param_value`, `param_unknown`); production encodes what it is given (a best-effort URL),
+ * except a dot or empty segment, which it leaves out as a missing value.
  */
 function encodeInto(
   c: Table,
@@ -331,7 +332,13 @@ function encodeInto(
   for (const [n] of names) {
     const v = own(given, n) ? given[n] : undefined;
     if (!all && v === undefined) continue;
-    if (v == null || v === "" || (Array.isArray(v) && !v.length)) delete out[n];
+    // A dot segment (development's `param_value`) is left out too: `..` would leave the page.
+    if (
+      v == null ||
+      (Array.isArray(v) && !v.length) ||
+      [v].flat().some((x) => x === "" || x === "." || x === "..")
+    )
+      delete out[n];
     else
       try {
         out[n] = Array.isArray(v)

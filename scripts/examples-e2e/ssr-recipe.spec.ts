@@ -421,6 +421,16 @@ test("d2: / sends a first visit to its locale but not a link of the site; the sw
   expect(titleText(notFound), "its <title>").toBe(flat.uk["page.not_found.title"]);
   expect(visibleText(notFound), "its heading").toContain(flat.uk["page.not_found.title"]);
   expect(alternateLinks(notFound), "a 404 has no alternate links").toEqual({});
+
+  // A path that starts with `//` after the locale: every switcher link stays on the site,
+  // never a protocol-relative `//evil.example` (the default locale's link has no prefix).
+  const target = "/uk//evil.example/x";
+  const offSite = switcherLinks(await (await request.get(target)).text());
+  expect(Object.keys(offSite).sort(), `${target}: the switcher's links`).toEqual(
+    [...LOCALES].sort(),
+  );
+  for (const [locale, href] of Object.entries(offSite))
+    expect(href, `${target}: the ${locale} link`).toMatch(/^\/(?![/\\])/);
 });
 
 /** What the browser's loader was asked for, `locale:ns`, on the `failed` build. */

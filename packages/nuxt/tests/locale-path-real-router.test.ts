@@ -63,9 +63,8 @@ describe("useLocalePath against a real vue-router", () => {
       expect(localePath({ path: "mailto:someone@example.com" }, "de")).toBe(
         "mailto:someone@example.com",
       );
-      expect(localePath({ path: "//cdn.example.com/app.js" }, "de")).toBe(
-        "//cdn.example.com/app.js",
-      );
+      // A protocol-relative host leaves the site: no URL, as `@comvi/next`'s `allowed()`.
+      expect(localePath({ path: "//cdn.example.com/app.js" }, "de")).toBe("");
     });
 
     it("serializes the object's own query and hash onto the written path", async () => {

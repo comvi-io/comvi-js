@@ -6,6 +6,7 @@ import type { RouteLocationRaw } from "vue-router";
 import {
   extractLocaleFromPath,
   stripLocalePrefix,
+  allowedUrl,
   isExternalTarget,
   isQueryOrFragmentOnly,
 } from "../utils/locale-path";
@@ -140,8 +141,16 @@ export function useLocaleUrl() {
 
   const settings = useRouting().routing;
 
-  /** @param locale - defaults to the current locale; one outside `locales` has no URL (`""`). */
+  /**
+   * @param locale - defaults to the current locale; one outside `locales` has no URL (`""`).
+   * A URL that leaves the site or has a blocked scheme (`allowedUrl`) has none either.
+   */
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
+    const url = build(path, locale, sw);
+    return url && allowedUrl(url) ? url : "";
+  }
+
+  function build(path: RouteLocationRaw, locale?: string, sw = false): string {
     // `""` is "no URL" everywhere (a helper's answer for a locale a page has none in); the
     // root is written "/" (as in `@comvi/next`).
     if (
@@ -170,6 +179,8 @@ export function useLocaleUrl() {
     // A switch link to the page on screen names each locale's own slug (`useLocaleParams`).
     const now = sw ? { route, values: currentParams(route) } : undefined;
     const written = rawTargetPath(path);
+    // the written target by the same rule as the URL (`localePath`): ` //host` has none
+    if (written !== undefined && !allowedUrl(written)) return "";
     if (written !== undefined && (isExternalTarget(written) || isQueryOrFragmentOnly(written))) {
       return typeof path === "string" ? written : appendQueryAndHash(written, path);
     }

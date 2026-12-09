@@ -18,10 +18,36 @@ describe("3. a template's invalid params: a best-effort URL, no throw", () => {
   it.each([
     [{ slug: ["a"] }, "/de/artikel/a"],
     [{ slug: "a", extra: "x" }, "/de/artikel/a"],
-    [{ slug: ".." }, "/de"],
+    [{ slug: ".." }, ""],
+    [{ slug: "." }, ""],
     [{}, ""],
   ])("params %j -> %j", (params, want) => {
     const url = getPathname({ locale: "de", href: { pathname: "/blog/[slug]", params } as never });
+
+    expect(url).toBe(want);
+  });
+});
+
+describe("a dot segment in a parameter (development: param_value): left out, as a missing value", () => {
+  const docs = defineRouting({
+    locales: ["en", "de"],
+    defaultLocale: "en",
+    pathnames: {
+      "/docs/[...slug]": { de: "/doku/[...slug]" },
+      "/files/[[...path]]": { de: "/dateien/[[...path]]" },
+    },
+  });
+  const docsPathname = createGetPathname(docs);
+
+  it.each([
+    ["/docs/[...slug]", "en", { slug: ["..", "admin"] }, ""],
+    ["/docs/[...slug]", "de", { slug: ["a", "..", "..", "x"] }, ""],
+    ["/docs/[...slug]", "en", { slug: [".", "x"] }, ""],
+    ["/docs/[...slug]", "en", { slug: ["a", "", "b"] }, ""],
+    ["/files/[[...path]]", "en", { path: ["..", "admin"] }, "/files"],
+    ["/docs/[...slug]", "en", { slug: ["a", "b"] }, "/docs/a/b"],
+  ])("%s in %s with %j -> %j", (pathname, locale, params, want) => {
+    const url = docsPathname({ locale, href: { pathname, params } as never });
 
     expect(url).toBe(want);
   });

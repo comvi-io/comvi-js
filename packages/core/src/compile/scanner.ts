@@ -300,7 +300,8 @@ export const message = (P: Scan, hash: boolean, under: boolean, d: number): Part
         if (__DEV__ && P.o) P.o(0, name);
         parts.push((p, l, x) => {
           const v = arg(p, name);
-          return v == null
+          // A function (a tag's handler) is no text: its String() is its source code.
+          return v == null || typeof v == "function"
             ? missing(P, x, l, name, __DEV__ && `no value for {${name}}`)
             : String(v);
         });

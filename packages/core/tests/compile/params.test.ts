@@ -57,15 +57,14 @@ describe("a plain {x} prints String(value), never through Intl (R3-17)", () => {
   });
 
   // Owner decision 04.11.2026: a plain {x} is always text. Markup comes only from tags
-  // (`<b>{x}</b>`) through their handlers; a framework node, an object or a function in a
-  // plain {x} prints String(value), as every other value does.
-  it("prints an object, a function and a list holding one as String(value), never a rich part", () => {
+  // (`<b>{x}</b>`) through their handlers; a framework node or an object in a plain {x}
+  // prints String(value), as every other value does. A function is the exception: its
+  // String() is its source (server code in a server render), so it is a missing value.
+  it("prints an object and a list holding one as String(value), never a rich part", () => {
     const node = { $$typeof: Symbol.for("react.element") };
-    const fn = () => "x";
     expect(fmt("a {x} b", { x: node })).toBe("a [object Object] b");
     expect(fmt("{x}", { x: ["a", node] })).toBe("a,[object Object]");
     expect(fmt("{x}", { x: [[1, 2], 3] })).toBe("1,2,3");
-    expect(fmt("[{x}]", { x: fn })).toBe("[" + String(fn) + "]");
     // An object's own toString is what String() calls (a Solid SSR template `{ t }` has none).
     expect(fmt("[{x}]", { x: { t: "<img src=x>" } })).toBe("[[object Object]]");
     expect(fmt("[{x}]", { x: { toString: () => "<i>" } })).toBe("[<i>]");
@@ -85,7 +84,7 @@ describe("a plain {x} prints String(value), never through Intl (R3-17)", () => {
     ]);
     // A param keyed by a tag name is that tag's handler, not a {x} value.
     const x = (c: unknown) => ({ c });
-    expect(fmt("<x>a</x> {x}", { x })).toEqual([{ c: ["a"] }, " " + String(x)]);
+    expect(fmt("<x>a</x> {x}", { x }, "en", sink())).toEqual([{ c: ["a"] }, " {x}"]);
   });
 });
 
@@ -111,6 +110,18 @@ describe("a missing parameter", () => {
     expect(fmt("Hi {x}!", params, "en", env)).toBe("Hi {x}!");
     expect(env.errors).toEqual([
       expect.objectContaining({ code: "missing_param", key: "k", locale: "en" }),
+    ]);
+  });
+
+  it("a function value (a tag handler named in a plain {x}) → {x}, missing_param reported, no source printed", () => {
+    const env = sink();
+    const secret = () => "SERVER_ONLY_SOURCE";
+
+    const out = fmt("See {link}!", { link: secret }, "en", env);
+
+    expect(out).toBe("See {link}!");
+    expect(env.errors).toEqual([
+      expect.objectContaining({ code: "missing_param", key: "k", locale: "en", param: "link" }),
     ]);
   });
 

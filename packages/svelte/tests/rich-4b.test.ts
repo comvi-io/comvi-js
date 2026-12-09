@@ -122,12 +122,13 @@ describe("<T components>", () => {
   });
 
   // Owner decision 04.11.2026: a plain {x} is always text; markup comes from tags.
-  it("an object, a snippet or an HTML string in a plain {x} prints as text through <T> and t()", () => {
+  // A function (a snippet) is a missing value: `{v}`, never its source.
+  it("an object or an HTML string in a plain {x} prints as text, a snippet as {v}, through <T> and t()", () => {
     const { i18n } = make({ locale: "en", messages: { en: { m: "x {v}", t: "{v}" } } });
     const fn = () => "<b>y</b>";
     for (const [v, want] of [
       [{ t: "<img src=x>" }, "[object Object]"],
-      [fn, String(fn)],
+      [fn, "{v}"],
       // A list holding an object prints as String(list), as a list of text does.
       [["a", { t: "<img src=x>" }], "a,[object Object]"],
       ["<img src=x>", "<img src=x>"],

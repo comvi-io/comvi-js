@@ -13,7 +13,7 @@ import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
 import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
-import { track } from "./utils/instances";
+import { fromInstance, track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
@@ -60,8 +60,15 @@ export default defineNuxtPlugin({
     // without end. It answers 404 instead, before any instance or load, so the loader that
     // asked fails (`load_failed`). Observed: an HTML request gets the 404 with an empty shell
     // (Nuxt's error render carries the header and stops here too); a JSON request gets Nitro's
-    // JSON error, no error render. It ends there either way.
-    if (import.meta.server && event?.headers?.get("x-comvi-catalog"))
+    // JSON error, no error render. It ends there either way. Only a sub-request of a server
+    // instance (the caller's context holds it) and Nuxt's error render (an in-process request
+    // that forwards the headers, not the context) count: an outside request with the header
+    // renders the page, so no shared cache can store a 404 for everyone.
+    if (
+      import.meta.server &&
+      event?.headers?.get("x-comvi-catalog") &&
+      (fromInstance(event) || nuxtApp.ssrContext?.error)
+    )
       throw createError({ statusCode: 404, statusMessage: "No catalog route" });
 
     let locale = payload?.locale;
