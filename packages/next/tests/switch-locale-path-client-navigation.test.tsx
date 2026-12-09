@@ -131,6 +131,22 @@ describe("useSwitchLocalePath after a query-only navigation on the same path", (
     error.mockRestore();
   });
 
+  it("a window property named navigation that is not the API (an element's id) is ignored", async () => {
+    const element = document.createElement("div");
+    element.id = "navigation";
+    document.body.append(element);
+    (globalThis as { navigation?: unknown }).navigation = element.children; // truthy, no listeners
+    pathname = "/products";
+    history.replaceState(null, "", "/products");
+    render(<Page />);
+    await settle();
+
+    await act(async () => history.pushState(null, "", "/products?sort=price"));
+
+    expect(screen.getByTestId("s").textContent).toBe("/uk/products /products");
+    element.remove();
+  });
+
   it("without it, the switcher keeps the query it rendered with", async () => {
     pathname = "/products";
     history.replaceState(null, "", "/products");

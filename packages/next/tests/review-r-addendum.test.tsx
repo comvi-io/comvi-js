@@ -113,6 +113,26 @@ describe("h08: useSwitchLocalePath removes its location listeners on unmount", (
         String(type),
       ).toBe(true);
   });
+
+  it("the Navigation API's currententrychange listener is removed, the same callback", () => {
+    const navigation = new EventTarget();
+    (globalThis as { navigation?: EventTarget }).navigation = navigation;
+    const add = vi.spyOn(navigation, "addEventListener");
+    const remove = vi.spyOn(navigation, "removeEventListener");
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <I18nProvider payload={payloadFor("de")} routing={routing}>
+        {children}
+      </I18nProvider>
+    );
+    const { unmount } = renderHook(() => useSwitchLocalePath(), { wrapper });
+    const added = add.mock.calls.filter(([t]) => t === "currententrychange");
+    expect(added).toHaveLength(1);
+
+    unmount();
+
+    delete (globalThis as { navigation?: EventTarget }).navigation;
+    expect(remove.mock.calls).toEqual([["currententrychange", added[0][1]]]);
+  });
 });
 
 describe("w11: a path beside the base path (/shopen/… under /shop) is not the app's", () => {
