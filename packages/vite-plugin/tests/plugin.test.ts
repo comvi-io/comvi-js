@@ -748,34 +748,38 @@ describe(
 
 // A server-rendered page builds its i18n instance from what the server render handed over, so
 // an in-place update of a catalog re-runs it with the old messages: the page reloads instead.
+// Vite's watcher is off and each edit is reported to it by hand, as chokidar would: a real
+// watcher may also report the catalogs `app()` wrote just before the server started.
 describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
   const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 25 });
   beforeEach(() => vi.stubEnv("VITEST", undefined));
+  const RELOAD = { type: "full-reload", path: "*" };
+  const EDITED = { ...(CATALOGS["en.json"] as object), title: "Edited" };
 
-  /** An entry that imports a catalog and another JSON, and accepts both in place. */
-  function entry(root: string): void {
+  /** An entry that imports `catalog` and another JSON, and accepts both in place. */
+  function entry(root: string, catalog = "./src/locales/en.json"): void {
     fs.writeFileSync(path.join(root, "data.json"), JSON.stringify({ n: 1 }));
     fs.writeFileSync(
       path.join(root, "entry.js"),
       [
-        'import en from "./src/locales/en.json";',
+        `import en from "${catalog}";`,
         'import data from "./data.json";',
-        'import.meta.hot?.accept(["./src/locales/en.json", "./data.json"], () => {});',
+        `import.meta.hot?.accept(["${catalog}", "./data.json"], () => {});`,
         "export default [en, data];",
         "",
       ].join("\n"),
     );
   }
 
-  /** A watching dev server with the entry in the browser's graph; what it sends the browser. */
-  async function watching(root: string) {
+  /** A dev server with the entry in the browser's graph; what it sends the browser. */
+  async function devWith(root: string, plugins: Plugin[] = [comviTypes(PLUGIN)]) {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const s = await createServer({
       root,
       configFile: false,
       logLevel: "silent",
-      plugins: [comviTypes(PLUGIN)],
-      server: { middlewareMode: true, ws: false },
+      plugins,
+      server: { middlewareMode: true, ws: false, watch: null },
     });
     servers.push(s);
     await until(() => expect(fs.existsSync(path.join(root, OUT))).toBe(true));
@@ -784,43 +788,127 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     return { s, sent };
   }
 
+  /** Writes `content` to `file` and reports the change; resolves once Vite has handled it. */
+  async function edit(s: ViteDevServer, file: string, content: unknown): Promise<void> {
+    fs.writeFileSync(file, JSON.stringify(content));
+    await hmr(s, "change", file);
+  }
+
+  async function hmr(s: ViteDevServer, event: "change" | "unlink", file: string): Promise<void> {
+    const handled = vi.spyOn(s.environments.client.hot, "send");
+    const before = handled.mock.calls.length;
+    s.watcher.emit(event, file);
+    await until(() => expect(handled.mock.calls.length).toBeGreaterThan(before));
+    // Vite's own update, if any, follows the hooks in the same handling.
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
   const types = (sent: { mock: { calls: unknown[][] } }) =>
     sent.mock.calls.map(([payload]) => (payload as { type: string }).type);
+  const locales = (root: string, rel: string) => path.join(root, "src/locales", rel);
 
-  it("a catalog a server render imported → one full reload of the page, no in-place update", async () => {
+  it("a catalog a server render imported → one full reload; the server renders the edit through its entry", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await watching(root);
+    const { s, sent } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
 
-    write(root, "en.json", { ...(CATALOGS["en.json"] as object), title: "Edited" });
+    await edit(s, locales(root, "en.json"), EDITED);
 
-    await until(() => expect(sent).toHaveBeenCalled());
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(sent.mock.calls).toEqual([[{ type: "full-reload", path: "*" }]]);
-    expect((await s.ssrLoadModule("/src/locales/en.json")).default.title).toBe("Edited");
+    expect(sent.mock.calls).toEqual([[RELOAD]]);
+    await until(async () =>
+      expect((await s.ssrLoadModule("/entry.js")).default[0].title).toBe("Edited"),
+    );
+  });
+
+  it("a catalog deleted under import.meta.glob → one full reload", async () => {
+    const root = app();
+    fs.writeFileSync(
+      path.join(root, "entry.js"),
+      'export const catalogs = import.meta.glob("./src/locales/*.json");\n',
+    );
+    const { s, sent } = await devWith(root);
+    await s.ssrLoadModule("/entry.js");
+    await s.ssrLoadModule("/src/locales/en.json");
+    fs.rmSync(locales(root, "de.json"));
+
+    await hmr(s, "unlink", locales(root, "de.json"));
+
+    expect(sent.mock.calls).toEqual([[RELOAD]]);
+  });
+
+  it("two plugins over the same catalogs → one full reload", async () => {
+    const root = app();
+    entry(root);
+    const { s, sent } = await devWith(root, [comviTypes(PLUGIN), comviTypes(PLUGIN)]);
+    await s.ssrLoadModule("/entry.js");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+
+    expect(sent.mock.calls).toEqual([[RELOAD]]);
+  });
+
+  it("catalogs reached through a symlink to another folder (a workspace package) → one full reload", async () => {
+    const root = app();
+    const shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "comvi-shared-")));
+    roots.push(shared);
+    fs.renameSync(path.join(root, "src/locales"), path.join(shared, "locales"));
+    fs.symlinkSync(path.join(shared, "locales"), path.join(root, "src/locales"));
+    entry(root);
+    const { s, sent } = await devWith(root);
+    await s.ssrLoadModule("/entry.js");
+
+    await edit(s, path.join(shared, "locales/en.json"), EDITED);
+
+    expect(sent.mock.calls).toEqual([[RELOAD]]);
   });
 
   it("a JSON outside the catalogs → the in-place update, no reload", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await watching(root);
+    const { s, sent } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
 
-    fs.writeFileSync(path.join(root, "data.json"), JSON.stringify({ n: 2 }));
+    await edit(s, path.join(root, "data.json"), { n: 2 });
 
-    await until(() => expect(sent).toHaveBeenCalled());
     expect(types(sent)).toEqual(["update"]);
   });
 
-  it("no server render imported a catalog (a client-only app) → the in-place update, no reload", async () => {
+  it("a JSON in the catalogs folder outside the fileTemplate layout → the in-place update, no reload", async () => {
+    const root = app();
+    write(root, "meta/nested/info.json", { n: 1 });
+    entry(root, "./src/locales/meta/nested/info.json");
+    const { s, sent } = await devWith(root);
+    await s.ssrLoadModule("/entry.js");
+    await s.ssrLoadModule("/src/locales/en.json");
+
+    await edit(s, locales(root, "meta/nested/info.json"), { n: 2 });
+
+    expect(types(sent)).toEqual(["update"]);
+  });
+
+  it("no server render imported a catalog (a client-only app) → Vite's own update, no reload", async () => {
     const root = app();
     entry(root);
-    const { sent } = await watching(root);
+    const { s, sent } = await devWith(root);
 
-    write(root, "en.json", { ...(CATALOGS["en.json"] as object), title: "Edited" });
+    await edit(s, locales(root, "en.json"), EDITED);
 
-    await until(() => expect(sent).toHaveBeenCalled());
+    expect(types(sent)).toEqual(["update"]);
+  });
+
+  it("a plugin reused under Vitest after a server render → Vite's own update, no reload", async () => {
+    const root = app();
+    entry(root);
+    const plugin = comviTypes(PLUGIN);
+    const first = await devWith(root, [plugin]);
+    await first.s.ssrLoadModule("/entry.js");
+    await first.s.close();
+    vi.stubEnv("VITEST", "true");
+    const { s, sent } = await devWith(root, [plugin]);
+
+    await edit(s, locales(root, "en.json"), EDITED);
+
     expect(types(sent)).toEqual(["update"]);
   });
 });

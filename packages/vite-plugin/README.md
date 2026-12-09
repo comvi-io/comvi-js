@@ -102,8 +102,9 @@ A call that leaves out `name` is an error too.
 
 ## Editing a catalog on the dev server
 
-On `vite dev`, saving a catalog reloads a server-rendered page, so the page shows the edit. An app
-rendered only in the browser updates in place, without a reload.
+On `vite dev`, once a server render has imported a catalog through Vite, saving a catalog reloads
+the page, so a server-rendered page shows the edit. In an app rendered only in the browser, Vite
+handles the edit as it handles any other module.
 
 ## Server renders on the dev server
 
@@ -112,8 +113,8 @@ builds of `@comvi/*`, so `missing_key`, `load_failed` and the other development 
 the terminal. It has Vite process `@comvi/*` itself, and it adds the `development` condition for
 the packages Vite leaves to Node: any other package of your app that ships a `development` build
 loads that build on the dev server too. `vite build`, `vite preview`, `vite dev --mode production`
-and Vitest are unchanged. On Vite 5 the plugin generates the types and leaves the dev server as it
-is.
+and Vitest are unchanged. On Vite 5 the plugin generates the types and leaves package resolution
+on the dev server as it is.
 
 Without the plugin (or on Vite 5), most dev servers load the production core for a server
 render, which reports nothing: add `ssr: { noExternal: [/^@comvi\//] }` to `vite.config`.
