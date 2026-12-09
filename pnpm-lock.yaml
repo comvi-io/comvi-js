@@ -11,6 +11,7 @@ overrides:
   js-yaml@>=4.0.0 <4.3.2: ^4.3.2
   qs@>=6.0.0 <6.16.0: ^6.16.1
   postcss@>=8.0.0 <8.5.23: ^8.5.31
+  ws@>=8.0.0 <8.23.0: ^8.23.0
 
 importers:
 
@@ -868,23 +869,10 @@ importers:
         version: 3.3.13(typescript@6.0.2)
 
   test-apps/next:
-    dependencies:
+    devDependencies:
       '@comvi/next':
         specifier: workspace:*
         version: link:../../packages/next
-      next:
-        specifier: 15.5.29
-        version: 15.5.29(@babel/core@8.0.9)(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-      server-only:
-        specifier: ^0.0.1
-        version: 0.0.1
-    devDependencies:
       '@next/eslint-plugin-next':
         specifier: 15.5.29
         version: 15.5.29
@@ -897,18 +885,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.0)
-      typescript:
-        specifier: ~6.0.2
-        version: 6.0.2
-
-  test-apps/next16:
-    dependencies:
-      '@comvi/next':
-        specifier: workspace:*
-        version: link:../../packages/next
       next:
-        specifier: 16.4.5
-        version: 16.4.5(@babel/core@8.0.9)(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 15.5.29
+        version: 15.5.29(@babel/core@8.0.9)(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -918,7 +897,15 @@ importers:
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.2
+
+  test-apps/next16:
     devDependencies:
+      '@comvi/next':
+        specifier: workspace:*
+        version: link:../../packages/next
       '@next/eslint-plugin-next':
         specifier: 16.4.5
         version: 16.4.5(eslint@10.13.0(jiti@2.7.0))
@@ -931,15 +918,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.0)
-      typescript:
-        specifier: ~6.0.2
-        version: 6.0.2
-
-  test-apps/next16-cc:
-    dependencies:
-      '@comvi/next':
-        specifier: workspace:*
-        version: link:../../packages/next
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@8.0.9)(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -949,7 +927,18 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.2
+
+  test-apps/next16-cc:
     devDependencies:
+      '@comvi/next':
+        specifier: workspace:*
+        version: link:../../packages/next
       '@types/node':
         specifier: ^22
         version: 22.20.5
@@ -959,19 +948,24 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.0)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@8.0.9)(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ~6.0.2
         version: 6.0.2
 
   test-apps/nuxt:
-    dependencies:
+    devDependencies:
       '@comvi/nuxt':
         specifier: workspace:*
         version: link:../../packages/nuxt
-      nuxt:
-        specifier: ^3.21.11
-        version: 3.21.11(@oxc-project/types@0.155.0)(@parcel/watcher@2.5.6)(@types/node@22.20.5)(@vue/compiler-sfc@3.5.44)(cac@6.7.14)(commander@14.0.3)(confbox@0.3.1)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.13.0(jiti@2.7.0))(giget@3.3.1)(ioredis@5.11.1)(lightningcss@1.33.0)(magicast@0.5.5)(optionator@0.9.4)(rolldown@1.2.15)(rollup-plugin-visualizer@7.1.1(rolldown@1.2.15)(rollup@4.65.0))(rollup@4.65.0)(srvx@0.11.22)(terser@5.51.2)(typescript@6.0.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue-tsc@3.3.13(typescript@6.0.2))(yaml@2.9.1)
-    devDependencies:
       '@nuxt/schema':
         specifier: ^3.21.11
         version: 3.21.11
@@ -981,50 +975,42 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      nuxt:
+        specifier: ^3.21.11
+        version: 3.21.11(@oxc-project/types@0.155.0)(@parcel/watcher@2.5.6)(@types/node@22.20.5)(@vue/compiler-sfc@3.5.44)(cac@6.7.14)(commander@14.0.3)(confbox@0.3.1)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.13.0(jiti@2.7.0))(giget@3.3.1)(ioredis@5.11.1)(lightningcss@1.33.0)(magicast@0.5.5)(optionator@0.9.4)(rolldown@1.2.15)(rollup-plugin-visualizer@7.1.1(rolldown@1.2.15)(rollup@4.65.0))(rollup@4.65.0)(srvx@0.11.22)(terser@5.51.2)(typescript@6.0.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue-tsc@3.3.13(typescript@6.0.2))(yaml@2.9.1)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
 
   test-apps/nuxt4:
-    dependencies:
+    devDependencies:
       '@comvi/nuxt':
         specifier: workspace:*
         version: link:../../packages/nuxt
-      nuxt:
-        specifier: ^4.6.2
-        version: 4.6.2(@babel/plugin-proposal-decorators@8.0.2(@babel/core@8.0.9))(@babel/plugin-syntax-jsx@8.0.1(@babel/core@8.0.9))(@babel/plugin-syntax-typescript@8.0.3(@babel/core@8.0.9))(@oxc-project/types@0.155.0)(@parcel/watcher@2.5.6)(@types/node@22.20.5)(@vue/compiler-sfc@3.5.44)(acorn@8.19.0)(confbox@0.3.1)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.13.0(jiti@2.7.0))(giget@3.3.1)(ioredis@5.11.1)(lightningcss@1.33.0)(mlly@1.8.2)(optionator@0.9.4)(oxc-parser@0.143.0)(rolldown@1.2.15)(rollup-plugin-visualizer@7.1.1(rolldown@1.2.15)(rollup@4.65.0))(rollup@4.65.0)(terser@5.51.2)(typescript@6.0.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue-tsc@3.3.13(typescript@6.0.2))(yaml@2.9.1)
-    devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      nuxt:
+        specifier: ^4.6.2
+        version: 4.6.2(@babel/plugin-proposal-decorators@8.0.2(@babel/core@8.0.9))(@babel/plugin-syntax-jsx@8.0.1(@babel/core@8.0.9))(@babel/plugin-syntax-typescript@8.0.3(@babel/core@8.0.9))(@oxc-project/types@0.155.0)(@parcel/watcher@2.5.6)(@types/node@22.20.5)(@vue/compiler-sfc@3.5.44)(acorn@8.19.0)(confbox@0.3.1)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.13.0(jiti@2.7.0))(giget@3.3.1)(ioredis@5.11.1)(lightningcss@1.33.0)(mlly@1.8.2)(optionator@0.9.4)(oxc-parser@0.143.0)(rolldown@1.2.15)(rollup-plugin-visualizer@7.1.1(rolldown@1.2.15)(rollup@4.65.0))(rollup@4.65.0)(terser@5.51.2)(typescript@6.0.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue-tsc@3.3.13(typescript@6.0.2))(yaml@2.9.1)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
 
   test-apps/react:
-    dependencies:
+    devDependencies:
+      '@comvi/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@comvi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@comvi/react':
         specifier: workspace:*
         version: link:../../packages/react
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-      react-router-dom:
-        specifier: ^7.18.4
-        version: 7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-    devDependencies:
-      '@comvi/cli':
-        specifier: workspace:*
-        version: link:../../packages/cli
       '@comvi/vite-config':
         specifier: workspace:*
         version: link:../../tooling/vite-config
@@ -1046,6 +1032,15 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.2
         version: 6.1.2(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-router-dom:
+        specifier: ^7.18.4
+        version: 7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
@@ -1057,17 +1052,16 @@ importers:
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
 
   test-apps/solid:
-    dependencies:
+    devDependencies:
+      '@comvi/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@comvi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@comvi/solid':
         specifier: workspace:*
         version: link:../../packages/solid
-    devDependencies:
-      '@comvi/cli':
-        specifier: workspace:*
-        version: link:../../packages/cli
       '@comvi/vite-config':
         specifier: workspace:*
         version: link:../../tooling/vite-config
@@ -1097,17 +1091,16 @@ importers:
         version: 2.11.14(solid-js@1.9.17)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
 
   test-apps/svelte:
-    dependencies:
+    devDependencies:
+      '@comvi/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@comvi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@comvi/svelte':
         specifier: workspace:*
         version: link:../../packages/svelte
-    devDependencies:
-      '@comvi/cli':
-        specifier: workspace:*
-        version: link:../../packages/cli
       '@comvi/vite-config':
         specifier: workspace:*
         version: link:../../tooling/vite-config
@@ -1140,29 +1133,22 @@ importers:
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
 
   test-apps/vue:
-    dependencies:
-      '@comvi/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@comvi/vue':
-        specifier: workspace:*
-        version: link:../../packages/vue
-      vue:
-        specifier: ^3.5.44
-        version: 3.5.44(typescript@6.0.2)
-      vue-router:
-        specifier: ^5.4.0
-        version: 5.4.0(@vue/compiler-sfc@3.5.44)(esbuild@0.28.2)(rolldown@1.2.15)(rollup@4.65.0)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.44(typescript@6.0.2))
     devDependencies:
       '@comvi/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@comvi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@comvi/vite-config':
         specifier: workspace:*
         version: link:../../tooling/vite-config
       '@comvi/vite-plugin':
         specifier: workspace:*
         version: link:../../packages/vite-plugin
+      '@comvi/vue':
+        specifier: workspace:*
+        version: link:../../packages/vue
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
@@ -1181,21 +1167,28 @@ importers:
       vite:
         specifier: ^8.3.5
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
+      vue:
+        specifier: ^3.5.44
+        version: 3.5.44(typescript@6.0.2)
+      vue-router:
+        specifier: ^5.4.0
+        version: 5.4.0(@vue/compiler-sfc@3.5.44)(esbuild@0.28.2)(rolldown@1.2.15)(rollup@4.65.0)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.44(typescript@6.0.2))
       vue-tsc:
         specifier: ^3.3.13
         version: 3.3.13(typescript@6.0.2)
 
   tooling/test-utils:
     dependencies:
-      '@comvi/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       vitest:
         specifier: '*'
         version: 5.0.5(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(@vitest/ui@5.0.5)(happy-dom@21.0.4)(msw@3.0.3(@types/node@22.20.5)(graphql@16.13.1)(typescript@6.0.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       vue:
         specifier: '*'
         version: 3.5.44(typescript@6.0.2)
+    devDependencies:
+      '@comvi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
 
   tooling/vite-config:
     devDependencies:
@@ -8021,8 +8014,8 @@ packages:
     resolution: {integrity: sha512-42AtmgqjV+X1VpdOfyTGOYRi0/zsoLqtXQckTmqTeybT+BDIbM/Guxo7x3pE2vtpr1ok6xRqM9OpBe+Jyoqyww==}
     engines: {node: '>=18'}
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -9624,7 +9617,7 @@ snapshots:
       vite-plugin-inspect: 11.4.1(@nuxt/kit@4.6.2(@nuxt/schema@3.21.11)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@0.30.21)(mlly@1.8.2)(oxc-parser@0.143.0)(rolldown@1.2.15)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.15)(rollup@4.65.0)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))))(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       vite-plugin-vue-tracer: 1.6.0(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.44(typescript@6.0.2))
       which: 6.0.1
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -9694,7 +9687,7 @@ snapshots:
       vite-plugin-inspect: 11.4.1(@nuxt/kit@4.6.2(@nuxt/schema@4.6.2)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.143.0)(rolldown@1.2.15)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.15)(rollup@4.65.0)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))))(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       vite-plugin-vue-tracer: 1.6.0(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.44(typescript@6.0.2))
       which: 6.0.1
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -12878,7 +12871,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -15994,7 +15987,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  ws@8.22.0: {}
+  ws@8.23.1: {}
 
   wsl-utils@1.0.1:
     dependencies:

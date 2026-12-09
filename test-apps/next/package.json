@@ -11,18 +11,16 @@
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix"
   },
-  "dependencies": {
-    "@comvi/next": "workspace:*",
-    "next": "15.5.29",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "server-only": "^0.0.1"
-  },
   "devDependencies": {
+    "@comvi/next": "workspace:*",
     "@next/eslint-plugin-next": "15.5.29",
     "@types/node": "^22",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "next": "15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
     "typescript": "~6.0.2"
   }
 }

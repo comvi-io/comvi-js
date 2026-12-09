@@ -9,12 +9,10 @@
     "typecheck": "comvi typegen --from ../locales --source-locale en && svelte-check --tsconfig ./tsconfig.json",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "@comvi/core": "workspace:*",
-    "@comvi/svelte": "workspace:*"
-  },
   "devDependencies": {
     "@comvi/cli": "workspace:*",
+    "@comvi/core": "workspace:*",
+    "@comvi/svelte": "workspace:*",
     "@comvi/vite-config": "workspace:*",
     "@comvi/vite-plugin": "workspace:*",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

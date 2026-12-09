@@ -15,9 +15,6 @@
     "./routingPolicyContract": "./routingPolicyContract.ts",
     "./ssrFallbackContract": "./ssrFallbackContract.ts"
   },
-  "dependencies": {
-    "@comvi/core": "workspace:*"
-  },
   "peerDependencies": {
     "vitest": "*",
     "vue": "*"
@@ -29,5 +26,8 @@
     "vue": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@comvi/core": "workspace:*"
   }
 }

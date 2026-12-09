@@ -9,15 +9,10 @@
     "typecheck": "comvi typegen --from src/locales --source-locale en && tsc --noEmit",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "@comvi/core": "workspace:*",
-    "@comvi/react": "workspace:*",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.4"
-  },
   "devDependencies": {
     "@comvi/cli": "workspace:*",
+    "@comvi/core": "workspace:*",
+    "@comvi/react": "workspace:*",
     "@comvi/vite-config": "workspace:*",
     "@comvi/vite-plugin": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
@@ -25,6 +20,9 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.4",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vite": "^8.3.5"
