@@ -17,7 +17,7 @@
  *
  * Decisions (lot 1c, handover file): a handler returning `undefined`/`null` renders
  * nothing (React's own rule for a child), without a warning; a function passed as a plain
- * `{x}` prints `String(fn)`, as every value of a plain `{x}` does (04.11.2026). `tags` are always on (R3-11): a tag without a handler renders its
+ * `{x}` is a missing value (`{x}`), never `String(fn)`, its source. `tags` are always on (R3-11): a tag without a handler renders its
  * children (development warns once per key and tag).
  */
 import { isValidElement, type ReactNode } from "react";
@@ -143,11 +143,11 @@ describe("rich text", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("a function passed as a plain {x} prints as String(fn), with no React warning", async () => {
-    const i18n = en({ m: "[{fn}]" });
-    const fn = () => "x";
+  it("a function passed as a plain {x} → {fn}, never its source, with no React warning", async () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { m: "[{fn}]" } }, onError: () => {} });
+    const fn = () => "SOURCE";
     const warnings = await reactWarnings(() => {
-      expect(mount(i18n, <T i18nKey="m" fn={fn} />).textContent).toBe(`[${String(fn)}]`);
+      expect(mount(i18n, <T i18nKey="m" fn={fn} />).textContent).toBe("[{fn}]");
     });
     expect(warnings).toEqual([]);
   });
