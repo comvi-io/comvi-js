@@ -3859,3 +3859,14 @@ The row had 153 B (1.67 %) of headroom after the rc.3 merges. Same rule as the r
 | `fw-next-client-routed` |    8,856 |    9,146 |         9,299 |  9,604 | headroom under 2 % before rc.3 |
 
 Budget and ceiling = ceil(9,146 × 1.05) = 9,604. No other budget or ceiling changed.
+
+## 2026-12-09 — owner raise of two binding increment caps (`feat/use-i18n-has`), Node v24.22.1
+
+`has()` in the result of `useI18n()` (the SSR Retry fix) adds a few bytes to every binding. Two rows
+went over their cap over `core-icu-cdn`. The owner approved raising those two caps by +3 B. No
+budget, ceiling or other cap changed.
+
+| Row             | Over core-icu-cdn before | Measured | Cap before |  Cap |
+| --------------- | -----------------------: | -------: | ---------: | ---: |
+| `react-icu-cdn` |                     +769 |     +774 |       +771 | +774 |
+| `vue-icu-cdn`   |                     +903 |     +912 |       +909 | +912 |
