@@ -745,3 +745,82 @@ describe(
     });
   },
 );
+
+// A server-rendered page builds its i18n instance from what the server render handed over, so
+// an in-place update of a catalog re-runs it with the old messages: the page reloads instead.
+describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
+  const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 25 });
+  beforeEach(() => vi.stubEnv("VITEST", undefined));
+
+  /** An entry that imports a catalog and another JSON, and accepts both in place. */
+  function entry(root: string): void {
+    fs.writeFileSync(path.join(root, "data.json"), JSON.stringify({ n: 1 }));
+    fs.writeFileSync(
+      path.join(root, "entry.js"),
+      [
+        'import en from "./src/locales/en.json";',
+        'import data from "./data.json";',
+        'import.meta.hot?.accept(["./src/locales/en.json", "./data.json"], () => {});',
+        "export default [en, data];",
+        "",
+      ].join("\n"),
+    );
+  }
+
+  /** A watching dev server with the entry in the browser's graph; what it sends the browser. */
+  async function watching(root: string) {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const s = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [comviTypes(PLUGIN)],
+      server: { middlewareMode: true, ws: false },
+    });
+    servers.push(s);
+    await until(() => expect(fs.existsSync(path.join(root, OUT))).toBe(true));
+    await s.environments.client.transformRequest("/entry.js");
+    const sent = vi.spyOn(s.environments.client.hot, "send");
+    return { s, sent };
+  }
+
+  const types = (sent: { mock: { calls: unknown[][] } }) =>
+    sent.mock.calls.map(([payload]) => (payload as { type: string }).type);
+
+  it("a catalog a server render imported → one full reload of the page, no in-place update", async () => {
+    const root = app();
+    entry(root);
+    const { s, sent } = await watching(root);
+    await s.ssrLoadModule("/entry.js");
+
+    write(root, "en.json", { ...(CATALOGS["en.json"] as object), title: "Edited" });
+
+    await until(() => expect(sent).toHaveBeenCalled());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sent.mock.calls).toEqual([[{ type: "full-reload", path: "*" }]]);
+    expect((await s.ssrLoadModule("/src/locales/en.json")).default.title).toBe("Edited");
+  });
+
+  it("a JSON outside the catalogs → the in-place update, no reload", async () => {
+    const root = app();
+    entry(root);
+    const { s, sent } = await watching(root);
+    await s.ssrLoadModule("/entry.js");
+
+    fs.writeFileSync(path.join(root, "data.json"), JSON.stringify({ n: 2 }));
+
+    await until(() => expect(sent).toHaveBeenCalled());
+    expect(types(sent)).toEqual(["update"]);
+  });
+
+  it("no server render imported a catalog (a client-only app) → the in-place update, no reload", async () => {
+    const root = app();
+    entry(root);
+    const { sent } = await watching(root);
+
+    write(root, "en.json", { ...(CATALOGS["en.json"] as object), title: "Edited" });
+
+    await until(() => expect(sent).toHaveBeenCalled());
+    expect(types(sent)).toEqual(["update"]);
+  });
+});

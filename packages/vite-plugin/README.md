@@ -100,6 +100,11 @@ src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assign
 
 A call that leaves out `name` is an error too.
 
+## Editing a catalog on the dev server
+
+On `vite dev`, saving a catalog reloads a server-rendered page, so the page shows the edit. An app
+rendered only in the browser updates in place, without a reload.
+
 ## Server renders on the dev server
 
 With Vite 6 or later, on `vite dev` the plugin has every server render load the development

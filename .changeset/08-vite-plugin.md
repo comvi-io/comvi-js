@@ -18,3 +18,4 @@
 
 - `vite dev` also regenerates when a folder inside the catalogs directory is renamed or moved, and keeps the previous file when a catalog does not parse. `vite build` fails on a catalogs folder with no catalog. Nested catalogs are read as `@comvi/core` reads them.
 - Under Vitest, the plugin writes the declaration once and starts no watcher.
+- On `vite dev`, saving a catalog reloads a server-rendered page, so the page shows the edit. An app rendered only in the browser still updates in place.

@@ -70,6 +70,13 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
   let root = process.cwd();
   let build = false;
   let watcher: Watcher | undefined;
+  /** A catalog this plugin reads: a file in the `from` directory, or the `from` file itself. */
+  const isCatalog = (file: string): boolean => {
+    const from = vite.normalizePath(path.resolve(root, options.from));
+    return file === from || (file.startsWith(`${from}/`) && file.endsWith(".json"));
+  };
+  /** Whether a server render has imported a catalog through Vite on this dev server. */
+  let rendered = false;
   const settings = () => ({
     from: options.from,
     out: options.out ?? "./src/types/i18n.d.ts",
@@ -166,6 +173,42 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       // watcher) first, and typegen keeps one writer per file even if it does not.
       watcher?.close();
       watcher = watch(settings());
+    },
+
+    // A catalog edit on `vite dev` reloads a server-rendered page. The page's i18n instance is
+    // built from what the server render handed over, so the browser's in-place update re-runs
+    // it with the old messages and the edit does not show. The page reloads once a server
+    // render has imported a catalog through Vite; a client-only app (none has) keeps the
+    // in-place update, where the loader imports the edited catalog again.
+    transform(_code, id, opts) {
+      if (!build && !rendered && opts?.ssr && isCatalog(id.split("?")[0]!)) rendered = true;
+    },
+
+    // Vite 6 and later: one update per environment. The browser's is replaced with the reload;
+    // the server environments run their own, so their next render reads the edited catalog.
+    hotUpdate(update) {
+      if (!rendered || this.environment.config.consumer !== "client" || !isCatalog(update.file))
+        return;
+      this.environment.hot.send({ type: "full-reload", path: "*" });
+      return [];
+    },
+
+    // Vite 5: one module graph for the browser and the server render, and one update. It is
+    // replaced with the reload, so the catalog and every module that imports it, directly or
+    // not, are invalidated here: the next server render imports them again.
+    handleHotUpdate({ file, modules, server, timestamp }) {
+      if ((server as { environments?: unknown }).environments) return; // Vite 6+: `hotUpdate`
+      if (!rendered || !isCatalog(file)) return;
+      const done = new Set<(typeof modules)[number]>();
+      const invalidate = (mod: (typeof modules)[number]): void => {
+        if (done.has(mod)) return;
+        done.add(mod);
+        server.moduleGraph.invalidateModule(mod, new Set(), timestamp, true);
+        mod.importers.forEach(invalidate);
+      };
+      modules.forEach(invalidate);
+      server.ws.send({ type: "full-reload", path: "*" });
+      return [];
     },
 
     buildEnd() {
