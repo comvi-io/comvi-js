@@ -52,6 +52,10 @@ export function Navigation() {
       >
         en (object)
       </Link>
+      {/* The same page with another query: Next re-renders no layout for it. */}
+      <Link href={`${path}?sort=price`} data-testid="nav-same-query">
+        sort
+      </Link>
       {["en", "de"].map((l) => (
         <span key={l} data-testid={`lsw-${l}`}>
           {switchLocalePath(l)}
