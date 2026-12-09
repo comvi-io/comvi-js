@@ -162,7 +162,7 @@ test("stopGroup: any other kill error (EPERM) → rejects instead of being swall
   await assert.rejects(stopGroup(123456, { kill }), { code: "EPERM" });
 });
 
-function standWith({ declared, installed }) {
+function standWith({ declared, installed, section = "devDependencies" }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-preflight-"));
   fs.mkdirSync(path.join(dir, "node_modules", "next"), { recursive: true });
   fs.mkdirSync(path.join(dir, ".next"), { recursive: true });
@@ -173,7 +173,7 @@ function standWith({ declared, installed }) {
   );
   fs.writeFileSync(
     path.join(dir, "package.json"),
-    JSON.stringify({ dependencies: { next: declared } }),
+    JSON.stringify({ [section]: { next: declared } }),
   );
   return dir;
 }
@@ -185,6 +185,27 @@ test("preflight: a stand pinned to an exact version that is not the installed on
   const problems = preflight("next", NEXT_APP, dir);
 
   assert.deepEqual(problems, ["test-apps/next pins next@15.5.29 but 15.5.30 is installed"]);
+});
+
+test("preflight: the same pin under dependencies → the same problem", () => {
+  const dir = standWith({ declared: "15.5.29", installed: "15.5.30", section: "dependencies" });
+
+  const problems = preflight("next", NEXT_APP, dir);
+
+  assert.deepEqual(problems, ["test-apps/next pins next@15.5.29 but 15.5.30 is installed"]);
+});
+
+test("preflight: the committed test-apps/next manifest keeps its exact pin where preflight reads it", () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL("../../test-apps/next/package.json", import.meta.url), "utf8"),
+  );
+  const pinned = manifest.devDependencies?.next ?? manifest.dependencies?.next;
+  const dir = standWith({ declared: pinned, installed: "15.5.999" });
+
+  assert.match(pinned, /^\d+\.\d+\.\d+$/);
+  assert.deepEqual(preflight("next", NEXT_APP, dir), [
+    `test-apps/next pins next@${pinned} but 15.5.999 is installed`,
+  ]);
 });
 
 test("preflight: an exact pin that is installed, and a range, are not flagged", () => {

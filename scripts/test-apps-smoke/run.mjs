@@ -2059,9 +2059,10 @@ export function preflight(name, app, dir, nodeVersion = process.versions.node) {
       problems.push(`${where} has ${app.framework}@${version}; it exists to prove ${app.major}.x`);
     }
     // A stand that pins an exact version exists to prove exactly that one (the floor of the
-    // peer range): a caret-resolved newer patch must not pass for it.
-    const pinned = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"))
-      .dependencies?.[app.framework];
+    // peer range): a caret-resolved newer patch must not pass for it. Test apps keep their
+    // dependencies dev-only, so the pin is read from either section.
+    const own = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    const pinned = own.devDependencies?.[app.framework] ?? own.dependencies?.[app.framework];
     if (/^\d+\.\d+\.\d+$/.test(pinned ?? "") && pinned !== version) {
       problems.push(`${where} pins ${app.framework}@${pinned} but ${version} is installed`);
     }
