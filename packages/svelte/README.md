@@ -46,6 +46,11 @@ npm install @comvi/svelte # peer: svelte ^5.14.3
 
 ## Quick start
 
+In SvelteKit, follow [SvelteKit: server rendering](https://comvi.io/docs/i18n/guides/sveltekit)
+instead: create one i18n instance per server request. Development rejects the module-level
+instance below on the second render; in production a shared instance can render one request in
+another request's locale.
+
 In a Svelte app (for example one made with `npm create vite@latest -- --template svelte-ts`), add
 `src/i18n.ts` and replace `src/App.svelte` with these two files:
 
@@ -76,6 +81,13 @@ The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": 
 the language, and everything rendered with `t()` followed.
 
 Read `ui.locale` through `ui`: it is a getter, and a destructured copy would not update.
+
+The binding does not change `<html>`. To keep its `lang` and `dir` in step with the locale, add
+`$effect(() => { document.documentElement.lang = ui.locale; document.documentElement.dir = ui.dir; })`
+to the script.
+
+In this example, `t()` with an unknown key shows the key itself and logs `missing_key` in
+development.
 
 A larger app, with a router, is in
 [examples/svelte](https://github.com/comvi-io/comvi-js/tree/main/examples/svelte).
@@ -160,7 +172,13 @@ Error: Argument of type '"greting"' is not assignable to parameter of type '"gre
 ```
 
 A call that leaves out `name` is an error too. Without Vite,
-[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
 
 ## A link or bold text inside a sentence
 

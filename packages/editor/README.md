@@ -60,8 +60,8 @@ script to the page:
 https://cdn.jsdelivr.net/npm/@comvi/editor@<version>/dist/standalone.iife.js
 ```
 
-The host and the path are fixed in the library. The extension chooses only `<version>`, an exact
-version number such as `0.8.0`, and nothing else in the address can be changed from outside.
+The host and the path are fixed in the library. The extension supplies only `<version>`: its build's
+exact editor version, such as `0.8.0` or `0.8.0-rc.3`. Nothing else in the address can be changed from outside.
 
 Until that click `devtools()` requests nothing, in a development build and in a production build
 alike, so a visitor without the extension never gets the script. Without `devtools()` the

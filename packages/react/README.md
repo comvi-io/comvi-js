@@ -170,7 +170,13 @@ src/Greeting.tsx:6:17 - error TS2345: Argument of type '"greting"' is not assign
 ```
 
 A call that leaves out `name` is an error too. Without Vite,
-[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
 
 ## A link or bold text inside a sentence
 

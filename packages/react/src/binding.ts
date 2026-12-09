@@ -312,8 +312,10 @@ export interface UseI18n<NS extends string = "default"> {
    */
   readonly isFallback: boolean;
   /**
-   * The instance's `setLocale()`: resolves with an `Error` when the switch is refused (no
-   * catalog of the locale's own chain, or an invalid tag), else `undefined`. In a Next.js Server
+   * The instance's `setLocale()`: resolves with an `Error`, keeping the old locale, when the
+   * locale's own load failed in every namespace the call waited for and none of them has a
+   * catalog of its chain, or with a `RangeError` for an invalid tag; else `undefined`. With no
+   * loader nothing fails: a locale with no catalog switches too, and resolves `undefined`. In a Next.js Server
    * Component (`@comvi/next`) it throws synchronously: the locale is the URL's.
    */
   readonly setLocale: (locale: string) => Promise<Error | undefined>;
