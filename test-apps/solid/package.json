@@ -9,12 +9,10 @@
     "typecheck": "comvi typegen --from ../locales --source-locale en && tsc --noEmit",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "@comvi/core": "workspace:*",
-    "@comvi/solid": "workspace:*"
-  },
   "devDependencies": {
     "@comvi/cli": "workspace:*",
+    "@comvi/core": "workspace:*",
+    "@comvi/solid": "workspace:*",
     "@comvi/vite-config": "workspace:*",
     "@comvi/vite-plugin": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
