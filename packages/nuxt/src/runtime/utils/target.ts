@@ -64,3 +64,36 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
     }
   });
 }
+
+type Popping = { _comviPops?: true; _comviPop?: boolean };
+interface HistoryRouter {
+  options?: { history?: { listen(callback: () => void): () => void } };
+}
+/** The listener bound last: a new binding (another app, a test's) replaces it. */
+let unbind: (() => void) | undefined;
+
+/**
+ * Whether the navigation whose guard runs now began with Back or Forward, read once (the next
+ * call answers for the next navigation). vue-router's history reports each Back or Forward it
+ * acts on (not the one it makes itself to undo an aborted traversal); Nuxt's router without
+ * pages has no history object and navigates on the browser's `popstate`.
+ */
+export function popped(nuxtApp: object, router: HistoryRouter): boolean {
+  const state = nuxtApp as Popping;
+  if (!state._comviPops) {
+    state._comviPops = true;
+    if (unbind) unbind();
+    const mark = () => {
+      state._comviPop = true;
+    };
+    const history = router.options && router.options.history;
+    if (history) unbind = history.listen(mark);
+    else {
+      addEventListener("popstate", mark);
+      unbind = () => removeEventListener("popstate", mark);
+    }
+  }
+  const was = !!state._comviPop;
+  state._comviPop = false;
+  return was;
+}

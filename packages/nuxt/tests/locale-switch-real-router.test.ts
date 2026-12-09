@@ -15,6 +15,7 @@ import type { NavigationGuardWithThis, RouteRecordRaw, Router, RouterHistory } f
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
+import { popped } from "../src/runtime/utils/target";
 import {
   getMockCookieWrites,
   mockRuntimeConfig,
@@ -684,10 +685,13 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     ]);
   });
 
+  /** A URL as read, its escapes decoded: the router and the address bar escape differently. */
+  const plain = (url: string) => decodeURI(url);
   /**
    * Back or Forward in the browser's history, until the router's route is the address bar's
-   * (the navigation it starts, a redirect of it included, has ended): the `popstate` arrives in a
-   * later task, and a redirect lands in a later one still.
+   * whole URL, query and hash included (the navigation it starts, a redirect of it included,
+   * has ended): the `popstate` arrives in a later task, and a redirect lands in a later one
+   * still.
    */
   async function traverse(router: Router, step: "back" | "forward") {
     const popped = new Promise((resolve) =>
@@ -695,8 +699,35 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     );
     router[step]();
     await popped;
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(location.pathname));
+    await vi.waitFor(() =>
+      expect(plain(router.currentRoute.value.fullPath)).toBe(
+        plain(location.pathname + location.search + location.hash),
+      ),
+    );
     await settle();
+  }
+
+  /**
+   * From `/`: a link to `start` (shown in en), the links of `away`, then Back once. Returns the
+   * URL Back lands on, its locale, the cookie, and whether the history kept its length.
+   */
+  async function backTo(start: string, away: [to: string, locale?: string][]) {
+    const history = router5.createWebHistory();
+    try {
+      const { router, i18n } = await standOn("/", { history });
+      await click(router, start);
+      for (const [to, locale] of away) await click(router, to, locale);
+      const length = window.history.length;
+      await traverse(router, "back");
+      return [
+        plain(router.currentRoute.value.fullPath),
+        i18n.locale,
+        cookie(),
+        window.history.length === length,
+      ];
+    } finally {
+      history.destroy();
+    }
   }
 
   /**
@@ -737,6 +768,55 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     expect(walked).toEqual({ root: ["/", "en", "en"], kept: true, forward: "/de/home" });
   });
 
+  it.each([
+    ["a query", "/?q=café"],
+    ["a hash", "/#café"],
+  ])(
+    "Back to `/` with %s of escaped characters → that URL in en, the cookie en, the history kept",
+    async (_name, start) => {
+      const landed = await backTo(start, [["/home", "de"]]);
+
+      expect(landed).toEqual([start, "en", "en", true]);
+    },
+  );
+
+  it('order ["cookie", "query"]: Back to `/?lang=de`, which a cookie en showed in en → it stays in en', async () => {
+    setLocaleOptions({ localeDetection: { order: ["cookie", "query"], queryParam: "lang" } });
+
+    const landed = await backTo("/?lang=de", [["/admin"]]);
+
+    expect(landed).toEqual(["/?lang=de", "en", "en", true]);
+  });
+
+  it("Back from /de/home to `/?lang=en` → the cookie en", async () => {
+    setLocaleOptions({ localeDetection: { queryParam: "lang" } });
+
+    const landed = await backTo("/?lang=en", [["/home", "de"]]);
+
+    expect(landed).toEqual(["/?lang=en", "en", "en", true]);
+  });
+
+  it("Back to /admin from /about, both shown in en, the cookie de → the cookie en", async () => {
+    const landed = await backTo("/home", [["/home", "de"], ["/admin"], ["/about"]]);
+
+    expect(landed).toEqual(["/admin", "en", "en", true]);
+  });
+
+  it("`router.replace()` of `/` on screen with the cookie de is no traversal → `/de`", async () => {
+    const history = router5.createWebHistory();
+    try {
+      const { router } = await standOn("/home", { history });
+      await click(router, "/");
+      setMockCookie("comvi_locale", "de");
+
+      await router.replace({ path: "/", force: true }).catch(() => {});
+
+      expect(router.currentRoute.value.fullPath).toBe("/de");
+    } finally {
+      history.destroy();
+    }
+  });
+
   it("a plain link to `/` with the cookie de is no traversal → `/de`", async () => {
     const history = router5.createWebHistory();
     try {
@@ -749,5 +829,18 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     } finally {
       history.destroy();
     }
+  });
+});
+
+describe("Back or Forward under Nuxt's router without pages (no history object)", () => {
+  it("a popstate marks the next navigation only: read twice → true, then false", () => {
+    const app = useNuxtApp();
+    const router = { options: {} };
+    popped(app, router);
+
+    window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    const reads = [popped(app, router), popped(app, router)];
+
+    expect(reads).toEqual([true, false]);
   });
 });

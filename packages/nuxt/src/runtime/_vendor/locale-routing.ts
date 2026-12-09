@@ -734,7 +734,8 @@ export interface SelectOptions {
    * A history traversal (Back, Forward) to `pathname`: where the default locale has no prefix,
    * an unprefixed URL stays in the history only while it shows the default locale (any other
    * locale is redirected away before the entry commits), so it is the default locale's own URL
-   * (`implied`), `/` and every path under `redirectOn: "all"` included.
+   * (`implied`), `/` and every path under `redirectOn: "all"` included, whatever the sources
+   * (a query parameter included) say now.
    */
   traversal?: boolean;
 }
@@ -748,9 +749,10 @@ export interface SelectOptions {
  *    source that names nothing skipped; under `never` the `slug` locale stands just
  *    before `accept-language` and acts even with detection off;
  * - under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
- *    unprefixed path other than `/` (on any unprefixed path with `options.traversal`),
+ *    unprefixed path other than `/`,
  *    only `query` is read, wherever it stands in `order`; when it names nothing, the
- *    default locale (`implied`);
+ *    default locale (`implied`); with `options.traversal` any unprefixed path is, and
+ *    nothing is read;
  * - `defaultLocale`.
  *
  * With `options.scope` (domains) the host's locales, default and mode (a domain's own
@@ -782,10 +784,11 @@ export function selectLocale(
       ? undefined
       : extractLocaleFromPath(pathname, config.locales, config.localePrefixes);
   if (prefixed) return { locale: prefixed, via: "path" };
+  const traversal = !!(options && options.traversal);
   const implied =
     impliesDefault(localePrefix) &&
     pathname !== undefined &&
-    (!!(options && options.traversal) ||
+    (traversal ||
       (pathname !== "/" &&
         pathname !== "" &&
         (!localeDetection || localeDetection.redirectOn !== "all")));
@@ -803,7 +806,8 @@ export function selectLocale(
   // `de` only answers `de`, not the default)
   const candidates = ok ? locales.filter(ok) : options && options.scope ? locales : undefined;
   for (const source of localeDetection ? localeDetection.order : []) {
-    if (implied && source !== "query") continue;
+    // In a traversal the entry showed the default locale: not even the query names another.
+    if (implied && (traversal || source !== "query")) continue;
     // The slug is its own candidate just before `accept-language`: when it fails `ok`,
     // the header is still read.
     found =

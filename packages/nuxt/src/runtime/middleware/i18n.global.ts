@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { switchTo, watchNavigations } from "../utils/target";
+import { popped, switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -55,6 +55,8 @@ type Navigating = {
  */
 export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
+  /** This navigation began with Back or Forward (read once, at its first run). */
+  const pop = !import.meta.server && popped(nuxtApp, useRouter() as never);
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
   const state = nuxtApp as unknown as Navigating;
   // A newer navigation has begun: the router has cancelled this one already, and reports it
@@ -78,6 +80,8 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   if (over()) return end();
   /** The navigation: its first route, which the router hands every redirect of it. */
   const nav = (to as { redirectedFrom?: unknown }).redirectedFrom ?? to;
+  // Back or Forward to this URL, not a redirect of it. An SPA's first navigation is a load.
+  const traversal = pop && nav === to && !nuxtApp.isHydrating;
 
   const routing = baked;
   const {
@@ -136,11 +140,6 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // the host's scope and every URL's destination, BEFORE selection (`#build/comvi.hosts`:
   // nothing without `comvi.domains`).
   const { routing: settings, hosts } = useRouting();
-  // Back or Forward: in a traversal vue-router's history entry is already the target's, in a
-  // push it is still the page being left. An SPA's first navigation, whose entry is its own
-  // too, is a load and no traversal.
-  const traversal =
-    !import.meta.server && !nuxtApp.isHydrating && history.state?.current === to.fullPath;
   const input = {
     pathname,
     query: to.query,
@@ -356,7 +355,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       }
     } else if (
       cookie &&
-      rendered !== shown &&
+      (rendered !== shown || traversal) &&
       cookie.value !== rendered &&
       (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
         (detected.implied && traversal)) &&

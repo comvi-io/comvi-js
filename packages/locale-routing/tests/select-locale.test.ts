@@ -177,7 +177,7 @@ describe("selectLocale: a history traversal (`traversal`) to an unprefixed URL",
     expect(selected).toEqual({ locale: "de", via: "detected" });
   });
 
-  it("as-needed, `/` in a traversal with ?lang=fr → fr: the query is still read", () => {
+  it("as-needed, `/` in a traversal with ?lang=fr → the default locale, implied: the entry showed it", () => {
     const selected = selectLocale(
       withRedirectOn("as-needed"),
       "/",
@@ -186,7 +186,19 @@ describe("selectLocale: a history traversal (`traversal`) to an unprefixed URL",
       { traversal: true },
     );
 
-    expect(selected).toEqual({ locale: "fr", via: "detected" });
+    expect(selected).toEqual({ locale: "en", via: "implied" });
+  });
+
+  it("as-needed, `/x` in a traversal with ?lang=fr → the default locale, implied", () => {
+    const selected = selectLocale(
+      withRedirectOn("as-needed"),
+      "/x",
+      reading({ query: "fr" }),
+      undefined,
+      { traversal: true },
+    );
+
+    expect(selected).toEqual({ locale: "en", via: "implied" });
   });
 
   it("as-needed, a prefixed `/de/x` in a traversal → de, path", () => {
