@@ -76,7 +76,8 @@ describe("useSwitchLocalePath after a query-only navigation on the same path", (
     delete (globalThis as { navigation?: EventTarget }).navigation;
   });
   function installNavigation() {
-    const navigation = new EventTarget();
+    // the API's own member, beside the events an element has too
+    const navigation = Object.assign(new EventTarget(), { navigate() {} });
     (globalThis as { navigation?: EventTarget }).navigation = navigation;
     history.pushState = function (...args: Parameters<History["pushState"]>) {
       push.apply(history, args);
@@ -135,7 +136,8 @@ describe("useSwitchLocalePath after a query-only navigation on the same path", (
     const element = document.createElement("div");
     element.id = "navigation";
     document.body.append(element);
-    (globalThis as { navigation?: unknown }).navigation = element.children; // truthy, no listeners
+    (globalThis as { navigation?: unknown }).navigation = element; // has addEventListener
+    const listen = vi.spyOn(element, "addEventListener");
     pathname = "/products";
     history.replaceState(null, "", "/products");
     render(<Page />);
@@ -144,6 +146,7 @@ describe("useSwitchLocalePath after a query-only navigation on the same path", (
     await act(async () => history.pushState(null, "", "/products?sort=price"));
 
     expect(screen.getByTestId("s").textContent).toBe("/uk/products /products");
+    expect(listen).not.toHaveBeenCalled();
     element.remove();
   });
 

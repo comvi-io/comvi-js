@@ -115,7 +115,7 @@ describe("h08: useSwitchLocalePath removes its location listeners on unmount", (
   });
 
   it("the Navigation API's currententrychange listener is removed, the same callback", () => {
-    const navigation = new EventTarget();
+    const navigation = Object.assign(new EventTarget(), { navigate() {} });
     (globalThis as { navigation?: EventTarget }).navigation = navigation;
     const add = vi.spyOn(navigation, "addEventListener");
     const remove = vi.spyOn(navigation, "removeEventListener");

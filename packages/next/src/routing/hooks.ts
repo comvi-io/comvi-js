@@ -235,10 +235,15 @@ const readSuffix = () => location.search + location.hash;
 // `pushState` and `replaceState` fire no event but the Navigation API's `currententrychange`
 // (where the browser has it), synchronously: Next calls them in an insertion effect, which must
 // not schedule a render, so the store reads the URL in a microtask.
-// Without the API `window.navigation` can still be an element of that id or name.
+// Without the API `window.navigation` can still be an element of that id or name, which has
+// `addEventListener` too but no `navigate`.
 function subscribeLocation(listener: () => void): () => void {
-  const named = (globalThis as { navigation?: Partial<EventTarget> }).navigation;
-  const nav = named && typeof named.addEventListener == "function" ? (named as EventTarget) : 0;
+  const named = (globalThis as { navigation?: Partial<EventTarget> & { navigate?: unknown } })
+    .navigation;
+  const nav =
+    named && typeof named.navigate == "function" && typeof named.addEventListener == "function"
+      ? (named as EventTarget)
+      : 0;
   const later = () => queueMicrotask(listener);
   addEventListener("popstate", listener);
   addEventListener("hashchange", listener);
