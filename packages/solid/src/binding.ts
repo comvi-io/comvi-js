@@ -275,15 +275,15 @@ export interface UseI18n<NS extends string = "default"> {
   readonly isFallback: Accessor<boolean>;
   /**
    * The instance's `setLocale()`: resolves `undefined`, or an `Error` (the old locale stays)
-   * when this is still the latest call and the locale's catalogs failed in every namespace it
+   * when this is still the latest valid call and the locale's catalogs failed in every namespace it
    * awaited, with no catalog for the locale or its parents in any of them; a `RangeError` for an
    * invalid locale tag. A call overtaken by a later `setLocale()` resolves `undefined`. With no
    * loader nothing fails.
    */
   readonly setLocale: (locale: string) => Promise<Error | undefined>;
   /**
-   * `i18n.has()` in this hook's namespace unless `ns` names another: `has(key, { fallback:
-   * false })` agrees with `t`.
+   * `i18n.has()` in this hook's namespace unless `ns` names another. `has(key)` agrees with
+   * what `t` renders; `fallback: false` checks the exact locale only.
    */
   readonly has: I18n["has"];
   readonly i18n: I18n;

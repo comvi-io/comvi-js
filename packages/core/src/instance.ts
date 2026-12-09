@@ -692,15 +692,16 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   };
 
   /**
-   * `has()` against any state of this instance (a published one, or a `view()`): `n` is the
+   * `has()` against the state `g` gives (the published one, or a binding's `view()`): `n` is the
    * namespace when `q` names none (a binding's `useI18n(ns)`). Options are read from the
-   * object's OWN properties, as `t()` reads its params.
+   * object's OWN properties, as `t()` reads its params. The state is read again after the locale
+   * is resolved: an `onError` that reports an invalid one may change it, and the lookup sees that.
    */
-  const has = (s: State, key: string, q?: object, n = D): boolean => {
-    const ch = chain(loc(arg(q as Params, "locale") as string, s.locale));
+  const has = (g: () => State, key: string, q?: object, n = D): boolean => {
+    const ch = chain(loc(arg(q as Params, "locale") as string, g().locale));
     return (
       look(
-        s,
+        g(),
         key,
         (arg(q as Params, "ns") as string) || n || D,
         arg(q as Params, "fallback") === false ? (ch.slice(0, ch.o && 1) as unknown as Chain) : ch,
@@ -1000,7 +1001,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         if (c != S.c) pub(S.locale, c);
       }
     },
-    has: (key, q) => has(S, key, q),
+    has: (key, q) => has(() => S, key, q),
     on(f) {
       // Development only: the 0.7 `on(event, fn)` passes a name where 0.8 takes the listener.
       if (__DEV__ && typeof f != "function")
@@ -1036,7 +1037,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     s: () => S,
     tr,
     has: (s, n) => (k, q) =>
-      has((s as () => State).call ? (s as () => State)() : (s as State), k, q, n),
+      has((s as () => State).call ? (s as () => State) : () => s as State, k, q, n),
     ch: chain,
     o,
     k: cnt,

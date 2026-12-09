@@ -388,8 +388,8 @@ unmounts, so the catalogs of visited pages accumulate there.
 
 Under a joined provider, check a key with `has` from `useI18n(ns)`, not with `i18n.has()`. The
 instance gets the page's catalogs only at commit, so on the server and in the first browser render
-`i18n.has()` does not see them yet. `has` reads what the render shows, as `t` does:
-`has("greeting", { fallback: false })`.
+`i18n.has()` does not see them yet. `has` reads what the render shows: `has(key)` agrees with what
+`t` renders, and `has(key, { fallback: false })` checks the exact locale only.
 
 An instance belongs to the provider that created it. The plugins of `<I18nClientOptions>` are set
 up on the OUTERMOST provider's instance only: a nested provider that owns an instance (a preview in
