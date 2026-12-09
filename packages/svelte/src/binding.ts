@@ -470,7 +470,7 @@ export const useI18n: {
       return a.some((m) => x.r(c.s, m) > 1);
     },
     setLocale: i.setLocale,
-    has: (k, q) => x.hs(c.s, k, q, n),
+    has: x.has(() => c.s, n),
     i18n: i,
   };
 };

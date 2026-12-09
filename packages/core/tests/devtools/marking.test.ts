@@ -239,6 +239,8 @@ describe("no session, no devtools", () => {
       // The first-paint gate of `loading` / `suspense`; no hook.
       "g",
       "h",
+      // `has()` bound to a state or a getter of one (a binding's `useI18n(ns).has`); no hook.
+      "has",
       "k",
       // A catalog as the instance accepts it, for a render-local entry (lot 6a); no hook.
       "n",

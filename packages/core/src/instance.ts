@@ -248,15 +248,11 @@ export interface Core {
    */
   tr(state: State, key: string, params?: Params, ns?: string, j?: Env["j"]): Rendered;
   /**
-   * `has()` against any state of this instance (a published one, or a `view()`); `ns` is the
-   * namespace when `opts` names none (a binding's `useI18n(ns)`).
+   * `has()` bound to a state of this instance (a published one, or a `view()`) or to a getter of
+   * one (read at each call), and to namespace `ns` for a call whose options name none (a
+   * binding's `useI18n(ns)`).
    */
-  hs(
-    state: State,
-    key: string,
-    opts?: { ns?: string; locale?: string; fallback?: boolean },
-    ns?: string,
-  ): boolean;
+  has(state: State | (() => State), ns: string): I18n["has"];
   /**
    * Development builds only: a render declared namespace `ns` (a `useI18n(ns)` in a render or
    * a setup) while nothing holds it — its hold comes at the commit or mount, which Suspense
@@ -1039,7 +1035,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const c: Core = {
     s: () => S,
     tr,
-    hs: has,
+    has: (s, n) => (k, q) =>
+      has((s as () => State).call ? (s as () => State)() : (s as State), k, q, n),
     ch: chain,
     o,
     k: cnt,

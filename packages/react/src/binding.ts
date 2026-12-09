@@ -382,7 +382,7 @@ export const useI18n: {
       isFetching: f,
       isFallback: a.some((m) => x.r(s, m) > 1),
       setLocale: i.setLocale,
-      has: (k, q) => x.hs(s, k, q, n),
+      has: x.has(s, n),
       i18n: i,
       // `node` joins rich parts into one node and, through the core, gives every tag
       // handler its children as ONE node: `<a>{chunks}</a>`

@@ -431,7 +431,7 @@ export const useI18n: {
     isFetching,
     isFallback: () => a.some((m) => x.r(s(), m) > 1),
     setLocale: i.setLocale,
-    has: (k, q) => x.hs(s(), k, q, n),
+    has: x.has(s, n),
     i18n: i,
   };
 };

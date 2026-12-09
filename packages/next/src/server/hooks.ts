@@ -152,7 +152,7 @@ export const useI18n = ((ns?: string) => {
       return x.r(x.s(), m) > 1;
     }),
     setLocale,
-    has: via(r, call, n, (x, k, p) => x.hs(x.s(), k, p, n)),
+    has: via(r, call, n, (x, k, p) => x.has(x.s(), n)(k, p)),
     i18n: i,
     t: tr(r, call, n),
     T: (Ts[n] ||= (q) => read({ ...q, ns: n } as never)),
