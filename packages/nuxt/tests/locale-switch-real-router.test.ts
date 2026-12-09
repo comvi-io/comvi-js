@@ -7,11 +7,11 @@
  * `tests/mocks/nuxt-app.ts` runs no guards and reports no failures, so none of these cases can
  * be seen there. The middleware and the component are the real ones; `#app` is stubbed.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, type Component } from "vue";
 import * as router5 from "vue-router";
 import * as router4 from "vue-router-4";
-import type { NavigationGuardWithThis, RouteRecordRaw, RouterHistory } from "vue-router";
+import type { NavigationGuardWithThis, RouteRecordRaw, Router, RouterHistory } from "vue-router";
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
@@ -673,14 +673,81 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     }
   });
 
-  it('with `redirectOn: "all"` the unprefixed URL follows the cookie: Forward lands on its locale', async () => {
+  it('with `redirectOn: "all"` Forward to the unprefixed URL records en; a plain link still follows the cookie', async () => {
     setLocaleOptions({ localeDetection: { redirectOn: "all" } });
     expect(await walk()).toEqual([
       ["/de/home", "de", "de"],
       ["/home", "en", "en"],
       ["/de/home", "de", "de"],
-      ["/de/home", "de", "de"],
+      ["/home", "en", "en"],
       ["/de/admin", "de", "de"],
     ]);
+  });
+
+  /**
+   * Back or Forward in the browser's history, until the router's route is the address bar's
+   * (the navigation it starts, a redirect of it included, has ended): the `popstate` arrives in a
+   * later task, and a redirect lands in a later one still.
+   */
+  async function traverse(router: Router, step: "back" | "forward") {
+    const popped = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    router[step]();
+    await popped;
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(location.pathname));
+    await settle();
+  }
+
+  /**
+   * From `/`: a switch to de, a switch to en, then Back twice to `/`. Returns what `/` shows,
+   * whether the history kept its length, and where Forward lands.
+   */
+  async function backToRoot() {
+    const history = router5.createWebHistory();
+    try {
+      const { router, i18n } = await standOn("/", { history });
+      await click(router, "/home", "de");
+      await click(router, "/home", "en");
+      const length = window.history.length;
+      await traverse(router, "back");
+      await traverse(router, "back");
+      const root = [router.currentRoute.value.fullPath, i18n.locale, cookie()];
+      const kept = window.history.length === length;
+      // A history that lost its later entries has no Forward to take (no `popstate` would come).
+      if (!kept) return { root, kept, forward: undefined };
+      await traverse(router, "forward");
+      return { root, kept, forward: router.currentRoute.value.fullPath };
+    } finally {
+      history.destroy();
+    }
+  }
+
+  it("Back to `/` after a switch to de and to en → `/` in en, the cookie en, Forward still there", async () => {
+    const walked = await backToRoot();
+
+    expect(walked).toEqual({ root: ["/", "en", "en"], kept: true, forward: "/de/home" });
+  });
+
+  it('Back to `/` with `redirectOn: "all"` → `/` in en, the cookie en, Forward still there', async () => {
+    setLocaleOptions({ localeDetection: { redirectOn: "all" } });
+
+    const walked = await backToRoot();
+
+    expect(walked).toEqual({ root: ["/", "en", "en"], kept: true, forward: "/de/home" });
+  });
+
+  it("a plain link to `/` with the cookie de is no traversal → `/de`", async () => {
+    const history = router5.createWebHistory();
+    try {
+      const { router } = await standOn("/home", { history });
+      setMockCookie("comvi_locale", "de");
+
+      await click(router, "/");
+
+      expect(router.currentRoute.value.fullPath).toBe("/de");
+    } finally {
+      history.destroy();
+    }
   });
 });

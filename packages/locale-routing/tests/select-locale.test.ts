@@ -138,3 +138,79 @@ describe("selectLocale: a multi-candidate source matches the locales that pass `
     });
   });
 });
+
+describe("selectLocale: a history traversal (`traversal`) to an unprefixed URL", () => {
+  const withRedirectOn = (
+    localePrefix: "always" | "as-needed" | "never" | "prefix-and-default",
+    redirectOn: "root" | "all" = "root",
+  ) =>
+    normalizeRoutingOptions({
+      locales: ["en", "de", "fr"],
+      defaultLocale: "en",
+      localePrefix,
+      localeDetection: { queryParam: "lang", redirectOn },
+    });
+  const cookieDe = reading({ cookie: "de" });
+
+  it.each([
+    ["as-needed, `/`", withRedirectOn("as-needed"), "/"],
+    ['as-needed with redirectOn "all", `/`', withRedirectOn("as-needed", "all"), "/"],
+    ['as-needed with redirectOn "all", `/x`', withRedirectOn("as-needed", "all"), "/x"],
+    ["prefix-and-default, `/`", withRedirectOn("prefix-and-default"), "/"],
+  ])("%s with the cookie de → the default locale, implied", (_name, cfg, path) => {
+    const selected = selectLocale(cfg, path, cookieDe, undefined, { traversal: true });
+
+    expect(selected).toEqual({ locale: "en", via: "implied" });
+  });
+
+  it("as-needed, `/` with the cookie de and no traversal (a link) → de, detected", () => {
+    const selected = selectLocale(withRedirectOn("as-needed"), "/", cookieDe);
+
+    expect(selected).toEqual({ locale: "de", via: "detected" });
+  });
+
+  it('as-needed with redirectOn "all", `/x` with the cookie de and traversal false → de, detected', () => {
+    const selected = selectLocale(withRedirectOn("as-needed", "all"), "/x", cookieDe, undefined, {
+      traversal: false,
+    });
+
+    expect(selected).toEqual({ locale: "de", via: "detected" });
+  });
+
+  it("as-needed, `/` in a traversal with ?lang=fr → fr: the query is still read", () => {
+    const selected = selectLocale(
+      withRedirectOn("as-needed"),
+      "/",
+      reading({ query: "fr", cookie: "de" }),
+      undefined,
+      { traversal: true },
+    );
+
+    expect(selected).toEqual({ locale: "fr", via: "detected" });
+  });
+
+  it("as-needed, a prefixed `/de/x` in a traversal → de, path", () => {
+    const selected = selectLocale(withRedirectOn("as-needed"), "/de/x", reading({}), undefined, {
+      traversal: true,
+    });
+
+    expect(selected).toEqual({ locale: "de", via: "path" });
+  });
+
+  it.each([
+    ["always", withRedirectOn("always")],
+    ["never", withRedirectOn("never")],
+  ])("%s, `/` in a traversal with the cookie de → de, detected (unaffected)", (_name, cfg) => {
+    const selected = selectLocale(cfg, "/", cookieDe, undefined, { traversal: true });
+
+    expect(selected).toEqual({ locale: "de", via: "detected" });
+  });
+
+  it("a request that is not a page (`pathname` undefined) in a traversal → the cookie, detected", () => {
+    const selected = selectLocale(withRedirectOn("as-needed"), undefined, cookieDe, undefined, {
+      traversal: true,
+    });
+
+    expect(selected).toEqual({ locale: "de", via: "detected" });
+  });
+});

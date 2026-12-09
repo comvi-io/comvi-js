@@ -136,6 +136,11 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // the host's scope and every URL's destination, BEFORE selection (`#build/comvi.hosts`:
   // nothing without `comvi.domains`).
   const { routing: settings, hosts } = useRouting();
+  // Back or Forward: in a traversal vue-router's history entry is already the target's, in a
+  // push it is still the page being left. An SPA's first navigation, whose entry is its own
+  // too, is a load and no traversal.
+  const traversal =
+    !import.meta.server && !nuxtApp.isHydrating && history.state?.current === to.fullPath;
   const input = {
     pathname,
     query: to.query,
@@ -146,6 +151,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // Under `never` the one locale whose record the path is, on a path without a prefix.
     slug: slugOf(pathname, routing),
     scope: hosts.scope,
+    traversal,
   };
   let detected = detectLocale(routing, input, resolveAcceptLanguage);
 
@@ -327,8 +333,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     // opened link is not a choice of language). In the browser a navigation records it only
     // when it lands on another locale's prefixed URL (a named switch goes to one), or when Back
     // or Forward lands on the default locale's unprefixed URL (where a named switch to it
-    // landed; in a traversal vue-router's history entry is already the target's, in a push it
-    // is still the page being left), and only once the navigation commits: a later guard may
+    // landed, `/` included), and only once the navigation commits: a later guard may
     // still abort it (`utils/target.ts`).
     // Written once per request: Nuxt's error render runs this middleware again
     // on the same request, which must not send a second Set-Cookie.
@@ -354,7 +359,7 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       rendered !== shown &&
       cookie.value !== rendered &&
       (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
-        (detected.implied && history.state?.current === to.fullPath)) &&
+        (detected.implied && traversal)) &&
       !keepsCookie(
         rendered,
         cookie.value,
