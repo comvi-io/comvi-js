@@ -18,10 +18,27 @@ const UNTOUCHED_TARGETS = [
   "http://example.com/about",
   "mailto:someone@example.com",
   "tel:+15551234567",
-  "custom.scheme-1+x:payload",
-  "//cdn.example.com/app.js",
   "?tab=billing",
   "#details",
+];
+
+/**
+ * `@comvi/next`'s `allowed()` rule: an absolute URL needs `http:`, `https:`, `mailto:` or `tel:`;
+ * an origin-less one must stay on this site as a browser resolves it. Anything else has no URL.
+ */
+const NO_URL_TARGETS = [
+  "javascript:alert(document.domain)",
+  " javascript:alert(1)",
+  "\tjavascript:alert(1)",
+  "JavaScript:alert(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "vbscript:msgbox(1)",
+  "custom.scheme-1+x:payload",
+  "//evil.example/login",
+  "//cdn.example.com/app.js",
+  "\\\\evil.example",
+  "/\\evil.example",
+  " //evil.example",
 ];
 
 /** Mounts NuxtLinkLocale with the REAL composable and returns the href. */
@@ -48,6 +65,25 @@ describe("useLocalePath target forms", () => {
     const localePath = useLocalePath();
 
     expect(localePath(target, "de")).toBe(target);
+  });
+
+  it.each(NO_URL_TARGETS)('%j → "" (no URL)', (target) => {
+    const localePath = useLocalePath();
+
+    expect(localePath(target, "de")).toBe("");
+  });
+
+  it.each(NO_URL_TARGETS)('%j → "" (no URL) under localePrefix always', (target) => {
+    mockRuntimeConfig.public.comvi.localePrefix = "always";
+    const localePath = useLocalePath();
+
+    expect(localePath(target, "de")).toBe("");
+  });
+
+  it('a route object whose path is javascript: → ""', () => {
+    const localePath = useLocalePath();
+
+    expect(localePath({ path: "javascript:alert(1)", query: { a: "1" } }, "de")).toBe("");
   });
 
   it("still localizes an internal path that carries query and hash", () => {
@@ -88,6 +124,14 @@ describe("NuxtLinkLocale target forms", () => {
 
   it.each(UNTOUCHED_TARGETS)("renders %s as the href unchanged", async (target) => {
     expect(await renderLinkHref({ to: target, locale: "de" })).toBe(target);
+  });
+
+  it.each(NO_URL_TARGETS)("%j renders the inert link (no href)", async (target) => {
+    expect(await renderLinkHref({ to: target, locale: "de" })).toBeNull();
+  });
+
+  it("a route object with a javascript: path renders the inert link (no href)", async () => {
+    expect(await renderLinkHref({ to: { path: "javascript:alert(1)" }, locale: "de" })).toBeNull();
   });
 
   it("still localizes an internal to prop", async () => {

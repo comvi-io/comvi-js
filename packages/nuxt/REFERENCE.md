@@ -912,7 +912,9 @@ names the entry and the rule it breaks.
 - **Untrusted paths.** A path you pass to a link or redirect helper (`useLocalePath()`,
   `<NuxtLinkLocale>`, `navigateTo(localePath(…))`) is normalised to a same-origin path under the
   locale's prefix: dot segments are resolved as a browser resolves them, `%2e%2e` included, so
-  `/..//evil.com` is `/de/evil.com`. Still validate untrusted input (a `?next=` parameter) against
+  `/..//evil.com` is `/de/evil.com`. An absolute URL keeps only the schemes `http:`, `https:`,
+  `mailto:` and `tel:`; any other (`javascript:`, `data:`) and a URL that leaves the site
+  (`//evil.com`, `\\evil.com`) give `""`, an inert link. Still validate untrusted input (a `?next=` parameter) against
   the pages you expect.
 
 ## Layers

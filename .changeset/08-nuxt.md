@@ -34,3 +34,4 @@
 - A loader that imports each catalog with `import()` no longer makes every page prefetch every locale's catalog in a production build.
 - A page `redirect` to a path with a query or a hash keeps them in each locale's copy of the page.
 - Back and Forward to an unprefixed URL of the default locale record the default locale in the cookie.
+- `useLocalePath()` and `<NuxtLinkLocale>` give `""` (an inert link) for a URL with a scheme other than `http:`, `https:`, `mailto:` or `tel:` (`javascript:`, `data:`) and for one that leaves the site (`//evil.com`, `\\evil.com`). Before, such a URL was returned as written.
