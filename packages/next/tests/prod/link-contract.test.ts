@@ -4,6 +4,7 @@
  * (0.7 threw the codes in production too). `""` stays "no URL" where the page has none.
  */
 import { describe, expect, it } from "vitest";
+import { getAlternates } from "../../src/routing/alternates";
 import { createGetPathname, defineRouting } from "../../src/routing/defineRouting";
 import { switchLocalePath } from "../helpers/table";
 
@@ -50,6 +51,23 @@ describe("a dot segment in a parameter (development: param_value): left out, as 
     const url = docsPathname({ locale, href: { pathname, params } as never });
 
     expect(url).toBe(want);
+  });
+
+  // `getAlternates` reads the same rule: a link and `generateMetadata` agree on one href
+  it.each([
+    ["/files/[[...path]]", { path: ["."] }, "/de/dateien", "/files"],
+    ["/files/[[...path]]", { path: ["a", ".."] }, "/de/dateien", "/files"],
+    ["/files/[[...path]]", { path: [""] }, "/de/dateien", "/files"],
+    ["/docs/[...slug]", { slug: ["."] }, "", undefined],
+    ["/docs/[...slug]", { slug: ["a", "", "b"] }, "", undefined],
+    ["/docs/[...slug]", {}, "", undefined],
+  ])("%s with %j: getPathname %j, getAlternates en %j", (pathname, params, de, en) => {
+    const href = { pathname, params } as never;
+
+    expect(docsPathname({ locale: "de", href })).toBe(de);
+    const alternates = getAlternates(docs, { locale: "de", href });
+    expect(alternates.canonical).toBe(de || undefined);
+    expect(alternates.languages?.en).toBe(en);
   });
 });
 

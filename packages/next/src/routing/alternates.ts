@@ -80,15 +80,19 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     const key = templateKey(routing, object);
     if (key === undefined) return getAlternates(routing, { locale, href: pathname, params });
     const compiled = compiledOf(routing) as CompiledPathnames;
-    const found = alternatesWith(
-      routing,
-      compiled,
-      templateRef(compiled, key, href.params || {}),
-      locale,
-      langs,
-      params,
-      destOf,
-    );
+    let ref;
+    try {
+      ref = templateRef(
+        compiled,
+        key,
+        __DEV__ ? href.params || {} : (present(href.params) as never),
+      );
+    } catch (error) {
+      // Production: a missing required value is no URL, as `getPathname`'s `""`.
+      if (__DEV__) throw error;
+      return {};
+    }
+    const found = alternatesWith(routing, compiled, ref, locale, langs, params, destOf);
     // One trailing slash, as written, where `trailingSlash` is unset (what `getPathname` keeps).
     return key !== pathname && routing.trailingSlash == null ? withSlash(found) : found;
   }
@@ -119,6 +123,17 @@ export function getAlternates<T extends string, K extends HrefPathname = string>
     collect(routing, locale, langs, (l) => (bad.has(l) ? "" : seoHref(routing, href, l, destOf))),
     destOf,
   );
+}
+
+/**
+ * Production's template `params`, as the link encoder reads them: an empty or `.`/`..` segment
+ * (development's `param_value`) leaves its parameter out, as a missing value.
+ */
+function present(params: object | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [n, v] of Object.entries(params || {}))
+    if (![v].flat().some((x) => x === "" || x === "." || x === "..")) out[n] = v;
+  return out;
 }
 
 /**
