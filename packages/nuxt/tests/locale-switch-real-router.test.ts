@@ -796,6 +796,22 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
     expect(landed).toEqual(["/?lang=en", "en", "en", "/de/home"]);
   });
 
+  it("Back to /admin from /about, both shown in en, no cookie stored → still no cookie", async () => {
+    const history = router5.createWebHistory();
+    try {
+      const { router } = await standOn("/home", { history });
+      setMockCookie("comvi_locale", undefined);
+      await click(router, "/admin");
+      await click(router, "/about");
+
+      await traverse(router, "back");
+
+      expect([router.currentRoute.value.fullPath, cookie()]).toEqual(["/admin", undefined]);
+    } finally {
+      history.destroy();
+    }
+  });
+
   it("Back to /admin from /about, both shown in en, the cookie de → the cookie en", async () => {
     const landed = await backTo("/home", [["/home", "de"], ["/admin"], ["/about"]]);
 
