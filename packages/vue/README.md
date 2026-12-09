@@ -77,6 +77,14 @@ const { t, locale, setLocale } = useI18n();
 The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
 the language, and everything rendered with `t()` followed.
 
+The binding does not change `<html>`. To keep its `lang` and `dir` in step with the locale, take
+`dir` from `useI18n()` too, import `watchEffect` from `vue` and add
+`watchEffect(() => { document.documentElement.lang = locale.value; document.documentElement.dir = dir.value; })`
+to the script.
+
+A key that is not in the catalog renders as the key itself, and in development the console shows a
+`missing_key` error for it.
+
 A larger app, with a router, is in
 [examples/vue](https://github.com/comvi-io/comvi-js/tree/main/examples/vue).
 
@@ -164,7 +172,8 @@ src/Greeting.vue:8:12 - error TS2345: Argument of type '"greting"' is not assign
 ```
 
 A call that leaves out `name` is an error too. Without Vite,
-[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file: `comvi typegen`.
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs: `comvi typegen --from ./src/locales --source-locale en`.
 
 ## A link or bold text inside a sentence
 
