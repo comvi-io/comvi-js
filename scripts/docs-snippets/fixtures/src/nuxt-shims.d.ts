@@ -49,6 +49,7 @@ declare global {
   const createError: typeof import("h3").createError;
   const getRouterParams: typeof import("h3").getRouterParams;
   const getCookie: typeof import("h3").getCookie;
+  const sendRedirect: typeof import("h3").sendRedirect;
   const useRouter: typeof import("nuxt/app").useRouter;
   const useNuxtApp: typeof import("nuxt/app").useNuxtApp;
   const $fetch: typeof import("ofetch").$fetch;
