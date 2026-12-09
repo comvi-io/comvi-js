@@ -313,7 +313,7 @@ A page that is not async calls `use(getI18n.bindServerHooks({ locale: use(props.
   adds its namespaces. To render another locale beside the hooks, read it with the `t` of
   `getI18n({ locale })` (a preview, a switcher's labels, `generateMetadata`), or in a Client
   Component.
-- **On the server**, `t`, `T`, `locale`, `dir` and `i18n` are the binding's; `isLoading` and
+- **On the server**, `t`, `T`, `has`, `locale`, `dir` and `i18n` are the binding's; `isLoading` and
   `isFetching` are `false` (nothing loads after a server render). `isReady` is `true` when a
   catalog of the namespace is usable, a fallback locale's too (as in the browser), and `false`
   after a failed load with no fallback catalog: then, as in the browser, `t` renders the key.
@@ -385,6 +385,11 @@ Components show the fallback text while Client Components keep the catalog they 
 reload. With no catalog in the instance, the pair counts as failed and the browser does not request
 it until `i18n.load(ns)`. Catalogs a joined provider handed in stay in the shared instance after it
 unmounts, so the catalogs of visited pages accumulate there.
+
+Under a joined provider, check a key with `has` from `useI18n(ns)`, not with `i18n.has()`. The
+instance gets the page's catalogs only at commit, so on the server and in the first browser render
+`i18n.has()` does not see them yet. `has` reads what the render shows, as `t` does:
+`has("greeting", { fallback: false })`.
 
 An instance belongs to the provider that created it. The plugins of `<I18nClientOptions>` are set
 up on the OUTERMOST provider's instance only: a nested provider that owns an instance (a preview in

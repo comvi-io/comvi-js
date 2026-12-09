@@ -312,13 +312,19 @@ export interface UseI18n<NS extends string = "default"> {
    */
   readonly isFallback: boolean;
   /**
-   * The instance's `setLocale()`: resolves with an `Error`, keeping the old locale, when the
-   * locale's own load failed in every namespace the call waited for and none of them has a
-   * catalog of its chain, or with a `RangeError` for an invalid tag; else `undefined`. With no
-   * loader nothing fails: a locale with no catalog switches too, and resolves `undefined`. In a Next.js Server
-   * Component (`@comvi/next`) it throws synchronously: the locale is the URL's.
+   * The instance's `setLocale()`: resolves `undefined`, or an `Error` (the old locale stays)
+   * when this is still the latest call and the locale's catalogs failed in every namespace it
+   * awaited, with no catalog for the locale or its parents in any of them; a `RangeError` for an
+   * invalid locale tag. A call overtaken by a later `setLocale()` resolves `undefined`. With no
+   * loader nothing fails. In a Next.js Server Component
+   * (`@comvi/next`) it throws synchronously: the locale is the URL's.
    */
   readonly setLocale: (locale: string) => Promise<Error | undefined>;
+  /**
+   * `i18n.has()` against what this render shows (a handover's catalogs too), in this hook's
+   * namespace unless `ns` names another: `has(key, { fallback: false })` agrees with `t`.
+   */
+  readonly has: I18n["has"];
   readonly i18n: I18n;
 }
 
@@ -376,6 +382,7 @@ export const useI18n: {
       isFetching: f,
       isFallback: a.some((m) => x.r(s, m) > 1),
       setLocale: i.setLocale,
+      has: (k, q) => x.hs(s, k, q, n),
       i18n: i,
       // `node` joins rich parts into one node and, through the core, gives every tag
       // handler its children as ONE node: `<a>{chunks}</a>`

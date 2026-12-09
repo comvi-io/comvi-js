@@ -90,11 +90,13 @@ const ON_08_USE_I18N = {
 };
 /**
  * Design §3.4's six members, the bound `T` of R3-5(b), `isReady` of lot 4c (R3-26) and the derived
- * `isLoading` (owner decision 2026-11-26) and `isFallback` (rc2), sorted: "T" before lowercase.
+ * `isLoading` (owner decision 2026-11-26), `isFallback` (rc2) and `has` (0.8: bound to the hook's
+ * namespace and, in React, to the render's view), sorted: "T" before lowercase.
  */
 const ON_08_MEMBERS = [
   "T",
   "dir",
+  "has",
   "i18n",
   "isFallback",
   "isFetching",

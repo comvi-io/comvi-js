@@ -38,6 +38,7 @@ describe("useI18n()", () => {
       [
         "T",
         "dir",
+        "has",
         "i18n",
         "isFallback",
         "isFetching",
@@ -217,5 +218,25 @@ describe("no provider above (owner decision 02.12, hedge B)", () => {
     expect(() => render(() => <Probe />)).toThrow(
       "[@comvi/solid] no <I18nProvider> above this component",
     );
+  });
+});
+
+describe("useI18n(ns).has", () => {
+  const catalogs = {
+    account: { de: { greeting: "Willkommen" }, en: { greeting: "Welcome", bye: "Bye" } },
+  };
+
+  it.each([
+    ["greeting", undefined, true, "Willkommen"],
+    ["nope", undefined, false, "nope"],
+    ["bye", undefined, true, "Bye"],
+    ["bye", false, false, "Bye"],
+  ] as const)("has(%s, fallback %s) → %s, t → %s", (key, fallback, has, text) => {
+    const { i18n } = make({ locale: "de", fallbackLocale: "en", catalogs });
+    const u = capture(i18n, "account").u;
+
+    const got = [u.has(key, fallback === undefined ? undefined : { fallback }), u.t(key)];
+
+    expect(got).toEqual([has, text]);
   });
 });

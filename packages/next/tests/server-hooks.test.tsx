@@ -45,6 +45,7 @@ const { createGetI18n, useI18n, useLocale, T } = server as unknown as {
     isLoading: boolean;
     isFetching: boolean;
     isFallback: boolean;
+    has: (k: string, o?: { ns?: string; fallback?: boolean }) => boolean;
     setLocale: (l: string) => unknown;
     i18n: unknown;
   };
@@ -115,6 +116,20 @@ describe("after a binding", () => {
     ]);
     expect(r.i18n).toBe(i18n);
     expect(useLocale()).toBe("uk");
+  });
+
+  it.each([
+    ["title", {}, true],
+    ["nope", {}, false],
+    ["hi", { ns: "default" }, true],
+    ["title", { ns: "shop", fallback: false }, false],
+    ["title", { ns: "shop" }, true],
+  ] as const)('useI18n("admin").has(%s, %j) → %s', async (key, o, want) => {
+    await getI18n.bindServerHooks({ locale: "uk", ns: ["default", "admin", "shop"] });
+
+    const got = useI18n("admin").has(key, o);
+
+    expect(got).toBe(want);
   });
 
   it("setLocale() throws: the locale is the URL's", async () => {
@@ -449,7 +464,7 @@ describe("binding input from JavaScript", () => {
 });
 
 describe("a translator kept across renders", () => {
-  const KEPT = "[@comvi/next] a t or <T> of the server useI18n() kept from another render";
+  const KEPT = "[@comvi/next] a t, has or <T> of the server useI18n() kept from another render";
 
   it("called in a later render bound to another locale: throws, never the first render's locale", async () => {
     await getI18n.bindServerHooks({ locale: "en" });

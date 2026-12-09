@@ -49,6 +49,7 @@ describe("the package", () => {
       [
         "T",
         "dir",
+        "has",
         "i18n",
         "isFallback",
         "isFetching",
@@ -146,5 +147,25 @@ describe("t()", () => {
     await settle();
     await l.answer("en:shop", { title: "Shop" });
     expect(w.text()).toBe("Shop");
+  });
+});
+
+describe("useI18n(ns).has", () => {
+  const catalogs = {
+    account: { de: { greeting: "Willkommen" }, en: { greeting: "Welcome", bye: "Bye" } },
+  };
+
+  it.each([
+    ["greeting", undefined, true, "Willkommen"],
+    ["nope", undefined, false, "nope"],
+    ["bye", undefined, true, "Bye"],
+    ["bye", false, false, "Bye"],
+  ] as const)("has(%s, fallback %s) → %s, t → %s", (key, fallback, has, text) => {
+    const { i18n } = make({ locale: "de", fallbackLocale: "en", catalogs });
+    const u = during(i18n, () => useI18n("account"));
+
+    const got = [u.has(key, fallback === undefined ? undefined : { fallback }), u.t(key)];
+
+    expect(got).toEqual([has, text]);
   });
 });
