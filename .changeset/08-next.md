@@ -36,3 +36,4 @@
 - Back and Forward to an unprefixed URL of the default locale record the default locale in the cookie.
 - Link and redirect helpers resolve dot segments first: `/..//evil.com` stays inside the locale's prefix.
 - A template parameter that is `.`, `..` or empty (or a list holding one) is left out in a production build, as a missing value, so `params: { slug: ["..", "admin"] }` cannot leave the page's path. Development throws `param_value` for it, as before.
+- `<T components={{ br: "br" }}>` on a message whose `br` tag holds text (`<br>x</br>`) renders `<br>`, then the text after it, on the server and in the browser, instead of failing the render.

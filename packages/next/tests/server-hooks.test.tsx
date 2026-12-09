@@ -59,6 +59,7 @@ const CATALOGS: Record<string, Record<string, string>> = {
   "en:admin": { title: "Admin" },
   "uk:admin": { title: "Адмін" },
   "en:shop": { title: "Shop" },
+  "en:void": { m: "Line 1<br>x</br>Line 2" },
 };
 let asked: string[] = [];
 const options = {
@@ -153,6 +154,14 @@ describe("after a binding", () => {
       ),
     ).toBe('<p>Прочитайте <a href="/x"><strong>умови</strong></a>.</p>');
     expect(html(useI18n().T({ i18nKey: "hi", name: "Ada" }))).toBe("<p>Привіт, Ada!</p>");
+  });
+
+  it("<T> with a void element name and content (components br: 'br') → <br>, then the content", async () => {
+    await getI18n.bindServerHooks({ locale: "en", ns: "void" });
+
+    const out = html(T({ i18nKey: "m", ns: "void", components: { br: "br" } }));
+
+    expect(out).toBe("<p>Line 1<br/>xLine 2</p>");
   });
 
   it("a namespace the request loaded reads from its instance", async () => {

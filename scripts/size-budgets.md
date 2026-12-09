@@ -3870,3 +3870,16 @@ budget, ceiling or other cap changed.
 | --------------- | -----------------------: | -------: | ---------: | ---: |
 | `react-icu-cdn` |                     +769 |     +774 |       +771 | +774 |
 | `vue-icu-cdn`   |                     +903 |     +912 |       +909 | +912 |
+
+## 2026-12-09 — br void-tag fix (security), owner-approved, Node v24.22.1
+
+`<T components={{ br: "br" }}>` on `Line 1<br>x</br>Line 2` made React throw (a void element given
+children) and failed the whole server render. The shared `components` seam now renders `br` alone
+and the tag's content after it, in the tag's Fragment. Only `br` is handled (owner decision
+2026-12-09, at most +30 B). The fix adds +24 B to `react-icu-cdn` (6,713 → 6,737 B), which went over
+its cap over `core-icu-cdn`; the owner approved raising that cap by the measured need. No budget,
+ceiling or other cap changed; every other row stays within its limits.
+
+| Row             | Over core-icu-cdn before | Measured | Cap before |  Cap |
+| --------------- | -----------------------: | -------: | ---------: | ---: |
+| `react-icu-cdn` |                     +772 |     +796 |       +774 | +796 |

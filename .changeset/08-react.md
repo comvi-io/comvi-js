@@ -20,7 +20,7 @@
 **New**
 
 - `<I18nHandover catalogs locale>` hands a later server payload to the instance at commit.
-- `<T components={{ b: "strong", br: "br" }}>` renders tags by name without a handler.
+- `<T components={{ b: "strong", br: "br" }}>` renders tags by name without a handler. A `br` whose tag holds text in the message (`<br>x</br>`) renders `<br>`, then that text after it, instead of failing the render.
 - `isFallback` from `useI18n()` is `true` when an observed namespace has only a fallback locale's catalog, not one of the locale or its parents.
 - `has(key, options?)` from `useI18n(ns)` checks a key in the hook's namespace against what the render shows, so it agrees with `t` below an `<I18nHandover>`, on the server too.
 - Outside a provider, a production build throws `[@comvi/react] two copies? (no_provider)`. A development build explains the cause, including a second copy of the package.

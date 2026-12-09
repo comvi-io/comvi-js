@@ -32,6 +32,64 @@ const mount = (i18n: I18n, ui: ReactNode) =>
 
 const en = (m: Record<string, string>) => createI18n({ locale: "en", messages: { en: m } });
 
+describe("<T components> with br holding content (M3)", () => {
+  const brI18n = () => en({ m: "Line 1<br>x</br>Line 2" });
+
+  it.each([
+    ["br", { br: "br" }, "Line 1<br/>xLine 2"],
+    [
+      "{ component: 'br' }",
+      { br: { component: "br", props: { className: "n" } } },
+      'Line 1<br class="n"/>xLine 2',
+    ],
+  ])(
+    "a server render of %s with content → <br>, then its content as siblings",
+    (_l, components, want) => {
+      const out = renderToStaticMarkup(
+        <I18nProvider i18n={brI18n()}>
+          <T i18nKey="m" components={components} />
+        </I18nProvider>,
+      );
+
+      expect(out).toBe(want);
+    },
+  );
+
+  it("the client render of br with content → <br> then the content, no React error", async () => {
+    let html = "";
+
+    const warnings = await reactWarnings(() => {
+      html = mount(brI18n(), <T i18nKey="m" components={{ br: "br" }} />).innerHTML;
+    });
+
+    expect(html).toBe("Line 1<br>xLine 2");
+    expect(warnings).toEqual([]);
+  });
+
+  it("an empty br still renders the element alone", () => {
+    const out = renderToStaticMarkup(
+      <I18nProvider i18n={en({ m: "a<br/>b" })}>
+        <T i18nKey="m" components={{ br: "br" }} />
+      </I18nProvider>,
+    );
+
+    expect(out).toBe("a<br/>b");
+  });
+
+  // Owner decision 2026-12-09: `br` only. Another void element with content is unchanged:
+  // React refuses its children and the render throws.
+  it("another void element with content (img) → unchanged: React throws", () => {
+    const render = () =>
+      renderToStaticMarkup(
+        <I18nProvider i18n={en({ m: "a<img>alt</img>b" })}>
+          <T i18nKey="m" components={{ img: "img" }} />
+        </I18nProvider>,
+      );
+
+    expect(render).toThrow("img is a self-closing tag");
+  });
+});
+
 describe("<T i18nKey>", () => {
   it("renders the message with params passed as props", () => {
     const c = mount(en({ hi: "Hello, {name}!" }), <T i18nKey="hi" name="Ann" />);

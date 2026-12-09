@@ -380,6 +380,27 @@ describe("the payload is the server snapshot: an explicit retry after a hydratio
   });
 });
 
+describe("a void element name with content through the client entry of @comvi/next (M3)", () => {
+  const ui = (
+    <I18nProvider payload={payload("en", { default: { en: { m: "Line 1<br>x</br>Line 2" } } })}>
+      <T i18nKey="m" components={{ br: "br" }} />
+    </I18nProvider>
+  );
+
+  it("renderToString → <br/>, then the content as a sibling", () => {
+    const out = renderToString(ui);
+
+    // `<!-- -->`: React's marker between two adjacent text nodes.
+    expect(out).toBe("Line 1<br/>x<!-- -->Line 2");
+  });
+
+  it("the browser render → <br>, then the content", () => {
+    const { container } = render(ui);
+
+    expect(container.innerHTML).toBe("Line 1<br>xLine 2");
+  });
+});
+
 describe("a never-closed tag through the payload boundary of @comvi/next (B12)", () => {
   it("a<br>b through <T> renders the text a<br>b, escaped, even with a `br` component", () => {
     const { container } = render(
