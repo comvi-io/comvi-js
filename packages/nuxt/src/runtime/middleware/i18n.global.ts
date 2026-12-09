@@ -358,7 +358,8 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
       (rendered !== shown || (traversal && detected.implied)) &&
       cookie.value !== rendered &&
       (extractLocaleFromPath(pathname, locales, localePrefixes) === rendered ||
-        (detected.implied && traversal)) &&
+        // only a stored cookie is updated: a traversal creates none
+        (detected.implied && traversal && !!cookie.value)) &&
       !keepsCookie(
         rendered,
         cookie.value,
