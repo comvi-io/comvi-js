@@ -360,9 +360,14 @@ request or per isolate, which is the catalog row.
 ### Size, min+gz bytes, measured 2026-12-10 on `@comvi/*@0.8.0-rc.4` from npm
 
 Node v24.22.1, esbuild 0.28.2, three runs with identical tables. Full table with the packages in
-each bundle: `results-2026-12-10.md`; raw data: `results-2026-12-10.json`. The rows the compare
-pages cite (i18next, vue-i18n, @nuxtjs/i18n) come from `libs/`, `vue/` and `nuxt-0.8/` instead;
-the rows here feed the size block on comvi.io/i18n.
+each bundle: `results-2026-12-10.md`; raw data: `results-2026-12-10.json`. The compare pages
+(i18next, vue-i18n, @nuxtjs/i18n) cite `libs/`, `vue/` and `nuxt-0.8/`. The size block on
+comvi.io/i18n takes each pair from where it is measured on equal work: Vue from `vue/`
+(`comvi-vue` against `vue-i18n-precompiled-ast-plural`), React from `libs/` (`comvi-react` against
+`i18next-react-plural`), Nuxt from `nuxt-0.8/` (`comvi-nuxt-plural` against
+`nuxt-i18n-plural-lean`), and Next, Svelte and vanilla from this table (`next-client`, `svelte`,
+`core`). The table's `react` and `vue` competitor rows (18,756 and 15,569) are greeting fixtures
+and are not on the site.
 
 | Group                                                                        |                        Comvi 0.8 |                                                            Other | Ratio |
 | ---------------------------------------------------------------------------- | -------------------------------: | ---------------------------------------------------------------: | ----: |
