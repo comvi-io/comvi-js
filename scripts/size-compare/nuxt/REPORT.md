@@ -1,5 +1,7 @@
 # Nuxt client-bundle cost: @nuxtjs/i18n vs @comvi/nuxt (real `nuxi build`)
 
+> **0.6-era report.** The 0.8 pre-publish run (2026-12-05, Nuxt 4.7.1, @nuxtjs/i18n 10.8.0, 0.8 tarballs from `6fd38e3c`) is in `measure-2026-12-05.txt` and `attribute-2026-12-05.txt`, and the README's Nuxt section quotes it with its method. The `comvi-nuxt-icu` app below no longer exists (`comvi.icu` is gone in 0.8; ICU is always on).
+
 > **Sizes superseded on 2026-10-20.** This report is the 2026-10-14 run, on 0.6.0 release tarballs built before publication. The same four apps were rebuilt on 2026-10-20 against 0.6.0 from npm with the commands below; the cited figures are now `measure-2026-10-20.txt` and `attribute-2026-10-20.txt`, and the README's Nuxt section quotes them.
 
 Date: **2026-10-14, all four apps, on Comvi 0.6.0** (first run 2026-10-10 for three apps and

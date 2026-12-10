@@ -1,0 +1,80 @@
+{
+  "run": "3",
+  "measuredAt": "2026-12-10T10:25:21.281Z",
+  "node": "v24.22.1",
+  "platform": "darwin arm64",
+  "gzipLevel": 9,
+  "versions": {
+    "vite": "8.4.2",
+    "@vitejs/plugin-vue": "6.1.1",
+    "vue": "3.5.47",
+    "@comvi/vue": "0.8.0-rc.4",
+    "@comvi/core": "0.8.0-rc.4",
+    "vue-i18n": "11.4.27",
+    "@intlify/core-base": "11.4.27",
+    "@intlify/unplugin-vue-i18n": "11.2.9",
+    "@intlify/bundle-utils": "11.2.9"
+  },
+  "rows": [
+    {
+      "app": "bare",
+      "files": [
+        {
+          "file": "index-9FDuqhXp.js",
+          "min": 63433,
+          "gzip": 24728,
+          "sha256": "cf83e4d3c5d47d869f7853fc85181d0adfeb3f130a426a3e2be05f1c083ea8cf"
+        }
+      ],
+      "min": 63433,
+      "gzip": 24728,
+      "deltaMin": 0,
+      "deltaGzip": 0
+    },
+    {
+      "app": "comvi",
+      "files": [
+        {
+          "file": "index-BpxUB0jv.js",
+          "min": 77088,
+          "gzip": 30546,
+          "sha256": "de74d34868bbefb94922df2a2bb022dd8c36e80f9c823013b03ca7058ac5000b"
+        }
+      ],
+      "min": 77088,
+      "gzip": 30546,
+      "deltaMin": 13655,
+      "deltaGzip": 5818
+    },
+    {
+      "app": "vue-i18n",
+      "files": [
+        {
+          "file": "index-DFtEriRj.js",
+          "min": 120757,
+          "gzip": 44136,
+          "sha256": "cc93e8656ffd1e0a59bcef2f41f77fcdaad6ad717240d8c2a29692640e7b0a82"
+        }
+      ],
+      "min": 120757,
+      "gzip": 44136,
+      "deltaMin": 57324,
+      "deltaGzip": 19408
+    },
+    {
+      "app": "vue-i18n-lean",
+      "files": [
+        {
+          "file": "index-DX0wmP84.js",
+          "min": 101322,
+          "gzip": 38238,
+          "sha256": "90cf5afcfdb6cf0e40d267dba20f2d5316568efc33218d0a12aff8cb29b58158"
+        }
+      ],
+      "min": 101322,
+      "gzip": 38238,
+      "deltaMin": 37889,
+      "deltaGzip": 13510
+    }
+  ]
+}

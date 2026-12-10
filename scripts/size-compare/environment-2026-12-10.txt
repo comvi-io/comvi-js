@@ -1,0 +1,31 @@
+node v24.22.1
+pnpm 10.34.8
+Darwin arm64
+Legend: production dependency, optional only, dev only
+
+@comvi-internal/size-compare /Users/eugenebalabai/Projects/comvi/.worktrees/size-08/scripts/size-compare (PRIVATE)
+│
+│   dependencies:
+├── @comvi/core@0.8.0-rc.4
+├── @comvi/next@0.8.0-rc.4
+├── @comvi/nuxt@0.8.0-rc.4
+├── @comvi/react@0.8.0-rc.4
+├── @comvi/svelte@0.8.0-rc.4
+├── @comvi/vue@0.8.0-rc.4
+├── esbuild@0.28.2
+├── i18next@27.2.11
+├── i18next-http-backend@4.1.2
+├── i18next-icu@2.7.1
+├── intl-messageformat@12.2.1
+├── next@16.5.0
+├── next-intl@4.16.3
+├── react@19.3.1
+├── react-dom@19.3.1
+├── react-i18next@18.0.3
+├── svelte@5.60.2
+├── svelte-i18n@4.0.1
+├── use-intl@4.15.1
+├── vue@3.5.47
+└── vue-i18n@11.4.25
+
+21 packages

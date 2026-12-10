@@ -1,0 +1,226 @@
+{
+  "run": "1",
+  "measuredAt": "2026-12-10T10:25:16.584Z",
+  "node": "v24.22.1",
+  "esbuild": "0.28.2",
+  "platform": "darwin arm64",
+  "loadAverage": [8.06787109375, 6.15185546875, 5.62841796875],
+  "gzipLevel": 9,
+  "conditions": ["production", "import", "module", "browser"],
+  "rows": [
+    {
+      "group": "vue",
+      "name": "@comvi/vue (createI18n + useI18n), ICU plural",
+      "fixture": "comvi-vue.ts",
+      "external": ["vue"],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 12963,
+      "gzipBytes": 6300,
+      "sha256": "e3ce7972597c89683d30d8e4dd7a93a40e3360fd523d6e323f14250a899b2e95",
+      "bundleFile": "out/run-1/comvi-vue.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/vue": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/vue": 1628,
+        "@comvi/core": 11199
+      }
+    },
+    {
+      "group": "vue",
+      "name": "vue-i18n, pipe plural, runtime compiler kept (lean flags)",
+      "fixture": "vue-i18n-plural.ts",
+      "external": ["vue"],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 58973,
+      "gzipBytes": 21117,
+      "sha256": "c75f8fca50367fdd898af511711746c7fec33a3712b2549b09286b5d70aac69e",
+      "bundleFile": "out/run-1/vue-i18n-plural.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7458,
+        "@intlify/message-compiler": 17734,
+        "@intlify/core-base": 18035,
+        "vue-i18n": 14987
+      }
+    },
+    {
+      "group": "vue",
+      "name": "vue-i18n, pipe plural precompiled to a message function, compiler dropped (lean flags)",
+      "fixture": "vue-i18n-precompiled-plural.ts",
+      "external": ["vue"],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 42198,
+      "gzipBytes": 16043,
+      "sha256": "66d19654807722d04108ef4a7d386ff49def0ccecbe2cfe2eb43ad028fd5ecd0",
+      "bundleFile": "out/run-1/vue-i18n-precompiled-plural.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7443,
+        "@intlify/message-compiler": 1650,
+        "@intlify/core-base": 17391,
+        "vue-i18n": 14853
+      }
+    },
+    {
+      "group": "vue",
+      "name": "vue-i18n, pipe plural precompiled to the message AST (unplugin-vue-i18n default), compiler dropped (lean flags)",
+      "fixture": "vue-i18n-precompiled-ast-plural.ts",
+      "external": ["vue"],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 42192,
+      "gzipBytes": 16048,
+      "sha256": "cd0b274025f096b3bda293fd28045f77d561b36c2effc4bd718ef135b53fe05d",
+      "bundleFile": "out/run-1/vue-i18n-precompiled-ast-plural.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7443,
+        "@intlify/message-compiler": 1650,
+        "@intlify/core-base": 17391,
+        "vue-i18n": 14853
+      }
+    },
+    {
+      "group": "vue-petite",
+      "name": "petite-vue-i18n, pipe plural, runtime compiler kept",
+      "fixture": "petite-vue-i18n-plural.ts",
+      "external": ["vue"],
+      "define": {
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 48690,
+      "gzipBytes": 17583,
+      "sha256": "52542782ab5d72327d42170f22c9399ab86a947325f19f809efe4a50f53b7bd2",
+      "bundleFile": "out/run-1/petite-vue-i18n-plural.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "petite-vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7414,
+        "@intlify/message-compiler": 17719,
+        "@intlify/core-base": 12507,
+        "petite-vue-i18n": 10280
+      }
+    },
+    {
+      "group": "vue-petite",
+      "name": "petite-vue-i18n, pipe plural precompiled to the message AST, compiler dropped",
+      "fixture": "petite-vue-i18n-precompiled-ast-plural.ts",
+      "external": ["vue"],
+      "define": {
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 31936,
+      "gzipBytes": 12539,
+      "sha256": "a7efa92e2ab1e0ff8713903822d099b19f26866aca42e4d780d635c9698ac330",
+      "bundleFile": "out/run-1/petite-vue-i18n-precompiled-ast-plural.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "petite-vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7406,
+        "@intlify/message-compiler": 1650,
+        "@intlify/core-base": 11857,
+        "petite-vue-i18n": 10157
+      }
+    },
+    {
+      "group": "vue-rich",
+      "name": "@comvi/vue + <T> imported, ICU plural",
+      "fixture": "comvi-vue-rich.ts",
+      "external": ["vue"],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 13066,
+      "gzipBytes": 6352,
+      "sha256": "0dd4ea280efe4642e270ddfb8354075f06f3c6cc724ba65916b258348e444f34",
+      "bundleFile": "out/run-1/comvi-vue-rich.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/vue": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/vue": 1728,
+        "@comvi/core": 11199
+      }
+    },
+    {
+      "group": "vue-rich",
+      "name": "vue-i18n + <i18n-t> (Translation) imported, AST-precompiled pipe plural, compiler dropped (lean flags)",
+      "fixture": "vue-i18n-precompiled-ast-rich.ts",
+      "external": ["vue"],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
+      },
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 42201,
+      "gzipBytes": 16059,
+      "sha256": "8722ae3fe7116b43b7d3490f385a3a8a25a23b6033c4719098739db98f904db3",
+      "bundleFile": "out/run-1/vue-i18n-precompiled-ast-rich.js",
+      "versions": {
+        "@intlify/core-base": "11.4.27",
+        "@intlify/message-compiler": "11.4.27",
+        "@intlify/shared": "11.4.27",
+        "vue-i18n": "11.4.27"
+      },
+      "minBytesInOutputByPackage": {
+        "@intlify/shared": 7443,
+        "@intlify/message-compiler": 1650,
+        "@intlify/core-base": 17391,
+        "vue-i18n": 14859
+      }
+    }
+  ]
+}

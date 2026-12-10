@@ -1,0 +1,24 @@
+node v24.22.1 | @intlify/message-compiler 11.4.27
+exports: COMPILE_ERROR_CODES_EXTEND_POINT, CompileErrorCodes, ERROR_DOMAIN, LOCATION_STUB, baseCompile, createCompileError, createLocation, createParser, createPosition, defaultOnError, detectHtmlTag, errorMessages
+message: "no items | {n} item | {n} items"
+
+## baseCompile(msg, { mode: 'normal', jit: false })
+function __msg__ (ctx) {
+  const { normalize: _normalize, interpolate: _interpolate, named: _named, plural: _plural } = ctx
+  return _plural([
+    _normalize([
+      "no items"
+    ]), _normalize([
+      _interpolate(_named("n")), " item"
+    ]), _normalize([
+      _interpolate(_named("n")), " items"
+    ])
+  ])
+}
+
+## baseCompile(msg, { mode: 'arrow' })
+(ctx) => {const { normalize: _normalize, interpolate: _interpolate, named: _named, plural: _plural } = ctx;return _plural([_normalize(["no items"]), _normalize([_interpolate(_named("n")), " item"]), _normalize([_interpolate(_named("n")), " items"])])}
+
+## baseCompile(msg, { location: false, minify: true, jit: true }).ast  (unplugin-vue-i18n 11.2.9 default, production)
+{"t":0,"b":{"t":1,"c":[{"t":2,"i":[{"t":3}],"s":"no items"},{"t":2,"i":[{"t":4,"k":"n"},{"t":3,"v":" item"}]},{"t":2,"i":[{"t":4,"k":"n"},{"t":3,"v":" items"}]}]}}
+
