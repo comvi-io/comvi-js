@@ -3,7 +3,7 @@
   "version": "0.7.1",
   "private": false,
   "type": "module",
-  "description": "In-context translation editor for Comvi — loaded on a page by the Comvi browser extension",
+  "description": "In-context translation editor for Comvi, loaded on a page by the Comvi browser extension",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {

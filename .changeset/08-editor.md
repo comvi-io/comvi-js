@@ -10,7 +10,7 @@
 - `inContextEditor()`, `inContextEditorPlugin()`, the `.use(…)` and npm modes, the production stub, `init()`, `stop()` and the encoder and scanner exports are removed.
 - `@comvi/plugin-in-context-editor/standalone` is `@comvi/editor/standalone.iife.js`, which sets `window.ComviInContextEditor` with `activate`, `deactivate`, `isActive` and `version`. `getStatus` and the lifecycle event are gone.
 - The `collectContext` and `screenGroupResolver` options are removed. The editor collects no usage context.
-- The editor needs `devtools()` of `@comvi/core` 0.8 and an extension release that speak protocol 2.
+- The editor needs `devtools()` of `@comvi/core` 0.8 and extension 0.8.0 or later, which speaks protocol 2.
 
 **New**
 

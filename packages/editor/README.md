@@ -32,13 +32,15 @@ import { createI18n, devtools } from "@comvi/vue";
 export const i18n = createI18n({ locale: "en", plugins: [devtools()] });
 ```
 
-`@comvi/react`, `@comvi/svelte` and `@comvi/solid` export `devtools` the same way.
+`@comvi/react`, `@comvi/svelte` and `@comvi/solid` export `devtools` the same way. In Next.js pass it
+to `<I18nClientOptions plugins>`; in Nuxt import it from `@comvi/nuxt/i18n` and put it in the
+`plugins` that `defineI18nOptions()` returns.
 
 Then, in a Chromium browser:
 
 1. Install the
    [Comvi In-Context Editor](https://chromewebstore.google.com/detail/comvi-in-context-editor/cagnofoiemcjefealefbkccnmcbkilfm)
-   extension.
+   extension, version 0.8.0 or later. An older version of the extension cannot drive this editor.
 2. Open your app, click the extension's icon and paste an API key of your Comvi project.
 3. Press **Enable editor**.
 
@@ -61,7 +63,7 @@ https://cdn.jsdelivr.net/npm/@comvi/editor@<version>/dist/standalone.iife.js
 ```
 
 The host and the path are fixed in the library. The extension supplies only `<version>`: its build's
-exact editor version, such as `0.8.0` or `0.8.0-rc.3`. Nothing else in the address can be changed from outside.
+exact editor version, such as `0.8.0`. Nothing else in the address can be changed from outside.
 
 Until that click `devtools()` requests nothing, in a development build and in a production build
 alike, so a visitor without the extension never gets the script. Without `devtools()` the

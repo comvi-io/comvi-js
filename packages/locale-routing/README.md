@@ -7,7 +7,7 @@
 
 <h1 align="center">locale-routing (internal)</h1>
 
-<p align="center">The one copy of Comvi's locale-routing primitives. A private workspace package — it is never published.</p>
+<p align="center">The one copy of Comvi's locale-routing primitives. A private workspace package: it is never published.</p>
 
 ---
 
@@ -30,7 +30,7 @@ pnpm --filter @comvi/nuxt vendor
 ```
 
 That writes every module of `src/` into `packages/nuxt/src/runtime/_vendor/`
-(`src/index.ts` as `locale-routing.ts`). Edit this package, run that command, commit both — the copy must
+(`src/index.ts` as `locale-routing.ts`). Edit this package, run that command, commit both: the copy must
 be in the published tarball and must exist on a fresh clone before
 `nuxt-module-build` runs. `packages/nuxt/tests/vendor-parity.test.ts` fails if
 the two ever disagree, and names the command in its failure message.

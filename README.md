@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
   <a href="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml"><img src="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://img.shields.io/badge/min%2Bgzip-5.32%20KB-blue" alt="5.32 KB min+gzip"></a>
+  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-5.32%20KB-blue" alt="5.32 KB min+gzip"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
@@ -116,7 +116,7 @@ export function Greeting() {
 Your editor underlines it, and `npx tsc -b` reports it until you correct the key:
 
 ```text
-src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+src/Greeting.tsx:6:17 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
 A call that leaves out `name` is an error too. In Next.js the `types` option of `withComvi()`
@@ -153,18 +153,18 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/svelte, @comvi/solid, @comvi/core
 ```
 
-| Framework          | Package                            | Peer dependencies                                 | Guide                                         | Try it                                                                                   |
-| ------------------ | ---------------------------------- | ------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| React              | [`@comvi/react`](packages/react)   | `react` `^18.0.0 \|\| ^19.0.0`                    | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)   |
-| Next.js            | [`@comvi/next`](packages/next)     | `next` `^15.5.29 \|\| ^16.4.5`, `react` `^19.0.0` | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next)    |
-| Vue                | [`@comvi/vue`](packages/vue)       | `vue` `^3.5.0`                                    | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)     |
-| Nuxt               | [`@comvi/nuxt`](packages/nuxt)     | `nuxt` `^3.12.3 \|\| ^4.0.0`                      | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)    |
-| Svelte             | [`@comvi/svelte`](packages/svelte) | `svelte` `^5.14.3`                                | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)  |
-| Solid              | [`@comvi/solid`](packages/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)   |
-| Vanilla JavaScript | [`@comvi/core`](packages/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla) |
+| Framework          | Package                            | Peer dependencies                                 | Guide                                         | Try it                                                                                                                                              |
+| ------------------ | ---------------------------------- | ------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React              | [`@comvi/react`](packages/react)   | `react` `^18.0.0 \|\| ^19.0.0`                    | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)                                                              |
+| Next.js            | [`@comvi/next`](packages/next)     | `next` `^15.5.29 \|\| ^16.4.5`, `react` `^19.0.0` | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next) (may not start there; [run it locally](examples#run-locally)) |
+| Vue                | [`@comvi/vue`](packages/vue)       | `vue` `^3.5.0`                                    | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)                                                                |
+| Nuxt               | [`@comvi/nuxt`](packages/nuxt)     | `nuxt` `^3.12.3 \|\| ^4.0.0`                      | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)                                                               |
+| Svelte             | [`@comvi/svelte`](packages/svelte) | `svelte` `^5.14.3`                                | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)                                                             |
+| Solid              | [`@comvi/solid`](packages/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)                                                              |
+| Vanilla JavaScript | [`@comvi/core`](packages/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla)                                                            |
 
 Each example is the same feature gallery in four languages, one of them right-to-left
-([examples](examples/README.md)). The packages are ES modules and need Node 22 or later.
+([examples](examples/README.md)). The packages are ES modules (`@comvi/next/plugin` also ships CommonJS for `next.config.js`) and need Node 22 or later.
 
 ## Next.js and Nuxt
 

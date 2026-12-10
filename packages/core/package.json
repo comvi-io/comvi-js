@@ -2,7 +2,7 @@
   "name": "@comvi/core",
   "version": "0.7.1",
   "type": "module",
-  "description": "Type-safe, framework-agnostic i18n runtime: ICU messages, typed t(), CDN loading",
+  "description": "Type-safe, framework-agnostic i18n runtime: ICU messages, typed keys from your JSON, CDN loading",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {

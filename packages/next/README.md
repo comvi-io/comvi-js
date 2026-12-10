@@ -55,7 +55,7 @@ Start from a new Next.js app and remove its root layout and home page. The new o
 `src/app/[locale]`:
 
 ```bash title="Terminal"
-npx create-next-app@latest my-app --ts --app --src-dir --no-tailwind --yes
+npx create-next-app@latest my-app --src-dir
 cd my-app
 npm install @comvi/next
 rm src/app/layout.tsx src/app/page.tsx
@@ -210,7 +210,8 @@ export function Greeting() {
 Your editor underlines it, and `next build` reports it until you correct the key:
 
 ```text
-src/app/[locale]/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+./src/app/[locale]/Greeting.tsx:6:17
+Type error: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
 ```
 
 A call that leaves out `name` is an error too.

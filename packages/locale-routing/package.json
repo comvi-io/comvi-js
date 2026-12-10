@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "type": "module",
   "private": true,
-  "description": "Framework-neutral locale routing primitives for Comvi — locale prefix extraction, stripping, and localized path building",
+  "description": "Framework-neutral locale routing primitives for Comvi: locale prefix extraction, stripping, and localized path building",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {

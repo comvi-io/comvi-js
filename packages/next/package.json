@@ -2,7 +2,7 @@
   "name": "@comvi/next",
   "version": "0.7.1",
   "type": "module",
-  "description": "Next.js App Router integration for Comvi \u2014 one package: server helper with an instance per render, RSC handover, providers, hooks, middleware and locale routing",
+  "description": "Comvi i18n for the Next.js App Router: Server and Client Components, typed keys and the locale in the URL",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {

@@ -189,7 +189,7 @@ node scripts/examples-sync-locales.mjs --check    # fail if a copy drifted
 ## Maintainers
 
 The manifests ask for the latest release's range; the release commit moves them. To run a
-development branch's examples against a release candidate, point them at the `next` tag with
+development branch's examples against the packages on npm's `next` tag, run
 `pnpm examples:use-tag next` (`pnpm examples:use-tag --print` shows what each asks for). The
 build-and-typecheck gate and the browser suite that drive these nine are documented in
 [`scripts/examples-e2e/README.md`](../scripts/examples-e2e/README.md).

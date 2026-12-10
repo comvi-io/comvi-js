@@ -2,7 +2,7 @@
   "name": "@comvi/vite-plugin",
   "version": "0.7.1",
   "type": "module",
-  "description": "Vite plugin for Comvi — auto-generates TypeScript types from local translation files",
+  "description": "Vite plugin for Comvi: writes the typed-keys declaration from your translation JSON at dev and build time",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {
