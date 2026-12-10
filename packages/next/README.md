@@ -55,7 +55,7 @@ Start from a new Next.js app and remove its root layout and home page. The new o
 `src/app/[locale]`:
 
 ```bash title="Terminal"
-npx create-next-app@latest my-app --src-dir
+npx create-next-app@latest my-app --ts --app --src-dir --cache-components
 cd my-app
 npm install @comvi/next
 rm src/app/layout.tsx src/app/page.tsx
@@ -157,8 +157,9 @@ export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"]
 
 On Next.js 15 this file is `src/middleware.ts`, importing from `@comvi/next/middleware`.
 
-Run `npm run dev` and open `http://localhost:3000`: the page reads "Hello, Alice!". At `/uk` it
-reads "Привіт, Alice!". English is the default locale, so its URLs have no prefix.
+Run `npm run dev` and open `http://localhost:3000`. On a visit with no saved locale cookie, a
+browser set to English shows "Hello, Alice!", and a browser set to Ukrainian is sent to `/uk`,
+which reads "Привіт, Alice!". English is the default locale, so its URLs have no prefix.
 
 A larger app is in
 [examples/next](https://github.com/comvi-io/comvi-js/tree/main/examples/next).
@@ -359,16 +360,16 @@ number. English has two forms, Ukrainian four. In `src/app/[locale]/page.tsx`,
 
 ## When the app grows
 
-| You want to                                                   | You use                      | Guide                                                                                                                       |
-| ------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Translate the URLs too, `/uk/pro-nas` in place of `/uk/about` | the `pathnames` option       | [Localized pathnames](https://comvi.io/docs/i18n/guides/next-routing#localized-pathnames)                                   |
-| Serve each language on its own domain                         | the `domains` option         | [Domains](https://comvi.io/docs/i18n/guides/next-routing#domains)                                                           |
-| Open the site in the visitor's language                       | the `localeDetection` option | [Choose where the locale comes from](https://comvi.io/docs/i18n/guides/next-routing#choose-where-the-locale-comes-from)     |
-| Help search engines find each language of a page              | `getAlternates()`            | [Canonical and hreflang](https://comvi.io/docs/i18n/guides/next-routing#canonical-and-hreflang)                             |
-| Show a translated "page not found"                            | `global-not-found.tsx`       | [Not-found pages](https://comvi.io/docs/i18n/guides/next-server-client#not-found-pages)                                     |
-| Load the translations from a CDN or from Comvi                | `cdn()`                      | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations)                                              |
-| Translate in a Route Handler or a Server Action               | `getI18n()`                  | [Route Handlers and Server Actions](https://comvi.io/docs/i18n/guides/next-server-client#route-handlers-and-server-actions) |
-| Format numbers, money and dates for the language on screen    | `useFormat()`                | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)                                                 |
+| You want to                                                   | You use                                                                                           | Guide                                                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Translate the URLs too, `/uk/pro-nas` in place of `/uk/about` | the `pathnames` option                                                                            | [Localized pathnames](https://comvi.io/docs/i18n/guides/next-routing#localized-pathnames)                                   |
+| Serve each language on its own domain                         | the `domains` option                                                                              | [Domains](https://comvi.io/docs/i18n/guides/next-routing#domains)                                                           |
+| Open the site in the visitor's language                       | the `localeDetection` option                                                                      | [Choose where the locale comes from](https://comvi.io/docs/i18n/guides/next-routing#choose-where-the-locale-comes-from)     |
+| Help search engines find each language of a page              | `getAlternates()`                                                                                 | [Canonical and hreflang](https://comvi.io/docs/i18n/guides/next-routing#canonical-and-hreflang)                             |
+| Show a translated "page not found"                            | `global-not-found.tsx`                                                                            | [Not-found pages](https://comvi.io/docs/i18n/guides/next-server-client#not-found-pages)                                     |
+| Load the translations from a CDN or from Comvi                | `cdn()`                                                                                           | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations)                                              |
+| Translate in a Route Handler or a Server Action               | `getI18n()`                                                                                       | [Route Handlers and Server Actions](https://comvi.io/docs/i18n/guides/next-server-client#route-handlers-and-server-actions) |
+| Format numbers, money and dates for the language on screen    | `useFormat()` in a Client Component; `formatDate(i18n, …)` and the other formatters on the server | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)                                                 |
 
 ## Read next
 

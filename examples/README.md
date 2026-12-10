@@ -20,9 +20,9 @@ and [SolidStart](https://comvi.io/docs/i18n/guides/solidstart) guides from the d
 | [`nuxt`](./nuxt)       | `@comvi/nuxt`               | server-rendered, then hydrated; locale in the URL (`/uk`) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)    |
 
 In the five client examples the locale lives in memory: `detect()` picks the first one from
-`?lang=`, the `comvi_locale` cookie or the browser's languages, `persist()` writes every switch to
+`?lang=`, the `comvi_locale` cookie, `localStorage` or the browser's languages, `persist()` writes every switch to
 that cookie, and the app renders once `i18n.ready` has the catalogs. In `next` and `nuxt`, `/en`,
-`/uk` and `/de` are three real addresses: the switcher navigates, the HTML that comes back over the
+`/uk`, `/de` and `/ar` are four real addresses: the switcher navigates, the HTML that comes back over the
 wire is already in that language, and every page has a translated `<title>`, a canonical link and
 one hreflang link per locale. Next.js 15.5 may not start in
 StackBlitz WebContainers ([vercel/next.js#84026](https://github.com/vercel/next.js/issues/84026));

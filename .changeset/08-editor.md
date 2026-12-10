@@ -8,7 +8,7 @@
 
 - Remove `@comvi/plugin-in-context-editor` from the app and add `plugins: [devtools()]` to `createI18n()`. Open the editor with the browser extension. No API key goes into the app.
 - `inContextEditor()`, `inContextEditorPlugin()`, the `.use(…)` and npm modes, the production stub, `init()`, `stop()` and the encoder and scanner exports are removed.
-- `@comvi/plugin-in-context-editor/standalone` is `@comvi/editor/standalone.iife.js`, which sets `window.ComviInContextEditor` with `activate`, `deactivate`, `isActive` and `version`. `getStatus` and the lifecycle event are gone.
+- `@comvi/plugin-in-context-editor/standalone` is `@comvi/editor/standalone.iife.js`, which sets `window.ComviInContextEditor` with `activate`, `deactivate`, `isActive` and `version`. `getStatus` is gone; `activate()` and `deactivate()` still dispatch the `comvi-in-context-editor:lifecycle` event on `window`.
 - The `collectContext` and `screenGroupResolver` options are removed. The editor collects no usage context.
 - The editor needs `devtools()` of `@comvi/core` 0.8 and extension 0.8.0 or later, which speaks protocol 2.
 

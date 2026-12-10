@@ -32,9 +32,10 @@ import { createI18n, devtools } from "@comvi/vue";
 export const i18n = createI18n({ locale: "en", plugins: [devtools()] });
 ```
 
-`@comvi/react`, `@comvi/svelte` and `@comvi/solid` export `devtools` the same way. In Next.js pass it
-to `<I18nClientOptions plugins>`; in Nuxt import it from `@comvi/nuxt/i18n` and put it in the
-`plugins` that `defineI18nOptions()` returns.
+`@comvi/react`, `@comvi/svelte` and `@comvi/solid` export `devtools` the same way, and `@comvi/core/devtools`
+without a framework. In Next.js pass it to `<I18nClientOptions plugins>` from a `'use client'` module; in
+Nuxt import it from `@comvi/nuxt/i18n` and put it in the `plugins` that the factory of
+`defineI18nOptions()` returns.
 
 Then, in a Chromium browser:
 

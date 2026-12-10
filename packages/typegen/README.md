@@ -96,13 +96,15 @@ run is reported through `onMessage` once per broken state, and the file stays as
   directory that cannot be watched stop the first for good and free the file the same way; a
   platform answer that arrives after `close()` is dropped, never written.
 
-## For the Next and Nuxt wrappers
+## For the Next.js wrapper
 
 - Development: `watch()` once per process; keep the `Watcher` on `globalThis` so a reloaded
   config reuses it instead of opening another, and `close()` it when the server stops.
 - Production build: `await generate()` once; `types: { check: true }` → `generate({ check: true })`
   and fail the build on `stale`.
 - Both run where the config is loaded, not in the bundler, so webpack and Turbopack get the same.
+- The Nuxt module calls the same `watch()` and `generate()` from Nuxt's hooks; it has no `check`
+  option and keeps no `Watcher` on `globalThis`.
 
 ## The pieces
 

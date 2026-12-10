@@ -228,13 +228,13 @@ Numbers, date ranges, relative time and lists are in
 
 ## When the app grows
 
-| You want to                                                   | You use                                | Guide                                                                          |
-| ------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
-| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
-| Download a language's messages only when a visitor needs them | a `loader` function                    | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
-| Show English text when a translation is missing               | the `fallbackLocale` option            | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
-| Put a link or bold text inside a translated sentence          | tag handlers passed to `t()`           | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
-| Render on the server                                          | `handover()`                           | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| You want to                                                   | You use                                               | Guide                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | `detect()` and `persist()` from `@comvi/core/plugins` | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                                   | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option                           | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Put a link or bold text inside a translated sentence          | tag handlers passed to `t()`                          | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
+| Render on the server                                          | `handover()` from `@comvi/core/ssr`                   | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 
 ## Read next
 

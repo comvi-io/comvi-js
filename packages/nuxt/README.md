@@ -49,6 +49,8 @@ no service is needed.
 npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 22 or newer
 ```
 
+On Nuxt 4.0.0, override `nitropack` to `2.12.9`.
+
 ## Quick start
 
 In a Nuxt app (for example one made with `npm create nuxt@latest`), add the module and list the

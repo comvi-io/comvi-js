@@ -141,7 +141,7 @@ export default defineConfig({
 
 | Option         | Default                            | What it sets                                                                  |
 | -------------- | ---------------------------------- | ----------------------------------------------------------------------------- |
-| `from`         | required                           | The folder of catalogs.                                                       |
+| `from`         | required                           | The folder of catalogs, or a schema file such as `.comvi/schema.json`.        |
 | `sourceLocale` | the only language                  | The language the types come from. Required when the folder has more than one. |
 | `out`          | `'./src/types/i18n.d.ts'`          | Where the file is written.                                                    |
 | `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder. `en.json` at its top level is read as well.         |

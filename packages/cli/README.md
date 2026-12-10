@@ -129,15 +129,15 @@ npx comvi pull   # the project's translations come back into src/locales
 
 ## Commands
 
-| Command                       | What it does                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.            |
-| `comvi typegen`               | Writes the same types from the Comvi project.                                 |
-| `comvi check`                 | Compares local catalogs with the source language, offline.                    |
-| `comvi init`                  | Writes `.comvirc.json`, the settings of the commands below.                   |
-| `comvi pull`                  | Downloads the project's translations into local JSON files.                   |
-| `comvi push`                  | Uploads local JSON files to the project.                                      |
-| `comvi translate`             | Machine-translates the values the project is missing and writes them locally. |
+| Command                       | What it does                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.                                                               |
+| `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
+| `comvi check`                 | Compares local catalogs with the source language, offline.                                                                       |
+| `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
+| `comvi pull`                  | Downloads the project's translations into local JSON files.                                                                      |
+| `comvi push`                  | Uploads local JSON files to the project.                                                                                         |
+| `comvi translate`             | Pushes the local files first (unless `--no-push`), machine-translates the values the project is missing and writes them locally. |
 
 ## When you need more
 
