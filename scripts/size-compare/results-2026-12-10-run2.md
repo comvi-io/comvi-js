@@ -1,4 +1,4 @@
-<!-- node v24.22.1 | esbuild 0.28.2 | darwin arm64 | load 8.11 6.39 5.78 | measured 2026-12-10 -->
+<!-- node v24.22.1 | esbuild 0.28.2 | darwin arm64 | load 3.15 5.89 7.55 | measured 2026-12-10 -->
 
 node v24.22.1, esbuild 0.28.2, gzip level 9, measured 2026-12-10.
 
@@ -21,8 +21,8 @@ node v24.22.1, esbuild 0.28.2, gzip level 9, measured 2026-12-10.
 | vue | vue-i18n (lean flags, precompiled message function, compiler dropped) | 40,955 | 15,569 | @intlify/shared@11.4.25, @intlify/message-compiler@11.4.25, @intlify/core-base@11.4.25, @vue/devtools-api@6.6.4, vue-i18n@11.4.25 |
 | svelte | @comvi/svelte, ICU plural text | 15,542 | 7,254 | @comvi/core@0.8.0-rc.4, esm-env@1.2.2, @comvi/svelte@0.8.0-rc.4 |
 | svelte | svelte-i18n | 50,895 | 15,296 | deepmerge@4.3.1, tslib@2.8.1, @formatjs/fast-memoize@2.2.7, @formatjs/icu-messageformat-parser@2.11.4, @formatjs/icu-skeleton-parser@1.8.16, intl-messageformat@10.7.18, svelte-i18n@4.0.1 |
-| next-client | @comvi/next client graph (boundary + I18nClientOptions + useI18n), ICU plural | 15,499 | 7,352 | @comvi/next@0.8.0-rc.4, @comvi/core@0.8.0-rc.4, @comvi/react@0.8.0-rc.4 |
-| next-client | next-intl (client) | 42,688 | 13,060 | @formatjs/fast-memoize@3.1.8, use-intl@4.15.1, @formatjs/icu-skeleton-parser@2.1.13, @formatjs/icu-messageformat-parser@3.5.23, intl-messageformat@12.2.1, next-intl@4.16.3 |
+| next-client | @comvi/next client graph (boundary + I18nClientOptions + useI18n), renders an ICU plural | 15,573 | 7,396 | @comvi/next@0.8.0-rc.4, @comvi/core@0.8.0-rc.4, @comvi/react@0.8.0-rc.4 |
+| next-client | next-intl client (NextIntlClientProvider + useTranslations), renders the same ICU plural | 42,949 | 13,184 | @formatjs/fast-memoize@3.1.8, use-intl@4.15.1, @formatjs/icu-skeleton-parser@2.1.13, @formatjs/icu-messageformat-parser@3.5.23, intl-messageformat@12.2.1, next-intl@4.16.3 |
 | comvi-only | @comvi/next server, createGetI18n + handover (fw-next-server-default-loader) | 13,812 | 6,638 | @comvi/next@0.8.0-rc.4, @comvi/core@0.8.0-rc.4, @comvi/react@0.8.0-rc.4, server-only@0.0.1 |
 | comvi-only | @comvi/next/middleware (fw-next-middleware-edge) | 14,713 | 6,097 | @comvi/next@0.8.0-rc.4, @comvi/core@0.8.0-rc.4, @comvi/react@0.8.0-rc.4, server-only@0.0.1 |
 | comvi-only | @comvi/nuxt client graph (fw-nuxt-client) | 36,032 | 15,366 | @comvi/core@0.8.0-rc.4, @comvi/vue@0.8.0-rc.4, @comvi/nuxt@0.8.0-rc.4 |

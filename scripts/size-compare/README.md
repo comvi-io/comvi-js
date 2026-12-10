@@ -147,8 +147,8 @@ the resolved version, so a figure can be traced to what it contains.
 
 Each library fixture is the smallest app that does the same job: one message with one parameter,
 one `t()` call, plus whatever the library needs to make that call. The exceptions are named in the
-results table: `use-intl (react)` and `next-intl (client)` are retention fixtures that import the
-provider and the hook and reference them, with no message of their own, because those entries are
+results table: `use-intl (react)` is a retention fixture that imports the
+provider and the hook and references them, with no message of its own, because that entry is
 the framework glue and a `t()` call there would not change what the bundler keeps; the Comvi-only
 rows reuse the size gate's fixtures as they are (the middleware and Nuxt client fixtures retain
 exports rather than call `t()`).
@@ -175,9 +175,11 @@ exports rather than call `t()`).
   subtract. On the other side it is still `i18next` + `i18next-icu` minus the same plural text on
   bare `i18next`. `intl-messageformat` alone is listed as a fact about that package and carries no
   ratio, because Comvi has no standalone equivalent to put next to it.
-- The Next client row does more than the `next-intl` row: it is the whole 0.8 client graph (the
-  boundary with the routing context and the handover, `<I18nClientOptions>`, a `t()` call), while
-  `next-intl (client)` is a retention fixture of the provider and the hook.
+- The two Next client rows do the same job since 2026-12-10: each renders the same ICU plural
+  message through its client provider and hook with `react-dom/server` (external on both sides),
+  and `check-next-render.mjs` runs both bundles and prints `<p>2 items</p>` for each
+  (`next-render-check-2026-12-10.log`). The Comvi row gets the catalog the server would hand
+  over; no locale routing is in either row.
 - `vue-i18n` is measured twice, with the feature flags a production Vite build would set
   (`__VUE_I18N_FULL_INSTALL__`, `__VUE_I18N_LEGACY_API__`, `__INTLIFY_PROD_DEVTOOLS__`,
   `__VUE_PROD_DEVTOOLS__` all `false`): once with the runtime message compiler kept, which is what
@@ -375,19 +377,20 @@ the rows here feed the size block on comvi.io/i18n.
 | vue, plural engine on both sides                                             |               `@comvi/vue` 6,300 |                 `vue-i18n` 11.4.25, runtime compiler kept 20,561 |  3.3× |
 | vue, plural engine on both sides                                             |                            6,300 | `vue-i18n` 11.4.25, precompiled message, compiler dropped 15,569 |  2.5× |
 | svelte, ICU plural on both sides                                             |            `@comvi/svelte` 7,254 |                                       `svelte-i18n` 4.0.1 15,296 |  2.1× |
-| next client, ICU on both sides                                               | `@comvi/next` client graph 7,352 |                                 `next-intl` 4.16.3 client 13,060 |  1.8× |
+| next client, ICU on both sides                                               | `@comvi/next` client graph 7,396 |                                 `next-intl` 4.16.3 client 13,184 |  1.8× |
 
-Every competitor row reproduces the 2026-12-05 run to the byte; only the Comvi rows moved, with the
-0.8 code between the pre-publish tarballs and rc.4.
+Every competitor row except `next-intl` (whose fixture changed, see the caveats) reproduces the
+2026-12-05 run to the byte; the Comvi rows moved with the 0.8 code between the pre-publish
+tarballs and rc.4, and the Next row also with its fixture.
 
-Comvi is smaller in every pair. The closest is the Next client row, 1.8×, where the Comvi row is
-the whole 0.8 client graph and the `next-intl` row a retention fixture (see the caveats).
+Comvi is smaller in every pair. The closest is the Next client row, 1.8×, where both rows render
+the same ICU plural (see the caveats).
 
 Against 0.6.0 (2026-10-20) the Comvi rows are not comparable one to one, because the fixtures
 changed with the API: every 0.8 row carries ICU, where the 0.6 rows chose. On the other side every
 competitor moved by its own version bump (control above): `i18next` 14,070 → 16,451
-(26.4.4 → 27.2.11), `vue-i18n` 18,693 → 20,561 and 13,764 → 15,569 (11.4.14 → 11.4.25),
-`next-intl` 12,512 → 13,060.
+(26.4.4 → 27.2.11), `vue-i18n` 18,693 → 20,561 and 13,764 → 15,569 (11.4.14 → 11.4.25). The
+`next-intl` row is not comparable with 0.6's: its fixture now renders a message.
 
 ### Comvi-only rows, `@comvi/*@0.8.0-rc.4` from npm, min+gz bytes
 

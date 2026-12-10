@@ -2,9 +2,9 @@
   "measuredAt": "2026-12-10",
   "node": "v24.22.1",
   "loadAverage": [
-    8.1142578125,
-    6.388671875,
-    5.78271484375
+    3.1484375,
+    5.89013671875,
+    7.552734375
   ],
   "esbuild": "0.28.2",
   "conditions": [
@@ -516,7 +516,7 @@
     },
     {
       "group": "next-client",
-      "name": "@comvi/next client graph (boundary + I18nClientOptions + useI18n), ICU plural",
+      "name": "@comvi/next client graph (boundary + I18nClientOptions + useI18n), renders an ICU plural",
       "fixture": "comvi-next-client.ts",
       "external": [
         "next",
@@ -533,8 +533,8 @@
         "module",
         "browser"
       ],
-      "minBytes": 15499,
-      "gzipBytes": 7352,
+      "minBytes": 15573,
+      "gzipBytes": 7396,
       "packages": [
         "@comvi/core",
         "@comvi/next",
@@ -548,7 +548,7 @@
     },
     {
       "group": "next-client",
-      "name": "next-intl (client)",
+      "name": "next-intl client (NextIntlClientProvider + useTranslations), renders the same ICU plural",
       "fixture": "next-intl-client.ts",
       "external": [
         "next",
@@ -565,8 +565,8 @@
         "module",
         "browser"
       ],
-      "minBytes": 42688,
-      "gzipBytes": 13060,
+      "minBytes": 42949,
+      "gzipBytes": 13184,
       "packages": [
         "@formatjs/fast-memoize",
         "@formatjs/icu-messageformat-parser",

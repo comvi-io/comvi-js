@@ -78,12 +78,18 @@ const rows = [
   ["svelte", "svelte-i18n", "svelte-i18n.ts", SVELTE, {}],
   [
     "next-client",
-    "@comvi/next client graph (boundary + I18nClientOptions + useI18n), ICU plural",
+    "@comvi/next client graph (boundary + I18nClientOptions + useI18n), renders an ICU plural",
     "comvi-next-client.ts",
     NEXT,
     {},
   ],
-  ["next-client", "next-intl (client)", "next-intl-client.ts", NEXT, {}],
+  [
+    "next-client",
+    "next-intl client (NextIntlClientProvider + useTranslations), renders the same ICU plural",
+    "next-intl-client.ts",
+    NEXT,
+    {},
+  ],
   // Comvi-only rows that mirror the size gate's fixtures, externals, defines and conditions, so
   // every Comvi figure a page cites comes from the release tarballs through this one configuration.
   [
