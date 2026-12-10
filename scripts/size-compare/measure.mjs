@@ -8,7 +8,17 @@ const CONDITIONS = ["production", "import", "module", "browser"];
 const REACT = ["react", "react/*", "react-dom", "react-dom/*"];
 const NEXT = ["next", "next/*", ...REACT];
 const VUE = ["vue"];
-const NUXT_EXT = ["#app", "#build/*", "#imports", "vue", "vue-router", "h3"];
+const SVELTE = ["svelte", "svelte/*"];
+const NUXT_EXT = [
+  "#app",
+  "#build/*",
+  "#comvi/*",
+  "#imports",
+  "#components",
+  "vue",
+  "vue-router",
+  "h3",
+];
 const NUXT_DEFINE = {
   "import.meta.server": "false",
   "import.meta.client": "true",
@@ -20,19 +30,19 @@ const VUE_I18N_LEAN = {
   __INTLIFY_PROD_DEVTOOLS__: "false",
   __VUE_PROD_DEVTOOLS__: "false",
 };
+// The Next server and middleware graphs resolve `@comvi/next` under `react-server`, as Next's
+// server and middleware layers do (the size gate's rows carry the same conditions).
+const REACT_SERVER = ["react-server", ...CONDITIONS];
 
+// 0.8 has one package per framework and ICU in the core's base: every Comvi row below carries
+// the ICU plural engine, and the Comvi rows that sit next to a library with a plural engine
+// render the same ICU plural text. Rows of 0.6 that have no 0.8 counterpart were dropped
+// (README, "What changed from the 0.6 harness").
 const rows = [
-  // group, name, fixture, external, define
-  ["core", "@comvi/core", "comvi-core.ts", [], {}],
+  // group, name, fixture, external, define, conditions?
+  ["core", "@comvi/core (ICU in the base), {name} message", "comvi-core.ts", [], {}],
   ["core", "i18next", "i18next-core.ts", [], {}],
-  ["core+icu", "@comvi/core + /icu", "comvi-core-icu.ts", [], {}],
-  [
-    "core+icu",
-    "@comvi/core, same plural text, simple compiler (no ICU)",
-    "comvi-core-plural-text-no-icu.ts",
-    [],
-    {},
-  ],
+  ["core+icu", "@comvi/core, ICU plural text", "comvi-core-plural.ts", [], {}],
   ["core+icu", "i18next + i18next-icu", "i18next-core-icu.ts", [], {}],
   ["core+icu", "i18next, same plural text, no i18next-icu", "i18next-core-plural-text.ts", [], {}],
   ["core+icu", "intl-messageformat alone", "intl-messageformat.ts", [], {}],
@@ -43,11 +53,10 @@ const rows = [
     REACT,
     {},
   ],
-  ["react", "@comvi/react", "comvi-react.ts", REACT, {}],
-  ["react", "@comvi/react + /icu", "comvi-react-icu.ts", REACT, {}],
+  ["react", "@comvi/react, ICU plural text", "comvi-react.ts", REACT, {}],
   ["react", "i18next + react-i18next", "i18next-react.ts", REACT, {}],
   ["react", "use-intl (react)", "use-intl-react.ts", REACT, {}],
-  ["react+icu+loader", "@comvi/react + /icu + cdnLoader", "comvi-react-icu-cdn.ts", REACT, {}],
+  ["react+icu+loader", "@comvi/react + cdn() (root), ICU plural", "comvi-react-cdn.ts", REACT, {}],
   [
     "react+icu+loader",
     "i18next + react-i18next + icu + http-backend",
@@ -55,8 +64,7 @@ const rows = [
     REACT,
     {},
   ],
-  ["vue", "@comvi/vue", "comvi-vue.ts", VUE, {}],
-  ["vue", "@comvi/vue + /icu", "comvi-vue-icu.ts", VUE, {}],
+  ["vue", "@comvi/vue, ICU plural text", "comvi-vue.ts", VUE, {}],
   ["vue", "vue-i18n (lean flags, runtime compiler kept)", "vue-i18n.ts", VUE, VUE_I18N_LEAN],
   [
     "vue",
@@ -65,57 +73,65 @@ const rows = [
     VUE,
     { ...VUE_I18N_LEAN, __INTLIFY_DROP_MESSAGE_COMPILER__: "true" },
   ],
-  ["next-client", "@comvi/next/client", "comvi-next-client.ts", NEXT, {}],
-  ["next-client", "@comvi/next/client + /icu", "comvi-next-client-icu.ts", NEXT, {}],
-  ["next-client", "next-intl (client)", "next-intl-client.ts", NEXT, {}],
-  // Comvi-only rows that mirror the size gate's fixtures and externals exactly, so every Comvi
-  // figure a page cites comes from the published tarballs through this one configuration.
+  // svelte-i18n renders ICU through intl-messageformat, so both rows render the same ICU plural.
+  ["svelte", "@comvi/svelte, ICU plural text", "comvi-svelte.ts", SVELTE, {}],
+  ["svelte", "svelte-i18n", "svelte-i18n.ts", SVELTE, {}],
   [
-    "comvi-only",
-    "@comvi/next root composed (fw-next-root-composed)",
-    "comvi-next-root-composed.ts",
+    "next-client",
+    "@comvi/next client graph (boundary + I18nClientOptions + useI18n), ICU plural",
+    "comvi-next-client.ts",
     NEXT,
     {},
   ],
+  ["next-client", "next-intl (client)", "next-intl-client.ts", NEXT, {}],
+  // Comvi-only rows that mirror the size gate's fixtures, externals, defines and conditions, so
+  // every Comvi figure a page cites comes from the release tarballs through this one configuration.
   [
     "comvi-only",
-    "@comvi/next/server provider (fw-next-server-provider)",
-    "comvi-next-server-provider.ts",
-    [...NEXT, "@comvi/next/config", "*/client/ComviClientProvider.js"],
+    "@comvi/next server, createGetI18n + handover (fw-next-server-default-loader)",
+    "comvi-next-server-default-loader.ts",
+    NEXT,
     {},
+    REACT_SERVER,
   ],
   [
     "comvi-only",
     "@comvi/next/middleware (fw-next-middleware-edge)",
     "comvi-next-middleware-edge.ts",
-    ["next", "next/*"],
-    {},
+    NEXT,
+    { "process.env.NEXT_RUNTIME": '"edge"' },
+    REACT_SERVER,
   ],
   [
     "comvi-only",
-    "@comvi/nuxt client runtime (fw-nuxt-client-default)",
-    "comvi-nuxt-client-default.ts",
+    "@comvi/nuxt client graph (fw-nuxt-client)",
+    "comvi-nuxt-client.ts",
     NUXT_EXT,
     NUXT_DEFINE,
   ],
-  [
-    "comvi-only",
-    "@comvi/nuxt/i18n entry, nothing external (fw-nuxt-i18n)",
-    "comvi-nuxt-i18n.ts",
-    [],
-    {},
-  ],
-  [
-    "comvi-only",
-    "@comvi/nuxt everything composed (fw-nuxt-full-composite)",
-    "comvi-nuxt-full-composite.ts",
-    [...NUXT_EXT, "#comvi/*"],
-    NUXT_DEFINE,
-  ],
+  ["comvi-only", "@comvi/nuxt/i18n, comvi.i18n.ts (fw-nuxt-i18n)", "comvi-nuxt-i18n.ts", [], {}],
 ];
 
+// @comvi/svelte ships its <T> component and its reactive cell as `.svelte` / `.svelte.js` sources
+// that a consumer compiles with their own Svelte plugin; the size gate's svelteComponentPlugin
+// does the same with the same compiler options (client, dev: false). The `svelte` runtime itself
+// stays external on both Svelte rows. No other row has such a file.
+const sveltePlugin = {
+  name: "svelte-component",
+  setup(build) {
+    let compiler;
+    build.onLoad({ filter: /\.svelte(\.js)?$/ }, async (args) => {
+      compiler ??= await import("svelte/compiler");
+      const source = await fs.promises.readFile(args.path, "utf8");
+      const compile = args.path.endsWith(".js") ? compiler.compileModule : compiler.compile;
+      const { js } = compile(source, { filename: args.path, generate: "client", dev: false });
+      return { contents: js.code, loader: "js" };
+    });
+  },
+};
+
 const out = [];
-for (const [group, name, fixture, external, define] of rows) {
+for (const [group, name, fixture, external, define, conditions = CONDITIONS] of rows) {
   const r = await esbuild.build({
     entryPoints: [path.join("fixtures", fixture)],
     bundle: true,
@@ -126,9 +142,10 @@ for (const [group, name, fixture, external, define] of rows) {
     platform: "browser",
     target: "es2020",
     logLevel: "silent",
-    conditions: CONDITIONS,
+    conditions,
     external,
     define: { __DEV__: "false", "process.env.NODE_ENV": JSON.stringify("production"), ...define },
+    plugins: [sveltePlugin],
   });
   const code = r.outputFiles[0].contents;
   const gz = zlib.gzipSync(code, { level: 9 }).byteLength;
@@ -144,6 +161,7 @@ for (const [group, name, fixture, external, define] of rows) {
     fixture,
     external,
     define,
+    conditions,
     minBytes: code.byteLength,
     gzipBytes: gz,
     packages: [...pkgs].sort(),

@@ -5,6 +5,8 @@ export default defineNuxtConfig({
   comvi: {
     defaultLocale: "en",
     locales: ["en"],
+    // Required in 0.8: one time zone for the server render and the browser.
+    timeZone: "UTC",
     messages: {
       en: { greeting: "Hello, {name}!" },
     },
