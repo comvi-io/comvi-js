@@ -439,7 +439,7 @@ test("a row whose note records ceiling = budget declares that ceiling", async ()
   assert.deepEqual(missing, []);
 });
 
-test("readmeSizeFindings: a README's KB figures are its rows' current figures", async () => {
+test("readmeSizeFindings: a README's kB figures are its rows' current figures", async () => {
   const { readmeSizeFindings } = await import("./size-check.mjs");
   const results = [
     { name: "a", gzipBytes: 5398 },
@@ -447,8 +447,8 @@ test("readmeSizeFindings: a README's KB figures are its rows' current figures", 
   ];
   const rows = { "R.md": ["a", "b"], "P.md": ["a"] };
   const files = {
-    "R.md": "badge min%2Bgzip-5.27%20KB and text 5.27 KB, React 5.98 KB",
-    "P.md": "5.27 KB min+gzip",
+    "R.md": "badge min%2Bgzip-5.4%20kB and text 5.4 kB, React 6.1 kB",
+    "P.md": "5.4 kB min+gzip",
   };
   assert.deepEqual(
     readmeSizeFindings(results, (f) => files[f], rows),
@@ -459,17 +459,21 @@ test("readmeSizeFindings: a README's KB figures are its rows' current figures", 
   assert.deepEqual(
     readmeSizeFindings(grown, (f) => files[f], rows),
     [
-      { file: "R.md", figure: "5.27", expected: ["5.37", "5.98"] },
-      { file: "R.md", figure: "5.27", expected: ["5.37", "5.98"] },
-      { file: "R.md", figure: null, expected: ["5.37"] },
-      { file: "P.md", figure: "5.27", expected: ["5.37"] },
-      { file: "P.md", figure: null, expected: ["5.37"] },
+      { file: "R.md", figure: "5.4 kB", expected: ["5.5 kB", "6.1 kB"] },
+      { file: "R.md", figure: "5.4 kB", expected: ["5.5 kB", "6.1 kB"] },
+      { file: "R.md", figure: null, expected: ["5.5 kB"] },
+      { file: "P.md", figure: "5.4 kB", expected: ["5.5 kB"] },
+      { file: "P.md", figure: null, expected: ["5.5 kB"] },
     ],
   );
   // A figure of a row the file does not name is refused, and a missing row is an error.
-  assert.equal(
-    readmeSizeFindings(results, () => "6.50 KB and 5.27 KB", { "P.md": ["a"] }).length,
-    1,
+  assert.equal(readmeSizeFindings(results, () => "6.5 kB and 5.4 kB", { "P.md": ["a"] }).length, 1);
+  // The old unit (KB of 1024 bytes) and a second decimal are refused, though the bytes match.
+  assert.deepEqual(
+    readmeSizeFindings(results, () => "5.4 kB, 5.27 KB, 5.40 kB", { "P.md": ["a"] }).map(
+      (f) => f.figure,
+    ),
+    ["5.27 KB", "5.40 kB"],
   );
   assert.throws(
     () => readmeSizeFindings(results, () => "", { "P.md": ["nope"] }),
@@ -487,6 +491,8 @@ test("README_SIZE_ROWS: the READMEs that print a size are the ones the gate chec
     ...fs.readdirSync(path.join(root, "packages")).map((p) => `packages/${p}/README.md`),
   ]
     .filter((f) => fs.existsSync(path.join(root, f)))
-    .filter((f) => /\d+\.\d\d(?:%20| )KB\b/.test(fs.readFileSync(path.join(root, f), "utf8")));
+    .filter((f) =>
+      /\d+\.\d+(?:%20| )(?:kB|KB)\b/.test(fs.readFileSync(path.join(root, f), "utf8")),
+    );
   assert.deepEqual(printing.sort(), Object.keys(README_SIZE_ROWS).sort());
 });

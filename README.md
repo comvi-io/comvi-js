@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue&label=npm" alt="npm version"></a>
   <a href="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml"><img src="https://github.com/comvi-io/comvi-js/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-5.32%20KB-blue" alt="5.32 KB min+gzip"></a>
+  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://deno.bundlejs.com/badge?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D" alt="Bundle size on bundlejs"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
@@ -132,8 +132,8 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 - **A link or bold text stays inside the sentence.** `<link>terms</link>` in a message renders
   through a component or a function you pass to `<T>`. A `{param}` is always inserted as text,
   never as HTML.
-- **Small:** 5.32 KB min+gzip for the core with plurals, 6.06 KB with React's provider and hook,
-  6.18 KB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
+- **Small:** 5.4 kB min+gzip for the core with plurals, 6.2 kB with React's provider and hook,
+  6.3 kB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
 - **Translations from files, your server or a CDN.** Import the JSON files, or load a language
   only when a visitor needs it.
 - **The server and the browser render the same text**, and the browser does not download again
@@ -153,15 +153,15 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 npm install @comvi/react   # or @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/svelte, @comvi/solid, @comvi/core
 ```
 
-| Framework          | Package                            | Peer dependencies                                 | Guide                                         | Try it                                                                                                                                              |
-| ------------------ | ---------------------------------- | ------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| React              | [`@comvi/react`](packages/react)   | `react` `^18.0.0 \|\| ^19.0.0`                    | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)                                                              |
-| Next.js            | [`@comvi/next`](packages/next)     | `next` `^15.5.29 \|\| ^16.4.5`, `react` `^19.0.0` | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next) (may not start there; [run it locally](examples#run-locally)) |
-| Vue                | [`@comvi/vue`](packages/vue)       | `vue` `^3.5.0`                                    | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)                                                                |
-| Nuxt               | [`@comvi/nuxt`](packages/nuxt)     | `nuxt` `^3.12.3 \|\| ^4.0.0`                      | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)                                                               |
-| Svelte             | [`@comvi/svelte`](packages/svelte) | `svelte` `^5.14.3`                                | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)                                                             |
-| Solid              | [`@comvi/solid`](packages/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)                                                              |
-| Vanilla JavaScript | [`@comvi/core`](packages/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla)                                                            |
+| Framework          | Package                                                        | Peer dependencies                                 | Guide                                         | Try it                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React              | [`@comvi/react`](https://www.npmjs.com/package/@comvi/react)   | `react` `^18.0.0 \|\| ^19.0.0`                    | [React](https://comvi.io/docs/i18n/react)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react)                                                              |
+| Next.js            | [`@comvi/next`](https://www.npmjs.com/package/@comvi/next)     | `next` `^15.5.29 \|\| ^16.4.5`, `react` `^19.0.0` | [Next.js](https://comvi.io/docs/i18n/next)    | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next) (may not start there; [run it locally](examples#run-locally)) |
+| Vue                | [`@comvi/vue`](https://www.npmjs.com/package/@comvi/vue)       | `vue` `^3.5.0`                                    | [Vue](https://comvi.io/docs/i18n/vue)         | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vue)                                                                |
+| Nuxt               | [`@comvi/nuxt`](https://www.npmjs.com/package/@comvi/nuxt)     | `nuxt` `^3.12.3 \|\| ^4.0.0`                      | [Nuxt](https://comvi.io/docs/i18n/nuxt)       | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt)                                                               |
+| Svelte             | [`@comvi/svelte`](https://www.npmjs.com/package/@comvi/svelte) | `svelte` `^5.14.3`                                | [Svelte](https://comvi.io/docs/i18n/svelte)   | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte)                                                             |
+| Solid              | [`@comvi/solid`](https://www.npmjs.com/package/@comvi/solid)   | `solid-js` `^1.8.0`                               | [Solid](https://comvi.io/docs/i18n/solid)     | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid)                                                              |
+| Vanilla JavaScript | [`@comvi/core`](https://www.npmjs.com/package/@comvi/core)     | none                                              | [Vanilla](https://comvi.io/docs/i18n/vanilla) | [StackBlitz](https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla)                                                            |
 
 Each example is the same feature gallery in four languages, one of them right-to-left
 ([examples](examples/README.md)). The packages are ES modules (`@comvi/next/plugin` also ships CommonJS for `next.config.js`) and need Node 22 or later.
@@ -175,11 +175,11 @@ path such as `/de/ueber-uns`. The [Next.js](packages/next/README.md) and
 
 ## Tooling
 
-| Package                                      | What it does                                                                     | Docs                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`@comvi/vite-plugin`](packages/vite-plugin) | Generate the typed-keys declaration from local JSON at dev and build time        | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
-| [`@comvi/cli`](packages/cli)                 | Generate types and check catalogs from the terminal; pull and push translations  | [Comvi CLI](https://comvi.io/docs/cli)                                    |
-| [`@comvi/editor`](packages/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
+| Package                                                                  | What it does                                                                     | Docs                                                                      |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`@comvi/vite-plugin`](https://www.npmjs.com/package/@comvi/vite-plugin) | Generate the typed-keys declaration from local JSON at dev and build time        | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
+| [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli)                 | Generate types and check catalogs from the terminal; pull and push translations  | [Comvi CLI](https://comvi.io/docs/cli)                                    |
+| [`@comvi/editor`](https://www.npmjs.com/package/@comvi/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
 
 ## Limits
 
