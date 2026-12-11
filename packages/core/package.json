@@ -1,6 +1,6 @@
 {
   "name": "@comvi/core",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "Type-safe, framework-agnostic i18n runtime: ICU messages, typed keys from your JSON, CDN loading",
   "license": "MIT",

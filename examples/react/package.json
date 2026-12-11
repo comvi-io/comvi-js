@@ -10,14 +10,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/react": "^0.7.1",
+    "@comvi/react": "^0.8.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router": "^7.18.4"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
-    "@comvi/vite-plugin": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
