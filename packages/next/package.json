@@ -121,7 +121,7 @@
     "@types/react": "^19.3.0",
     "@typescript-eslint/eslint-plugin": "^8.72.0",
     "@typescript-eslint/parser": "^8.72.0",
-    "@vitejs/plugin-react": "^6.1.2",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.0.5",
     "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
@@ -131,8 +131,8 @@
     "prettier": "^3.9.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "~6.0.2",
-    "vite": "^8.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2",
     "vite-plugin-dts": "^5.1.2",
     "vitest": "^5.0.5"
   }

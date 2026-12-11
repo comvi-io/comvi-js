@@ -21,9 +21,9 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.20.5",
     "svelte": "^5.57.2",
-    "svelte-check": "^4.7.7",
+    "svelte-check": "^4.7.9",
     "tailwindcss": "^4.3.3",
-    "typescript": "~6.0.2",
-    "vite": "^8.3.5"
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2"
   }
 }
