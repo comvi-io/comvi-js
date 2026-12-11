@@ -49,8 +49,8 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
-    "commander": "^14.0.3",
-    "eventsource": "^4.1.0"
+    "commander": "^15.1.0",
+    "eventsource": "^5.1.7"
   },
   "devDependencies": {
     "@comvi/test-utils": "workspace:*",
