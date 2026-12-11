@@ -16,7 +16,7 @@
     "@solid-primitives/i18n": "latest",
     "@nuxtjs/i18n": "latest",
     "vue-i18n": "9.14.5",
-    "@intlify/core-base": "9.14.5",
+    "@intlify/core-base": "11.4.22",
     "messageformat": "latest",
     "@messageformat/core": "latest",
     "i18next-icu": "latest",
