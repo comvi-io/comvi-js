@@ -86,7 +86,7 @@
     "@types/node": "^22.20.5",
     "@typescript-eslint/eslint-plugin": "^8.72.0",
     "@typescript-eslint/parser": "^8.72.0",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.6.1",
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
@@ -95,7 +95,7 @@
     "nuxt": "^4.6.2",
     "prettier": "^3.9.10",
     "typescript": "~6.0.2",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0"
   }
