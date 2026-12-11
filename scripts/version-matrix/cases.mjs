@@ -37,6 +37,13 @@ const SVELTEKIT_2 = {
       null,
       2,
     )}\n`,
+    // SvelteKit 2 reads matchers from src/params/<name>.ts; src/params.ts (defineParams) is 3's.
+    "src/params/locale.ts": [
+      'import { locales } from "../lib/locales.ts";',
+      "",
+      "export const match = (param: string) => locales.includes(param);",
+      "",
+    ].join("\n"),
   },
   replace: {
     "vite.config.ts": [
