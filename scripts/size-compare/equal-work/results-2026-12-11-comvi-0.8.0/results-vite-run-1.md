@@ -1,4 +1,4 @@
-Run 1: node v24.22.1, vite@8.4.2, @vitejs/plugin-vue@6.1.1, vue@3.5.47, @comvi/vue@0.8.0, @comvi/core@0.8.0, vue-i18n@11.4.27, petite-vue-i18n@11.4.27, @intlify/core-base@11.4.27, @intlify/unplugin-vue-i18n@11.2.9, @intlify/bundle-utils@11.2.9, gzip level 9, measured 2026-12-11T14:14:15.391Z.
+Run 1: node v24.22.1, vite@8.4.2, @vitejs/plugin-vue@6.1.1, vue@3.5.47, @comvi/vue@0.8.0, @comvi/core@0.8.0, vue-i18n@11.4.27, petite-vue-i18n@11.4.27, @intlify/core-base@11.4.27, @intlify/unplugin-vue-i18n@11.2.9, @intlify/bundle-utils@11.2.9, gzip level 9, measured 2026-12-11T14:22:47.494Z.
 
 | app                  | JS files |   min B | min+gz B | Δ min+gz vs bare | packages                                                                                                                                           |
 | -------------------- | -------: | ------: | -------: | ---------------: | -------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,10 +1,10 @@
 {
   "run": 3,
-  "measuredAt": "2026-12-11T14:14:08.294Z",
+  "measuredAt": "2026-12-11T14:22:39.940Z",
   "node": "v24.22.1",
   "esbuild": "0.28.2",
   "platform": "darwin arm64",
-  "loadAverage": [7.3134765625, 6.931640625, 7.49658203125],
+  "loadAverage": [8.21337890625, 11.14794921875, 9.576171875],
   "TZ": "UTC",
   "conditions": ["production", "import", "module", "browser"],
   "rows": [

@@ -124,6 +124,12 @@ measured table). The cited figure is the median of the three, which here equals 
 - What the formatters add to Comvi is in `PAIRS.md` ("What the formatters add"): about 0.9 kB to
   a framework binding, 0.4 kB to the core alone, where only the two formatters the app calls are
   bundled. `useFormat()` returns all seven, so a binding carries all seven.
+- The `@nuxtjs/i18n` entry chunk is not identical between two separate invocations of
+  `nuxt/run.sh` (each builds in a new temporary directory): on 2026-12-11 two invocations gave
+  the same minified bytes and a different chunk hash, and its gzip figure moved by 1 B (+32,623
+  and +32,624 with `fullInstall: false`). The three builds inside one invocation are
+  byte-identical. The Comvi and bare apps did not move. The cited figures are the committed
+  invocation's.
 - `next-intl` is measured on its client entry only (`NextIntlClientProvider`, `useTranslations`);
   the Comvi side is the client graph of `@comvi/next`. Server rendering and routing are not in
   either figure.

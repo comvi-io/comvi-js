@@ -1,10 +1,10 @@
 node v24.22.1
 npm 11.19.1
 Darwin arm64
-built in /private/tmp/claude-501/s/702030614992/scratchpad//size-compare-nuxt.Jk5HYO (no node_modules in any parent)
+built in /private/tmp/claude-501/s/702030614992/scratchpad//size-compare-nuxt.HaA4xS (no node_modules in any parent)
 
 == bare
-bare@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO/bare
+bare@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.HaA4xS/bare
 +-- nuxt@4.7.1
 | +-- @dxup/nuxt@0.5.11
 | | +-- @dxup/unimport@0.1.2
@@ -1218,7 +1218,7 @@ bare@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO
 
 
 == comvi-nuxt
-comvi-nuxt@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO/comvi-nuxt
+comvi-nuxt@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.HaA4xS/comvi-nuxt
 +-- @comvi/core@0.8.0
 +-- @comvi/nuxt@0.8.0
 | +-- @comvi/core@0.8.0 deduped
@@ -2442,7 +2442,7 @@ comvi-nuxt@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.
 
 
 == comvi-nuxt-format
-comvi-nuxt-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO/comvi-nuxt-format
+comvi-nuxt-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.HaA4xS/comvi-nuxt-format
 +-- @comvi/core@0.8.0
 +-- @comvi/nuxt@0.8.0
 | +-- @comvi/core@0.8.0 deduped
@@ -3666,7 +3666,7 @@ comvi-nuxt-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compar
 
 
 == nuxt-i18n-format
-nuxt-i18n-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO/nuxt-i18n-format
+nuxt-i18n-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.HaA4xS/nuxt-i18n-format
 +-- @nuxtjs/i18n@10.8.0
 | +-- @intlify/core@11.4.29
 | | +-- @intlify/core-base@11.4.29
@@ -5041,7 +5041,7 @@ nuxt-i18n-format@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare
 
 
 == nuxt-i18n-format-lean
-nuxt-i18n-format-lean@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.Jk5HYO/nuxt-i18n-format-lean
+nuxt-i18n-format-lean@ /private/tmp/claude-501/s/702030614992/scratchpad/size-compare-nuxt.HaA4xS/nuxt-i18n-format-lean
 +-- @nuxtjs/i18n@10.8.0
 | +-- @intlify/core@11.4.29
 | | +-- @intlify/core-base@11.4.29

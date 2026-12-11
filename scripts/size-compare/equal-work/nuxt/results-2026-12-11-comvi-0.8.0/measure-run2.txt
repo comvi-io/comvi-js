@@ -1,5 +1,5 @@
-# measure.mjs, run 2, 2026-12-11T14:13:14Z, node v24.22.1, nuxt 4.7.1
-node v24.22.1 | darwin arm64 | load 6.01 6.60 7.42
+# measure.mjs, run 2, 2026-12-11T14:23:52Z, node v24.22.1, nuxt 4.7.1
+node v24.22.1 | darwin arm64 | load 8.01 10.39 9.41
 
 ## All client JS under .output/public/_nuxt/
 
@@ -8,8 +8,8 @@ node v24.22.1 | darwin arm64 | load 6.01 6.60 7.42
 | bare | 4 | 149253 | 57010 | 51580 | +0 | +0 | +0 |
 | comvi-nuxt | 4 | 192370 | 72347 | 64711 | +43117 | +15337 | +13131 |
 | comvi-nuxt-format | 4 | 194429 | 73195 | 65474 | +45176 | +16185 | +13894 |
-| nuxt-i18n-format | 5 | 249889 | 90619 | 80219 | +100636 | +33609 | +28639 |
-| nuxt-i18n-format-lean | 5 | 246979 | 89633 | 79351 | +97726 | +32623 | +27771 |
+| nuxt-i18n-format | 5 | 249889 | 90620 | 80190 | +100636 | +33610 | +28610 |
+| nuxt-i18n-format-lean | 5 | 246979 | 89634 | 79425 | +97726 | +32624 | +27845 |
 
 ## Entry-file bytes only; excludes other chunks and prefetch
 
@@ -18,8 +18,8 @@ node v24.22.1 | darwin arm64 | load 6.01 6.60 7.42
 | bare | ChbeeU2_.js | 111546 | 42040 | 38022 | +0 | +0 | +0 |
 | comvi-nuxt | B9rRKt32.js | 185591 | 69359 | 62191 | +74045 | +27319 | +24169 |
 | comvi-nuxt-format | DUtJkRRn.js | 187650 | 70207 | 62954 | +76104 | +28167 | +24932 |
-| nuxt-i18n-format | CALsFweP.js | 242999 | 87509 | 77606 | +131453 | +45469 | +39584 |
-| nuxt-i18n-format-lean | 7QnzT90b.js | 240089 | 86523 | 76738 | +128543 | +44483 | +38716 |
+| nuxt-i18n-format | Bzhqe1lp.js | 242999 | 87510 | 77577 | +131453 | +45470 | +39555 |
+| nuxt-i18n-format-lean | CGs6k2hH.js | 240089 | 86524 | 76812 | +128543 | +44484 | +38790 |
 
 ## bare — chunks (largest first)
 
@@ -52,7 +52,7 @@ node v24.22.1 | darwin arm64 | load 6.01 6.60 7.42
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| CALsFweP.js | 242999 | 87509 | 77606 | intlify, vue-i18n |
+| Bzhqe1lp.js | 242999 | 87510 | 77577 | intlify, vue-i18n |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | Cs79-nwJ.js | 111 | 122 | 93 | — |
@@ -62,7 +62,7 @@ node v24.22.1 | darwin arm64 | load 6.01 6.60 7.42
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| 7QnzT90b.js | 240089 | 86523 | 76738 | intlify, vue-i18n |
+| CGs6k2hH.js | 240089 | 86524 | 76812 | intlify, vue-i18n |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | Cs79-nwJ.js | 111 | 122 | 93 | — |

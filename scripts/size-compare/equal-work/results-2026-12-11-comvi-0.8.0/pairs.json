@@ -267,12 +267,12 @@
       },
       "other": {
         "label": "@nuxtjs/i18n",
-        "bytes": 32623,
-        "runs": [32623, 32623, 32623],
+        "bytes": 32624,
+        "runs": [32624, 32624, 32624],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "nuxt-i18n-format-lean (Δ gzip vs bare)"
       },
-      "ratio": 2.0156,
+      "ratio": 2.0157,
       "ratio1": "2.0"
     },
     {
@@ -288,8 +288,8 @@
       },
       "other": {
         "label": "@nuxtjs/i18n",
-        "bytes": 33609,
-        "runs": [33609, 33609, 33609],
+        "bytes": 33610,
+        "runs": [33610, 33610, 33610],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "nuxt-i18n-format (Δ gzip vs bare)"
       },
