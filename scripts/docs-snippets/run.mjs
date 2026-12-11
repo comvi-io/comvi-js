@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 /**
  * Runner for the docs snippet gate (lot D2a).
  *
@@ -49,9 +51,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { lintDocument } from "./lint.mjs";
-import { loadRepoSurface } from "./surface.mjs";
+import { loadCliSurface, loadRepoSurface } from "./surface.mjs";
 import { createTypecheckContext, typecheckDocument } from "./typecheck.mjs";
 import { sfcCheckDocuments } from "./sfc-check.mjs";
 
@@ -123,8 +124,9 @@ export function collectDocs(dir) {
 }
 
 /**
- * The js-sdk npm surface: every package README, the root README,
- * `examples/README.md`, and the design notes under `docs/design/`.
+ * The js-sdk npm surface: every package README (with the package's REFERENCE.md,
+ * when it has one), the root README, `examples/README.md`, and the design notes
+ * under `docs/design/`.
  *
  * `examples/README.md` is here because it was missing. It is a reader-facing
  * page — the index every example app is reached through — and no gate covered
@@ -146,6 +148,10 @@ export function collectReadmes(root) {
     for (const entry of fs.readdirSync(packagesDir).sort()) {
       const readme = path.join(packagesDir, entry, "README.md");
       if (fs.existsSync(readme)) out.push(readme);
+      // The reference a package README hands to the docs site keeps its fences in the repo
+      // (`packages/next/REFERENCE.md`): moved out of a gated page, it stays gated.
+      const reference = path.join(packagesDir, entry, "REFERENCE.md");
+      if (fs.existsSync(reference)) out.push(reference);
     }
   }
   for (const name of ["README.md", path.join("examples", "README.md")]) {
@@ -215,6 +221,9 @@ export function runGate(options) {
   // `packages/*`. `null` here — no `packages/` tree under `--root`, which is
   // the www case — leaves `banned/unresolved-comvi-import` inert.
   const surface = loadRepoSurface(options.root);
+  // The `comvi` commands and their flags, read from the CLI's source; `null` (no CLI
+  // sources under `--root`) leaves `cli/unknown-flag` inert, as above.
+  const cli = loadCliSurface(options.root) ?? undefined;
   // One read for the whole run, like the surface: the baseline file does not
   // change between two documents of the same run, and `null` becomes `undefined`
   // at the call site so the rule's own "inert without it" contract is the only
@@ -232,6 +241,7 @@ export function runGate(options) {
       sdkVersion: options.sdkVersion,
       surface,
       sizeBaselines,
+      cli,
     });
     findings.push(...result.findings);
     stats.push(result.stats);
@@ -308,25 +318,19 @@ export function formatReport({ files, findings, stats, typeStats = [], sfcStats 
     for (const [rule, count] of [...byRule].sort()) lines.push(`    ${rule}: ${count}`);
   }
 
-  // The divergence baseline D3–D5 is measured against: which pages still call
-  // registerLoader on an instance, and which owe a `.use(` they never write.
-  // Call sites and mentions are counted separately on purpose — a page that only
-  // NAMES registerLoader in a sentence is not a lint failure, but it is still a
-  // page the rewrite has to touch.
+  // Which pages still call or name registerLoader. Call sites and mentions are
+  // counted separately on purpose — a page that only NAMES registerLoader in a
+  // sentence is not a lint failure, but it is still a page the rewrite has to
+  // touch. Every call site is a finding since 0.8 (no chain can clear one).
   const flagged = new Set(
     findings.filter((f) => f.rule === "banned/register-loader-on-instance").map((f) => f.file),
   );
   const callers = stats.filter((stat) => stat.registerLoaderCalls > 0);
   const mentions = stats.filter((stat) => stat.registerLoaderMentions > 0);
-  const missingUse = stats.filter((stat) => stat.classes.includes("framework") && !stat.hasUse);
   if (mentions.length > 0) {
     lines.push(`  pages mentioning registerLoader at all: ${mentions.length}`);
     for (const stat of mentions) {
-      const mark = flagged.has(stat.file)
-        ? "banned"
-        : stat.registerLoaderCalls > 0
-          ? "call site, chain-exempt"
-          : "prose only";
+      const mark = flagged.has(stat.file) ? "banned" : "prose only";
       lines.push(
         `    ${stat.file} — ${stat.registerLoaderCalls} call site(s), ${stat.registerLoaderMentions} mention(s) [${mark}]`,
       );
@@ -334,10 +338,6 @@ export function formatReport({ files, findings, stats, typeStats = [], sfcStats 
     lines.push(
       `  of those, pages with a banned registerLoader call: ${flagged.size} (call sites on ${callers.length} pages)`,
     );
-  }
-  if (missingUse.length > 0) {
-    lines.push(`  framework pages missing .use(installer): ${missingUse.length}`);
-    for (const stat of missingUse) lines.push(`    ${stat.file}`);
   }
 
   if (typeStats.length > 0 || sfcStats.length > 0) {
@@ -458,7 +458,7 @@ export function formatReport({ files, findings, stats, typeStats = [], sfcStats 
   return lines.join("\n");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainModule()) {
   let options;
   try {
     options = parseArgs(process.argv.slice(2));
@@ -486,4 +486,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
   else console.log(formatReport(result));
   process.exit(result.findings.some((finding) => !finding.advisory) ? 1 : 0);
+}
+
+/** Started as a script, through a symlinked path too (this module is copied to www: no import). */
+function isMainModule() {
+  try {
+    return (
+      !!process.argv[1] &&
+      realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
 }

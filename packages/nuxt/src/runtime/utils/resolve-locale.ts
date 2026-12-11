@@ -3,7 +3,7 @@
  *
  * This file used to hold nuxt's own copy of the matcher. The copy is why `q=0`
  * was honoured in `@comvi/next` from its first release and ignored here until
- * 0.5: the same twenty lines, maintained twice. The rules now live in ONE
+ * the same twenty lines, maintained twice. The rules now live in ONE
  * place, documented at `resolveAcceptLanguage` in
  * `packages/locale-routing/src/index.ts`, and both frameworks answer
  * identically — pinned by the shared input table in

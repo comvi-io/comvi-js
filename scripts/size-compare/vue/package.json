@@ -1,0 +1,18 @@
+{
+  "name": "@comvi-internal/size-compare-vue",
+  "private": true,
+  "type": "module",
+  "description": "@comvi/vue vs vue-i18n and petite-vue-i18n: esbuild fixtures and Vite app builds that print the same text. Run ./run.sh [comvi-version].",
+  "dependencies": {
+    "@comvi/core": "0.8.0-rc.4",
+    "@comvi/vue": "0.8.0-rc.4",
+    "@intlify/message-compiler": "11.4.27",
+    "@intlify/unplugin-vue-i18n": "11.2.9",
+    "@vitejs/plugin-vue": "6.1.1",
+    "esbuild": "0.28.2",
+    "petite-vue-i18n": "11.4.27",
+    "vite": "8.4.2",
+    "vue": "3.5.47",
+    "vue-i18n": "11.4.27"
+  }
+}

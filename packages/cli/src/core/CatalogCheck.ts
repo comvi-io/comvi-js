@@ -1,4 +1,4 @@
-import { scanMessageShape, type MessageShape } from "@comvi/typegen";
+import { readMessage, reservedReason } from "@comvi/typegen";
 import { DEFAULT_NAMESPACE } from "../defaults";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
 import type { TranslationData } from "../types";
@@ -59,9 +59,28 @@ export interface CatalogCheckTagsFinding {
   target: string[];
 }
 
-export interface CatalogCheckUnbalancedTagsFinding {
+export interface CatalogCheckSyntaxFinding {
   key: string;
+  /** Why `@comvi/core` cannot compile the message (it renders the key instead). */
+  message: string;
+}
+
+export interface CatalogCheckUnclosedTagFinding {
+  key: string;
+  /** Each opening tag never closed, by name, once per occurrence, in message order. */
   tags: string[];
+}
+
+export interface CatalogCheckReservedFinding {
+  key: string;
+  /** Each param or tag name of the message that is reserved, once, sorted. */
+  names: string[];
+}
+
+export interface CatalogCheckTagParamFinding {
+  key: string;
+  /** Each name the message uses both as a `{param}` and as a `<tag>`, once, sorted. */
+  names: string[];
 }
 
 export interface CatalogCheckUnsupportedIcuFinding {
@@ -76,10 +95,22 @@ export interface CatalogCheckSourceReport {
   emptySource: string[];
   /** The source's own plural groups, judged against the source locale's rules. */
   plural: CatalogCheckPluralFinding[];
-  /** Warning: tag markup core renders as literal text. */
-  unbalancedTags: CatalogCheckUnbalancedTagsFinding[];
+  /**
+   * Error: a message `@comvi/core` cannot compile — an unclosed `{`, a closing tag that
+   * closes nothing, a select without `other` — so it renders the key.
+   */
+  syntax: CatalogCheckSyntaxFinding[];
+  /**
+   * Warning: an opening tag that is never closed. Core renders it as its own text (the
+   * message is valid and its types accept it); most likely a typo, `<br>` for `<br/>`.
+   */
+  unclosedTag: CatalogCheckUnclosedTagFinding[];
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
+  /** Error: a param or tag with a reserved name ({@link CatalogCheckLocaleReport.reserved}). */
+  reserved: CatalogCheckReservedFinding[];
+  /** Error: a name that is both a param and a tag ({@link CatalogCheckLocaleReport.tagParam}). */
+  tagParam: CatalogCheckTagParamFinding[];
   /** `Intl` does not know the source locale: only `other` was checked. */
   localeUnknown: boolean;
 }
@@ -99,10 +130,23 @@ export interface CatalogCheckLocaleReport {
   select: CatalogCheckSelectFinding[];
   /** Error: the source uses tags and the target's tag names differ. */
   tags: CatalogCheckTagsFinding[];
-  /** Warning: tag markup core renders as literal text. */
-  unbalancedTags: CatalogCheckUnbalancedTagsFinding[];
+  /** Error: a message `@comvi/core` cannot compile, so it renders the key. */
+  syntax: CatalogCheckSyntaxFinding[];
+  /** Warning: an opening tag that is never closed; core renders it as text. */
+  unclosedTag: CatalogCheckUnclosedTagFinding[];
   /** Error: an argument type `@comvi/core` does not compile. */
   unsupportedIcu: CatalogCheckUnsupportedIcuFinding[];
+  /**
+   * Error: a param or tag with a reserved name (`ns`, `locale`, `markers`,
+   * `default`, `i18nKey`, `components`, `key`, …), the list the type generator refuses. Each
+   * message of the locale is judged on its own, a key the source lacks included.
+   */
+  reserved: CatalogCheckReservedFinding[];
+  /**
+   * Error: a name the message uses both as a `{param}` and as a `<tag>` (`{n} <n>more</n>`):
+   * the type generator refuses it, one value cannot be a value and a tag handler.
+   */
+  tagParam: CatalogCheckTagParamFinding[];
   /** Warning (opt-in): the target message equals the source message. */
   identical: string[];
   /** `Intl` does not know the locale: only `other` and exact selectors were checked. */
@@ -118,8 +162,11 @@ export interface CatalogCheckSummary {
   plural: number;
   select: number;
   tags: number;
-  unbalancedTags: number;
+  syntax: number;
+  unclosedTag: number;
   unsupportedIcu: number;
+  reserved: number;
+  tagParam: number;
   identical: number;
 }
 
@@ -132,6 +179,64 @@ export interface CatalogCheckReport {
   errors: number;
   warnings: number;
   ok: boolean;
+}
+
+/** One message as `@comvi/core` reads it, in the terms the rules compare. */
+interface Shape {
+  params: string[];
+  tags: string[];
+  /** `select` argument → its selectors, merged over every use of the name. */
+  selects: Record<string, string[]>;
+  /** Every plural and selectordinal argument as written, one entry per use. */
+  plurals: { argument: string; type: PluralRuleType; selectors: string[]; offset?: number }[];
+  /** Opening tags never closed, which core renders as text. */
+  unclosed: string[];
+  /** The argument type core refuses. */
+  unsupported?: string;
+  /** Any other reason core refuses the message (a plural without `other` is a plural finding). */
+  syntax?: string;
+  /** Core stops reading at a refusal: what follows it is unknown, so nothing is compared. */
+  broken: boolean;
+}
+
+/**
+ * Reads `text` with `@comvi/core`'s own scanner (through `@comvi/typegen`'s reader), the
+ * grammar that renders it and that the generated types come from.
+ */
+function shapeOf(text: string): Shape {
+  const read = readMessage(text);
+  const selects = emptyDictionary<string[]>();
+  const plurals: Shape["plurals"] = [];
+  for (const choice of read.choices) {
+    if (choice.kind === "select") {
+      const merged = (selects[choice.name] ??= []);
+      for (const selector of choice.selectors)
+        if (!merged.includes(selector)) merged.push(selector);
+    } else {
+      plurals.push({
+        argument: choice.name,
+        type: choice.kind === "selectordinal" ? "ordinal" : "cardinal",
+        selectors: choice.selectors,
+        offset: choice.offset,
+      });
+    }
+  }
+  const shape: Shape = {
+    params: read.params.map((param) => param.name),
+    tags: [...read.tags].sort(),
+    selects,
+    plurals: plurals.sort((a, b) => a.argument.localeCompare(b.argument)),
+    broken: read.error !== undefined,
+    unclosed: read.unclosed,
+  };
+  if (read.unsupported !== undefined) shape.unsupported = read.unsupported;
+  else if (read.error !== undefined) {
+    // A plural or selectordinal without `other` is reported by the plural rule.
+    const pluralWithoutOther = plurals.some((p) => !p.selectors.includes("other"));
+    if (!(pluralWithoutOther && /needs an `other` branch$/.test(read.error)))
+      shape.syntax = read.error;
+  }
+  return shape;
 }
 
 function isBlank(value: string | undefined): boolean {
@@ -172,17 +277,50 @@ function intlPluralCategories(): (locale: string, type: PluralRuleType) => strin
   };
 }
 
+/** Numbers probed for {@link selectsOnly}: ±0…200, with one and two fraction digits, and two large. */
+const PROBES = Array.from({ length: 201 }, (_, i) => [i, -i, i + 0.5, -i - 0.5, i + 0.25]).flat();
+PROBES.push(1e3, 1e6);
+const onlyCache = new Map<string, boolean>();
+
+/**
+ * Whether `category` of `locale`'s `Intl` rules selects `n` and no other probed number, so an
+ * exact selector `=n` renders every count of the category. False where `Intl` does not know the
+ * locale.
+ */
+function selectsOnly(locale: string, type: PluralRuleType, category: string, n: number): boolean {
+  const id = `${locale}\u0000${type}\u0000${category}\u0000${n}`;
+  let only = onlyCache.get(id);
+  if (only === undefined) {
+    only = false;
+    try {
+      const tag = locale.replace(/_/g, "-");
+      if (Intl.PluralRules.supportedLocalesOf(tag).length > 0) {
+        const rules = new Intl.PluralRules(tag, { type });
+        only =
+          rules.select(n) === category &&
+          PROBES.every((x) => x === n || rules.select(x) !== category);
+      }
+    } catch {
+      // A tag `Intl` cannot parse is a locale it does not know.
+    }
+    onlyCache.set(id, only);
+  }
+  return only;
+}
+
 /**
  * Offline validation of local catalogs against the source locale: what is
  * missing, stale or empty, and whether each translation asks for the same
  * parameters, plural and select branches and tags as its source. Messages are
- * read with the scanner `@comvi/vite-plugin` generates types from, so `check`
- * and the generated types agree about every message.
+ * read with `@comvi/core`'s own scanner, the one the generated types come from,
+ * so `check`, the types and the rendered message agree about every message.
  */
 export class CatalogCheck {
   static run(options: CatalogCheckOptions): CatalogCheckReport {
     const { translations, source, identical = false, strict = false } = options;
     const pluralCategories = options.pluralCategories ?? intlPluralCategories();
+    // Injected rules name categories, not the numbers they select: no `=N` stands for one.
+    const only = options.pluralCategories ? () => false : selectsOnly;
     const namespaces = sorted(options.namespaces);
     const targets = sorted(options.targets).filter((target) => target !== source);
 
@@ -196,11 +334,14 @@ export class CatalogCheck {
       locale: source,
       emptySource: [],
       plural: [],
-      unbalancedTags: [],
+      syntax: [],
+      unclosedTag: [],
       unsupportedIcu: [],
+      reserved: [],
+      tagParam: [],
       localeUnknown: pluralCategories(source, "cardinal") === undefined,
     };
-    const sourceShapes = new Map<string, MessageShape>();
+    const sourceShapes = new Map<string, Shape>();
     let keys = 0;
     for (const namespace of namespaces) {
       const catalog = sourceCatalog(namespace);
@@ -211,18 +352,22 @@ export class CatalogCheck {
           sourceReport.emptySource.push(id);
           continue;
         }
-        const shape = scanMessageShape(catalog[key]);
+        const shape = shapeOf(catalog[key]);
         sourceShapes.set(`${namespace}\u0000${key}`, shape);
         if (shape.unsupported !== undefined) {
           sourceReport.unsupportedIcu.push({ key: id, argumentType: shape.unsupported });
         } else {
           sourceReport.plural.push(
-            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories),
+            ...judgePlurals(id, shape, source, sourceReport.localeUnknown, pluralCategories, only),
           );
         }
-        if (shape.unbalancedTags.length > 0) {
-          sourceReport.unbalancedTags.push({ key: id, tags: shape.unbalancedTags });
+        if (shape.syntax !== undefined) {
+          sourceReport.syntax.push({ key: id, message: shape.syntax });
         }
+        if (shape.unclosed.length > 0) {
+          sourceReport.unclosedTag.push({ key: id, tags: shape.unclosed });
+        }
+        judgeNames(id, shape, sourceReport);
       }
     }
 
@@ -234,12 +379,20 @@ export class CatalogCheck {
       plural: sourceReport.plural.length,
       select: 0,
       tags: 0,
-      unbalancedTags: sourceReport.unbalancedTags.length,
+      syntax: sourceReport.syntax.length,
+      unclosedTag: sourceReport.unclosedTag.length,
       unsupportedIcu: sourceReport.unsupportedIcu.length,
+      reserved: sourceReport.reserved.length,
+      tagParam: sourceReport.tagParam.length,
       identical: 0,
     };
-    let errors = sourceReport.emptySource.length + sourceReport.unsupportedIcu.length;
-    let warnings = sourceReport.unbalancedTags.length;
+    let errors =
+      sourceReport.emptySource.length +
+      sourceReport.unsupportedIcu.length +
+      sourceReport.syntax.length +
+      sourceReport.reserved.length +
+      sourceReport.tagParam.length;
+    let warnings = sourceReport.unclosedTag.length;
     for (const plural of sourceReport.plural) {
       if (plural.problem === "missing-category") warnings++;
       else errors++;
@@ -255,8 +408,11 @@ export class CatalogCheck {
         plural: [],
         select: [],
         tags: [],
-        unbalancedTags: [],
+        syntax: [],
+        unclosedTag: [],
         unsupportedIcu: [],
+        reserved: [],
+        tagParam: [],
         identical: [],
         localeUnknown: pluralCategories(target, "cardinal") === undefined,
       };
@@ -265,8 +421,16 @@ export class CatalogCheck {
         const sourceMessages = sourceCatalog(namespace);
         const targetMessages = translations[target]?.[namespace] ?? {};
 
+        // Each target message is scanned once, here.
+        const targetShapes = new Map<string, Shape>();
         for (const key of Object.keys(targetMessages).sort()) {
           if (!hasOwnKey(sourceMessages, key)) report.stale.push(label(namespace, key));
+          // Every message the locale has, a key the source lacks included: the names a
+          // translator wrote are judged where they were written.
+          if (isBlank(targetMessages[key])) continue;
+          const shape = shapeOf(targetMessages[key]);
+          targetShapes.set(key, shape);
+          judgeNames(label(namespace, key), shape, report);
         }
 
         for (const key of Object.keys(sourceMessages).sort()) {
@@ -281,8 +445,9 @@ export class CatalogCheck {
             continue;
           }
 
-          compareMessages(id, sourceShape, scanMessageShape(targetValue!), target, report, {
+          compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
+            only,
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -298,8 +463,11 @@ export class CatalogCheck {
         report.params.length +
         report.select.length +
         report.tags.length +
-        report.unsupportedIcu.length;
-      warnings += report.stale.length + report.unbalancedTags.length + report.identical.length;
+        report.syntax.length +
+        report.unsupportedIcu.length +
+        report.reserved.length +
+        report.tagParam.length;
+      warnings += report.stale.length + report.unclosedTag.length + report.identical.length;
 
       summary.missing += report.missing.length;
       summary.stale += report.stale.length;
@@ -307,8 +475,11 @@ export class CatalogCheck {
       summary.plural += report.plural.length;
       summary.select += report.select.length;
       summary.tags += report.tags.length;
-      summary.unbalancedTags += report.unbalancedTags.length;
+      summary.syntax += report.syntax.length;
+      summary.unclosedTag += report.unclosedTag.length;
       summary.unsupportedIcu += report.unsupportedIcu.length;
+      summary.reserved += report.reserved.length;
+      summary.tagParam += report.tagParam.length;
       summary.identical += report.identical.length;
       locales[target] = report;
     }
@@ -325,31 +496,92 @@ export class CatalogCheck {
   }
 }
 
+/**
+ * Every message of `translations` that `@comvi/core` renders as its key: what `check` reports
+ * under `syntax`, and a plural or selectordinal without `other` (a `plural` error there). An
+ * argument type core does not compile (`unsupportedIcu`) is not one of them. Locale, namespace
+ * and key sorted.
+ */
+export function syntaxErrors(
+  translations: TranslationData,
+): { locale: string; namespace: string; key: string; message: string }[] {
+  const found = [];
+  for (const locale of sorted(Object.keys(translations)))
+    for (const namespace of sorted(Object.keys(translations[locale])))
+      for (const key of Object.keys(translations[locale][namespace]).sort()) {
+        const value = translations[locale][namespace][key];
+        const shape = isBlank(value) ? undefined : shapeOf(value);
+        const message =
+          shape?.syntax ??
+          (shape?.unsupported === undefined &&
+          shape?.plurals.some((p) => !p.selectors.includes("other"))
+            ? "a plural or selectordinal without `other`"
+            : undefined);
+        if (message !== undefined) found.push({ locale, namespace, key, message });
+      }
+  return found;
+}
+
+/** The names a message may not use: reserved ones, and one both a param and a tag. */
+function judgeNames(
+  key: string,
+  shape: Shape,
+  report: Pick<CatalogCheckLocaleReport, "reserved" | "tagParam">,
+): void {
+  const reserved = sorted([...shape.params, ...shape.tags].filter(reservedReason));
+  if (reserved.length > 0) report.reserved.push({ key, names: reserved });
+  const both = sorted(shape.tags.filter((tag) => shape.params.includes(tag)));
+  if (both.length > 0) report.tagParam.push({ key, names: both });
+}
+
 function compareMessages(
   key: string,
-  source: MessageShape,
-  target: MessageShape,
+  source: Shape,
+  target: Shape,
   locale: string,
   report: CatalogCheckLocaleReport,
-  context: { pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]> },
+  context: {
+    pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
+    only: typeof selectsOnly;
+  },
 ): void {
   if (target.unsupported !== undefined) {
     report.unsupportedIcu.push({ key, argumentType: target.unsupported });
   }
 
-  if (source.tags.length > 0 && !sameSet(source.tags, target.tags)) {
+  // A tag counts once it closes, so a target that stops before its closing tag lists no tags
+  // there: only a target read to the end is compared (a broken source still is).
+  if (source.tags.length > 0 && !target.broken && !sameSet(source.tags, target.tags)) {
     report.tags.push({ key, source: source.tags, target: target.tags });
   }
-  if (target.unbalancedTags.length > 0) {
-    report.unbalancedTags.push({ key, tags: target.unbalancedTags });
+  if (target.syntax !== undefined) {
+    report.syntax.push({ key, message: target.syntax });
+  }
+  if (target.unclosed.length > 0) {
+    report.unclosedTag.push({ key, tags: target.unclosed });
   }
 
-  // An unsupported argument leaves the scan without that group's parameters,
-  // so comparing what is left would report a difference nobody wrote.
-  if (source.unsupported !== undefined || target.unsupported !== undefined) return;
+  // Core stops reading at what it refuses, so the rest of that message is unknown:
+  // comparing what is left would report a difference nobody wrote. The target's plurals
+  // are still judged (a plural without `other` is how a target breaks most often),
+  // unless either side uses an argument type core does not implement.
+  if (source.broken || target.broken) {
+    if (source.unsupported === undefined && target.unsupported === undefined)
+      report.plural.push(
+        ...judgePlurals(
+          key,
+          target,
+          locale,
+          report.localeUnknown,
+          context.pluralCategories,
+          context.only,
+        ),
+      );
+    return;
+  }
 
-  const sourceParams = sorted(source.params.map((param) => param.name));
-  const targetParams = sorted(target.params.map((param) => param.name));
+  const sourceParams = sorted(source.params);
+  const targetParams = sorted(target.params);
   if (!sameSet(sourceParams, targetParams)) {
     report.params.push({ key, source: sourceParams, target: targetParams });
   }
@@ -363,8 +595,25 @@ function compareMessages(
   }
 
   report.plural.push(
-    ...judgePlurals(key, target, locale, report.localeUnknown, context.pluralCategories),
+    ...judgePlurals(
+      key,
+      target,
+      locale,
+      report.localeUnknown,
+      context.pluralCategories,
+      context.only,
+    ),
   );
+
+  // A source plural the target wrote as a plain `{count}`: the param still matches, and no
+  // plural is left to judge, so every category the locale has but `other` is missing.
+  for (const { argument, type } of source.plurals) {
+    if (target.plurals.some((p) => p.argument === argument && p.type === type)) continue;
+    const categories = report.localeUnknown ? undefined : context.pluralCategories(locale, type);
+    const absent = sorted((categories ?? []).filter((category) => category !== "other"));
+    if (absent.length > 0)
+      report.plural.push({ key, argument, problem: "missing-category", categories: absent });
+  }
 }
 
 /**
@@ -373,13 +622,14 @@ function compareMessages(
  */
 function judgePlurals(
   key: string,
-  shape: MessageShape,
+  shape: Shape,
   locale: string,
   localeUnknown: boolean,
   pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>,
+  only: typeof selectsOnly,
 ): CatalogCheckPluralFinding[] {
   const findings: CatalogCheckPluralFinding[] = [];
-  for (const { argument, type, selectors } of pluralArguments(shape)) {
+  for (const { argument, type, selectors, offset } of shape.plurals) {
     if (!selectors.includes("other")) {
       findings.push({ key, argument, problem: "missing-other", categories: ["other"] });
     }
@@ -396,29 +646,22 @@ function judgePlurals(
       findings.push({ key, argument, problem: "invalid-selector", categories: invalid });
     }
 
+    // `=0` writes ar `zero` out: that category selects 0 and nothing else. Not under an
+    // `offset:`, which picks the category from the value minus the offset.
+    const exact = offset
+      ? []
+      : selectors.filter((s) => s.startsWith("=")).map((s) => Number(s.slice(1)));
     const absent = sorted(
-      categories.filter((category) => category !== "other" && !selectors.includes(category)),
+      categories.filter(
+        (category) =>
+          category !== "other" &&
+          !selectors.includes(category) &&
+          !exact.some((n) => only(locale, type, category, n)),
+      ),
     );
     if (absent.length > 0) {
       findings.push({ key, argument, problem: "missing-category", categories: absent });
     }
   }
   return findings;
-}
-
-/**
- * Every `plural` and `selectordinal` group of a message, in argument order,
- * with the plural rules its selectors are judged against. The one place that
- * reads the scanner's plural fields.
- */
-function pluralArguments(
-  shape: MessageShape,
-): { argument: string; type: PluralRuleType; selectors: string[] }[] {
-  return shape.pluralGroups
-    .map(({ name, ordinal, selectors }) => ({
-      argument: name,
-      type: (ordinal ? "ordinal" : "cardinal") as PluralRuleType,
-      selectors,
-    }))
-    .sort((a, b) => a.argument.localeCompare(b.argument));
 }

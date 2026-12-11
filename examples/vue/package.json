@@ -6,17 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "comvi typegen --from src/locales --source-locale en && vue-tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/plugin-fetch-loader": "^0.7.1",
-    "@comvi/plugin-locale-detector": "^0.7.1",
-    "@comvi/vue": "^0.7.1",
+    "@comvi/vue": "^0.8.0",
     "vue": "^3.5.32",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "@vitejs/plugin-vue": "^6.0.5",
     "typescript": "~6.0.2",
     "vite": "^8.0.3",

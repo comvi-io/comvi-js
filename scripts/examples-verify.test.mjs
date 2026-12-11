@@ -22,6 +22,7 @@ import {
   provenanceLine,
   staticImportClosure,
   tempInstallEnv,
+  isolatedCache,
   withOverrides,
 } from "./examples-verify.mjs";
 import { childEnv } from "./examples-e2e/run.mjs";
@@ -385,6 +386,19 @@ test("nextPageRoute reports the landing page when an app has a second page", () 
   assert.equal(nextPageRoute(manifest), "/[locale]/page");
 });
 
+test("nextPageRoute does not take a catch-all page for the landing page", () => {
+  // `[locale]/[...rest]/page` answers every unknown path with `notFound()`: it is no landing page.
+  const manifest = {
+    pages: {
+      "/[locale]/page": ["a.js"],
+      "/[locale]/[...rest]/page": ["c.js"],
+      "/[[...slug]]/page": ["d.js"],
+    },
+  };
+
+  assert.equal(nextPageRoute(manifest), "/[locale]/page");
+});
+
 test("nextPageRoute refuses to guess when there is no single landing page", () => {
   const none = { pages: { "/[locale]/about/page": ["b.js"] } };
   const two = { pages: { "/page": ["a.js"], "/[locale]/page": ["b.js"] } };
@@ -594,4 +608,8 @@ test("measureFiles labels a single file by its basename and a set by its count",
 
   assert.equal(measureFiles([one]).file, "index-aaa.js");
   assert.equal(measureFiles([one, two]).file, "2 chunks");
+});
+
+test("a temp install keeps pnpm's metadata cache in its own directory", () => {
+  assert.equal(isolatedCache("/tmp/x"), `cache-dir=${path.join("/tmp/x", ".pnpm-cache")}\n`);
 });

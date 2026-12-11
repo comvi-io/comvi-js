@@ -22,7 +22,7 @@
  *      Playwright's JSON report.
  *
  * `--cdn` additionally starts a mock of the platform CDN that serves
- * `examples/locales` in the layout `@comvi/plugin-fetch-loader` requests, and
+ * `examples/locales` in the layout `cdn()` of `@comvi/core/cdn` requests, and
  * builds every example with its "Connect to Comvi" env var set
  * (`VITE_COMVI_CDN_URL`, `NEXT_PUBLIC_COMVI_CDN_URL`,
  * `NUXT_PUBLIC_COMVI_CDN_URL`), so the same scenario runs on catalogs fetched
@@ -70,7 +70,9 @@
  * and CI's `examples-e2e` job runs one `--only <framework> [--cdn]` shard per
  * runner whenever packages/, examples/ or this runner change.
  *
- * Production builds only. A development build's console warnings (an unknown
+ * Production builds only, but for step dev: a recipe's first server render under
+ * `vite dev`, the one place a binding in development meets a core in production (`devCommand`
+ * in lib.mjs). A development build's console warnings (an unknown
  * key under `strict: "dev"`, which no example enables) are not observed here;
  * `packages/core/tests/dist/missing-key-warning.dist.test.ts` covers them
  * against the built dev and prod entries, with step `l`'s key. A `--dev` mode
@@ -104,13 +106,17 @@ import {
   declaredComviDeps,
   exampleDirs,
   exampleKind,
+  isolatedCache,
   tempInstallEnv,
   withOverrides,
 } from "../examples-verify.mjs";
 import {
   CDN_CONTROL_STEPS,
   CDN_MARK,
+  DEV_SSR,
   F15_VARIANT,
+  NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_VARIANTS,
   STEPS,
   allPassed,
@@ -120,11 +126,14 @@ import {
   cdnEnv,
   cdnVerdict,
   collectFindings,
+  devCommand,
+  devSsrVerdict,
   enforceSkipMatrix,
   fileDigest,
   freePort,
   isRecipe,
   nuxtCatalogChunks,
+  nuxtClientManifest,
   parseArgs,
   renderFindings,
   renderTable,
@@ -133,6 +142,7 @@ import {
   startPath,
   stepFindings,
   stepResults,
+  nextOptInReferences,
 } from "./lib.mjs";
 import { scopeRegistryLine, startCandidateRegistry } from "./candidate-registry.mjs";
 
@@ -250,13 +260,18 @@ function waitForServer(
   });
 }
 
-/** Start the built app; the returned `stop()` kills its whole process group. */
-async function startServer(kind, dir, extraEnv, logFile) {
+/**
+ * Start the built app (or, with `dev`, the dev server); the returned `stop()` kills its whole
+ * process group.
+ */
+async function startServer(kind, dir, extraEnv, logFile, dev = false) {
   const port = await freePort();
-  const spec = serverCommand(kind, { dir, port, env: extraEnv });
+  const spec = dev
+    ? devCommand(kind, { dir, port })
+    : serverCommand(kind, { dir, port, env: extraEnv });
   const child = spawn(spec.command, spec.args, {
     cwd: dir,
-    env: childEnv(kind, { NODE_ENV: "production", ...spec.env }),
+    env: childEnv(kind, { NODE_ENV: dev ? "development" : "production", ...spec.env }),
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -338,7 +353,16 @@ const PHASES = {
     ]),
   ),
   // sveltekit, solidstart: `ssr-recipe.spec.ts`, then each RECIPE_VARIANTS build.
-  recipe: { args: ["--grep-invert", "\\b(e|e2): "], expect: ["a", "b", "c", "d"], rename: {} },
+  recipe: {
+    args: ["--grep-invert", "\\b(e|e2|g|h|h2|h3|h4|h5|h6): "],
+    expect: ["a", "b", "c", "d", "d2"],
+    rename: {},
+  },
+  failed: {
+    args: ["--grep", "\\b(g|h|h2|h3|h4|h5|h6): "],
+    expect: ["g", "h", "h2", "h3", "h4", "h5", "h6"],
+    rename: {},
+  },
   pressure: { args: ["--grep", "\\b(a|e): "], expect: ["a", "e"], rename: { a: "a2" } },
   shared: { args: ["--grep", "\\be2: "], expect: ["e2"], rename: {} },
 };
@@ -364,13 +388,8 @@ async function runScenario(
   const chunks =
     kind === "nuxt"
       ? nuxtCatalogChunks(
-          (
-            await import(
-              url.pathToFileURL(
-                path.join(workDir, ".nuxt", "dist", "server", "client.manifest.mjs"),
-              ).href + `?t=${Date.now()}`
-            )
-          ).default,
+          (await import(url.pathToFileURL(nuxtClientManifest(workDir)).href + `?t=${Date.now()}`))
+            .default,
         )
       : {};
   const { status, output } = await run(PLAYWRIGHT, args, {
@@ -420,6 +439,14 @@ async function buildServeRun(ctx, phase, cdnUrl) {
     cwd: target,
     env: childEnv(kind, cdnUrl ? cdnEnv(kind, cdnUrl) : {}),
   });
+  if (kind === "next") {
+    // the opt-in isolation on a real (webpack) build: the example imports no opt-in
+    const shipped = nextOptInReferences(target);
+    if (shipped.length > 0)
+      throw new Error(
+        `next build shipped opt-in client components the example does not import: ${shipped.join(", ")}`,
+      );
+  }
   return serveRun(ctx, phase, cdnUrl);
 }
 
@@ -469,6 +496,51 @@ function keepDiagnostics(result, target, cdn) {
   return out;
 }
 
+/**
+ * `@comvi/next` is the one package a Next app installs (lot 0a, COM-220): it has `@comvi/core`
+ * and `@comvi/react` as `dependencies` at exactly its own version, and one copy of each serves
+ * the app, the server helper and the provider — `handover()` finds the instance only in the core
+ * that created it, and `useI18n()` reads only the provider of its own React binding (the browser
+ * scenario proves both on this install). Checked on the packed install:
+ *   - the packed `@comvi/next` names both as dependencies at its own version, neither as a peer;
+ *   - the app declares neither (the example installs `@comvi/next` alone);
+ *   - the install holds exactly one copy of each.
+ */
+async function nextPeerProof(target, packages, log) {
+  const next = JSON.parse(
+    fs.readFileSync(path.join(target, "node_modules/@comvi/next/package.json"), "utf8"),
+  );
+  const app = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
+  for (const name of ["@comvi/core", "@comvi/react"]) {
+    if (next.dependencies?.[name] !== next.version || next.peerDependencies?.[name])
+      throw new Error(
+        `packed @comvi/next must name ${name} as a dependency at exactly ${next.version}, not a peer`,
+      );
+    if (app.dependencies?.[name] || app.devDependencies?.[name])
+      throw new Error(`the Next example must not declare ${name}: it installs @comvi/next alone`);
+  }
+  const copies = (name) => {
+    const found = [];
+    const walk = (dir, depth) => {
+      if (depth > 6 || !fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === ".pnpm-cache") continue;
+        const full = path.join(dir, entry.name);
+        if (full.endsWith(path.join("node_modules", ...name.split("/")))) found.push(full);
+        walk(full, depth + 1);
+      }
+    };
+    walk(path.join(target, "node_modules"), 0);
+    return found;
+  };
+  for (const name of ["@comvi/core", "@comvi/react"]) {
+    const found = copies(name);
+    if (found.length !== 1)
+      throw new Error(`${name}: ${found.length} copies installed: ${found.join(", ")}`);
+  }
+  log(`one package: @comvi/next brings one @comvi/core and one @comvi/react (${next.version})`);
+}
+
 async function e2eExample(example, packages, options, cdn) {
   const target = fs.mkdtempSync(path.join(os.tmpdir(), `comvi-e2e-${example.name}-`));
   // A previous run's diagnostics for this example would read as this run's.
@@ -493,7 +565,7 @@ async function e2eExample(example, packages, options, cdn) {
     // (candidate-registry.mjs says why the overrides alone are not enough).
     fs.writeFileSync(
       path.join(target, ".npmrc"),
-      EXAMPLE_NPMRC + scopeRegistryLine(options.registryUrl),
+      EXAMPLE_NPMRC + isolatedCache(target) + scopeRegistryLine(options.registryUrl),
     );
     assertPinnedPnpm(target, { env: childEnv(kind) });
     const ctx = {
@@ -518,6 +590,7 @@ async function e2eExample(example, packages, options, cdn) {
         packages,
       });
       result.resolved = [...new Set(entries.map((entry) => entry.name))].sort();
+      if (kind === "next") await nextPeerProof(target, packages, log);
     } catch (error) {
       result.build = { status: "fail", message: firstLine(error.message) };
       console.error(`\n${example.name}: ${tail(error.message, 60)}\n`);
@@ -528,6 +601,11 @@ async function e2eExample(example, packages, options, cdn) {
       await recipePhases(ctx, result);
       return result;
     }
+
+    // The steered steps need a page the server renders per request (NEXT_LIVE_VARIANT).
+    if (cdn && kind === "next") applyVariant(target, NEXT_LIVE_VARIANT);
+    // Step q's server render of an HTML-shaped `?name=` (NUXT_QUERY_NAME_VARIANT).
+    if (kind === "nuxt") applyVariant(target, NUXT_QUERY_NAME_VARIANT);
 
     // Phase 1: everything but k2, z, s and (under --cdn) the steered steps.
     const mainName = cdn ? "main-cdn" : "main";
@@ -613,8 +691,9 @@ async function e2eExample(example, packages, options, cdn) {
 
 /**
  * The SSR recipes: their own typecheck (f), the scenario on the example as
- * committed, then steps a (as a2) and e against the `pressure` variant and e2
- * against `shared`, each rebuilt from the same copy.
+ * committed, steps g–h6 against the `failed` variant, then steps a (as a2)
+ * and e against the `pressure` variant and e2 against `shared`, each rebuilt
+ * from the same copy.
  */
 async function recipePhases(ctx, result) {
   const { kind, target, log, example } = ctx;
@@ -626,6 +705,8 @@ async function recipePhases(ctx, result) {
       : { status: "fail", message: firstLine(tail(typecheck.output, 20)) };
   if (typecheck.status !== 0) console.error(`\n${example.name}: ${tail(typecheck.output, 40)}\n`);
 
+  result.steps.dev = await devSsr(ctx);
+
   try {
     Object.assign(result.steps, await buildServeRun(ctx, "recipe", null));
     result.build = { status: "pass" };
@@ -635,7 +716,21 @@ async function recipePhases(ctx, result) {
       ? { status: "pass" }
       : { status: "fail", message: firstLine(error.message) };
     if (!built) return;
-    failSteps(result, example, ["a", "b", "c", "d"], error);
+    failSteps(result, example, ["a", "b", "c", "d", "d2"], error);
+  }
+  // `failed` is undone before `pressure`: the later builds are of the example as committed.
+  const failed = RECIPE_VARIANTS[kind].failed;
+  const committed = failed.edits.map(({ file }) => [
+    file,
+    fs.readFileSync(path.join(target, file), "utf8"),
+  ]);
+  try {
+    applyVariant(target, failed);
+    Object.assign(result.steps, await buildServeRun(ctx, "failed", null));
+  } catch (error) {
+    failSteps(result, example, ["g", "h", "h2", "h3", "h4", "h5", "h6"], error);
+  } finally {
+    for (const [file, source] of committed) fs.writeFileSync(path.join(target, file), source);
   }
   for (const [phase, steps] of [
     ["pressure", ["a2", "e"]],
@@ -647,6 +742,39 @@ async function recipePhases(ctx, result) {
     } catch (error) {
       failSteps(result, example, steps, error);
     }
+  }
+}
+
+/**
+ * Step dev: the copy as installed, under its dev server, answers its first server render, and the
+ * server prints the core's development report of that render. A dev server pairs builds no built
+ * app pairs (see `devCommand`).
+ */
+async function devSsr({ kind, target, log, example }) {
+  log("dev server…");
+  let server;
+  try {
+    server = await startServer(kind, target, {}, path.join(target, "e2e-server-dev.log"), true);
+    const { status, body } = await new Promise((resolve, reject) => {
+      const request = http.get(`${server.baseUrl}${DEV_SSR.path}`, (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, body: text }));
+      });
+      request.on("error", reject);
+      request.setTimeout(60_000, () => request.destroy(new Error("no answer within 60s")));
+    });
+    // Stopped first, so the output holds everything the render printed.
+    await server.stop();
+    const verdict = devSsrVerdict(status, body, server.output());
+    if (verdict.status === "fail") console.error(`\n${example.name} (dev): ${verdict.message}\n`);
+    return verdict;
+  } catch (error) {
+    console.error(`\n${example.name} (dev): ${tail(error.message, 40)}\n`);
+    return { status: "fail", message: firstLine(error.message) };
+  } finally {
+    await server?.stop();
   }
 }
 
@@ -689,10 +817,11 @@ async function assertChromium() {
 
 async function main(argv) {
   const options = parseArgs(argv);
-  let examples = exampleDirs();
+  const all = exampleDirs();
+  let examples = all;
   if (options.only.length > 0) {
     const wanted = new Set(options.only);
-    const missing = [...wanted].filter((name) => !examples.some((entry) => entry.name === name));
+    const missing = [...wanted].filter((name) => !all.some((entry) => entry.name === name));
     if (missing.length > 0) {
       console.error(`no such example: ${missing.join(", ")}`);
       return 2;
@@ -721,11 +850,12 @@ async function main(argv) {
     cleanTarballs(REPO_ROOT);
     await runOrThrow("pnpm", ["pack:release"], { cwd: REPO_ROOT, env: childEnv(null) });
   }
+  const allPackages = workspacePackages(REPO_ROOT);
   let packages;
   if (options.tarballs) {
-    packages = candidatePackages(options.tarballs, workspacePackages(REPO_ROOT));
+    packages = candidatePackages(options.tarballs, allPackages);
   } else {
-    packages = workspacePackages(REPO_ROOT);
+    packages = allPackages;
     if (!options.pack) assertTarballsFresh(packages);
     packages = packages.map((pkg) => ({ ...pkg, tarball: tarballFor(pkg) }));
   }

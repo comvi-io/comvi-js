@@ -1,16 +1,16 @@
+import type { UrlObject } from "url";
 import { normalizeLocaleCookie, serializeLocaleCookie } from "@comvi/locale-routing";
-import type { RoutingConfig } from "./types";
-import { NEXT_LOCALE_COOKIE } from "./defineRouting";
+import type { Routing } from "./types";
 
 /**
  * An explicit locale switch: a navigation that NAMES its locale
- * (`router.push(href, locale)`, `<Link locale>`) and asks for another one than
+ * (`router.push(href, { locale })`, `<Link locale>`) and asks for another one than
  * the page is in.
  *
  * Under `localePrefix: "as-needed"` the default locale's URL carries no prefix,
  * and under `"never"` no URL does. The middleware resolves such a URL from the
- * locale cookie, which still holds the locale being switched AWAY from, and
- * redirects straight back. Two things make the switch win, and both are needed:
+ * locale cookie (a `never` slug of one locale too yields to it), which still
+ * holds the locale being switched AWAY from, and redirects straight back. Two things make the switch win, and both are needed:
  *
  * 1. The switch navigates to the locale-PREFIXED URL (`/en/about`), which the
  *    middleware reads as an explicit choice: it records the locale in the
@@ -19,19 +19,24 @@ import { NEXT_LOCALE_COOKIE } from "./defineRouting";
  *    hold a redirect that an earlier prefetch was answered with.
  * 2. The switch writes the cookie itself, in the browser. Next answers a
  *    navigation it has cached without a request, and the middleware records
- *    only a page the browser loads, never a client-router fetch.
+ *    only a document request, never a client-router fetch (a redirect
+ *    included). Only a
+ *    navigation to a page of this app writes (`isAppNavigation`): an external
+ *    URL or a bare `#`/`?` target (an object with no `pathname` included)
+ *    changes no language.
  */
 
-const switchRoutingCache = new WeakMap<Required<RoutingConfig>, Required<RoutingConfig>>();
-
-/** `routing` with every locale prefixed: what a switch builds its URL with. */
-export function getSwitchRouting(routing: Required<RoutingConfig>): Required<RoutingConfig> {
-  let switchRouting = switchRoutingCache.get(routing);
-  if (!switchRouting) {
-    switchRouting = { ...routing, localePrefix: "always" };
-    switchRoutingCache.set(routing, switchRouting);
+/**
+ * Whether a navigation goes to a page of this app: not an external URL, not a bare `#`/`?`
+ * (`{ hash }` and `{ query }` without `pathname` included).
+ */
+export function isAppNavigation(href: string | UrlObject): boolean {
+  if (typeof href !== "string") {
+    // No `pathname`: only a query or a hash, this page's own URL
+    if (href.protocol || href.host || href.hostname || !href.pathname) return false;
+    href = href.pathname;
   }
-  return switchRouting;
+  return !/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^[/\\]{2}|^[#?]/.test(href);
 }
 
 /**
@@ -40,18 +45,19 @@ export function getSwitchRouting(routing: Required<RoutingConfig>): Required<Rou
  *
  * Nothing is written for `localeCookie: false` or for a locale the routing
  * does not list. Without a routing config (`<I18nProvider>` with no `routing`
- * prop) the cookie is the default one, `NEXT_LOCALE` with default attributes:
+ * prop) the cookie is the default one, `comvi_locale` with default attributes:
  * the middleware does not record the fetch a client-side switch makes, so the
  * switch is the only thing that can.
  */
-export function writeLocaleCookie(routing: Required<RoutingConfig> | null, locale: string): void {
+export function writeLocaleCookie(routing: Routing | null, locale: string): void {
   if (typeof document === "undefined" || (routing && !routing.locales.includes(locale))) return;
-  const cookie = normalizeLocaleCookie(routing?.localeCookie, NEXT_LOCALE_COOKIE);
+  const cookie = normalizeLocaleCookie(routing?.localeCookie);
   if (!cookie) return;
-  // A browser drops a `Secure` cookie set from a plain-HTTP page.
+  // The middleware's policy: `secure` as configured, off in development only, and never off
+  // for `SameSite=None` (a browser drops it without `Secure`).
   document.cookie = serializeLocaleCookie(
     cookie,
     locale,
-    cookie.secure && location.protocol === "https:",
+    cookie.secure && (process.env.NODE_ENV !== "development" || cookie.sameSite === "none"),
   );
 }

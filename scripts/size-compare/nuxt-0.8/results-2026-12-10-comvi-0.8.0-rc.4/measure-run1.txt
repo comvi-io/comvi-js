@@ -1,0 +1,82 @@
+# measure.mjs, run 1, 2026-12-10T10:26:31Z, node v24.22.1, nuxt 4.7.1
+node v24.22.1 | darwin arm64 | load 6.62 6.06 5.63
+
+## All client JS under .output/public/_nuxt/
+
+| app | JS files | min bytes | gzip-9 bytes | brotli-11 bytes | Δ min vs base | Δ gzip vs base | Δ brotli vs base |
+|---|---|---|---|---|---|---|---|
+| bare | 4 | 149253 | 57010 | 51580 | +0 | +0 | +0 |
+| comvi-nuxt-plural | 4 | 192328 | 72325 | 64751 | +43075 | +15315 | +13171 |
+| nuxt-i18n-plural | 5 | 247929 | 89893 | 79554 | +98676 | +32883 | +27974 |
+| nuxt-i18n-plural-lean | 5 | 245022 | 88906 | 78677 | +95769 | +31896 | +27097 |
+| nuxt-i18n-plural-dropcompiler | 5 | 228717 | 84063 | 74453 | +79464 | +27053 | +22873 |
+| nuxt-i18n-plural-dropcompiler-config | 5 | 228587 | 84014 | 74404 | +79334 | +27004 | +22824 |
+
+## Entry-file bytes only; excludes other chunks and prefetch
+
+| app | entry chunk | min | gzip-9 | brotli-11 | Δ min vs base | Δ gzip vs base | Δ brotli vs base |
+|---|---|---|---|---|---|---|---|
+| bare | ChbeeU2_.js | 111546 | 42040 | 38022 | +0 | +0 | +0 |
+| comvi-nuxt-plural | CKt4lUnL.js | 185549 | 69337 | 62231 | +74003 | +27297 | +24209 |
+| nuxt-i18n-plural | Cnd8i6yx.js | 241105 | 86840 | 76985 | +129559 | +44800 | +38963 |
+| nuxt-i18n-plural-lean | Be3xf8JH.js | 238198 | 85853 | 76108 | +126652 | +43813 | +38086 |
+| nuxt-i18n-plural-dropcompiler | Dnqax-Jt.js | 221893 | 81010 | 71884 | +110347 | +38970 | +33862 |
+| nuxt-i18n-plural-dropcompiler-config | BGQZAC5C.js | 221707 | 80924 | 71804 | +110161 | +38884 | +33782 |
+
+## bare — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| ChbeeU2_.js | 111546 | 42040 | 38022 | — |
+| Q7PPMlP1.js | 19245 | 7517 | 6897 | — |
+| B3QHk3NM.js | 15780 | 6271 | 5656 | — |
+| BCj5XFza.js | 2682 | 1182 | 1005 | — |
+
+## comvi-nuxt-plural — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| CKt4lUnL.js | 185549 | 69337 | 62231 | comvi |
+| cblecwNs.js | 4014 | 1709 | 1429 | — |
+| BhVNW_rd.js | 2681 | 1180 | 1003 | — |
+| BDNMzG2s.js | 84 | 99 | 88 | — |
+
+## nuxt-i18n-plural — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| Cnd8i6yx.js | 241105 | 86840 | 76985 | intlify, vue-i18n |
+| cblecwNs.js | 4014 | 1709 | 1429 | — |
+| BhVNW_rd.js | 2681 | 1180 | 1003 | — |
+| BDNMzG2s.js | 84 | 99 | 88 | — |
+| CNnXW_bn.js | 45 | 65 | 49 | — |
+
+## nuxt-i18n-plural-lean — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| Be3xf8JH.js | 238198 | 85853 | 76108 | intlify, vue-i18n |
+| cblecwNs.js | 4014 | 1709 | 1429 | — |
+| BhVNW_rd.js | 2681 | 1180 | 1003 | — |
+| BDNMzG2s.js | 84 | 99 | 88 | — |
+| CNnXW_bn.js | 45 | 65 | 49 | — |
+
+## nuxt-i18n-plural-dropcompiler — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| Dnqax-Jt.js | 221893 | 81010 | 71884 | intlify, vue-i18n |
+| cblecwNs.js | 4014 | 1709 | 1429 | — |
+| BhVNW_rd.js | 2681 | 1180 | 1003 | — |
+| BDNMzG2s.js | 84 | 99 | 88 | — |
+| CNnXW_bn.js | 45 | 65 | 49 | — |
+
+## nuxt-i18n-plural-dropcompiler-config — chunks (largest first)
+
+| file | min | gzip-9 | brotli-11 | markers |
+|---|---|---|---|---|
+| BGQZAC5C.js | 221707 | 80924 | 71804 | intlify, vue-i18n |
+| cblecwNs.js | 4014 | 1709 | 1429 | — |
+| BhVNW_rd.js | 2681 | 1180 | 1003 | — |
+| vD_yp3FC.js | 101 | 102 | 80 | — |
+| BDNMzG2s.js | 84 | 99 | 88 | — |

@@ -86,6 +86,7 @@ export function findEnvFile(startDir: string): string | null {
  * file does not exist — auto-discovery misses are silent by design.
  */
 export function loadEnv(options: LoadEnvOptions = {}): LoadEnvResult | null {
+  loaded.clear();
   if (options.disabled) return null;
 
   const cwd = options.cwd ?? process.cwd();
@@ -124,11 +125,27 @@ export function loadEnv(options: LoadEnvOptions = {}): LoadEnvResult | null {
       continue;
     }
     process.env[key] = value;
+    // Keyed in one case: on Windows `process.env` finds `comvi_api_base_url` as `COMVI_API_BASE_URL`.
+    loaded.set(key.toUpperCase(), value);
     added++;
   }
 
+  loadedFrom = path;
   if (added === 0 && skipped === 0) return null;
   return { path, added, skipped };
+}
+
+/**
+ * The variables the last `loadEnv` added, with their values. A `.env` found in the checkout is
+ * checkout content: the config loader asks this which `COMVI_API_*` value came from it.
+ */
+const loaded = new Map<string, string>();
+let loadedFrom = "";
+
+/** The `.env` file `name` came from, if `loadEnv` added it and it still holds that value. */
+export function dotenvSourceOf(name: string): string | undefined {
+  const value = loaded.get(name.toUpperCase());
+  return value !== undefined && process.env[name] === value ? loadedFrom : undefined;
 }
 
 function fileExists(path: string): boolean {

@@ -1,9 +1,12 @@
-import { getI18n } from "@comvi/next/server";
+"use client";
+
+import { useI18n } from "@comvi/next";
 
 const SOURCE = "https://github.com/comvi-io/comvi-js/tree/main/examples/next";
 
-export async function Footer({ locale }: { locale: string }) {
-  const { t } = await getI18n({ locale });
+/** A Client Component, as `Header` is. */
+export function Footer() {
+  const { t } = useI18n();
   return (
     <footer>
       <a href="https://comvi.io/docs/i18n">{t("demo.footer.docs")}</a>

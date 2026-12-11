@@ -19,6 +19,7 @@ import {
   parseNameStatus,
   publishedChanges,
   publishedPath,
+  releasedFiles,
 } from "./published-changes.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./published-changes.mjs", import.meta.url));
@@ -142,7 +143,7 @@ const TYPEGEN = { name: "@comvi/typegen", private: true, scripts: { build: "vite
  * The CLI against a real repository: a base commit, then `change(dir)` on a
  * branch. Returns the exit status and output of `node published-changes.mjs <baseRef>`.
  */
-function guardAfter(change, baseRef = "main", setupBase = () => {}) {
+function guardAfter(change, baseRef = "main", setupBase = () => {}, extraArgs = []) {
   const dir = mkdtempSync(path.join(tmpdir(), "comvi-guard-"));
   const git = (...args) =>
     execFileSync("git", args, {
@@ -184,7 +185,10 @@ function guardAfter(change, baseRef = "main", setupBase = () => {}) {
     change({ dir, git, write });
     git("add", "-A");
     git("commit", "-qm", "change");
-    const result = spawnSync(process.execPath, [SCRIPT, baseRef], { cwd: dir, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [SCRIPT, baseRef, ...extraArgs], {
+      cwd: dir,
+      encoding: "utf8",
+    });
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -497,4 +501,273 @@ test("CLI: a version bump without consuming a changeset → fails", () => {
   );
 
   assert.equal(result.status, 1);
+});
+
+/**
+ * Packages whose `src/` the next tests change: cli and vite-plugin inline the private
+ * typegen, next (with a src/ of its own) inlines typegen and the private locale-routing (they list them in
+ * devDependencies, as the real manifests do); `@comvi/sketch` is private and inlined
+ * by nobody.
+ */
+function withInliners({ write }) {
+  const inlines = (deps) => Object.fromEntries(deps.map((name) => [name, "workspace:*"]));
+  write(
+    "packages/cli/package.json",
+    json({ ...CLI, devDependencies: inlines(["@comvi/typegen"]) }),
+  );
+  write(
+    "packages/vite-plugin/package.json",
+    json({
+      name: "@comvi/vite-plugin",
+      version: "0.7.0",
+      files: ["dist"],
+      devDependencies: inlines(["@comvi/typegen"]),
+    }),
+  );
+  write(
+    "packages/next/package.json",
+    json({
+      name: "@comvi/next",
+      version: "0.7.0",
+      files: ["dist"],
+      devDependencies: inlines(["@comvi/locale-routing", "@comvi/typegen"]),
+    }),
+  );
+  write("packages/next/src/index.ts", "export {};\n");
+  write("packages/typegen/src/index.ts", "export {};\n");
+  write(
+    "packages/locale-routing/package.json",
+    json({ name: "@comvi/locale-routing", private: true }),
+  );
+  write("packages/locale-routing/src/index.ts", "export {};\n");
+  write("packages/sketch/package.json", json({ name: "@comvi/sketch", private: true }));
+  write("packages/sketch/src/index.ts", "export {};\n");
+}
+
+const changesetFor = (...names) =>
+  `---\n${names.map((name) => `"${name}": patch\n`).join("")}---\n\nNew.\n`;
+
+for (const [name, file, names, needs] of [
+  [
+    "a published package's src with a changeset naming another package",
+    "packages/cli/src/index.ts",
+    ["@comvi/react"],
+    "packages/cli/src changed, but no changeset names @comvi/cli.",
+  ],
+  [
+    "the private typegen's src with a changeset naming no package that inlines it",
+    "packages/typegen/src/index.ts",
+    ["@comvi/core"],
+    "packages/typegen/src changed, but no changeset names @comvi/cli or @comvi/next or @comvi/vite-plugin.",
+  ],
+  [
+    "the private locale-routing's src with a changeset naming only a typegen inliner",
+    "packages/locale-routing/src/index.ts",
+    ["@comvi/cli", "@comvi/vite-plugin"],
+    "packages/locale-routing/src changed, but no changeset names @comvi/next.",
+  ],
+]) {
+  test(`CLI: ${name} → fails, naming what it needs`, () => {
+    const result = guardAfter(
+      ({ write }) => {
+        write(file, "export const changed = 1;\n");
+        write(".changeset/new-entry.md", changesetFor(...names));
+      },
+      "main",
+      withInliners,
+    );
+
+    assert.equal(result.status, 1, result.output);
+    assert.ok(result.output.includes(needs), result.output);
+  });
+}
+
+for (const [name, change] of [
+  [
+    "a published package's src with a changeset naming it among others",
+    ({ write }) => {
+      write("packages/cli/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/react", "@comvi/cli"));
+    },
+  ],
+  [
+    "the private typegen's src with a changeset naming one package that inlines it",
+    ({ write }) => {
+      write("packages/typegen/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/vite-plugin"));
+    },
+  ],
+  [
+    "a src change whose package is named by an edited existing changeset",
+    ({ write }) => {
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/old-entry.md", '---\n"@comvi/core": patch\n---\n\nOld, reworded.\n');
+    },
+  ],
+  [
+    "a private package nobody inlines, with any changeset",
+    ({ write }) => {
+      write("packages/sketch/src/index.ts", "export const changed = 1;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+  [
+    "a published package removed with its src, with a changeset naming another package",
+    ({ git, write }) => {
+      git("rm", "-rq", "packages/next");
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+  [
+    "a src test file with a changeset naming another package",
+    ({ write }) => {
+      write("packages/cli/src/index.test.ts", "// test\n");
+      write("packages/core/src/x.ts", "export const x = 2;\n");
+      write(".changeset/new-entry.md", changesetFor("@comvi/core"));
+    },
+  ],
+]) {
+  test(`CLI: ${name} → passes`, () => {
+    const result = guardAfter(change, "main", withInliners);
+
+    assert.equal(result.status, 0, result.output);
+  });
+}
+
+test("releasedFiles: files git diff <tag> HEAD does not list, and manifests changed in devDependencies alone", () => {
+  const sides = {
+    release: {
+      "packages/a/package.json": json(BASE),
+      "packages/b/package.json": json(BASE),
+    },
+    head: {
+      "packages/a/package.json": json({ ...BASE, devDependencies: { vitest: "^4.2.0" } }),
+      "packages/b/package.json": json({ ...BASE, dependencies: { commander: "^15.0.0" } }),
+    },
+  };
+  const read = (side, file) => sides[side][file] ?? null;
+  const differ = new Set(["b.ts", "c.ts", "packages/a/package.json", "packages/b/package.json"]);
+  const files = [
+    "a.ts",
+    "b.ts",
+    "c.ts",
+    "gone.ts",
+    "packages/a/package.json",
+    "packages/b/package.json",
+  ];
+
+  assert.deepEqual(
+    [...releasedFiles(files, differ, read)],
+    ["a.ts", "gone.ts", "packages/a/package.json"],
+  );
+});
+
+/**
+ * A release line `rel` cut from the base: `released(write)` is committed and
+ * tagged v0.8.0, then `afterTag(write)` is committed on `rel` untagged. The
+ * topic branch then gets `head(write)`; the guard runs with `--release-ref rel`.
+ */
+function guardAgainstRelease({ released, afterTag = () => {}, head, tag = "v0.8.0" }) {
+  return guardAfter(
+    ({ git, write }) => {
+      git("checkout", "-qb", "rel");
+      released(write);
+      git("add", "-A");
+      git("commit", "-q", "--allow-empty", "-m", "release");
+      if (tag) git("tag", tag);
+      afterTag(write);
+      git("add", "-A");
+      git("commit", "-q", "--allow-empty", "-m", "after the release");
+      git("checkout", "-q", "topic");
+      head(write);
+    },
+    "main",
+    () => {},
+    ["--release-ref", "rel"],
+  );
+}
+
+const RELEASED_X = "export const x = 8;\n";
+
+test("CLI --release-ref: a source file equal to the release tag → passes without a changeset", () => {
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/src/x.ts", RELEASED_X),
+    head: (write) => write("packages/core/src/x.ts", RELEASED_X),
+  });
+
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /Equal to v0\.8\.0, already released: 1 file/);
+});
+
+test("CLI --release-ref: a file changed after the tag → fails, even when it equals the release branch", () => {
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/src/x.ts", RELEASED_X),
+    afterTag: (write) => write("packages/core/src/x.ts", "export const x = 9;\n"),
+    head: (write) => write("packages/core/src/x.ts", "export const x = 9;\n"),
+  });
+
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /packages\/core\/src\/x\.ts/);
+});
+
+test("CLI --release-ref: a new file absent from the release tag → fails", () => {
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/src/x.ts", RELEASED_X),
+    head: (write) => {
+      write("packages/core/src/x.ts", RELEASED_X);
+      write("packages/core/src/y.ts", "export const y = 1;\n");
+    },
+  });
+
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /packages\/core\/src\/y\.ts/);
+  assert.doesNotMatch(result.output, /^ {2}packages\/core\/src\/x\.ts$/m);
+});
+
+test("CLI --release-ref: a manifest whose dependencies changed since the tag → fails", () => {
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/package.json", json(CORE)),
+    head: (write) =>
+      write("packages/core/package.json", json({ ...CORE, dependencies: { "x-dep": "^1.0.0" } })),
+  });
+
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /packages\/core\/package\.json/);
+});
+
+test("CLI --release-ref: a manifest that differs from the tag in devDependencies alone → passes", () => {
+  const released = { ...CORE, version: "0.8.0", dependencies: { "x-dep": "^1.0.0" } };
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/package.json", json(released)),
+    head: (write) =>
+      write(
+        "packages/core/package.json",
+        json({ ...released, devDependencies: { vitest: "^4.2.0" } }),
+      ),
+  });
+
+  assert.equal(result.status, 0, result.output);
+});
+
+test("CLI --release-ref: no v* tag reachable from the ref → fails closed", () => {
+  const result = guardAgainstRelease({
+    released: (write) => write("packages/core/src/x.ts", RELEASED_X),
+    head: (write) => write("packages/core/src/x.ts", RELEASED_X),
+    tag: null,
+  });
+
+  assert.equal(result.status, 2, result.output);
+  assert.match(result.output, /No v\* release tag reachable from rel/);
+});
+
+test("ci.yml: the guard reads the release tag from origin/main, with tags fetched", () => {
+  const workflow = readFileSync(new URL("../workflows/ci.yml", import.meta.url), "utf8");
+  const job = workflow.split("- name: Verify changeset for published package changes")[0];
+  const step = workflow
+    .split("- name: Verify changeset for published package changes")[1]
+    .split("- name:")[0];
+
+  assert.match(step, /published-changes\.mjs "origin\/\$BASE_REF" --release-ref origin\/main/);
+  assert.match(job, /fetch-depth: 0\n\s+fetch-tags: true/);
 });

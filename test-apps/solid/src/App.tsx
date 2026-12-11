@@ -1,4 +1,4 @@
-import { createSignal, onMount, createEffect, For, Switch, Match } from "solid-js";
+import { createSignal, onCleanup, onMount, createEffect, For, Switch, Match } from "solid-js";
 import { I18nProvider, useI18n } from "@comvi/solid";
 import { i18n } from "./i18n";
 import LanguageSwitcher from "./components/LanguageSwitcher";
@@ -9,7 +9,7 @@ import NamespacesView from "./views/NamespacesView";
 import RtlView from "./views/RtlView";
 
 function AppContent() {
-  const { t, isLoading, locale } = useI18n();
+  const { t, isFetching, locale } = useI18n();
 
   const [currentPath, setCurrentPath] = createSignal(window.location.hash.slice(1) || "/");
 
@@ -19,18 +19,11 @@ function AppContent() {
   }
 
   onMount(() => {
-    const defaultNs = i18n.getDefaultNamespace();
-    const activeNamespaces = i18n.getActiveNamespaces();
-    if (!activeNamespaces.includes(defaultNs)) {
-      i18n.addActiveNamespace(defaultNs);
-    }
-
     const handleHashChange = () => {
       setCurrentPath(window.location.hash.slice(1) || "/");
     };
     window.addEventListener("hashchange", handleHashChange);
-
-    return () => window.removeEventListener("hashchange", handleHashChange);
+    onCleanup(() => window.removeEventListener("hashchange", handleHashChange));
   });
 
   createEffect(() => {
@@ -56,7 +49,7 @@ function AppContent() {
             <h1 class="text-xl font-bold text-blue-600">Comvi SolidJS Example</h1>
           </div>
           <div class="flex gap-4 items-center">
-            {isLoading() && <div class="text-sm text-gray-500 italic">{t("common.loading")}</div>}
+            {isFetching() && <div class="text-sm text-gray-500 italic">{t("common.loading")}</div>}
             <LanguageSwitcher />
           </div>
         </div>

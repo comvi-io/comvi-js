@@ -1,0 +1,16 @@
+{
+  "name": "comvi-nuxt-plural",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxi build"
+  },
+  "dependencies": {
+    "@comvi/core": "0.8.0-rc.4",
+    "@comvi/nuxt": "0.8.0-rc.4",
+    "@comvi/vue": "0.8.0-rc.4",
+    "nuxt": "4.7.1",
+    "vue": "3.5.47",
+    "vue-router": "5.6.1"
+  }
+}

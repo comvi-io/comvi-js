@@ -39,7 +39,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const BUILT_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
 const VITE_CONFIG = /^vite\.config.*\.(ts|mts|js|mjs)$/;
@@ -48,8 +48,8 @@ const SEMVER_TEMPLATE_LITERAL = /`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`/g;
 
 /**
  * Dependencies whose own version string a package bundles into `dist`.
- * `@comvi/plugin-in-context-editor` bundles Vue, whose runtime carries
- * `version`, into the standalone IIFE and the lazily loaded editor chunks.
+ * `@comvi/editor` bundles Vue, whose runtime carries `version`, into the
+ * standalone IIFE.
  *
  * What this admits, exactly: in that package's output, any literal equal to
  * the version of the Vue that is installed for it — wherever it stands. A
@@ -63,7 +63,7 @@ const SEMVER_TEMPLATE_LITERAL = /`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`/g;
  * that has to be checked.
  */
 export const BUNDLED_DEPENDENCY_VERSIONS = {
-  "@comvi/plugin-in-context-editor": ["vue"],
+  "@comvi/editor": ["vue"],
 };
 
 /** The installed version of every dependency `pkg` is recorded as bundling. */
@@ -177,7 +177,7 @@ export function checkInlinedVersions({ root, log = console.log } = {}) {
   return { packages: results, problems };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { problems } = checkInlinedVersions({ root: process.cwd() });
   if (problems.length > 0) {
     for (const problem of problems) console.error(`check-inlined-version: ${problem}`);

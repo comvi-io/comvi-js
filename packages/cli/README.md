@@ -1,158 +1,162 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/cli</h1>
 
-<p align="center">CLI for the Comvi platform: type generation and translation sync from your terminal and CI.</p>
+<p align="center">Generate the typed-keys declaration and check catalogs from the terminal. Pull translations from a Comvi project and push local changes to it.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/cli"><img src="https://img.shields.io/npm/v/@comvi/cli?color=blue" alt="npm"></a>
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/cli">Documentation</a> · <a href="https://comvi.io/docs/cli/typegen">comvi typegen</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/cli">GitHub</a>
+</p>
 
-`comvi` moves translations between your repository and your Comvi project, fills missing values
-with machine translation, validates local catalogs offline and generates the TypeScript
-declaration that types `t()`. Use it when the catalogs live on the
-[Comvi platform](https://comvi.io); for catalogs that only live as local JSON,
-[`@comvi/vite-plugin`](https://comvi.io/docs/i18n/plugins/vite-plugin) emits the same declaration.
+## Why use it
+
+- **A wrong translation key does not compile.** `comvi typegen` reads your JSON files and writes
+  the types that check every key and every value `t()` gets, with no account.
+- **A missing translation shows up before your users see it.** `comvi check` compares each
+  language with the source one and lists what is missing or incomplete. It needs no account either.
+- **Your translators can work in Comvi.** With a Comvi project, `comvi pull` brings their
+  translations into your JSON files and `comvi push` sends them your new keys.
 
 ## Install
 
 ```bash
-npm install -D @comvi/cli
-# Node 22 or newer.
+npm install -D @comvi/cli # Node 22 or newer
 ```
 
-Run it as `npx comvi <command>` once it is a dev dependency, or as
-`npx --package @comvi/cli comvi <command>` with nothing installed.
+Run it as `npx comvi <command>`.
 
-## Authenticate
+## Types from your JSON files
 
-```bash title="Terminal"
-export COMVI_API_KEY=comvi_xxxxxxxxxxxxxxxx
-npx comvi pull
-```
+Take an app that depends on `@comvi/vue` and keeps the messages of each language in one JSON
+file, a _catalog_:
 
-The commands that talk to the platform (`init`, `typegen`, `pull`, `push`, `translate`) read
-`COMVI_API_KEY`. The key selects the project, so there is no project id to configure. Before each
-of them the CLI loads the nearest `.env` file, walking up from the working directory and stopping
-at the first `package.json`, so `COMVI_API_KEY=...` in `.env` works with no wrapper; a variable
-already in the environment wins over the file. `comvi check` works offline: it loads no `.env` and
-reads no key.
-
-## Config file
-
-```bash title="Terminal"
-npx comvi init
-```
-
-A filled-in `.comvirc.json`:
-
-```json title=".comvirc.json"
+```json title="src/locales/en.json"
 {
-  "apiBaseUrl": "https://api.comvi.io",
-  "outputPath": "src/types/i18n.d.ts",
-  "strictParams": true,
-  "translationsPath": "./src/locales",
-  "fileTemplate": "{namespace}/{languageTag}.json",
-  "format": "json",
-  "locales": ["en", "de"],
-  "namespaces": ["common", "auth"],
-  "push": { "forceMode": "ask" },
-  "pull": { "emptyDir": false }
+  "greeting": "Hello, {name}!",
+  "cart": "{count, plural, one {# item} other {# items}}"
 }
 ```
 
-`comvi init` writes the file in the current directory with the defaults and without `locales` or
-`namespaces`, which means all of them; add a filter by hand. The file is looked up by walking up
-from the working directory and stopping at the first `package.json`, so in a monorepo a command
-run in `apps/web` does not inherit a config at the workspace root; point at it with
-`--config ../../.comvirc.json`.
+```json title="src/locales/uk.json"
+{
+  "cart": "{count, plural, one {# товар} few {# товари} other {# товару}}"
+}
+```
+
+Generate the types from the English catalog:
+
+```bash title="Terminal"
+npx comvi typegen --from ./src/locales --source-locale en
+```
+
+```text
+🔄 Reading the schema from src/locales...
+✓ Generated 2 keys, 1 namespace → src/types/i18n.d.ts
+```
+
+The file it writes:
+
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=cli-typed
+/**
+ * Comvi translation catalogs, augmenting '@comvi/vue'
+ * DO NOT EDIT — this file is generated from your translation schema
+ */
+
+import '@comvi/vue';
+
+declare module '@comvi/vue' {
+  interface Catalogs {
+    "default": {
+      "cart": { "count": number };
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+From now on `t("greting")` is a compile error, and so is `t("cart")` without `count`.
+[`@comvi/vite-plugin`](https://www.npmjs.com/package/@comvi/vite-plugin) writes the same file
+inside a Vite app.
+
+## Check the translations
+
+The Ukrainian catalog above has two problems: it has no `greeting`, and its plural leaves out
+the form Ukrainian uses for 5 (`many`, "5 товарів"). `comvi check` compares every catalog with
+the English one:
+
+```bash title="Terminal"
+npx comvi check --path ./src/locales --source-locale en
+```
+
+```text
+Reading ./src/locales…
+comvi check  ./src/locales  source=en  2 locales  2 keys
+en  source: ok
+uk  1 missing, 1 plural
+missing  uk:greeting
+plural  uk:cart  {count} missing-category many
+✗ 1 missing, 1 plural — exit 1
+```
+
+It exits with code `1`, so a script that runs it stops there.
+
+## With a Comvi project
+
+Create an API key in your Comvi project. The CLI finds the project from that key:
+
+```bash title="Terminal"
+export COMVI_API_KEY=comvi_xxxxxxxxxxxxxxxx
+npx comvi init   # once: writes .comvirc.json
+npx comvi push   # your local catalogs go to the project
+npx comvi pull   # the project's translations come back into src/locales
+```
+
+`.comvirc.json` holds the paths and is meant to be committed. The key is never written to it.
 
 ## Commands
 
-| Command                 | What it does                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `comvi init`            | Writes `.comvirc.json`.                                                          |
-| `comvi pull`            | Downloads the project's translations into local JSON files.                      |
-| `comvi push`            | Uploads local JSON files to the project.                                         |
-| `comvi check`           | Compares local catalogs with the source locale, offline.                         |
-| `comvi translate`       | Machine-translates the values the project is missing and writes them locally.    |
-| `comvi typegen`         | Writes the `TranslationKeys` declaration from the project's keys.                |
-| `comvi typegen --watch` | Generates once, then regenerates on every schema change over Server-Sent Events. |
-| `comvi typegen --check` | Writes nothing; exits `1` when the file on disk is outdated. For CI.             |
+| Command                       | What it does                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.                                                               |
+| `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
+| `comvi check`                 | Compares local catalogs with the source language, offline.                                                                       |
+| `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
+| `comvi pull`                  | Downloads the project's translations into local JSON files.                                                                      |
+| `comvi push`                  | Uploads local JSON files to the project.                                                                                         |
+| `comvi translate`             | Pushes the local files first (unless `--no-push`), machine-translates the values the project is missing and writes them locally. |
 
-```bash title="Terminal"
-npx comvi pull
-npx comvi check --source en
-npx comvi typegen --check
-npx tsc --noEmit
-```
+## When you need more
 
-`pull` writes flat files with dotted keys, in the existing file's indentation, line endings and
-final newline (a new file takes those of the `sourceLocale` file, else two spaces and LF), and
-`push` accepts either shape: nested objects are
-flattened to dotted keys on push. Every leaf must be a string; a number, boolean, null or array
-fails the push with exit code `4` and names the file and key. `push --force-mode` takes
-`override`, `keep`, `ask` (the default) or `abort` for keys whose local value differs from the
-project's. The generated declaration augments `@comvi/core` when `package.json` declares it,
-otherwise the first framework binding it declares; set `augment` in `.comvirc.json` to name a
-different module.
-
-`check` compares every other catalog with the source locale (`--source`, or `sourceLocale` in the
-config, else `en`). Errors: a key missing or empty in a target, parameters or select branches that differ from the source, a plural without `other` or with a selector the locale does not have, and tag names that differ where the source uses tags. Warnings: a key the source does not have, a plural
-category the locale has and the message omits, and a translation equal to its source with
-`--identical`. Errors exit `1`; warnings do too only with `--strict`; `--no-fail` exits `0`
-either way, and `--format json` prints the report as JSON.
-
-## Machine translation
-
-```bash title="Terminal"
-npx comvi translate --dry-run
-npx comvi translate --force-mode keep
-```
-
-`translate` pushes the local files, has the platform machine-translate every empty key × locale
-pair and writes the results where the local files have none; a local value is never overwritten.
-It writes files in the existing file's indentation and line endings; a new file takes the source
-locale's.
-`--max-keys` (default 1000) caps a run and `--dry-run` estimates the credits. The API key needs
-the opt-in `mt:use` scope. Details and a CI recipe:
-[comvi translate](https://comvi.io/docs/cli/translate).
-
-## Exit codes
-
-Every command uses the same codes, so CI can act on the code alone.
-
-| Code | Meaning                                                                                                                                                                                                                                                                       | What to do              |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `0`  | Done                                                                                                                                                                                                                                                                          | —                       |
-| `1`  | The command ran and found a problem: a conflict under `--force-mode abort`, outdated types under `typegen --check`, errors under `comvi check` (warnings too with `--strict`), a value `comvi translate` could not translate; also a local failure such as an unwritable file | Fix the content         |
-| `2`  | The platform was unreachable, timed out, answered 5xx, 429 or another retryable status, or sent an unexpected response                                                                                                                                                        | Retry                   |
-| `3`  | The API key was rejected, lacks access for the command, its project no longer exists, or the account reached a plan or credit limit                                                                                                                                           | Fix the key or the plan |
-| `4`  | Invalid input: configuration, flags, an unreadable translation file, a locale the project does not have (or the key may not write), nothing to push, `--force-mode ask` with conflicts and no terminal, a request the platform refused, a wrong `apiBaseUrl`                  | Fix the input           |
-
-`comvi init` still writes the config and only warns when the key cannot be validated.
+| You want to                                                                     | You use                                    | Guide                                                  |
+| ------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| Regenerate the types on every change, or fail a build when they are out of date | `comvi typegen --watch` and `--check`      | [comvi typegen](https://comvi.io/docs/cli/typegen)     |
+| Fail on warnings too, or keep the report as JSON                                | `comvi check --strict` and `--format json` | [comvi check](https://comvi.io/docs/cli/check)         |
+| Pull only some languages                                                        | `comvi pull --locale`                      | [comvi pull](https://comvi.io/docs/cli/pull)           |
+| Choose what happens when a pushed value differs from the project's              | `comvi push --force-mode`                  | [comvi push](https://comvi.io/docs/cli/push)           |
+| Fill the missing translations with machine translation                          | `comvi translate`                          | [comvi translate](https://comvi.io/docs/cli/translate) |
+| Keep the key in `.env`, set paths once, or act on the exit code in a script     | `.comvirc.json` and `COMVI_API_KEY`        | [Comvi CLI](https://comvi.io/docs/cli)                 |
 
 ## Read next
 
-- [Comvi CLI](https://comvi.io/docs/cli): environment variables, every config key, exit codes.
-- [comvi typegen](https://comvi.io/docs/cli/typegen): flags, check and watch modes, the emitter.
-- [comvi pull](https://comvi.io/docs/cli/pull) and [comvi push](https://comvi.io/docs/cli/push): file layout, filters, force modes.
-- [comvi translate](https://comvi.io/docs/cli/translate): how a run works, credits, exit codes, the CI recipe.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): how the generated file reaches `t()`.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+- [Type-check translation keys](https://comvi.io/docs/i18n/type-safety): how the generated file
+  reaches `t()` in each framework.
+- [Limitations](https://comvi.io/docs/i18n/limitations): what the library does not do; the CLI has
+  [no key extractor and no migration command](https://comvi.io/docs/i18n/limitations#no-extractor).
+- Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## License
 

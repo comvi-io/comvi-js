@@ -1,15 +1,13 @@
 import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { syntaxErrors } from "../core/CatalogCheck";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { refuseStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync } from "../core/TranslationSync";
-import {
-  DEFAULT_FILE_TEMPLATE,
-  isDefaultFileTemplate,
-  DEFAULT_TRANSLATIONS_PATH,
-} from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_NAMESPACE, DEFAULT_TRANSLATIONS_PATH } from "../defaults";
 import type {
   ComviConfig,
   ForceMode,
@@ -17,9 +15,11 @@ import type {
   TranslationData,
   TranslationDiff,
 } from "../types";
-import { ErrorCodes, exitCodeFor, TypegenError } from "../utils/errors";
+import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
+import { counted } from "../utils/count";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
+import { guardConsole } from "../utils/printable";
 
 type ApiPushForceMode = Exclude<ForceMode, "ask">;
 
@@ -38,16 +38,17 @@ export function createPushCommand(): Command {
     )
     .option("--allow-empty", "Succeed when there are no translation files to push")
     .action(async (options: PushOptions) => {
+      guardConsole(console);
       try {
         await runPush(options);
-        process.exit(0);
+        await exitFlushed(0);
       } catch (error) {
         if (isInvalidForceMode(error)) {
           console.error(`✗ ${error.message}`);
         } else if (error instanceof Error) {
           console.error(`✗ Push failed: ${error.message}`);
         }
-        process.exit(exitCodeFor(error));
+        await exitFlushed(exitCodeFor(error));
       }
     });
 }
@@ -72,6 +73,8 @@ export interface PushDependencies {
   config?: ComviConfig;
   /** A client already built from `config`. */
   apiClient?: ApiClient;
+  /** The caller has refused a 0.7 root file already (`translate`): no second request. */
+  layoutChecked?: boolean;
 }
 
 export type PushRunResult =
@@ -124,8 +127,9 @@ export async function runPush(
     });
 
   const fileTemplate = config.fileTemplate || DEFAULT_FILE_TEMPLATE;
+  const translationsPath = options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
   const sync = new TranslationSync({
-    translationsPath: options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+    translationsPath,
     fileTemplate,
     format: config.format || "json",
   });
@@ -156,9 +160,9 @@ export async function runPush(
     );
   }
 
-  const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-    ? await apiClient.fetchDefaultNamespace()
-    : undefined;
+  // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+  // whichever namespace the project marks as its default.
+  const defaultNamespace = DEFAULT_NAMESPACE;
 
   log("🔄 Reading local translation files...");
   const localTranslations = await sync.readTranslations({
@@ -166,6 +170,39 @@ export async function runPush(
     namespaces,
     defaultNamespace,
   });
+
+  // A message core renders as its key (a syntax error, a plural without `other`) is refused
+  // before anything is sent. A never-closed tag renders as text and passes. It runs before any
+  // request, so offline it is still exit 4; with --skip-unknown-locales it waits for the
+  // project's locales, because a broken message in a skipped locale does not block the push
+  // (offline, that run exits 2 with the network failure).
+  const refuseBroken = async (): Promise<void> => {
+    const broken = syntaxErrors(localTranslations.translations);
+    if (broken.length === 0) return;
+    const lines = await Promise.all(
+      broken.map(
+        async ({ locale, namespace, key, message }) =>
+          `\n  ${await sync.catalogPath(locale, namespace, defaultNamespace)}  ${key}: ${message}`,
+      ),
+    );
+    throw new TypegenError(
+      `Messages @comvi/core renders as their key (comvi check reports them as errors); nothing was pushed:${lines.join("")}`,
+      ErrorCodes.VALIDATION_FAILED,
+    );
+  };
+  if (!options.skipUnknownLocales) await refuseBroken();
+
+  // A root file 0.7 wrote for a renamed default namespace: never pushed into a new
+  // `default` namespace.
+  if (!deps.layoutChecked) {
+    const stranded = await strandedRootFiles(sync, apiClient, {
+      translationsPath,
+      fileTemplate,
+      locales,
+      namespaces,
+    });
+    if (stranded) refuseStranded(stranded);
+  }
 
   // Judge the local locales before anything is written: a locale the
   // project does not have would otherwise be dropped by the platform
@@ -202,6 +239,11 @@ export async function runPush(
         delete translations[locale];
       }
     }
+  }
+
+  if (options.skipUnknownLocales) await refuseBroken();
+
+  if (projectLocales !== undefined) {
     for (const [local, project] of resolution.spelling) {
       if (local !== project) {
         translations[project] = translations[local];
@@ -325,7 +367,7 @@ async function promptConflictResolution(conflictCount: number): Promise<ApiPushF
     while (true) {
       const answer = (
         await rl.question(
-          `Found ${conflictCount} conflicting translations. Choose: [o]verride, [k]eep, [a]bort: `,
+          `Found ${counted(conflictCount, "conflicting translation")}. Choose: [o]verride, [k]eep, [a]bort: `,
         )
       )
         .trim()

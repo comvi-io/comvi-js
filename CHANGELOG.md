@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0]
+
+Coordinated `0.8.0` release for the main `@comvi/*` package train. Independently versioned packages included below keep their own versions. Detailed package-level notes and migration guidance are available in the linked GitHub Release.
+
+### Minor Changes
+
+- **@comvi/core, @comvi/editor, @comvi/next, @comvi/nuxt, @comvi/react, @comvi/solid, @comvi/svelte, @comvi/vue** — **BREAKING:** The runtime packages and the editor now require Node.js 22 or later, and `@comvi/core` and every binding in an app must be on the same version.
+- **@comvi/cli** — **BREAKING:** `@comvi/cli` 0.8.0 generates the 0.8 `Catalogs` declaration, reads catalogs as `@comvi/core` 0.8 reads them, and renames several flags. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvicli) for every change.
+- **@comvi/core** — **BREAKING:** `@comvi/core` 0.8.0 rebuilds the runtime: `createI18n()` is synchronous and takes the loader and plugins as options, ICU plurals and `<tag>` markup are part of every message, and translation and load problems reach `onError` with a code. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvicore) for the full list of removed and renamed names.
+- **@comvi/editor** — **BREAKING:** The in-context editor is now `@comvi/editor`, a script that the Comvi browser extension loads. `@comvi/plugin-in-context-editor` gets no 0.8 version. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvieditor-was-comviplugin-in-context-editor) for every removed name.
+- **@comvi/next** — **BREAKING:** `@comvi/next` 0.8.0 is rebuilt on the 0.8 core and `@comvi/react`, for the App Router only. An app installs `@comvi/next` alone, and locale routing gets new defaults. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvinext) for every removed name.
+- **@comvi/nuxt** — **BREAKING:** `@comvi/nuxt` 0.8.0 is rebuilt on the 0.8 core and `@comvi/vue`. The data go to `comvi` in `nuxt.config`, the functions go to `comvi.i18n.ts`, and the module creates the instance. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvinuxt) for every removed name.
+- **@comvi/react** — **BREAKING:** `@comvi/react` 0.8.0 is rebuilt on the 0.8 core. An app installs `@comvi/react` alone and imports the core's functions and types from its root. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvireact) for every removed name.
+- **@comvi/solid** — **BREAKING:** `@comvi/solid` 0.8.0 is rebuilt on the 0.8 core. An app installs `@comvi/solid` alone and imports the core's functions and types from its root. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvisolid) for every removed name.
+- **@comvi/svelte** — **BREAKING:** `@comvi/svelte` 0.8.0 is rebuilt on the 0.8 core with runes. An app installs `@comvi/svelte` alone and imports the core's functions and types from its root. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvisvelte) for every removed name.
+- **@comvi/vite-plugin** — **BREAKING:** `@comvi/vite-plugin` 0.8.0 writes the 0.8 `Catalogs` declaration, the same bytes as `comvi typegen`, and loads the development builds of `@comvi/*` on the dev server. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvivite-plugin) for every change.
+- **@comvi/vue** — **BREAKING:** `@comvi/vue` 0.8.0 is rebuilt on the 0.8 core. `createI18n(options)` from `@comvi/vue` creates the instance and makes it a Vue plugin, and an app imports the core's functions and types from this package. See [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md#comvivue) for every removed name.
+
 ## [0.7.1]
 
 Coordinated `0.7.1` release for the main `@comvi/*` package train. Independently versioned packages included below keep their own versions. Detailed package-level notes and migration guidance are available in the linked GitHub Release.
@@ -505,6 +523,7 @@ A lightweight, type-safe internationalization library with framework-agnostic co
 - Progressive loading pattern (show UI immediately, load translations in background)
 - Guaranteed-ready pattern (await translations before app start)
 
+[0.8.0]: https://github.com/comvi-io/comvi-js/releases/tag/v0.8.0
 [0.7.1]: https://github.com/comvi-io/comvi-js/releases/tag/v0.7.1
 [0.7.0]: https://github.com/comvi-io/comvi-js/releases/tag/v0.7.0
 [0.6.0]: https://github.com/comvi-io/comvi-js/releases/tag/v0.6.0

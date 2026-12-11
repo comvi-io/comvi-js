@@ -35,19 +35,46 @@ describe("check rule: tags", () => {
     expect(report.errors).toBe(0);
   });
 
-  it("reports an unbalanced tag in the target as a warning", () => {
-    const report = check({ a: "x" }, { a: "<b>x" });
+  // B12: core renders a never-closed opening tag as its own text, so the message is valid
+  // (not `syntax`); `check` warns, as the likely typo it is.
+  it("reports a never-closed tag in the target as an unclosed-tag warning, not a syntax error", () => {
+    const report = check({ a: "x" }, { a: "<b>x <br>" });
 
-    expect(report.locales.de.unbalancedTags).toEqual([{ key: "a", tags: ["b"] }]);
-    expect(report.summary.unbalancedTags).toBe(1);
-    expect(report.warnings).toBe(1);
+    expect(report.locales.de.unclosedTag).toEqual([{ key: "a", tags: ["b", "br"] }]);
+    expect(report.locales.de.syntax).toEqual([]);
+    expect([report.summary.unclosedTag, report.warnings, report.errors]).toEqual([1, 1, 0]);
     expect(report.ok).toBe(true);
   });
 
-  it("reports an unbalanced tag in the source once, as a warning", () => {
+  it("a never-closed tag is no tag of the message: a target that drops the closing tag differs in tags", () => {
+    const report = check({ a: "<b>x</b>" }, { a: "<b>x" });
+
+    expect(report.locales.de.tags).toEqual([{ key: "a", source: ["b"], target: [] }]);
+    expect(report.locales.de.unclosedTag).toEqual([{ key: "a", tags: ["b"] }]);
+  });
+
+  it("reports a never-closed tag in the source once, as a source warning", () => {
+    const report = check({ a: "a<br>b" }, { a: "a<br>b" }, { strict: true });
+
+    expect(report.source.unclosedTag).toEqual([{ key: "a", tags: ["br"] }]);
+    expect(report.locales.de.unclosedTag).toEqual([{ key: "a", tags: ["br"] }]);
+    expect([report.warnings, report.errors, report.ok]).toEqual([2, 0, false]);
+  });
+
+  it("reports a closing tag that closes nothing, and a select without other", () => {
+    const report = check({ a: "x", b: "y" }, { a: "x</b>", b: "{g, select, m {He}}" });
+
+    expect(report.locales.de.syntax).toEqual([
+      { key: "a", message: "`</b>` closes no open tag" },
+      { key: "b", message: "`{g, select, …}` needs an `other` branch" },
+    ]);
+    expect(report.errors).toBe(2);
+  });
+
+  it("reports a broken source message once, as a syntax error", () => {
     const report = CatalogCheck.run({
       translations: {
-        en: { default: { a: "<b>x" } },
+        en: { default: { a: "<b>x</i>" } },
         de: { default: { a: "<b>x</b>" } },
         fr: { default: { a: "<b>x</b>" } },
       },
@@ -56,22 +83,38 @@ describe("check rule: tags", () => {
       namespaces: ["default"],
     });
 
-    expect(report.source.unbalancedTags).toEqual([{ key: "a", tags: ["b"] }]);
-    expect(report.locales.de.unbalancedTags).toEqual([]);
-    expect(report.summary.unbalancedTags).toBe(1);
-    expect(report.warnings).toBe(1);
-  });
-
-  it("fails an unbalanced tag under strict", () => {
-    expect(check({ a: "x" }, { a: "<b>x" }, { strict: true }).ok).toBe(false);
-  });
-
-  it("reports a source tag the target leaves unclosed as lost, since core renders it as text", () => {
-    const report = check({ a: "<b>x</b>" }, { a: "<b>x" });
-
-    expect(report.locales.de.tags).toEqual([{ key: "a", source: ["b"], target: [] }]);
-    expect(report.locales.de.unbalancedTags).toEqual([{ key: "a", tags: ["b"] }]);
+    expect(report.source.syntax).toEqual([{ key: "a", message: "`</i>` closes no open tag" }]);
+    expect(report.locales.de.syntax).toEqual([]);
+    expect(report.summary.syntax).toBe(1);
     expect(report.errors).toBe(1);
-    expect(report.warnings).toBe(1);
+  });
+
+  it("a plural without other is a plural finding, not a second syntax finding", () => {
+    const report = check({ a: "{n, plural, one {#} other {#}}" }, { a: "{n, plural, one {#}}" });
+
+    expect(report.locales.de.syntax).toEqual([]);
+    expect(report.locales.de.plural).toEqual([
+      { key: "a", argument: "n", problem: "missing-other", categories: ["other"] },
+    ]);
+    expect(report.errors).toBe(1);
+  });
+
+  // B12: a tag counts once it closes, so a target that breaks before its closing tag has
+  // no tags at all; comparing them would report a difference nobody wrote.
+  it.each([
+    ["<b>{n}</b> files", "<b>{n, number}</b> Dateien"],
+    ["<link>terms</link>", "<link>terms {x</link>"],
+    ["<b>{n, plural, one {#} other {#}}</b>", "<b>{n, plural, one {#}}</b>"],
+  ])("a target broken before its closing tag (%s → %s) is no tags finding", (source, target) => {
+    const report = check({ a: source }, { a: target });
+
+    expect(report.locales.de.tags).toEqual([]);
+  });
+
+  it("compares no params of a key core cannot read to the end", () => {
+    const report = check({ a: "<b>{x}</b> {y}" }, { a: "<b>{x}</i> {y}" });
+
+    expect(report.locales.de.params).toEqual([]);
+    expect(report.locales.de.syntax).toHaveLength(1);
   });
 });

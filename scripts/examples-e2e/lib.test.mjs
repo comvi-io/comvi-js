@@ -13,6 +13,8 @@ import {
   CORRUPT_BODY,
   EXPECTED_FAILURES,
   F15_VARIANT,
+  NEXT_LIVE_VARIANT,
+  NUXT_QUERY_NAME_VARIANT,
   RECIPE_KINDS,
   RECIPE_LEGEND,
   RECIPE_STEPS,
@@ -32,9 +34,14 @@ import {
   cdnRoute,
   cdnVerdict,
   collectFindings,
+  DEV_SSR,
+  devCommand,
+  devSsrVerdict,
   enforceSkipMatrix,
   freePort,
   nuxtCatalogChunks,
+  nuxtClientManifest,
+  nextOptInReferences,
   parseArgs,
   renderFindings,
   renderTable,
@@ -384,6 +391,45 @@ test("cdnEnv: one variable per kind, and an unknown kind is an error", () => {
 
 // ── servers ────────────────────────────────────────────────────────────────
 
+test("devCommand: the reader's `vite dev` for SvelteKit and SolidStart, on the chosen port; no other kind", () => {
+  const kit = devCommand("sveltekit", { dir: "/x", port: 4010 });
+  assert.equal(kit.command, path.join("/x", "node_modules", ".bin", "vite"));
+  assert.deepEqual(kit.args, ["dev", "--host", "127.0.0.1", "--port", "4010", "--strictPort"]);
+  const solid = devCommand("solidstart", { dir: "/x", port: 4011 });
+  assert.equal(solid.command, path.join("/x", "node_modules", ".bin", "vite"));
+  assert.deepEqual(solid.args, ["dev", "--host", "127.0.0.1", "--port", "4011", "--strictPort"]);
+  assert.throws(() => devCommand("vite", { dir: "/x", port: 4012 }), /no dev command/);
+});
+
+test("devSsrVerdict: 200 with the Ukrainian sentence passes; a 500 or a page without it fails", () => {
+  assert.deepEqual(
+    devSsrVerdict(200, `<p>${DEV_SSR.text} Раді бачити знову.</p>`, DEV_SSR.report),
+    {
+      status: "pass",
+    },
+  );
+  const crashed = devSsrVerdict(500, '{"message":"x.p is not a function"}');
+  assert.equal(crashed.status, "fail");
+  assert.match(crashed.message, /^GET \/uk answered 500: .*x\.p is not a function/);
+  const untranslated = devSsrVerdict(200, "<p>greeting.hello</p>");
+  assert.equal(untranslated.status, "fail");
+  assert.match(untranslated.message, /without/);
+});
+
+test("devSsrVerdict: the dev server's output must carry the core's development report of the page", () => {
+  assert.equal(
+    DEV_SSR.report,
+    '"fallback.only_en" has no translation in "uk" (namespace "default"); rendered from "en"',
+  );
+  const page = `<p>${DEV_SSR.text}</p>`;
+  const log = `  VITE ready\n[@comvi/svelte] ${DEV_SSR.report}\n`;
+  assert.deepEqual(devSsrVerdict(200, page, log), { status: "pass" });
+  // The production core on the dev server: the page renders, the terminal says nothing.
+  const silent = devSsrVerdict(200, page, "  VITE ready\n");
+  assert.equal(silent.status, "fail");
+  assert.match(silent.message, /no development report.*production build of @comvi\/core/);
+});
+
 test("serverCommand: a reader's command per kind, on the chosen port", () => {
   const vite = serverCommand("vite", { dir: "/x", port: 4000 });
   assert.equal(vite.command, path.join("/x", "node_modules", ".bin", "vite"));
@@ -527,6 +573,7 @@ const allSteps = (entry) => Object.fromEntries(STEPS.map((step) => [step, entry]
 test("STEPS: a column per scenario, k2/k3 beside k, g2 beside g", () => {
   assert.deepEqual(STEPS.slice(STEPS.indexOf("j"), STEPS.indexOf("l") + 1), [
     "j",
+    "j2",
     "k",
     "k2",
     "k3",
@@ -540,6 +587,8 @@ test("STEPS: a column per scenario, k2/k3 beside k, g2 beside g", () => {
     ...CDN_CONTROL_STEPS,
     // The `account` namespace, after every step that predates it.
     "w",
+    "w2",
+    "w3",
     "x",
     "y",
     "z",
@@ -610,6 +659,7 @@ test("allPassed: an SSR recipe is judged on its own steps", () => {
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, e2: undefined } }]), false);
   assert.equal(allPassed([{ ...recipe, steps: { ...steps, f: { status: "fail" } } }]), false);
   assert.equal(allowedSkips({ kind: "sveltekit", cdn: false }).size, 0);
+  assert.deepEqual([...allowedSkips({ kind: "solidstart", cdn: false })], ["h4", "h6"]);
 });
 
 test("allPassed: skips are fine, failures and unreached steps are not", () => {
@@ -631,23 +681,25 @@ const REPO = path.resolve(import.meta.dirname, "../..");
 
 test("CI shards every gallery example in both modes, the SSR recipes in the default mode", async () => {
   const { exampleDirs } = await import("../examples-verify.mjs");
+  // The matrix is the static `include:` list of the examples-e2e job in ci.yml.
   const ci = fs.readFileSync(path.join(REPO, ".github/workflows/ci.yml"), "utf8");
-  const list = (name) => {
-    const match = new RegExp(`^\\s+${name}: \\[([^\\]]*)\\]$`, "m").exec(ci);
-    assert.ok(match, `ci.yml has no one-line \`${name}: [...]\` matrix axis`);
-    return match[1].split(",").map((entry) => entry.trim());
-  };
-  const included = [...ci.matchAll(/^\s+- \{ framework: ([a-z]+), mode: default \}$/gm)].map(
-    (match) => match[1],
+  const job = ci.slice(ci.indexOf("\n  examples-e2e:\n"));
+  const include = job.slice(job.indexOf("include:"), job.indexOf("\n    steps:"));
+  const EXAMPLES_E2E_MATRIX = [...include.matchAll(/- framework: (\S+)\n\s+mode: (\S+)/g)].map(
+    ([, framework, mode]) => ({ framework, mode }),
   );
+  assert.equal(EXAMPLES_E2E_MATRIX.length, include.split("- framework:").length - 1);
+  const frameworks = (mode) =>
+    EXAMPLES_E2E_MATRIX.filter((e) => e.mode === mode).map((e) => e.framework);
   // A new example with no shard would never run in CI, and nothing else says so.
   assert.deepEqual(
-    [...list("framework"), ...included].sort(),
+    [...new Set(EXAMPLES_E2E_MATRIX.map((e) => e.framework))].sort(),
     exampleDirs().map((entry) => entry.name),
   );
-  assert.deepEqual(list("mode"), ["default", "cdn"]);
+  assert.deepEqual([...new Set(EXAMPLES_E2E_MATRIX.map((e) => e.mode))], ["default", "cdn"]);
   // The recipes run in the default mode only, and nothing else does.
-  assert.deepEqual(included.sort(), [...RECIPE_KINDS].sort());
+  const defaultOnly = frameworks("default").filter((f) => !frameworks("cdn").includes(f));
+  assert.deepEqual(defaultOnly.sort(), [...RECIPE_KINDS].sort());
 });
 
 test("examples:e2e:all runs both modes, and closes test:release", () => {
@@ -667,7 +719,10 @@ test("examples:e2e:all runs both modes, and closes test:release", () => {
   assert.equal(second.cdn, true);
   // The --cdn pass reuses the first pass's tarballs; run.mjs refuses stale ones.
   assert.equal(second.build || second.pack, false);
-  assert.match(scripts["test:release"], /&& pnpm examples:e2e:all$/);
+  // test:release is scripts/release-gates.mjs, whose last step this is.
+  assert.equal(scripts["test:release"], "node scripts/release-gates.mjs");
+  const gates = fs.readFileSync(path.join(REPO, "scripts/release-gates.mjs"), "utf8");
+  assert.match(gates, /export const LAST = \{ script: "examples:e2e:all" \};/);
 });
 
 // ── provenance of the catalogs ─────────────────────────────────────────────
@@ -716,9 +771,11 @@ test("allowedSkips: SSR-only steps for vite, CDN steps without --cdn, s with --c
     "t2",
     "y",
   ]);
-  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })], ["s"]);
+  // next's browser loads no catalog; a nuxt switch is a navigation (steps j2, w3).
+  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })].sort(), ["j2", "s", "w3"]);
   assert.deepEqual([...allowedSkips({ kind: "nuxt", cdn: false })].sort(), [
     "g2",
+    "j2",
     "k",
     "k2",
     "k3",
@@ -840,6 +897,56 @@ test("F15_VARIANT matches the committed next and nuxt examples", () => {
   }
 });
 
+test("NEXT_LIVE_VARIANT adds /<locale>/live to a copy of the committed next example only", () => {
+  const committed = path.join(REPO, "examples", "next");
+  assert.equal(fs.existsSync(path.join(committed, "src/app/[locale]/live")), false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-next-live-"));
+  try {
+    fs.cpSync(committed, dir, {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    applyVariant(dir, NEXT_LIVE_VARIANT);
+    assert.match(
+      fs.readFileSync(path.join(dir, "src/app/[locale]/live/page.tsx"), "utf8"),
+      /from "\.\.\/features\/page";\n\nexport const dynamic = "force-dynamic";/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("no committed example reads ?name=; NUXT_QUERY_NAME_VARIANT adds it to a copy of nuxt", () => {
+  const readsQuery = /searchParams|URLSearchParams|query\.name/;
+  const sources = (dir) =>
+    fs
+      .readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(ts|tsx|vue|svelte)$/.test(entry.name))
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => !file.includes("node_modules"));
+  for (const name of fs.readdirSync(path.join(REPO, "examples"))) {
+    const src = path.join(REPO, "examples", name, "src");
+    if (!fs.existsSync(src)) continue;
+    for (const file of sources(src)) {
+      assert.doesNotMatch(fs.readFileSync(file, "utf8"), readsQuery, path.relative(REPO, file));
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-nuxt-name-"));
+  try {
+    fs.cpSync(path.join(REPO, "examples", "nuxt"), dir, {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    applyVariant(dir, NUXT_QUERY_NAME_VARIANT);
+    assert.match(
+      fs.readFileSync(path.join(dir, "src/composables/useVisitorName.ts"), "utf8"),
+      /route\.query\.name/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("applyVariant: writes `files` whole before the edits", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-variant-"));
   try {
@@ -864,11 +971,23 @@ test("RECIPE_VARIANTS match the committed sveltekit and solidstart examples, in 
         recursive: true,
         filter: (source) => !source.includes("node_modules"),
       });
+      // `failed` applies to the example as committed; run.mjs undoes it before `pressure`.
+      const i18n = path.join(dir, "src", "lib", "i18n.ts");
+      const committed = RECIPE_VARIANTS[kind].failed.edits.map(({ file }) => [
+        path.join(dir, file),
+        fs.readFileSync(path.join(dir, file), "utf8"),
+      ]);
+      applyVariant(dir, RECIPE_VARIANTS[kind].failed);
+      assert.match(fs.readFileSync(i18n, "utf8"), /locale === "uk"\) throw/);
+      for (const [file, source] of committed) fs.writeFileSync(file, source);
       applyVariant(dir, RECIPE_VARIANTS[kind].pressure);
       applyVariant(dir, RECIPE_VARIANTS[kind].shared);
+      // The `shared` variant really is one module-level instance.
       assert.match(
-        fs.readFileSync(path.join(dir, "src", "lib", "shared.ts"), "utf8"),
-        /export const shared = createI18n/,
+        kind === "sveltekit"
+          ? fs.readFileSync(path.join(dir, "src", "lib", "shared.ts"), "utf8")
+          : fs.readFileSync(path.join(dir, "src", "lib", "i18n.ts"), "utf8"),
+        kind === "sveltekit" ? /export const shared = createI18n/ : /shared \|\|= createI18n/,
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -1136,6 +1255,75 @@ test("startCandidateRegistry: serves only the candidate's versions, and 404s the
     } finally {
       await registry.close();
     }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A `.next` build dir with these client reference manifests (path under `server/app` → text). */
+function nextBuild(manifests) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-optins-"));
+  for (const [rel, text] of Object.entries(manifests)) {
+    const file = path.join(dir, ".next", "server", "app", rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  return dir;
+}
+
+test("nextOptInReferences: a manifest naming an opt-in's module → that opt-in, each once, sorted", () => {
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"[project]/node_modules/@comvi/next/dist/routing/LocaleParams.js":{},"[project]/node_modules/@comvi/next/dist/client/MapCookieRule.js":{}}',
+    "[locale]/about/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"/app/node_modules/@comvi/next/dist/esm/client/MapCookieRule.dev.js":{}}',
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, ["client/MapCookieRule", "routing/LocaleParams"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("nextOptInReferences: a workspace build's manifest (`[project]/packages/next/dist/…`, Turbopack, next16-cc) → its opt-ins", () => {
+  // as `next build` of test-apps/next16-cc writes it (the package linked from the workspace)
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'globalThis.__RSC_MANIFEST["/[locale]/page"]={"clientModules":{"[project]/packages/next/dist/client/MapCookieRule.js <module evaluation>":{},"[project]/packages/next/dist/routing/LocaleParams.js":{}}}',
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, ["client/MapCookieRule", "routing/LocaleParams"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("nextOptInReferences: manifests with the default client path only → none", () => {
+  const dir = nextBuild({
+    "[locale]/page_client-reference-manifest.js":
+      'self.__RSC_MANIFEST={"/app/node_modules/@comvi/next/dist/routing/Link.js":{},"/app/node_modules/@comvi/next/dist/routing/Boundary.js":{}}',
+    "[locale]/page.js": "@comvi/next/dist/routing/LocaleParams.js",
+  });
+
+  const found = nextOptInReferences(dir);
+
+  assert.deepEqual(found, []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("nuxtClientManifest finds the build under .nuxt or, after an npm install, under node_modules/.cache", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-nuxt-manifest-"));
+  const file = "dist/server/client.manifest.mjs";
+  try {
+    assert.throws(() => nuxtClientManifest(dir), /no client\.manifest\.mjs/);
+    const cached = path.join(dir, "node_modules/.cache/nuxt/.nuxt", file);
+    fs.mkdirSync(path.dirname(cached), { recursive: true });
+    fs.writeFileSync(cached, "export default {};");
+    assert.equal(nuxtClientManifest(dir), cached);
+    const local = path.join(dir, ".nuxt", file);
+    fs.mkdirSync(path.dirname(local), { recursive: true });
+    fs.writeFileSync(local, "export default {};");
+    assert.equal(nuxtClientManifest(dir), local);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

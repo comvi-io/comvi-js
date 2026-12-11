@@ -1,25 +1,18 @@
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { A } from "@solidjs/router";
-import { useI18n, useI18nLoader } from "@comvi/solid";
+import { useI18n } from "@comvi/solid";
 import { Card } from "../components/Card";
+import { LoadError } from "../components/LoadError";
+import { fetched } from "../i18n";
 import { name } from "../name";
 
 export function Account() {
-  const { t, cacheRevision, getActiveNamespaces } = useI18n();
-  // `useI18n("account")` only scopes `t` to the namespace; activating it is
-  // what downloads it, and keeps it loaded across later locale switches.
-  const { t: tAccount } = useI18n("account");
-  const { addActiveNamespace } = useI18nLoader();
-
-  // Show the rows once the load settles, whether it succeeded or failed.
-  const [ready, setReady] = createSignal(false);
-  const done = () => setReady(true);
-  addActiveNamespace("account").then(done, done);
-
-  const namespaces = () => {
-    void cacheRevision();
-    return t("demo.lazy.namespaces", { namespaces: getActiveNamespaces().join(", ") });
-  };
+  const { t } = useI18n();
+  // Loads the `account` namespace and holds it while this page shows, so a language
+  // switch loads it too; once the page closes it stays cached and a switch skips it.
+  const { t: tAccount, isReady, isLoading, i18n } = useI18n("account");
+  // After a failed load (onError has the details), `load()` asks the loader again.
+  const retry = () => void i18n.load("account");
 
   return (
     <div class="cards">
@@ -35,20 +28,25 @@ export function Account() {
       </Card>
 
       <Card title={t("demo.lazy.title")} body={t("demo.lazy.body")}>
-        <Show when={ready()} fallback={<p class="widget">{t("app.loading")}</p>}>
-          <p class="widget" data-testid="account-signed-in">
-            {tAccount("profile.signed_in", { name: name() })}
-          </p>
-          <p class="widget" data-testid="account-devices">
-            {tAccount("profile.devices", { count: 3 })}
-          </p>
-          {/* Only the English account catalog has this key, so every locale shows it in English. */}
-          <p class="widget" data-testid="account-only-en">
-            {tAccount("profile.only_en")}
-          </p>
-          <p class="network">
-            <span>{namespaces()}</span>
-          </p>
+        <Show when={!isLoading()} fallback={<p class="widget">{t("app.loading")}</p>}>
+          {/* Not loading and not ready: the load failed. */}
+          <Show when={isReady()} fallback={<LoadError onRetry={retry} />}>
+            <p class="widget" data-testid="account-signed-in">
+              {tAccount("profile.signed_in", { name: name() })}
+            </p>
+            <p class="widget" data-testid="account-devices">
+              {tAccount("profile.devices", { count: 3 })}
+            </p>
+            {/* Only the English account catalog has this key, so every locale shows it in English. */}
+            <p class="widget" data-testid="account-only-en">
+              {tAccount("profile.only_en")}
+            </p>
+            <p class="network">
+              <span>
+                {t("demo.lazy.namespaces", { namespaces: fetched().namespaces.join(", ") })}
+              </span>
+            </p>
+          </Show>
         </Show>
       </Card>
     </div>

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 /**
  * Parity marker for the docs snippet gate (lot D2a).
  *
@@ -110,7 +111,7 @@ export function writeMarker(dir) {
   return sha;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainModule()) {
   const dir = path.dirname(fileURLToPath(import.meta.url));
   if (process.argv.includes("--write")) {
     const sha = writeMarker(dir);
@@ -120,5 +121,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
   } else {
     console.log(computeModuleSha(dir));
+  }
+}
+
+/** Started as a script, through a symlinked path too (this module is copied to www: no import). */
+function isMainModule() {
+  try {
+    return (
+      !!process.argv[1] &&
+      realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
   }
 }

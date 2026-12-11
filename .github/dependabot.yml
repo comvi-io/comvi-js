@@ -30,6 +30,10 @@ updates:
       timezone: Europe/Kyiv
     open-pull-requests-limit: 5
     rebase-strategy: disabled
+    # scripts/size-compare measures the published size figures; its pins move
+    # only in their own lot, with a re-measure.
+    exclude-paths:
+      - "scripts/size-compare/**"
     cooldown:
       default-days: 2
     # Majors that need their own lot. Minor and patch updates still flow.
@@ -135,6 +139,9 @@ updates:
       timezone: Europe/Kyiv
     open-pull-requests-limit: 5
     rebase-strategy: disabled
+    # A release of an action is proposed a week after it appears, not at once.
+    cooldown:
+      default-days: 7
     groups:
       actions-minor-patch:
         update-types: ["minor", "patch"]

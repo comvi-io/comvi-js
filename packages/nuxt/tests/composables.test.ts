@@ -5,14 +5,15 @@ import {
   setMockRoute,
   mockRuntimeConfig,
   setRouterResolveOverride,
+  setRouterOverride,
 } from "./mocks/nuxt-app";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
 import { useLocaleHead } from "../src/runtime/composables/useLocaleHead";
-import { useRouteConfig } from "../src/runtime/composables/useRouteConfig";
+import { htmlAttrsOf } from "../src/runtime/utils/html-attrs";
 import { useState } from "#app";
-import type { RouteLocationRaw } from "vue-router";
+import { createMemoryHistory, createRouter, type RouteLocationRaw } from "vue-router";
 
 describe("useLocalePath", () => {
   beforeEach(() => {
@@ -104,78 +105,13 @@ describe("useLocalePath", () => {
     expect(result).toBe("/de/settings");
   });
 
-  it("falls back to named route with query/hash when router.resolve throws", () => {
+  it("a name the router cannot resolve is no URL (review R2d S5), whatever its query", () => {
     setRouterResolveOverride(() => {
       throw new Error("No route found");
     });
     const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "dashboard", query: { tab: "stats", ids: [1, 2] }, hash: "#section" },
-      "de",
-    );
-    expect(result).toBe("/de/dashboard?tab=stats&ids=1&ids=2#section");
-  });
-
-  it("handles empty query in named route fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: "home" }, "de");
-    expect(result).toBe("/de/home");
-  });
-
-  it("falls back to the route name when the route object carries no usable path", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: "dashboard", path: undefined }, "de");
-
-    expect(result).toBe("/de/dashboard");
-  });
-
-  it("adds no query suffix for a named route whose query object is empty", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    expect(localePath({ name: "home", query: {} }, "de")).toBe("/de/home");
-  });
-
-  it("falls back to the locale root when the router resolves to an empty path", () => {
-    setRouterResolveOverride(() => ({ fullPath: "" }));
-    const localePath = useLocalePath();
-
-    expect(localePath({ name: "about" }, "de")).toBe("/de");
-  });
-
-  it("synthesizes a path from query and hash when the route name is empty", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath({ name: undefined, query: { a: "b" }, hash: "#top" }, "de");
-
-    expect(result).toBe("/de?a=b#top");
-  });
-
-  it("filters null/undefined from array query values in fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "search", query: { tag: ["a", null, undefined, "b"] } },
-      "de",
-    );
-    expect(result).toBe("/de/search?tag=a&tag=b");
+    expect(localePath({ name: "dashboard", query: { tab: "x" }, hash: "#s" }, "de")).toBe("");
+    expect(localePath({ name: "dashboard", path: undefined }, "de")).toBe("");
   });
 });
 
@@ -203,6 +139,7 @@ describe("useLocalePath - named routes", () => {
     "resolves the named route as $expectedName for $locale in $mode mode",
     ({ mode, locale, expectedName }) => {
       mockRuntimeConfig.public.comvi.localePrefix = mode;
+      // Without a map the clone's name follows the module's naming rule (no table ships).
       const seen = captureResolve();
       const localePath = useLocalePath();
 
@@ -238,20 +175,6 @@ describe("useLocalePath - named routes", () => {
 
     expect(localePath("/about", "de")).toBe("/de/about");
     expect(seen).toEqual([]);
-  });
-
-  it("drops null and undefined scalar query values in the named-route fallback", () => {
-    setRouterResolveOverride(() => {
-      throw new Error("No route found");
-    });
-    const localePath = useLocalePath();
-
-    const result = localePath(
-      { name: "search", query: { keep: "yes", drop: undefined, gone: null } },
-      "de",
-    );
-
-    expect(result).toBe("/de/search?keep=yes");
   });
 });
 
@@ -294,7 +217,7 @@ describe("useSwitchLocalePath", () => {
   const enableQueryParamDetection = () => {
     const detection = mockRuntimeConfig.public.comvi.localeDetection;
     mockRuntimeConfig.public.comvi.localeDetection = {
-      ...(detection || { order: [] }),
+      ...(detection || { order: [], redirectOn: "root" as const }),
       queryParam: "lang",
     };
   };
@@ -309,14 +232,15 @@ describe("useSwitchLocalePath", () => {
     expect(switchLocalePath("uk")).toBe("/uk/products?sort=asc#list");
   });
 
-  it("falls back to default locale for invalid input, silently outside dev builds", () => {
+  it("has no URL for a locale outside locales, silently outside dev builds", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMockRoute({ path: "/about", fullPath: "/about" });
+    useState<string>("i18n-locale", () => "en");
 
     const switchLocalePath = useSwitchLocalePath();
 
-    // "es" is unsupported, so it falls back to "en", which is unprefixed in as-needed mode.
-    expect(switchLocalePath("es")).toBe("/about");
+    // "es" is not a configured locale: no URL (as localePath), an inert link.
+    expect(switchLocalePath("es")).toBe("");
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -324,10 +248,11 @@ describe("useSwitchLocalePath", () => {
     vi.stubGlobal("__COMVI_TEST_DEV__", true);
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMockRoute({ path: "/about", fullPath: "/about" });
+    useState<string>("i18n-locale", () => "en");
 
     const switchLocalePath = useSwitchLocalePath();
 
-    expect(switchLocalePath("es")).toBe("/about");
+    expect(switchLocalePath("es")).toBe("");
     expect(warnSpy).toHaveBeenCalledWith(
       '[@comvi/nuxt] switchLocalePath called with invalid locale "es". ' +
         "Available locales: en, de, uk",
@@ -339,13 +264,15 @@ describe("useSwitchLocalePath", () => {
       mode: "never" as const,
       currentPath: "/my-forest?lang=de&sort=asc#list",
       targetLocale: "uk",
-      expectedPath: "/my-forest?lang=uk&sort=asc#list",
+      // The transit URL names uk by its prefix; the middleware answers with /my-forest.
+      expectedPath: "/uk/my-forest?lang=uk&sort=asc#list",
     },
     {
       mode: "as-needed" as const,
       currentPath: "/de/products?lang=de&sort=asc#list",
       targetLocale: "en",
-      expectedPath: "/products?lang=en&sort=asc#list",
+      // A switch to the default locale names it (routing contract 2.4).
+      expectedPath: "/en/products?lang=en&sort=asc#list",
     },
     {
       mode: "always" as const,
@@ -366,7 +293,7 @@ describe("useSwitchLocalePath", () => {
     },
   );
 
-  it("adds the configured locale query when the current URL does not contain it", () => {
+  it("does not add the configured locale query when the current URL does not carry it", () => {
     enableQueryParamDetection();
     mockRuntimeConfig.public.comvi.localePrefix = "never";
     setMockRoute({
@@ -376,7 +303,8 @@ describe("useSwitchLocalePath", () => {
 
     const switchLocalePath = useSwitchLocalePath();
 
-    expect(switchLocalePath("uk")).toBe("/my-forest?sort=asc&lang=uk#list");
+    // Under `never` the switch to another locale names it by its prefix (review item 6).
+    expect(switchLocalePath("uk")).toBe("/uk/my-forest?sort=asc#list");
   });
 });
 
@@ -419,6 +347,32 @@ describe("useLocaleRoute", () => {
 
     expect(resolved).toBeUndefined();
   });
+
+  it("returns undefined for a path no page matches; a catch-all page matches", () => {
+    // vue-router resolves an unmatched path without throwing, to a route with no records
+    const pages = [
+      { path: "/about", name: "about", component: {} },
+      { path: "/de/about", name: "about___de", component: {} },
+    ];
+    const withRouter = (routes: typeof pages) => {
+      setRouterOverride(createRouter({ history: createMemoryHistory(), routes }));
+      return useLocaleRoute();
+    };
+    try {
+      const localeRoute = withRouter(pages);
+      expect(localeRoute("/about", "de")?.fullPath).toBe("/de/about");
+      expect(localeRoute("/missing", "de")).toBeUndefined();
+      expect(localeRoute({ path: "/missing", query: { a: "1" } }, "de")).toBeUndefined();
+
+      const withCatchAll = withRouter([
+        ...pages,
+        { path: "/de/:slug(.*)*", name: "slug___de", component: {} },
+      ]);
+      expect(withCatchAll("/missing", "de")?.fullPath).toBe("/de/missing");
+    } finally {
+      setRouterOverride(null);
+    }
+  });
 });
 
 describe("useLocaleHead", () => {
@@ -426,27 +380,101 @@ describe("useLocaleHead", () => {
     resetMocks();
   });
 
-  /** German carries an iso, Ukrainian an iso only, French no locale object at all. */
+  /** German and Ukrainian carry a language tag, French no locale object at all. */
   const withMixedLocaleObjects = () => {
     mockRuntimeConfig.public.comvi.locales = ["en", "de", "uk", "fr"];
     mockRuntimeConfig.public.comvi.localeObjects.de = {
       code: "de",
       name: "Deutsch",
-      iso: "de-DE",
+      language: "de-DE",
     };
     mockRuntimeConfig.public.comvi.localeObjects.uk = {
       code: "uk",
       name: "Українська",
-      iso: "uk-UA",
+      language: "uk-UA",
     };
   };
+
+  it("reads `language` for lang, dir and og:locale; hreflang keeps the code, as the Link header and Next (review R2d S7)", () => {
+    // A locale whose code is not a language tag: each reader that looked at another
+    // field would fall back to the code `brand-x`, and the expectations below would fail.
+    setMockRoute({ path: "/brand-x/about", fullPath: "/brand-x/about" });
+    mockRuntimeConfig.public.comvi.locales = ["en", "brand-x", "de"];
+    mockRuntimeConfig.public.comvi.localeObjects["brand-x"] = {
+      code: "brand-x",
+      language: "ar-SA",
+    };
+    mockRuntimeConfig.public.comvi.localeObjects.de = { code: "de", language: "de-DE" };
+    useState<string>("i18n-locale", () => "brand-x");
+
+    const head = useLocaleHead({ origin: "https://example.com" }).value as Record<string, unknown>;
+
+    expect(head.htmlAttrs).toStrictEqual({ lang: "ar-SA", dir: "rtl" });
+    expect(htmlAttrsOf("brand-x", mockRuntimeConfig.public.comvi.localeObjects)).toStrictEqual({
+      lang: "ar-SA",
+      dir: "rtl",
+    });
+    expect(head.meta).toEqual([
+      { property: "og:locale", content: "ar_SA" },
+      { property: "og:locale:alternate", content: "en" },
+      { property: "og:locale:alternate", content: "de_DE" },
+    ]);
+    const links = head.link as Array<Record<string, string>>;
+    expect(links.filter((link) => link.hreflang).map((link) => link.hreflang)).toEqual([
+      "en",
+      "brand-x",
+      "de",
+      "x-default",
+    ]);
+  });
+
+  it("puts app.baseURL between the origin and every path (routing contract 2.5)", () => {
+    setMockRoute({ path: "/de/about", fullPath: "/de/about" });
+    mockRuntimeConfig.app.baseURL = "/shop/";
+    mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+    useState<string>("i18n-locale", () => "de");
+
+    const head = useLocaleHead({ origin: "https://example.com" }).value as Record<string, unknown>;
+    const links = head.link as Array<Record<string, string>>;
+
+    expect(links.map((link) => link.href)).toEqual([
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
+      "https://example.com/shop/de/about",
+      "https://example.com/shop/about",
+    ]);
+  });
+
+  it.each(["https://example.com/shop", "https://example.com/shop/", "example.com", "ftp://x.test"])(
+    "an origin with a path or not http(s) (%s) is a configuration error",
+    (origin) => {
+      setMockRoute({ path: "/about", fullPath: "/about" });
+      mockRuntimeConfig.app.baseURL = "/shop/";
+      expect(() => useLocaleHead({ origin })).toThrow("must be an http(s) origin");
+    },
+  );
+
+  it.each(["https://shop", "https://shop/", "https://example.com:8443"])(
+    "app.baseURL is appended to the origin exactly once (%s)",
+    (origin) => {
+      setMockRoute({ path: "/about", fullPath: "/about" });
+      mockRuntimeConfig.app.baseURL = "/shop/";
+      mockRuntimeConfig.public.comvi.locales = ["en", "de"];
+      useState<string>("i18n-locale", () => "en");
+
+      const head = useLocaleHead({ origin }).value as Record<string, unknown>;
+      const canonical = (head.link as Array<Record<string, string>>)[0]!.href;
+
+      expect(canonical).toBe(`${origin.replace(/\/$/, "")}/shop/about`);
+    },
+  );
 
   it("emits OpenGraph locale meta for the current locale and every alternate", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
 
     expect(head.meta).toEqual([
@@ -457,36 +485,36 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it("replaces every hyphen in a script-and-region iso, not only the first", () => {
+  it("replaces every hyphen in a script-and-region language tag, not only the first", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
     mockRuntimeConfig.public.comvi.localeObjects.uk = {
       code: "uk",
       name: "Traditional Chinese (Taiwan)",
-      iso: "zh-Hant-TW",
+      language: "zh-Hant-TW",
     };
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
 
     expect(head.meta).toContainEqual({ property: "og:locale:alternate", content: "zh_Hant_TW" });
   });
 
-  it("uses each locale's iso for the hreflang of its alternate link", () => {
+  it("writes each locale's code as the hreflang of its alternate link, `language` or not", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     withMixedLocaleObjects();
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com",
+      origin: "https://example.com",
       addCanonical: false,
     });
     const links = (headConfig.value as Record<string, unknown>).link as Array<
       Record<string, string>
     >;
 
-    expect(links.map((link) => link.hreflang)).toEqual(["en", "de-DE", "uk-UA", "fr", "x-default"]);
+    expect(links.map((link) => link.hreflang)).toEqual(["en", "de", "uk", "fr", "x-default"]);
   });
 
   it("falls back to the locale code for a locale that has no locale object", () => {
@@ -529,15 +557,19 @@ describe("useLocaleHead", () => {
     expect(head.htmlAttrs).toStrictEqual({ lang: "fr", dir: "ltr" });
   });
 
-  it("derives dir from the same tag as lang, so an opaque code follows its iso", () => {
-    // `lang` is `iso || code`. A locale keyed by something that is not a
+  it("derives dir from the same tag as lang, so an opaque code follows its language", () => {
+    // `lang` is `language || code`. A locale keyed by something that is not a
     // language tag — a brand, a variant name, a CMS id — carries its real tag
-    // in `iso`, and reading `dir` off the key instead would ship
+    // in `language`, and reading `dir` off the key instead would ship
     // <html lang="ar" dir="ltr">: the two attributes disagreeing about the same
     // locale.
     setMockRoute({ path: "/foo/about", fullPath: "/foo/about" });
     mockRuntimeConfig.public.comvi.locales = ["en", "foo"];
-    mockRuntimeConfig.public.comvi.localeObjects.foo = { code: "foo", name: "Arabic", iso: "ar" };
+    mockRuntimeConfig.public.comvi.localeObjects.foo = {
+      code: "foo",
+      name: "Arabic",
+      language: "ar",
+    };
     useState<string>("i18n-locale", () => "foo");
 
     const headConfig = useLocaleHead({ addAlternateLinks: false, addCanonical: false });
@@ -602,24 +634,12 @@ describe("useLocaleHead", () => {
     expect(head.htmlAttrs).toBeUndefined();
   });
 
-  it("derives the base URL from the request URL when no baseUrl is configured", () => {
-    setMockRoute({ path: "/de/about", fullPath: "/de/about" });
-    useState<string>("i18n-locale", () => "de");
-
-    const headConfig = useLocaleHead({ addAlternateLinks: false });
-    const links = (headConfig.value as Record<string, unknown>).link as Array<
-      Record<string, string>
-    >;
-
-    expect(links).toEqual([{ rel: "canonical", href: "https://example.com/de/about" }]);
-  });
-
   it("trims a trailing slash from the configured base URL", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://shop.example.com/",
+      origin: "https://shop.example.com/",
       addAlternateLinks: false,
     });
     const links = (headConfig.value as Record<string, unknown>).link as Array<
@@ -647,7 +667,7 @@ describe("useLocaleHead", () => {
     const useHeadSpy = vi.spyOn(nuxtAppMocks, "useHead");
     setMockRoute({ path: "/about", fullPath: "/about" });
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
 
     expect(useHeadSpy).toHaveBeenCalledWith(headConfig);
   });
@@ -656,7 +676,7 @@ describe("useLocaleHead", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
 
-    const headConfig = useLocaleHead({ baseUrl: "https://example.com" });
+    const headConfig = useLocaleHead({ origin: "https://example.com" });
     const head = headConfig.value as Record<string, unknown>;
     const links = head.link as Array<Record<string, string>>;
 
@@ -669,18 +689,18 @@ describe("useLocaleHead", () => {
     ]);
   });
 
-  it("supports iso/dir html attrs and trimming baseUrl slash", () => {
+  it("supports language/dir html attrs and trimming the origin's slash", () => {
     setMockRoute({ path: "/de/about", fullPath: "/de/about" });
     useState<string>("i18n-locale", () => "de");
     mockRuntimeConfig.public.comvi.localeObjects.de = {
       code: "de",
       name: "Deutsch",
-      iso: "de-DE",
+      language: "de-DE",
       dir: "rtl",
     };
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com/",
+      origin: "https://example.com/",
       addCanonical: false,
       addAlternateLinks: false,
     });
@@ -698,7 +718,7 @@ describe("useLocaleHead", () => {
     useState<string>("i18n-locale", () => "en");
 
     const headConfig = useLocaleHead({
-      baseUrl: "https://example.com",
+      origin: "https://example.com",
       addOgLocale: false,
       addCanonical: false,
       addAlternateLinks: false,
@@ -707,38 +727,5 @@ describe("useLocaleHead", () => {
 
     expect(head.meta).toBeUndefined();
     expect(head.link).toBeUndefined();
-  });
-});
-
-describe("useRouteConfig", () => {
-  beforeEach(() => {
-    resetMocks();
-  });
-
-  it("builds localized paths for as-needed mode", () => {
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "en", href: "about" })).toBe("/about");
-    expect(routeConfig.getPathname({ locale: "de", href: "/about" })).toBe("/de/about");
-    expect(routeConfig.getAllLocalizedPaths("/about")).toEqual([
-      { locale: "en", path: "/about" },
-      { locale: "de", path: "/de/about" },
-      { locale: "uk", path: "/uk/about" },
-    ]);
-  });
-
-  it("prefixes all locales in always mode", () => {
-    mockRuntimeConfig.public.comvi.localePrefix = "always";
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "en", href: "/about" })).toBe("/en/about");
-    expect(routeConfig.getPathname({ locale: "de", href: "/" })).toBe("/de");
-  });
-
-  it("does not prefix locale in never mode", () => {
-    mockRuntimeConfig.public.comvi.localePrefix = "never";
-    const routeConfig = useRouteConfig();
-
-    expect(routeConfig.getPathname({ locale: "de", href: "/about" })).toBe("/about");
   });
 });

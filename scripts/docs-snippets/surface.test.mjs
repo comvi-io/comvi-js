@@ -24,7 +24,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lintDocument, parseFenceImports } from "./lint.mjs";
 import {
+  cliFlags,
   entrySourceFile,
+  loadCliSurface,
   loadRepoSurface,
   parseModuleExports,
   splitSpecifier,
@@ -648,16 +650,20 @@ test("parseFenceImports reads a re-export and a side-effect import", () => {
 // The live surface. Narrow on purpose: two facts, both of which are the gap.
 // ---------------------------------------------------------------------------
 
-test("the real repo surface: flattenCatalog is on @comvi/core and not on @comvi/core/loader", () => {
+// The 0.8 rebuild (lot 1a) replaced core's entries: `@comvi/core` (negotiate + types) and
+// `@comvi/core/internal` (the compiler). The 0.7 subpaths, `/loader` among them, are gone.
+test("the real repo surface: negotiate is on @comvi/core, compile on /internal, /loader is gone", () => {
   const surface = loadRepoSurface(REPO);
   assert.notEqual(surface, null);
 
   const root = surface.resolve("@comvi/core");
-  const loaderEntry = surface.resolve("@comvi/core/loader");
+  const internal = surface.resolve("@comvi/core/internal");
   assert.equal(root.status, "ok");
-  assert.equal(loaderEntry.status, "ok");
-  assert.equal(root.names.get("flattenCatalog")?.value, true);
-  assert.equal(loaderEntry.names.has("flattenCatalog"), false);
+  assert.equal(internal.status, "ok");
+  assert.equal(root.names.get("negotiate")?.value, true);
+  assert.equal(root.names.has("compile"), false);
+  assert.equal(internal.names.get("compile")?.value, true);
+  assert.notEqual(surface.resolve("@comvi/core/loader").status, "ok");
 });
 
 test("the real repo surface reads every package, and every entry point is CLOSED", () => {
@@ -673,8 +679,8 @@ test("the real repo surface reads every package, and every entry point is CLOSED
   // built some way `entrySourceFile` does not model, this test names it instead
   // of the rule quietly going half-blind on that entry.
   const specifiers = surface.entrySpecifiers();
-  assert.ok(specifiers.includes("@comvi/core/loader"));
-  assert.ok(specifiers.includes("@comvi/plugin-fetch-loader/api"));
+  assert.ok(specifiers.includes("@comvi/core/internal"));
+  assert.ok(specifiers.includes("@comvi/core/cdn"));
 
   const unreadable = [];
   for (const specifier of specifiers) {
@@ -683,4 +689,48 @@ test("the real repo surface reads every package, and every entry point is CLOSED
     else if (!entry.closed) unreadable.push(`${specifier}: open`);
   }
   assert.deepEqual(unreadable, []);
+});
+
+test("loadCliSurface on this repository → every command with the flags its --help lists", () => {
+  const cli = loadCliSurface(REPO);
+
+  assert.deepEqual([...cli.global].sort(), [
+    "--dotenv",
+    "--help",
+    "--no-dotenv",
+    "--version",
+    "-V",
+    "-h",
+  ]);
+  assert.deepEqual([...cli.commands.keys()].sort(), [
+    "check",
+    "init",
+    "pull",
+    "push",
+    "translate",
+    "typegen",
+  ]);
+  for (const flag of ["--source-locale", "--strict", "--no-fail"]) {
+    assert.ok(cli.commands.get("check").has(flag), flag);
+  }
+  // `init --output` is the refused 0.7 spelling, hidden from --help: not a documented flag.
+  assert.equal(cli.commands.get("init").has("--output"), false);
+  assert.ok(cli.commands.get("init").has("--out"));
+});
+
+test("loadCliSurface without the CLI's sources → null, so the rule stays inert", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "docs-snippets-cli-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.equal(loadCliSurface(root), null);
+});
+
+test("cliFlags: a flag it cannot read, an addOption it cannot see into, a subcommand → open", () => {
+  assert.equal(cliFlags('new Command("x").option(FLAG, "d")'), null);
+  assert.equal(cliFlags('new Command("x").option(`--${name}`, "d")'), null);
+  assert.equal(cliFlags('new Command("x").addOption(shared)'), null);
+  assert.equal(cliFlags('new Command("x").command("y")'), null);
+  assert.deepEqual(
+    [...cliFlags('new Command("x")\n  .option(\n    "-a, --all <n>",\n    "d",\n  )')].sort(),
+    ["--all", "--help", "-a", "-h"],
+  );
 });

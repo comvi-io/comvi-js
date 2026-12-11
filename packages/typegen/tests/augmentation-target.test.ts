@@ -5,9 +5,12 @@ import path from "node:path";
 import {
   AUGMENTABLE_MODULES,
   chooseAugmentationTarget,
-  emitDeclarations,
+  emitCatalogs,
   resolveAugmentationTarget,
+  type WireSchema,
 } from "../src/index";
+
+const SCHEMA: WireSchema = { v: 2, sourceLocale: "en", namespaces: { default: { hello: {} } } };
 
 const tempDirs: string[] = [];
 
@@ -70,15 +73,21 @@ describe("chooseAugmentationTarget", () => {
     expect(chooseAugmentationTarget({ dependencies })).toBeUndefined();
   });
 
-  it("offers core and the six bindings, core first", () => {
+  it("chooses @comvi/next, whose root is the one package a Next app installs (lot 0a)", () => {
+    expect(chooseAugmentationTarget({ dependencies: { "@comvi/next": "^0.8.0" } })).toBe(
+      "@comvi/next",
+    );
+  });
+
+  it("offers core and every binding, core first, @comvi/next last", () => {
     expect([...AUGMENTABLE_MODULES]).toEqual([
       "@comvi/core",
       "@comvi/react",
-      "@comvi/next",
       "@comvi/vue",
       "@comvi/nuxt",
       "@comvi/svelte",
       "@comvi/solid",
+      "@comvi/next",
     ]);
   });
 });
@@ -136,7 +145,7 @@ describe("resolveAugmentationTarget", () => {
     expect(errorMessage(app)).toBe(
       `Generated types have to augment a Comvi module, and ${path.join(app, "package.json")} declares none.\n` +
         "Add the package this app imports `t()` from to its dependencies — one of " +
-        "@comvi/react, @comvi/next, @comvi/vue, @comvi/nuxt, @comvi/svelte, @comvi/solid — " +
+        "@comvi/react, @comvi/vue, @comvi/nuxt, @comvi/svelte, @comvi/solid, @comvi/next — " +
         "or `@comvi/core` itself. Declaring it in a workspace root or under peerDependencies " +
         "is not enough: this app's own package.json must list it, or set `augment` — which " +
         "is also how a private wrapper package that re-exports one of them is named.",
@@ -178,6 +187,24 @@ describe("resolveAugmentationTarget", () => {
     expect(resolveAugmentationTarget(app)).toBe("@comvi/react");
   });
 
+  it("takes @comvi/next when an app declares it alone", () => {
+    const app = appDir({ dependencies: { "@comvi/next": "^0.8.0", next: "^16.0.0" } });
+
+    expect(resolveAugmentationTarget(app)).toBe("@comvi/next");
+  });
+
+  it("takes the binding an app declares next to @comvi/next", () => {
+    const app = appDir({ dependencies: { "@comvi/next": "^0.8.0", "@comvi/react": "^0.8.0" } });
+
+    expect(resolveAugmentationTarget(app)).toBe("@comvi/react");
+  });
+
+  it("keeps an explicit override in an app that declares only @comvi/next", () => {
+    const app = appDir({ dependencies: { "@comvi/next": "^0.8.0" } });
+
+    expect(resolveAugmentationTarget(app, "@my/own-wrapper")).toBe("@my/own-wrapper");
+  });
+
   it("says where it looked when the app has no manifest", () => {
     const app = appDir(undefined);
 
@@ -197,10 +224,7 @@ describe("resolveAugmentationTarget", () => {
 
 describe("the module the emitter augments", () => {
   it("imports, declares and names the requested module", () => {
-    const output = emitDeclarations(
-      { keys: { "default:hello": { params: [] } } },
-      { augment: "@comvi/nuxt" },
-    );
+    const output = emitCatalogs(SCHEMA, { augment: "@comvi/nuxt" });
 
     expect(output).toContain("import '@comvi/nuxt';");
     expect(output).toContain("declare module '@comvi/nuxt' {");
@@ -208,7 +232,7 @@ describe("the module the emitter augments", () => {
   });
 
   it("augments @comvi/core when the caller names no module", () => {
-    const output = emitDeclarations({ keys: { "default:hello": { params: [] } } });
+    const output = emitCatalogs(SCHEMA);
 
     expect(output).toContain("declare module '@comvi/core' {");
   });
@@ -251,15 +275,15 @@ describe("augment must be a plain module specifier", () => {
     );
   });
 
-  it.each(refused)("emitDeclarations refuses %s", (_label, value) => {
-    expect(() => emitDeclarations({ keys: {} }, { augment: value })).toThrow(
+  it.each(refused)("emitCatalogs refuses %s", (_label, value) => {
+    expect(() => emitCatalogs(SCHEMA, { augment: value })).toThrow(
       `\`augment\` must be a module specifier`,
     );
   });
 
   it.each(accepted)("accepts %s and emits it verbatim", (value) => {
     expect(resolveAugmentationTarget(appDir({}), value)).toBe(value);
-    const output = emitDeclarations({ keys: {} }, { augment: value });
+    const output = emitCatalogs(SCHEMA, { augment: value });
     expect(output).toContain(`import '${value}';`);
     expect(output).toContain(`declare module '${value}' {`);
   });

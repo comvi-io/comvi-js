@@ -1,55 +1,94 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/nuxt</h1>
 
-<p align="center">Nuxt module for Comvi i18n: auto-imports, SSR, and locale-prefixed routes.</p>
+<p align="center">i18n for Nuxt with type-checked translation keys, the locale in the URL, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/nuxt"><img src="https://img.shields.io/npm/v/@comvi/nuxt?color=blue" alt="npm"></a>
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/nuxt">Nuxt guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/nuxt">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/nuxt">GitHub</a>
+</p>
 
-`@comvi/nuxt` is the Comvi i18n module for Nuxt 3 and 4: it auto-imports the composables and
-`<T>`, clones your pages into locale-prefixed routes, builds one i18n instance per request on the
-server and hydrates the client from what the server loaded. Use it instead of `@comvi/vue` on
-Nuxt; it brings `@comvi/core` and the Vue bindings with it.
+## Why use it
+
+- **A typo in a translation key does not compile.** With `types` on, TypeScript checks every key,
+  and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
+  ```
+
+- **The locale is in the URL.** A language switcher takes the visitor from `/about` to `/uk/about`
+  and back ([Switch the locale](#switch-the-locale-and-stay-on-the-page)), and the paths
+  themselves can be translated.
+- **A sentence with a link stays one sentence**, and the HTML stays in your template
+  ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass a number and get "3 items", "3 товари" or
+  "5 товарів" ([Plurals](#plurals)).
+
+`useI18n()` and `<T>` need no import in pages and components, and a server route translates with
+`useTranslation(event)`. It works on its own, from JSON files in your repository: no account and
+no service is needed.
 
 ## Install
 
 ```bash
-npm install @comvi/nuxt
-# Peer: nuxt ^3.0.0 || ^4.0.0
+npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 22 or newer
 ```
 
-## Setup
+On Nuxt 4.0.0, override `nitropack` to `2.12.9`.
 
-Add the module and declare the locales, in `nuxt.config.ts`:
+## Quick start
+
+In a Nuxt app (for example one made with `npm create nuxt@latest`), add the module and list the
+locales, the languages of the app, in `nuxt.config.ts`. `timeZone` is required: the zone for dates.
 
 ```ts title="nuxt.config.ts" check=group=nuxt-app
-import { defineNuxtConfig } from "nuxt/config";
-
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
-  comvi: {
-    defaultLocale: "en",
-    locales: ["en", "uk"],
-    messages: {
-      en: { greeting: "Hello, {name}!" },
-      uk: { greeting: "Привіт, {name}!" },
-    },
-  },
+  comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
 });
 ```
 
-Nuxt renders the pages through an outlet, in `app/app.vue`:
+Give each locale one JSON file with its messages. Such a file is called a _catalog_:
+
+```json title="locales/en.json"
+{ "greeting": "Hello, {name}!" }
+```
+
+```json title="locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
+
+`comvi.i18n.ts`, next to `nuxt.config.ts`, tells the module where the catalogs are:
+
+```ts title="comvi.i18n.ts" check=group=nuxt-app
+import { defineI18nOptions } from "@comvi/nuxt/i18n";
+
+const catalogs = new Map([
+  ["en", () => import("./locales/en.json")],
+  ["uk", () => import("./locales/uk.json")],
+]);
+
+export default defineI18nOptions(() => ({
+  loader: async (locale) => (await catalogs.get(locale)!()).default,
+}));
+```
+
+Render the pages in `app/app.vue`, and add a home page:
 
 ```vue title="app/app.vue" check=group=nuxt-app
 <template>
@@ -57,96 +96,233 @@ Nuxt renders the pages through an outlet, in `app/app.vue`:
 </template>
 ```
 
-`comvi.messages` is the inline catalog, nested or flat, and must stay JSON-serializable. The
-module writes `<html lang dir>` from the active locale on the server and on every switch.
-
-## Use in components
-
-In a page, `app/pages/index.vue`:
-
 ```vue title="app/pages/index.vue" check=group=nuxt-app
 <script setup lang="ts">
-const { t, locale } = useI18n();
+const { t } = useI18n();
 </script>
 
 <template>
   <h1>{{ t("greeting", { name: "Alice" }) }}</h1>
-  <NuxtLinkLocale to="/" :locale="locale === 'en' ? 'uk' : 'en'">Switch</NuxtLinkLocale>
 </template>
 ```
 
-`useI18n()` is auto-imported. It returns the `@comvi/vue` composable plus `locales` and
-`defaultLocale` from runtime config. `setLocale()` loads the new catalog and advances the locale
-state the route middleware watches. `$t()` works in any template without calling `useI18n()`.
-`formatNumber`, `formatDate`, `formatCurrency` and `formatRelativeTime` are auto-imported too, and
-a plain module imports them from `@comvi/nuxt/i18n`. They take the core instance first:
-`formatRelativeTime(useNuxtApp().$i18n.core, -2, 'hour')`.
+On Nuxt 3, the files under `app/` go to the project root.
 
-## Load from Comvi
+Run `npm run dev` and open `http://localhost:3000`. On a visit with no saved locale cookie, a
+browser set to English shows "Hello, Alice!", and a browser set to Ukrainian is sent to `/uk`,
+which reads "Привіт, Alice!".
+English is the default locale, so its URLs have no prefix. The server sends each page already
+translated.
+
+A larger app is in
+[examples/nuxt](https://github.com/comvi-io/comvi-js/tree/main/examples/nuxt).
+
+## Catch a wrong key before the app runs
+
+Add `types` to `comvi` in `nuxt.config.ts` (it needs Nuxt 3.21.11 or 4.6.0 and later):
+
+```ts title="nuxt.config.ts" check=group=nuxt-types
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  comvi: {
+    locales: ["en", "uk"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    types: { from: "./locales" },
+  },
+});
+```
+
+`nuxt dev`, `nuxt build` and `nuxt typecheck` now write `.nuxt/types/comvi.d.ts`. For the
+catalogs above it contains:
+
+<!-- prettier-ignore -->
+```ts title=".nuxt/types/comvi.d.ts (generated)" check=group=nuxt-types
+import '@comvi/nuxt';
+
+declare module '@comvi/nuxt' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
+
+```vue title="app/pages/index.vue" check=group=nuxt-types check=expect-error
+<script setup lang="ts">
+const { t } = useI18n();
+</script>
+
+<template>
+  <!-- A typo on purpose: "greting". The catalog has "greeting". -->
+  <h1>{{ t("greting", { name: "Alice" }) }}</h1>
+</template>
+```
+
+`nuxt typecheck` needs `vue-tsc` and `typescript`:
 
 ```bash
-npm install @comvi/plugin-fetch-loader
+npm install -D vue-tsc typescript
 ```
 
-Compose the loader in `comvi.i18n.ts`:
+Your editor underlines the typo, and `npx nuxt typecheck` reports it until you correct the key:
 
-```ts title="comvi.i18n.ts" check=group=nuxt-cdn
-import { createI18n, defineComviI18n } from "@comvi/nuxt/i18n";
-import { cdnLoader } from "@comvi/plugin-fetch-loader";
-
-export default defineComviI18n((options) =>
-  createI18n(options).use(cdnLoader({ cdnUrl: "https://cdn.comvi.io/<project-token>" })),
-);
+```text
+app/pages/index.vue(7,12): error TS2345: Argument of type '"greting"' is not assignable to parameter of type 'NotAKey | "greeting"'.
 ```
 
-Add this file next to `nuxt.config.ts`. The module picks up `./comvi.i18n.*` by convention and
-logs the path; `comvi.i18nModule` points at a file elsewhere. The default export receives the
-resolved `comvi` options and must return a new instance from `createI18n` on every call; in
-development the module throws when it gets the same instance twice. The CDN URL is on
-[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), set `comvi.icu: true` or pass `compiler: icuCompiler` in the factory, as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
+A call that leaves out `name` is an error too.
 
-### How it works
+## Switch the locale and stay on the page
 
-On every request the module builds a fresh i18n instance in the default locale, runs `comvi.setup.ts` for it when the file exists, initializes it, and then the route middleware detects the locale from the URL path, the cookie and the `Accept-Language` header and switches to it before the page renders. The loaded catalog is serialized into the Nuxt payload, so the client hydrates
-with no second fetch and no flash. Without a `comvi.i18n.ts` file the module builds the base
-instance, with no loader, and with the ICU compiler only when `comvi.icu` is `true`; every
-installer that file needs (`createI18n`,
-`loader`, `icuCompiler`, `plugins`, `devtools`) comes from `@comvi/nuxt/i18n`. In a Nitro route
-the server auto-imports are `useTranslation(event)`, `loadMessages(event, locale)`,
-`getRequestI18n(event, locale)` and `getServerRuntimeConfig(event)`; the app-side composables do
-not exist there. `<T>` is auto-imported: each tag a translator wrote becomes a named slot, or an
-entry in the `components` prop. Never render a translation with `v-html`.
+A second page needs its own message. Add `about` to each catalog, next to `greeting`:
 
-## Routing
+```json title="locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us"
+}
+```
 
-| `localePrefix` | Default locale | Other locale                                                  |
-| -------------- | -------------- | ------------------------------------------------------------- |
-| `as-needed`    | `/about`       | `/de/about`                                                   |
-| `always`       | `/en/about`    | `/de/about`                                                   |
-| `never`        | `/about`       | `/about`, locale from the cookie or `Accept-Language` instead |
+```json title="locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас"
+}
+```
 
-The route middleware detects the locale, persists it in the `i18n_locale` cookie and loads that
-locale's catalog before the page renders. Pair a switcher with `useSwitchLocalePath()` when the
-URL should change too. `localeCookie` takes a name, `{ name, maxAge, secure, sameSite, domain }`,
-or `false` to persist nothing; `localeDetection` takes
-`{ order, queryParam, headerName, resolveAcceptLanguage }`, or `false` to leave the URL path alone
-in charge. `comvi.ns` lists the namespaces to load besides `defaultNs`. `useLocaleHead()` adds canonical, hreflang and `og:locale` tags, and writes `lang` and `dir` too unless `addLang` or `addDir` is `false`; set `comvi.head: false` when you write those attributes yourself.
+Then the page that shows it, `app/pages/about.vue`:
+
+```vue title="app/pages/about.vue" check=group=nuxt-app
+<script setup lang="ts">
+const { t } = useI18n();
+</script>
+
+<template>
+  <h1>{{ t("about") }}</h1>
+</template>
+```
+
+`useSwitchLocalePath()` gives the URL of the page on screen in another locale:
+
+```vue title="app/components/LocaleSwitcher.vue" check=group=nuxt-app
+<script setup lang="ts">
+const switchLocalePath = useSwitchLocalePath();
+</script>
+
+<template>
+  <nav>
+    <NuxtLink :to="switchLocalePath('en')">English</NuxtLink>
+    <NuxtLink :to="switchLocalePath('uk')">Українська</NuxtLink>
+  </nav>
+</template>
+```
+
+In `app/app.vue`, put `<LocaleSwitcher />` above `<NuxtPage />`. Nuxt imports the components in
+`app/components` by itself, so no import is needed. On `/about` the links are
+`/about` and `/uk/about`. Click "Українська" and the page reads "Про нас" at `/uk/about`; click
+"English" and it reads "About us" at `/about` again. A cookie remembers the choice.
+
+## A link or bold text inside a sentence
+
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog:
+
+```json title="locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
+```
+
+```json title="locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
+```
+
+The `<T>` component renders such a message. `components` maps a tag to an element. A slot named
+after a tag renders that tag:
+
+```vue title="app/components/Terms.vue" check=group=nuxt-app
+<template>
+  <T i18n-key="terms" :components="{ b: 'strong' }">
+    <template #link="{ children }">
+      <a href="/terms">{{ children }}</a>
+    </template>
+  </T>
+</template>
+```
+
+In `app/pages/index.vue`, put `<Terms />` under the heading; no import is needed here either. It
+renders:
+
+```html
+Read the <a href="/terms">terms</a> <strong>in full</strong>.
+```
+
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the
+number. English has two forms, Ukrainian four. In `app/pages/index.vue`,
+`{{ t("cart", { count }) }}` renders, for each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## When the app grows
+
+| You want to                                                         | You use                      | Guide                                                                                                                              |
+| ------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Translate the URLs too, `/uk/pro-nas` in place of `/uk/about`       | the `pathnames` option       | [Localized pathnames](https://comvi.io/docs/i18n/guides/nuxt-routing#localized-pathnames)                                          |
+| Serve each language on its own domain                               | the `domains` option         | [Domains](https://comvi.io/docs/i18n/guides/nuxt-domains)                                                                          |
+| Open the site in the visitor's language                             | the `localeDetection` option | [Locale detection](https://comvi.io/docs/i18n/guides/nuxt-routing#locale-detection)                                                |
+| Help search engines find each language of a page                    | `useLocaleHead()`            | [Canonical, hreflang and the `Link` header](https://comvi.io/docs/i18n/guides/nuxt-routing#canonical-hreflang-and-the-link-header) |
+| Load the translations from a CDN or from Comvi                      | `cdn()`                      | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations)                                                     |
+| Show a placeholder while translations load, and retry a failed load | `isLoading` and `isReady`    | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)                                                        |
+| Translate in a server route                                         | `useTranslation()`           | [Server-side rendering](https://comvi.io/docs/i18n/nuxt#server-side-rendering)                                                     |
+| Format numbers, money and dates for the language on screen          | `useFormat()`                | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)                                                        |
 
 ## Read next
 
-- [Nuxt guide](https://comvi.io/docs/i18n/nuxt): rich text, SSR, locale routing.
-- [Nuxt API reference](https://comvi.io/docs/i18n/api/nuxt): every module option, the `i18nModule` factory and setup types, the composables.
-- [Server-side rendering](https://comvi.io/docs/i18n/ssr#nuxt): `comvi.setup.ts`, per-request instances and hydration.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): generate `TranslationKeys` so `t()` autocompletes in templates.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/nuxt) ·
+[Composables](https://comvi.io/docs/i18n/api/nuxt-composables) ·
+[Limitations](https://comvi.io/docs/i18n/limitations#vue-and-nuxt) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

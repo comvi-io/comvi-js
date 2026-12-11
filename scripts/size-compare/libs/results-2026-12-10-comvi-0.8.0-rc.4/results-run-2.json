@@ -1,0 +1,200 @@
+{
+  "run": "2",
+  "measuredAt": "2026-12-10T10:25:09.679Z",
+  "node": "v24.22.1",
+  "esbuild": "0.28.2",
+  "platform": "darwin arm64",
+  "loadAverage": [8.248046875, 6.15478515625, 5.62646484375],
+  "gzipLevel": 9,
+  "conditions": ["production", "import", "module", "browser"],
+  "rows": [
+    {
+      "group": "core-plain",
+      "name": "@comvi/core, {name} message",
+      "fixture": "comvi-core.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 11136,
+      "gzipBytes": 5402,
+      "sha256": "ab5bf0dd601bd4d8006c3cb5691afb5d34222436cbd8e3c28912d2cccfd6d825",
+      "bundleFile": "out/run-2/comvi-core.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/core": 11023
+      }
+    },
+    {
+      "group": "core-plain",
+      "name": "i18next, {{name}} message",
+      "fixture": "i18next-core.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 50989,
+      "gzipBytes": 16451,
+      "sha256": "8632cf7573b4bcd1bce14c33a437ca09a5df7300afa863baf0e63fbf4b20c81a",
+      "bundleFile": "out/run-2/i18next-core.js",
+      "versions": {
+        "i18next": "27.2.11"
+      },
+      "minBytesInOutputByPackage": {
+        "i18next": 50866
+      }
+    },
+    {
+      "group": "core-plural-icu",
+      "name": "@comvi/core, ICU plural",
+      "fixture": "comvi-core-plural.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 11156,
+      "gzipBytes": 5412,
+      "sha256": "ef584e443a7fe2bfeb8c415ddbaac0ebb64bec813235e6ce6852bba831e5f09b",
+      "bundleFile": "out/run-2/comvi-core-plural.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/core": 11023
+      }
+    },
+    {
+      "group": "core-plural-icu",
+      "name": "i18next + i18next-icu, same ICU plural",
+      "fixture": "i18next-core-icu.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 93445,
+      "gzipBytes": 29313,
+      "sha256": "dae0996e8ae1b5460b5a4508ae60ff62c89133c6f009c8fffb47422554bad351",
+      "bundleFile": "out/run-2/i18next-core-icu.js",
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "i18next": "27.2.11",
+        "i18next-icu": "2.7.1",
+        "intl-messageformat": "12.2.1"
+      },
+      "minBytesInOutputByPackage": {
+        "i18next": 50887,
+        "@formatjs/fast-memoize": 1183,
+        "@formatjs/icu-skeleton-parser": 6860,
+        "@formatjs/icu-messageformat-parser": 20227,
+        "intl-messageformat": 5728,
+        "i18next-icu": 8411
+      }
+    },
+    {
+      "group": "core-plural-native",
+      "name": "@comvi/core, ICU plural",
+      "fixture": "comvi-core-plural.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 11156,
+      "gzipBytes": 5412,
+      "sha256": "ef584e443a7fe2bfeb8c415ddbaac0ebb64bec813235e6ce6852bba831e5f09b",
+      "bundleFile": "out/run-2/comvi-core-plural.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/core": 11023
+      }
+    },
+    {
+      "group": "core-plural-native",
+      "name": "i18next, suffix keys items_one/items_other",
+      "fixture": "i18next-core-plural-native.ts",
+      "external": [],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 51010,
+      "gzipBytes": 16452,
+      "sha256": "11e05530f0b3719f72202da67455e8b879c0db3d9f1411764e24742870cd5366",
+      "bundleFile": "out/run-2/i18next-core-plural-native.js",
+      "versions": {
+        "i18next": "27.2.11"
+      },
+      "minBytesInOutputByPackage": {
+        "i18next": 50866
+      }
+    },
+    {
+      "group": "react",
+      "name": "@comvi/react (createI18n + I18nProvider + useI18n), ICU plural",
+      "fixture": "comvi-react.ts",
+      "external": ["react", "react/*", "react-dom", "react-dom/*"],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 12736,
+      "gzipBytes": 6190,
+      "sha256": "66c9ee7e09426d8c672f03d25bd3d1236e56b6769df25a5fb6ffa8477b945512",
+      "bundleFile": "out/run-2/comvi-react.js",
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4"
+      },
+      "minBytesInOutputByPackage": {
+        "@comvi/react": 1176,
+        "@comvi/core": 11421
+      }
+    },
+    {
+      "group": "react",
+      "name": "i18next + react-i18next, suffix-key plural",
+      "fixture": "i18next-react-plural.ts",
+      "external": ["react", "react/*", "react-dom", "react-dom/*"],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 56410,
+      "gzipBytes": 18757,
+      "sha256": "4d8205f3f5783cb57cd17620503f1defd757aba60518e30f9793d07c5548ee19",
+      "bundleFile": "out/run-2/i18next-react-plural.js",
+      "versions": {
+        "i18next": "27.2.11",
+        "react-i18next": "18.0.3"
+      },
+      "minBytesInOutputByPackage": {
+        "i18next": 50881,
+        "react-i18next": 5371
+      }
+    },
+    {
+      "group": "react",
+      "name": "i18next + react-i18next + i18next-icu, same ICU plural",
+      "fixture": "i18next-react-icu.ts",
+      "external": ["react", "react/*", "react-dom", "react-dom/*"],
+      "define": {},
+      "conditions": ["production", "import", "module", "browser"],
+      "minBytes": 98853,
+      "gzipBytes": 31735,
+      "sha256": "2fe05a3cb6e85c2b87e3e27084d966b246eff5306e85db0c31ee42f9ca61d614",
+      "bundleFile": "out/run-2/i18next-react-icu.js",
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "i18next": "27.2.11",
+        "i18next-icu": "2.7.1",
+        "intl-messageformat": "12.2.1",
+        "react-i18next": "18.0.3"
+      },
+      "minBytesInOutputByPackage": {
+        "i18next": 50893,
+        "@formatjs/fast-memoize": 1183,
+        "@formatjs/icu-skeleton-parser": 6860,
+        "@formatjs/icu-messageformat-parser": 20233,
+        "intl-messageformat": 5728,
+        "i18next-icu": 8417,
+        "react-i18next": 5376
+      }
+    }
+  ]
+}

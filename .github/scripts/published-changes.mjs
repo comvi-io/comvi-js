@@ -18,8 +18,8 @@
  * Tests (tests/, __tests__/, *.test.*, *.spec.*) never count.
  *
  * The release PR that `changeset version` opens consumes changesets instead of
- * adding one: it deletes them and moves every manifest's `version` (and, on a
- * minor, the `@comvi/*` ranges sync-peer-ranges.mjs moves). A diff whose every
+ * adding one: it deletes them and moves every manifest's `version` (and the
+ * exact `@comvi/*` peer versions sync-peer-ranges.mjs writes, on every release). A diff whose every
  * changeset entry is a deletion is read as that commit: there a manifest change
  * that touches only `version`, `devDependencies` and plain `@comvi/*` version
  * ranges does not count (`onlyReleaseVersionChanged`). Any other
@@ -30,11 +30,29 @@
  * with a release entry and a summary (`parseChangeset`, the parser the release
  * itself uses). Deleting one does not count.
  *
- *   node .github/scripts/published-changes.mjs <base-ref>
+ *   node .github/scripts/published-changes.mjs <base-ref> [--release-ref <ref>]
+ *
+ * With `--release-ref` (ci.yml: origin/main), a changed file whose content at
+ * HEAD is byte-equal to the same path at the latest `v*` tag reachable from
+ * that ref counts as released and needs no changeset (`releasedFiles`): a
+ * sync that brings a release back into develop. A file absent on both sides
+ * counts as released too, and so does a package.json that differs from the
+ * tag in `devDependencies` alone. A file added or changed since the tag does
+ * not, even when it equals the release branch. No such tag, or a ref that
+ * does not resolve, fails the check.
+ *
+ * A change under a package's `src/` also needs those changesets to NAME the
+ * package (`packagesWithoutChangeset`): `packages/cli/src` needs `@comvi/cli`.
+ * A private package's `src/` reaches users only inside the published packages
+ * that inline it — those that list it in `dependencies` or `devDependencies`
+ * (typegen: cli, next, nuxt, vite-plugin; locale-routing: next, nuxt) — and
+ * needs one of them named. A private package nobody inlines, and a package
+ * the diff removes (no manifest at HEAD), need nothing.
  *
  * Compares `<base-ref>...HEAD`. Exits 1 when published surface changed and no
- * changeset was added or edited; exits non-zero on any git or manifest error
- * that is not a plain "this file does not exist on that side" (fail closed).
+ * changeset was added or edited, or when a changed `src/` has no changeset
+ * naming its package; exits non-zero on any git or manifest error that is not
+ * a plain "this file does not exist on that side" (fail closed).
  */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -80,7 +98,7 @@ const RELEASE_RANGE = /^[~^]?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 /**
  * True when two package.json texts differ only in what `changeset version`
  * writes: `version`, `devDependencies`, and a `@comvi/*` entry's plain version
- * range replaced by another (`^0.7.0` → `^0.8.0`). Adding or removing a
+ * range replaced by another (`0.7.1` → `0.8.0`, or `^0.7.0` → `^0.8.0`). Adding or removing a
  * `@comvi/*` entry, an alias, URL, tag or non-string value, any other field or
  * key order still counts. A missing or unparsable side, or one without
  * `version`, → false.
@@ -241,6 +259,63 @@ export function publishedChanges(files, read, packageDirs = [], { releaseVersion
   });
 }
 
+const SOURCE_FILE = /^packages\/([^/]+)\/src\//;
+
+/**
+ * The packages whose `src/` changed in `files` and that no name in `released`
+ * covers, as `{ dir, needs }`: `needs` lists the names of which one changeset
+ * must name — the package itself, or for a private package the published
+ * packages that inline it. `read` and `packageDirs` as in `publishedChanges`;
+ * a manifest without a `name` stands for `@comvi/<dir>`.
+ */
+export function packagesWithoutChangeset(files, read, packageDirs, released) {
+  const manifestOf = (dir) =>
+    parseManifest(read("head", `${dir}/package.json`) ?? read("base", `${dir}/package.json`));
+  const nameOf = (dir, manifest) =>
+    typeof manifest?.name === "string" ? manifest.name : `@comvi/${path.posix.basename(dir)}`;
+  const inliners = (name) =>
+    packageDirs.flatMap((dir) => {
+      const manifest = manifestOf(dir);
+      if (!manifest || manifest.private === true) return [];
+      const uses = ["dependencies", "devDependencies"].some(
+        (field) => isObject(manifest[field]) && Object.hasOwn(manifest[field], name),
+      );
+      return uses ? [nameOf(dir, manifest)] : [];
+    });
+  const missing = new Map();
+  for (const file of files) {
+    const match = file.match(SOURCE_FILE);
+    if (!match || TEST_PATH.test(file)) continue;
+    const dir = `packages/${match[1]}`;
+    // A package this diff removes ships nothing more; a changeset cannot name it.
+    if (missing.has(dir) || read("head", `${dir}/package.json`) === null) continue;
+    const manifest = manifestOf(dir);
+    const name = nameOf(dir, manifest);
+    const needs = (manifest?.private === true ? inliners(name) : [name]).sort();
+    if (needs.length > 0 && !needs.some((need) => released.has(need))) {
+      missing.set(dir, { dir, needs });
+    }
+  }
+  return [...missing.values()];
+}
+
+/**
+ * The files among `files` that HEAD has as the release tag has them: not in
+ * `differFromRelease`, the paths `git diff <tag> HEAD` lists (a path absent on
+ * both sides is not listed), or a package.json whose texts at "release" and
+ * "head" (`read`) differ in `devDependencies` alone.
+ */
+export function releasedFiles(files, differFromRelease, read) {
+  return new Set(
+    files.filter(
+      (file) =>
+        !differFromRelease.has(file) ||
+        (path.posix.basename(file) === "package.json" &&
+          onlyDevDependenciesChanged(read("release", file), read("head", file))),
+    ),
+  );
+}
+
 /** The changesets this diff added or edited (they exist at HEAD). */
 export function changesetChanges(entries) {
   return entries
@@ -279,10 +354,22 @@ function gitShow(rev, file) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const baseRef = process.argv[2];
-  if (!baseRef) {
-    console.error("usage: node .github/scripts/published-changes.mjs <base-ref>");
+  const [baseRef, ...rest] = process.argv.slice(2);
+  const releaseRef = rest[0] === "--release-ref" ? rest[1] : undefined;
+  if (!baseRef || (rest.length > 0 && (rest.length !== 2 || !releaseRef))) {
+    console.error(
+      "usage: node .github/scripts/published-changes.mjs <base-ref> [--release-ref <ref>]",
+    );
     process.exit(2);
+  }
+  let releaseTag = null;
+  if (releaseRef) {
+    try {
+      releaseTag = git(["describe", "--tags", "--abbrev=0", "--match", "v*", releaseRef]).trim();
+    } catch {
+      console.error(`No v* release tag reachable from ${releaseRef}.`);
+      process.exit(2);
+    }
   }
   const mergeBase = git(["merge-base", baseRef, "HEAD"]).trim();
   const entries = parseNameStatus(
@@ -291,7 +378,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   console.log("Changed files:");
   for (const { status, path: file } of entries) console.log(`  ${status} ${file}`);
 
-  const read = (side, file) => gitShow(side === "base" ? mergeBase : "HEAD", file);
+  const revs = { base: mergeBase, head: "HEAD", release: releaseTag };
+  const read = (side, file) => gitShow(revs[side], file);
   const packageDirs = [
     ...new Set(
       [mergeBase, "HEAD"].flatMap((rev) =>
@@ -303,12 +391,23 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   if (releaseVersion) {
     console.log("Changesets consumed and none added: reading this as a release version commit.");
   }
-  const published = publishedChanges(
-    entries.map(({ path: file }) => file),
-    read,
-    packageDirs,
-    { releaseVersion },
-  );
+  const changed = entries.map(({ path: file }) => file);
+  const released = releaseTag
+    ? releasedFiles(
+        changed,
+        new Set(
+          git(["diff", "--no-renames", "--name-only", "-z", releaseTag, "HEAD"])
+            .split("\0")
+            .filter(Boolean),
+        ),
+        read,
+      )
+    : new Set();
+  if (released.size > 0) {
+    console.log(`Equal to ${releaseTag}, already released: ${released.size} file(s).`);
+  }
+  const unreleased = changed.filter((file) => !released.has(file));
+  const published = publishedChanges(unreleased, read, packageDirs, { releaseVersion });
   if (published.length === 0) {
     console.log("No change to what a published package ships. Skipping changeset check.");
     process.exit(0);
@@ -327,4 +426,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   }
   console.log("Changeset files detected:");
   for (const file of changesets) console.log(`  ${file}`);
+
+  const named = new Set(
+    changesets.flatMap((file) =>
+      parseChangeset(read("head", file), file).releases.map(({ name }) => name),
+    ),
+  );
+  const missing = packagesWithoutChangeset(unreleased, read, packageDirs, named);
+  if (missing.length > 0) {
+    for (const { dir, needs } of missing) {
+      console.log(`${dir}/src changed, but no changeset names ${needs.join(" or ")}.`);
+    }
+    process.exit(1);
+  }
 }

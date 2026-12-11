@@ -3,13 +3,16 @@ import { defineNuxtConfig } from "nuxt/config";
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   srcDir: "src/",
-  compatibilityDate: "2024-11-01",
+  compatibilityDate: "2026-12-01",
 
   runtimeConfig: {
     public: {
       // Empty: the app uses the bundled catalogs. NUXT_PUBLIC_COMVI_CDN_URL
       // fills it at runtime, and `src/comvi.i18n.ts` switches to the CDN.
       comviCdnUrl: "",
+      // Your site's address, for the canonical and hreflang links: NUXT_PUBLIC_SITE_URL
+      // fills it at runtime.
+      siteUrl: "http://localhost:3000",
     },
   },
 
@@ -28,5 +31,10 @@ export default defineNuxtConfig({
     localePrefix: "always",
     // A key missing in one language shows the English text, never the key.
     fallbackLocale: "en",
+    // The server and the browser format dates in one zone.
+    timeZone: "UTC",
+    // Writes the declaration that makes `t()` check keys and parameters, from the
+    // English catalogs, before `nuxt dev`, `nuxt typecheck` and `nuxt build`.
+    types: { from: "./src/locales" },
   },
 });

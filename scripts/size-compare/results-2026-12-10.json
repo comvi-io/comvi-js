@@ -1,0 +1,721 @@
+{
+  "measuredAt": "2026-12-10",
+  "node": "v24.22.1",
+  "loadAverage": [
+    3.1484375,
+    5.89013671875,
+    7.552734375
+  ],
+  "esbuild": "0.28.2",
+  "conditions": [
+    "production",
+    "import",
+    "module",
+    "browser"
+  ],
+  "rows": [
+    {
+      "group": "core",
+      "name": "@comvi/core (ICU in the base), {name} message",
+      "fixture": "comvi-core.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 11136,
+      "gzipBytes": 5402,
+      "packages": [
+        "@comvi/core"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "core",
+      "name": "i18next",
+      "fixture": "i18next-core.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 50989,
+      "gzipBytes": 16451,
+      "packages": [
+        "i18next"
+      ],
+      "versions": {
+        "i18next": "27.2.11"
+      }
+    },
+    {
+      "group": "core+icu",
+      "name": "@comvi/core, ICU plural text",
+      "fixture": "comvi-core-plural.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 11156,
+      "gzipBytes": 5412,
+      "packages": [
+        "@comvi/core"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "core+icu",
+      "name": "i18next + i18next-icu",
+      "fixture": "i18next-core-icu.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 93445,
+      "gzipBytes": 29313,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "i18next",
+        "i18next-icu",
+        "intl-messageformat"
+      ],
+      "versions": {
+        "i18next": "27.2.11",
+        "@formatjs/fast-memoize": "3.1.8",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1",
+        "i18next-icu": "2.7.1"
+      }
+    },
+    {
+      "group": "core+icu",
+      "name": "i18next, same plural text, no i18next-icu",
+      "fixture": "i18next-core-plural-text.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 51007,
+      "gzipBytes": 16456,
+      "packages": [
+        "i18next"
+      ],
+      "versions": {
+        "i18next": "27.2.11"
+      }
+    },
+    {
+      "group": "core+icu",
+      "name": "intl-messageformat alone",
+      "fixture": "intl-messageformat.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 33972,
+      "gzipBytes": 10066,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "intl-messageformat"
+      ],
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1"
+      }
+    },
+    {
+      "group": "core+icu",
+      "name": "use-intl/core (react external: its shared chunk imports cloneElement and isValidElement from react)",
+      "fixture": "use-intl-core.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 39250,
+      "gzipBytes": 11832,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "intl-messageformat",
+        "use-intl"
+      ],
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "use-intl": "4.15.1",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1"
+      }
+    },
+    {
+      "group": "react",
+      "name": "@comvi/react, ICU plural text",
+      "fixture": "comvi-react.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 12736,
+      "gzipBytes": 6190,
+      "packages": [
+        "@comvi/core",
+        "@comvi/react"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "react",
+      "name": "i18next + react-i18next",
+      "fixture": "i18next-react.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 56389,
+      "gzipBytes": 18756,
+      "packages": [
+        "html-parse-stringify",
+        "i18next",
+        "react-i18next"
+      ],
+      "versions": {
+        "i18next": "27.2.11",
+        "html-parse-stringify": "4.0.1",
+        "react-i18next": "18.0.3"
+      }
+    },
+    {
+      "group": "react",
+      "name": "use-intl (react)",
+      "fixture": "use-intl-react.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 40127,
+      "gzipBytes": 12124,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "intl-messageformat",
+        "use-intl"
+      ],
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "use-intl": "4.15.1",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1"
+      }
+    },
+    {
+      "group": "react+icu+loader",
+      "name": "@comvi/react + cdn() (root), ICU plural",
+      "fixture": "comvi-react-cdn.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 13860,
+      "gzipBytes": 6697,
+      "packages": [
+        "@comvi/core",
+        "@comvi/react"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "react+icu+loader",
+      "name": "i18next + react-i18next + icu + http-backend",
+      "fixture": "i18next-react-icu-http.ts",
+      "external": [
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 106263,
+      "gzipBytes": 34387,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "html-parse-stringify",
+        "i18next",
+        "i18next-http-backend",
+        "i18next-icu",
+        "intl-messageformat",
+        "react-i18next"
+      ],
+      "versions": {
+        "i18next": "27.2.11",
+        "@formatjs/fast-memoize": "3.1.8",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1",
+        "i18next-icu": "2.7.1",
+        "i18next-http-backend": "4.1.2",
+        "html-parse-stringify": "4.0.1",
+        "react-i18next": "18.0.3"
+      }
+    },
+    {
+      "group": "vue",
+      "name": "@comvi/vue, ICU plural text",
+      "fixture": "comvi-vue.ts",
+      "external": [
+        "vue"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 12963,
+      "gzipBytes": 6300,
+      "packages": [
+        "@comvi/core",
+        "@comvi/vue"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/vue": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "vue",
+      "name": "vue-i18n (lean flags, runtime compiler kept)",
+      "fixture": "vue-i18n.ts",
+      "external": [
+        "vue"
+      ],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false"
+      },
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 57564,
+      "gzipBytes": 20561,
+      "packages": [
+        "@intlify/core-base",
+        "@intlify/message-compiler",
+        "@intlify/shared",
+        "@vue/devtools-api",
+        "vue-i18n"
+      ],
+      "versions": {
+        "@intlify/shared": "11.4.25",
+        "@intlify/message-compiler": "11.4.25",
+        "@intlify/core-base": "11.4.25",
+        "@vue/devtools-api": "6.6.4",
+        "vue-i18n": "11.4.25"
+      }
+    },
+    {
+      "group": "vue",
+      "name": "vue-i18n (lean flags, precompiled message function, compiler dropped)",
+      "fixture": "vue-i18n-precompiled.ts",
+      "external": [
+        "vue"
+      ],
+      "define": {
+        "__VUE_I18N_FULL_INSTALL__": "false",
+        "__VUE_I18N_LEGACY_API__": "false",
+        "__INTLIFY_PROD_DEVTOOLS__": "false",
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
+      },
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 40955,
+      "gzipBytes": 15569,
+      "packages": [
+        "@intlify/core-base",
+        "@intlify/message-compiler",
+        "@intlify/shared",
+        "@vue/devtools-api",
+        "vue-i18n"
+      ],
+      "versions": {
+        "@intlify/shared": "11.4.25",
+        "@intlify/message-compiler": "11.4.25",
+        "@intlify/core-base": "11.4.25",
+        "@vue/devtools-api": "6.6.4",
+        "vue-i18n": "11.4.25"
+      }
+    },
+    {
+      "group": "svelte",
+      "name": "@comvi/svelte, ICU plural text",
+      "fixture": "comvi-svelte.ts",
+      "external": [
+        "svelte",
+        "svelte/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 15542,
+      "gzipBytes": 7254,
+      "packages": [
+        "@comvi/core",
+        "@comvi/svelte",
+        "esm-env"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "esm-env": "1.2.2",
+        "@comvi/svelte": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "svelte",
+      "name": "svelte-i18n",
+      "fixture": "svelte-i18n.ts",
+      "external": [
+        "svelte",
+        "svelte/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 50895,
+      "gzipBytes": 15296,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "deepmerge",
+        "intl-messageformat",
+        "svelte-i18n",
+        "tslib"
+      ],
+      "versions": {
+        "deepmerge": "4.3.1",
+        "tslib": "2.8.1",
+        "@formatjs/fast-memoize": "2.2.7",
+        "@formatjs/icu-messageformat-parser": "2.11.4",
+        "@formatjs/icu-skeleton-parser": "1.8.16",
+        "intl-messageformat": "10.7.18",
+        "svelte-i18n": "4.0.1"
+      }
+    },
+    {
+      "group": "next-client",
+      "name": "@comvi/next client graph (boundary + I18nClientOptions + useI18n), renders an ICU plural",
+      "fixture": "comvi-next-client.ts",
+      "external": [
+        "next",
+        "next/*",
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 15573,
+      "gzipBytes": 7396,
+      "packages": [
+        "@comvi/core",
+        "@comvi/next",
+        "@comvi/react"
+      ],
+      "versions": {
+        "@comvi/next": "0.8.0-rc.4",
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "next-client",
+      "name": "next-intl client (NextIntlClientProvider + useTranslations), renders the same ICU plural",
+      "fixture": "next-intl-client.ts",
+      "external": [
+        "next",
+        "next/*",
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 42949,
+      "gzipBytes": 13184,
+      "packages": [
+        "@formatjs/fast-memoize",
+        "@formatjs/icu-messageformat-parser",
+        "@formatjs/icu-skeleton-parser",
+        "intl-messageformat",
+        "next-intl",
+        "use-intl"
+      ],
+      "versions": {
+        "@formatjs/fast-memoize": "3.1.8",
+        "use-intl": "4.15.1",
+        "@formatjs/icu-skeleton-parser": "2.1.13",
+        "@formatjs/icu-messageformat-parser": "3.5.23",
+        "intl-messageformat": "12.2.1",
+        "next-intl": "4.16.3"
+      }
+    },
+    {
+      "group": "comvi-only",
+      "name": "@comvi/next server, createGetI18n + handover (fw-next-server-default-loader)",
+      "fixture": "comvi-next-server-default-loader.ts",
+      "external": [
+        "next",
+        "next/*",
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {},
+      "conditions": [
+        "react-server",
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 13812,
+      "gzipBytes": 6638,
+      "packages": [
+        "@comvi/core",
+        "@comvi/next",
+        "@comvi/react",
+        "server-only"
+      ],
+      "versions": {
+        "@comvi/next": "0.8.0-rc.4",
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4",
+        "server-only": "0.0.1"
+      }
+    },
+    {
+      "group": "comvi-only",
+      "name": "@comvi/next/middleware (fw-next-middleware-edge)",
+      "fixture": "comvi-next-middleware-edge.ts",
+      "external": [
+        "next",
+        "next/*",
+        "react",
+        "react/*",
+        "react-dom",
+        "react-dom/*"
+      ],
+      "define": {
+        "process.env.NEXT_RUNTIME": "\"edge\""
+      },
+      "conditions": [
+        "react-server",
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 14713,
+      "gzipBytes": 6097,
+      "packages": [
+        "@comvi/core",
+        "@comvi/next",
+        "@comvi/react",
+        "server-only"
+      ],
+      "versions": {
+        "@comvi/next": "0.8.0-rc.4",
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/react": "0.8.0-rc.4",
+        "server-only": "0.0.1"
+      }
+    },
+    {
+      "group": "comvi-only",
+      "name": "@comvi/nuxt client graph (fw-nuxt-client)",
+      "fixture": "comvi-nuxt-client.ts",
+      "external": [
+        "#app",
+        "#build/*",
+        "#comvi/*",
+        "#imports",
+        "#components",
+        "vue",
+        "vue-router",
+        "h3"
+      ],
+      "define": {
+        "import.meta.server": "false",
+        "import.meta.client": "true",
+        "import.meta.dev": "false"
+      },
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 36032,
+      "gzipBytes": 15366,
+      "packages": [
+        "@comvi/core",
+        "@comvi/nuxt",
+        "@comvi/vue"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/vue": "0.8.0-rc.4",
+        "@comvi/nuxt": "0.8.0-rc.4"
+      }
+    },
+    {
+      "group": "comvi-only",
+      "name": "@comvi/nuxt/i18n, comvi.i18n.ts (fw-nuxt-i18n)",
+      "fixture": "comvi-nuxt-i18n.ts",
+      "external": [],
+      "define": {},
+      "conditions": [
+        "production",
+        "import",
+        "module",
+        "browser"
+      ],
+      "minBytes": 1253,
+      "gzipBytes": 751,
+      "packages": [
+        "@comvi/core",
+        "@comvi/nuxt"
+      ],
+      "versions": {
+        "@comvi/core": "0.8.0-rc.4",
+        "@comvi/nuxt": "0.8.0-rc.4"
+      }
+    }
+  ]
+}

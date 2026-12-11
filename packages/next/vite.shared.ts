@@ -27,19 +27,18 @@ const isWatchMode = process.argv.includes("--watch");
 /**
  * Files that need the "use client" directive, as emitted-name suffixes.
  *
- * `routing.js` and `routing/defineRouting.js` are deliberately absent:
- * `defineRouting` runs in middleware (server-side). The navigation components
- * live in `navigation.js`.
+ * `routing/defineRouting.js` is deliberately absent: `defineRouting` runs in
+ * middleware (server-side). The roots `index.js` / `index.server.js` carry no
+ * directive: they re-export, and the server one must stay a server module.
  */
 const CLIENT_MODULES = [
-  "client",
   "client/I18nProvider",
-  // Rendered by the server `ComviProvider`: a relative import from
-  // `server/ComviProvider.js`, which Next turns into a client reference.
-  "client/ComviClientProvider",
-  "navigation",
+  "client/I18nClientOptions",
+  "client/MapCookieRule",
+  "client/context",
   "routing/Link",
   "routing/hooks",
+  "routing/Boundary",
 ];
 
 /**
@@ -69,21 +68,28 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
   emptyOutDir: suffix === "" && !isWatchMode,
   lib: {
     entry: {
+      // The root's two builds, one per export condition (`react-server` / default).
       index: resolve(dir, "src/index.ts"),
-      server: resolve(dir, "src/server.ts"),
-      client: resolve(dir, "src/client.ts"),
-      middleware: resolve(dir, "src/middleware.ts"),
-      proxy: resolve(dir, "src/proxy.ts"),
-      routing: resolve(dir, "src/routing.ts"),
+      "index.server": resolve(dir, "src/index.server.ts"),
+      // `@comvi/next/navigation`'s two builds, the same pair.
       navigation: resolve(dir, "src/navigation.ts"),
+      "navigation.server": resolve(dir, "src/navigation.server.ts"),
+      // `@comvi/next/navigation/extras`: the opt-ins, one build for both conditions.
+      navigationExtras: resolve(dir, "src/navigationExtras.ts"),
+      middleware: resolve(dir, "src/middleware.ts"),
+      // The two cores behind `@comvi/next/routing-core` (an external specifier: entries, so each
+      // is emitted whoever imports it).
+      "routing/core": resolve(dir, "src/routing/core.ts"),
+      "routing/core.prefix": resolve(dir, "src/routing/core.prefix.ts"),
+      proxy: resolve(dir, "src/proxy.ts"),
       // Prod family only: neither has a "development" export condition, so a
       // `.dev.js` twin would ship unreachable.
       ...(suffix === ""
         ? {
             // Node only: next.config imports it, no bundle ever does.
             plugin: resolve(dir, "src/plugin.ts"),
-            // The stub `@comvi/next/config` resolves to without `withComvi`.
-            config: resolve(dir, "src/config.ts"),
+            // `@comvi/next/routing-data` without `withComvi()`: the stub that throws.
+            "routing-data": resolve(dir, "src/routing-data.ts"),
           }
         : {}),
     },
@@ -97,43 +103,43 @@ export const nextBuild = (dir: string, suffix: "" | ".dev") => ({
       "react/jsx-runtime",
       "next",
       "next/server",
+      // Fully specified (`.js`): `next` has no `exports` map, so plain Node ESM resolves
+      // only these (a build script that imports `defineRouting`); Next aliases both forms.
+      "next/headers.js",
+      "next/navigation.js",
+      "next/link.js",
+      // Bare, in the `react-server` build only (`createGetI18n`, `createRedirect`): what Next
+      // aliases per layer, which a Route Handler needs (lot D2 fix round B1).
       "next/headers",
       "next/navigation",
-      "next/link",
-      // The bare side-effect import at the top of `src/server.ts`. External so
-      // the emitted `dist/server.js` keeps it verbatim for the APP's bundler to
+      // The bare side-effect import at the top of `src/server/getI18n.ts`. External so
+      // the emitted `dist/server/getI18n.js` keeps it verbatim for the APP's bundler to
       // resolve per condition; inlined, it would be either a throw or nothing.
       "server-only",
-      // The package's own config specifier stays a bare import, so the APP's
-      // bundler resolves it — to the user module under `withComvi`'s alias,
-      // to `dist/config.js` without it. Inlined, the alias could never apply.
-      "@comvi/next/config",
-      // `dist/plugin.js` runs in Node, from next.config.
+      // `dist/plugin.js` runs in Node, from next.config: `withComvi({ types })`
+      // inlines typegen, and `withComvi()`'s routing module (`src/pluginRouting.ts`)
+      // imports these. Not external, they would be replaced by Vite's browser stub.
+      "node:child_process",
+      "node:crypto",
       "node:fs",
       "node:module",
+      "node:os",
       "node:path",
-      // Every `@comvi/core` specifier this package names must be external,
-      // or rolldown inlines a verbatim copy of core into `dist`. Kept in sync
-      // by hand: `@comvi/next` does not use `createLibraryBuildOptions`, so it
-      // cannot spread `COMVI_CORE_EXTERNALS` from `@comvi/vite-config`.
-      "@comvi/core",
-      "@comvi/core/icu",
-      "@comvi/core/loader",
-      "@comvi/core/plugins",
-      "@comvi/core/devtools",
-      // The composed builder registers ambient tag syntax by importing this
-      // side-effectful subpath (the 0.4 root did it for us); leaving it
-      // non-external inlines core's whole tag graph into `dist`. Its pure
-      // half rides along for the same reason: `@comvi/react`'s `<T>` is what
-      // names it, and a private inlined copy could not dedupe with the app's.
-      "@comvi/core/rich-text",
-      "@comvi/core/tags",
+      "node:url",
+      // Every `@comvi/core` and `@comvi/react` specifier: dependencies of this package,
+      // never inlined (one copy of each in an app).
+      /^@comvi\/core($|\/)/,
       // `@comvi/locale-routing` is deliberately ABSENT: it is a workspace-private
       // package, so rolldown must INLINE it. `preserveModules` keeps it a single
       // emitted module shared by the entries that import it (routing, middleware,
       // navigation, root), not a copy per entry.
-      "@comvi/react",
-      "@comvi/plugin-fetch-loader",
+      /^@comvi\/react($|\/)/,
+      // The app's generated routing (`withComvi()` aliases it), read by `routing/Boundary`:
+      // kept as written, for the app's bundler to resolve.
+      "@comvi/next/routing-data",
+      // The map seam of the href contract and the switch (`routing/core`, or `routing/core.prefix`
+      // where `withComvi()` aliases it for a routing without `pathnames`): kept as written.
+      "@comvi/next/routing-core",
     ],
     output: {
       globals: {

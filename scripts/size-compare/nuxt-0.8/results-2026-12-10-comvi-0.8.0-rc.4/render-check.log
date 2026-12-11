@@ -1,0 +1,23 @@
+# node v24.22.1, chromium 156.0.8078.4, 2026-12-10T10:27:16.907Z
+# SSR = <p> in the HTML the server returns; client = #__nuxt p textContent 1 s after the load event
+bare                                   SSR <p>2 items</p>  client "2 items"  OK
+  HTML bytes 745; requests: /_nuxt/ChbeeU2_.js
+  console: none
+comvi-nuxt-plural                      SSR <p>2 items</p>  client "2 items"  OK
+  HTML bytes 871; requests: /_nuxt/CKt4lUnL.js
+  console: none
+nuxt-i18n-plural                       SSR <p>2 items</p>  client "2 items"  OK
+  HTML bytes 1736; requests: /_nuxt/Cnd8i6yx.js, /_nuxt/CNnXW_bn.js, /_i18n/85ad4061/en/messages.json, /_nuxt/CNnXW_bn.js
+  GET /_i18n/85ad4061/en/messages.json -> {"en":{"items":"no items | {n} item | {n} items"}}
+  console: none
+nuxt-i18n-plural-lean                  SSR <p>2 items</p>  client "2 items"  OK
+  HTML bytes 1736; requests: /_nuxt/Be3xf8JH.js, /_nuxt/CNnXW_bn.js, /_i18n/85ad4061/en/messages.json, /_nuxt/CNnXW_bn.js
+  GET /_i18n/85ad4061/en/messages.json -> {"en":{"items":"no items | {n} item | {n} items"}}
+  console: none
+nuxt-i18n-plural-dropcompiler          SSR <p>2 items</p>  client "no items | {n} item | {n} items"  NOT OK
+  HTML bytes 1736; requests: /_nuxt/Dnqax-Jt.js, /_nuxt/CNnXW_bn.js, /_i18n/85ad4061/en/messages.json, /_nuxt/CNnXW_bn.js
+  GET /_i18n/85ad4061/en/messages.json -> {"en":{"items":"no items | {n} item | {n} items"}}
+  console: error: Hydration completed but contains mismatches.
+nuxt-i18n-plural-dropcompiler-config   SSR <p>2 items</p>  client "no items | {n} item | {n} items"  NOT OK
+  HTML bytes 1736; requests: /_nuxt/BGQZAC5C.js, /_nuxt/vD_yp3FC.js, /_nuxt/vD_yp3FC.js
+  console: error: Hydration completed but contains mismatches.

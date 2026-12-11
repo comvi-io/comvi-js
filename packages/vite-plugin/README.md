@@ -1,143 +1,160 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/vite-plugin</h1>
 
-<p align="center">Vite plugin that generates a <code>TranslationKeys</code> declaration from local translation JSON.</p>
+<p align="center">A Vite plugin that writes the typed-keys declaration from your translation JSON, at dev and build time.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/vite-plugin"><img src="https://img.shields.io/npm/v/@comvi/vite-plugin?color=blue" alt="npm"></a>
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n/plugins/vite-plugin">Documentation</a> · <a href="https://comvi.io/docs/i18n/type-safety">Type safety</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/vite-plugin">GitHub</a>
+</p>
 
-`@comvi/vite-plugin` watches your translation JSON and writes the declaration that makes `t()`
-check keys and parameters. Use it when the catalogs live in your repository; for catalogs on the
-Comvi platform, [comvi typegen](https://comvi.io/docs/cli/typegen) emits the same file.
+Add the plugin to `vite.config.ts`, and a misspelt translation key stops compiling.
 
 ## Install
 
 ```bash
-npm install -D @comvi/vite-plugin
-# Peer: vite ^5 || ^6 || ^7 || ^8. Node 22 or newer.
+npm install -D @comvi/vite-plugin # peer: vite ^5 || ^6 || ^7 || ^8
 ```
 
 ## Configure
 
-In `vite.config.ts`:
+Keep the messages of each language in one JSON file, a _catalog_:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
+```
+
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
+
+Add the plugin to the `plugins` you already have in `vite.config.ts`, and name the folder and the
+language the types come from:
 
 ```ts title="vite.config.ts"
 import { defineConfig } from "vite";
 import { comviTypes } from "@comvi/vite-plugin";
 
 export default defineConfig({
-  plugins: [
-    comviTypes({
-      translations: "./src/locales",
-      output: "./src/types/i18n.d.ts",
-      defaultNs: "common",
-    }),
-  ],
+  plugins: [comviTypes({ from: "./src/locales", sourceLocale: "en" })],
 });
 ```
 
-The plugin generates once on `buildStart` and again whenever a `.json` file under `translations`
-is added, changed or removed. Both paths resolve against the Vite root. Keep `output` inside your
-`tsconfig.json` `include`; most `src/**/*` setups already cover it.
+## The file it writes
 
-## Options
+`vite build` writes `src/types/i18n.d.ts` once, and `vite dev` writes it again every time you save
+a catalog. Vitest writes it once when the run starts, not again when a catalog changes, and a
+catalog that does not parse stops the run, as it stops `vite build`. In an app that depends on `@comvi/react`, it reads:
 
-| Option         | Default                            | Behaviour                                                                                                            |
-| -------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `translations` | required                           | Directory holding the translation JSON.                                                                              |
-| `output`       | `'./src/types/i18n.d.ts'`          | Where the declaration is written; parent directories are created.                                                    |
-| `fileTemplate` | `'{namespace}/{languageTag}.json'` | Maps a file path to a language and a namespace. A file the template does not match is read as the default namespace. |
-| `defaultNs`    | `'default'`                        | Keys from this namespace lose their prefix. Set it to what your runtime uses.                                        |
-| `strictParams` | `true`                             | Parameters required; `false` emits them as optional.                                                                 |
-| `augment`      | from `package.json`                | The module the declaration augments.                                                                                 |
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=vite-plugin-typed
+/**
+ * Comvi translation catalogs, augmenting '@comvi/react'
+ * DO NOT EDIT — this file is generated from your translation schema
+ */
 
-## What gets generated
+import '@comvi/react';
 
-The default namespace, in `src/locales/en.json`:
-
-```json title="src/locales/en.json"
-{
-  "welcome": "Hello, {name}!",
-  "items": "{count, plural, one {# item} other {# items}}",
-  "greeting": "Hi",
-  "unread": "{count} unread"
-}
-```
-
-An `errors` namespace beside it, in `src/locales/errors/en.json`:
-
-```json title="src/locales/errors/en.json"
-{
-  "NOT_FOUND": "Not found"
-}
-```
-
-The declaration, `src/types/i18n.d.ts`:
-
-```ts title="src/types/i18n.d.ts" check=group=typed-calls
-import "@comvi/core";
-
-declare module "@comvi/core" {
-  interface TranslationKeys {
-    "errors:NOT_FOUND": never;
-    greeting: never;
-    items: { count: number };
-    unread: { count: string | number };
-    welcome: { name: string | number };
+declare module '@comvi/react' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
   }
 }
 
 export {};
 ```
 
-And the calls it checks, in `src/usage.ts`:
+## The error it catches
 
-```ts title="src/usage.ts" check=group=typed-calls
-import { i18n } from "./i18n";
+Here the key is misspelt on purpose, `greting` for `greeting`:
 
-i18n.t("welcome", { name: "Alice" });
-i18n.t("unread", { count: 3 });
-i18n.t("greeting");
-i18n.t("NOT_FOUND", { ns: "errors" });
+```tsx title="src/Greeting.tsx" check=group=vite-plugin-typed check=expect-error=TS2345
+import { useI18n } from "@comvi/react";
+
+export function Greeting() {
+  const { t } = useI18n();
+  // A typo on purpose: "greting". The catalog has "greeting".
+  return <h1>{t("greting", { name: "Alice" })}</h1>;
+}
 ```
 
-### How it works
+Your editor underlines it, and `npx tsc -b` reports it until you correct the key:
 
-Nested JSON flattens to dot keys and a namespace directory becomes the `errors:` prefix. `never`
-means the key takes no parameters. Parameter types come from ICU syntax: a bare `{name}` and a
-`select` variable take `string | number`, a `plural` or `selectordinal` count is `number`. The
-declaration augments `@comvi/core` when `package.json` declares it, otherwise the first framework
-binding it declares; `augment` names a different module. Types and the compiler are two
-decisions: the `items` key needs `compiler: icuCompiler` from `@comvi/core/icu` on the i18n
-instance, or it throws at ingestion in development and renders its braces in production; see
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization).
+```text
+src/Greeting.tsx(6,17): error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
 
-In `vite build` a generation error fails the build; in `vite dev` it is logged as
-`[@comvi/vite-plugin] Failed to generate types: …` and the previous declaration stays. The causes:
-a missing `translations` directory, a malformed JSON file, a key collision after stripping the
-default namespace, a parameter type outside `string` and `number`, or a `package.json` that
-declares no Comvi package to augment.
+A call that leaves out `name` is an error too.
+
+## Editing a catalog on the dev server
+
+On `vite dev`, once a server render has imported a catalog through Vite, saving a catalog reloads
+the page, so a server-rendered page shows the edit. In an app rendered only in the browser, Vite
+handles the edit as it handles any other module.
+
+## Server renders on the dev server
+
+With Vite 6 or later, on `vite dev` the plugin has every server render load the development
+builds of `@comvi/*`, so `missing_key`, `load_failed` and the other development reports print in
+the terminal. It has Vite process `@comvi/*` itself, and it adds the `development` condition for
+the packages Vite leaves to Node: any other package of your app that ships a `development` build
+loads that build on the dev server too. `vite build`, `vite preview`, `vite dev --mode production`
+and Vitest are unchanged. On Vite 5 the plugin generates the types and leaves package resolution
+on the dev server as it is.
+
+Without the plugin (or on Vite 5), most dev servers load the production core for a server
+render, which reports nothing: add `ssr: { noExternal: [/^@comvi\//] }` to `vite.config`.
+
+A package of your own that creates the i18n instance and is left to Node (a shared wrapper, say)
+loads its own copy of the core, while your app reads that instance through the copy Vite
+processes. The read fails with "two copies of the core are loaded". List that package in
+`ssr.noExternal` too, so that Vite processes it as well. If your config or a framework lists that
+package in `ssr.external`, remove it from there first: `ssr.external` wins over `ssr.noExternal`.
+`NODE_OPTIONS=--conditions=development` does not help here: Node and Vite would each load a
+development core.
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import { comviTypes } from "@comvi/vite-plugin";
+
+export default defineConfig({
+  plugins: [comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+  ssr: { noExternal: ["@acme/ui"] }, // the package that creates the instance
+});
+```
+
+## Options
+
+| Option         | Default                            | What it sets                                                                  |
+| -------------- | ---------------------------------- | ----------------------------------------------------------------------------- |
+| `from`         | required                           | The folder of catalogs, or a schema file such as `.comvi/schema.json`.        |
+| `sourceLocale` | the only language                  | The language the types come from. Required when the folder has more than one. |
+| `out`          | `'./src/types/i18n.d.ts'`          | Where the file is written.                                                    |
+| `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder. `en.json` at its top level is read as well.         |
+| `augment`      | from `package.json`                | The Comvi package your app imports `t()` from.                                |
 
 ## Read next
 
-- [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin): what TypeScript catches, key collisions, the full table.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): how the augmentation reaches `useI18n()`, and `InferKeys`.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+- [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin): each option in detail.
+- [Type-check translation keys](https://comvi.io/docs/i18n/type-safety): what the file checks in
+  each framework.
+- [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli): `comvi typegen` writes the same file
+  without Vite.
+- Coming from 0.7: [MIGRATION.md](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md).
 
 ## License
 
