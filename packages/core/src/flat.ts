@@ -21,7 +21,11 @@
 /** A flat catalog (the shape of `Catalog` of compile/cache.ts, restated: this file imports nothing). */
 type Catalog = Readonly<Record<string, string>>;
 
-/** A catalog as an app may write it: flat keys, or groups of them. */
+/**
+ * A catalog as an app may write it: flat keys, or groups of them. The core reads a catalog object
+ * once, for every instance: to change what a catalog says, pass a new object (`add()`, a new
+ * `messages` root), not the same one edited.
+ */
 export interface CatalogInput {
   readonly [key: string]: string | CatalogInput;
 }

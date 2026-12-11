@@ -103,6 +103,76 @@ describe("a nested catalog reads like its flat form through every entry", () => 
   });
 });
 
+describe("one walk per catalog object, across instances (SSR: an instance per request)", () => {
+  /** `target` behind a proxy that counts the walks over its keys. */
+  const counted = <T extends object>(target: T) => {
+    const n = { walks: 0 };
+    const p = new Proxy(target, {
+      ownKeys: (t) => (n.walks++, Reflect.ownKeys(t)),
+    });
+    return [p, n] as const;
+  };
+
+  it("a catalog of strings: messages", () => {
+    const [en, n] = counted({ a: "A", "b.c": "B" });
+    for (let i = 0; i < 5; i++) {
+      const i18n = createI18n({ locale: "en", messages: { en } });
+      expect(i18n.t("b.c")).toBe("B");
+      i18n.destroy();
+    }
+    expect(n.walks).toBe(1);
+  });
+
+  it("a nested catalog: a loader's shared result", async () => {
+    const [uk, n] = counted(NESTED);
+    const walks: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const i18n = createI18n({
+        locale: "uk",
+        fallbackLocale: "en",
+        loader: async (l) => (l === "uk" ? uk : EN),
+      });
+      await i18n.ready;
+      expect(reads(i18n)).toEqual(EXPECTED);
+      i18n.destroy();
+      walks.push(n.walks);
+    }
+    // The first instance flattens it (its walk reads the keys more than once); no other does.
+    expect(walks[0]).toBeGreaterThan(0);
+    expect(walks).toEqual(Array(5).fill(walks[0]));
+  });
+
+  it("each instance is still told, once, what a shared catalog left out", () => {
+    const en = { a: { b: "nested" }, "a.b": "flat", n: 5 } as never;
+    for (let i = 0; i < 2; i++) {
+      const errors: I18nError[] = [];
+      const i18n = createI18n({ locale: "en", messages: { en }, onError: (e) => errors.push(e) });
+      expect(i18n.t("a.b")).toBe("nested");
+      i18n.add("en", en);
+      expect(errors.filter((e) => e.code === "syntax").map((e) => e.key)).toEqual(["a.b", "n"]);
+    }
+  });
+});
+
+describe("diagnostics: once, also when onError adds the same catalog", () => {
+  it("a handler that add()s the catalog it was told about is not told again", () => {
+    const en = { a: { b: "nested" }, "a.b": "flat" } as never;
+    const keys: string[] = [];
+    const i18n = createI18n({
+      locale: "en",
+      onError: (e) => {
+        if (e.code !== "syntax") return;
+        keys.push(e.key!);
+        // Re-entry: the same object, while the first add() is still reporting it.
+        if (keys.length < 5) i18n.add("en", en);
+      },
+    });
+    i18n.add("en", en);
+    expect(i18n.t("a.b")).toBe("nested");
+    expect(keys).toEqual(["a.b"]);
+  });
+});
+
 describe("diagnostics", () => {
   it("a collision keeps the first leaf and reports `syntax`; an invalid leaf is left out and reported", () => {
     const errors: I18nError[] = [];
