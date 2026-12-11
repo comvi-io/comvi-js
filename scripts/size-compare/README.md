@@ -6,16 +6,21 @@ each other. They are not comparable with figures produced elsewhere with a diffe
 fixture or gzip level, and a ratio between two minimal fixtures describes those fixtures, not every
 app.
 
-**The 0.8 figures comvi.io cites come from the published npm packages, measured in three
-self-contained npm packages next to this file**, each with one command that installs, measures three
+**Since 2026-12-11 comvi.io cites `equal-work/` only** (its README): `@comvi/*` 0.8.0 from npm,
+every pair on equal work, which means number and date formatting on both sides or on neither.
+The 2026-12-10 figures below put every other library's formatter (`vue-i18n`'s `n()` and `d()`,
+`i18next`'s Intl formatter, `intl-messageformat` in `next-intl` and `svelte-i18n`) next to a Comvi
+app without `useFormat()`; they are kept for the record and are no longer cited.
+
+**The 2026-12-10 run (superseded): `@comvi/*@0.8.0-rc.4` from npm**, measured in three
+self-contained npm packages next to this file, each with one command that installs, measures three
 times, stops if the runs differ, checks the rendered text and writes `results-<UTC date>-comvi-<version>/`:
 
 - `libs/`: `@comvi/core` and `@comvi/react` vs i18next, i18next-icu and react-i18next (esbuild);
 - `vue/`: `@comvi/vue` vs vue-i18n and petite-vue-i18n (esbuild and Vite apps);
 - `nuxt-0.8/`: `@comvi/nuxt` vs `@nuxtjs/i18n` (Nuxt app builds, client JS over a bare app).
 
-**The cited run: 2026-12-10, `@comvi/*@0.8.0-rc.4` from npm** (the release candidate whose
-`packages/*/src` equals 0.8.0), Node 24.22.1, every competitor at the version pinned here:
+Node 24.22.1, every competitor at the version pinned here:
 
 - `libs/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
 - `vue/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);

@@ -1,0 +1,14 @@
+{
+  "name": "nuxt-i18n-format-lean",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxi build"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.47",
+    "vue-router": "5.6.1",
+    "@nuxtjs/i18n": "10.8.0"
+  }
+}
