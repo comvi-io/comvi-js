@@ -239,7 +239,18 @@ export function incomingOp(
  * the WHOLE input removed (`/about ?x=1 ` is `/about%20?x=1`). The leading run stays text, so an
  * href the app wrote that does not start with `//` or a scheme stays on the origin.
  */
-export const trimHref = (href: string): string => href.replace(/[\0-\x20]+$/, "");
+export const trimHref = (href: string): string => href.slice(0, textEnd(href));
+
+/**
+ * Where the trailing run of control characters and spaces starts. A loop, not
+ * `/[\0-\x20]+$/`: that regex is quadratic on a long run followed by text.
+ */
+const textEnd = (s: string): number => {
+  let i = s.length;
+  // charCodeAt(-1) is NaN, and NaN <= 0x20 is false: the loop stops at 0.
+  while (s.charCodeAt(i - 1) <= 0x20) i--;
+  return i;
+};
 
 /**
  * THE normalization of a path, in its one order:
@@ -260,8 +271,7 @@ export const trimHref = (href: string): string => href.replace(/[\0-\x20]+$/, ""
  */
 export function cleanPath(path: string): string {
   const out: string[] = [];
-  const s = ("/" + path)
-    .replace(/[\0-\x20]+$/, "")
+  const s = trimHref("/" + path)
     .replace(/[\t\n\r]/g, encodeURIComponent)
     .replace(/^[/\\]+/, "/")
     .replace(/\\/g, "%5C")
@@ -536,10 +546,9 @@ export function splitPathAndSuffix(path: string): { pathname: string; suffix: st
   }
   // Spaces before the `?` or `#` are inside the URL, not at its edge: a URL parser keeps them,
   // percent-encoded (`/a/.. ?x=1` is `/a/..%20`, an ordinary segment, never a parent step).
+  const end = textEnd(path.slice(0, match.index));
   return {
-    pathname: path
-      .slice(0, match.index)
-      .replace(/[\0-\x20]+$/, (run) => run.replace(/[^]/g, encodeURIComponent)),
+    pathname: path.slice(0, end) + path.slice(end, match.index).replace(/[^]/g, encodeURIComponent),
     suffix: path.slice(match.index),
   };
 }

@@ -171,7 +171,7 @@ export const localeFreeSegment = (locales: readonly string[]): string =>
     .map((l) =>
       l
         .replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]")
-        .replace(/\./g, "\\."),
+        .replace(/[\\.]/g, "\\$&"),
     )
     .join("|") +
   "\\)(?:/|$\\)\\)[^/]+";
