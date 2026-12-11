@@ -1,6 +1,6 @@
 {
   "name": "@comvi/vue",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "Vue binding for Comvi i18n: app.use(i18n), useI18n(), <T>, $t and useFormat()",
   "license": "MIT",

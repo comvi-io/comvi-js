@@ -1,6 +1,6 @@
 {
   "name": "@comvi/next",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "Comvi i18n for the Next.js App Router: Server and Client Components, typed keys and the locale in the URL",
   "license": "MIT",

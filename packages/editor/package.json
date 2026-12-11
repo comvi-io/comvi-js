@@ -1,6 +1,6 @@
 {
   "name": "@comvi/editor",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": false,
   "type": "module",
   "description": "In-context translation editor for Comvi, loaded on a page by the Comvi browser extension",

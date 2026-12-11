@@ -10,13 +10,13 @@
     "start": "next start"
   },
   "dependencies": {
-    "@comvi/next": "^0.7.1",
+    "@comvi/next": "^0.8.0",
     "next": "~15.5.29",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
     "@types/node": "^22.13.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

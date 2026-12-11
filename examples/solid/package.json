@@ -10,13 +10,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/solid": "^0.7.1",
+    "@comvi/solid": "^0.8.0",
     "@solidjs/router": "^1.0.0",
     "solid-js": "^1.9.12"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
-    "@comvi/vite-plugin": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "typescript": "~6.0.2",
     "vite": "^8.0.3",
     "vite-plugin-solid": "^2.11.11"

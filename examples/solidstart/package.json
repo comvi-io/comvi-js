@@ -10,7 +10,7 @@
     "typecheck": "comvi typegen --from src/locales --source-locale en && tsc --noEmit"
   },
   "dependencies": {
-    "@comvi/solid": "^0.7.1",
+    "@comvi/solid": "^0.8.0",
     "@solidjs/meta": "^0.29.8",
     "@solidjs/router": "^1.0.0",
     "@solidjs/start": "^2.0.0",
@@ -18,8 +18,8 @@
     "solid-js": "^1.9.14"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
-    "@comvi/vite-plugin": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "@types/node": "^24.0.0",
     "typescript": "~6.0.2",
     "vite": "^8.0.3"

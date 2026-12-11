@@ -10,7 +10,7 @@
     "preview": "nuxt preview"
   },
   "dependencies": {
-    "@comvi/nuxt": "^0.7.1",
+    "@comvi/nuxt": "^0.8.0",
     "nuxt": "^4.7.1",
     "vue": "^3.5.32"
   },

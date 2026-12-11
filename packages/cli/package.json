@@ -1,6 +1,6 @@
 {
   "name": "@comvi/cli",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "CLI for Comvi i18n: typed keys from your JSON catalogs, catalog checks, and translation sync with a Comvi project",
   "license": "MIT",

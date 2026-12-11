@@ -11,11 +11,11 @@
     "typecheck": "comvi typegen --from src/locales --source-locale en && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@comvi/svelte": "^0.7.1"
+    "@comvi/svelte": "^0.8.0"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
-    "@comvi/vite-plugin": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "@sveltejs/adapter-node": "^6.0.0",
     "@sveltejs/kit": "^3.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.2.0",

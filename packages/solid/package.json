@@ -1,6 +1,6 @@
 {
   "name": "@comvi/solid",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "SolidJS binding for Comvi i18n: provider, useI18n(), <T> and useFormat()",
   "license": "MIT",

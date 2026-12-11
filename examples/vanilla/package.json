@@ -10,11 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1"
+    "@comvi/core": "^0.8.0"
   },
   "devDependencies": {
-    "@comvi/cli": "^0.7.1",
-    "@comvi/vite-plugin": "^0.7.1",
+    "@comvi/cli": "^0.8.0",
+    "@comvi/vite-plugin": "^0.8.0",
     "typescript": "~6.0.2",
     "vite": "^8.0.3"
   }
