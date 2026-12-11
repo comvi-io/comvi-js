@@ -335,7 +335,10 @@ export function urlOf(
  * they send exactly what `<Link>` would (a test holds the two equal).
  */
 export function formatUrlObject(o: UrlObject): string {
-  const auth = o.auth ? encodeURIComponent(o.auth).replace(/%3A/i, ":") + "@" : "";
+  let auth = o.auth ? encodeURIComponent(o.auth) : "";
+  const colon = auth.search(/%3A/i); // the first only, as Next does
+  if (colon >= 0) auth = auth.slice(0, colon) + ":" + auth.slice(colon + 3);
+  if (auth) auth += "@";
   let host: string | false = o.host
     ? auth + o.host
     : o.hostname
@@ -369,7 +372,8 @@ export function formatUrlObject(o: UrlObject): string {
   if (hash && hash[0] !== "#") hash = "#" + hash;
   if (search && search[0] !== "?") search = "?" + search;
   pathname = pathname.replace(/[?#]/g, encodeURIComponent);
-  search = search.replace("#", "%23");
+  const hashAt = search.indexOf("#"); // the first only, as Next does
+  if (hashAt >= 0) search = search.slice(0, hashAt) + "%23" + search.slice(hashAt + 1);
   return `${protocol}${host}${pathname}${search}${hash}`;
 }
 

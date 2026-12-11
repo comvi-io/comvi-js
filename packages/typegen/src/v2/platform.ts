@@ -87,7 +87,9 @@ export class PlatformSource {
         { config: true },
       );
     }
-    this.baseUrl = base.replace(/\/+$/, "");
+    let end = base.length;
+    while (base[end - 1] === "/") end--;
+    this.baseUrl = base.slice(0, end);
     this.doFetch = options.fetch ?? globalThis.fetch;
   }
 

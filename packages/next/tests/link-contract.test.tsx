@@ -209,6 +209,9 @@ describe("the producers that need a string write what Next's link writes", () =>
     { protocol: "https", hostname: "::1", port: 3000, pathname: "x", auth: "u:p" },
     { protocol: "mailto:", pathname: "a@b.c" },
     { host: "example.org", pathname: "/p", query: "a=1" },
+    { hostname: "h", auth: ":a:b", pathname: "/" },
+    { pathname: "/", search: "#a#b" },
+    { pathname: "/", search: "?a#b#c" },
   ])("formatUrlObject(%j) is Next's formatUrl", (o) => {
     expect(formatUrlObject(o as never)).toBe(formatUrl(o as never));
   });
